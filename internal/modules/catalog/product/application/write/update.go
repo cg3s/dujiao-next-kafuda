@@ -1,6 +1,7 @@
 package productwrite
 
 import (
+	"reflect"
 	"strings"
 
 	"github.com/dujiao-next/internal/constants"
@@ -174,7 +175,7 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 		normalizedSKUs, priceAmount, manualStockTotal, err = s.normalizeProductSKUInputs(skuInputs, fulfillmentType, existingSKUMap)
 		return err
 	}
-	if !isDirect && len(input.SKUs) > 0 {
+	if !isDirect && !isQuefa && len(input.SKUs) > 0 {
 		if err := normalizeSKUs(s.skus); err != nil {
 			return nil, err
 		}
@@ -190,6 +191,18 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 		productRepo := repositories.Products
 		skuRepo := repositories.SKUs
 		cardSecretRepo := repositories.CardSecrets
+		if isQuefa {
+			if input.QuefaPricing != nil {
+				product.QuefaPricing = input.QuefaPricing
+			}
+			var err error
+			input.SKUs, err = priceQuefaInputs(repositories.QuefaCatalog, product.QuefaPricing, input.SKUs)
+			if err != nil {
+				return err
+			}
+		} else {
+			product.QuefaPricing = nil
+		}
 		if err := productRepo.LockByIDs([]uint{product.ID}); err != nil {
 			return err
 		}
@@ -199,6 +212,18 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 		}
 		if current == nil || current.FulfillmentType != originalFulfillmentType {
 			return productcontract.ErrFulfillmentInvalid
+		}
+		if isQuefa && input.QuefaPricing == nil && !reflect.DeepEqual(product.QuefaPricing, current.QuefaPricing) {
+			// An older client omitted the rule while another editor changed it.
+			return productcontract.ErrProductPriceInvalid
+		}
+		if isQuefa && product.QuefaPricing != nil && product.QuefaPricing.Enabled && len(input.SKUs) == 0 {
+			return productcontract.ErrProductSKUInvalid
+		}
+		if isQuefa && len(input.SKUs) > 0 {
+			if err := normalizeSKUs(skuRepo); err != nil {
+				return err
+			}
 		}
 		if directTypeChange {
 			// An export can remove the last card while the edit waits for this lock.
@@ -297,6 +322,9 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 	if transactions, ok := s.orders.(OrderTransactions); ok {
 		err = transactions.WithinTransaction(func(tx ordercontract.Transaction) error {
 			repositories := TransactionRepositories{Products: tx.Products(), SKUs: tx.ProductSKUs(), CardSecrets: tx.CardSecrets(), Orders: tx.Orders()}
+			if isQuefa && (input.QuefaPricing != nil && input.QuefaPricing.Enabled || product.QuefaPricing != nil && product.QuefaPricing.Enabled) {
+				repositories.QuefaCatalog = tx.Quefa()
+			}
 			if catalogForUpdate != nil {
 				repositories.Catalog = tx.KafudaGPT()
 			}

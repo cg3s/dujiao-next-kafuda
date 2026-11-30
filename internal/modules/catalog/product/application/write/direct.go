@@ -9,6 +9,8 @@ import (
 	productcontract "github.com/dujiao-next/internal/modules/catalog/product/contract"
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
 	kafudacontract "github.com/dujiao-next/internal/modules/kafudagpt/contract"
+	quefa "github.com/dujiao-next/internal/modules/quefa/contract"
+	"github.com/dujiao-next/internal/shared/money"
 	"github.com/shopspring/decimal"
 )
 
@@ -258,4 +260,33 @@ func prepareDirectSKUs(inputs []ProductSKUInput, existing map[uint]productdomain
 	}
 	sort.SliceStable(result, func(i, j int) bool { return result[i].SKUCode < result[j].SKUCode })
 	return result, nil
+}
+
+// Price against the locked snapshot before validating or saving any submitted SKU.
+func priceQuefaInputs(catalog quefa.PricingCatalog, rule *productdomain.QuefaPricing, inputs []ProductSKUInput) ([]ProductSKUInput, error) {
+	if !rule.Valid() {
+		return nil, productcontract.ErrProductPriceInvalid
+	}
+	if rule == nil || !rule.Enabled {
+		return inputs, nil
+	}
+	if catalog == nil {
+		return nil, productcontract.ErrProductSKUInvalid
+	}
+	snapshot, err := catalog.GetCatalogForUpdate("default")
+	if err != nil {
+		return nil, err
+	}
+	prices, err := quefa.FixedCNYPrices(snapshot)
+	if err != nil {
+		return nil, productcontract.ErrProductSKUInvalid
+	}
+	out := append([]ProductSKUInput(nil), inputs...)
+	for i, input := range out {
+		sku := productdomain.ProductSKU{SKUCode: input.SKUCode, SpecValuesJSON: input.SpecValuesJSON, CostPriceAmount: money.FromDecimal(input.CostPriceAmount)}
+		if price, ok := rule.Price(sku, prices); ok {
+			out[i].PriceAmount = price
+		}
+	}
+	return out, nil
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"testing"
 	"time"
 
@@ -18,10 +19,55 @@ import (
 	kafudacontract "github.com/dujiao-next/internal/modules/kafudagpt/contract"
 	kafudadomain "github.com/dujiao-next/internal/modules/kafudagpt/domain"
 	kafudastore "github.com/dujiao-next/internal/modules/kafudagpt/infrastructure/gormstore"
+	quefadomain "github.com/dujiao-next/internal/modules/quefa/domain"
 	"github.com/dujiao-next/internal/shared/jsonmap"
 	"github.com/dujiao-next/internal/shared/money"
 	"github.com/shopspring/decimal"
 )
+
+func TestQuefaRuleUsesLockedCatalogOnCreateAndEdit(t *testing.T) {
+	svc, db := newProductServiceForTest(t)
+	if err := db.AutoMigrate(&quefadomain.Catalog{}); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	snapshot := quefadomain.Catalog{Profile: "default", SyncedAt: &now, ParsedJSON: `[{"product_code":"plus","currency":"CNY","available":true,"supply_price":"2000"}]`}
+	if err := db.Create(&snapshot).Error; err != nil {
+		t.Fatal(err)
+	}
+	category := categorydomain.Category{Slug: "ai", NameJSON: jsonmap.JSON{"zh-CN": "AI"}}
+	if err := db.Create(&category).Error; err != nil {
+		t.Fatal(err)
+	}
+	input := productwrite.CreateProductInput{CategoryID: category.ID, Slug: "plus", TitleJSON: jsonmap.JSON{"zh-CN": "Plus"}, FulfillmentType: constants.FulfillmentTypeQuefaHosted,
+		QuefaPricing: &productdomain.QuefaPricing{Enabled: true, Percent: decimal.NewFromInt(10), MaxMarkup: decimal.NewFromInt(150)},
+		SKUs:         []productwrite.ProductSKUInput{{SKUCode: "plus", PriceAmount: decimal.NewFromInt(9)}}}
+	created, err := svc.Write.Create(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !created.PriceAmount.Equal(decimal.NewFromInt(2150)) || created.QuefaPricing == nil {
+		t.Fatalf("unexpected created pricing: %+v", created)
+	}
+	id := strconv.FormatUint(uint64(created.ID), 10)
+	input.QuefaPricing = nil // Older editors omit the rule and may send an outdated price.
+	updated, err := svc.Write.Update(id, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !updated.PriceAmount.Equal(decimal.NewFromInt(2150)) {
+		t.Fatalf("stale price restored: %s", updated.PriceAmount)
+	}
+	input.QuefaPricing = created.QuefaPricing
+	input.QuefaPricing.ManualSKUs = []string{"plus"}
+	updated, err = svc.Write.Update(id, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !updated.PriceAmount.Equal(decimal.NewFromInt(9)) {
+		t.Fatalf("manual price ignored: %s", updated.PriceAmount)
+	}
+}
 
 func TestProductServiceCreateRejectsParentCategoryWithChildren(t *testing.T) {
 	svc, db := newProductServiceForTest(t)

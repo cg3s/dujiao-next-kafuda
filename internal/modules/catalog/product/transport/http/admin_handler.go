@@ -217,27 +217,28 @@ type WholesalePriceRequest struct {
 
 // CreateProductRequest 创建商品请求
 type CreateProductRequest struct {
-	CategoryID          uint                     `json:"category_id" binding:"required"`
-	Slug                string                   `json:"slug" binding:"required"`
-	SeoMetaJSON         map[string]interface{}   `json:"seo_meta"`
-	TitleJSON           map[string]interface{}   `json:"title" binding:"required"`
-	DescriptionJSON     map[string]interface{}   `json:"description"`
-	ContentJSON         map[string]interface{}   `json:"content"`
-	InstructionsJSON    map[string]interface{}   `json:"instructions"`
-	ManualFormSchema    map[string]interface{}   `json:"manual_form_schema"`
-	PriceAmount         float64                  `json:"price_amount"`
-	CostPriceAmount     float64                  `json:"cost_price_amount"`
-	WholesalePrices     *[]WholesalePriceRequest `json:"wholesale_prices"`
-	Images              []string                 `json:"images"`
-	Tags                []string                 `json:"tags"`
-	PurchaseType        string                   `json:"purchase_type"`
-	MinPurchaseQuantity *int                     `json:"min_purchase_quantity"`
-	MaxPurchaseQuantity *int                     `json:"max_purchase_quantity"`
-	StockDisplayMode    string                   `json:"stock_display_mode"`
-	FulfillmentType     string                   `json:"fulfillment_type"`
-	ManualStockTotal    *int                     `json:"manual_stock_total"`
-	SKUs                []ProductSKURequest      `json:"skus"`
-	PaymentChannelIDs   []uint                   `json:"payment_channel_ids"`
+	QuefaPricing        *productdomain.QuefaPricing `json:"quefa_pricing"`
+	CategoryID          uint                        `json:"category_id" binding:"required"`
+	Slug                string                      `json:"slug" binding:"required"`
+	SeoMetaJSON         map[string]interface{}      `json:"seo_meta"`
+	TitleJSON           map[string]interface{}      `json:"title" binding:"required"`
+	DescriptionJSON     map[string]interface{}      `json:"description"`
+	ContentJSON         map[string]interface{}      `json:"content"`
+	InstructionsJSON    map[string]interface{}      `json:"instructions"`
+	ManualFormSchema    map[string]interface{}      `json:"manual_form_schema"`
+	PriceAmount         float64                     `json:"price_amount"`
+	CostPriceAmount     float64                     `json:"cost_price_amount"`
+	WholesalePrices     *[]WholesalePriceRequest    `json:"wholesale_prices"`
+	Images              []string                    `json:"images"`
+	Tags                []string                    `json:"tags"`
+	PurchaseType        string                      `json:"purchase_type"`
+	MinPurchaseQuantity *int                        `json:"min_purchase_quantity"`
+	MaxPurchaseQuantity *int                        `json:"max_purchase_quantity"`
+	StockDisplayMode    string                      `json:"stock_display_mode"`
+	FulfillmentType     string                      `json:"fulfillment_type"`
+	ManualStockTotal    *int                        `json:"manual_stock_total"`
+	SKUs                []ProductSKURequest         `json:"skus"`
+	PaymentChannelIDs   []uint                      `json:"payment_channel_ids"`
 	// AffiliateRatePercent 为商品级返利比例：未携带表示保留现有比例，null 表示继承全站，0 表示不参与返利。
 	AffiliateRatePercent json.RawMessage `json:"affiliate_rate_percent"`
 	// IsAffiliateEnabled 是已废弃的旧开关，仅在未携带 affiliate_rate_percent 时生效：
@@ -350,6 +351,7 @@ func toCreateProductInput(req *CreateProductRequest) (productwrite.CreateProduct
 		return productwrite.CreateProductInput{}, err
 	}
 	return productwrite.CreateProductInput{
+		QuefaPricing:            req.QuefaPricing,
 		CategoryID:              req.CategoryID,
 		Slug:                    req.Slug,
 		SeoMetaJSON:             req.SeoMetaJSON,

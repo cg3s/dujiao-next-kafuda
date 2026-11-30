@@ -10,6 +10,9 @@ import (
 	"github.com/dujiao-next/internal/constants"
 	productcontract "github.com/dujiao-next/internal/modules/catalog/product/contract"
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
+	quefa "github.com/dujiao-next/internal/modules/quefa/contract"
+	"github.com/dujiao-next/internal/shared/money"
+	"github.com/shopspring/decimal"
 
 	"github.com/dujiao-next/internal/persistence/gormutil"
 
@@ -355,4 +358,41 @@ func (r *ProductStore) ReleaseManualStock(productID uint, quantity int) (int64, 
 // ConsumeManualStock 消耗手动库存（支付成功后占用转已售）
 func (r *ProductStore) ConsumeManualStock(productID uint, quantity int) (int64, error) {
 	return gormutil.ConsumeManualStock(r.db, &productdomain.Product{}, productID, quantity)
+}
+
+// RefreshQuefaPrices runs in the same transaction as the catalog snapshot.
+func RefreshQuefaPrices(tx *gorm.DB, prices map[string]quefa.CatalogPrice) error {
+	var products []productdomain.Product
+	if err := tx.Where("fulfillment_type = ? AND quefa_pricing IS NOT NULL AND deleted_at IS NULL", constants.FulfillmentTypeQuefaHosted).
+		Order("id").Clauses(clause.Locking{Strength: "UPDATE"}).Find(&products).Error; err != nil {
+		return err
+	}
+	for _, product := range products {
+		if product.QuefaPricing == nil || !product.QuefaPricing.Enabled {
+			continue
+		}
+		skus, err := NewSKUStore(tx).ListByProduct(product.ID, false)
+		if err != nil {
+			return err
+		}
+		minPrice := decimal.Zero
+		for _, sku := range skus {
+			price := sku.PriceAmount.Decimal
+			if next, ok := product.QuefaPricing.Price(sku, prices); ok && !next.Equal(price) {
+				price = next
+				if err := tx.Model(&sku).Update("price_amount", money.FromDecimal(next)).Error; err != nil {
+					return err
+				}
+			}
+			if sku.IsActive && (minPrice.IsZero() || price.LessThan(minPrice)) {
+				minPrice = price
+			}
+		}
+		if !minPrice.Equal(product.PriceAmount.Decimal) {
+			if err := tx.Model(&product).Update("price_amount", money.FromDecimal(minPrice)).Error; err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }

@@ -4,6 +4,7 @@ import (
 	"errors"
 
 	paymentcontract "github.com/dujiao-next/internal/modules/payment/contract"
+	quefastore "github.com/dujiao-next/internal/modules/quefa/infrastructure/gormstore"
 
 	productcontract "github.com/dujiao-next/internal/modules/catalog/product/contract"
 
@@ -118,10 +119,11 @@ func (unit *productWriteUnitOfWork) WithinTransaction(fn func(repositories produ
 			cardSecrets = unit.cardSecrets.BindTx(tx)
 		}
 		return fn(productwrite.TransactionRepositories{
-			Catalog:     kafudastore.New(tx),
-			Products:    unit.products.BindTx(tx),
-			SKUs:        skus,
-			CardSecrets: cardSecrets,
+			QuefaCatalog: quefastore.UseTransaction(tx),
+			Catalog:      kafudastore.New(tx),
+			Products:     unit.products.BindTx(tx),
+			SKUs:         skus,
+			CardSecrets:  cardSecrets,
 		})
 	})
 }

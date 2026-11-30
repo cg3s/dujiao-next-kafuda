@@ -4,6 +4,7 @@ import (
 	kafudacontract "github.com/dujiao-next/internal/modules/kafudagpt/contract"
 	ordercontract "github.com/dujiao-next/internal/modules/order/contract"
 	paymentdomain "github.com/dujiao-next/internal/modules/payment/domain"
+	quefacontract "github.com/dujiao-next/internal/modules/quefa/contract"
 
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
 
@@ -48,11 +49,12 @@ type CardSecretStockRepository interface {
 
 // TransactionRepositories 是一次商品写事务内绑定的仓储集合。
 type TransactionRepositories struct {
-	Catalog     kafudacontract.CatalogForUpdate
-	Orders      interface{ CountOrderItemsByProduct(uint) (int64, error) }
-	Products    ProductRepository
-	SKUs        SKURepository
-	CardSecrets CardSecretStockRepository
+	QuefaCatalog quefacontract.PricingCatalog
+	Catalog      kafudacontract.CatalogForUpdate
+	Orders       interface{ CountOrderItemsByProduct(uint) (int64, error) }
+	Products     ProductRepository
+	SKUs         SKURepository
+	CardSecrets  CardSecretStockRepository
 }
 
 // OrderTransactions binds order-history and inventory checks to the same write
@@ -107,6 +109,7 @@ func NewWriteService(options Options) *WriteService {
 
 // CreateProductInput 创建或完整更新商品的输入。
 type CreateProductInput struct {
+	QuefaPricing         *productdomain.QuefaPricing
 	CategoryID           uint
 	Slug                 string
 	SeoMetaJSON          map[string]interface{}

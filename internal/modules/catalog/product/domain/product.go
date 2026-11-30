@@ -11,6 +11,7 @@ import (
 
 // Product 商品表
 type Product struct {
+	QuefaPricing         *QuefaPricing       `gorm:"serializer:json;type:json" json:"quefa_pricing,omitempty"`
 	ID                   uint                `gorm:"primarykey" json:"id"`                                                // 主键
 	CategoryID           uint                `gorm:"not null;index" json:"category_id"`                                   // 分类ID
 	Slug                 string              `gorm:"uniqueIndex;not null" json:"slug"`                                    // 唯一标识

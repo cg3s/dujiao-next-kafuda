@@ -101,7 +101,7 @@ func (s *WriteService) Create(input CreateProductInput) (*productdomain.Product,
 	}
 
 	var normalizedSKUs []normalizedProductSKU
-	if len(input.SKUs) > 0 {
+	if len(input.SKUs) > 0 && !isQuefa {
 		if s.skus == nil {
 			return nil, productcontract.ErrProductSKUInvalid
 		}
@@ -161,6 +161,19 @@ func (s *WriteService) Create(input CreateProductInput) (*productdomain.Product,
 		productRepo := repositories.Products
 		skuRepo := repositories.SKUs
 		cardSecretRepo := repositories.CardSecrets
+		if isQuefa {
+			product.QuefaPricing = input.QuefaPricing
+			skus, err := priceQuefaInputs(repositories.QuefaCatalog, product.QuefaPricing, input.SKUs)
+			if err != nil {
+				return err
+			}
+			normalizedSKUs, priceAmount, _, err = s.normalizeProductSKUInputs(skus, fulfillmentType, nil)
+			if err != nil {
+				return err
+			}
+			product.PriceAmount = money.FromDecimal(priceAmount)
+			product.CostPriceAmount = money.FromDecimal(minActiveCostPrice(normalizedSKUs))
+		}
 		if isDirect && catalogForUpdate != nil {
 			// Merge the administrator's original selections against the catalog locked for this write.
 			options, err := catalogForUpdate.SKUOptionsForUpdate(repositories.Catalog)

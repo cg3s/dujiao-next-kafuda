@@ -56,6 +56,7 @@ export interface AdminWholesalePrice {
 }
 
 export interface AdminProduct {
+  quefa_pricing?: { enabled: boolean; percent: string | number; max_markup: string | number; manual_skus?: string[] }
   id: number
   category_id: number
   slug: string

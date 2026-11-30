@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 
+	quefa "github.com/dujiao-next/internal/modules/quefa/contract"
 	"github.com/dujiao-next/internal/shared/money"
 
 	"github.com/shopspring/decimal"
@@ -268,4 +269,33 @@ func wholesaleTierMatchPriority(tier *WholesalePriceTier, skuID uint, skuCode st
 		return 2
 	}
 	return 0
+}
+
+// QuefaPricing holds the product-wide CNY markup rule and local SKUs priced manually.
+type QuefaPricing struct {
+	Enabled    bool            `json:"enabled"`
+	Percent    decimal.Decimal `json:"percent"`
+	MaxMarkup  decimal.Decimal `json:"max_markup"`
+	ManualSKUs []string        `json:"manual_skus,omitempty"`
+}
+
+func (r *QuefaPricing) Valid() bool {
+	return r == nil || (!r.Percent.IsNegative() && !r.MaxMarkup.IsNegative() && r.Percent.Equal(r.Percent.Round(2)) && r.MaxMarkup.Equal(r.MaxMarkup.Round(2)))
+}
+
+func (r *QuefaPricing) Price(sku ProductSKU, prices map[string]quefa.CatalogPrice) (decimal.Decimal, bool) {
+	if r == nil || !r.Enabled {
+		return decimal.Zero, false
+	}
+	for _, code := range r.ManualSKUs {
+		if strings.EqualFold(strings.TrimSpace(code), strings.TrimSpace(sku.SKUCode)) {
+			return decimal.Zero, false
+		}
+	}
+	quote, ok := prices[strings.ToLower(sku.QuefaProductCode())]
+	if !ok {
+		return decimal.Zero, false
+	}
+	markup := decimal.Min(quote.Supply.Mul(r.Percent).Shift(-2), r.MaxMarkup)
+	return decimal.Max(quote.Supply.Add(markup), quote.Minimum, sku.CostPriceAmount.Decimal).Round(2), true
 }

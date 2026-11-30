@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/dujiao-next/internal/config"
+	productstore "github.com/dujiao-next/internal/modules/catalog/product/store/gormstore"
 	quefaapp "github.com/dujiao-next/internal/modules/quefa/application"
 	quefacontract "github.com/dujiao-next/internal/modules/quefa/contract"
 	quefadomain "github.com/dujiao-next/internal/modules/quefa/domain"
@@ -22,7 +23,7 @@ type Module struct {
 }
 
 func NewWithSettings(db *gorm.DB, cfg config.QuefaConfig, appSecretKey string, workerReady func(context.Context) bool) (*Module, error) {
-	store := quefastore.New(db)
+	store := quefastore.NewWithCatalogSync(db, productstore.RefreshQuefaPrices)
 	fallback := quefaapp.RuntimeConfig{
 		APIBaseURL:                    cfg.APIBaseURL,
 		PartnerID:                     cfg.PartnerID,

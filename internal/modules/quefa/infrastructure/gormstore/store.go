@@ -12,7 +12,10 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-type Store struct{ db *gorm.DB }
+type Store struct {
+	db            *gorm.DB
+	onCatalogSync func(*gorm.DB, map[string]quefacontract.CatalogPrice) error
+}
 
 var (
 	_ quefacontract.Store              = (*Store)(nil)
@@ -22,6 +25,10 @@ var (
 )
 
 func New(db *gorm.DB) *Store { return &Store{db: db} }
+
+func NewWithCatalogSync(db *gorm.DB, sync func(*gorm.DB, map[string]quefacontract.CatalogPrice) error) *Store {
+	return &Store{db: db, onCatalogSync: sync}
+}
 
 // TxStore wraps Store to satisfy both CheckoutRepository and Transaction inside an active DB transaction.
 type TxStore struct{ *Store }
@@ -54,7 +61,7 @@ func first[T any](q *gorm.DB) (*T, error) {
 
 func (s *Store) WithinTransaction(ctx context.Context, fn func(quefacontract.Transaction) error) error {
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		return fn(New(tx).asTx())
+		return fn(NewWithCatalogSync(tx, s.onCatalogSync).asTx())
 	})
 }
 
@@ -93,7 +100,17 @@ func (s *Store) SaveCatalog(catalog *quefadomain.Catalog) error {
 	if catalog == nil || strings.TrimSpace(catalog.Profile) == "" {
 		return errors.New("quefa catalog profile required")
 	}
-	return s.db.Save(catalog).Error
+	if err := s.db.Save(catalog).Error; err != nil {
+		return err
+	}
+	if s.onCatalogSync == nil || catalog.LastErrorCode != "" {
+		return nil
+	}
+	prices, err := quefacontract.FixedCNYPrices(catalog)
+	if err != nil {
+		return err
+	}
+	return s.onCatalogSync(s.db, prices)
 }
 
 func (s *Store) CreateCheckout(input quefacontract.CheckoutInput) error {

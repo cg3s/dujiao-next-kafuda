@@ -462,6 +462,31 @@ describe('ProductEditModal Direct SKU edits', () => {
 })
 
 describe('ProductEditModal Quefa Hosted SKU auto-sync', () => {
+  it('loads a saved automatic rule, previews its cap, and saves a manual SKU override', async () => {
+    const product = productResponse(9, 'PH').data.data
+    api.getProduct.mockResolvedValue({ data: { data: {
+      ...product, fulfillment_type: 'quefa_hosted', quefa_pricing: { enabled: true, percent: '20', max_markup: '15' },
+      skus: [{ ...product.skus[0], sku_code: 'local-plus', spec_values: { product_code: 'plus' } }],
+    } } })
+    api.getQuefaCatalog.mockResolvedValue({ data: { data: { products: [
+      { product_code: 'plus', title: 'Plus', currency: 'CNY', supply_price: '100', min_sale_price: '0', available: true },
+    ] } } })
+    const context = mountModal()
+    context.productId = 9
+    context.open = true
+    await flushRequests()
+    expect(host.querySelector<HTMLInputElement>('input[readonly][type="number"]')?.value).toBe('115')
+    const manual = [...host.querySelectorAll('label')].find(label => label.textContent?.includes('quefa.manualPrice'))
+    manual!.querySelector('input')!.click()
+    await nextTick()
+    const price = host.querySelector<HTMLInputElement>('input[placeholder="admin.products.form.skuPricePlaceholder"]')!
+    price.value = '123'
+    price.dispatchEvent(new Event('input', { bubbles: true }))
+    await nextTick()
+    const payload = submitUpdate()
+    expect(payload.quefa_pricing).toEqual({ enabled: true, percent: 20, max_markup: 15, manual_skus: ['local-plus'] })
+    expect(payload.skus[0].price_amount).toBe(123)
+  })
   it('auto-syncs Quefa catalog into region-tabbed SKUs on edit, preserves saved prices, blocks quote_required, and supports batch markup across regions', async () => {
     api.getProduct.mockResolvedValue({
       data: {
