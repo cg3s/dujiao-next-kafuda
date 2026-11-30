@@ -20,7 +20,8 @@ vi.mock('@/components/admin/MediaPicker.vue', () => ({ default: { render: () => 
 vi.mock('vue-i18n', async (importOriginal) => {
   const actual = await importOriginal<typeof import('vue-i18n')>()
   const { ref } = await import('vue')
-  return { ...actual, useI18n: () => ({ t: (key: string) => key, locale: ref('zh-CN') }) }
+  const t = (key: string, params: Record<string, unknown> = {}) => [key, ...Object.values(params)].join(' ')
+  return { ...actual, useI18n: () => ({ t, locale: ref('zh-CN') }) }
 })
 vi.mock('@/components/ui/dialog', async () => {
   const { defineComponent } = await import('vue')
@@ -472,7 +473,7 @@ describe('ProductEditModal Quefa Hosted SKU auto-sync', () => {
           fulfillment_type: 'quefa_hosted',
           skus: [{
             id: 91,
-            sku_code: 'chatgpt_plus_cdk_1m',
+            sku_code: 'local-plus',
             spec_values: { product_code: 'chatgpt_plus_cdk_1m', 'zh-CN': 'Plus 月卡自定义' },
             price_amount: 145,
             cost_price_amount: 112,
@@ -538,15 +539,19 @@ describe('ProductEditModal Quefa Hosted SKU auto-sync', () => {
     // First region tab (PH) shows only the 2 PH SKUs
     const phCodeInputs = [...host.querySelectorAll<HTMLInputElement>('input[placeholder="admin.products.form.skuCodePlaceholder"]')]
     expect(phCodeInputs.map((el) => el.value)).toEqual([
-      'chatgpt_plus_cdk_1m',
+      'local-plus',
       'chatgpt_pro_cdk_1m',
     ])
+    expect(phCodeInputs[0]?.parentElement?.textContent).toContain('chatgpt_plus_cdk_1m')
+    expect(host.textContent).toContain('ChatGPT Plus 月卡')
 
     const priceInputs = [...host.querySelectorAll<HTMLInputElement>('input[placeholder="admin.products.form.skuPricePlaceholder"]')]
     const costInputs = [...host.querySelectorAll<HTMLInputElement>('input[placeholder="admin.products.form.skuCostPricePlaceholder"]')]
     // Existing SKU preserves saved price & cost; newly synced fixed-price SKU prefills supply cost and starts at price 0 (inactive)
     expect(priceInputs[0]?.value).toBe('145')
     expect(costInputs[0]?.value).toBe('112')
+    expect(priceInputs[0]?.parentElement?.textContent).toContain('115.00 CNY')
+    expect(costInputs[0]?.parentElement?.textContent).toContain('110.00 CNY')
     expect(priceInputs[1]?.value).toBe('0')
     expect(costInputs[1]?.value).toBe('1000')
 
@@ -568,7 +573,7 @@ describe('ProductEditModal Quefa Hosted SKU auto-sync', () => {
     expect(payload.skus).toHaveLength(3)
     expect(payload.skus[0]).toMatchObject({
       id: 91,
-      sku_code: 'chatgpt_plus_cdk_1m',
+      sku_code: 'local-plus',
       spec_values: expect.objectContaining({ product_code: 'chatgpt_plus_cdk_1m', country: 'PH' }),
       price_amount: 123.2,
       cost_price_amount: 112,

@@ -789,10 +789,9 @@ const quefaCatalogError = ref('')
 const quefaCatalogSyncedAt = ref('')
 const quefaBlockReasons = ref<string[]>([])
 const quefaAvailability = ref<Record<string, boolean>>({})
-const quefaQuoteRequired = ref<Record<string, boolean>>({})
+const quefaProductsByCode = ref(new Map<string, QuefaCatalogProduct>())
 const quefaSupplyCostCNY = ref<Record<string, number>>({})
 const quefaFloorCNY = ref<Record<string, number>>({})
-const quefaDeliveryModes = ref<Record<string, string[]>>({})
 const quefaSearchQuery = ref('')
 const quefaOnlySellable = ref(false)
 
@@ -807,10 +806,9 @@ const resetQuefaCatalog = () => {
   quefaCatalogSyncedAt.value = ''
   quefaBlockReasons.value = []
   quefaAvailability.value = {}
-  quefaQuoteRequired.value = {}
+  quefaProductsByCode.value = new Map()
   quefaSupplyCostCNY.value = {}
   quefaFloorCNY.value = {}
-  quefaDeliveryModes.value = {}
   quefaSearchQuery.value = ''
   quefaOnlySellable.value = false
 }
@@ -883,10 +881,9 @@ const loadQuefaCatalog = async (sync: boolean) => {
         .map((item) => [quefaSKUKey(item), item]),
     )
     const availableMap: Record<string, boolean> = {}
-    const quoteReqMap: Record<string, boolean> = {}
+    const productsByCode = new Map<string, QuefaCatalogProduct>()
     const supplyMap: Record<string, number> = {}
     const floorMap: Record<string, number> = {}
-    const deliveryModesMap: Record<string, string[]> = {}
 
     const merged: SKUFormItem[] = products.map((item, idx) => {
       const productCode = String(item.product_code || '').trim()
@@ -896,10 +893,7 @@ const loadQuefaCatalog = async (sync: boolean) => {
       const quoteRequired = Boolean(item.quote_required)
       const sellable = Boolean(item.available && !quoteRequired && Number.isFinite(supply) && supply > 0)
       availableMap[key] = sellable
-      quoteReqMap[key] = quoteRequired
-      if (Array.isArray(item.delivery_modes)) {
-        deliveryModesMap[key] = item.delivery_modes
-      }
+      productsByCode.set(key, item)
       const presetCost = Number.isFinite(supply) && supply > 0 ? roundCurrencyAmount(supply) : undefined
       if (presetCost !== undefined) {
         supplyMap[key] = presetCost
@@ -930,10 +924,9 @@ const loadQuefaCatalog = async (sync: boolean) => {
 
     form.skus = merged
     quefaAvailability.value = availableMap
-    quefaQuoteRequired.value = quoteReqMap
+    quefaProductsByCode.value = productsByCode
     quefaSupplyCostCNY.value = supplyMap
     quefaFloorCNY.value = floorMap
-    quefaDeliveryModes.value = deliveryModesMap
     quefaCatalogStale.value = Boolean(payload?.stale)
     quefaBlockReasons.value = Array.isArray(payload?.readiness?.block_reasons) ? payload.readiness.block_reasons : []
     quefaCatalogSyncedAt.value = payload?.synced_at ? new Date(payload.synced_at).toLocaleString() : ''
@@ -961,16 +954,11 @@ const skuRegion = (sku: SKUFormItem) => (
     ? resolveQuefaGroupKey(sku)
     : (sku.spec_values.country?.trim().toUpperCase() || unknownSKURegion)
 )
-const quefaSKUDeliveryLabel = (sku: SKUFormItem) => {
-  const key = quefaSKUKey(sku)
-  const modeKey = resolveQuefaDeliveryModeKey({
-    sku_code: sku.sku_code,
-    spec_values: sku.spec_values,
-    delivery_modes: quefaDeliveryModes.value[key],
-  })
-  return t(`quefa.deliveryModes.${modeKey}`)
-}
-const indexedSKUs = computed(() => form.skus.map((sku, index) => ({ sku, index })))
+const indexedSKUs = computed(() => form.skus.map((sku, index) => ({
+  sku,
+  index,
+  upstream: isQuefa.value ? quefaProductsByCode.value.get(quefaSKUKey(sku)) : undefined,
+})))
 const directSKURegions = computed(() => {
   if (!isDirect.value && !isQuefa.value) return []
   const counts = new Map<string, number>()
@@ -1645,7 +1633,7 @@ watch(
                 <div v-if="isQuefa && visibleSKUs.length === 0" class="rounded-lg border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
                   {{ t('quefa.catalogFilters.noMatches') }}
                 </div>
-                <div v-for="{ sku, index } in visibleSKUs" :key="`sku-${index}-${sku.id || 0}`" class="rounded-lg border border-border bg-background p-4 space-y-3">
+                <div v-for="{ sku, index, upstream } in visibleSKUs" :key="`sku-${index}-${sku.id || 0}`" class="rounded-lg border border-border bg-background p-4 space-y-3">
                   <div class="flex items-center justify-between">
                     <div class="text-xs font-medium text-muted-foreground">{{ t('admin.products.form.skuItemTitle', { index: index + 1 }) }}</div>
                     <Button v-if="!editingIsMapped && !isDirect && !isQuefa" type="button" size="sm" variant="destructive" @click="removeSKU(index)">
@@ -1657,6 +1645,8 @@ watch(
                     <div class="md:col-span-1">
                       <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.products.form.skuCode') }}</label>
                       <Input v-model="sku.sku_code" :placeholder="t('admin.products.form.skuCodePlaceholder')" :disabled="editingIsMapped" />
+                      <p v-if="upstream" class="mt-1 break-all text-xs text-muted-foreground">{{ t('quefa.upstreamValue', { value: upstream.product_code }) }}</p>
+                      <p v-else-if="isQuefa && quefaCatalogStale !== null" class="mt-1 break-all text-xs text-amber-600">{{ t('quefa.upstreamMissing', { code: sku.spec_values.product_code || sku.sku_code }) }}</p>
                     </div>
                     <div :class="form.fulfillment_type === 'manual' ? 'md:col-span-1' : 'md:col-span-2'">
                       <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.products.form.skuSpec', { lang: getCurrentLangName() }) }}</label>
@@ -1666,21 +1656,25 @@ watch(
                         <p v-if="catalogStale !== null && !directAvailability[directSKUKey(sku)]" class="text-xs text-amber-600">{{ t('kafuda.unavailable') }}</p>
                         <p v-else-if="directReviewRequired[directSKUKey(sku)]" class="text-xs text-amber-600">{{ t('kafuda.review') }}</p>
                       </template>
-                      <template v-else-if="isQuefa">
-                        <p class="mt-1 text-xs text-muted-foreground">
-                          {{ sku.spec_values.product_code || sku.sku_code }} · {{ quefaSKUDeliveryLabel(sku) }}<template v-if="quefaSupplyCostCNY[quefaSKUKey(sku)] !== undefined"> · ¥{{ quefaSupplyCostCNY[quefaSKUKey(sku)]?.toFixed(2) }}</template>
-                        </p>
-                        <p v-if="quefaCatalogStale !== null && quefaQuoteRequired[quefaSKUKey(sku)]" class="text-xs text-amber-600">{{ t('quefa.skuQuoteRequired') }}</p>
-                        <p v-else-if="quefaCatalogStale !== null && !quefaAvailability[quefaSKUKey(sku)]" class="text-xs text-amber-600">{{ t('quefa.skuUnavailable') }}</p>
-                      </template>
+                      <p v-else-if="upstream" class="mt-1 break-words text-xs text-muted-foreground">
+                        {{ t('quefa.upstreamValue', { value: upstream.title }) }}
+                        <span v-if="upstream.payment_country"> · {{ upstream.payment_country }}</span>
+                        · {{ t(`quefa.deliveryModes.${resolveQuefaDeliveryModeKey(upstream)}`) }}
+                      </p>
                     </div>
                     <div class="md:col-span-1">
                       <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.products.form.skuPrice') }}</label>
                       <Input v-model.number="sku.price_amount" type="number" step="0.01" min="0" :placeholder="t('admin.products.form.skuPricePlaceholder')" />
+                      <p v-if="upstream && !upstream.quote_required" class="mt-1 text-xs text-muted-foreground">
+                        {{ t('quefa.upstreamMinSalePrice', { amount: upstream.min_sale_price, currency: upstream.currency }) }}
+                      </p>
                     </div>
                     <div class="md:col-span-1">
                       <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.products.form.skuCostPrice') }}</label>
                       <Input v-model.number="sku.cost_price_amount" type="number" step="0.01" min="0" :placeholder="t('admin.products.form.skuCostPricePlaceholder')" :disabled="editingIsMapped" />
+                      <p v-if="upstream" class="mt-1 text-xs text-muted-foreground">
+                        {{ upstream.quote_required ? t('quefa.skuQuoteRequired') : t('quefa.upstreamSupplyPrice', { amount: upstream.supply_price, currency: upstream.currency }) }}
+                      </p>
                       <p v-if="editingIsMapped" class="mt-1 text-xs text-muted-foreground">{{ t('admin.products.form.costPriceAutoFromUpstream') }}</p>
                       <template v-else-if="isDirect && sku.is_active">
                         <p v-if="sku.cost_price_amount === ''" class="mt-1 text-xs text-amber-600">{{ t('kafuda.costMissing') }}</p>
@@ -1717,6 +1711,9 @@ watch(
                           <Label class="text-sm text-muted-foreground">{{ t('admin.products.form.skuActive') }}</Label>
                         </div>
                       </div>
+                      <p v-if="upstream" class="sm:col-span-2 text-xs text-muted-foreground">
+                        {{ t('quefa.upstreamValue', { value: t(upstream.available ? 'quefa.available' : 'quefa.unavailable') }) }}
+                      </p>
                     </div>
                   </div>
                 </div>
