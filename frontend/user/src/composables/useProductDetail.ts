@@ -517,7 +517,9 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
   const syncActiveSkuSpec = () => {
     const specs = directSkuSpecs.value
     if (isHostedRecharge.value) {
-      if (!specs.some(({ value }) => value === activeSkuSpec.value)) activeSkuSpec.value = ''
+      if (!specs.some(({ value }) => value === activeSkuSpec.value)) {
+        activeSkuSpec.value = specs[0]?.value ?? ''
+      }
       return
     }
     if (specs.length === 0) {
