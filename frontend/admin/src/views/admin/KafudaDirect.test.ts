@@ -5,6 +5,7 @@ const api = vi.hoisted(() => ({
   getKafudaConfig: vi.fn(),
   updateKafudaConfig: vi.fn(),
   testKafudaConfig: vi.fn(),
+  getKafudaCatalog: vi.fn(),
   syncKafudaCatalog: vi.fn(),
 }))
 
@@ -14,14 +15,15 @@ const notify = vi.hoisted(() => ({
 }))
 
 const auth = vi.hoisted(() => ({
-  hasPermission: vi.fn(() => true),
+  hasPermission: vi.fn<(permission: string) => boolean>(() => true),
 }))
 
 vi.mock('vue-i18n', async (importOriginal) => {
   const actual = await importOriginal<typeof import('vue-i18n')>()
+  const { ref } = await import('vue')
   return {
     ...actual,
-    useI18n: () => ({ t: (key: string) => key, te: () => true }),
+    useI18n: () => ({ t: (key: string, params?: { time?: string }) => params?.time || key, te: () => true, locale: ref('en-US') }),
   }
 })
 
@@ -51,6 +53,7 @@ describe('KafudaDirect', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     auth.hasPermission.mockReturnValue(true)
+    api.getKafudaCatalog.mockResolvedValue({ data: { data: { options: [], stale: true } } })
     host = document.createElement('div')
     document.body.appendChild(host)
   })
@@ -70,6 +73,79 @@ describe('KafudaDirect', () => {
 
   const findButton = (label: string) =>
     [...host.querySelectorAll('button')].find((btn) => btn.textContent?.trim() === label)
+
+  it('shows the cached SKUs, filters the snapshot and replaces its rows after a sync', async () => {
+    api.getKafudaConfig.mockResolvedValue({ data: { data: { configured: true } } })
+    const options = [
+      { sku_code: 'GPT-PLUS-PH', plan: 'plus', label: 'Plus', country: 'PH', available: true, currency: 'PHP', estimated_local_minor: 98214, local_exponent: 2, estimated_cost_cny: 123.45 },
+      { sku_code: 'GPT-PLUS-JP', plan: 'plus', label: 'Plus', country: 'JP', available: false, currency: 'JPY', estimated_local_minor: 2800, local_exponent: 0 },
+      { sku_code: 'GPT-GO-US', plan: 'go', label: 'Go', country: 'US', available: true, currency: 'USD', estimated_local_minor: 800 },
+    ]
+    api.getKafudaCatalog.mockResolvedValue({ data: { data: {
+      options, stale: true, enabled: true, synced_at: '2026-11-30T08:00:00Z', fx_unavailable: true,
+    } } })
+    api.syncKafudaCatalog.mockResolvedValue({ data: { data: {
+      options: [{ ...options[2], sku_code: 'GPT-GO-CL', country: 'CL', currency: 'CLP', estimated_local_minor: 6714 }],
+      stale: false, enabled: true, synced_at: '2026-12-01T08:00:00Z',
+    } } })
+
+    await mountPage()
+
+    const snapshot = host.querySelector('section[aria-labelledby="kafuda-catalog-title"]')!
+    expect(api.getKafudaCatalog).toHaveBeenCalledOnce()
+    expect(snapshot.textContent).toContain('kafuda.config.status.catalogStale')
+    expect(snapshot.textContent).toContain('kafuda.config.catalog.fxUnavailable')
+    expect(snapshot.textContent).toContain('982.14 PHP')
+    expect(snapshot.textContent).toContain('123.45 CNY')
+    expect(snapshot.textContent).toContain('2800 JPY')
+    expect(snapshot.textContent).toContain('8.00 USD')
+    expect(snapshot.textContent).toContain('Philippines')
+    const skuCodes = () => [...snapshot.querySelectorAll('tbody tr td:first-child')]
+      .map(cell => cell.textContent?.trim())
+
+    findButton('Plus (2)')!.click()
+    await flush()
+    expect(skuCodes()).toEqual(['GPT-PLUS-PH', 'GPT-PLUS-JP'])
+    findButton('kafuda.config.catalog.unavailable')!.click()
+    await flush()
+    expect(skuCodes()).toEqual(['GPT-PLUS-JP'])
+    const search = snapshot.querySelector('input')!
+    search.value = 'Philippines'
+    search.dispatchEvent(new Event('input'))
+    await flush()
+    expect(snapshot.textContent).toContain('kafuda.config.catalog.noMatches')
+    findButton('kafuda.config.catalog.reset')!.click()
+    await flush()
+    expect(skuCodes()).toHaveLength(3)
+
+    findButton('Plus (2)')!.click()
+    await flush()
+    findButton('kafuda.config.actions.syncCatalog')!.click()
+    await flush()
+    await flush()
+    expect(api.syncKafudaCatalog).toHaveBeenCalledOnce()
+    expect(api.getKafudaCatalog).toHaveBeenCalledOnce()
+    expect(skuCodes()).toEqual(['GPT-GO-CL'])
+    expect(snapshot.textContent).toContain('kafuda.config.status.catalogFresh')
+    expect(snapshot.textContent).toContain('6714 CLP')
+  })
+
+  it('allows retrying a failed snapshot read and respects catalog read permission', async () => {
+    api.getKafudaConfig.mockResolvedValue({ data: { data: {} } })
+    api.getKafudaCatalog.mockRejectedValueOnce(new Error('Catalog read failed'))
+    await mountPage()
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe('Catalog read failed')
+    findButton('kafuda.retryRead')!.click()
+    await flush()
+    expect(api.getKafudaCatalog).toHaveBeenCalledTimes(2)
+    expect(host.textContent).toContain('kafuda.config.catalog.empty')
+
+    unmount?.()
+    auth.hasPermission.mockImplementation(permission => permission !== 'GET:/admin/kafuda-gpt/catalog')
+    await mountPage()
+    expect(api.getKafudaCatalog).toHaveBeenCalledTimes(2)
+    expect(host.querySelector('#kafuda-catalog-title')).toBeNull()
+  })
 
   it('loads config, lets operator pick a card, and omits blank api_key on save', async () => {
     const initial = {

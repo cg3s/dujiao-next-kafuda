@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, reactive, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { adminAPI, type QuefaCatalogProduct } from '@/api/admin'
+import { adminAPI, type KafudaCatalogOption, type QuefaCatalogProduct } from '@/api/admin'
 import type { AdminProduct, AdminCategory, AdminProductSKU, AdminPaymentChannel, LocalizedText } from '@/api/types'
 import MediaPicker from '@/components/admin/MediaPicker.vue'
 import RichEditor from '@/components/RichEditor.vue'
@@ -1040,19 +1040,6 @@ const visibleSKUs = computed(() => {
   })
 })
 
-type DirectOption = {
-  sku_code: string
-  plan: string
-  country: string
-  label: string
-  available: boolean
-  catalog_revision: number
-  currency?: string
-  estimated_local_minor?: number | null
-  local_exponent?: number | null
-  estimated_cost_cny?: number | null
-}
-
 const roundCurrencyAmount = (value: number) => Math.round(value * 100) / 100
 const isValidMarkupValue = (value: number) => Number.isFinite(value) && value >= 0 && roundCurrencyAmount(value) === value
 
@@ -1085,7 +1072,7 @@ const loadDirectCatalog = async (sync: boolean) => {
     const response = sync ? await adminAPI.syncKafudaCatalog() : await adminAPI.getKafudaCatalog()
     if (!isCurrent()) return
     const catalog = response.data.data
-    const options: DirectOption[] = Array.isArray(catalog.options) ? catalog.options : []
+    const options: KafudaCatalogOption[] = Array.isArray(catalog.options) ? catalog.options : []
     const old = new Map(
       form.skus
         .filter((item) => Boolean(item.spec_values.plan && item.spec_values.country))

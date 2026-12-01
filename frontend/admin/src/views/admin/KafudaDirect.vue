@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import {
   adminAPI,
   type KafudaCardProduct,
+  type KafudaCatalogData,
   type KafudaConfigData,
   type KafudaConfigUpdatePayload,
 } from '@/api/admin'
@@ -14,6 +15,7 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
+import KafudaCatalogSnapshot from './components/KafudaCatalogSnapshot.vue'
 import {
   Table,
   TableBody,
@@ -53,6 +55,9 @@ const status = reactive({
 })
 
 const cards = ref<KafudaCardProduct[]>([])
+const catalog = ref<KafudaCatalogData | null>(null)
+const catalogLoading = ref(false)
+const catalogError = ref('')
 
 const form = reactive({
   api_base_url: 'https://kafuda.com',
@@ -71,6 +76,7 @@ const form = reactive({
 
 const canUpdate = computed(() => authStore.hasPermission('PUT:/admin/kafuda-gpt/config'))
 const canTest = computed(() => authStore.hasPermission('POST:/admin/kafuda-gpt/config/test'))
+const canReadCatalog = computed(() => authStore.hasPermission('GET:/admin/kafuda-gpt/catalog'))
 const canSync = computed(() => authStore.hasPermission('POST:/admin/kafuda-gpt/catalog/sync'))
 
 const maxCostUSD = computed(() => {
@@ -158,6 +164,22 @@ const loadConfig = async () => {
   }
 }
 
+const loadCatalog = async () => {
+  if (!canReadCatalog.value || catalogLoading.value || syncing.value) return
+  catalogLoading.value = true
+  catalogError.value = ''
+  try {
+    const res = await adminAPI.getKafudaCatalog()
+    catalog.value = res.data?.data ?? null
+  } catch (err) {
+    catalogError.value = err instanceof Error && err.message ? err.message : t('kafuda.failed')
+  } finally {
+    catalogLoading.value = false
+  }
+}
+
+const reload = () => Promise.all([loadConfig(), loadCatalog()])
+
 const buildPayload = (): KafudaConfigUpdatePayload => {
   const payload: KafudaConfigUpdatePayload = {
     api_base_url: form.api_base_url.trim(),
@@ -240,10 +262,14 @@ const handleTestConnection = async () => {
 }
 
 const handleSyncCatalog = async () => {
-  if (!canSync.value) return
+  if (!canSync.value || catalogLoading.value || syncing.value) return
   syncing.value = true
   try {
-    await adminAPI.syncKafudaCatalog()
+    const res = await adminAPI.syncKafudaCatalog()
+    if (canReadCatalog.value) {
+      catalog.value = res.data?.data ?? null
+      catalogError.value = ''
+    }
     notifySuccess(t('kafuda.config.alerts.syncSuccess'))
     await loadConfig()
   } catch (err) {
@@ -260,9 +286,7 @@ const selectCard = (code: string) => {
   form.product_code = code
 }
 
-onMounted(() => {
-  loadConfig()
-})
+onMounted(reload)
 </script>
 
 <template>
@@ -282,8 +306,8 @@ onMounted(() => {
         <p class="text-sm text-muted-foreground">{{ t('kafuda.config.subtitle') }}</p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <Button type="button" variant="outline" size="sm" :disabled="loading" @click="loadConfig">
-          <RefreshCw class="mr-1.5 h-4 w-4" :class="{ 'animate-spin': loading }" />
+        <Button type="button" variant="outline" size="sm" :disabled="loading || catalogLoading || syncing" @click="reload">
+          <RefreshCw class="mr-1.5 h-4 w-4" :class="{ 'animate-spin': loading || catalogLoading }" />
           {{ t('kafuda.config.actions.reload') }}
         </Button>
         <Button
@@ -301,7 +325,7 @@ onMounted(() => {
           type="button"
           variant="outline"
           size="sm"
-          :disabled="syncing || loading || !status.configured"
+          :disabled="syncing || loading || catalogLoading || !status.configured"
           @click="handleSyncCatalog"
         >
           {{ syncing ? t('kafuda.config.actions.syncing') : t('kafuda.config.actions.syncCatalog') }}
@@ -587,6 +611,15 @@ onMounted(() => {
         </Table>
       </div>
     </div>
+
+    <KafudaCatalogSnapshot
+      v-if="canReadCatalog"
+      :catalog="catalog"
+      :loading="catalogLoading"
+      :syncing="syncing"
+      :error="catalogError"
+      @retry="loadCatalog"
+    />
 
     <!-- Section 3: Collapsible Advanced Settings -->
     <div class="rounded-lg border bg-card p-6 space-y-4">

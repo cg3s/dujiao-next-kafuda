@@ -350,6 +350,27 @@ export interface KafudaCardProduct {
   min_amount_cents: number
 }
 
+export interface KafudaCatalogOption {
+  sku_code: string
+  plan: string
+  country: string
+  label: string
+  available: boolean
+  catalog_revision: number
+  currency?: string
+  estimated_local_minor?: number | null
+  local_exponent?: number | null
+  estimated_cost_cny?: number | null
+}
+
+export interface KafudaCatalogData {
+  options: KafudaCatalogOption[]
+  stale: boolean
+  enabled?: boolean
+  synced_at?: string
+  fx_unavailable?: boolean
+}
+
 export interface KafudaConfigData {
   api_base_url: string
   has_api_key: boolean
