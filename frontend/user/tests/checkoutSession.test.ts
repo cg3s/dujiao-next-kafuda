@@ -58,7 +58,7 @@ test('storefront purchase flows use the correct product selection and browser se
   const { useBuyNowStore } = await vite.ssrLoadModule('/src/stores/buyNow.ts')
   const { default: i18n } = await vite.ssrLoadModule('/src/i18n/index.ts')
 
-  await t.test('hosted direct recharge starts with specs and requires a new region when switching specs', async (scenario) => {
+  await t.test('hosted direct recharge starts with specs, then selects a region and updates the price', async (scenario) => {
     Object.assign(browserWindow, { location: { origin: 'https://shop.test' } })
     const { useProductDetail } = await vite.ssrLoadModule('/src/composables/useProductDetail.ts')
     const sku = (id: number, plan: string, country: string, price_amount: string) => ({
@@ -69,7 +69,16 @@ test('storefront purchase flows use the correct product selection and browser se
       is_active: true,
       stock_status: 'in_stock',
     })
-    const skus = [sku(1, 'plus', 'PH', '120.00'), sku(2, 'plus', 'EG', '100.00'), sku(3, 'pro', 'PH', '300.00')]
+    const skus = [
+      sku(1, 'plus', 'PH', '120.00'),
+      sku(2, 'plus', 'EG', '100.00'),
+      sku(3, 'pro', 'PH', '300.00'),
+      sku(4, 'pro', 'EG', '250.00'),
+      { ...sku(5, 'go', 'PH', '50.00'), stock_status: 'out_of_stock' },
+      sku(6, 'go', 'JP', '80.00'),
+      sku(7, 'go', 'US', '85.00'),
+      { ...sku(8, 'team', 'EG', '500.00'), stock_status: 'out_of_stock' },
+    ]
     let product = {
       id: 1, slug: 'direct-fixture', skus, stock_status: 'in_stock', purchase_type: 'guest',
       fulfillment_type: 'hosted_recharge', price_amount: '100.00',
@@ -90,7 +99,7 @@ test('storefront purchase flows use the correct product selection and browser se
     app.use(createPinia()).use(router).use(i18n).use(createHead()).mount({})
     scenario.after(() => app.unmount())
     for (let attempt = 0; detail.loading.value && attempt < 100; attempt++) await delay(10)
-    assert.deepEqual(detail.directSkuSpecs.value.map(({ label }) => label), ['Plus 1M', 'Pro 1M'])
+    assert.deepEqual(detail.directSkuSpecs.value.map(({ label }) => label), ['Plus 1M', 'Pro 1M', 'Go 1M', 'Team 1M'])
     assert.equal(detail.activeSkuSpec.value, '')
     assert.deepEqual(detail.visibleSkus.value, [])
     assert.equal(detail.canPurchase.value, false)
@@ -99,17 +108,25 @@ test('storefront purchase flows use the correct product selection and browser se
     assert.deepEqual(detail.visibleSkus.value.map((row: { id: number }) => row.id), [2, 1])
     assert.equal(detail.isLowestPriceSku(skus[1]), true)
     assert.equal(detail.isLowestPriceSku(skus[0]), false)
-    assert.equal(detail.selectedSkuId.value, 0)
-    assert.equal(detail.canPurchase.value, false)
-    detail.selectedSkuId.value = 1
+    assert.equal(detail.selectedSkuId.value, 2)
+    assert.equal(detail.mobileBarSkuPriceDisplay.value, '100.00 CNY')
     assert.equal(detail.canPurchase.value, true)
+    detail.selectedSkuId.value = 1
 
     detail.selectSkuSpec('pro_1m')
-    assert.deepEqual(detail.visibleSkus.value.map((row: { id: number }) => row.id), [3])
+    assert.deepEqual(detail.visibleSkus.value.map((row: { id: number }) => row.id), [4, 3])
+    assert.equal(detail.selectedSkuId.value, 3)
+    assert.equal(detail.mobileBarSkuPriceDisplay.value, '300.00 CNY')
+    assert.equal(detail.canPurchase.value, true)
+
+    detail.selectSkuSpec('go_1m')
+    assert.equal(detail.selectedSkuId.value, 6)
+    assert.equal(detail.mobileBarSkuPriceDisplay.value, '80.00 CNY')
+    assert.equal(detail.canPurchase.value, true)
+
+    detail.selectSkuSpec('team_1m')
     assert.equal(detail.selectedSkuId.value, 0)
     assert.equal(detail.canPurchase.value, false)
-    detail.selectedSkuId.value = 3
-    assert.equal(detail.canPurchase.value, true)
 
     product = { ...product, id: 2, slug: 'single-region', skus: [skus[2]!] }
     await router.push('/products/single-region')
@@ -118,6 +135,10 @@ test('storefront purchase flows use the correct product selection and browser se
     assert.deepEqual(detail.visibleSkus.value, [])
     assert.equal(detail.selectedSkuId.value, 0)
     assert.equal(detail.canPurchase.value, false)
+    detail.selectSkuSpec('pro_1m')
+    assert.equal(detail.selectedSkuId.value, 3)
+    assert.equal(detail.mobileBarSkuPriceDisplay.value, '300.00 CNY')
+    assert.equal(detail.canPurchase.value, true)
   })
 
   await t.test('direct authorization rejects redirects and hides reflected HTTP errors', async (scenario) => {

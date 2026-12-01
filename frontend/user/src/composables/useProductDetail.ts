@@ -508,6 +508,17 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
     normalizeId: normalizeSkuId,
   })
 
+  const selectHostedRegion = () => {
+    const available = visibleSkus.value.filter(isDirectSkuAvailable)
+    const current = selectedSku.value
+    if (available.includes(current)) return
+    const region = getDirectSkuRegion(current)
+    const sameRegion = region === UNKNOWN_DIRECT_SKU_REGION
+      ? undefined
+      : available.find((sku: any) => getDirectSkuRegion(sku) === region)
+    selectedSkuId.value = normalizeSkuId((sameRegion ?? available[0])?.id)
+  }
+
   const syncActiveSkuSpec = () => {
     const specs = directSkuSpecs.value
     if (isHostedRecharge.value) {
@@ -532,9 +543,10 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
 
   const selectSkuSpec = (spec: string) => {
     if (!directSkuSpecs.value.some(({ value }) => value === spec)) return
-    if (isHostedRecharge.value && activeSkuSpec.value !== spec) selectedSkuId.value = 0
     activeSkuSpec.value = spec
-    if (!isHostedRecharge.value && (!selectedSku.value || skuGroupKey(selectedSku.value) !== spec)) {
+    if (isHostedRecharge.value) {
+      selectHostedRegion()
+    } else if (!selectedSku.value || skuGroupKey(selectedSku.value) !== spec) {
       selectedSkuId.value = skuSelectionForPlan(spec)
     }
   }
@@ -543,9 +555,7 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
     const rows = activeSkus.value
     if (isHostedRecharge.value) {
       syncActiveSkuSpec()
-      if (!isDirectSkuAvailable(selectedSku.value) || skuGroupKey(selectedSku.value) !== activeSkuSpec.value) {
-        selectedSkuId.value = 0
-      }
+      selectHostedRegion()
       return
     }
     if (rows.length === 0) {
