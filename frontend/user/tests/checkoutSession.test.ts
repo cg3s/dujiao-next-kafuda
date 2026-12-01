@@ -58,7 +58,7 @@ test('storefront purchase flows use the correct product selection and browser se
   const { useBuyNowStore } = await vite.ssrLoadModule('/src/stores/buyNow.ts')
   const { default: i18n } = await vite.ssrLoadModule('/src/i18n/index.ts')
 
-  await t.test('hosted direct recharge starts with specs, then selects a region and updates the price', async (scenario) => {
+  await t.test('hosted direct recharge defaults to the first available region for each new spec', async (scenario) => {
     Object.assign(browserWindow, { location: { origin: 'https://shop.test' } })
     const { useProductDetail } = await vite.ssrLoadModule('/src/composables/useProductDetail.ts')
     const sku = (id: number, plan: string, country: string, price_amount: string) => ({
@@ -112,11 +112,14 @@ test('storefront purchase flows use the correct product selection and browser se
     assert.equal(detail.mobileBarSkuPriceDisplay.value, '100.00 CNY')
     assert.equal(detail.canPurchase.value, true)
     detail.selectedSkuId.value = 1
+    detail.selectSkuSpec('plus_1m')
+    assert.equal(detail.selectedSkuId.value, 1)
+    assert.equal(detail.mobileBarSkuPriceDisplay.value, '120.00 CNY')
 
     detail.selectSkuSpec('pro_1m')
     assert.deepEqual(detail.visibleSkus.value.map((row: { id: number }) => row.id), [4, 3])
-    assert.equal(detail.selectedSkuId.value, 3)
-    assert.equal(detail.mobileBarSkuPriceDisplay.value, '300.00 CNY')
+    assert.equal(detail.selectedSkuId.value, 4)
+    assert.equal(detail.mobileBarSkuPriceDisplay.value, '250.00 CNY')
     assert.equal(detail.canPurchase.value, true)
 
     detail.selectSkuSpec('go_1m')

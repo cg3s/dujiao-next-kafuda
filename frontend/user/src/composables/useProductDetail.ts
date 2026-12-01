@@ -510,13 +510,8 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
 
   const selectHostedRegion = () => {
     const available = visibleSkus.value.filter(isDirectSkuAvailable)
-    const current = selectedSku.value
-    if (available.includes(current)) return
-    const region = getDirectSkuRegion(current)
-    const sameRegion = region === UNKNOWN_DIRECT_SKU_REGION
-      ? undefined
-      : available.find((sku: any) => getDirectSkuRegion(sku) === region)
-    selectedSkuId.value = normalizeSkuId((sameRegion ?? available[0])?.id)
+    if (available.includes(selectedSku.value)) return
+    selectedSkuId.value = normalizeSkuId(available[0]?.id)
   }
 
   const syncActiveSkuSpec = () => {
