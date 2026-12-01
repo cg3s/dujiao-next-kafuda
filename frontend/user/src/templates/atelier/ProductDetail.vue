@@ -143,7 +143,7 @@
 
             <!-- 步骤 01：真实 SKU 规格选择 -->
             <HostedRechargeSkuPicker
-              v-if="isHostedRecharge && directSkuSpecs.length"
+              v-if="isDirect && directSkuSpecs.length"
               class="prism-card rounded-[16px] bg-card p-5 sm:p-6"
               :plans="directSkuSpecs"
               :active-plan="activeSkuSpec"

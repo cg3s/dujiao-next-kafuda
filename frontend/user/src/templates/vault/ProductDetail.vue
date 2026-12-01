@@ -134,7 +134,7 @@
 
           <!-- 规格 -->
           <HostedRechargeSkuPicker
-            v-if="isHostedRecharge && directSkuSpecs.length"
+            v-if="isDirect && directSkuSpecs.length"
             class="my-5"
             :plans="directSkuSpecs"
             :active-plan="activeSkuSpec"
@@ -145,27 +145,6 @@
           />
           <div v-else-if="activeSkus.length" class="my-5">
             <h2 class="mb-2.5 text-[13px] font-bold uppercase tracking-[0.04em] text-muted-foreground">{{ t('productDetail.skuTitle') }}</h2>
-            <div
-              v-if="directSkuSpecs.length"
-              role="tablist"
-              :aria-label="t('productDetail.skuTitle')"
-              class="mb-3 flex flex-wrap gap-1.5"
-            >
-              <button
-                v-for="spec in directSkuSpecs"
-                :key="spec.value"
-                type="button"
-                role="tab"
-                :aria-selected="activeSkuSpec === spec.value"
-                class="inline-flex min-h-[34px] items-center rounded-full border px-3 py-1 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                :class="activeSkuSpec === spec.value
-                  ? 'border-primary bg-primary text-white'
-                  : 'border-hairline-strong bg-card text-muted-foreground hover:border-primary hover:text-primary'"
-                @click="selectSkuSpec(spec.value)"
-              >
-                {{ spec.label }}
-              </button>
-            </div>
             <div class="flex flex-wrap gap-2.5">
               <button
                 v-for="sku in visibleSkus"
@@ -181,12 +160,6 @@
                 @click="selectedSkuId = normalizeSkuId(sku.id)"
               >
                 <span>{{ skuButtonLabel(sku) }}</span>
-                <span
-                  v-if="isLowestPriceSku(sku)"
-                  class="pointer-events-none absolute -top-2 right-1.5 rounded-full bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white shadow-sm dark:bg-emerald-500"
-                >
-                  {{ t('directPurchase.lowestPriceTag') }}
-                </span>
               </button>
             </div>
             <p v-if="requiresSKUSelection" class="mt-2 text-[13px] text-warning">{{ t('productDetail.skuRequired') }}</p>
@@ -335,7 +308,7 @@ const {
   selectedSkuWholesaleRules,
   selectedSkuPromotionPrice, selectedSkuPromotionFinalIsMember, selectedSkuPromotionFinalPrice,
   showSelectedSkuMemberBadge,
-  isSkuPurchasable, isLowestPriceSku, skuButtonLabel, selectSkuSpec,
+  isSkuPurchasable, skuButtonLabel, selectSkuSpec,
   quantityEffectiveLimit, quantityEffectiveMin, handleQuantityInput,
   requiresLogin, requiresSKUSelection, canPurchase, cannotPurchaseReason,
   categoryName, images,

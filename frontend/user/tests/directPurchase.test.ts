@@ -8,9 +8,11 @@ import {
   filterDirectSkusByRegion,
   filterDirectSkusBySpec,
   findLowestPriceDirectSkuIds,
+  formatDirectCreditPlanLabel,
   formatDirectSkuRegionLabel,
   getDirectSkuRegion,
   GPT_DIRECT,
+  isDirectCreditSku,
   isDirectSkuAvailable,
   resolveDirectSkuIdForRegion,
   resolveDirectSkuIdForSpec,
@@ -145,20 +147,23 @@ test('resolveDirectSkuIdForRegion prefers the first available SKU in the selecte
   assert.equal(resolveDirectSkuIdForRegion(skus, 'GB', normalize), 0)
 })
 
-test('Classic and Vault product detail pages render direct SKU spec tabs, region buttons, and lowest-price badge', () => {
+test('Classic, Vault, and Atelier product detail pages share the direct SKU picker with grouped plans, regions, and lowest-price badge', () => {
   for (const view of [
     'views/ProductDetail.vue',
     'templates/vault/ProductDetail.vue',
+    'templates/atelier/ProductDetail.vue',
   ]) {
     const source = readFileSync(new URL(`../src/${view}`, import.meta.url), 'utf8')
-    assert.match(source, /directSkuSpecs\.length/, view)
-    assert.match(source, /selectSkuSpec\(spec\.value\)/, view)
-    assert.match(source, /v-for="sku in visibleSkus"/, view)
-    assert.match(source, /skuButtonLabel\(sku\)/, view)
-    assert.match(source, /isLowestPriceSku\(sku\)/, view)
-    assert.match(source, /directPurchase\.lowestPriceTag/, view)
-    assert.doesNotMatch(source, /skuStockText\(sku\)/, view)
+    assert.match(source, /<HostedRechargeSkuPicker[\s\S]*?v-if="isDirect && directSkuSpecs\.length"/, view)
+    assert.match(source, /:plans="directSkuSpecs"/, view)
+    assert.match(source, /:regions="hostedRegionOptions"/, view)
+    assert.match(source, /@select-plan="selectSkuSpec"/, view)
   }
+  const pickerSource = readFileSync(new URL('../src/components/HostedRechargeSkuPicker.vue', import.meta.url), 'utf8')
+  assert.match(pickerSource, /subscriptions/, 'picker groups subscriptions')
+  assert.match(pickerSource, /credits/, 'picker groups credits')
+  assert.match(pickerSource, /formatDirectCreditPlanLabel/, 'picker strips credit prefix')
+  assert.match(pickerSource, /directPurchase\.lowestPriceTag/, 'picker renders lowest-price badge')
   for (const locale of ['zh-CN', 'zh-TW', 'en-US']) {
     const data = JSON.parse(readFileSync(new URL(`../src/i18n/locales/${locale}.json`, import.meta.url), 'utf8'))
     assert.ok(data.directPurchase.skuRegions, `${locale}: skuRegions`)
@@ -167,30 +172,61 @@ test('Classic and Vault product detail pages render direct SKU spec tabs, region
   }
 })
 
-test('direct SKU spec tabs group regions, sort available cheapest first, and localize region labels', () => {
+test('direct SKU spec tabs separate subscriptions from credits and sort specs and regions by lowest available price', () => {
   const skus = [
-    { ...availableSku, id: 1, price_amount: '140.00', spec_values: { plan: 'plus', country: 'US', 'zh-CN': 'Plus' } },
-    { ...availableSku, id: 2, stock_status: 'out_of_stock', price_amount: '60.00', spec_values: { plan: 'plus', country: 'NG', 'zh-CN': 'Plus' } },
-    { ...availableSku, id: 3, price_amount: '100.00', spec_values: { plan: 'plus', country: 'PH', 'zh-CN': 'Plus' } },
-    { ...availableSku, id: 4, price_amount: '750.00', spec_values: { plan: 'pro', country: 'US', 'zh-CN': 'Pro' } },
-    { ...availableSku, id: 5, price_amount: '800.00', spec_values: { plan: 'pro', country: 'PH', 'zh-CN': 'Pro' } },
+    { ...availableSku, id: 10, sku_code: 'GPT-CREDIT1000-PH', price_amount: '255.00', spec_values: { plan: 'credit1000', country: 'PH', 'zh-CN': 'Codex 点数 1000' } },
+    { ...availableSku, id: 11, sku_code: 'GPT-CREDIT250-PH', price_amount: '64.00', spec_values: { plan: 'credit250', country: 'PH', 'zh-CN': 'Codex 点数 250' } },
+    { ...availableSku, id: 12, sku_code: 'GPT-CREDIT500-PH', price_amount: '128.00', spec_values: { plan: 'credit500', country: 'PH', 'zh-CN': 'Codex 点数 500' } },
+    { ...availableSku, id: 4, sku_code: 'GPT-PRO-20X-PH', price_amount: '800.00', spec_values: { plan: 'pro_20x', country: 'PH', 'zh-CN': 'Pro 20x' } },
+    { ...availableSku, id: 5, sku_code: 'GPT-PRO-20X-US', price_amount: '750.00', spec_values: { plan: 'pro_20x', country: 'US', 'zh-CN': 'Pro 20x' } },
+    { ...availableSku, id: 1, sku_code: 'GPT-PLUS-US', price_amount: '140.00', spec_values: { plan: 'plus', country: 'US', 'zh-CN': 'Plus' } },
+    { ...availableSku, id: 2, sku_code: 'GPT-PLUS-NG', stock_status: 'out_of_stock', price_amount: '40.00', spec_values: { plan: 'plus', country: 'NG', 'zh-CN': 'Plus' } },
+    { ...availableSku, id: 3, sku_code: 'GPT-PLUS-PH', price_amount: '100.00', spec_values: { plan: 'plus', country: 'PH', 'zh-CN': 'Plus' } },
+    { ...availableSku, id: 6, sku_code: 'GPT-PLUS-HALF-PH', price_amount: '55.00', spec_values: { plan: 'plus_half', country: 'PH', 'zh-CN': 'Plus 半价' } },
+    { ...availableSku, id: 7, sku_code: 'GPT-GO-EG', price_amount: '26.00', spec_values: { plan: 'go', country: 'EG', 'zh-CN': 'Go' } },
+    { ...availableSku, id: 8, sku_code: 'GPT-TEAM-US', stock_status: 'out_of_stock', price_amount: '10.00', spec_values: { plan: 'team', country: 'US', 'zh-CN': 'Team' } },
   ]
   const getSpecName = (sku: (typeof skus)[number]) => resolveLocalizedSpecName(sku.spec_values, 'zh-CN')
   const normalize = (id: unknown) => Number(id) || 0
 
   assert.deepEqual(buildDirectSkuSpecs(skus, getSpecName), [
-    { value: 'Plus', label: 'Plus' },
-    { value: 'Pro', label: 'Pro' },
+    { value: 'Go', label: 'Go', group: 'subscriptions' },
+    { value: 'Plus 半价', label: 'Plus 半价', group: 'subscriptions' },
+    { value: 'Plus', label: 'Plus', group: 'subscriptions' },
+    { value: 'Pro 20x', label: 'Pro 20x', group: 'subscriptions' },
+    { value: 'Team', label: 'Team', group: 'subscriptions' },
+    { value: 'Codex 点数 250', label: 'Codex 点数 250', group: 'credits' },
+    { value: 'Codex 点数 500', label: 'Codex 点数 500', group: 'credits' },
+    { value: 'Codex 点数 1000', label: 'Codex 点数 1000', group: 'credits' },
   ])
   assert.deepEqual(
     sortDirectSkusByPrice(filterDirectSkusBySpec(skus, 'Plus', getSpecName)).map((sku) => sku.id),
     [3, 1, 2],
   )
   assert.equal(resolveDirectSkuIdForSpec(skus, 'Plus', { getSpecName, normalizeId: normalize }), 3)
-  assert.equal(resolveDirectSkuIdForSpec(skus, 'Pro', { getSpecName, normalizeId: normalize }), 4)
+  assert.equal(resolveDirectSkuIdForSpec(skus, 'Pro 20x', { getSpecName, normalizeId: normalize }), 5)
   assert.equal(resolveDirectSkuIdForSpec(skus, 'Unknown', { getSpecName, normalizeId: normalize }), 0)
   assert.equal(formatDirectSkuRegionLabel('US', 'zh-CN', '未指定地区'), new Intl.DisplayNames(['zh-CN'], { type: 'region' }).of('US'))
   assert.equal(formatDirectSkuRegionLabel(UNKNOWN_DIRECT_SKU_REGION, 'zh-CN', '未指定地区'), '未指定地区')
+})
+
+test('direct credit SKU detection and label formatting handle Kafuda and Quefa naming', () => {
+  assert.equal(isDirectCreditSku({ spec_values: { plan: 'credit250', country: 'PH' } }), true)
+  assert.equal(isDirectCreditSku({ spec_values: { plan: 'credit25000', country: 'PH' } }), true)
+  assert.equal(isDirectCreditSku({ spec_values: { plan: 'codex_500', country: 'PH' } }), true)
+  assert.equal(isDirectCreditSku({ spec_values: { plan: 'plus', country: 'PH' } }), false)
+  assert.equal(isDirectCreditSku({ spec_values: { plan: 'plus_half', country: 'PH' } }), false)
+  assert.equal(isDirectCreditSku({ spec_values: { plan: 'pro_20x', country: 'PH' } }), false)
+  assert.equal(isDirectCreditSku({ sku_code: 'GPT-CREDIT500-PH' }), true)
+  assert.equal(isDirectCreditSku({}, 'Codex 点数 250'), true)
+
+  assert.equal(formatDirectCreditPlanLabel('Codex 点数 250'), '250')
+  assert.equal(formatDirectCreditPlanLabel('Codex 點數 500'), '500')
+  assert.equal(formatDirectCreditPlanLabel('Codex Credits 1000'), '1000')
+  assert.equal(formatDirectCreditPlanLabel('Codex 250'), '250')
+  assert.equal(formatDirectCreditPlanLabel('credit2500'), '2500')
+  assert.equal(formatDirectCreditPlanLabel('250 点'), '250 点')
+  assert.equal(formatDirectCreditPlanLabel('Codex 点数'), 'Codex 点数')
 })
 
 test('localized SKU spec names are extracted verbatim even when mixed with direct metadata', () => {

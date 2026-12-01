@@ -10,9 +10,12 @@ export interface DirectSkuRegionOption {
   label: string
 }
 
+export type DirectSkuSpecGroup = 'subscriptions' | 'credits'
+
 export interface DirectSkuSpecOption {
   value: string
   label: string
+  group?: DirectSkuSpecGroup
 }
 
 export interface HostedSkuChoice {
@@ -126,19 +129,93 @@ export const filterDirectSkusByRegion = <T extends { spec_values?: Record<string
   region: string,
 ): T[] => skus.filter((sku) => getDirectSkuRegion(sku) === region)
 
-export const buildDirectSkuSpecs = <T>(
+const directCreditTokenPattern = /(?:^|[_\-\s])(?:codex|credits?)(?:[_\-\s]|\d|$)/i
+const directCreditLabelPattern = /(?:^|[_\-\s])(?:codex|credits?)(?:[_\-\s]|\d|$)|点数|點數/i
+
+export const isDirectCreditSku = (
+  sku?: { sku_code?: unknown; spec_values?: Record<string, unknown> | null } | null,
+  label?: string,
+): boolean => {
+  const plan = typeof sku?.spec_values?.plan === 'string' ? sku.spec_values.plan.trim() : ''
+  if (plan) return directCreditTokenPattern.test(plan)
+  const code = typeof sku?.sku_code === 'string' ? sku.sku_code.trim() : ''
+  if (code && directCreditTokenPattern.test(code)) return true
+  return Boolean(label && directCreditLabelPattern.test(label.trim()))
+}
+
+export const formatDirectCreditPlanLabel = (label: string): string => {
+  const trimmed = label.trim()
+  const stripped = trimmed
+    .replace(/^codex(?:\s*(?:点数|點數|credits?))?(?:\s+|$)/i, '')
+    .replace(/^credits?[_\-\s]*(?=\d)/i, '')
+    .trim()
+  return stripped || trimmed
+}
+
+export const buildDirectSkuSpecs = <T extends {
+  id?: unknown
+  sku_code?: unknown
+  is_active?: boolean
+  is_sold_out?: boolean
+  stock_status?: string
+  price_amount?: unknown
+  spec_values?: Record<string, unknown> | null
+}>(
   skus: readonly T[],
   getSpecName: (sku: T) => string,
+  getPriceCents?: (sku: T) => number | null,
 ): DirectSkuSpecOption[] => {
-  const seen = new Set<string>()
-  const result: DirectSkuSpecOption[] = []
+  const resolvePrice = getPriceCents ?? ((sku: T) => amountToCents(sku.price_amount))
+  const entries = new Map<string, {
+    value: string
+    label: string
+    group: DirectSkuSpecGroup
+    index: number
+    hasAvailable: boolean
+    minAvailablePrice: number
+    minAnyPrice: number
+  }>()
+
+  let nextIndex = 0
   for (const sku of skus) {
     const label = getSpecName(sku).trim()
-    if (!label || seen.has(label)) continue
-    seen.add(label)
-    result.push({ value: label, label })
+    if (!label) continue
+    const available = isDirectSkuAvailable(sku)
+    const cents = resolvePrice(sku)
+    const price = cents !== null && cents >= 0 ? cents : Number.POSITIVE_INFINITY
+    const group: DirectSkuSpecGroup = isDirectCreditSku(sku, label) ? 'credits' : 'subscriptions'
+    const existing = entries.get(label)
+    if (existing) {
+      if (group === 'credits') existing.group = 'credits'
+      if (available) {
+        existing.hasAvailable = true
+        if (price < existing.minAvailablePrice) existing.minAvailablePrice = price
+      }
+      if (price < existing.minAnyPrice) existing.minAnyPrice = price
+    } else {
+      entries.set(label, {
+        value: label,
+        label,
+        group,
+        index: nextIndex++,
+        hasAvailable: available,
+        minAvailablePrice: available ? price : Number.POSITIVE_INFINITY,
+        minAnyPrice: price,
+      })
+    }
   }
-  return result
+
+  return Array.from(entries.values())
+    .sort((a, b) => {
+      const groupDiff = (a.group === 'credits' ? 1 : 0) - (b.group === 'credits' ? 1 : 0)
+      if (groupDiff !== 0) return groupDiff
+      const availDiff = (a.hasAvailable ? 0 : 1) - (b.hasAvailable ? 0 : 1)
+      if (availDiff !== 0) return availDiff
+      const priceA = a.hasAvailable ? a.minAvailablePrice : a.minAnyPrice
+      const priceB = b.hasAvailable ? b.minAvailablePrice : b.minAnyPrice
+      return (priceA - priceB) || (a.index - b.index)
+    })
+    .map(({ value, label, group }) => ({ value, label, group }))
 }
 
 export const filterDirectSkusBySpec = <T>(

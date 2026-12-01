@@ -154,6 +154,95 @@ test('storefront purchase flows use the correct product selection and browser se
     assert.equal(detail.canPurchase.value, false)
   })
 
+  await t.test('gpt_direct separates subscriptions from credits, sorts specs and regions by price, and selects the cheapest subscription first', async (scenario) => {
+    Object.assign(browserWindow, { location: { origin: 'https://shop.test' } })
+    const { useProductDetail } = await vite.ssrLoadModule('/src/composables/useProductDetail.ts')
+    const directSku = (id: number, sku_code: string, plan: string, country: string, label: string, price_amount: string, stock_status = 'in_stock') => ({
+      id,
+      sku_code,
+      spec_values: { plan, country, 'zh-CN': label, 'zh-TW': label, 'en-US': label },
+      price_amount,
+      is_active: true,
+      stock_status,
+    })
+    // Mirrors alphabetical SKUCode order returned by backend for kafuda_gpt_direct.
+    const skus = [
+      directSku(1, 'GPT-CREDIT1000-PH', 'credit1000', 'PH', 'Codex 点数 1000', '255.00'),
+      directSku(2, 'GPT-CREDIT250-PH', 'credit250', 'PH', 'Codex 点数 250', '64.00'),
+      directSku(3, 'GPT-CREDIT500-PH', 'credit500', 'PH', 'Codex 点数 500', '128.00'),
+      directSku(4, 'GPT-GO-US', 'go', 'US', 'Go', '58.00'),
+      directSku(5, 'GPT-GO-EG', 'go', 'EG', 'Go', '26.00'),
+      directSku(6, 'GPT-PLUS-US', 'plus', 'US', 'Plus', '145.00'),
+      directSku(7, 'GPT-PLUS-NG', 'plus', 'NG', 'Plus', '40.00', 'out_of_stock'),
+      directSku(8, 'GPT-PLUS-PH', 'plus', 'PH', 'Plus', '110.00'),
+      directSku(9, 'GPT-PLUS-HALF-PH', 'plus_half', 'PH', 'Plus 半价', '55.00'),
+      directSku(10, 'GPT-PRO-20X-PH', 'pro_20x', 'PH', 'Pro 20x', '1010.00'),
+      directSku(11, 'GPT-PRO-5X-CL', 'pro_5x', 'CL', 'Pro 5x', '630.00'),
+    ]
+    const product = {
+      id: 10, slug: 'kafuda-gpt-fixture', skus, stock_status: 'in_stock', purchase_type: 'guest',
+      fulfillment_type: 'gpt_direct', price_amount: '26.00',
+    }
+    scenario.mock.method(globalThis, 'fetch', async (url: string) => {
+      assert.equal(url, `/api/v1/public/products/${product.slug}`)
+      return Response.json({ status_code: 0, data: product })
+    })
+    const router = createRouter({ history: createMemoryHistory(), routes: [
+      { name: 'product-detail', path: '/products/:slug', component: {} },
+    ] })
+    await router.push('/products/kafuda-gpt-fixture')
+    let detail!: ReturnType<typeof ProductDetailFactory>
+    const app = renderer.createApp({ setup() {
+      detail = useProductDetail()
+      return () => h('div')
+    } })
+    app.use(createPinia()).use(router).use(i18n).use(createHead()).mount({})
+    scenario.after(() => app.unmount())
+    for (let attempt = 0; detail.loading.value && attempt < 100; attempt++) await delay(10)
+
+    assert.deepEqual(
+      detail.directSkuSpecs.value.map(({ value, group }) => [value, group]),
+      [
+        ['Go', 'subscriptions'],
+        ['Plus 半价', 'subscriptions'],
+        ['Plus', 'subscriptions'],
+        ['Pro 5x', 'subscriptions'],
+        ['Pro 20x', 'subscriptions'],
+        ['Codex 点数 250', 'credits'],
+        ['Codex 点数 500', 'credits'],
+        ['Codex 点数 1000', 'credits'],
+      ],
+    )
+    assert.equal(detail.activeSkuSpec.value, 'Go')
+    assert.equal(detail.selectedSkuId.value, 5)
+    assert.deepEqual(
+      detail.hostedRegionOptions.value.map(({ id, selected, lowest, available, price }) => [id, selected, lowest, available, price]),
+      [
+        [5, true, true, true, '26.00 CNY'],
+        [4, false, false, true, '58.00 CNY'],
+      ],
+    )
+    assert.deepEqual(detail.hostedChannelOptions.value, [])
+    assert.equal(detail.canPurchase.value, true)
+
+    detail.selectSkuSpec('Plus')
+    assert.equal(detail.selectedSkuId.value, 8)
+    assert.deepEqual(
+      detail.hostedRegionOptions.value.map(({ id, selected, lowest, available }) => [id, selected, lowest, available]),
+      [
+        [8, true, true, true],
+        [6, false, false, true],
+        [7, false, false, false],
+      ],
+    )
+    assert.deepEqual(detail.hostedChannelOptions.value, [])
+
+    detail.selectSkuSpec('Codex 点数 250')
+    assert.equal(detail.selectedSkuId.value, 2)
+    assert.equal(detail.mobileBarSkuPriceDisplay.value, '64.00 CNY')
+    assert.equal(detail.canPurchase.value, true)
+  })
+
   await t.test('direct authorization rejects redirects and hides reflected HTTP errors', async (scenario) => {
     const { userOrderAPI } = await vite.ssrLoadModule('/src/api/order.ts')
     const { ApiRequestError } = await vite.ssrLoadModule('/src/api/client.ts')

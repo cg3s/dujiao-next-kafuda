@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Check } from 'lucide-vue-next'
 import { Badge } from '@/components/ui/badge'
-import type { DirectSkuSpecOption, HostedSkuChoice } from '@/utils/directPurchase'
+import { formatDirectCreditPlanLabel, type DirectSkuSpecOption, type HostedSkuChoice } from '@/utils/directPurchase'
 
 const props = defineProps<{
   plans: DirectSkuSpecOption[]
@@ -19,15 +19,20 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const planGroups = computed(() => {
-  const groups = new Map<string, DirectSkuSpecOption[]>()
+  const subscriptions: DirectSkuSpecOption[] = []
+  const credits: DirectSkuSpecOption[] = []
   for (const plan of props.plans) {
-    const credits = plan.value.startsWith('codex_')
-    const key = credits ? 'credits' : 'subscriptions'
-    const plans = groups.get(key) ?? []
-    plans.push(credits ? { ...plan, label: plan.label.replace(/^Codex\s+/i, '') } : plan)
-    groups.set(key, plans)
+    const isCredit = plan.group === 'credits' || (!plan.group && plan.value.startsWith('codex_'))
+    if (isCredit) {
+      credits.push({ ...plan, label: formatDirectCreditPlanLabel(plan.label) })
+    } else {
+      subscriptions.push(plan)
+    }
   }
-  return Array.from(groups, ([key, plans]) => ({ key, plans }))
+  return [
+    { key: 'subscriptions', plans: subscriptions },
+    { key: 'credits', plans: credits },
+  ].filter(group => group.plans.length > 0)
 })
 
 const choiceGroups = computed(() => [

@@ -450,7 +450,7 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
 
   const directSkuSpecs = computed(() => {
     if (isGptDirect.value) {
-      return buildDirectSkuSpecs(activeSkus.value, skuDisplayText)
+      return buildDirectSkuSpecs(activeSkus.value, skuDisplayText, getSkuComparablePriceCents)
     }
     if (isHostedRecharge.value) {
       return buildHostedRechargeSkuPlans(activeSkus.value, t('hostedRecharge.unknownPlan'))
@@ -486,10 +486,10 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
 
   const hostedRegionGroups = computed(() => {
     const groups = new Map<string, any[]>()
-    if (isHostedRecharge.value) {
+    if (isDirect.value) {
       for (const sku of visibleSkus.value) {
         const region = getDirectSkuRegion(sku)
-        const key = region === UNKNOWN_DIRECT_SKU_REGION ? `${region}:${sku.id}` : region
+        const key = isHostedRecharge.value && region !== UNKNOWN_DIRECT_SKU_REGION ? region : `${region}:${sku.id}`
         const variants = groups.get(key)
         if (variants) variants.push(sku)
         else groups.set(key, [sku])
@@ -513,19 +513,21 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
 
   const hostedRegionOptions = computed<HostedSkuChoice[]>(() => hostedRegionGroups.value.map(group => {
     const first = group[0]
-    const selected = group === activeHostedRegion.value
+    const available = isDirectSkuAvailable(first)
+    const selected = available && group === activeHostedRegion.value
     const sku = selected ? selectedSku.value : first
     return {
       id: normalizeSkuId(first.id),
       label: skuButtonLabel(first),
       price: hostedSkuPriceText(sku),
-      available: isDirectSkuAvailable(first),
+      available,
       selected,
       lowest: isLowestPriceSku(sku),
     }
   }))
 
   const hostedChannelOptions = computed<HostedSkuChoice[]>(() => {
+    if (!isHostedRecharge.value) return []
     const variants = activeHostedRegion.value
     if (!variants || variants.length < 2) return []
     const channelLabels = variants.map(sku => t(isHostedChannel2Sku(sku)
@@ -611,10 +613,10 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
       return
     }
     if (isDirect.value && directSkuSpecs.value.length > 0) {
-      const firstAvailable = rows.find((sku: any) => isSkuPurchasable(sku))
-      const defaultSpec = firstAvailable
-        ? skuGroupKey(firstAvailable)
-        : (directSkuSpecs.value[0]?.value ?? '')
+      const firstAvailableSpec = directSkuSpecs.value.find(({ value }) =>
+        filterDirectSkusBySpec(rows, value, skuGroupKey).some((sku: any) => isDirectSkuAvailable(sku)),
+      )?.value
+      const defaultSpec = firstAvailableSpec ?? directSkuSpecs.value[0]?.value ?? ''
       if (defaultSpec) {
         selectedSkuId.value = skuSelectionForPlan(defaultSpec)
         syncActiveSkuSpec()
@@ -786,8 +788,8 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
       const slug = route.params.slug as string
       const response = await productAPI.detail(slug)
       const nextProduct = response.data.data || null
-      if (isHostedRechargeType(nextProduct?.fulfillment_type) &&
-          (!isHostedRecharge.value || nextProduct.slug !== product.value?.slug)) {
+      if (isSingleItemDirectType(nextProduct?.fulfillment_type) &&
+          (!isDirect.value || nextProduct.slug !== product.value?.slug)) {
         selectedSkuId.value = 0
         activeSkuSpec.value = ''
       }
