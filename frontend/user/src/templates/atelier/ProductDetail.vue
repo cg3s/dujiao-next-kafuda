@@ -145,11 +145,8 @@
             <section v-if="activeSkus.length" class="prism-card rounded-[16px] bg-card p-5 sm:p-6">
               <h2 class="mb-3.5 flex items-center text-sm font-bold tracking-[-0.015em] text-foreground">
                 <span class="prism-step-badge mr-2 font-mono">01</span>
-                <span>{{ t('atelier.stepSku') }}</span>
+                <span>{{ t(isHostedRecharge ? 'hostedRecharge.planTitle' : 'atelier.stepSku') }}</span>
               </h2>
-              <h3 v-if="isHostedRecharge && directSkuSpecs.length" class="mb-2 text-xs font-semibold text-muted-foreground">
-                {{ t('hostedRecharge.planTitle') }}
-              </h3>
               <div
                 v-if="isHostedRecharge && directSkuSpecs.length"
                 role="tablist"
@@ -171,8 +168,8 @@
                   {{ spec.label }}
                 </button>
               </div>
-              <h3 v-if="isHostedRecharge" class="mb-2 text-xs font-semibold text-muted-foreground">{{ t('hostedRecharge.regionTitle') }}</h3>
-              <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <h3 v-if="isHostedRecharge && activeSkuSpec" class="mb-2 text-xs font-semibold text-muted-foreground">{{ t('hostedRecharge.regionTitle') }}</h3>
+              <div v-if="!isHostedRecharge || activeSkuSpec" class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 <button
                   v-for="sku in (isHostedRecharge ? visibleSkus : activeSkus)"
                   :key="sku.id"
@@ -215,7 +212,7 @@
                   </div>
                 </button>
               </div>
-              <p v-if="requiresSKUSelection" class="mt-2.5 text-xs font-medium text-warning">{{ t('productDetail.skuRequired') }}</p>
+              <p v-if="!isHostedRecharge && requiresSKUSelection" class="mt-2.5 text-xs font-medium text-warning">{{ t('productDetail.skuRequired') }}</p>
             </section>
 
             <!-- 步骤 02（无 SKU 时为 01）：数量配置 -->

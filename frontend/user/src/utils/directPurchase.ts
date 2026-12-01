@@ -54,10 +54,15 @@ export const isHostedChannel2Sku = (sku?: HostedRechargeSkuLike | null): boolean
 const UNKNOWN_HOSTED_PLAN = '__unknown__'
 
 export const getHostedRechargeSkuPlan = (sku: HostedRechargeSkuLike): string => {
+  const storedPlan = typeof sku.spec_values?.plan === 'string'
+    ? sku.spec_values.plan.trim().toLowerCase().replace(/[\s_-]+/g, '_')
+    : ''
+  if (storedPlan) return storedPlan
+
   const country = getDirectSkuRegion(sku).toLowerCase()
   const regionTokens = ['ph', 'philippines', 'eg', 'egypt', 'us', country]
   return getHostedProductCode(sku)
-    .replace(/^chatgpt[_-]+/, '')
+    .replace(/^(?:chatgpt|gpt)[_-]+/, '')
     .split(/[_-]+/)
     .filter(part => part && !regionTokens.includes(part) && !/^(cdk|auto|recharge|direct|hosted|(?:channel|ch)\d+)$/.test(part))
     .join('_') || UNKNOWN_HOSTED_PLAN

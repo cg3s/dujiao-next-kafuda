@@ -135,7 +135,7 @@
           <!-- 规格 -->
           <div v-if="activeSkus.length" class="my-5">
             <div class="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-              <div class="text-[13px] font-bold uppercase tracking-[0.04em] text-muted-foreground">{{ t('productDetail.skuTitle') }}</div>
+              <div class="text-[13px] font-bold uppercase tracking-[0.04em] text-muted-foreground">{{ t(isHostedRecharge ? 'hostedRecharge.planTitle' : 'productDetail.skuTitle') }}</div>
               <span
                 v-if="hostedDeliveryBadgeKey"
                 class="inline-flex items-center rounded-full bg-[color:var(--teal-soft)] px-2.5 py-0.5 text-[11px] font-bold text-[color:var(--teal-strong)]"
@@ -143,9 +143,6 @@
                 {{ t(hostedDeliveryBadgeKey) }}
               </span>
             </div>
-            <h3 v-if="isHostedRecharge && directSkuSpecs.length" class="mb-2 text-xs font-bold text-muted-foreground">
-              {{ t('hostedRecharge.planTitle') }}
-            </h3>
             <div
               v-if="directSkuSpecs.length"
               role="tablist"
@@ -167,8 +164,8 @@
                 {{ spec.label }}
               </button>
             </div>
-            <h3 v-if="isHostedRecharge" class="mb-2 text-xs font-bold text-muted-foreground">{{ t('hostedRecharge.regionTitle') }}</h3>
-            <div class="flex flex-wrap gap-2.5">
+            <h3 v-if="isHostedRecharge && activeSkuSpec" class="mb-2 text-xs font-bold text-muted-foreground">{{ t('hostedRecharge.regionTitle') }}</h3>
+            <div v-if="!isHostedRecharge || activeSkuSpec" class="flex flex-wrap gap-2.5">
               <button
                 v-for="sku in visibleSkus"
                 :key="sku.id"
@@ -179,6 +176,7 @@
                   !isSkuPurchasable(sku) ? 'cursor-not-allowed opacity-[0.42]' : '',
                 ]"
                 :disabled="!isSkuPurchasable(sku)"
+                :aria-pressed="normalizeSkuId(sku.id) === selectedSkuId"
                 @click="selectedSkuId = normalizeSkuId(sku.id)"
               >
                 <span class="flex flex-col gap-1">
@@ -193,7 +191,7 @@
                 </span>
               </button>
             </div>
-            <p v-if="requiresSKUSelection" class="mt-2 text-[13px] text-warning">{{ t('productDetail.skuRequired') }}</p>
+            <p v-if="!isHostedRecharge && requiresSKUSelection" class="mt-2 text-[13px] text-warning">{{ t('productDetail.skuRequired') }}</p>
           </div>
 
           <!-- 数量 -->

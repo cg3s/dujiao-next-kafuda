@@ -110,14 +110,11 @@
 
             <div v-if="activeSkus.length" class="mt-6">
               <div class="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                <h2 class="text-[13px] font-semibold text-muted-foreground">{{ t('productDetail.skuTitle') }}</h2>
+                <h2 class="text-[13px] font-semibold text-muted-foreground">{{ t(isHostedRecharge ? 'hostedRecharge.planTitle' : 'productDetail.skuTitle') }}</h2>
                 <Badge v-if="hostedDeliveryBadgeKey" variant="info" size="sm" class="rounded-full">
                   {{ t(hostedDeliveryBadgeKey) }}
                 </Badge>
               </div>
-              <h3 v-if="isHostedRecharge && directSkuSpecs.length" class="mb-2 text-xs font-semibold text-muted-foreground">
-                {{ t('hostedRecharge.planTitle') }}
-              </h3>
               <div
                 v-if="directSkuSpecs.length"
                 role="tablist"
@@ -139,8 +136,8 @@
                   {{ spec.label }}
                 </button>
               </div>
-              <h3 v-if="isHostedRecharge" class="mb-2 text-xs font-semibold text-muted-foreground">{{ t('hostedRecharge.regionTitle') }}</h3>
-              <div class="grid grid-cols-2 gap-2.5">
+              <h3 v-if="isHostedRecharge && activeSkuSpec" class="mb-2 text-xs font-semibold text-muted-foreground">{{ t('hostedRecharge.regionTitle') }}</h3>
+              <div v-if="!isHostedRecharge || activeSkuSpec" class="grid grid-cols-2 gap-2.5">
                 <button
                   v-for="sku in visibleSkus"
                   :key="sku.id"
@@ -166,7 +163,7 @@
                   </span>
                 </button>
               </div>
-              <p v-if="requiresSKUSelection" class="mt-2 text-xs text-amber-500">{{ t('productDetail.skuRequired') }}</p>
+              <p v-if="!isHostedRecharge && requiresSKUSelection" class="mt-2 text-xs text-amber-500">{{ t('productDetail.skuRequired') }}</p>
             </div>
 
             <div v-if="!isDirect" class="mt-6 flex items-center justify-between gap-4">

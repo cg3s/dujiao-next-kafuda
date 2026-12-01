@@ -9,6 +9,7 @@ import { createRenderer, h } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import type { useCheckout as CheckoutFactory } from '../src/composables/useCheckout.ts'
 import type { useOrderDetail as OrderDetailFactory } from '../src/composables/useOrderDetail.ts'
+import type { useProductDetail as ProductDetailFactory } from '../src/composables/useProductDetail.ts'
 import type { useBuyNowStore as BuyNowStoreFactory } from '../src/stores/buyNow.ts'
 
 function memoryStorage() {
@@ -26,7 +27,7 @@ const renderer = createRenderer({
   parentNode: () => null, nextSibling: () => null,
 })
 
-test('checkout and order detail keep settlement within the correct browser session', { timeout: 20_000 }, async (t) => {
+test('storefront purchase flows use the correct product selection and browser session', { timeout: 20_000 }, async (t) => {
   const browserGlobals = ['window', 'document', 'navigator', 'localStorage', 'sessionStorage'] as const
   const originalGlobals = browserGlobals.map((name) => Object.getOwnPropertyDescriptor(globalThis, name))
   t.after(() => {
@@ -56,6 +57,68 @@ test('checkout and order detail keep settlement within the correct browser sessi
   const { useAppStore } = await vite.ssrLoadModule('/src/stores/app.ts')
   const { useBuyNowStore } = await vite.ssrLoadModule('/src/stores/buyNow.ts')
   const { default: i18n } = await vite.ssrLoadModule('/src/i18n/index.ts')
+
+  await t.test('hosted direct recharge starts with specs and requires a new region when switching specs', async (scenario) => {
+    Object.assign(browserWindow, { location: { origin: 'https://shop.test' } })
+    const { useProductDetail } = await vite.ssrLoadModule('/src/composables/useProductDetail.ts')
+    const sku = (id: number, plan: string, country: string, price_amount: string) => ({
+      id,
+      sku_code: `chatgpt_${plan}_${country}_direct_1m`,
+      spec_values: { country },
+      price_amount,
+      is_active: true,
+      stock_status: 'in_stock',
+    })
+    const skus = [sku(1, 'plus', 'PH', '120.00'), sku(2, 'plus', 'EG', '100.00'), sku(3, 'pro', 'PH', '300.00')]
+    let product = {
+      id: 1, slug: 'direct-fixture', skus, stock_status: 'in_stock', purchase_type: 'guest',
+      fulfillment_type: 'hosted_recharge', price_amount: '100.00',
+    }
+    scenario.mock.method(globalThis, 'fetch', async (url: string) => {
+      assert.equal(url, `/api/v1/public/products/${product.slug}`)
+      return Response.json({ status_code: 0, data: product })
+    })
+    const router = createRouter({ history: createMemoryHistory(), routes: [
+      { name: 'product-detail', path: '/products/:slug', component: {} },
+    ] })
+    await router.push('/products/direct-fixture')
+    let detail!: ReturnType<typeof ProductDetailFactory>
+    const app = renderer.createApp({ setup() {
+      detail = useProductDetail()
+      return () => h('div')
+    } })
+    app.use(createPinia()).use(router).use(i18n).use(createHead()).mount({})
+    scenario.after(() => app.unmount())
+    for (let attempt = 0; detail.loading.value && attempt < 100; attempt++) await delay(10)
+    assert.deepEqual(detail.directSkuSpecs.value.map(({ label }) => label), ['Plus 1M', 'Pro 1M'])
+    assert.equal(detail.activeSkuSpec.value, '')
+    assert.deepEqual(detail.visibleSkus.value, [])
+    assert.equal(detail.canPurchase.value, false)
+
+    detail.selectSkuSpec('plus_1m')
+    assert.deepEqual(detail.visibleSkus.value.map((row: { id: number }) => row.id), [2, 1])
+    assert.equal(detail.isLowestPriceSku(skus[1]), true)
+    assert.equal(detail.isLowestPriceSku(skus[0]), false)
+    assert.equal(detail.selectedSkuId.value, 0)
+    assert.equal(detail.canPurchase.value, false)
+    detail.selectedSkuId.value = 1
+    assert.equal(detail.canPurchase.value, true)
+
+    detail.selectSkuSpec('pro_1m')
+    assert.deepEqual(detail.visibleSkus.value.map((row: { id: number }) => row.id), [3])
+    assert.equal(detail.selectedSkuId.value, 0)
+    assert.equal(detail.canPurchase.value, false)
+    detail.selectedSkuId.value = 3
+    assert.equal(detail.canPurchase.value, true)
+
+    product = { ...product, id: 2, slug: 'single-region', skus: [skus[2]!] }
+    await router.push('/products/single-region')
+    await detail.loadProduct()
+    assert.deepEqual(detail.directSkuSpecs.value.map(({ label }) => label), ['Pro 1M'])
+    assert.deepEqual(detail.visibleSkus.value, [])
+    assert.equal(detail.selectedSkuId.value, 0)
+    assert.equal(detail.canPurchase.value, false)
+  })
 
   await t.test('direct authorization rejects redirects and hides reflected HTTP errors', async (scenario) => {
     const { userOrderAPI } = await vite.ssrLoadModule('/src/api/order.ts')

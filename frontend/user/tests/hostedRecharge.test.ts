@@ -118,6 +118,15 @@ test('hosted recharge groups regions by plan and recommends the lowest available
   assert.deepEqual(findLowestPriceDirectSkuIds(plusSKUs, options), new Set([2]))
 })
 
+test('hosted specs use the saved plan or compatible catalog code instead of the region label', () => {
+  const skus = [
+    { sku_code: 'gpt_plus_1m', spec_values: { country: 'PH', 'zh-CN': '菲律宾 Plus 月卡' } },
+    { sku_code: 'chatgpt_plus_eg_1m', spec_values: { country: 'EG', 'zh-CN': '埃及 Plus 月卡' } },
+    { sku_code: 'us-recharge', spec_values: { plan: 'Plus-1M', country: 'US' } },
+  ]
+  assert.deepEqual(buildHostedRechargeSkuPlans(skus, 'Other plans'), [{ value: 'plus_1m', label: 'Plus 1M' }])
+})
+
 test('storefront translations are white-labeled and contain no quefa or tibo.ink branding', () => {
   for (const locale of ['zh-CN', 'zh-TW', 'en-US']) {
     const source = readFileSync(new URL(`../src/i18n/locales/${locale}.json`, import.meta.url), 'utf8')

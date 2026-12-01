@@ -335,7 +335,9 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
   }
 
   const purchaseType = computed(() => product.value?.purchase_type || 'member')
-  const requiresSKUSelection = computed(() => activeSkus.value.length > 1 && !selectedSku.value)
+  const requiresSKUSelection = computed(() =>
+    activeSkus.value.length >= (isHostedRecharge.value ? 1 : 2) && !selectedSku.value,
+  )
   const stockBelowMinPurchase = computed(() => {
     const limit = quantityEffectiveLimit.value
     if (limit === null) return false
@@ -358,7 +360,10 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
   const cannotPurchaseReason = computed(() => {
     if (!product.value) return ''
     if (requiresLogin.value) return ''
-    if (requiresSKUSelection.value) return t('productDetail.skuRequired')
+    if (requiresSKUSelection.value) {
+      if (!isHostedRecharge.value) return t('productDetail.skuRequired')
+      return product.value.is_sold_out || product.value.stock_status === 'out_of_stock' ? t('directPurchase.unavailable') : ''
+    }
     if (isDirect.value) return canPurchase.value ? '' : t('directPurchase.unavailable')
     if (stockBelowMinPurchase.value) return t('productDetail.stockBelowMinPurchase', { count: quantityEffectiveMin.value })
     if (canPurchase.value) return ''
@@ -453,13 +458,14 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
   })
 
   const hostedDeliveryBadgeKey = computed(() => {
-    if (!isHostedRecharge.value) return ''
+    if (!isHostedRecharge.value || !selectedSku.value) return ''
     return isHostedChannel2Sku(selectedSku.value)
       ? 'hostedRecharge.deliveryTags.channelDirect'
       : 'hostedRecharge.deliveryTags.autoRecharge'
   })
 
   const visibleSkus = computed(() => {
+    if (isHostedRecharge.value && !activeSkuSpec.value) return []
     if (isDirect.value && directSkuSpecs.value.length) {
       return sortDirectSkusByPrice(
         filterDirectSkusBySpec(activeSkus.value, activeSkuSpec.value, skuGroupKey),
@@ -504,6 +510,10 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
 
   const syncActiveSkuSpec = () => {
     const specs = directSkuSpecs.value
+    if (isHostedRecharge.value) {
+      if (!specs.some(({ value }) => value === activeSkuSpec.value)) activeSkuSpec.value = ''
+      return
+    }
     if (specs.length === 0) {
       activeSkuSpec.value = ''
       return
@@ -522,14 +532,22 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
 
   const selectSkuSpec = (spec: string) => {
     if (!directSkuSpecs.value.some(({ value }) => value === spec)) return
+    if (isHostedRecharge.value && activeSkuSpec.value !== spec) selectedSkuId.value = 0
     activeSkuSpec.value = spec
-    if (!selectedSku.value || skuGroupKey(selectedSku.value) !== spec) {
+    if (!isHostedRecharge.value && (!selectedSku.value || skuGroupKey(selectedSku.value) !== spec)) {
       selectedSkuId.value = skuSelectionForPlan(spec)
     }
   }
 
   const syncSelectedSku = () => {
     const rows = activeSkus.value
+    if (isHostedRecharge.value) {
+      syncActiveSkuSpec()
+      if (!isDirectSkuAvailable(selectedSku.value) || skuGroupKey(selectedSku.value) !== activeSkuSpec.value) {
+        selectedSkuId.value = 0
+      }
+      return
+    }
     if (rows.length === 0) {
       selectedSkuId.value = 0
       syncActiveSkuSpec()
@@ -719,7 +737,13 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
     try {
       const slug = route.params.slug as string
       const response = await productAPI.detail(slug)
-      product.value = response.data.data || null
+      const nextProduct = response.data.data || null
+      if (isHostedRechargeType(nextProduct?.fulfillment_type) &&
+          (!isHostedRecharge.value || nextProduct.slug !== product.value?.slug)) {
+        selectedSkuId.value = 0
+        activeSkuSpec.value = ''
+      }
+      product.value = nextProduct
       if (images.value.length > 0) {
         currentImage.value = images.value[0] || ''
       }
