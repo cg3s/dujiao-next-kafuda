@@ -143,10 +143,13 @@
                 {{ t(hostedDeliveryBadgeKey) }}
               </span>
             </div>
+            <h3 v-if="isHostedRecharge && directSkuSpecs.length" class="mb-2 text-xs font-bold text-muted-foreground">
+              {{ t('hostedRecharge.planTitle') }}
+            </h3>
             <div
               v-if="directSkuSpecs.length"
               role="tablist"
-              :aria-label="t('productDetail.skuTitle')"
+              :aria-label="t(isHostedRecharge ? 'hostedRecharge.planTitle' : 'productDetail.skuTitle')"
               class="mb-3 flex flex-wrap gap-1.5"
             >
               <button
@@ -164,6 +167,7 @@
                 {{ spec.label }}
               </button>
             </div>
+            <h3 v-if="isHostedRecharge" class="mb-2 text-xs font-bold text-muted-foreground">{{ t('hostedRecharge.regionTitle') }}</h3>
             <div class="flex flex-wrap gap-2.5">
               <button
                 v-for="sku in visibleSkus"
@@ -177,7 +181,10 @@
                 :disabled="!isSkuPurchasable(sku)"
                 @click="selectedSkuId = normalizeSkuId(sku.id)"
               >
-                <span>{{ skuButtonLabel(sku) }}</span>
+                <span class="flex flex-col gap-1">
+                  <span>{{ skuButtonLabel(sku) }}</span>
+                  <span v-if="isHostedRecharge" class="text-xs tabular-nums text-muted-foreground">{{ hostedSkuPriceText(sku) }}</span>
+                </span>
                 <span
                   v-if="isLowestPriceSku(sku)"
                   class="pointer-events-none absolute -top-2 right-1.5 rounded-full bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white shadow-sm dark:bg-emerald-500"
@@ -331,7 +338,7 @@ const {
   selectedSkuWholesaleRules,
   selectedSkuPromotionPrice, selectedSkuPromotionFinalIsMember, selectedSkuPromotionFinalPrice,
   showSelectedSkuMemberBadge,
-  isSkuPurchasable, isLowestPriceSku, skuButtonLabel, selectSkuSpec,
+  isSkuPurchasable, isLowestPriceSku, skuButtonLabel, hostedSkuPriceText, selectSkuSpec,
   quantityEffectiveLimit, quantityEffectiveMin, handleQuantityInput,
   requiresLogin, requiresSKUSelection, canPurchase, cannotPurchaseReason,
   categoryName, images,

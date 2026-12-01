@@ -53,6 +53,9 @@ func (s *WriteService) Create(input CreateProductInput) (*productdomain.Product,
 	requestedSKUs := input.SKUs
 	catalogForUpdate, _ := s.directCatalog.(directCatalogForUpdate)
 	if isDirect {
+		if !input.KafudaPricing.Valid() {
+			return nil, productcontract.ErrProductPriceInvalid
+		}
 		options, err := s.directSKUOptions()
 		if err != nil {
 			return nil, err
@@ -148,6 +151,12 @@ func (s *WriteService) Create(input CreateProductInput) (*productdomain.Product,
 		AffiliateRatePercent: input.AffiliateRatePercent,
 		IsActive:             isActive && (!isDirect || priceAmount.IsPositive()),
 		SortOrder:            input.SortOrder,
+	}
+	if isDirect {
+		product.KafudaPricing = input.KafudaPricing
+	}
+	if (isDirect || isQuefa) && input.DirectSKUManualSort != nil {
+		product.DirectSKUManualSort = *input.DirectSKUManualSort
 	}
 	if fulfillmentType == constants.FulfillmentTypeManual {
 		normalizedSchemaJSON, err := manualform.NormalizeSchema(jsonmap.JSON(input.ManualFormSchemaJSON))

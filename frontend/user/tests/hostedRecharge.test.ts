@@ -2,15 +2,17 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import {
-  buildHostedRechargeSkuGroups,
+  buildHostedRechargeSkuPlans,
   directCheckoutRestriction,
-  filterHostedRechargeSkusByGroup,
-  getHostedRechargeSkuGroup,
+  filterDirectSkusBySpec,
+  findLowestPriceDirectSkuIds,
+  getHostedRechargeSkuPlan,
   HOSTED_RECHARGE,
   isDirectFulfillmentType,
   isHostedChannel2Sku,
   isHostedRechargeType,
   isSingleItemDirectType,
+  resolveDirectSkuIdForSpec,
 } from '../src/utils/directPurchase.ts'
 import {
   hostedRechargeStatusOrderNo,
@@ -92,31 +94,28 @@ test('hosted recharge order detection and status parser handle all valid stages'
   assert.equal(isTerminalHostedRechargeStage('recharging'), false)
 })
 
-test('hosted recharge SKU grouping mirrors official channel/region categories', () => {
+test('hosted recharge groups regions by plan and recommends the lowest available price within each plan', () => {
+  const available = { is_active: true, stock_status: 'in_stock' }
   const skus = [
-    { id: 1, sku_code: 'chatgpt_plus_cdk_1m', spec_values: { product_code: 'chatgpt_plus_cdk_1m', country: 'PH' } },
-    { id: 2, sku_code: 'chatgpt_plus_pro20x_ph_1m', spec_values: { product_code: 'chatgpt_plus_pro20x_ph_1m', country: 'PH', fulfillment_mode: 'direct' } },
-    { id: 3, sku_code: 'codex_250', spec_values: { product_code: 'codex_250', country: 'PH' } },
-    { id: 4, sku_code: 'codex_500', spec_values: { product_code: 'codex_500', country: 'PH' } },
+    { ...available, id: 1, sku_code: 'local-plus', price_amount: '110.00', spec_values: { product_code: 'chatgpt_plus_cdk_1m', country: 'PH' } },
+    { ...available, id: 2, sku_code: 'chatgpt_plus_us_direct_1m', price_amount: '100.00', spec_values: { country: 'US' } },
+    { ...available, id: 3, sku_code: 'chatgpt_plus_eg_1m', price_amount: '90.00', is_sold_out: true, spec_values: { country: 'EG' } },
+    { ...available, id: 4, sku_code: 'chatgpt_plus_pro20x_ph_1m', price_amount: '60.00', spec_values: { country: 'PH', fulfillment_mode: 'direct' } },
+    { ...available, id: 5, sku_code: 'codex_250', price_amount: '80.00', spec_values: { country: 'PH' } },
+    { ...available, id: 6, sku_code: 'codex_500', price_amount: '150.00', spec_values: { country: 'PH' } },
   ]
-  assert.equal(getHostedRechargeSkuGroup(skus[0]), 'ph')
-  assert.equal(getHostedRechargeSkuGroup(skus[1]), 'channel2')
-  assert.equal(isHostedChannel2Sku(skus[1]), true)
-  assert.equal(getHostedRechargeSkuGroup(skus[2]), 'codex')
-
-  const groups = buildHostedRechargeSkuGroups(skus, 'zh-CN', {
-    ph: '菲律宾充值',
-    channel2: '渠道二直充',
-    egypt: '埃及订阅',
-    codex: 'Codex 点数',
-    other: '其他地区',
-  })
-  assert.deepEqual(groups, [
-    { value: 'ph', label: '菲律宾充值 (1)' },
-    { value: 'channel2', label: '渠道二直充 (1)' },
-    { value: 'codex', label: 'Codex 点数 (2)' },
+  assert.equal(isHostedChannel2Sku(skus[3]), true)
+  assert.deepEqual(buildHostedRechargeSkuPlans(skus, 'Other plans'), [
+    { value: 'plus_1m', label: 'Plus 1M' },
+    { value: 'plus_pro20x_1m', label: 'Plus Pro 20x 1M' },
+    { value: 'codex_250', label: 'Codex 250' },
+    { value: 'codex_500', label: 'Codex 500' },
   ])
-  assert.equal(filterHostedRechargeSkusByGroup(skus, 'codex').length, 2)
+  const plusSKUs = filterDirectSkusBySpec(skus, 'plus_1m', getHostedRechargeSkuPlan)
+  assert.deepEqual(plusSKUs.map(sku => sku.id), [1, 2, 3])
+  const options = { getSpecName: getHostedRechargeSkuPlan, normalizeId: Number }
+  assert.equal(resolveDirectSkuIdForSpec(skus, 'plus_1m', options), 2)
+  assert.deepEqual(findLowestPriceDirectSkuIds(plusSKUs, options), new Set([2]))
 })
 
 test('storefront translations are white-labeled and contain no quefa or tibo.ink branding', () => {

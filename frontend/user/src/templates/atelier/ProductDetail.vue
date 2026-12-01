@@ -147,10 +147,13 @@
                 <span class="prism-step-badge mr-2 font-mono">01</span>
                 <span>{{ t('atelier.stepSku') }}</span>
               </h2>
+              <h3 v-if="isHostedRecharge && directSkuSpecs.length" class="mb-2 text-xs font-semibold text-muted-foreground">
+                {{ t('hostedRecharge.planTitle') }}
+              </h3>
               <div
                 v-if="isHostedRecharge && directSkuSpecs.length"
                 role="tablist"
-                :aria-label="t('productDetail.skuTitle')"
+                :aria-label="t('hostedRecharge.planTitle')"
                 class="mb-3 flex flex-wrap gap-2"
               >
                 <button
@@ -168,6 +171,7 @@
                   {{ spec.label }}
                 </button>
               </div>
+              <h3 v-if="isHostedRecharge" class="mb-2 text-xs font-semibold text-muted-foreground">{{ t('hostedRecharge.regionTitle') }}</h3>
               <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 <button
                   v-for="sku in (isHostedRecharge ? visibleSkus : activeSkus)"
@@ -185,17 +189,22 @@
                   @click="selectedSkuId = normalizeSkuId(sku.id)"
                 >
                   <div class="flex w-full items-start justify-between gap-2">
-                    <span class="text-[13.5px] font-semibold leading-snug text-foreground">{{ skuDisplayText(sku) }}</span>
+                    <span class="text-[13.5px] font-semibold leading-snug text-foreground">{{ isHostedRecharge ? skuButtonLabel(sku) : skuDisplayText(sku) }}</span>
                     <span
                       v-if="sku.price_amount != null"
                       class="shrink-0 font-mono text-xs font-bold"
                       :class="normalizeSkuId(sku.id) === selectedSkuId ? 'text-primary' : 'text-foreground/80'"
                     >
-                      {{ formatPrice(sku.price_amount, siteCurrency) }}
+                      {{ isHostedRecharge ? hostedSkuPriceText(sku) : formatPrice(sku.price_amount, siteCurrency) }}
                     </span>
                   </div>
                   <div class="mt-1.5 flex w-full items-center justify-between gap-2">
-                    <span class="font-mono text-[11.5px] text-muted-foreground">{{ skuStockText(sku) }}</span>
+                    <span class="flex flex-wrap items-center gap-2">
+                      <span class="font-mono text-[11.5px] text-muted-foreground">{{ skuStockText(sku) }}</span>
+                      <span v-if="isHostedRecharge && isLowestPriceSku(sku)" class="rounded-full bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
+                        {{ t('directPurchase.lowestPriceTag') }}
+                      </span>
+                    </span>
                     <span
                       v-if="normalizeSkuId(sku.id) === selectedSkuId"
                       class="grid h-4 w-4 place-items-center rounded-full bg-primary text-primary-foreground"
@@ -538,7 +547,7 @@ const {
   selectedSkuWholesaleRules,
   selectedSkuPromotionPrice, selectedSkuPromotionFinalIsMember, selectedSkuPromotionFinalPrice,
   showSelectedSkuMemberBadge,
-  isSkuPurchasable, skuDisplayText, skuStockText,
+  isSkuPurchasable, isLowestPriceSku, skuDisplayText, skuButtonLabel, hostedSkuPriceText, skuStockText,
   quantityEffectiveLimit, quantityEffectiveMin, handleQuantityInput,
   requiresLogin, requiresSKUSelection, canPurchase, cannotPurchaseReason,
   categoryName, images,

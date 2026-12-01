@@ -271,6 +271,16 @@ func wholesaleTierMatchPriority(tier *WholesalePriceTier, skuID uint, skuCode st
 	return 0
 }
 
+// KafudaPricing stores the product-wide defaults for applying markup to Kafuda SKUs.
+type KafudaPricing struct {
+	Percent   decimal.Decimal `json:"percent"`
+	MaxMarkup decimal.Decimal `json:"max_markup"`
+}
+
+func (r *KafudaPricing) Valid() bool {
+	return r == nil || validMarkup(r.Percent, r.MaxMarkup)
+}
+
 // QuefaPricing holds the product-wide CNY markup rule and local SKUs priced manually.
 type QuefaPricing struct {
 	Enabled    bool            `json:"enabled"`
@@ -280,7 +290,11 @@ type QuefaPricing struct {
 }
 
 func (r *QuefaPricing) Valid() bool {
-	return r == nil || (!r.Percent.IsNegative() && !r.MaxMarkup.IsNegative() && r.Percent.Equal(r.Percent.Round(2)) && r.MaxMarkup.Equal(r.MaxMarkup.Round(2)))
+	return r == nil || validMarkup(r.Percent, r.MaxMarkup)
+}
+
+func validMarkup(percent, maxMarkup decimal.Decimal) bool {
+	return !percent.IsNegative() && !maxMarkup.IsNegative() && percent.Equal(percent.Round(2)) && maxMarkup.Equal(maxMarkup.Round(2))
 }
 
 func (r *QuefaPricing) Price(sku ProductSKU, prices map[string]quefa.CatalogPrice) (decimal.Decimal, bool) {

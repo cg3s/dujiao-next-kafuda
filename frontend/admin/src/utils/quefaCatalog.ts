@@ -23,6 +23,18 @@ export function resolveQuefaCountry(item?: QuefaCatalogLike | null): string {
   return raw || ''
 }
 
+export function resolveQuefaPlan(item: QuefaCatalogLike): string {
+  // Quefa exposes the package in the product code. Region and delivery tokens vary
+  // independently, while tokens such as 1m and pro20x distinguish packages.
+  const country = resolveQuefaCountry(item).toLowerCase()
+  const regionTokens = ['ph', 'philippines', 'eg', 'egypt', 'us', country]
+  return resolveQuefaProductCode(item)
+    .replace(/^chatgpt[_-]+/, '')
+    .split(/[_-]+/)
+    .filter(part => part && !regionTokens.includes(part) && !/^(cdk|auto|recharge|direct|hosted|(?:channel|ch)\d+)$/.test(part))
+    .join('_')
+}
+
 export function isQuefaChannel2Item(item?: QuefaCatalogLike | null): boolean {
   const code = resolveQuefaProductCode(item)
   if (code.includes('pro20x')) return true

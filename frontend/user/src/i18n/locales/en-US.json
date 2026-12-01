@@ -305,13 +305,9 @@
     "label": "Auto Direct Recharge",
     "notice": "Limit 1 item per order. After payment, submit your ChatGPT Session JSON directly on the order detail page to start automated recharge with live status updates.",
     "walletOnlyUnavailable": "Auto direct recharge products are unavailable when wallet-only payment mode is enabled.",
-    "groups": {
-      "ph": "Philippines Recharge",
-      "channel2": "Channel 2 Direct",
-      "egypt": "Egypt Subscription",
-      "codex": "Codex Credits",
-      "other": "Other Regions"
-    },
+    "planTitle": "Choose a plan",
+    "regionTitle": "Choose a region",
+    "unknownPlan": "Other plans",
     "deliveryTags": {
       "autoRecharge": "Auto Recharge",
       "channelDirect": "Direct Channel · No Preflight"

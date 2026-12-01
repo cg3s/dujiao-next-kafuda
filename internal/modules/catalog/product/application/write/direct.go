@@ -238,6 +238,7 @@ func prepareDirectSKUs(inputs []ProductSKUInput, existing map[uint]productdomain
 		revision := old.DirectCatalogRevision
 		code := old.SKUCode
 		spec := map[string]interface{}(old.SpecValuesJSON)
+		sortOrder := old.SortOrder
 		if input, ok := provided[key]; ok {
 			if trimmedCode := strings.TrimSpace(input.SKUCode); trimmedCode != "" {
 				code = trimmedCode
@@ -245,9 +246,12 @@ func prepareDirectSKUs(inputs []ProductSKUInput, existing map[uint]productdomain
 			if plan, country, valid := old.DirectSelection(); valid && input.SpecValuesJSON != nil {
 				spec = buildDirectSpecValues(plan, country, "", map[string]interface{}(old.SpecValuesJSON), input.SpecValuesJSON, true)
 			}
+			if !input.KeepSortOrder {
+				sortOrder = input.SortOrder
+			}
 		}
 		input := provided[key]
-		result = append(result, ProductSKUInput{AffiliateRatePercent: input.AffiliateRatePercent, AffiliateRatePercentSet: input.AffiliateRatePercentSet, ID: old.ID, SKUCode: code, SpecValuesJSON: spec, PriceAmount: old.PriceAmount.Decimal, CostPriceAmount: old.CostPriceAmount.Decimal, CostPriceProvided: old.DirectCostConfigured, DirectCatalogRevision: &revision, IsActive: &active, SortOrder: old.SortOrder})
+		result = append(result, ProductSKUInput{AffiliateRatePercent: input.AffiliateRatePercent, AffiliateRatePercentSet: input.AffiliateRatePercentSet, ID: old.ID, SKUCode: code, SpecValuesJSON: spec, PriceAmount: old.PriceAmount.Decimal, CostPriceAmount: old.CostPriceAmount.Decimal, CostPriceProvided: old.DirectCostConfigured, DirectCatalogRevision: &revision, IsActive: &active, SortOrder: sortOrder})
 		seen[key] = true
 	}
 	for key := range provided {

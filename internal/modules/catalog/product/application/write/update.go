@@ -137,6 +137,9 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 	var catalogForUpdate directCatalogForUpdate
 	var catalogReadErr error
 	if isDirect {
+		if !input.KafudaPricing.Valid() {
+			return nil, productcontract.ErrProductPriceInvalid
+		}
 		catalogForUpdate, _ = s.directCatalog.(directCatalogForUpdate)
 		if catalogForUpdate == nil {
 			directOptions, catalogReadErr = s.directSKUOptions()
@@ -212,6 +215,20 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 		}
 		if current == nil || current.FulfillmentType != originalFulfillmentType {
 			return productcontract.ErrFulfillmentInvalid
+		}
+		product.KafudaPricing = nil
+		if isDirect {
+			product.KafudaPricing = input.KafudaPricing
+			if product.KafudaPricing == nil {
+				product.KafudaPricing = current.KafudaPricing
+			}
+		}
+		product.DirectSKUManualSort = false
+		if isDirect || isQuefa {
+			product.DirectSKUManualSort = current.DirectSKUManualSort
+			if input.DirectSKUManualSort != nil {
+				product.DirectSKUManualSort = *input.DirectSKUManualSort
+			}
 		}
 		if isQuefa && input.QuefaPricing == nil && !reflect.DeepEqual(product.QuefaPricing, current.QuefaPricing) {
 			// An older client omitted the rule while another editor changed it.
