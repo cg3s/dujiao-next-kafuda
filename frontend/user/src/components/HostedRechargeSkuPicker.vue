@@ -1,0 +1,92 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { Check } from 'lucide-vue-next'
+import { Badge } from '@/components/ui/badge'
+import type { DirectSkuSpecOption, HostedSkuChoice } from '@/utils/directPurchase'
+
+const props = defineProps<{
+  plans: DirectSkuSpecOption[]
+  activePlan: string
+  regions: HostedSkuChoice[]
+  channels: HostedSkuChoice[]
+}>()
+
+const emit = defineEmits<{
+  selectPlan: [plan: string]
+  selectSku: [id: number]
+}>()
+
+const { t } = useI18n()
+const planGroups = computed(() => {
+  const groups = new Map<string, DirectSkuSpecOption[]>()
+  for (const plan of props.plans) {
+    const credits = plan.value.startsWith('codex_')
+    const key = credits ? 'credits' : 'subscriptions'
+    const plans = groups.get(key) ?? []
+    plans.push(credits ? { ...plan, label: plan.label.replace(/^Codex\s+/i, '') } : plan)
+    groups.set(key, plans)
+  }
+  return Array.from(groups, ([key, plans]) => ({ key, plans }))
+})
+
+const choiceGroups = computed(() => [
+  { key: 'regionTitle', options: props.regions },
+  { key: 'channelTitle', options: props.channels },
+].filter(group => group.options.length > 0))
+</script>
+
+<template>
+  <div class="space-y-4">
+    <div class="space-y-2.5">
+      <h2 class="text-sm font-semibold">{{ t('hostedRecharge.planTitle') }}</h2>
+      <fieldset v-for="group in planGroups" :key="group.key" class="min-w-0">
+        <legend v-if="planGroups.length > 1 || group.key === 'credits'" class="mb-1.5 text-xs font-medium text-muted-foreground">
+          {{ t(`hostedRecharge.${group.key}`) }}
+        </legend>
+        <div class="flex flex-wrap gap-1.5">
+          <button
+            v-for="plan in group.plans"
+            :key="plan.value"
+            type="button"
+            class="min-h-10 rounded-lg border px-3 py-1.5 text-sm font-medium tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            :class="plan.value === activePlan
+              ? 'border-primary bg-primary text-primary-foreground'
+              : 'border-border bg-card text-foreground hover:border-primary/60'"
+            :aria-pressed="plan.value === activePlan"
+            @click="emit('selectPlan', plan.value)"
+          >
+            {{ plan.label }}
+          </button>
+        </div>
+      </fieldset>
+    </div>
+
+    <fieldset v-for="group in choiceGroups" :key="group.key" class="min-w-0 border-t pt-3">
+      <legend class="pr-2 text-sm font-semibold">{{ t(`hostedRecharge.${group.key}`) }}</legend>
+      <div class="grid grid-cols-2 gap-2">
+        <button
+          v-for="option in group.options"
+          :key="option.id"
+          type="button"
+          class="flex min-h-14 min-w-0 flex-col items-start gap-1 rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
+          :class="option.selected ? 'border-primary bg-primary/10' : 'border-border bg-card enabled:hover:border-primary/60'"
+          :aria-pressed="option.selected"
+          :disabled="!option.available"
+          @click="!option.selected && emit('selectSku', option.id)"
+        >
+          <span class="flex w-full items-start justify-between gap-1">
+            <span class="min-w-0 break-words text-sm font-semibold leading-tight">{{ option.label }}</span>
+            <Check v-if="option.selected" class="size-4 shrink-0 text-primary" aria-hidden="true" />
+          </span>
+          <span class="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+            <span class="text-xs tabular-nums text-muted-foreground">
+              {{ option.available ? option.price : t('directPurchase.unavailable') }}
+            </span>
+            <Badge v-if="option.lowest" variant="success" size="xs">{{ t('directPurchase.lowestPriceTag') }}</Badge>
+          </span>
+        </button>
+      </div>
+    </fieldset>
+  </div>
+</template>

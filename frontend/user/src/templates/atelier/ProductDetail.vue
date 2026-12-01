@@ -142,36 +142,24 @@
             </section>
 
             <!-- 步骤 01：真实 SKU 规格选择 -->
-            <section v-if="activeSkus.length" class="prism-card rounded-[16px] bg-card p-5 sm:p-6">
+            <HostedRechargeSkuPicker
+              v-if="isHostedRecharge && directSkuSpecs.length"
+              class="prism-card rounded-[16px] bg-card p-5 sm:p-6"
+              :plans="directSkuSpecs"
+              :active-plan="activeSkuSpec"
+              :regions="hostedRegionOptions"
+              :channels="hostedChannelOptions"
+              @select-plan="selectSkuSpec"
+              @select-sku="selectedSkuId = $event"
+            />
+            <section v-else-if="activeSkus.length" class="prism-card rounded-[16px] bg-card p-5 sm:p-6">
               <h2 class="mb-3.5 flex items-center text-sm font-bold tracking-[-0.015em] text-foreground">
                 <span class="prism-step-badge mr-2 font-mono">01</span>
-                <span>{{ t(isHostedRecharge ? 'hostedRecharge.planTitle' : 'atelier.stepSku') }}</span>
+                <span>{{ t('atelier.stepSku') }}</span>
               </h2>
-              <div
-                v-if="isHostedRecharge && directSkuSpecs.length"
-                role="tablist"
-                :aria-label="t('hostedRecharge.planTitle')"
-                class="mb-3 flex flex-wrap gap-2"
-              >
+              <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 <button
-                  v-for="spec in directSkuSpecs"
-                  :key="spec.value"
-                  type="button"
-                  role="tab"
-                  :aria-selected="activeSkuSpec === spec.value"
-                  class="rounded-[10px] border px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-primary"
-                  :class="activeSkuSpec === spec.value
-                    ? 'border-primary bg-primary/10 text-primary'
-                    : 'border-border bg-secondary/40 hover:border-primary/40'"
-                  @click="selectSkuSpec(spec.value)"
-                >
-                  {{ spec.label }}
-                </button>
-              </div>
-              <h3 v-if="isHostedRecharge && activeSkuSpec" class="mb-2 text-xs font-semibold text-muted-foreground">{{ t('hostedRecharge.regionTitle') }}</h3>
-              <div v-if="!isHostedRecharge || activeSkuSpec" class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                <button
-                  v-for="sku in (isHostedRecharge ? visibleSkus : activeSkus)"
+                  v-for="sku in activeSkus"
                   :key="sku.id"
                   type="button"
                   class="relative flex min-h-[60px] flex-col items-start rounded-[12px] border-[1.5px] px-3.5 py-3 text-left transition-all focus-visible:outline-2 focus-visible:outline-primary"
@@ -186,22 +174,17 @@
                   @click="selectedSkuId = normalizeSkuId(sku.id)"
                 >
                   <div class="flex w-full items-start justify-between gap-2">
-                    <span class="text-[13.5px] font-semibold leading-snug text-foreground">{{ isHostedRecharge ? skuButtonLabel(sku) : skuDisplayText(sku) }}</span>
+                    <span class="text-[13.5px] font-semibold leading-snug text-foreground">{{ skuDisplayText(sku) }}</span>
                     <span
                       v-if="sku.price_amount != null"
                       class="shrink-0 font-mono text-xs font-bold"
                       :class="normalizeSkuId(sku.id) === selectedSkuId ? 'text-primary' : 'text-foreground/80'"
                     >
-                      {{ isHostedRecharge ? hostedSkuPriceText(sku) : formatPrice(sku.price_amount, siteCurrency) }}
+                      {{ formatPrice(sku.price_amount, siteCurrency) }}
                     </span>
                   </div>
                   <div class="mt-1.5 flex w-full items-center justify-between gap-2">
-                    <span class="flex flex-wrap items-center gap-2">
-                      <span class="font-mono text-[11.5px] text-muted-foreground">{{ skuStockText(sku) }}</span>
-                      <span v-if="isHostedRecharge && isLowestPriceSku(sku)" class="rounded-full bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
-                        {{ t('directPurchase.lowestPriceTag') }}
-                      </span>
-                    </span>
+                    <span class="font-mono text-[11.5px] text-muted-foreground">{{ skuStockText(sku) }}</span>
                     <span
                       v-if="normalizeSkuId(sku.id) === selectedSkuId"
                       class="grid h-4 w-4 place-items-center rounded-full bg-primary text-primary-foreground"
@@ -212,7 +195,7 @@
                   </div>
                 </button>
               </div>
-              <p v-if="!isHostedRecharge && requiresSKUSelection" class="mt-2.5 text-xs font-medium text-warning">{{ t('productDetail.skuRequired') }}</p>
+              <p v-if="requiresSKUSelection" class="mt-2.5 text-xs font-medium text-warning">{{ t('productDetail.skuRequired') }}</p>
             </section>
 
             <!-- 步骤 02（无 SKU 时为 01）：数量配置 -->
@@ -503,6 +486,7 @@ import { processHtmlForDisplay } from '../../utils/content'
 import { resolveDetailPrice } from '../../utils/detailPrice'
 import { splitPrice } from './utils/price'
 import { useProductDetail } from '../../composables/useProductDetail'
+import HostedRechargeSkuPicker from '../../components/HostedRechargeSkuPicker.vue'
 import AtelierProductStage from './components/AtelierProductStage.vue'
 import ProductMobileBar from '../../components/product/ProductMobileBar.vue'
 import BreadcrumbNav from '../../components/BreadcrumbNav.vue'
@@ -538,13 +522,13 @@ const {
   hasPromotionRules, getPromotionRules,
   formatPromotionRule, formatWholesaleTier, formatRelatedPostDate, normalizeSkuId,
   loading, product, isDirect, isHostedRecharge, relatedPosts, currentImage, selectedSkuId, quantity, purchaseWarning,
-  activeSkus, directSkuSpecs, activeSkuSpec, selectSkuSpec, visibleSkus, selectedSku,
+  activeSkus, directSkuSpecs, activeSkuSpec, selectSkuSpec, selectedSku, hostedRegionOptions, hostedChannelOptions,
   selectedSkuMemberPrice, hasMemberPrice,
   hasSelectedSkuWholesalePrice, selectedSkuWholesaleFinalIsMember, selectedSkuWholesaleFinalPrice,
   selectedSkuWholesaleRules,
   selectedSkuPromotionPrice, selectedSkuPromotionFinalIsMember, selectedSkuPromotionFinalPrice,
   showSelectedSkuMemberBadge,
-  isSkuPurchasable, isLowestPriceSku, skuDisplayText, skuButtonLabel, hostedSkuPriceText, skuStockText,
+  isSkuPurchasable, skuDisplayText, skuStockText,
   quantityEffectiveLimit, quantityEffectiveMin, handleQuantityInput,
   requiresLogin, requiresSKUSelection, canPurchase, cannotPurchaseReason,
   categoryName, images,

@@ -108,17 +108,22 @@
               </ul>
             </div>
 
-            <div v-if="activeSkus.length" class="mt-6">
-              <div class="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                <h2 class="text-[13px] font-semibold text-muted-foreground">{{ t(isHostedRecharge ? 'hostedRecharge.planTitle' : 'productDetail.skuTitle') }}</h2>
-                <Badge v-if="hostedDeliveryBadgeKey" variant="info" size="sm" class="rounded-full">
-                  {{ t(hostedDeliveryBadgeKey) }}
-                </Badge>
-              </div>
+            <HostedRechargeSkuPicker
+              v-if="isHostedRecharge && directSkuSpecs.length"
+              class="mt-6"
+              :plans="directSkuSpecs"
+              :active-plan="activeSkuSpec"
+              :regions="hostedRegionOptions"
+              :channels="hostedChannelOptions"
+              @select-plan="selectSkuSpec"
+              @select-sku="selectedSkuId = $event"
+            />
+            <div v-else-if="activeSkus.length" class="mt-6">
+              <h2 class="mb-2.5 text-[13px] font-semibold text-muted-foreground">{{ t('productDetail.skuTitle') }}</h2>
               <div
                 v-if="directSkuSpecs.length"
                 role="tablist"
-                :aria-label="t(isHostedRecharge ? 'hostedRecharge.planTitle' : 'productDetail.skuTitle')"
+                :aria-label="t('productDetail.skuTitle')"
                 class="mb-3 flex flex-wrap gap-1.5"
               >
                 <button
@@ -136,8 +141,7 @@
                   {{ spec.label }}
                 </button>
               </div>
-              <h3 v-if="isHostedRecharge && activeSkuSpec" class="mb-2 text-xs font-semibold text-muted-foreground">{{ t('hostedRecharge.regionTitle') }}</h3>
-              <div v-if="!isHostedRecharge || activeSkuSpec" class="grid grid-cols-2 gap-2.5">
+              <div class="grid grid-cols-2 gap-2.5">
                 <button
                   v-for="sku in visibleSkus"
                   :key="sku.id"
@@ -151,10 +155,7 @@
                   :aria-pressed="normalizeSkuId(sku.id) === selectedSkuId"
                   @click="selectedSkuId = normalizeSkuId(sku.id)"
                 >
-                  <span class="flex flex-col gap-1">
-                    <span class="font-semibold leading-tight">{{ skuButtonLabel(sku) }}</span>
-                    <span v-if="isHostedRecharge" class="text-xs tabular-nums text-muted-foreground">{{ hostedSkuPriceText(sku) }}</span>
-                  </span>
+                  <span class="font-semibold leading-tight">{{ skuButtonLabel(sku) }}</span>
                   <span
                     v-if="isLowestPriceSku(sku)"
                     class="pointer-events-none absolute -top-2 right-2 rounded-full bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white shadow-sm dark:bg-emerald-500"
@@ -163,7 +164,7 @@
                   </span>
                 </button>
               </div>
-              <p v-if="!isHostedRecharge && requiresSKUSelection" class="mt-2 text-xs text-amber-500">{{ t('productDetail.skuRequired') }}</p>
+              <p v-if="requiresSKUSelection" class="mt-2 text-xs text-amber-500">{{ t('productDetail.skuRequired') }}</p>
             </div>
 
             <div v-if="!isDirect" class="mt-6 flex items-center justify-between gap-4">
@@ -318,6 +319,7 @@ import { ArrowLeft, Clock, Link2, Lock, Minus, Plus, RotateCw, ShoppingCart, Tag
 import { getImageUrl } from '../utils/image'
 import { processHtmlForDisplay } from '../utils/content'
 import { useProductDetail } from '../composables/useProductDetail'
+import HostedRechargeSkuPicker from '../components/HostedRechargeSkuPicker.vue'
 import ProductStage from '../components/product/ProductStage.vue'
 import { resolveDetailPrice } from '../utils/detailPrice'
 import ProductMobileBar from '../components/product/ProductMobileBar.vue'
@@ -357,14 +359,14 @@ const {
   hasSkuPromotionPrice, getSkuPromotionSaveAmount,
   hasPromotionRules, getPromotionRules,
   formatPromotionRule, formatWholesaleTier, formatRelatedPostDate, normalizeSkuId,
-  loading, product, isDirect, isHostedRecharge, hostedDeliveryBadgeKey, relatedPosts, currentImage, selectedSkuId, activeSkuSpec, quantity, purchaseWarning,
-  activeSkus, directSkuSpecs, visibleSkus, selectedSku,
+  loading, product, isDirect, isHostedRecharge, relatedPosts, currentImage, selectedSkuId, activeSkuSpec, quantity, purchaseWarning,
+  activeSkus, directSkuSpecs, visibleSkus, selectedSku, hostedRegionOptions, hostedChannelOptions,
   selectedSkuMemberPrice, hasMemberPrice,
   hasSelectedSkuWholesalePrice, selectedSkuWholesaleFinalIsMember, selectedSkuWholesaleFinalPrice,
   selectedSkuWholesaleRules,
   selectedSkuPromotionPrice, selectedSkuPromotionFinalIsMember, selectedSkuPromotionFinalPrice,
   showSelectedSkuMemberBadge,
-  isSkuPurchasable, isLowestPriceSku, skuButtonLabel, hostedSkuPriceText, selectSkuSpec,
+  isSkuPurchasable, isLowestPriceSku, skuButtonLabel, selectSkuSpec,
   quantityEffectiveLimit, quantityEffectiveMin, handleQuantityInput,
   requiresLogin, requiresSKUSelection, canPurchase, cannotPurchaseReason,
   categoryName, images,

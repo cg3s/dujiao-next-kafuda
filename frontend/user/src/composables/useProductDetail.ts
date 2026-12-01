@@ -25,6 +25,7 @@ import {
   isSingleItemDirectType,
   resolveDirectSkuIdForSpec,
   sortDirectSkusByPrice,
+  type HostedSkuChoice,
   UNKNOWN_DIRECT_SKU_REGION,
 } from '../utils/directPurchase'
 import { amountToCents } from '../utils/money'
@@ -457,13 +458,6 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
     return []
   })
 
-  const hostedDeliveryBadgeKey = computed(() => {
-    if (!isHostedRecharge.value || !selectedSku.value) return ''
-    return isHostedChannel2Sku(selectedSku.value)
-      ? 'hostedRecharge.deliveryTags.channelDirect'
-      : 'hostedRecharge.deliveryTags.autoRecharge'
-  })
-
   const visibleSkus = computed(() => {
     if (isHostedRecharge.value && !activeSkuSpec.value) return []
     if (isDirect.value && directSkuSpecs.value.length) {
@@ -479,8 +473,7 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
     if (!isDirect.value) return skuDisplayText(sku)
     const region = getDirectSkuRegion(sku)
     const label = formatDirectSkuRegionLabel(region, appStore.locale, t('directPurchase.unknownRegion'))
-    if (isHostedRecharge.value && (region === UNKNOWN_DIRECT_SKU_REGION ||
-        visibleSkus.value.some((other: any) => other !== sku && getDirectSkuRegion(other) === region))) {
+    if (isHostedRecharge.value && region === UNKNOWN_DIRECT_SKU_REGION) {
       return `${label} · ${skuDisplayText(sku)}`
     }
     return label
@@ -491,9 +484,25 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
     return cents === null ? '' : formatPrice(cents / 100, siteCurrency.value)
   }
 
+  const hostedRegionGroups = computed(() => {
+    const groups = new Map<string, any[]>()
+    if (isHostedRecharge.value) {
+      for (const sku of visibleSkus.value) {
+        const region = getDirectSkuRegion(sku)
+        const key = region === UNKNOWN_DIRECT_SKU_REGION ? `${region}:${sku.id}` : region
+        const variants = groups.get(key)
+        if (variants) variants.push(sku)
+        else groups.set(key, [sku])
+      }
+    }
+    return [...groups.values()]
+  })
+  const activeHostedRegion = computed(() => hostedRegionGroups.value.find(group => group.includes(selectedSku.value)))
+
   const lowestPriceSkuIds = computed(() => {
     if (!isDirect.value) return new Set<number>()
-    return findLowestPriceDirectSkuIds(visibleSkus.value, {
+    const candidates = isHostedRecharge.value ? hostedRegionGroups.value.map(group => group[0]) : visibleSkus.value
+    return findLowestPriceDirectSkuIds(candidates, {
       getSpecName: skuGroupKey,
       getPriceCents: getSkuComparablePriceCents,
       normalizeId: normalizeSkuId,
@@ -501,6 +510,38 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
   })
 
   const isLowestPriceSku = (sku: any) => lowestPriceSkuIds.value.has(normalizeSkuId(sku?.id))
+
+  const hostedRegionOptions = computed<HostedSkuChoice[]>(() => hostedRegionGroups.value.map(group => {
+    const first = group[0]
+    const selected = group === activeHostedRegion.value
+    const sku = selected ? selectedSku.value : first
+    return {
+      id: normalizeSkuId(first.id),
+      label: skuButtonLabel(first),
+      price: hostedSkuPriceText(sku),
+      available: isDirectSkuAvailable(first),
+      selected,
+      lowest: isLowestPriceSku(sku),
+    }
+  }))
+
+  const hostedChannelOptions = computed<HostedSkuChoice[]>(() => {
+    const variants = activeHostedRegion.value
+    if (!variants || variants.length < 2) return []
+    const channelLabels = variants.map(sku => t(isHostedChannel2Sku(sku)
+      ? 'hostedRecharge.deliveryTags.channel2' : 'hostedRecharge.deliveryTags.standard'))
+    return variants.map((sku, index) => {
+      const channel = channelLabels[index]!
+      return {
+        id: normalizeSkuId(sku.id),
+        label: channelLabels.indexOf(channel) === channelLabels.lastIndexOf(channel)
+          ? channel : `${channel} · ${skuDisplayText(sku)}`,
+        price: hostedSkuPriceText(sku),
+        available: isDirectSkuAvailable(sku),
+        selected: sku === selectedSku.value,
+      }
+    })
+  })
 
   const skuSelectionForPlan = (spec: string) => resolveDirectSkuIdForSpec(activeSkus.value, spec, {
     getSpecName: skuGroupKey,
@@ -907,8 +948,8 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
     formatPromotionRule, formatWholesaleTier, formatRelatedPostDate,
     normalizeSkuId,
     // 状态
-    loading, product, isDirect, isHostedRecharge, hostedDeliveryBadgeKey, relatedPosts, currentImage, selectedSkuId, activeSkuSpec, quantity, purchaseWarning,
-    activeSkus, directSkuSpecs, visibleSkus, selectedSku,
+    loading, product, isDirect, isHostedRecharge, relatedPosts, currentImage, selectedSkuId, activeSkuSpec, quantity, purchaseWarning,
+    activeSkus, directSkuSpecs, visibleSkus, selectedSku, hostedRegionOptions, hostedChannelOptions,
     // 价格计算
     selectedSkuMemberPrice, hasMemberPrice,
     hasSelectedSkuWholesalePrice, selectedSkuWholesaleFinalIsMember, selectedSkuWholesaleFinalPrice,
@@ -916,7 +957,7 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
     selectedSkuPromotionPrice, selectedSkuPromotionFinalIsMember, selectedSkuPromotionFinalPrice,
     showSelectedSkuMemberBadge,
     // SKU / 库存 / 数量
-    isSkuPurchasable, isLowestPriceSku, skuDisplayText, skuButtonLabel, hostedSkuPriceText, skuStockText, skuStockBadgeClass, selectSkuSpec,
+    isSkuPurchasable, isLowestPriceSku, skuDisplayText, skuButtonLabel, skuStockText, skuStockBadgeClass, selectSkuSpec,
     quantityEffectiveLimit, quantityEffectiveMin, handleQuantityInput,
     // 购买能力
     purchaseType, requiresLogin, requiresSKUSelection, canPurchase, cannotPurchaseReason,

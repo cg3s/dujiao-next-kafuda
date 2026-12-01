@@ -1822,11 +1822,14 @@
     "notice": "每单限购 1 件。付款后可直接在订单详情页提交 ChatGPT Session JSON 自动直充，实时查看进度，无需手动兑换卡密。",
     "walletOnlyUnavailable": "当前仅余额支付模式下暂不支持自动直充商品。",
     "planTitle": "选择规格",
+    "subscriptions": "ChatGPT 订阅",
+    "credits": "Codex 点数",
     "regionTitle": "选择地区",
+    "channelTitle": "选择充值渠道",
     "unknownPlan": "其他套餐",
     "deliveryTags": {
-      "autoRecharge": "自动直充",
-      "channelDirect": "通道直充 · 免预检"
+      "standard": "标准渠道",
+      "channel2": "渠道二 · 免预检"
     },
     "steps": {
       "payment": "订单付款",

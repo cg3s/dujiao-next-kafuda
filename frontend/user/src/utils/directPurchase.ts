@@ -15,6 +15,15 @@ export interface DirectSkuSpecOption {
   label: string
 }
 
+export interface HostedSkuChoice {
+  id: number
+  label: string
+  price: string
+  available: boolean
+  selected: boolean
+  lowest?: boolean
+}
+
 // Older checkout drafts and storefront APIs used a provider-prefixed value.
 export const isDirectFulfillmentType = (type: unknown): boolean =>
   typeof type === 'string' && (type === GPT_DIRECT || type.endsWith(`_${GPT_DIRECT}`))
@@ -43,9 +52,15 @@ const getHostedProductCode = (sku?: HostedRechargeSkuLike | null): string => {
   return typeof sku?.sku_code === 'string' ? sku.sku_code.trim().toLowerCase() : ''
 }
 
+const hostedCodeWithoutPrefix = (code: string) =>
+  code.replace(/^(?:chatgpt|gpt)[_-]+/, '').replace(/-/g, '_')
+
+// Quefa appends the compact marker after the actual tier (e.g. pro_20x_pro20x).
+const hostedChannel2Suffix = /^(plus|go|pro(?:_?\d+x)?)_pro20x(?=_|$)/
+
 export const isHostedChannel2Sku = (sku?: HostedRechargeSkuLike | null): boolean => {
   const code = getHostedProductCode(sku)
-  if (code.includes('pro20x')) return true
+  if (hostedChannel2Suffix.test(hostedCodeWithoutPrefix(code))) return true
   const mode = typeof sku?.spec_values?.fulfillment_mode === 'string' ? sku.spec_values.fulfillment_mode.trim().toLowerCase() : ''
   const region = getDirectSkuRegion(sku)
   return mode === 'direct' && region === 'PH' && !code.includes('codex')
@@ -57,15 +72,13 @@ export const getHostedRechargeSkuPlan = (sku: HostedRechargeSkuLike): string => 
   const storedPlan = typeof sku.spec_values?.plan === 'string'
     ? sku.spec_values.plan.trim().toLowerCase().replace(/[\s_-]+/g, '_')
     : ''
-  if (storedPlan) return storedPlan
-
   const country = getDirectSkuRegion(sku).toLowerCase()
   const regionTokens = ['ph', 'philippines', 'eg', 'egypt', 'us', country]
-  return getHostedProductCode(sku)
-    .replace(/^(?:chatgpt|gpt)[_-]+/, '')
-    .split(/[_-]+/)
+  const plan = storedPlan || hostedCodeWithoutPrefix(getHostedProductCode(sku))
+    .split('_')
     .filter(part => part && !regionTokens.includes(part) && !/^(cdk|auto|recharge|direct|hosted|(?:channel|ch)\d+)$/.test(part))
-    .join('_') || UNKNOWN_HOSTED_PLAN
+    .join('_')
+  return plan.replace(hostedChannel2Suffix, '$1').replace(/^pro_?(\d+x)(?=_|$)/, 'pro_$1') || UNKNOWN_HOSTED_PLAN
 }
 
 export const buildHostedRechargeSkuPlans = (

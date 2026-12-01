@@ -306,11 +306,14 @@
     "notice": "每筆訂單限購 1 件。付款後可直接在訂單詳情頁提交 ChatGPT Session JSON 自動直充，即時查看進度，無需手動兌換卡密。",
     "walletOnlyUnavailable": "目前僅餘額支付模式下暫不支援自動直充商品。",
     "planTitle": "選擇規格",
+    "subscriptions": "ChatGPT 訂閱",
+    "credits": "Codex 點數",
     "regionTitle": "選擇地區",
+    "channelTitle": "選擇儲值渠道",
     "unknownPlan": "其他方案",
     "deliveryTags": {
-      "autoRecharge": "自動直充",
-      "channelDirect": "通道直充 · 免預檢"
+      "standard": "標準渠道",
+      "channel2": "渠道二 · 免預檢"
     },
     "steps": {
       "payment": "訂單付款",

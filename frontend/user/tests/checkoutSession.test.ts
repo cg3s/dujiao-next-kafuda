@@ -72,6 +72,7 @@ test('storefront purchase flows use the correct product selection and browser se
     const skus = [
       sku(1, 'plus', 'PH', '120.00'),
       sku(2, 'plus', 'EG', '100.00'),
+      sku(9, 'plus_pro20x', 'PH', '125.00'),
       sku(3, 'pro', 'PH', '300.00'),
       sku(4, 'pro', 'EG', '250.00'),
       { ...sku(5, 'go', 'PH', '50.00'), stock_status: 'out_of_stock' },
@@ -101,21 +102,30 @@ test('storefront purchase flows use the correct product selection and browser se
     for (let attempt = 0; detail.loading.value && attempt < 100; attempt++) await delay(10)
     assert.deepEqual(detail.directSkuSpecs.value.map(({ label }) => label), ['Plus 1M', 'Pro 1M', 'Go 1M', 'Team 1M'])
     assert.equal(detail.activeSkuSpec.value, 'plus_1m')
-    assert.deepEqual(detail.visibleSkus.value.map((row: { id: number }) => row.id), [2, 1])
+    assert.deepEqual(detail.visibleSkus.value.map((row: { id: number }) => row.id), [2, 1, 9])
+    assert.deepEqual(detail.hostedRegionOptions.value.map(({ id, selected }) => [id, selected]), [[2, true], [1, false]])
+    assert.deepEqual(detail.hostedChannelOptions.value, [])
     assert.equal(detail.isLowestPriceSku(skus[1]), true)
     assert.equal(detail.isLowestPriceSku(skus[0]), false)
     assert.equal(detail.selectedSkuId.value, 2)
     assert.equal(detail.mobileBarSkuPriceDisplay.value, '100.00 CNY')
     assert.equal(detail.canPurchase.value, true)
     detail.selectedSkuId.value = 1
+    assert.deepEqual(detail.hostedChannelOptions.value.map(({ id, selected, price }) => [id, selected, price]), [
+      [1, true, '120.00 CNY'],
+      [9, false, '125.00 CNY'],
+    ])
+    detail.selectedSkuId.value = 9
+    assert.equal(detail.hostedRegionOptions.value.find(option => option.selected)?.price, '125.00 CNY')
     detail.selectSkuSpec('plus_1m')
-    assert.equal(detail.selectedSkuId.value, 1)
-    assert.equal(detail.mobileBarSkuPriceDisplay.value, '120.00 CNY')
+    assert.equal(detail.selectedSkuId.value, 9)
+    assert.equal(detail.mobileBarSkuPriceDisplay.value, '125.00 CNY')
 
     detail.selectSkuSpec('pro_1m')
     assert.deepEqual(detail.visibleSkus.value.map((row: { id: number }) => row.id), [4, 3])
     assert.equal(detail.selectedSkuId.value, 4)
     assert.equal(detail.mobileBarSkuPriceDisplay.value, '250.00 CNY')
+    assert.deepEqual(detail.hostedChannelOptions.value, [])
     assert.equal(detail.canPurchase.value, true)
 
     detail.selectSkuSpec('go_1m')
@@ -127,7 +137,7 @@ test('storefront purchase flows use the correct product selection and browser se
     assert.equal(detail.selectedSkuId.value, 0)
     assert.equal(detail.canPurchase.value, false)
 
-    product = { ...product, id: 2, slug: 'single-region', skus: [skus[2]!] }
+    product = { ...product, id: 2, slug: 'single-region', skus: [skus.find(row => row.id === 3)!] }
     await router.push('/products/single-region')
     await detail.loadProduct()
     assert.deepEqual(detail.directSkuSpecs.value.map(({ label }) => label), ['Pro 1M'])
@@ -136,7 +146,7 @@ test('storefront purchase flows use the correct product selection and browser se
     assert.equal(detail.mobileBarSkuPriceDisplay.value, '300.00 CNY')
     assert.equal(detail.canPurchase.value, true)
 
-    product = { ...product, id: 3, slug: 'first-spec-sold-out', skus: [skus[7]!, skus[0]!] }
+    product = { ...product, id: 3, slug: 'first-spec-sold-out', skus: [skus.find(row => row.id === 8)!, skus[0]!] }
     await router.push('/products/first-spec-sold-out')
     await detail.loadProduct()
     assert.equal(detail.activeSkuSpec.value, 'team_1m')
