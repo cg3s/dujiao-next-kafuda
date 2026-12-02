@@ -215,3 +215,151 @@ func TestAdminOrderDeliveryAssistEndpoints(t *testing.T) {
 		}
 	}
 }
+
+func TestDirectAuthorizeSessionParsing(t *testing.T) {
+	oldMode := gin.Mode()
+	gin.SetMode(gin.TestMode)
+	t.Cleanup(func() { gin.SetMode(oldMode) })
+
+	var forwarded []string
+	admin := orderhttp.NewAdminHandler(
+		struct{ orderhttp.OrderQuery }{},
+		struct{ orderhttp.UserDirectory }{},
+		struct{ orderhttp.CouponLookup }{},
+		struct{ orderhttp.PromotionLookup }{},
+		struct{ orderhttp.PaymentDirectory }{},
+		struct {
+			orderhttp.PaymentChannelDirectory
+		}{},
+		struct{ orderhttp.AccountingPolicy }{},
+		nil, nil, nil, nil, nil, nil,
+	)
+	admin.SetDeliveryAssist(orderhttp.AdminOrderDeliveryAssist{
+		AuthorizeDirect: func(_ context.Context, _ string, session string) error {
+			forwarded = append(forwarded, session)
+			return nil
+		},
+	})
+
+	router := gin.New()
+	group := router.Group("/api/v1/admin", func(c *gin.Context) {
+		c.Set("admin_id", uint(42))
+		c.Next()
+	})
+	orderhttp.RegisterAdminRoutes(group, admin)
+
+	postSession := func(rawBody string) (int, string) {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodPost, "/api/v1/admin/order-delivery/DJ-DIRECT-1/direct-authorize", strings.NewReader(rawBody))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Accept-Language", "zh-CN")
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, r)
+		var resp struct {
+			StatusCode int    `json:"status_code"`
+			Msg        string `json:"msg"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+			t.Fatalf("invalid json response: %s (err=%v)", w.Body.String(), err)
+		}
+		return resp.StatusCode, resp.Msg
+	}
+
+	makeBody := func(session string) string {
+		b, err := json.Marshal(struct {
+			Session string `json:"session"`
+		}{Session: session})
+		if err != nil {
+			t.Fatalf("marshal request: %v", err)
+		}
+		return string(b)
+	}
+
+	acceptedCases := []struct {
+		name  string
+		input string
+		want  string
+	}{
+		{
+			name:  "json with 3-part jwt sessionToken",
+			input: `{"sessionToken":"eyJheader.payload.sig","accessToken":"eyJaccess.a.b"}`,
+			want:  "eyJheader.payload.sig",
+		},
+		{
+			name:  "json with snake_case session_token",
+			input: `{"session_token":"eyJsnake.payload.sig"}`,
+			want:  "eyJsnake.payload.sig",
+		},
+		{
+			name:  "cookie header containing __Secure-next-auth.session-token",
+			input: `cf_clearance=abc; __Secure-next-auth.session-token="eyJcookie.payload.sig"; _puid=1`,
+			want:  "eyJcookie.payload.sig",
+		},
+		{
+			name:  "quote-wrapped opaque token",
+			input: `"opaque-session-token-123"`,
+			want:  "opaque-session-token-123",
+		},
+		{
+			name:  "large session json exceeding old 16k/32k limits",
+			input: `{"sessionToken":"large-json-token","padding":"` + strings.Repeat("x", 40<<10) + `"}`,
+			want:  "large-json-token",
+		},
+	}
+
+	for _, tc := range acceptedCases {
+		t.Run(tc.name, func(t *testing.T) {
+			before := len(forwarded)
+			code, msg := postSession(makeBody(tc.input))
+			if code != 0 {
+				t.Fatalf("expected status_code=0, got %d (msg=%q)", code, msg)
+			}
+			if len(forwarded) != before+1 || forwarded[len(forwarded)-1] != tc.want {
+				t.Fatalf("forwarded=%v, want last=%q", forwarded, tc.want)
+			}
+		})
+	}
+
+	rejectedCases := []struct {
+		name        string
+		rawBody     string
+		wantContain string
+	}{
+		{
+			name:        "json with only accessToken reports missing sessionToken",
+			rawBody:     makeBody(`{"user":{"email":"u@example.com"},"accessToken":"eyJaccess.payload.sig"}`),
+			wantContain: "sessionToken",
+		},
+		{
+			name:        "bare 3-part jwt access token reports missing sessionToken",
+			rawBody:     makeBody("eyJaccess.payload.sig"),
+			wantContain: "sessionToken",
+		},
+		{
+			name:        "truncated malformed json rejected as invalid",
+			rawBody:     makeBody(`{"sessionToken":"truncated`),
+			wantContain: "Session",
+		},
+		{
+			name:        "oversized payload over 256 KiB rejected as too large",
+			rawBody:     makeBody(`{"sessionToken":"tok","pad":"` + strings.Repeat("a", 260<<10) + `"}`),
+			wantContain: "过大",
+		},
+	}
+
+	for _, tc := range rejectedCases {
+		t.Run(tc.name, func(t *testing.T) {
+			before := len(forwarded)
+			code, msg := postSession(tc.rawBody)
+			if code != 400 {
+				t.Fatalf("expected status_code=400, got %d (msg=%q)", code, msg)
+			}
+			if !strings.Contains(msg, tc.wantContain) {
+				t.Fatalf("expected msg %q to contain %q", msg, tc.wantContain)
+			}
+			if len(forwarded) != before {
+				t.Fatalf("rejected input must not reach authorizer")
+			}
+		})
+	}
+}

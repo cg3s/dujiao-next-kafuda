@@ -1785,6 +1785,8 @@
       "description": "请确认已购套餐和地区，再提交待充值账号的登录 Session。",
       "sessionLabel": "登录 Session",
       "sessionPlaceholder": "粘贴 Session Token 或含有 sessionToken 的 JSON",
+      "sessionHint": "支持粘贴包含 sessionToken 的完整 Session JSON，或 __Secure-next-auth.session-token Cookie 的值；仅粘贴 accessToken 无法验证。",
+      "tooLarge": "粘贴内容过大，请精简为包含 sessionToken 的 JSON 或直接粘贴 sessionToken 值。",
       "show": "显示",
       "hide": "隐藏",
       "privacy": "商城仅将 Session Token 发送给直充服务商用于验证账号资格，不保存该凭据。",

@@ -65,8 +65,18 @@ test('storefront translations omit the provider name and still disclose the toke
   for (const [locale, provider] of [['zh-CN', '直充服务商'], ['zh-TW', '直充服務商'], ['en-US', 'recharge provider']]) {
     const source = readFileSync(new URL(`../src/i18n/locales/${locale}.json`, import.meta.url), 'utf8')
     assert.doesNotMatch(source, /kafuda/i, locale)
-    assert.ok(JSON.parse(source).directPurchase.authorization.privacy.includes(provider), locale)
+    const parsed = JSON.parse(source)
+    assert.ok(parsed.directPurchase.authorization.privacy.includes(provider), locale)
+    assert.ok(parsed.directPurchase.authorization.sessionHint.includes('sessionToken'), locale)
+    assert.ok(parsed.directPurchase.authorization.tooLarge.length > 0, locale)
   }
+})
+
+test('DirectOrderAuthorization does not silently truncate large session JSONs', () => {
+  const source = readFileSync(new URL('../src/components/DirectOrderAuthorization.vue', import.meta.url), 'utf8')
+  assert.doesNotMatch(source, /:maxlength="16000"/)
+  assert.match(source, /directPurchase\.authorization\.sessionHint/)
+  assert.match(source, /directPurchase\.authorization\.tooLarge/)
 })
 
 test('direct checkout rejects mixed lines, quantities other than one, and missing SKU IDs', () => {

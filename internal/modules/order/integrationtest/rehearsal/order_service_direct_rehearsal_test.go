@@ -249,7 +249,7 @@ func TestDirectBuyerAuthorizationRehearsal(t *testing.T) {
 		}
 		authorize(paid.OrderNo, `{"session":"eyJfixture.abc.def"}`, buyer, response.CodeBadRequest)
 		authorize(paid.OrderNo, `{"session":"local-rehearsal-session","access_token":"ignored"}`, buyer, response.CodeBadRequest)
-		authorize(paid.OrderNo, validBody+strings.Repeat(" ", 32<<10), buyer, response.CodeBadRequest)
+		authorize(paid.OrderNo, validBody+strings.Repeat(" ", 256<<10), buyer, response.CodeBadRequest)
 		if checks != 0 || creates != 0 {
 			t.Fatal("a rejected request reached the supplier")
 		}

@@ -268,6 +268,8 @@
       "description": "Confirm your purchased plan and region, then submit the login session for the account you want to recharge.",
       "sessionLabel": "Login session",
       "sessionPlaceholder": "Paste a session token or JSON containing sessionToken",
+      "sessionHint": "Paste full session JSON containing sessionToken, or the __Secure-next-auth.session-token cookie value. An accessToken alone cannot be used.",
+      "tooLarge": "The pasted content is too large. Paste a smaller JSON containing sessionToken or just the sessionToken value.",
       "show": "Show",
       "hide": "Hide",
       "privacy": "The store sends the session token to the recharge provider only to verify account eligibility and does not store it.",

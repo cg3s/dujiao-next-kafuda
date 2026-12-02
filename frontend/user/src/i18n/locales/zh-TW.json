@@ -268,6 +268,8 @@
       "description": "請確認已購方案和地區，再提交待充值帳號的登入 Session。",
       "sessionLabel": "登入 Session",
       "sessionPlaceholder": "貼上 Session Token 或含有 sessionToken 的 JSON",
+      "sessionHint": "支援貼上包含 sessionToken 的完整 Session JSON，或 __Secure-next-auth.session-token Cookie 的值；僅貼上 accessToken 無法驗證。",
+      "tooLarge": "貼上內容過大，請精簡為包含 sessionToken 的 JSON 或直接貼上 sessionToken 值。",
       "show": "顯示",
       "hide": "隱藏",
       "privacy": "商城僅將 Session Token 傳送給直充服務商以驗證帳號資格，不儲存該憑證。",

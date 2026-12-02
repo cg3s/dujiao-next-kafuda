@@ -20,13 +20,13 @@
         autocorrect="off"
         autocapitalize="off"
         spellcheck="false"
-        :maxlength="16000"
         required
         :disabled="submitting"
         :placeholder="t('directPurchase.authorization.sessionPlaceholder')"
         class="resize-y"
         :class="{ 'session-masked': !showSession }"
       />
+      <p class="text-xs text-muted-foreground">{{ t('directPurchase.authorization.sessionHint') }}</p>
       <p class="text-xs text-muted-foreground">{{ t('directPurchase.authorization.privacy') }}</p>
       <Button type="submit" :disabled="submitting || !session.trim()">
         {{ t(submitting ? 'directPurchase.authorization.submitting' : 'directPurchase.authorization.submit') }}
@@ -67,9 +67,15 @@ onScopeDispose(() => {
   session.value = ''
 })
 
+const MAX_DIRECT_SESSION_BODY_BYTES = 256 * 1024
+
 const submit = async () => {
   const value = session.value.trim()
   if (!props.available || !value || submitting.value) return
+  if (new TextEncoder().encode(JSON.stringify({ session: value })).length > MAX_DIRECT_SESSION_BODY_BYTES) {
+    toast.error(t('directPurchase.authorization.tooLarge'))
+    return
+  }
   session.value = ''
   showSession.value = false
   submitting.value = true

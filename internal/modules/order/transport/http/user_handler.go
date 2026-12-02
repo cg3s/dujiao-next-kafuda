@@ -291,29 +291,9 @@ func (h *UserHandler) AuthorizeDirect(c *gin.Context) {
 		return
 	}
 	c.Header("Cache-Control", "no-store")
-	decoder := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, 32<<10))
-	decoder.DisallowUnknownFields()
-	var input struct {
-		Session string `json:"session"`
-	}
-	decodeErr := decoder.Decode(&input)
-	if decodeErr == nil {
-		decodeErr = decoder.Decode(new(json.RawMessage))
-	} else if decodeErr == io.EOF {
-		decodeErr = io.ErrUnexpectedEOF
-	}
-	if decodeErr != io.EOF {
-		key := "error.bad_request"
-		var oversized *http.MaxBytesError
-		if errors.As(decodeErr, &oversized) {
-			key = "error.request_too_large"
-		}
-		ginutil.RespondError(c, response.CodeBadRequest, key, nil)
-		return
-	}
-	session := buyerSessionToken(input.Session)
-	if session == "" {
-		ginutil.RespondError(c, response.CodeBadRequest, "error.direct_session_invalid", nil)
+	session, errKey := decodeDirectAuthorizeSession(c)
+	if errKey != "" {
+		ginutil.RespondError(c, response.CodeBadRequest, errKey, nil)
 		return
 	}
 	// The workflow may forward the token to the synchronous check. Never log
@@ -335,25 +315,99 @@ func (h *UserHandler) AuthorizeDirect(c *gin.Context) {
 	}
 }
 
-func buyerSessionToken(input string) string {
+const (
+	maxDirectAuthorizeBodyBytes = 256 << 10
+	nextAuthSessionCookiePrefix = "__Secure-next-auth.session-token="
+)
+
+func decodeDirectAuthorizeSession(c *gin.Context) (string, string) {
+	decoder := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, maxDirectAuthorizeBodyBytes))
+	decoder.DisallowUnknownFields()
+	var input struct {
+		Session string `json:"session"`
+	}
+	decodeErr := decoder.Decode(&input)
+	if decodeErr == nil {
+		decodeErr = decoder.Decode(new(json.RawMessage))
+	} else if decodeErr == io.EOF {
+		decodeErr = io.ErrUnexpectedEOF
+	}
+	if decodeErr != io.EOF {
+		var oversized *http.MaxBytesError
+		if errors.As(decodeErr, &oversized) {
+			return "", "error.request_too_large"
+		}
+		return "", "error.bad_request"
+	}
+	return parseBuyerDirectSession(input.Session)
+}
+
+func extractNextAuthSessionCookie(value string) (string, bool) {
+	idx := strings.Index(value, nextAuthSessionCookiePrefix)
+	if idx < 0 {
+		return "", false
+	}
+	if idx > 0 {
+		prev := value[idx-1]
+		if prev != ';' && prev != ' ' && prev != '\t' && prev != '\r' && prev != '\n' {
+			return "", false
+		}
+	}
+	rest := value[idx+len(nextAuthSessionCookiePrefix):]
+	if sep := strings.IndexAny(rest, ";\r\n"); sep >= 0 {
+		rest = rest[:sep]
+	}
+	rest = strings.TrimSpace(rest)
+	if len(rest) >= 2 && rest[0] == '"' && rest[len(rest)-1] == '"' {
+		rest = strings.TrimSpace(rest[1 : len(rest)-1])
+	}
+	return rest, true
+}
+
+func parseBuyerDirectSession(input string) (string, string) {
 	value := strings.TrimSpace(input)
-	if strings.HasPrefix(value, "{") {
+	explicit := false
+	switch {
+	case strings.HasPrefix(value, "{"):
 		var session struct {
-			Token string `json:"sessionToken"`
+			Token            string `json:"sessionToken"`
+			TokenSnake       string `json:"session_token"`
+			AccessToken      string `json:"accessToken"`
+			AccessTokenSnake string `json:"access_token"`
 		}
 		if json.Unmarshal([]byte(value), &session) != nil {
-			return ""
+			return "", "error.direct_session_invalid"
 		}
 		// Forward only the session token, even if the pasted JSON contains
 		// additional fields such as account details or an access token.
 		value = strings.TrimSpace(session.Token)
+		if value == "" {
+			value = strings.TrimSpace(session.TokenSnake)
+		}
+		if value == "" {
+			if strings.TrimSpace(session.AccessToken) != "" || strings.TrimSpace(session.AccessTokenSnake) != "" {
+				return "", "error.direct_session_missing_token"
+			}
+			return "", "error.direct_session_invalid"
+		}
+		explicit = true
+	default:
+		if cookieToken, ok := extractNextAuthSessionCookie(value); ok {
+			value = cookieToken
+			explicit = true
+		} else if len(value) >= 2 && value[0] == '"' && value[len(value)-1] == '"' {
+			value = strings.TrimSpace(value[1 : len(value)-1])
+		}
 	}
 	if value == "" || strings.ContainsAny(value, "{}[]\"\\") || strings.IndexFunc(value, func(r rune) bool {
 		return unicode.IsSpace(r) || unicode.IsControl(r)
-	}) >= 0 || strings.HasPrefix(value, "eyJ") && strings.Count(value, ".") == 2 {
-		return ""
+	}) >= 0 {
+		return "", "error.direct_session_invalid"
 	}
-	return value
+	if !explicit && strings.HasPrefix(value, "eyJ") && strings.Count(value, ".") == 2 {
+		return "", "error.direct_session_missing_token"
+	}
+	return value, ""
 }
 
 func tenantFromRequest(c *gin.Context) reseller.TenantContext {

@@ -2,10 +2,7 @@ package orderhttp
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"io"
-	"net/http"
 	"strings"
 
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
@@ -205,29 +202,9 @@ func (h *GuestHandler) AuthorizeGuestDirect(c *gin.Context) {
 		return
 	}
 	c.Header("Cache-Control", "no-store")
-	decoder := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, 32<<10))
-	decoder.DisallowUnknownFields()
-	var input struct {
-		Session string `json:"session"`
-	}
-	decodeErr := decoder.Decode(&input)
-	if decodeErr == nil {
-		decodeErr = decoder.Decode(new(json.RawMessage))
-	} else if decodeErr == io.EOF {
-		decodeErr = io.ErrUnexpectedEOF
-	}
-	if decodeErr != io.EOF {
-		key := "error.bad_request"
-		var oversized *http.MaxBytesError
-		if errors.As(decodeErr, &oversized) {
-			key = "error.request_too_large"
-		}
-		ginutil.RespondError(c, response.CodeBadRequest, key, nil)
-		return
-	}
-	session := buyerSessionToken(input.Session)
-	if session == "" {
-		ginutil.RespondError(c, response.CodeBadRequest, "error.direct_session_invalid", nil)
+	session, errKey := decodeDirectAuthorizeSession(c)
+	if errKey != "" {
+		ginutil.RespondError(c, response.CodeBadRequest, errKey, nil)
 		return
 	}
 	err := h.authorizeDirect(c.Request.Context(), orderNo, email, password, session)
