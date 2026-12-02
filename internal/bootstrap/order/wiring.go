@@ -152,6 +152,7 @@ func New(c *container.Container) Handlers {
 			}
 			return qOrders.SubmitRedemption(ctx, order.ID, input)
 		}
+		// Never expose upstream hosted fulfillment URLs to storefront buyers or guests.
 		handlers.User.SetHostedRecharge(
 			func(ctx context.Context, orderNo string, userID uint) (*quefacontract.BuyerStatus, error) {
 				order, err := oStore.GetByOrderNoAndUser(orderNo, userID)
@@ -160,16 +161,7 @@ func New(c *container.Container) Handlers {
 				}
 				return qOrders.GetBuyerStatusByParentOrder(ctx, order.ID)
 			},
-			func(ctx context.Context, orderNo string, userID uint) (*quefacontract.FulfillmentEntryResult, error) {
-				order, err := oStore.GetByOrderNoAndUser(orderNo, userID)
-				if err != nil {
-					return nil, err
-				}
-				if order == nil || !order.HasQuefaHosted() {
-					return nil, ordertransport.ErrOrderNotFound
-				}
-				return qOrders.OpenFulfillmentEntry(ctx, order.ID)
-			},
+			nil,
 		)
 		handlers.User.SetHostedRechargeSubmitter(
 			func(ctx context.Context, orderNo string, userID uint, input quefacontract.SubmitRedemptionInput) (*quefacontract.BuyerStatus, error) {
@@ -191,16 +183,7 @@ func New(c *container.Container) Handlers {
 				}
 				return qOrders.GetBuyerStatusByParentOrder(ctx, order.ID)
 			},
-			func(ctx context.Context, orderNo, email, password string) (*quefacontract.FulfillmentEntryResult, error) {
-				order, err := oStore.GetByOrderNoAndGuest(orderNo, email, password)
-				if err != nil {
-					return nil, err
-				}
-				if order == nil || !order.HasQuefaHosted() {
-					return nil, ordertransport.ErrGuestOrderNotFound
-				}
-				return qOrders.OpenFulfillmentEntry(ctx, order.ID)
-			},
+			nil,
 		)
 		handlers.Guest.SetHostedRechargeSubmitter(
 			func(ctx context.Context, orderNo, email, password string, input quefacontract.SubmitRedemptionInput) (*quefacontract.BuyerStatus, error) {

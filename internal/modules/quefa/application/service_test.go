@@ -597,3 +597,92 @@ func TestCatalogRefreshOnIntervalAndResetSchedule(t *testing.T) {
 		t.Fatalf("expected refresh after schedule reset, refreshed=%v err=%v calls=%d", refreshed2, err, gw.productsCalls)
 	}
 }
+
+func TestBuyerStatusNeverExposesHostedEntryOrUpstreamInfo(t *testing.T) {
+	gw := &stubGateway{}
+	store, _, _, ordSvc := setupAppTest(t, gw)
+	ctx := context.Background()
+	now := time.Now().UTC()
+
+	if err := store.CreateCheckout(quefacontract.CheckoutInput{
+		OrderID:            501,
+		ParentOrderID:      500,
+		ProductID:          1,
+		SKUID:              2,
+		ProductCode:        "chatgpt_plus_1m",
+		CollectionMode:     quefadomain.CollectionModePlatformCollect,
+		DeliveryMode:       quefadomain.DeliveryModeAutoRecharge,
+		CostFloorAmount:    money.FromDecimal(decimal.NewFromInt(110)),
+		SettlementCurrency: "CNY",
+		MerchantOrderNo:    "QF-500",
+		CreatedAt:          now,
+	}); err != nil {
+		t.Fatalf("CreateCheckout failed: %v", err)
+	}
+
+	updateOrder := func(fn func(*quefadomain.Order)) {
+		t.Helper()
+		if err := store.WithinTransaction(ctx, func(tx quefacontract.Transaction) error {
+			rec, err := tx.GetOrderByOrderIDForUpdate(501)
+			if err != nil || rec == nil {
+				t.Fatalf("load order 501: rec=%v err=%v", rec, err)
+			}
+			fn(rec)
+			return tx.SaveOrder(rec)
+		}); err != nil {
+			t.Fatalf("update order 501: %v", err)
+		}
+	}
+
+	upID := "qf_wl_1"
+	updateOrder(func(rec *quefadomain.Order) {
+		rec.Stage = quefadomain.StageResubmitRequired
+		rec.FulfillmentURL = "https://tibo.ink/redeem/secret-token"
+		rec.UpstreamOrderID = &upID
+		rec.RetryAllowed = true
+		rec.ProgressMessage = "请前往 https://tibo.ink/redeem/secret-token 重新提交"
+		rec.UpdatedAt = now
+	})
+
+	st, err := ordSvc.GetBuyerStatusByParentOrder(ctx, 500)
+	if err != nil || st == nil {
+		t.Fatalf("GetBuyerStatusByParentOrder failed: st=%+v err=%v", st, err)
+	}
+	if st.CanOpenFulfillment || st.HasHostedEntry {
+		t.Fatalf("buyer status must never expose hosted entry flags, got can_open=%v has_hosted=%v", st.CanOpenFulfillment, st.HasHostedEntry)
+	}
+	if st.ProgressMessage != "" {
+		t.Fatalf("expected upstream URL progress message to be suppressed, got %q", st.ProgressMessage)
+	}
+
+	// Safe buyer-facing messages remain visible.
+	updateOrder(func(rec *quefadomain.Order) {
+		rec.ProgressMessage = "当前账号已有有效订阅，请更换账号后重试"
+	})
+	stSafe, err := ordSvc.GetBuyerStatusByParentOrder(ctx, 500)
+	if err != nil || stSafe == nil || stSafe.ProgressMessage != "当前账号已有有效订阅，请更换账号后重试" {
+		t.Fatalf("expected safe buyer message preserved, got %+v err=%v", stSafe, err)
+	}
+
+	// Brand/domain mentions are suppressed on both buyer status and rejected redemption errors.
+	for _, leaky := range []string{
+		"Quefa 通道繁忙，请稍后再试",
+		"请联系缺发客服处理",
+		"请前往托管页重新提交",
+		"api.tibo.ink temporarily unavailable",
+		"请访问 https://upstream.example/portal",
+	} {
+		if got := sanitizeBuyerMessage(leaky, "api.tibo.ink"); got != "" {
+			t.Fatalf("sanitizeBuyerMessage(%q) = %q, want empty", leaky, got)
+		}
+	}
+
+	// Admin status still retains raw upstream progress message for operator diagnostics.
+	updateOrder(func(rec *quefadomain.Order) {
+		rec.ProgressMessage = "Quefa upstream raw error"
+	})
+	adminSt, err := ordSvc.GetAdminStatusByParentOrder(ctx, 500)
+	if err != nil || adminSt == nil || adminSt.ProgressMessage != "Quefa upstream raw error" {
+		t.Fatalf("expected admin status to retain raw message, got %+v err=%v", adminSt, err)
+	}
+}

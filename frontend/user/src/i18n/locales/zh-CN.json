@@ -1870,16 +1870,6 @@
       "attempt": "第 {count} 次尝试",
       "pausedNotice": "当前任务已暂停自动处理，正在核对原任务，请勿重复下单或重复提交。"
     },
-    "entry": {
-      "openButton": "前往托管充值页",
-      "resubmitButton": "前往托管页重新提交",
-      "opening": "正在打开充值页…",
-      "hint": "将在新窗口打开安全托管充值页面，请按提示完成提交。",
-      "fallbackHint": "如偏好独立页面操作，也可：",
-      "popupBlocked": "浏览器拦截了新窗口，请点击下方链接手动打开：",
-      "openManually": "手动打开充值页",
-      "failed": "暂时无法获取充值入口，请稍后重试。"
-    },
     "progress": {
       "title": "自动直充进度",
       "refresh": "刷新进度",

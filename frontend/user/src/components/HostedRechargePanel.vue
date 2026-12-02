@@ -16,7 +16,7 @@
         variant="outline"
         size="sm"
         class="rounded-full"
-        :disabled="opening || submitting"
+        :disabled="submitting"
         @click="emit('refresh')"
       >
         <RefreshCw class="h-3.5 w-3.5" />
@@ -239,42 +239,6 @@
         </div>
       </form>
     </div>
-
-    <!-- Optional Hosted Portal Fallback (when upstream returned a hosted fulfillment_url) -->
-    <div v-if="status?.can_open_fulfillment && status.has_hosted_entry && !unavailable" class="flex flex-wrap items-center gap-2.5 pt-1 text-xs text-muted-foreground">
-      <span v-if="status.can_submit_redemption">{{ t('hostedRecharge.entry.fallbackHint') }}</span>
-      <Button
-        type="button"
-        :variant="status.can_submit_redemption ? 'outline' : 'default'"
-        size="sm"
-        class="rounded-full font-semibold"
-        :disabled="opening || submitting"
-        @click="handleOpenEntry"
-      >
-        <ExternalLink class="h-3.5 w-3.5" />
-        {{
-          opening
-            ? t('hostedRecharge.entry.opening')
-            : t(status.stage === 'resubmit_required' ? 'hostedRecharge.entry.resubmitButton' : 'hostedRecharge.entry.openButton')
-        }}
-      </Button>
-      <span v-if="!status.can_submit_redemption">{{ t('hostedRecharge.entry.hint') }}</span>
-    </div>
-
-    <div
-      v-if="fallbackUrl"
-      class="flex flex-wrap items-center gap-2 rounded-lg border bg-secondary/50 px-3 py-2 text-xs text-muted-foreground"
-    >
-      <span>{{ t('hostedRecharge.entry.popupBlocked') }}</span>
-      <a
-        :href="fallbackUrl"
-        target="_blank"
-        rel="noopener noreferrer"
-        class="font-semibold text-primary underline underline-offset-2"
-      >
-        {{ t('hostedRecharge.entry.openManually') }}
-      </a>
-    </div>
   </section>
 </template>
 
@@ -306,9 +270,7 @@ const emit = defineEmits<{
 }>()
 
 const { t, te } = useI18n()
-const opening = ref(false)
 const submitting = ref(false)
-const fallbackUrl = ref('')
 const sessionInput = ref('')
 const showSession = ref(false)
 const confirmedEmail = ref(false)
@@ -316,14 +278,9 @@ const orderNoCopied = ref(false)
 let disposed = false
 
 watch(() => props.orderNo, () => {
-  fallbackUrl.value = ''
   sessionInput.value = ''
   showSession.value = false
   confirmedEmail.value = false
-})
-
-watch(() => props.status?.can_open_fulfillment, (canOpen) => {
-  if (!canOpen) fallbackUrl.value = ''
 })
 
 watch(() => props.status?.can_submit_redemption, (canSubmit) => {
@@ -443,35 +400,6 @@ const handleSubmitCredentials = async () => {
     emit('refresh')
   } finally {
     submitting.value = false
-  }
-}
-
-const handleOpenEntry = async () => {
-  if (opening.value || !props.orderNo) return
-  opening.value = true
-  fallbackUrl.value = ''
-  try {
-    const response = props.adminAssist
-      ? await adminAssistOrderAPI.openHostedRechargeEntry(props.orderNo)
-      : props.guestAuth
-        ? await guestOrderAPI.openHostedRechargeEntry(props.orderNo, props.guestAuth)
-        : await userOrderAPI.openHostedRechargeEntry(props.orderNo)
-    const url = String(response.data?.data?.fulfillment_url || '').trim()
-    if (!url || !/^https?:\/\//i.test(url)) {
-      toast.error(t('hostedRecharge.entry.failed'))
-      emit('refresh')
-      return
-    }
-    const popup = window.open(url, '_blank', 'noopener,noreferrer')
-    if (!popup) {
-      fallbackUrl.value = url
-    }
-    emit('refresh')
-  } catch (error) {
-    toast.error(error instanceof ApiRequestError ? error.message : t('hostedRecharge.entry.failed'))
-    emit('refresh')
-  } finally {
-    opening.value = false
   }
 }
 

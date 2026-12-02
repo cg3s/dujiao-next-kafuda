@@ -140,14 +140,24 @@ test('hosted subscription tiers group across channels without changing the actua
   assert.equal(isHostedChannel2Sku(compactPro), false)
 })
 
-test('storefront translations are white-labeled and contain no quefa or tibo.ink branding', () => {
+test('storefront translations are white-labeled and contain no quefa, tibo.ink, or external hosted portal wording', () => {
   for (const locale of ['zh-CN', 'zh-TW', 'en-US']) {
     const source = readFileSync(new URL(`../src/i18n/locales/${locale}.json`, import.meta.url), 'utf8')
     assert.doesNotMatch(source, /quefa/i, `${locale} must not expose quefa`)
     assert.doesNotMatch(source, /tibo\.ink/i, `${locale} must not expose tibo.ink`)
+    assert.doesNotMatch(source, /托管充值页|托管页|託管儲值頁|託管頁|Hosted Portal/i, `${locale} must not expose external hosted portal`)
     const json = JSON.parse(source)
-    assert.ok(json.hostedRecharge?.entry?.openButton, `${locale} missing openButton`)
+    assert.equal(json.hostedRecharge?.entry, undefined, `${locale} must not define hostedRecharge.entry`)
     assert.ok(json.hostedRecharge?.progress?.waiting_submit, `${locale} missing waiting_submit`)
     assert.ok(json.hostedRecharge?.stageHints?.resubmit_required, `${locale} missing resubmit_required`)
   }
+})
+
+test('HostedRechargePanel never exposes upstream hosted portal links or fallback entry controls', () => {
+  const source = readFileSync(new URL('../src/components/HostedRechargePanel.vue', import.meta.url), 'utf8')
+  assert.doesNotMatch(source, /openHostedRechargeEntry/)
+  assert.doesNotMatch(source, /fulfillment_url/)
+  assert.doesNotMatch(source, /hostedRecharge\.entry/)
+  assert.doesNotMatch(source, /can_open_fulfillment/)
+  assert.doesNotMatch(source, /has_hosted_entry/)
 })

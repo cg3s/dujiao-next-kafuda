@@ -353,16 +353,6 @@
       "attempt": "第 {count} 次嘗試",
       "pausedNotice": "目前任務已暫停自動處理，正在核對原任務，請勿重複下單或重複提交。"
     },
-    "entry": {
-      "openButton": "前往託管儲值頁",
-      "resubmitButton": "前往託管頁重新提交",
-      "opening": "正在開啟儲值頁…",
-      "hint": "將在新視窗開啟安全託管儲值頁面，請依提示完成提交。",
-      "fallbackHint": "如偏好獨立頁面操作，也可：",
-      "popupBlocked": "瀏覽器攔截了新視窗，請點擊下方連結手動開啟：",
-      "openManually": "手動開啟儲值頁",
-      "failed": "暫時無法取得儲值入口，請稍後重試。"
-    },
     "progress": {
       "title": "自動直充進度",
       "refresh": "重新整理進度",

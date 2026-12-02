@@ -353,16 +353,6 @@
       "attempt": "Attempt #{count}",
       "pausedNotice": "Automated processing is currently paused for verification. Do not reorder or resubmit."
     },
-    "entry": {
-      "openButton": "Open Hosted Portal",
-      "resubmitButton": "Re-open Hosted Portal",
-      "opening": "Opening recharge portal…",
-      "hint": "Opens the hosted recharge page in a new window. Follow the on-screen instructions to complete your recharge.",
-      "fallbackHint": "Prefer using the standalone portal? You can also:",
-      "popupBlocked": "Your browser blocked the new tab. Open it manually using the link below:",
-      "openManually": "Open recharge page",
-      "failed": "Unable to open the recharge page right now. Please try again later."
-    },
     "progress": {
       "title": "Auto Recharge Progress",
       "refresh": "Refresh",

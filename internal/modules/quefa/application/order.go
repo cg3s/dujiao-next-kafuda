@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -82,24 +83,63 @@ func (s *OrderService) currentConfig() ConfigSnapshot {
 	return s.configSvc.Snapshot()
 }
 
-// GetBuyerStatusByParentOrder returns sanitized buyer-facing status without exposing fulfillment_url or cost.
+// GetBuyerStatusByParentOrder returns sanitized buyer-facing status without exposing fulfillment_url, hosted portal links, or cost.
 func (s *OrderService) GetBuyerStatusByParentOrder(ctx context.Context, parentOrderID uint) (*quefacontract.BuyerStatus, error) {
 	record, err := s.store.GetOrderByParentOrderID(ctx, parentOrderID)
 	if err != nil || record == nil {
 		return nil, err
 	}
-	return toBuyerStatus(record), nil
+	return toBuyerStatus(record, s.upstreamHostname()), nil
 }
 
-func toBuyerStatus(record *quefadomain.Order) *quefacontract.BuyerStatus {
+func (s *OrderService) upstreamHostname() string {
+	raw := strings.TrimSpace(s.currentConfig().Config.APIBaseURL)
+	if raw == "" {
+		return ""
+	}
+	parsed, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	return strings.ToLower(strings.TrimSpace(parsed.Hostname()))
+}
+
+func sanitizeBuyerMessage(msg, upstreamHost string) string {
+	trimmed := strings.TrimSpace(msg)
+	if trimmed == "" {
+		return ""
+	}
+	lower := strings.ToLower(trimmed)
+	for _, forbidden := range []string{
+		"http://",
+		"https://",
+		"tibo.ink",
+		"quefa",
+		"缺发",
+		"托管页",
+		"託管頁",
+		"托管充值",
+		"託管儲值",
+		"hosted portal",
+	} {
+		if strings.Contains(lower, forbidden) {
+			return ""
+		}
+	}
+	if host := strings.ToLower(strings.TrimSpace(upstreamHost)); host != "" && strings.Contains(lower, host) {
+		return ""
+	}
+	return trimmed
+}
+
+func toBuyerStatus(record *quefadomain.Order, upstreamHost string) *quefacontract.BuyerStatus {
 	if record == nil {
 		return nil
 	}
-	hasHostedEntry := strings.TrimSpace(record.FulfillmentURL) != "" && quefadomain.ValidateFulfillmentURL(record.FulfillmentURL) == nil
 	return &quefacontract.BuyerStatus{
 		Stage:               string(record.Stage),
 		ProgressStage:       record.ProgressStage,
-		ProgressMessage:     record.ProgressMessage,
+		ProgressMessage:     sanitizeBuyerMessage(record.ProgressMessage, upstreamHost),
 		ProgressUpdatedAt:   record.ProgressUpdatedAt,
 		AccountEmailMasked:  record.AccountEmailMasked,
 		AttemptNo:           record.AttemptNo,
@@ -109,8 +149,8 @@ func toBuyerStatus(record *quefadomain.Order) *quefacontract.BuyerStatus {
 		ErrorCategory:       record.ErrorCategory,
 		FailureCode:         record.FailureCode,
 		CanSubmitRedemption: record.CanSubmitRedemption(),
-		CanOpenFulfillment:  record.Stage.CanOpenFulfillmentEntry() && record.RecoveryAction != "refund" && hasHostedEntry,
-		HasHostedEntry:      hasHostedEntry,
+		CanOpenFulfillment:  false,
+		HasHostedEntry:      false,
 		UpdatedAt:           record.UpdatedAt,
 		CompletedAt:         record.CompletedAt,
 	}
@@ -664,7 +704,7 @@ func (s *OrderService) SubmitRedemption(ctx context.Context, parentOrderID uint,
 			})
 			return nil, &quefacontract.RedemptionRejectedError{
 				Code:    apiErr.Code,
-				Message: apiErr.Message,
+				Message: sanitizeBuyerMessage(apiErr.Message, s.upstreamHostname()),
 			}
 		}
 		// Unknown / timeout / 5xx / 409 error: keep recharging stage and poll upstream; never allow blind retry.

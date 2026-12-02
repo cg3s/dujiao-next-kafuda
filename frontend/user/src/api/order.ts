@@ -52,7 +52,6 @@ export const userOrderAPI = {
     directStatus: (orderNo: string) => userApi.get(`/orders/${encodeURIComponent(orderNo)}/direct-status`, { silentBusinessError: true }),
     authorizeDirect: (orderNo: string, session: string) => userApi.post(`/orders/${encodeURIComponent(orderNo)}/direct-authorize`, { session }, { sensitiveBody: true, silentBusinessError: true }),
     hostedRechargeStatus: (orderNo: string) => userApi.get(`/orders/${encodeURIComponent(orderNo)}/hosted-recharge/status`, { silentBusinessError: true }),
-    openHostedRechargeEntry: (orderNo: string) => userApi.post(`/orders/${encodeURIComponent(orderNo)}/hosted-recharge/entry`, {}, { silentBusinessError: true }),
     submitHostedRecharge: (orderNo: string, payload: { credential_mode?: string; session?: string; access_token?: string; customer_confirmed_email: boolean }) =>
         userApi.post(`/orders/${encodeURIComponent(orderNo)}/hosted-recharge/submit`, payload, { sensitiveBody: true, silentBusinessError: true }),
     cancel: (orderNo: string) => userApi.post(`/orders/${encodeURIComponent(orderNo)}/cancel`),
@@ -82,10 +81,6 @@ export const guestOrderAPI = {
     hostedRechargeStatus: (orderNo: string, params: GuestAuthInput) => {
         const request = withGuestAuth(params, { silentBusinessError: true })
         return userApi.get(`/guest/orders/${encodeURIComponent(orderNo)}/hosted-recharge/status`, { ...request.options, params: request.payload })
-    },
-    openHostedRechargeEntry: (orderNo: string, params: GuestAuthInput) => {
-        const request = withGuestAuth(params, { silentBusinessError: true })
-        return userApi.post(`/guest/orders/${encodeURIComponent(orderNo)}/hosted-recharge/entry`, {}, request.options)
     },
     submitHostedRecharge: (
         orderNo: string,
@@ -142,8 +137,6 @@ export const adminAssistOrderAPI = {
         api.post(`/admin/order-delivery/${encodeURIComponent(orderNo)}/direct-authorize`, { session }, withAdminAuth({ sensitiveBody: true, silentBusinessError: true })),
     hostedRechargeStatus: (orderNo: string) =>
         api.get(`/admin/order-delivery/${encodeURIComponent(orderNo)}/hosted-recharge/status`, withAdminAuth({ silentBusinessError: true })),
-    openHostedRechargeEntry: (orderNo: string) =>
-        api.post(`/admin/order-delivery/${encodeURIComponent(orderNo)}/hosted-recharge/entry`, {}, withAdminAuth({ silentBusinessError: true })),
     submitHostedRecharge: (
         orderNo: string,
         payload: { credential_mode?: string; session?: string; access_token?: string; customer_confirmed_email: boolean },
