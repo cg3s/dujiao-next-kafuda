@@ -24,6 +24,10 @@ import { formatSkuDisplayLabel } from '@/utils/sku'
 import OrderDetailDialog from './components/OrderDetailDialog.vue'
 import OrderFulfillmentModal from './components/OrderFulfillmentModal.vue'
 import { adminUrl } from '@/utils/adminBase'
+import { useAdminAuthStore } from '@/stores/auth'
+
+const auth = useAdminAuthStore()
+const deliveryPageUrl = (orderNo: string) => `/orders/${encodeURIComponent(orderNo)}?admin_assist=1`
 
 const loading = ref(true)
 const { refreshing, refreshList } = useListRefresh()
@@ -432,6 +436,16 @@ watch(
                 </Button>
                 <Button v-if="order.status === 'delivered'" size="xs" variant="outline" @click="markCompleted(order)">
                   {{ t('admin.orders.markCompleted') }}
+                </Button>
+                <Button
+                  v-if="order.order_no && auth.hasPermission('GET:/admin/order-delivery/:order_no')"
+                  as-child
+                  size="xs"
+                  variant="outline"
+                >
+                  <a :href="deliveryPageUrl(order.order_no)" target="_blank" rel="noopener">
+                    {{ t('admin.orders.openDeliveryPage') }}
+                  </a>
                 </Button>
                 <Button size="xs" variant="outline" @click="openDetail(order)">
                   {{ t('admin.orders.view') }}

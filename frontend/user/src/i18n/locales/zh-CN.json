@@ -1629,6 +1629,7 @@
   "orderDetail": {
     "title": "订单详情",
     "subtitle": "查看订单状态与交付信息",
+    "adminAssistBanner": "管理员协助模式：当前正在以管理员权限查看并协助操作此用户订单的交付页面。",
     "notFound": "订单不存在或已被删除",
     "offline": "网络已断开，联网后将自动重试。",
     "loadFailed": "暂时无法加载订单。",

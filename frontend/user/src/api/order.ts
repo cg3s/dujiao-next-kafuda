@@ -1,4 +1,4 @@
-import { userApi } from './client'
+import { api, userApi } from './client'
 import type { CreatePaymentPayload } from './types'
 
 type GuestAuthInput = {
@@ -117,4 +117,38 @@ export const paymentAPI = {
     create: (data: CreatePaymentPayload) => userApi.post('/payments', data),
     capture: (id: number) => userApi.post(`/payments/${id}/capture`),
     latest: (params: any) => userApi.get('/payments/latest', { params, silentBusinessError: true }),
+}
+
+function withAdminAuth(options: Record<string, any> = {}) {
+    const token = typeof localStorage !== 'undefined' ? (localStorage.getItem('admin_token') || '').trim() : ''
+    return {
+        ...options,
+        headers: {
+            ...(options.headers || {}),
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+    }
+}
+
+export const hasAdminAssistToken = (): boolean =>
+    typeof localStorage !== 'undefined' && Boolean((localStorage.getItem('admin_token') || '').trim())
+
+export const adminAssistOrderAPI = {
+    detail: (orderNo: string, options?: any) =>
+        api.get(`/admin/order-delivery/${encodeURIComponent(orderNo)}`, withAdminAuth(options)),
+    directStatus: (orderNo: string) =>
+        api.get(`/admin/order-delivery/${encodeURIComponent(orderNo)}/direct-status`, withAdminAuth({ silentBusinessError: true })),
+    authorizeDirect: (orderNo: string, session: string) =>
+        api.post(`/admin/order-delivery/${encodeURIComponent(orderNo)}/direct-authorize`, { session }, withAdminAuth({ sensitiveBody: true, silentBusinessError: true })),
+    hostedRechargeStatus: (orderNo: string) =>
+        api.get(`/admin/order-delivery/${encodeURIComponent(orderNo)}/hosted-recharge/status`, withAdminAuth({ silentBusinessError: true })),
+    openHostedRechargeEntry: (orderNo: string) =>
+        api.post(`/admin/order-delivery/${encodeURIComponent(orderNo)}/hosted-recharge/entry`, {}, withAdminAuth({ silentBusinessError: true })),
+    submitHostedRecharge: (
+        orderNo: string,
+        payload: { credential_mode?: string; session?: string; access_token?: string; customer_confirmed_email: boolean },
+    ) =>
+        api.post(`/admin/order-delivery/${encodeURIComponent(orderNo)}/hosted-recharge/submit`, payload, withAdminAuth({ sensitiveBody: true, silentBusinessError: true })),
+    downloadFulfillment: (orderNo: string) =>
+        api.get(`/admin/order-delivery/${encodeURIComponent(orderNo)}/fulfillment/download`, withAdminAuth({ blob: true })),
 }

@@ -38,7 +38,7 @@
 <script setup lang="ts">
 import { onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { guestOrderAPI, userOrderAPI } from '../api'
+import { adminAssistOrderAPI, guestOrderAPI, userOrderAPI } from '../api'
 import { ApiRequestError } from '../api/client'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -48,6 +48,7 @@ const props = defineProps<{
   orderNo: string
   available: boolean
   guestAuth?: { email: string; order_password: string }
+  adminAssist?: boolean
 }>()
 const emit = defineEmits<{ submitted: [] }>()
 const { t } = useI18n()
@@ -73,7 +74,9 @@ const submit = async () => {
   showSession.value = false
   submitting.value = true
   try {
-    if (props.guestAuth) {
+    if (props.adminAssist) {
+      await adminAssistOrderAPI.authorizeDirect(props.orderNo, value)
+    } else if (props.guestAuth) {
       await guestOrderAPI.authorizeDirect(props.orderNo, value, props.guestAuth)
     } else {
       await userOrderAPI.authorizeDirect(props.orderNo, value)

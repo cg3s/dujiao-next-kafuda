@@ -27,6 +27,8 @@ type Store interface {
 	GetByIDs(ids []uint) ([]orderdomain.Order, error)
 	ResolveReceiverEmailByOrderID(orderID uint) (string, error)
 	GetByIDAndUser(id uint, userID uint) (*orderdomain.Order, error)
+	GetByOrderNo(orderNo string) (*orderdomain.Order, error)
+	GetAnyByOrderNo(orderNo string) (*orderdomain.Order, error)
 	GetByOrderNoAndUser(orderNo string, userID uint) (*orderdomain.Order, error)
 	GetAnyByOrderNoAndUser(orderNo string, userID uint) (*orderdomain.Order, error)
 	GetByIDAndGuest(id uint, email, password string) (*orderdomain.Order, error)

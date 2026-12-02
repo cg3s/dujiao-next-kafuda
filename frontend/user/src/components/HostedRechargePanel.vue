@@ -285,7 +285,7 @@ import { AlertTriangle, Check, Copy, ExternalLink, Loader2, RefreshCw } from 'lu
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
-import { guestOrderAPI, userOrderAPI } from '../api'
+import { adminAssistOrderAPI, guestOrderAPI, userOrderAPI } from '../api'
 import { ApiRequestError } from '../api/client'
 import { toast } from '../composables/useToast'
 import type { HostedRechargeStatus } from '../utils/hostedRechargeStatus'
@@ -298,6 +298,7 @@ const props = defineProps<{
   unavailable: boolean
   formatDate: (value: string) => string
   guestAuth?: { email: string; order_password: string }
+  adminAssist?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -425,7 +426,9 @@ const handleSubmitCredentials = async () => {
       session: raw,
       customer_confirmed_email: true,
     }
-    if (props.guestAuth) {
+    if (props.adminAssist) {
+      await adminAssistOrderAPI.submitHostedRecharge(props.orderNo, payload)
+    } else if (props.guestAuth) {
       await guestOrderAPI.submitHostedRecharge(props.orderNo, payload, props.guestAuth)
     } else {
       await userOrderAPI.submitHostedRecharge(props.orderNo, payload)
@@ -448,9 +451,11 @@ const handleOpenEntry = async () => {
   opening.value = true
   fallbackUrl.value = ''
   try {
-    const response = props.guestAuth
-      ? await guestOrderAPI.openHostedRechargeEntry(props.orderNo, props.guestAuth)
-      : await userOrderAPI.openHostedRechargeEntry(props.orderNo)
+    const response = props.adminAssist
+      ? await adminAssistOrderAPI.openHostedRechargeEntry(props.orderNo)
+      : props.guestAuth
+        ? await guestOrderAPI.openHostedRechargeEntry(props.orderNo, props.guestAuth)
+        : await userOrderAPI.openHostedRechargeEntry(props.orderNo)
     const url = String(response.data?.data?.fulfillment_url || '').trim()
     if (!url || !/^https?:\/\//i.test(url)) {
       toast.error(t('hostedRecharge.entry.failed'))

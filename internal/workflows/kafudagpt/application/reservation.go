@@ -83,3 +83,39 @@ func ReserveGuestAttempt(store ordercontract.Store, scope ordercontract.TenantSc
 	}
 	return reservation, nil
 }
+
+// ReserveAdminAttempt resolves the fulfillment child from the order number for
+// an authorized admin assisting either a member or guest buyer.
+func ReserveAdminAttempt(store ordercontract.Store, orderNo string, now, leaseUntil time.Time) (*kafudaapp.Reservation, error) {
+	orderNo = strings.TrimSpace(orderNo)
+	if orderNo == "" {
+		return nil, orderapp.ErrOrderNotFound
+	}
+	order, err := store.GetByOrderNo(orderNo)
+	if err != nil {
+		return nil, err
+	}
+	if order == nil || order.ResellerID != nil {
+		return nil, orderapp.ErrOrderNotFound
+	}
+	if len(order.Children) != 1 {
+		return nil, orderapp.ErrOrderStatusInvalid
+	}
+	childID := order.Children[0].ID
+	var reservation *kafudaapp.Reservation
+	err = withLockedDirectOrderIDs(store, order.ID, childID, func(tx ordercontract.Transaction, parent *orderdomain.Order) error {
+		if parent.OrderNo != orderNo || parent.ResellerID != nil {
+			return orderapp.ErrOrderNotFound
+		}
+		if !isOpenPaidShopOrder(parent.Status) {
+			return orderapp.ErrOrderStatusInvalid
+		}
+		reserved, err := kafudaapp.ReserveInTransaction(tx.KafudaGPT(), childID, now, leaseUntil)
+		reservation = reserved
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return reservation, nil
+}

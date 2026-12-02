@@ -75,6 +75,19 @@ func newGuestDirectStatusReader(c *container.Container) ordertransport.GuestDire
 	}
 }
 
+func newAdminDeliveryDirectStatusReader(c *container.Container) func(context.Context, string) (*ordertransport.DirectStatus, error) {
+	if c.OrderStore == nil || c.KafudaGPT == nil || c.KafudaGPT.Store == nil {
+		return nil
+	}
+	return func(ctx context.Context, orderNo string) (*ordertransport.DirectStatus, error) {
+		order, err := c.OrderStore.GetByOrderNo(orderNo)
+		if err != nil || order == nil {
+			return nil, err
+		}
+		return readDirectStatusForOrder(ctx, c.KafudaGPT.Store, order)
+	}
+}
+
 func readDirectStatusForOrder(ctx context.Context, store kafudacontract.Store, order *orderdomain.Order) (*ordertransport.DirectStatus, error) {
 	if order == nil || order.ParentID != nil || order.ResellerID != nil || order.PaidAt == nil ||
 		len(order.Children) != 1 {

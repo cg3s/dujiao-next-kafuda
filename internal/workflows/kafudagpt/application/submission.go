@@ -45,6 +45,20 @@ func SubmitGuestSession(ctx context.Context, orders ordercontract.Store, records
 	return submitReservedSession(ctx, orders, records, gateway, reservation, session, pollInterval)
 }
 
+// SubmitAdminSession reserves the paid direct order by order number on behalf
+// of an authorized admin assisting a buyer before checking and submitting.
+func SubmitAdminSession(ctx context.Context, orders ordercontract.Store, records *kafudaapp.Service, gateway kafudacontract.Gateway, orderNo, session string, pollInterval time.Duration) (uint, bool, error) {
+	if err := ctx.Err(); err != nil {
+		return 0, false, err
+	}
+	now := time.Now().UTC()
+	reservation, err := ReserveAdminAttempt(orders, orderNo, now, now.Add(time.Minute))
+	if err != nil {
+		return 0, false, err
+	}
+	return submitReservedSession(ctx, orders, records, gateway, reservation, session, pollInterval)
+}
+
 func submitReservedSession(ctx context.Context, orders ordercontract.Store, records *kafudaapp.Service, gateway kafudacontract.Gateway, reservation *kafudaapp.Reservation, session string, pollInterval time.Duration) (uint, bool, error) {
 	if !reservation.Created {
 		return 0, false, nil

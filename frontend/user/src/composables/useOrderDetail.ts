@@ -1,7 +1,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { userOrderAPI } from '../api'
+import { adminAssistOrderAPI, hasAdminAssistToken, userOrderAPI } from '../api'
 import { ApiRequestError } from '../api/client'
 import { debounceAsync } from '../utils/debounce'
 import { directPendingPaymentOrderNo, directStatusOrderNo, startDirectOrderPolling, type DirectOrderStatus } from '../utils/directOrderStatus'
@@ -45,7 +45,12 @@ export function useOrderDetail() {
   const pendingDirectOrderNo = computed(() => directPendingPaymentOrderNo(currentOrder.value))
 
   const helpers = useOrderDisplayHelpers(order)
+  const explicitAdminAssist = computed(() => route.query.admin_assist === '1')
   const sessionToken = localStorage.getItem('user_token')
+  let adminSessionToken = localStorage.getItem('admin_token')
+  const hasStoredUserToken = Boolean((sessionToken || '').trim())
+  const hasStoredAdminToken = Boolean((adminSessionToken || '').trim())
+  const adminAssist = ref((explicitAdminAssist.value || !hasStoredUserToken) && hasStoredAdminToken)
   let orderRequest = 0
   let reloading = false
   let disposed = false
@@ -55,7 +60,11 @@ export function useOrderDetail() {
   let retries = 0
   let initialAttempted = false
   let retryableFailure = false
-  const isCurrentSession = () => !disposed && !reloading && localStorage.getItem('user_token') === sessionToken
+  const isCurrentSession = () => !disposed && !reloading && (
+    adminAssist.value
+      ? localStorage.getItem('admin_token') === adminSessionToken
+      : localStorage.getItem('user_token') === sessionToken
+  )
 
   const clearInitialRetry = () => {
     clearTimeout(retryTimer)
@@ -93,7 +102,8 @@ export function useOrderDetail() {
     window.location.reload()
   }
   const handleStoredSessionChange = (event: StorageEvent) => {
-    if (event.storageArea === localStorage && (event.key === 'user_token' || event.key === null)) {
+    const watchedKey = adminAssist.value ? 'admin_token' : 'user_token'
+    if (event.storageArea === localStorage && (event.key === watchedKey || event.key === null)) {
       checkStoredSession()
     }
   }
@@ -102,7 +112,9 @@ export function useOrderDetail() {
     if (fulfillmentDownloading.value || !isCurrentSession()) return
     fulfillmentDownloading.value = true
     try {
-      const res = await userOrderAPI.downloadFulfillment(number)
+      const res = adminAssist.value
+        ? await adminAssistOrderAPI.downloadFulfillment(number)
+        : await userOrderAPI.downloadFulfillment(number)
       if (!isCurrentSession()) return
       const blob = new Blob([res.data], { type: 'text/plain; charset=utf-8' })
       const url = URL.createObjectURL(blob)
@@ -149,7 +161,14 @@ export function useOrderDetail() {
     if (mode === 'foreground') loading.value = true
     inFlight = (async () => {
       try {
-        const response = await userOrderAPI.detail(number, { silentBusinessError: mode !== 'foreground' })
+        const useAdmin = adminAssist.value || ((explicitAdminAssist.value || !hasStoredUserToken) && hasAdminAssistToken())
+        if (useAdmin && !adminAssist.value) {
+          adminAssist.value = true
+          adminSessionToken = localStorage.getItem('admin_token')
+        }
+        const response = useAdmin
+          ? await adminAssistOrderAPI.detail(number, { silentBusinessError: mode !== 'foreground' })
+          : await userOrderAPI.detail(number, { silentBusinessError: mode !== 'foreground' })
         if (!isCurrent()) return
         if (response.data.data?.order_no !== number) {
           if (mode !== 'sync') {
@@ -165,10 +184,27 @@ export function useOrderDetail() {
         retries = 0
       } catch (error) {
         if (mode === 'sync' || !isCurrent()) return
-        order.value = null
-        orderOffline.value = !navigator.onLine
         const failure = error instanceof ApiRequestError ? error : undefined
         const status = failure?.status ?? 0
+        if (!adminAssist.value && (status === 404 || status === 403) && hasAdminAssistToken()) {
+          try {
+            const assistResp = await adminAssistOrderAPI.detail(number, { silentBusinessError: true })
+            if (!isCurrent()) return
+            if (assistResp.data.data?.order_no === number) {
+              adminAssist.value = true
+              adminSessionToken = localStorage.getItem('admin_token')
+              order.value = assistResp.data.data
+              orderLoadFailed.value = false
+              retryableFailure = false
+              retries = 0
+              return
+            }
+          } catch {
+            // Fall through to normal error handling when admin assist cannot access the order.
+          }
+        }
+        order.value = null
+        orderOffline.value = !navigator.onLine
         orderLoadFailed.value = status !== 404 && status !== 403
         retryableFailure = failure?.kind === 'network' || failure?.kind === 'timeout'
           || status === 408 || (status >= 500 && status < 600)
@@ -237,7 +273,9 @@ export function useOrderDetail() {
     onCleanup(startDirectOrderPolling(
       async () => {
         if (!isCurrentSession()) return null
-        const response = await userOrderAPI.directStatus(number)
+        const response = adminAssist.value
+          ? await adminAssistOrderAPI.directStatus(number)
+          : await userOrderAPI.directStatus(number)
         return response.data.data
       },
       (status) => {
@@ -266,7 +304,9 @@ export function useOrderDetail() {
     onCleanup(startHostedRechargePolling(
       async () => {
         if (!isCurrentSession()) return null
-        const response = await userOrderAPI.hostedRechargeStatus(number)
+        const response = adminAssist.value
+          ? await adminAssistOrderAPI.hostedRechargeStatus(number)
+          : await userOrderAPI.hostedRechargeStatus(number)
         return response.data.data
       },
       (status) => {
@@ -295,6 +335,7 @@ export function useOrderDetail() {
   }, { flush: 'sync' })
 
   const cancelOrder = async () => {
+    if (adminAssist.value) return
     const number = order.value?.order_no
     const isCurrent = () => isCurrentSession() && number === orderNo.value
     if (!number || !isCurrent()) return
@@ -330,7 +371,7 @@ export function useOrderDetail() {
     checkStoredSession()
     if (!isCurrentSession()) return
     if (!route.params.order_no) {
-      router.push('/me/orders')
+      router.push(adminAssist.value ? '/' : '/me/orders')
       return
     }
     loadOrder()
@@ -347,6 +388,7 @@ export function useOrderDetail() {
   })
 
   return {
+    adminAssist,
     loading,
     order,
     orderOffline,

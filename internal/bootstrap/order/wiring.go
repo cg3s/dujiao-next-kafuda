@@ -110,9 +110,48 @@ func New(c *container.Container) Handlers {
 	handlers.User.SetDirectAuthorizer(newDirectAuthorizer(c))
 	handlers.Guest.SetDirectStatusReader(newGuestDirectStatusReader(c))
 	handlers.Guest.SetDirectAuthorizer(newGuestDirectAuthorizer(c))
+
+	adminAssist := ordertransport.AdminOrderDeliveryAssist{
+		Payments:        orderUserPaymentChannelAdapter{payments: c.PaymentService},
+		Refunds:         orderUserRefundRecordAdapter{records: c.OrderStore},
+		DirectStatus:    newAdminDeliveryDirectStatusReader(c),
+		AuthorizeDirect: newAdminDirectAuthorizer(c),
+	}
+	if c.OrderStore != nil {
+		oStore := c.OrderStore
+		adminAssist.GetByOrderNo = oStore.GetByOrderNo
+		adminAssist.GetAnyByOrderNo = oStore.GetAnyByOrderNo
+	}
 	if c.Quefa != nil && c.Quefa.Orders != nil && c.OrderStore != nil {
 		qOrders := c.Quefa.Orders
 		oStore := c.OrderStore
+		adminAssist.HostedRechargeStatus = func(ctx context.Context, orderNo string) (*quefacontract.BuyerStatus, error) {
+			order, err := oStore.GetByOrderNo(orderNo)
+			if err != nil || order == nil || !order.HasQuefaHosted() {
+				return nil, err
+			}
+			return qOrders.GetBuyerStatusByParentOrder(ctx, order.ID)
+		}
+		adminAssist.HostedRechargeEntry = func(ctx context.Context, orderNo string) (*quefacontract.FulfillmentEntryResult, error) {
+			order, err := oStore.GetByOrderNo(orderNo)
+			if err != nil {
+				return nil, err
+			}
+			if order == nil || !order.HasQuefaHosted() {
+				return nil, ordertransport.ErrOrderNotFound
+			}
+			return qOrders.OpenFulfillmentEntry(ctx, order.ID)
+		}
+		adminAssist.HostedRechargeSubmit = func(ctx context.Context, orderNo string, input quefacontract.SubmitRedemptionInput) (*quefacontract.BuyerStatus, error) {
+			order, err := oStore.GetByOrderNo(orderNo)
+			if err != nil {
+				return nil, err
+			}
+			if order == nil || !order.HasQuefaHosted() {
+				return nil, ordertransport.ErrOrderNotFound
+			}
+			return qOrders.SubmitRedemption(ctx, order.ID, input)
+		}
 		handlers.User.SetHostedRecharge(
 			func(ctx context.Context, orderNo string, userID uint) (*quefacontract.BuyerStatus, error) {
 				order, err := oStore.GetByOrderNoAndUser(orderNo, userID)
@@ -176,6 +215,7 @@ func New(c *container.Container) Handlers {
 			},
 		)
 	}
+	handlers.Admin.SetDeliveryAssist(adminAssist)
 	return handlers
 }
 
@@ -228,6 +268,25 @@ func newGuestDirectAuthorizer(c *container.Container) ordertransport.GuestDirect
 		}
 		childID, completed, err := kafudaworkflow.SubmitGuestSession(ctx, c.OrderStore, module.Records, gw,
 			orderNo, email, password, session, module.PollInterval(c.Config.KafudaPollInterval()))
+		if completed {
+			kafudaworkflow.EnqueueCompletionEmail(ctx, c.OrderStore, module.Store, orderqueue.NewDirectCompletion(c.QueueClient), c.SettingService, c.Config, childID)
+		}
+		return mapDirectAuthorizationError(err)
+	}
+}
+
+func newAdminDirectAuthorizer(c *container.Container) func(context.Context, string, string) error {
+	if c.OrderStore == nil || c.KafudaGPT == nil || c.KafudaGPT.Records == nil || c.KafudaGPT.Store == nil {
+		return nil
+	}
+	module := c.KafudaGPT
+	return func(ctx context.Context, orderNo, session string) error {
+		gw := module.CurrentGateway(ctx)
+		if gw == nil {
+			return ordertransport.ErrDirectRetry
+		}
+		childID, completed, err := kafudaworkflow.SubmitAdminSession(ctx, c.OrderStore, module.Records, gw,
+			orderNo, session, module.PollInterval(c.Config.KafudaPollInterval()))
 		if completed {
 			kafudaworkflow.EnqueueCompletionEmail(ctx, c.OrderStore, module.Store, orderqueue.NewDirectCompletion(c.QueueClient), c.SettingService, c.Config, childID)
 		}

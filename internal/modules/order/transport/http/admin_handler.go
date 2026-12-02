@@ -22,6 +22,8 @@ import (
 	userdomain "github.com/dujiao-next/internal/modules/identity/user/domain"
 
 	"github.com/dujiao-next/internal/logger"
+	orderpresenter "github.com/dujiao-next/internal/modules/order/transport/presenter"
+	quefacontract "github.com/dujiao-next/internal/modules/quefa/contract"
 	"github.com/dujiao-next/internal/platform/http/ginutil"
 	"github.com/dujiao-next/internal/platform/http/response"
 	"github.com/dujiao-next/internal/shared/money"
@@ -93,6 +95,19 @@ type AccountingPolicy interface {
 	RefundReversesCost() bool
 }
 
+// AdminOrderDeliveryAssist 管理员代客访问/操作用户订单交付页所需的端口。
+type AdminOrderDeliveryAssist struct {
+	GetByOrderNo         func(orderNo string) (*orderdomain.Order, error)
+	GetAnyByOrderNo      func(orderNo string) (*orderdomain.Order, error)
+	Payments             PaymentChannelPolicy
+	Refunds              RefundRecordDirectory
+	DirectStatus         func(ctx context.Context, orderNo string) (*DirectStatus, error)
+	AuthorizeDirect      func(ctx context.Context, orderNo, session string) error
+	HostedRechargeStatus func(ctx context.Context, orderNo string) (*quefacontract.BuyerStatus, error)
+	HostedRechargeEntry  func(ctx context.Context, orderNo string) (*quefacontract.FulfillmentEntryResult, error)
+	HostedRechargeSubmit func(ctx context.Context, orderNo string, input quefacontract.SubmitRedemptionInput) (*quefacontract.BuyerStatus, error)
+}
+
 // AdminHandler 处理后台订单 HTTP。
 type AdminHandler struct {
 	orders          OrderQuery
@@ -108,6 +123,14 @@ type AdminHandler struct {
 	releaseDirect   func(childID, attemptID, adminID uint, confirmed bool) error
 	reconcileDirect func(context.Context, uint, uint, uint, uint64) error
 	confirmUpstream func(childID, attemptID, adminID uint, confirmed bool) error
+	deliveryAssist  AdminOrderDeliveryAssist
+}
+
+// SetDeliveryAssist 注入管理员代客访问/操作订单交付页所需的端口。
+func (h *AdminHandler) SetDeliveryAssist(assist AdminOrderDeliveryAssist) {
+	if h != nil {
+		h.deliveryAssist = assist
+	}
 }
 
 func NewAdminHandler(
@@ -626,4 +649,209 @@ func (h *AdminHandler) AdminUpdateOrderStatus(c *gin.Context) {
 	}
 
 	response.Success(c, order)
+}
+
+// AdminGetOrderDelivery 管理员按订单号获取前台订单交付视图（支持会员与游客订单）。
+func (h *AdminHandler) AdminGetOrderDelivery(c *gin.Context) {
+	orderNo := strings.TrimSpace(c.Param("order_no"))
+	if orderNo == "" || len(orderNo) > 64 {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.order_item_invalid", nil)
+		return
+	}
+	if h.deliveryAssist.GetByOrderNo == nil {
+		ginutil.RespondError(c, response.CodeNotFound, "error.order_not_found", nil)
+		return
+	}
+	order, err := h.deliveryAssist.GetByOrderNo(orderNo)
+	if err != nil {
+		if errors.Is(err, ErrOrderNotFound) {
+			ginutil.RespondError(c, response.CodeNotFound, "error.order_not_found", nil)
+			return
+		}
+		ginutil.RespondError(c, response.CodeInternal, "error.order_fetch_failed", err)
+		return
+	}
+	if order == nil {
+		ginutil.RespondError(c, response.CodeNotFound, "error.order_not_found", nil)
+		return
+	}
+	orderDetail := orderpresenter.NewOrderDetailTruncated(order)
+	enrichOrderWithAllowedChannels(h.deliveryAssist.Payments, order, &orderDetail)
+	enrichOrderWithRefundRecords(h.deliveryAssist.Refunds, order, &orderDetail)
+	response.Success(c, orderDetail)
+}
+
+// AdminDownloadOrderDeliveryFulfillment 管理员按订单号下载订单交付内容（支持父/子订单）。
+func (h *AdminHandler) AdminDownloadOrderDeliveryFulfillment(c *gin.Context) {
+	orderNo := strings.TrimSpace(c.Param("order_no"))
+	if orderNo == "" || len(orderNo) > 64 {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.order_item_invalid", nil)
+		return
+	}
+	if h.deliveryAssist.GetAnyByOrderNo == nil {
+		ginutil.RespondError(c, response.CodeNotFound, "error.order_not_found", nil)
+		return
+	}
+	order, err := h.deliveryAssist.GetAnyByOrderNo(orderNo)
+	if err != nil {
+		if errors.Is(err, ErrOrderNotFound) {
+			ginutil.RespondError(c, response.CodeNotFound, "error.order_not_found", nil)
+			return
+		}
+		ginutil.RespondError(c, response.CodeInternal, "error.order_fetch_failed", err)
+		return
+	}
+	if order == nil {
+		ginutil.RespondError(c, response.CodeNotFound, "error.order_not_found", nil)
+		return
+	}
+	respondFulfillmentDownload(c, order)
+}
+
+// AdminGetOrderDeliveryDirectStatus 管理员获取直充订单交付进度。
+func (h *AdminHandler) AdminGetOrderDeliveryDirectStatus(c *gin.Context) {
+	orderNo := strings.TrimSpace(c.Param("order_no"))
+	if h.deliveryAssist.DirectStatus == nil || orderNo == "" || len(orderNo) > 64 {
+		ginutil.RespondError(c, response.CodeNotFound, "error.order_not_found", nil)
+		return
+	}
+	status, err := h.deliveryAssist.DirectStatus(c.Request.Context(), orderNo)
+	if err != nil {
+		ginutil.RespondError(c, response.CodeInternal, "error.order_fetch_failed", nil)
+		return
+	}
+	if status == nil {
+		ginutil.RespondError(c, response.CodeNotFound, "error.order_not_found", nil)
+		return
+	}
+	response.Success(c, status)
+}
+
+// AdminAuthorizeOrderDeliveryDirect 管理员协助买家提交直充 Session。
+func (h *AdminHandler) AdminAuthorizeOrderDeliveryDirect(c *gin.Context) {
+	adminID, ok := ginutil.GetAdminID(c)
+	if !ok {
+		return
+	}
+	orderNo := strings.TrimSpace(c.Param("order_no"))
+	if h.deliveryAssist.AuthorizeDirect == nil || orderNo == "" || len(orderNo) > 64 {
+		ginutil.RespondError(c, response.CodeNotFound, "error.order_not_found", nil)
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	decoder := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, 32<<10))
+	decoder.DisallowUnknownFields()
+	var input struct {
+		Session string `json:"session"`
+	}
+	decodeErr := decoder.Decode(&input)
+	if decodeErr == nil {
+		decodeErr = decoder.Decode(new(json.RawMessage))
+	} else if decodeErr == io.EOF {
+		decodeErr = io.ErrUnexpectedEOF
+	}
+	if decodeErr != io.EOF {
+		key := "error.bad_request"
+		var oversized *http.MaxBytesError
+		if errors.As(decodeErr, &oversized) {
+			key = "error.request_too_large"
+		}
+		ginutil.RespondError(c, response.CodeBadRequest, key, nil)
+		return
+	}
+	session := buyerSessionToken(input.Session)
+	if session == "" {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.direct_session_invalid", nil)
+		return
+	}
+	// Never log errors or raw body from credential-bearing submissions.
+	err := h.deliveryAssist.AuthorizeDirect(c.Request.Context(), orderNo, session)
+	if err == nil {
+		logger.Infow("admin_order_delivery_direct_authorized", "admin_id", adminID, "order_no", orderNo)
+		response.Success(c, nil)
+		return
+	}
+	switch {
+	case errors.Is(err, ErrOrderNotFound):
+		ginutil.RespondError(c, response.CodeNotFound, "error.order_not_found", nil)
+	case errors.Is(err, ErrOrderStatusInvalid):
+		ginutil.RespondError(c, response.CodeBadRequest, "error.order_status_invalid", nil)
+	case errors.Is(err, ErrDirectSessionInvalid):
+		ginutil.RespondError(c, response.CodeBadRequest, "error.direct_session_invalid", nil)
+	case errors.Is(err, ErrDirectRetry):
+		ginutil.RespondError(c, response.CodeBadRequest, "error.direct_retry", nil)
+	default:
+		ginutil.RespondError(c, response.CodeInternal, "error.direct_check_progress", nil)
+	}
+}
+
+// AdminGetOrderDeliveryHostedRechargeStatus 管理员获取托管直充订单买家进度。
+func (h *AdminHandler) AdminGetOrderDeliveryHostedRechargeStatus(c *gin.Context) {
+	orderNo := strings.TrimSpace(c.Param("order_no"))
+	if h.deliveryAssist.HostedRechargeStatus == nil || orderNo == "" || len(orderNo) > 64 {
+		ginutil.RespondError(c, response.CodeNotFound, "error.order_not_found", nil)
+		return
+	}
+	st, err := h.deliveryAssist.HostedRechargeStatus(c.Request.Context(), orderNo)
+	if err != nil {
+		ginutil.RespondError(c, response.CodeInternal, "error.order_fetch_failed", nil)
+		return
+	}
+	if st == nil {
+		ginutil.RespondError(c, response.CodeNotFound, "error.order_not_found", nil)
+		return
+	}
+	response.Success(c, st)
+}
+
+// AdminOpenOrderDeliveryHostedRechargeEntry 管理员协助获取托管直充入口链接。
+func (h *AdminHandler) AdminOpenOrderDeliveryHostedRechargeEntry(c *gin.Context) {
+	adminID, ok := ginutil.GetAdminID(c)
+	if !ok {
+		return
+	}
+	orderNo := strings.TrimSpace(c.Param("order_no"))
+	if h.deliveryAssist.HostedRechargeEntry == nil || orderNo == "" || len(orderNo) > 64 {
+		ginutil.RespondError(c, response.CodeNotFound, "error.order_not_found", nil)
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	entry, err := h.deliveryAssist.HostedRechargeEntry(c.Request.Context(), orderNo)
+	if err != nil {
+		if errors.Is(err, ErrOrderNotFound) {
+			ginutil.RespondError(c, response.CodeNotFound, "error.order_not_found", nil)
+			return
+		}
+		ginutil.RespondError(c, response.CodeBadRequest, "error.hosted_recharge_entry_unavailable", nil)
+		return
+	}
+	logger.Infow("admin_order_delivery_hosted_entry_opened", "admin_id", adminID, "order_no", orderNo)
+	response.Success(c, entry)
+}
+
+// AdminSubmitOrderDeliveryHostedRecharge 管理员协助提交托管直充凭据。
+func (h *AdminHandler) AdminSubmitOrderDeliveryHostedRecharge(c *gin.Context) {
+	adminID, ok := ginutil.GetAdminID(c)
+	if !ok {
+		return
+	}
+	orderNo := strings.TrimSpace(c.Param("order_no"))
+	if h.deliveryAssist.HostedRechargeSubmit == nil || orderNo == "" || len(orderNo) > 64 {
+		ginutil.RespondError(c, response.CodeNotFound, "error.order_not_found", nil)
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	input, errKey := decodeHostedRechargeSubmitRequest(c)
+	if errKey != "" {
+		ginutil.RespondError(c, response.CodeBadRequest, errKey, nil)
+		return
+	}
+	// Never log errors or raw body from credential-bearing submissions.
+	status, err := h.deliveryAssist.HostedRechargeSubmit(c.Request.Context(), orderNo, input)
+	if err != nil {
+		respondHostedRechargeSubmitError(c, err, "error.order_not_found")
+		return
+	}
+	logger.Infow("admin_order_delivery_hosted_submitted", "admin_id", adminID, "order_no", orderNo)
+	response.Success(c, status)
 }

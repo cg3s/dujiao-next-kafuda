@@ -590,4 +590,88 @@ test('storefront purchase flows use the correct product selection and browser se
     assert.equal(page.detail.directStatus.value, null)
     assert.deepEqual(page.requests, [page.originalPath, page.originalPath, '/api/v1/orders/ORDER-2'])
   })
+
+  await t.test('admin can open a customer order delivery page directly without user login and operate direct/hosted recharge', async (scenario) => {
+    Object.assign(globalThis, { localStorage: memoryStorage(), sessionStorage: memoryStorage() })
+    localStorage.setItem('admin_token', 'admin-assist-test-token')
+    browserDocument.visibilityState = 'visible'
+    browserNavigator.onLine = true
+    const response = (data: unknown) => Response.json({ status_code: 0, data })
+    const order = {
+      order_no: 'DJ-ASSIST-1', status: 'paid',
+      children: [{ items: [{ fulfillment_type: 'gpt_direct' }] }],
+    }
+    const calls: Array<{ path: string; auth: string | null }> = []
+    scenario.mock.method(globalThis, 'fetch', async (input: string, opts: RequestInit) => {
+      const path = new URL(input, 'http://shop.test').pathname
+      const auth = new Headers(opts.headers).get('Authorization')
+      calls.push({ path, auth })
+      if (path === '/api/v1/admin/order-delivery/DJ-ASSIST-1') return response(order)
+      if (path === '/api/v1/admin/order-delivery/DJ-ASSIST-1/direct-status') {
+        return response({ stage: 'waiting_session', updated_at: '2026-12-02T02:00:00Z' })
+      }
+      assert.fail(`Unexpected admin assist request: ${path}`)
+    })
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ name: 'order-detail', path: '/orders/:order_no', component: {} }] })
+    await router.push('/orders/DJ-ASSIST-1?admin_assist=1')
+    let detail!: ReturnType<typeof OrderDetailFactory>
+    const app = renderer.createApp({ setup() {
+      detail = useOrderDetail()
+      return () => h('div')
+    } })
+    app.use(createPinia()).use(router).use(i18n).use(createHead()).mount({})
+    scenario.after(() => app.unmount())
+    for (let attempt = 0; !detail.directStatus.value && attempt < 100; attempt++) await delay(10)
+    assert.equal(detail.adminAssist.value, true)
+    assert.equal(detail.order.value?.order_no, 'DJ-ASSIST-1')
+    assert.equal(detail.directStatus.value?.stage, 'waiting_session')
+    assert.deepEqual(calls, [
+      { path: '/api/v1/admin/order-delivery/DJ-ASSIST-1', auth: 'Bearer admin-assist-test-token' },
+      { path: '/api/v1/admin/order-delivery/DJ-ASSIST-1/direct-status', auth: 'Bearer admin-assist-test-token' },
+    ])
+  })
+
+  await t.test('logged-in admin also signed in as another storefront user falls back to admin delivery endpoint on 404 without clearing user token', async (scenario) => {
+    Object.assign(globalThis, { localStorage: memoryStorage(), sessionStorage: memoryStorage() })
+    localStorage.setItem('user_token', 'other-buyer-token')
+    localStorage.setItem('admin_token', 'admin-fallback-token')
+    browserDocument.visibilityState = 'visible'
+    browserNavigator.onLine = true
+    const response = (data: unknown) => Response.json({ status_code: 0, data })
+    const order = {
+      order_no: 'DJ-OTHER-9', status: 'completed',
+      children: [{ items: [{ fulfillment_type: 'hosted_recharge' }] }],
+    }
+    const calls: Array<{ path: string; auth: string | null }> = []
+    scenario.mock.method(globalThis, 'fetch', async (input: string, opts: RequestInit) => {
+      const path = new URL(input, 'http://shop.test').pathname
+      const auth = new Headers(opts.headers).get('Authorization')
+      calls.push({ path, auth })
+      if (path === '/api/v1/orders/DJ-OTHER-9') return Response.json({ status_code: 404, msg: 'not found' })
+      if (path === '/api/v1/admin/order-delivery/DJ-OTHER-9') return response(order)
+      if (path === '/api/v1/admin/order-delivery/DJ-OTHER-9/hosted-recharge/status') {
+        return response({ stage: 'waiting_submit', can_submit_redemption: true, updated_at: '2026-12-02T02:00:00Z' })
+      }
+      assert.fail(`Unexpected fallback request: ${path}`)
+    })
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ name: 'order-detail', path: '/orders/:order_no', component: {} }] })
+    await router.push('/orders/DJ-OTHER-9')
+    let detail!: ReturnType<typeof OrderDetailFactory>
+    const app = renderer.createApp({ setup() {
+      detail = useOrderDetail()
+      return () => h('div')
+    } })
+    app.use(createPinia()).use(router).use(i18n).use(createHead()).mount({})
+    scenario.after(() => app.unmount())
+    for (let attempt = 0; !detail.hostedRechargeStatus.value && attempt < 100; attempt++) await delay(10)
+    assert.equal(detail.adminAssist.value, true)
+    assert.equal(detail.order.value?.order_no, 'DJ-OTHER-9')
+    assert.equal(detail.hostedRechargeStatus.value?.stage, 'waiting_submit')
+    assert.equal(localStorage.getItem('user_token'), 'other-buyer-token')
+    assert.deepEqual(calls, [
+      { path: '/api/v1/orders/DJ-OTHER-9', auth: 'Bearer other-buyer-token' },
+      { path: '/api/v1/admin/order-delivery/DJ-OTHER-9', auth: 'Bearer admin-fallback-token' },
+      { path: '/api/v1/admin/order-delivery/DJ-OTHER-9/hosted-recharge/status', auth: 'Bearer admin-fallback-token' },
+    ])
+  })
 })

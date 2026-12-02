@@ -520,3 +520,24 @@ it.each([
   await vi.waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(2))
   expect(api.getOrder.mock.calls).toEqual([[previous.id], [current.id], [current.id]])
 })
+
+it('shows the customer delivery page link only when permitted for GET:/admin/order-delivery/:order_no', async () => {
+  const order = orderFixture(77)
+  api.getOrder.mockResolvedValue(response(order))
+  hasPermission.mockImplementation((permission: string) => permission === 'GET:/admin/order-delivery/:order_no')
+  const { context } = mountDialog()
+
+  context.order = order
+  context.open = true
+  await vi.waitFor(() => expect(host.textContent).toContain(order.order_no))
+  const link = host.querySelector<HTMLAnchorElement>(`a[href="/orders/${order.order_no}?admin_assist=1"]`)
+  expect(link).not.toBeNull()
+  expect(link?.textContent?.trim()).toBe('admin.orders.openDeliveryPage')
+
+  context.open = false
+  await nextTick()
+  hasPermission.mockReturnValue(false)
+  context.open = true
+  await vi.waitFor(() => expect(host.textContent).toContain(order.order_no))
+  expect(host.querySelector(`a[href="/orders/${order.order_no}?admin_assist=1"]`)).toBeNull()
+})

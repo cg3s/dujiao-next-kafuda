@@ -248,6 +248,32 @@ func (r *Store) GetByIDAndUser(id uint, userID uint) (*orderdomain.Order, error)
 	}
 	return &order, nil
 }
+// GetByOrderNo 按订单号查找父订单（不限归属用户，供管理员协助访问交付页使用）
+func (r *Store) GetByOrderNo(orderNo string) (*orderdomain.Order, error) {
+	var order orderdomain.Order
+	query := r.withChildren(r.db)
+	if err := query.Where("order_no = ? AND parent_id IS NULL", orderNo).First(&order).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &order, nil
+}
+
+// GetAnyByOrderNo 按订单号查找订单（不限父/子与归属用户，供管理员协助下载交付内容使用）
+func (r *Store) GetAnyByOrderNo(orderNo string) (*orderdomain.Order, error) {
+	var order orderdomain.Order
+	query := r.withChildren(r.db)
+	if err := query.Where("order_no = ?", orderNo).First(&order).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &order, nil
+}
+
 func (r *Store) GetByOrderNoAndUser(orderNo string, userID uint) (*orderdomain.Order, error) {
 	var order orderdomain.Order
 	query := r.withChildren(r.db)

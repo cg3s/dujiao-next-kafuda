@@ -53,6 +53,13 @@
       />
 
       <div v-else class="space-y-6">
+        <div
+          v-if="adminAssist"
+          role="status"
+          class="rounded-2xl border border-amber-300/70 bg-amber-50/80 px-4 py-3 text-sm font-medium text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/30 dark:text-amber-200"
+        >
+          {{ t('orderDetail.adminAssistBanner') }}
+        </div>
         <div class="theme-float rounded-[22px] bg-card p-5 md:p-6">
           <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
             <div>
@@ -69,10 +76,10 @@
               <Badge :variant="statusVariant(order.status)" size="sm">
                 {{ statusLabel(order.status) }}
               </Badge>
-              <Button v-if="order.status === 'pending_payment'" as-child size="sm" class="rounded-full bg-foreground font-semibold text-background hover:bg-foreground/85">
+              <Button v-if="!adminAssist && order.status === 'pending_payment'" as-child size="sm" class="rounded-full bg-foreground font-semibold text-background hover:bg-foreground/85">
                 <router-link :to="`/pay?order_no=${order.order_no}`">{{ t('orderDetail.payNow') }}</router-link>
               </Button>
-              <Button v-if="order.status === 'pending_payment'" variant="destructive" size="sm" @click="cancelOrder">
+              <Button v-if="!adminAssist && order.status === 'pending_payment'" variant="destructive" size="sm" @click="cancelOrder">
                 {{ t('orderDetail.cancel') }}
               </Button>
             </div>
@@ -80,7 +87,7 @@
         </div>
 
         <DirectOrderStatus v-if="directOrderNo" :status="directStatus" :unavailable="directStatusUnavailable" :format-date="formatDate" />
-        <DirectOrderAuthorization v-if="directOrderNo" :key="directOrderNo" :order-no="directOrderNo"
+        <DirectOrderAuthorization v-if="directOrderNo" :key="directOrderNo" :order-no="directOrderNo" :admin-assist="adminAssist"
           :available="directStatus?.stage === 'waiting_session' && !directStatusUnavailable" @submitted="refreshDirectStatus" />
         <HostedRechargePanel
           v-if="hostedRechargeOrderNo"
@@ -89,6 +96,7 @@
           :status="hostedRechargeStatus"
           :unavailable="hostedRechargeUnavailable"
           :format-date="formatDate"
+          :admin-assist="adminAssist"
           @refresh="refreshHostedRechargeStatus"
         />
 
@@ -463,7 +471,7 @@ import HostedRechargePanel from '../components/HostedRechargePanel.vue'
 const { t } = useI18n()
 
 const {
-  loading, order, orderOffline, orderLoadFailed, debouncedLoadOrder, cancelOrder,
+  adminAssist, loading, order, orderOffline, orderLoadFailed, debouncedLoadOrder, cancelOrder,
   statusLabel, statusVariant, fulfillmentTypeLabelText, fulfillmentStatusLabelText,
   formatDate, getLocalizedText, formatMoney, formatDiscountMoney, hasDiscountAmount, hasAmount,
   refundReasonText, showRefundRecordsCard, refundRecords, showTimeCard,

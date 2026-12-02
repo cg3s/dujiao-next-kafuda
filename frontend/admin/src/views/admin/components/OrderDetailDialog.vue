@@ -783,6 +783,8 @@ const handleClose = () => {
   emit('update:modelValue', false)
 }
 
+const deliveryPageUrl = (orderNo: string) => `/orders/${encodeURIComponent(orderNo)}?admin_assist=1`
+
 const handleOpenFulfillment = (order: AdminOrder, parentId?: number) => {
   handleClose()
   emit('openFulfillment', order, parentId)
@@ -800,7 +802,19 @@ onUnmounted(() => { detailSession++ })
   <Dialog :open="modelValue" @update:open="(value) => { if (!value) handleClose() }">
     <DialogScrollContent class="w-[calc(100vw-1rem)] max-w-5xl p-4 sm:p-6">
       <DialogHeader>
-        <DialogTitle>{{ t('admin.orders.detailTitle') }}</DialogTitle>
+        <div class="flex flex-wrap items-center justify-between gap-2 pr-8">
+          <DialogTitle>{{ t('admin.orders.detailTitle') }}</DialogTitle>
+          <Button
+            v-if="selectedOrder?.order_no && auth.hasPermission('GET:/admin/order-delivery/:order_no')"
+            as-child
+            size="sm"
+            variant="outline"
+          >
+            <a :href="deliveryPageUrl(selectedOrder.order_no)" target="_blank" rel="noopener">
+              {{ t('admin.orders.openDeliveryPage') }}
+            </a>
+          </Button>
+        </div>
       </DialogHeader>
       <div class="space-y-6">
         <div v-if="detailLoading" class="h-32 rounded-lg border border-border bg-muted/40 animate-pulse"></div>

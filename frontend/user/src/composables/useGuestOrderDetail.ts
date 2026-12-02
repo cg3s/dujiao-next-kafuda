@@ -1,7 +1,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { guestOrderAPI } from '../api'
+import { adminAssistOrderAPI, guestOrderAPI, hasAdminAssistToken } from '../api'
 import { debounceAsync } from '../utils/debounce'
 import { directStatusOrderNo, startDirectOrderPolling, type DirectOrderStatus } from '../utils/directOrderStatus'
 import {
@@ -77,12 +77,24 @@ export function useGuestOrderDetail() {
   const loadOrder = async () => {
     loading.value = true
     try {
+      const number = String(route.params.order_no || '').trim()
       if (!hasAuth.value) {
+        if (number && hasAdminAssistToken()) {
+          try {
+            const assistResp = await adminAssistOrderAPI.detail(number, { silentBusinessError: true })
+            if (assistResp.data.data?.order_no === number) {
+              await router.replace(`/orders/${encodeURIComponent(number)}?admin_assist=1`)
+              return
+            }
+          } catch {
+            // Ignore invalid/expired admin tokens and fall back to normal guest verification.
+          }
+        }
         order.value = null
         authError.value = t('guestOrderDetail.authRequired')
         return
       }
-      const response = await guestOrderAPI.detail(String(route.params.order_no || '').trim(), {
+      const response = await guestOrderAPI.detail(number, {
         email: auth.value.email,
         order_password: auth.value.order_password,
       })

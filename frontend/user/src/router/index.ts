@@ -6,6 +6,7 @@ import { captureAffiliateFromRoute } from '../utils/affiliate'
 import { templateView } from '../templates/registry'
 import { GOOGLE_REDIRECT_FRONTEND_CALLBACK_PATH } from '../utils/googleRedirect'
 import { waitForListScrollSignal } from '../utils/listScrollSignal'
+import { hasAdminAssistToken } from '../api/order'
 
 type RouteComponentLoader = () => Promise<unknown>
 
@@ -250,7 +251,7 @@ const router = createRouter({
             path: '/orders/:order_no',
             name: 'order-detail',
             component: templateView('OrderDetail', () => import('../views/OrderDetail.vue')),
-            meta: { requiresUserAuth: true }
+            meta: { requiresUserAuth: true, allowAdminAssist: true }
         },
         {
             path: '/recharge-orders/:recharge_no',
@@ -348,7 +349,8 @@ router.beforeEach(async (to, _from, next) => {
     }
 
     if (to.meta.requiresUserAuth) {
-        if (!userAuthStore.isAuthenticated) {
+        const canAdminAssist = Boolean(to.meta.allowAdminAssist && hasAdminAssistToken())
+        if (!userAuthStore.isAuthenticated && !canAdminAssist) {
             const redirect = encodeURIComponent(to.fullPath)
             next(`/auth/login?redirect=${redirect}`)
         } else if (to.meta.resellerConsole && !appStore.canAccessResellerConsole) {

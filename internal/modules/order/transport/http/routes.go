@@ -14,6 +14,13 @@ func RegisterAdminRoutes(authorized gin.IRoutes, handler *AdminHandler) {
 	authorized.POST("/orders/:id/direct-release", handler.AdminReleaseDirect)
 	authorized.POST("/orders/:id/direct-reconcile", handler.AdminReconcileDirect)
 	authorized.POST("/orders/:id/direct-confirm-upstream", handler.AdminConfirmDirectUpstream)
+	authorized.GET("/order-delivery/:order_no", handler.AdminGetOrderDelivery)
+	authorized.GET("/order-delivery/:order_no/fulfillment/download", handler.AdminDownloadOrderDeliveryFulfillment)
+	authorized.GET("/order-delivery/:order_no/direct-status", handler.AdminGetOrderDeliveryDirectStatus)
+	authorized.POST("/order-delivery/:order_no/direct-authorize", handler.AdminAuthorizeOrderDeliveryDirect)
+	authorized.GET("/order-delivery/:order_no/hosted-recharge/status", handler.AdminGetOrderDeliveryHostedRechargeStatus)
+	authorized.POST("/order-delivery/:order_no/hosted-recharge/entry", handler.AdminOpenOrderDeliveryHostedRechargeEntry)
+	authorized.POST("/order-delivery/:order_no/hosted-recharge/submit", handler.AdminSubmitOrderDeliveryHostedRecharge)
 }
 
 // RegisterAdminRefundRoutes 注册后台退款只读路由。
