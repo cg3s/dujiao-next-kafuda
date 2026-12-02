@@ -109,6 +109,7 @@ const isProductCategorySelectable = (categoryID: number | null | undefined) => {
 
 type SKUFormItem = {
   manualQuefaPrice: boolean
+  manualDirectPrice: boolean
   direct_catalog_revision: number
   direct_cost_configured: boolean
   id: number
@@ -229,14 +230,17 @@ const resolveEditableSKURows = (product: AdminProduct): SKUFormItem[] => {
   const isSingleSpecMode = rows.length === 1 && String(rows[0]?.sku_code || '').trim().toUpperCase() === 'DEFAULT'
   if (isSingleSpecMode) return []
   const manualCodes = new Set(product.quefa_pricing?.manual_skus?.map(code => code.trim().toLowerCase()))
+  const manualDirectCodes = new Set(product.kafuda_pricing?.manual_skus?.map(code => code.trim().toLowerCase()))
   return rows.map((item: AdminProductSKU) => ({
     ...createSKUFormItem(item, product.fulfillment_type === 'kafuda_gpt_direct'),
     manualQuefaPrice: manualCodes.has(item.sku_code.trim().toLowerCase()),
+    manualDirectPrice: manualDirectCodes.has(item.sku_code.trim().toLowerCase()),
   }))
 }
 
 const createSKUFormItem = (raw?: Partial<AdminProductSKU>, direct = false): SKUFormItem => ({
   manualQuefaPrice: false,
+  manualDirectPrice: false,
   direct_catalog_revision: Number(raw?.direct_catalog_revision || 0),
   direct_cost_configured: Boolean(raw?.direct_cost_configured),
   id: Number(raw?.id || 0),
@@ -1050,6 +1054,7 @@ const applyDirectMarkupToAllSKUs = () => {
     return
   }
   for (const sku of form.skus) {
+    if (sku.manualDirectPrice) continue
     const presetCost = directEstimatedCostCNY.value[directSKUKey(sku)]
     let cost = sku.cost_price_amount === '' ? Number.NaN : Number(sku.cost_price_amount)
     if ((!Number.isFinite(cost) || cost <= 0) && typeof presetCost === 'number' && presetCost > 0) {
@@ -1225,6 +1230,7 @@ const handleSubmit = async () => {
       kafuda_pricing: isDirect.value ? {
         percent: form.kafudaPercent,
         max_markup: form.kafudaMaxMarkup,
+        manual_skus: form.skus.filter(sku => sku.manualDirectPrice).map(sku => sku.sku_code.trim()).filter(Boolean),
       } : undefined,
       quefa_pricing: isQuefa.value ? {
         enabled: form.quefaAutoPrice,
@@ -1719,6 +1725,10 @@ watch(
                       <Input v-else v-model.number="sku.price_amount" type="number" step="0.01" min="0" :placeholder="t('admin.products.form.skuPricePlaceholder')" />
                       <label v-if="isQuefa && form.quefaAutoPrice" class="mt-1 inline-flex items-center gap-1 text-xs">
                         <input type="checkbox" :checked="sku.manualQuefaPrice" @change="sku.price_amount = quefaPriceForDisplay(sku); sku.manualQuefaPrice = !sku.manualQuefaPrice" />
+                        {{ t('quefa.manualPrice') }}
+                      </label>
+                      <label v-else-if="isDirect" class="mt-1 inline-flex items-center gap-1 text-xs">
+                        <input v-model="sku.manualDirectPrice" type="checkbox" />
                         {{ t('quefa.manualPrice') }}
                       </label>
                       <p v-if="upstream && !upstream.quote_required" class="mt-1 text-xs text-muted-foreground">

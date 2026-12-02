@@ -429,9 +429,64 @@ describe('ProductEditModal Direct SKU edits', () => {
     const payload = submitUpdate()
     expect(payload.skus).toHaveLength(2)
     expect(payload.direct_sku_manual_sort).toBe(true)
-    expect(payload.kafuda_pricing).toEqual({ percent: 10, max_markup: 8 })
+    expect(payload.kafuda_pricing).toEqual({ percent: 10, max_markup: 8, manual_skus: [] })
     expect(payload.skus[0]).toMatchObject({ sku_code: 'KGPT_PH', price_amount: 108, sort_order: 5 })
     expect(payload.skus[1]).toMatchObject({ sku_code: 'KGPT_US', cost_price_amount: 50.5, price_amount: 55.55 })
+  })
+
+  it('skips Kafuda direct SKUs marked with manual pricing when applying one-click markup and persists manual_skus', async () => {
+    const base = productResponse(1, 'PH').data.data
+    api.getProduct.mockResolvedValue({
+      data: {
+        data: {
+          ...base,
+          kafuda_pricing: { percent: '10', max_markup: '150', manual_skus: ['KGPT_PH'] },
+          skus: [
+            { ...base.skus[0], sku_code: 'KGPT_PH', price_amount: 188, cost_price_amount: 100 },
+          ],
+        },
+      },
+    })
+    api.getKafudaCatalog.mockResolvedValue(catalogResponse([
+      { ...catalogOptions[0]!, sku_code: 'KGPT_PH', estimated_cost_cny: 100 },
+      { ...catalogOptions[1]!, sku_code: 'KGPT_US', estimated_cost_cny: 50 },
+    ]))
+
+    const context = mountModal()
+    context.productId = 1
+    context.open = true
+    await flushRequests()
+
+    const manualLabels = [...host.querySelectorAll('label')].filter((label) => label.textContent?.includes('quefa.manualPrice'))
+    expect(manualLabels).toHaveLength(2)
+    const manualBoxes = manualLabels.map((label) => label.querySelector<HTMLInputElement>('input[type="checkbox"]')!)
+    // Default cost sort puts US (cost 50) first and PH (cost 100, saved manual) second.
+    expect(manualBoxes[0]!.checked).toBe(false)
+    expect(manualBoxes[1]!.checked).toBe(true)
+
+    const applyButton = [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'kafuda.applyMarkup')
+    expect(applyButton).toBeTruthy()
+    applyButton!.click()
+    await nextTick()
+
+    const priceInputs = [...host.querySelectorAll<HTMLInputElement>('input[placeholder="admin.products.form.skuPricePlaceholder"]')]
+    expect(priceInputs.map((el) => el.value)).toEqual(['55', '188'])
+
+    // Toggle manual pricing on KGPT_US, set a custom price, and re-apply one-click markup.
+    manualBoxes[0]!.click()
+    await nextTick()
+    priceInputs[0]!.value = '66'
+    priceInputs[0]!.dispatchEvent(new Event('input', { bubbles: true }))
+    await nextTick()
+    applyButton!.click()
+    await nextTick()
+    expect(priceInputs.map((el) => el.value)).toEqual(['66', '188'])
+
+    const payload = submitUpdate()
+    expect(payload.kafuda_pricing).toEqual({ percent: 10, max_markup: 150, manual_skus: ['KGPT_PH', 'KGPT_US'] })
+    // Unchanged KGPT_PH is omitted from direct diff; KGPT_US keeps its custom manual price.
+    expect(payload.skus.find((sku: any) => sku.sku_code === 'KGPT_PH')).toBeUndefined()
+    expect(payload.skus.find((sku: any) => sku.sku_code === 'KGPT_US')).toMatchObject({ price_amount: 66, cost_price_amount: 50 })
   })
 
   it('populates editable direct SKU code and spec name from catalog defaults', async () => {

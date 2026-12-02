@@ -445,7 +445,11 @@ func TestDirectProductPersistsPricingAndSortSettings(t *testing.T) {
 	input := productwrite.CreateProductInput{
 		Slug: "direct-pricing-settings", TitleJSON: map[string]interface{}{"zh-CN": "Direct"},
 		FulfillmentType: constants.FulfillmentTypeKafudaGPT, DirectSKUManualSort: &manualSort,
-		KafudaPricing: &productdomain.KafudaPricing{Percent: decimal.NewFromInt(10), MaxMarkup: decimal.NewFromInt(15)},
+		KafudaPricing: &productdomain.KafudaPricing{
+			Percent:    decimal.NewFromInt(10),
+			MaxMarkup:  decimal.NewFromInt(15),
+			ManualSKUs: []string{"KGPT_PH"},
+		},
 	}
 	created, err := svc.Write.Create(input)
 	if err != nil {
@@ -458,7 +462,8 @@ func TestDirectProductPersistsPricingAndSortSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !updated.DirectSKUManualSort || updated.KafudaPricing == nil || !updated.KafudaPricing.MaxMarkup.Equal(decimal.NewFromInt(15)) {
+	if !updated.DirectSKUManualSort || updated.KafudaPricing == nil || !updated.KafudaPricing.MaxMarkup.Equal(decimal.NewFromInt(15)) ||
+		len(updated.KafudaPricing.ManualSKUs) != 1 || updated.KafudaPricing.ManualSKUs[0] != "KGPT_PH" {
 		t.Fatalf("omitted settings were lost: %+v", updated)
 	}
 
@@ -469,7 +474,7 @@ func TestDirectProductPersistsPricingAndSortSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if updated.DirectSKUManualSort || updated.KafudaPricing == nil || !updated.KafudaPricing.MaxMarkup.IsZero() {
+	if updated.DirectSKUManualSort || updated.KafudaPricing == nil || !updated.KafudaPricing.MaxMarkup.IsZero() || len(updated.KafudaPricing.ManualSKUs) != 0 {
 		t.Fatalf("updated settings were not saved: %+v", updated)
 	}
 }

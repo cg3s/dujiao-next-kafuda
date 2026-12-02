@@ -271,10 +271,12 @@ func wholesaleTierMatchPriority(tier *WholesalePriceTier, skuID uint, skuCode st
 	return 0
 }
 
-// KafudaPricing stores the product-wide defaults for applying markup to Kafuda SKUs.
+// KafudaPricing stores the product-wide defaults for applying markup to Kafuda SKUs
+// and local SKUs excluded from one-click bulk pricing.
 type KafudaPricing struct {
-	Percent   decimal.Decimal `json:"percent"`
-	MaxMarkup decimal.Decimal `json:"max_markup"`
+	Percent    decimal.Decimal `json:"percent"`
+	MaxMarkup  decimal.Decimal `json:"max_markup"`
+	ManualSKUs []string        `json:"manual_skus,omitempty"`
 }
 
 func (r *KafudaPricing) Valid() bool {
