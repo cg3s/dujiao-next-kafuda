@@ -267,7 +267,7 @@ func (h *AdminHandler) catalog(c *gin.Context, sync bool) {
 				ginutil.RequestLog(c).Warnw("kafuda_catalog_fx_failed")
 			} else {
 				for i := range options {
-					if options[i].EstimatedLocalMinor == nil {
+					if options[i].EstimatedLocalMinor == nil || options[i].EstimatedCostCNY != nil {
 						continue
 					}
 					if costCNY, ok := kafudaapp.EstimateCostCNY(options[i].Currency, *options[i].EstimatedLocalMinor, options[i].LocalExponent, rates); ok {
@@ -292,7 +292,7 @@ func (h *AdminHandler) catalog(c *gin.Context, sync bool) {
 
 func catalogNeedsFX(options []kafudacontract.SKUOption) bool {
 	for _, opt := range options {
-		if opt.EstimatedLocalMinor != nil && *opt.EstimatedLocalMinor > 0 && opt.Currency != "" {
+		if opt.EstimatedCostCNY == nil && opt.EstimatedLocalMinor != nil && *opt.EstimatedLocalMinor > 0 && opt.Currency != "" {
 			return true
 		}
 	}
@@ -331,6 +331,8 @@ func respondCatalogFailure(c *gin.Context, err error) {
 		key = "error.kafuda_catalog_invalid_response"
 	case errors.Is(err, kafudacontract.ErrCatalogReadFailed):
 		key = "error.kafuda_catalog_cache_read_failed"
+	case errors.Is(err, kafudacontract.ErrCatalogFXUnavailable):
+		key = "error.kafuda_catalog_fx_unavailable"
 	case errors.Is(err, kafudacontract.ErrCatalogWriteFailed):
 		key = "error.kafuda_catalog_cache_write_failed"
 	}

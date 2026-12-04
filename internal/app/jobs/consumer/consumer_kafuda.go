@@ -127,6 +127,8 @@ func classifyKafudaCatalogError(err error) (string, int) {
 		reason = "invalid_response"
 	case errors.Is(err, kafudacontract.ErrCatalogReadFailed):
 		reason = "cache_read_failed"
+	case errors.Is(err, kafudacontract.ErrCatalogFXUnavailable):
+		reason = "fx_unavailable"
 	case errors.Is(err, kafudacontract.ErrCatalogWriteFailed):
 		reason = "cache_write_failed"
 	}

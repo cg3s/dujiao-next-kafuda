@@ -23,7 +23,7 @@ func TestCatalogSyncRepricesBoundSKUsAtomically(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := product.Product{Slug: "pricing", TitleJSON: jsonmap.JSON{}, FulfillmentType: constants.FulfillmentTypeQuefaHosted,
-		QuefaPricing: &product.QuefaPricing{Enabled: true, Percent: decimal.NewFromInt(10), MaxMarkup: decimal.NewFromInt(150), ManualSKUs: []string{"manual"}}}
+		QuefaPricing: &product.DirectPricing{Percent: decimal.NewFromInt(10), MaxMarkup: decimal.NewFromInt(150)}}
 	if err := db.Create(&p).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -31,9 +31,13 @@ func TestCatalogSyncRepricesBoundSKUsAtomically(t *testing.T) {
 		code, bound string
 		cost        int64
 	}{
-		{"local", "plus", 0}, {"cap", "pro", 0}, {"floor", "floor", 0}, {"cost", "plus", 150}, {"manual", "plus", 0}, {"missing", "absent", 0},
+		{"local", "plus", 0}, {"cap", "pro", 0}, {"floor", "floor", 0}, {"cost", "plus", 150}, {"override", "plus", 0}, {"missing", "absent", 0},
 	} {
 		sku := product.ProductSKU{ProductID: p.ID, SKUCode: row.code, SpecValuesJSON: jsonmap.JSON{"product_code": row.bound}, PriceAmount: money.FromDecimal(decimal.NewFromInt(300)), CostPriceAmount: money.FromDecimal(decimal.NewFromInt(row.cost)), IsActive: true}
+		if row.code == "override" {
+			override := decimal.RequireFromString("20.01")
+			sku.DirectMarkupPercent = &override
+		}
 		if err := db.Create(&sku).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -64,7 +68,7 @@ func TestCatalogSyncRepricesBoundSKUsAtomically(t *testing.T) {
 	if err := db.Where("product_id = ?", p.ID).Find(&rows).Error; err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]int64{"local": 110, "cap": 3350, "floor": 140, "cost": 150, "manual": 300, "missing": 300}
+	want := map[string]int64{"local": 110, "cap": 3350, "floor": 140, "cost": 150, "override": 121, "missing": 300}
 	if len(rows) != len(want) {
 		t.Fatalf("got %d SKUs", len(rows))
 	}

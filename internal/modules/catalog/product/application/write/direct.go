@@ -10,7 +10,6 @@ import (
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
 	kafudacontract "github.com/dujiao-next/internal/modules/kafudagpt/contract"
 	quefa "github.com/dujiao-next/internal/modules/quefa/contract"
-	"github.com/dujiao-next/internal/shared/money"
 	"github.com/shopspring/decimal"
 )
 
@@ -184,6 +183,7 @@ func prepareDirectSKUs(inputs []ProductSKUInput, existing map[uint]productdomain
 			active = old.IsActive && old.DirectCatalogRevision == option.CatalogRevision
 			item.ID, item.SKUCode, item.PriceAmount, item.CostPriceAmount = old.ID, old.SKUCode, old.PriceAmount.Decimal, old.CostPriceAmount.Decimal
 			item.CostPriceProvided, item.SortOrder = old.DirectCostConfigured, old.SortOrder
+			item.DirectMarkupPercent = old.DirectMarkupPercent
 		}
 		var inputSpec map[string]interface{}
 		if input, ok := provided[key]; ok {
@@ -193,7 +193,10 @@ func prepareDirectSKUs(inputs []ProductSKUInput, existing map[uint]productdomain
 			if trimmedCode := strings.TrimSpace(input.SKUCode); trimmedCode != "" {
 				item.SKUCode = trimmedCode
 			}
-			if !input.KeepPriceAmount {
+			if input.DirectMarkupPercentSet {
+				item.DirectMarkupPercent, item.DirectMarkupPercentSet = input.DirectMarkupPercent, true
+			}
+			if !option.AutomaticPricing && option.EstimatedCostCNY == nil && !input.KeepPriceAmount {
 				item.PriceAmount = input.PriceAmount
 			}
 			if !input.KeepSortOrder {
@@ -219,7 +222,7 @@ func prepareDirectSKUs(inputs []ProductSKUInput, existing map[uint]productdomain
 		}
 		revision := option.CatalogRevision
 		item.DirectCatalogRevision = &revision
-		if active && !item.CostPriceProvided {
+		if active && !item.CostPriceProvided && option.EstimatedCostCNY == nil {
 			return nil, productcontract.ErrProductPriceInvalid
 		}
 		var oldSpec map[string]interface{}
@@ -251,7 +254,7 @@ func prepareDirectSKUs(inputs []ProductSKUInput, existing map[uint]productdomain
 			}
 		}
 		input := provided[key]
-		result = append(result, ProductSKUInput{AffiliateRatePercent: input.AffiliateRatePercent, AffiliateRatePercentSet: input.AffiliateRatePercentSet, ID: old.ID, SKUCode: code, SpecValuesJSON: spec, PriceAmount: old.PriceAmount.Decimal, CostPriceAmount: old.CostPriceAmount.Decimal, CostPriceProvided: old.DirectCostConfigured, DirectCatalogRevision: &revision, IsActive: &active, SortOrder: sortOrder})
+		result = append(result, ProductSKUInput{DirectMarkupPercent: input.DirectMarkupPercent, DirectMarkupPercentSet: input.DirectMarkupPercentSet, AffiliateRatePercent: input.AffiliateRatePercent, AffiliateRatePercentSet: input.AffiliateRatePercentSet, ID: old.ID, SKUCode: code, SpecValuesJSON: spec, PriceAmount: old.PriceAmount.Decimal, CostPriceAmount: old.CostPriceAmount.Decimal, CostPriceProvided: old.DirectCostConfigured, DirectCatalogRevision: &revision, IsActive: &active, SortOrder: sortOrder})
 		seen[key] = true
 	}
 	for key := range provided {
@@ -266,14 +269,27 @@ func prepareDirectSKUs(inputs []ProductSKUInput, existing map[uint]productdomain
 	return result, nil
 }
 
-// Price against the locked snapshot before validating or saving any submitted SKU.
-func priceQuefaInputs(catalog quefa.PricingCatalog, rule *productdomain.QuefaPricing, inputs []ProductSKUInput) ([]ProductSKUInput, error) {
-	if !rule.Valid() {
-		return nil, productcontract.ErrProductPriceInvalid
+func priceKafudaInputs(rule *productdomain.DirectPricing, inputs []ProductSKUInput, options []kafudacontract.SKUOption) {
+	costs := make(map[string]decimal.Decimal)
+	for _, option := range options {
+		if option.Available && option.EstimatedCostCNY != nil {
+			costs[kafudacontract.OptionKey(option.Plan, option.Country)] = decimal.NewFromFloat(*option.EstimatedCostCNY)
+		}
 	}
-	if rule == nil || !rule.Enabled {
-		return inputs, nil
+	for i := range inputs {
+		input := &inputs[i]
+		key, _ := directOptionKeyFromSpec(input.SpecValuesJSON)
+		if cost, ok := costs[key]; ok {
+			if !input.CostPriceProvided {
+				input.CostPriceAmount, input.CostPriceProvided = cost, true
+			}
+			input.PriceAmount = rule.Price(cost, decimal.Zero, input.DirectMarkupPercent)
+		}
 	}
+}
+
+// Read the Quefa snapshot before locking the product, matching catalog sync.
+func quefaPrices(catalog quefa.PricingCatalog) (map[string]quefa.CatalogPrice, error) {
 	if catalog == nil {
 		return nil, productcontract.ErrProductSKUInvalid
 	}
@@ -281,16 +297,43 @@ func priceQuefaInputs(catalog quefa.PricingCatalog, rule *productdomain.QuefaPri
 	if err != nil {
 		return nil, err
 	}
-	prices, err := quefa.FixedCNYPrices(snapshot)
-	if err != nil {
-		return nil, productcontract.ErrProductSKUInvalid
+	if snapshot == nil || snapshot.SyncedAt == nil {
+		return nil, nil
 	}
-	out := append([]ProductSKUInput(nil), inputs...)
-	for i, input := range out {
-		sku := productdomain.ProductSKU{SKUCode: input.SKUCode, SpecValuesJSON: input.SpecValuesJSON, CostPriceAmount: money.FromDecimal(input.CostPriceAmount)}
-		if price, ok := rule.Price(sku, prices); ok {
-			out[i].PriceAmount = price
+	return quefa.FixedCNYPrices(snapshot)
+}
+
+func priceQuefaInputs(rule *productdomain.DirectPricing, inputs []ProductSKUInput, existing []productdomain.ProductSKU, prices map[string]quefa.CatalogPrice) error {
+	if !rule.Valid() {
+		return productcontract.ErrProductPriceInvalid
+	}
+	byID := make(map[uint]productdomain.ProductSKU, len(existing))
+	byCode := make(map[string]productdomain.ProductSKU, len(existing))
+	for _, sku := range existing {
+		byID[sku.ID] = sku
+		byCode[strings.ToLower(sku.SKUCode)] = sku
+	}
+	for i := range inputs {
+		input := &inputs[i]
+		sku := productdomain.ProductSKU{SKUCode: input.SKUCode, SpecValuesJSON: input.SpecValuesJSON}
+		key := strings.ToLower(sku.QuefaProductCode())
+		old := byID[input.ID]
+		if input.ID == 0 {
+			old = byCode[strings.ToLower(strings.TrimSpace(input.SKUCode))]
+		}
+		if !input.DirectMarkupPercentSet {
+			input.DirectMarkupPercent = old.DirectMarkupPercent
+		}
+		if !input.CostPriceProvided && input.CostPriceAmount.IsZero() {
+			input.CostPriceAmount = old.CostPriceAmount.Decimal
+		}
+		if quote, ok := prices[key]; ok {
+			input.PriceAmount = rule.Price(quote.Supply, decimal.Max(quote.Minimum, input.CostPriceAmount), input.DirectMarkupPercent)
+		} else if old.ID != 0 && strings.EqualFold(old.QuefaProductCode(), key) {
+			input.PriceAmount = old.PriceAmount.Decimal
+		} else {
+			input.PriceAmount = decimal.Zero
 		}
 	}
-	return out, nil
+	return nil
 }

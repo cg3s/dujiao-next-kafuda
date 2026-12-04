@@ -62,7 +62,11 @@ func (s *CommerceService) SKUOptions(ctx context.Context) ([]kafudacontract.SKUO
 	if catalog == nil {
 		return nil, kafudadomain.ErrInvalidCatalog
 	}
-	return CatalogSKUOptions(catalog), nil
+	options := CatalogSKUOptions(catalog)
+	for i := range options {
+		options[i].AutomaticPricing = opt.Catalog.fxRates != nil
+	}
+	return options, nil
 }
 
 // SKUOptionsForUpdate reads the last known options from the caller's locked
@@ -79,7 +83,11 @@ func (s *CommerceService) SKUOptionsForUpdate(reader kafudacontract.CatalogForUp
 	if catalog == nil {
 		return nil, kafudadomain.ErrInvalidCatalog
 	}
-	return CatalogSKUOptions(catalog), nil
+	options := CatalogSKUOptions(catalog)
+	for i := range options {
+		options[i].AutomaticPricing = opt.Catalog.fxRates != nil
+	}
+	return options, nil
 }
 
 // CatalogSKUOptions derives the configuration options from a single catalog snapshot.
@@ -93,6 +101,7 @@ func CatalogSKUOptions(catalog *kafudadomain.Catalog) []kafudacontract.SKUOption
 			Label:               entry.Label,
 			Currency:            entry.Currency,
 			EstimatedLocalMinor: entry.EstimatedLocalMinor,
+			EstimatedCostCNY:    entry.EstimatedCostCNY,
 			LocalExponent:       entry.LocalExponent,
 			Available:           catalog.Enabled && entry.Available,
 			CatalogRevision:     catalog.Revision(entry.Plan, entry.Country),
@@ -125,16 +134,16 @@ func (s *CommerceService) PurchaseTerms(ctx context.Context, plan, country strin
 // gateway is configured, skipping if the cached catalog was synced within the
 // last hour, honoring rate-limit backoff, and skipping concurrent duplicate
 // fetches.
-func (s *CommerceService) SyncCatalog(ctx context.Context) error {
+func (s *CommerceService) SyncCatalog(ctx context.Context) (bool, error) {
 	if s == nil {
-		return nil
+		return false, nil
 	}
 	opt := s.currentOptions()
 	if opt.Catalog == nil {
-		return nil
+		return false, nil
 	}
-	_, err := opt.Catalog.SyncOnDemand(ctx, DefaultVisitCatalogSyncMinInterval)
-	return err
+	synced, err := opt.Catalog.SyncOnDemand(ctx, DefaultVisitCatalogSyncMinInterval)
+	return synced != nil, err
 }
 
 // PurchasableSKURevisions returns the currently sellable supplier options from one local snapshot.

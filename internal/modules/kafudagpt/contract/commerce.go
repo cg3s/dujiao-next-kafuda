@@ -10,11 +10,13 @@ import (
 )
 
 var (
-	ErrCatalogReadFailed  = errors.New("kafuda catalog cache read failed")
-	ErrCatalogWriteFailed = errors.New("kafuda catalog cache write failed")
+	ErrCatalogReadFailed    = errors.New("kafuda catalog cache read failed")
+	ErrCatalogFXUnavailable = errors.New("kafuda catalog FX unavailable")
+	ErrCatalogWriteFailed   = errors.New("kafuda catalog cache write failed")
 )
 
 type SKUOption struct {
+	AutomaticPricing    bool     `json:"-"`
 	CatalogRevision     uint64   `json:"catalog_revision"`
 	SKUCode             string   `json:"sku_code"`
 	Plan                string   `json:"plan"`

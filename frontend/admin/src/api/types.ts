@@ -27,6 +27,7 @@ export interface AdminCategory {
 
 // --- Product ---
 export interface AdminProductSKU {
+  direct_markup_percent?: string | number | null
   direct_cost_configured?: boolean
   direct_catalog_revision?: number
   id: number
@@ -56,8 +57,8 @@ export interface AdminWholesalePrice {
 }
 
 export interface AdminProduct {
-  quefa_pricing?: { enabled: boolean; percent: string | number; max_markup: string | number; manual_skus?: string[] }
-  kafuda_pricing?: { percent: string | number; max_markup: string | number; manual_skus?: string[] }
+  quefa_pricing?: { percent: string | number; max_markup: string | number }
+  kafuda_pricing?: { percent: string | number; max_markup: string | number }
   direct_sku_manual_sort?: boolean
   id: number
   category_id: number

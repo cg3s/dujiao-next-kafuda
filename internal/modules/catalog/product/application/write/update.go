@@ -1,7 +1,6 @@
 package productwrite
 
 import (
-	"reflect"
 	"strings"
 
 	"github.com/dujiao-next/internal/constants"
@@ -10,6 +9,7 @@ import (
 	"github.com/dujiao-next/internal/modules/catalog/product/manualform"
 	kafudacontract "github.com/dujiao-next/internal/modules/kafudagpt/contract"
 	ordercontract "github.com/dujiao-next/internal/modules/order/contract"
+	quefa "github.com/dujiao-next/internal/modules/quefa/contract"
 	"github.com/dujiao-next/internal/shared/jsonmap"
 	"github.com/dujiao-next/internal/shared/jsonslice"
 	"github.com/dujiao-next/internal/shared/money"
@@ -156,6 +156,7 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 		manualStockTotal = 0
 	}
 	var normalizedSKUs []normalizedProductSKU
+	var collectedQuefaPrices map[string]quefa.CatalogPrice
 	normalizeSKUs := func(skuRepo SKURepository) error {
 		if skuRepo == nil {
 			return productcontract.ErrProductSKUInvalid
@@ -172,6 +173,12 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 		if isDirect {
 			skuInputs, err = prepareDirectSKUs(skuInputs, existingSKUMap, directOptions)
 			if err != nil {
+				return err
+			}
+			priceKafudaInputs(product.KafudaPricing, skuInputs, directOptions)
+		} else if isQuefa {
+			skuInputs = append([]ProductSKUInput(nil), skuInputs...)
+			if err := priceQuefaInputs(product.QuefaPricing, skuInputs, existingSKUs, collectedQuefaPrices); err != nil {
 				return err
 			}
 		}
@@ -195,16 +202,11 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 		skuRepo := repositories.SKUs
 		cardSecretRepo := repositories.CardSecrets
 		if isQuefa {
-			if input.QuefaPricing != nil {
-				product.QuefaPricing = input.QuefaPricing
-			}
 			var err error
-			input.SKUs, err = priceQuefaInputs(repositories.QuefaCatalog, product.QuefaPricing, input.SKUs)
+			collectedQuefaPrices, err = quefaPrices(repositories.QuefaCatalog)
 			if err != nil {
 				return err
 			}
-		} else {
-			product.QuefaPricing = nil
 		}
 		if err := productRepo.LockByIDs([]uint{product.ID}); err != nil {
 			return err
@@ -230,14 +232,12 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 				product.DirectSKUManualSort = *input.DirectSKUManualSort
 			}
 		}
-		if isQuefa && input.QuefaPricing == nil && !reflect.DeepEqual(product.QuefaPricing, current.QuefaPricing) {
-			// An older client omitted the rule while another editor changed it.
-			return productcontract.ErrProductPriceInvalid
-		}
-		if isQuefa && product.QuefaPricing != nil && product.QuefaPricing.Enabled && len(input.SKUs) == 0 {
-			return productcontract.ErrProductSKUInvalid
-		}
-		if isQuefa && len(input.SKUs) > 0 {
+		product.QuefaPricing = nil
+		if isQuefa {
+			product.QuefaPricing = input.QuefaPricing
+			if product.QuefaPricing == nil {
+				product.QuefaPricing = current.QuefaPricing
+			}
 			if err := normalizeSKUs(skuRepo); err != nil {
 				return err
 			}
@@ -339,7 +339,7 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 	if transactions, ok := s.orders.(OrderTransactions); ok {
 		err = transactions.WithinTransaction(func(tx ordercontract.Transaction) error {
 			repositories := TransactionRepositories{Products: tx.Products(), SKUs: tx.ProductSKUs(), CardSecrets: tx.CardSecrets(), Orders: tx.Orders()}
-			if isQuefa && (input.QuefaPricing != nil && input.QuefaPricing.Enabled || product.QuefaPricing != nil && product.QuefaPricing.Enabled) {
+			if isQuefa {
 				repositories.QuefaCatalog = tx.Quefa()
 			}
 			if catalogForUpdate != nil {

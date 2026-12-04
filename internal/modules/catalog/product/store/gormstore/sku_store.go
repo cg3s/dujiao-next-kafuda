@@ -133,6 +133,7 @@ func (r *SKUStore) UpdateForProductEdit(item *productdomain.ProductSKU, manualSt
 		"cost_price_amount":       item.CostPriceAmount,
 		"affiliate_rate_percent":  item.AffiliateRatePercent,
 		"direct_cost_configured":  item.DirectCostConfigured,
+		"direct_markup_percent":   item.DirectMarkupPercent,
 		"direct_catalog_revision": item.DirectCatalogRevision,
 		"is_active":               item.IsActive,
 		"sort_order":              item.SortOrder,

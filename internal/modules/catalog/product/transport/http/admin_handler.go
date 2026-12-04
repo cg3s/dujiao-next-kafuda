@@ -195,6 +195,7 @@ func (h *AdminProductHandler) GetAdminProduct(c *gin.Context) {
 // ====================  商品管理  ====================
 
 type ProductSKURequest struct {
+	DirectMarkupPercent   json.RawMessage        `json:"direct_markup_percent"`
 	DirectCatalogRevision *uint64                `json:"direct_catalog_revision"`
 	ID                    uint                   `json:"id"`
 	SKUCode               string                 `json:"sku_code" binding:"required"`
@@ -217,8 +218,8 @@ type WholesalePriceRequest struct {
 
 // CreateProductRequest 创建商品请求
 type CreateProductRequest struct {
-	QuefaPricing        *productdomain.QuefaPricing  `json:"quefa_pricing"`
-	KafudaPricing       *productdomain.KafudaPricing `json:"kafuda_pricing"`
+	QuefaPricing        *productdomain.DirectPricing `json:"quefa_pricing"`
+	KafudaPricing       *productdomain.DirectPricing `json:"kafuda_pricing"`
 	DirectSKUManualSort *bool                        `json:"direct_sku_manual_sort"`
 	CategoryID          uint                         `json:"category_id" binding:"required"`
 	Slug                string                       `json:"slug" binding:"required"`
@@ -302,6 +303,12 @@ func toProductSKUInputs(items []ProductSKURequest) ([]productwrite.ProductSKUInp
 		if err != nil {
 			return nil, err
 		}
+		var markup *decimal.Decimal
+		if len(item.DirectMarkupPercent) > 0 {
+			if err := json.Unmarshal(item.DirectMarkupPercent, &markup); err != nil {
+				return nil, err
+			}
+		}
 		price := decimal.Zero
 		if item.PriceAmount != nil {
 			price = decimal.NewFromFloat(*item.PriceAmount)
@@ -316,6 +323,8 @@ func toProductSKUInputs(items []ProductSKURequest) ([]productwrite.ProductSKUInp
 		}
 		result = append(result, productwrite.ProductSKUInput{
 			ID:                      item.ID,
+			DirectMarkupPercent:     markup,
+			DirectMarkupPercentSet:  len(item.DirectMarkupPercent) > 0,
 			SKUCode:                 item.SKUCode,
 			SpecValuesJSON:          item.SpecValuesJSON,
 			PriceAmount:             price,

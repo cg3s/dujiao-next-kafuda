@@ -2,13 +2,19 @@ package kafudawiring
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"testing"
 	"time"
 
 	"github.com/dujiao-next/internal/config"
 	"github.com/dujiao-next/internal/constants"
+	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
 	fulfillmentdomain "github.com/dujiao-next/internal/modules/fulfillment/domain"
+	kafudaapp "github.com/dujiao-next/internal/modules/kafudagpt/application"
+	kafudacontract "github.com/dujiao-next/internal/modules/kafudagpt/contract"
 	kafudadomain "github.com/dujiao-next/internal/modules/kafudagpt/domain"
+	kafudastore "github.com/dujiao-next/internal/modules/kafudagpt/infrastructure/gormstore"
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
 	orderstore "github.com/dujiao-next/internal/modules/order/infrastructure/gormstore"
 	"github.com/dujiao-next/internal/shared/jsonmap"
@@ -17,6 +23,128 @@ import (
 	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
 )
+
+type pricingCatalogGateway struct {
+	kafudacontract.Gateway
+	localMinor int64
+}
+
+func (g *pricingCatalogGateway) Catalog(context.Context) (json.RawMessage, error) {
+	return json.Marshal(map[string]any{
+		"enabled": true,
+		"plans": []any{map[string]any{
+			"plan": "plus", "label": "Plus", "credit": false,
+			"regions": []any{map[string]any{
+				"country": "PH", "currency": "PHP",
+				"estimated_plan_usd_cents": 1000, "estimated_local_minor": g.localMinor,
+			}},
+		}},
+		"auto_card_products": []any{},
+	})
+}
+
+type pricingFX struct{ err error }
+
+func (f *pricingFX) RatesToCNY(context.Context) (map[string]float64, time.Time, error) {
+	return map[string]float64{"PHP": 0.125}, time.Time{}, f.err
+}
+
+func TestCatalogSyncUpdatesKafudaPricesAndKeepsLastGoodSnapshotOnFailure(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool.SetMaxOpenConns(1)
+	t.Cleanup(func() { _ = pool.Close() })
+	if err := db.AutoMigrate(&productdomain.Product{}, &productdomain.ProductSKU{}, &kafudadomain.Catalog{}); err != nil {
+		t.Fatal(err)
+	}
+	customMarkup := decimal.NewFromInt(25)
+	for _, row := range []struct {
+		slug     string
+		rule     *productdomain.DirectPricing
+		override *decimal.Decimal
+	}{
+		{slug: "legacy"},
+		{slug: "default", rule: &productdomain.DirectPricing{Percent: decimal.NewFromInt(10), MaxMarkup: decimal.NewFromInt(150)}},
+		{slug: "custom", override: &customMarkup},
+	} {
+		product := productdomain.Product{
+			Slug: row.slug, TitleJSON: jsonmap.JSON{"en-US": row.slug},
+			FulfillmentType: constants.FulfillmentTypeKafudaGPT, KafudaPricing: row.rule,
+		}
+		if err := db.Create(&product).Error; err != nil {
+			t.Fatal(err)
+		}
+		sku := productdomain.ProductSKU{
+			ProductID: product.ID, SKUCode: "custom-code", IsActive: true, DirectCostConfigured: true,
+			DirectMarkupPercent: row.override, PriceAmount: money.FromDecimal(decimal.NewFromInt(300)),
+			SpecValuesJSON: jsonmap.JSON{"plan": "plus", "country": "PH"},
+		}
+		if err := db.Create(&sku).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	gateway := &pricingCatalogGateway{localMinor: 80200}
+	fx := &pricingFX{}
+	store := &pricedCatalogStore{Store: kafudastore.New(db), db: db}
+	catalog := kafudaapp.NewCatalogService(store, gateway, kafudadomain.DefaultProfile, time.Hour).WithPricingFX(fx)
+	assertPrices := func(want map[string]int64) {
+		t.Helper()
+		var products []productdomain.Product
+		if err := db.Preload("SKUs").Find(&products).Error; err != nil {
+			t.Fatal(err)
+		}
+		for _, product := range products {
+			expected := decimal.NewFromInt(want[product.Slug])
+			if len(product.SKUs) != 1 || !product.SKUs[0].PriceAmount.Equal(expected) || !product.PriceAmount.Equal(expected) {
+				t.Fatalf("product %s and its SKU should cost %s, got %+v", product.Slug, expected, product)
+			}
+		}
+	}
+	if _, err := catalog.Sync(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	assertPrices(map[string]int64{"legacy": 101, "default": 111, "custom": 126})
+	gateway.localMinor = 40000
+	second, err := catalog.Sync(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]int64{"legacy": 50, "default": 55, "custom": 63}
+	assertPrices(want)
+
+	assertSnapshot := func() {
+		t.Helper()
+		cached, err := catalog.Cached(t.Context())
+		if err != nil || cached == nil || !cached.SyncedAt.Equal(second.SyncedAt) {
+			t.Fatalf("last good snapshot not retained: %+v, %v", cached, err)
+		}
+		assertPrices(want)
+	}
+
+	fx.err = errors.New("exchange rates unavailable")
+	gateway.localMinor = 160000
+	if _, err := catalog.Sync(t.Context()); !errors.Is(err, kafudacontract.ErrCatalogFXUnavailable) {
+		t.Fatalf("expected FX error, got %v", err)
+	}
+	assertSnapshot()
+
+	fx.err = nil
+	if err := db.Exec(`CREATE TRIGGER fail_price_update BEFORE UPDATE OF price_amount ON product_skus
+		BEGIN SELECT RAISE(ABORT, 'price write failed'); END`).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := catalog.Sync(t.Context()); !errors.Is(err, kafudacontract.ErrCatalogWriteFailed) {
+		t.Fatalf("expected price write error, got %v", err)
+	}
+	assertSnapshot()
+}
 
 func TestNewBackfillsLegacyManualOrderStatuses(t *testing.T) {
 	for _, scenario := range []struct {

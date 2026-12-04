@@ -501,10 +501,11 @@ func testKafudaProductionStartupDirectGate(t *testing.T, apiURL, apiKey, wantRea
 		},
 	}
 	const plan, country = "plus", "PH"
+	collectedCost := 80.0
 	now := time.Now().UTC()
 	if err := kafudastore.New(db).SaveCatalog(t.Context(), &kafudadomain.Catalog{
 		Profile: "default", Enabled: true, SyncedAt: now, ExpiresAt: now.Add(time.Hour),
-		Options: []kafudadomain.CatalogOption{{Plan: plan, Country: country, Product: "gpt", Available: true}},
+		Options: []kafudadomain.CatalogOption{{Plan: plan, Country: country, Product: "gpt", Available: true, EstimatedCostCNY: &collectedCost}},
 		Cards:   []kafudadomain.CardProduct{{ProductCode: cardCode}},
 	}); err != nil {
 		t.Fatal(err)
@@ -610,11 +611,12 @@ func testKafudaProductionStartupDirectGate(t *testing.T, apiURL, apiKey, wantRea
 	request(http.MethodPost, adminProducts, operatorToken, fmt.Sprintf(`{
 		"category_id":%d,"slug":"startup-direct","title":{"en-US":"Direct"},"fulfillment_type":"kafuda_gpt_direct",
 		"purchase_type":"member","stock_display_mode":"hidden","is_active":true,
-		"skus":[{"sku_code":%q,"direct_catalog_revision":%d,"price_amount":100,"cost_price_amount":45,"is_active":true}]
+		"skus":[{"sku_code":%q,"direct_catalog_revision":%d,"price_amount":1,"direct_markup_percent":25,"cost_price_amount":45,"is_active":true}]
 	}`, category.ID, catalog.Options[0].SKUCode, catalog.Options[0].CatalogRevision), response.CodeOK, &direct)
 	var savedSKU productdomain.ProductSKU
 	if err := db.Where("product_id = ?", direct.ID).First(&savedSKU).Error; err != nil || !direct.IsActive || !savedSKU.IsActive ||
-		!savedSKU.DirectCostConfigured || savedSKU.DirectCatalogRevision != catalog.Options[0].CatalogRevision || savedSKU.PriceAmount.String() != "100.00" {
+		!savedSKU.DirectCostConfigured || savedSKU.DirectCatalogRevision != catalog.Options[0].CatalogRevision ||
+		savedSKU.DirectMarkupPercent == nil || !savedSKU.DirectMarkupPercent.Equal(decimal.NewFromInt(25)) || savedSKU.PriceAmount.String() != "100.00" {
 		t.Fatalf("expected an enabled, fully configured direct SKU: %+v (%v)", savedSKU, err)
 	}
 	var public productpresenter.Product

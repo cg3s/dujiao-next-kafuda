@@ -73,6 +73,7 @@ func (s *WriteService) syncSingleProductSKU(
 	// 残留的返利比例既看不到也清不掉，却仍会被 ResolveAffiliateRate 优先采用。
 	// 因此合并时清空，回到「跟随商品 / 全站」语义。
 	target.AffiliateRatePercent = nil
+	target.DirectMarkupPercent = nil
 	if strings.ToUpper(strings.TrimSpace(target.SKUCode)) != strings.ToUpper(productdomain.DefaultSKUCode) {
 		// 改名为 DEFAULT 前先清理同编码的软删除残留，否则会撞唯一索引。
 		if err := skuRepo.PurgeSoftDeletedByProductAndCode(productID, productdomain.DefaultSKUCode); err != nil {
@@ -133,15 +134,17 @@ func pickSingleModeTargetSKUIndex(skus []productdomain.ProductSKU) int {
 }
 
 type normalizedProductSKU struct {
-	DirectCatalogRevision uint64
-	ID                    uint
-	SKUCode               string
-	SpecValuesJSON        jsonmap.JSON
-	PriceAmount           money.Amount
-	CostPriceAmount       money.Amount
-	DirectCostConfigured  bool
-	ManualStockTotal      int
-	KeepManualStock       bool // 未提交库存：落库时保留现有实时值
+	DirectMarkupPercent    *decimal.Decimal
+	DirectMarkupPercentSet bool
+	DirectCatalogRevision  uint64
+	ID                     uint
+	SKUCode                string
+	SpecValuesJSON         jsonmap.JSON
+	PriceAmount            money.Amount
+	CostPriceAmount        money.Amount
+	DirectCostConfigured   bool
+	ManualStockTotal       int
+	KeepManualStock        bool // 未提交库存：落库时保留现有实时值
 	// AffiliateRatePercent 为 SKU 级返利比例；nil 表示继承商品/全站比例。
 	AffiliateRatePercent    *money.Amount
 	AffiliateRatePercentSet bool // 请求是否携带该字段：未携带时保留 SKU 现有比例
@@ -229,7 +232,16 @@ func (s *WriteService) normalizeProductSKUInputs(inputs []ProductSKUInput, fulfi
 			return nil, decimal.Zero, 0, err
 		}
 
+		if constants.IsDirectRechargeFulfillment(fulfillmentType) {
+			if input.DirectMarkupPercent != nil && !productdomain.ValidDirectMarkup(*input.DirectMarkupPercent) {
+				return nil, decimal.Zero, 0, productcontract.ErrProductPriceInvalid
+			}
+		} else {
+			input.DirectMarkupPercent, input.DirectMarkupPercentSet = nil, true
+		}
 		normalized = append(normalized, normalizedProductSKU{
+			DirectMarkupPercent:     input.DirectMarkupPercent,
+			DirectMarkupPercentSet:  input.DirectMarkupPercentSet,
 			ID:                      input.ID,
 			SKUCode:                 skuCode,
 			SpecValuesJSON:          specValues,
@@ -329,6 +341,9 @@ func (s *WriteService) applyProductSKUsWithStockGuard(
 			existing.CostPriceAmount = row.CostPriceAmount
 			existing.DirectCostConfigured = row.DirectCostConfigured
 			existing.DirectCatalogRevision = row.DirectCatalogRevision
+			if row.DirectMarkupPercentSet {
+				existing.DirectMarkupPercent = row.DirectMarkupPercent
+			}
 			// 未携带返利比例时保留 SKU 现有值，避免旧页面提交时清空配置。
 			if row.AffiliateRatePercentSet {
 				existing.AffiliateRatePercent = row.AffiliateRatePercent
@@ -350,6 +365,9 @@ func (s *WriteService) applyProductSKUsWithStockGuard(
 			existing.CostPriceAmount = row.CostPriceAmount
 			existing.DirectCostConfigured = row.DirectCostConfigured
 			existing.DirectCatalogRevision = row.DirectCatalogRevision
+			if row.DirectMarkupPercentSet {
+				existing.DirectMarkupPercent = row.DirectMarkupPercent
+			}
 			if row.AffiliateRatePercentSet {
 				existing.AffiliateRatePercent = row.AffiliateRatePercent
 			}
@@ -367,6 +385,7 @@ func (s *WriteService) applyProductSKUsWithStockGuard(
 			return err
 		}
 		item := productdomain.ProductSKU{
+			DirectMarkupPercent:   row.DirectMarkupPercent,
 			ProductID:             productID,
 			SKUCode:               row.SKUCode,
 			SpecValuesJSON:        row.SpecValuesJSON,

@@ -11,8 +11,8 @@ import (
 
 // Product 商品表
 type Product struct {
-	QuefaPricing         *QuefaPricing       `gorm:"serializer:json;type:json" json:"quefa_pricing,omitempty"`
-	KafudaPricing        *KafudaPricing      `gorm:"serializer:json;type:json" json:"kafuda_pricing,omitempty"`
+	QuefaPricing         *DirectPricing      `gorm:"serializer:json;type:json" json:"quefa_pricing,omitempty"`
+	KafudaPricing        *DirectPricing      `gorm:"serializer:json;type:json" json:"kafuda_pricing,omitempty"`
 	DirectSKUManualSort  bool                `gorm:"not null;default:false" json:"direct_sku_manual_sort,omitempty"`
 	ID                   uint                `gorm:"primarykey" json:"id"`                                                // 主键
 	CategoryID           uint                `gorm:"not null;index" json:"category_id"`                                   // 分类ID

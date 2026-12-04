@@ -79,7 +79,9 @@ func newModule(db *gorm.DB, cfg config.KafudaGPTConfig, appSecretKey string, ena
 		return nil, err
 	}
 
-	catalog := kafudaapp.NewCatalogService(store, initial.Gateway, kafudadomain.DefaultProfile, initial.Config.CatalogTTL())
+	fxRates := kafuda.NewFXClient("", nil)
+	catalogStore := &pricedCatalogStore{Store: store, db: db}
+	catalog := kafudaapp.NewCatalogService(catalogStore, initial.Gateway, kafudadomain.DefaultProfile, initial.Config.CatalogTTL()).WithPricingFX(fxRates)
 	commerce := kafudaapp.NewCommerceService(kafudaapp.CommerceOptions{
 		Catalog:                 catalog,
 		SalesEnabled:            initial.Config.SalesEnabled && initial.Gateway != nil && !initial.LoadError,
@@ -95,7 +97,7 @@ func newModule(db *gorm.DB, cfg config.KafudaGPTConfig, appSecretKey string, ena
 		Catalog:              catalog,
 		Config:               configSvc,
 		Gateway:              initial.Gateway,
-		FXRates:              kafuda.NewFXClient("", nil),
+		FXRates:              fxRates,
 		Commerce:             commerce,
 		workerReady:          workerReady,
 		gatewayConfigInvalid: initial.GatewayConfigInvalid,

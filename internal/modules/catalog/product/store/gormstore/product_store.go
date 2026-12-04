@@ -10,6 +10,7 @@ import (
 	"github.com/dujiao-next/internal/constants"
 	productcontract "github.com/dujiao-next/internal/modules/catalog/product/contract"
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
+	kafuda "github.com/dujiao-next/internal/modules/kafudagpt/contract"
 	quefa "github.com/dujiao-next/internal/modules/quefa/contract"
 	"github.com/dujiao-next/internal/shared/money"
 	"github.com/shopspring/decimal"
@@ -362,29 +363,78 @@ func (r *ProductStore) ConsumeManualStock(productID uint, quantity int) (int64, 
 
 // RefreshQuefaPrices runs in the same transaction as the catalog snapshot.
 func RefreshQuefaPrices(tx *gorm.DB, prices map[string]quefa.CatalogPrice) error {
-	var products []productdomain.Product
-	if err := tx.Where("fulfillment_type = ? AND quefa_pricing IS NOT NULL AND deleted_at IS NULL", constants.FulfillmentTypeQuefaHosted).
-		Order("id").Clauses(clause.Locking{Strength: "UPDATE"}).Find(&products).Error; err != nil {
+	products, err := lockDirectProducts(tx, constants.FulfillmentTypeQuefaHosted)
+	if err != nil {
 		return err
 	}
-	for _, product := range products {
-		if product.QuefaPricing == nil || !product.QuefaPricing.Enabled {
-			continue
+	return refreshDirectPrices(tx, products, func(product productdomain.Product, sku productdomain.ProductSKU) (decimal.Decimal, bool) {
+		quote, ok := prices[strings.ToLower(sku.QuefaProductCode())]
+		if !ok {
+			return decimal.Zero, false
 		}
-		skus, err := NewSKUStore(tx).ListByProduct(product.ID, false)
+		return product.QuefaPricing.Price(quote.Supply, decimal.Max(quote.Minimum, sku.CostPriceAmount.Decimal), sku.DirectMarkupPercent), true
+	})
+}
+
+var ErrKafudaPriceProductsChanged = errors.New("kafuda products changed while locking catalog")
+
+// PrepareKafudaPriceRefresh locks product rows before the catalog, as checkout
+// and product edits do. A product created while acquiring the catalog lock
+// requires a retry so the new SKU is priced against this snapshot as well.
+func PrepareKafudaPriceRefresh(tx *gorm.DB) (func([]kafuda.SKUOption) error, error) {
+	products, err := lockDirectProducts(tx, constants.FulfillmentTypeKafudaGPT)
+	if err != nil {
+		return nil, err
+	}
+	return func(options []kafuda.SKUOption) error {
+		var count int64
+		if err := tx.Model(&productdomain.Product{}).Where("fulfillment_type = ? AND deleted_at IS NULL", constants.FulfillmentTypeKafudaGPT).Count(&count).Error; err != nil {
+			return err
+		}
+		if count != int64(len(products)) {
+			return ErrKafudaPriceProductsChanged
+		}
+		costs := make(map[string]decimal.Decimal)
+		for _, option := range options {
+			if option.Available && option.EstimatedCostCNY != nil {
+				costs[kafuda.OptionKey(option.Plan, option.Country)] = decimal.NewFromFloat(*option.EstimatedCostCNY)
+			}
+		}
+		return refreshDirectPrices(tx, products, func(product productdomain.Product, sku productdomain.ProductSKU) (decimal.Decimal, bool) {
+			plan, country, valid := sku.DirectSelection()
+			cost, ok := costs[kafuda.OptionKey(plan, country)]
+			if !valid || !ok {
+				return decimal.Zero, false
+			}
+			return product.KafudaPricing.Price(cost, decimal.Zero, sku.DirectMarkupPercent), true
+		})
+	}, nil
+}
+
+func lockDirectProducts(tx *gorm.DB, fulfillmentType string) ([]productdomain.Product, error) {
+	var products []productdomain.Product
+	err := tx.Where("fulfillment_type = ? AND deleted_at IS NULL", fulfillmentType).
+		Order("id").Clauses(clause.Locking{Strength: "UPDATE"}).Find(&products).Error
+	return products, err
+}
+
+func refreshDirectPrices(tx *gorm.DB, products []productdomain.Product, priceFor func(productdomain.Product, productdomain.ProductSKU) (decimal.Decimal, bool)) error {
+	skuStore := NewSKUStore(tx)
+	for _, product := range products {
+		skus, err := skuStore.ListByProduct(product.ID, false)
 		if err != nil {
 			return err
 		}
 		minPrice := decimal.Zero
 		for _, sku := range skus {
 			price := sku.PriceAmount.Decimal
-			if next, ok := product.QuefaPricing.Price(sku, prices); ok && !next.Equal(price) {
+			if next, ok := priceFor(product, sku); ok && !next.Equal(price) {
 				price = next
 				if err := tx.Model(&sku).Update("price_amount", money.FromDecimal(next)).Error; err != nil {
 					return err
 				}
 			}
-			if sku.IsActive && (minPrice.IsZero() || price.LessThan(minPrice)) {
+			if sku.IsActive && price.IsPositive() && (minPrice.IsZero() || price.LessThan(minPrice)) {
 				minPrice = price
 			}
 		}

@@ -89,7 +89,7 @@ func testRedisKafudaProductionShop(t *testing.T, redisDB int, postgresDSN string
 		}
 		switch {
 		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/gpt/catalog":
-			write(json.RawMessage(`{"enabled":true,"plans":[{"plan":"plus","label":"Plus","credit":false,"regions":[{"country":"PH","currency":"PHP","estimated_plan_usd_cents":1000,"estimated_local_minor":55000}]}],"auto_card_products":[{"product_code":"shop-test-card","restriction_reason":null}]}`))
+			write(json.RawMessage(`{"enabled":true,"plans":[{"plan":"plus","label":"Plus","credit":false,"regions":[{"country":"PH","currency":"CNY","estimated_plan_usd_cents":1000,"estimated_local_minor":10000}]}],"auto_card_products":[{"product_code":"shop-test-card","restriction_reason":null}]}`))
 		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/gpt/check":
 			var input kafudacontract.CheckRequest
 			if err := json.NewDecoder(r.Body).Decode(&input); err != nil || input.Session != session || input.Country != "PH" || input.PayMode != "auto_card" || input.ProductCode != cardCode {
@@ -168,7 +168,7 @@ func testRedisKafudaProductionShop(t *testing.T, redisDB int, postgresDSN string
 		CategoryID: category.ID, Slug: "kafuda-direct-shop", TitleJSON: jsonmap.JSON{"en-US": "Direct"},
 		PurchaseType: constants.ProductPurchaseMember, StockDisplayMode: constants.ProductStockDisplayHidden, FulfillmentType: constants.FulfillmentTypeKafudaGPT,
 		SKUs: []productwrite.ProductSKUInput{{SKUCode: kafudacontract.SKUCode("plus", "PH"), DirectCatalogRevision: &revision, IsActive: &active,
-			PriceAmount: decimal.NewFromInt(100), CostPriceAmount: decimal.NewFromInt(45), CostPriceProvided: true}},
+			CostPriceAmount: decimal.NewFromInt(45), CostPriceProvided: true}},
 	})
 	if err != nil || product == nil || len(product.SKUs) != 1 {
 		t.Fatalf("create configured Direct SKU: %v", err)

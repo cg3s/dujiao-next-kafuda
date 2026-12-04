@@ -17,6 +17,7 @@ import (
 
 type CatalogService struct {
 	store          kafudacontract.Store
+	fxRates        kafudacontract.FXRateProvider
 	configMu       sync.RWMutex
 	gateway        kafudacontract.Gateway
 	profile        string
@@ -28,6 +29,12 @@ type CatalogService struct {
 
 func NewCatalogService(store kafudacontract.Store, gateway kafudacontract.Gateway, profile string, ttl time.Duration) *CatalogService {
 	return &CatalogService{store: store, gateway: gateway, profile: profile, ttl: ttl}
+}
+
+// WithPricingFX enables collection of CNY costs before storing a catalog.
+func (s *CatalogService) WithPricingFX(provider kafudacontract.FXRateProvider) *CatalogService {
+	s.fxRates = provider
+	return s
 }
 
 // ApplyRuntime swaps the active upstream gateway and cache TTL in place.
@@ -76,6 +83,11 @@ func (s *CatalogService) Sync(ctx context.Context) (*kafudadomain.Catalog, error
 	catalog, err := ParseCatalog(data, s.profile, started, started.Add(ttl))
 	if err != nil {
 		return nil, err
+	}
+	if s.fxRates != nil {
+		if err := s.collectCosts(ctx, catalog); err != nil {
+			return nil, err
+		}
 	}
 	if err := s.store.SaveCatalog(ctx, catalog); err != nil {
 		return nil, fmt.Errorf("%w: %w", kafudacontract.ErrCatalogWriteFailed, err)
@@ -315,4 +327,36 @@ func defaultCurrencyExponent(code string) int {
 	default:
 		return 2
 	}
+}
+
+func (s *CatalogService) collectCosts(ctx context.Context, catalog *kafudadomain.Catalog) error {
+	if !catalog.Enabled {
+		return nil
+	}
+	var rates map[string]float64
+	for _, option := range catalog.Options {
+		if option.Available && !strings.EqualFold(strings.TrimSpace(option.Currency), "CNY") {
+			var err error
+			rates, _, err = s.fxRates.RatesToCNY(ctx)
+			if err != nil {
+				return kafudacontract.ErrCatalogFXUnavailable
+			}
+			break
+		}
+	}
+	for i := range catalog.Options {
+		option := &catalog.Options[i]
+		if !option.Available {
+			continue
+		}
+		cost, ok := EstimateCostCNY(option.Currency, *option.EstimatedLocalMinor, option.LocalExponent, rates)
+		if !ok {
+			cost, ok = EstimateCostCNY("USD", *option.EstimatedUSDCents, nil, rates)
+		}
+		if !ok {
+			return kafudacontract.ErrCatalogFXUnavailable
+		}
+		option.EstimatedCostCNY = &cost
+	}
+	return nil
 }

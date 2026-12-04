@@ -6,7 +6,6 @@ import (
 	"sort"
 	"strings"
 
-	quefa "github.com/dujiao-next/internal/modules/quefa/contract"
 	"github.com/dujiao-next/internal/shared/money"
 
 	"github.com/shopspring/decimal"
@@ -271,47 +270,26 @@ func wholesaleTierMatchPriority(tier *WholesalePriceTier, skuID uint, skuCode st
 	return 0
 }
 
-// KafudaPricing stores the product-wide defaults for applying markup to Kafuda SKUs
-// and local SKUs excluded from one-click bulk pricing.
-type KafudaPricing struct {
-	Percent    decimal.Decimal `json:"percent"`
-	MaxMarkup  decimal.Decimal `json:"max_markup"`
-	ManualSKUs []string        `json:"manual_skus,omitempty"`
+// DirectPricing supplies the default markup for SKUs without an override.
+type DirectPricing struct {
+	Percent   decimal.Decimal `json:"percent"`
+	MaxMarkup decimal.Decimal `json:"max_markup"`
 }
 
-func (r *KafudaPricing) Valid() bool {
-	return r == nil || validMarkup(r.Percent, r.MaxMarkup)
+func (r *DirectPricing) Valid() bool {
+	return r == nil || (ValidDirectMarkup(r.Percent) && !r.MaxMarkup.IsNegative() && r.MaxMarkup.Equal(r.MaxMarkup.Round(2)))
 }
 
-// QuefaPricing holds the product-wide CNY markup rule and local SKUs priced manually.
-type QuefaPricing struct {
-	Enabled    bool            `json:"enabled"`
-	Percent    decimal.Decimal `json:"percent"`
-	MaxMarkup  decimal.Decimal `json:"max_markup"`
-	ManualSKUs []string        `json:"manual_skus,omitempty"`
+func ValidDirectMarkup(percent decimal.Decimal) bool {
+	return !percent.IsNegative() && percent.LessThan(decimal.NewFromInt(100000000)) && percent.Equal(percent.Round(2))
 }
 
-func (r *QuefaPricing) Valid() bool {
-	return r == nil || validMarkup(r.Percent, r.MaxMarkup)
-}
-
-func validMarkup(percent, maxMarkup decimal.Decimal) bool {
-	return !percent.IsNegative() && !maxMarkup.IsNegative() && percent.Equal(percent.Round(2)) && maxMarkup.Equal(maxMarkup.Round(2))
-}
-
-func (r *QuefaPricing) Price(sku ProductSKU, prices map[string]quefa.CatalogPrice) (decimal.Decimal, bool) {
-	if r == nil || !r.Enabled {
-		return decimal.Zero, false
+func (r *DirectPricing) Price(supply, floor decimal.Decimal, override *decimal.Decimal) decimal.Decimal {
+	markup := decimal.Zero
+	if override != nil {
+		markup = supply.Mul(*override).Shift(-2)
+	} else if r != nil {
+		markup = decimal.Min(supply.Mul(r.Percent).Shift(-2), r.MaxMarkup)
 	}
-	for _, code := range r.ManualSKUs {
-		if strings.EqualFold(strings.TrimSpace(code), strings.TrimSpace(sku.SKUCode)) {
-			return decimal.Zero, false
-		}
-	}
-	quote, ok := prices[strings.ToLower(sku.QuefaProductCode())]
-	if !ok {
-		return decimal.Zero, false
-	}
-	markup := decimal.Min(quote.Supply.Mul(r.Percent).Shift(-2), r.MaxMarkup)
-	return decimal.Max(quote.Supply.Add(markup), quote.Minimum, sku.CostPriceAmount.Decimal).Round(2), true
+	return decimal.Max(supply.Add(markup), floor).Ceil()
 }

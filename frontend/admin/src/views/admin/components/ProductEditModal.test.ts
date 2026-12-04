@@ -323,8 +323,8 @@ describe('ProductEditModal Direct SKU edits', () => {
     context.open = true
     await flushRequests()
 
-    const changeInput = async (placeholder: string, value: string) => {
-      const input = host.querySelector<HTMLInputElement>(`input[placeholder="admin.products.form.${placeholder}"]`)
+    const changeInput = async (selector: string, value: string) => {
+      const input = host.querySelector<HTMLInputElement>(selector)
       expect(input).not.toBeNull()
       input!.value = value
       input!.dispatchEvent(new Event('input', { bubbles: true }))
@@ -338,9 +338,9 @@ describe('ProductEditModal Direct SKU edits', () => {
       expect(tab!.getAttribute('aria-selected')).toBe('true')
     }
     await selectPlan(0)
-    await changeInput('skuPricePlaceholder', '15')
+    await changeInput('input[aria-label="kafuda.skuMarkupLabel"]', '15')
     await selectPlan(1)
-    await changeInput('skuCostPricePlaceholder', '5')
+    await changeInput('input[placeholder="admin.products.form.skuCostPricePlaceholder"]', '5')
     const refresh = [...host.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'kafuda.sync')
     expect(refresh).toBeDefined()
     refresh!.click()
@@ -350,7 +350,7 @@ describe('ProductEditModal Direct SKU edits', () => {
     const payload = submitUpdate()
     expect(payload.skus).toHaveLength(2)
     const [philippines, unitedStates] = payload.skus
-    expect(philippines).toMatchObject({ id: 1, sku_code: 'KGPT_PH', price_amount: 15, direct_catalog_revision: 0 })
+    expect(philippines).toMatchObject({ id: 1, sku_code: 'KGPT_PH', direct_markup_percent: 15, direct_catalog_revision: 0 })
     expect(philippines).not.toHaveProperty('cost_price_amount')
     expect(unitedStates).toMatchObject({ id: 2, sku_code: 'KGPT_US', cost_price_amount: 5, direct_catalog_revision: 0 })
     expect(unitedStates).not.toHaveProperty('price_amount')
@@ -370,7 +370,7 @@ describe('ProductEditModal Direct SKU edits', () => {
     await flushRequests()
     expect(host.textContent).toContain('kafuda.review')
 
-    const price = host.querySelector<HTMLInputElement>('input[placeholder="admin.products.form.skuPricePlaceholder"]')
+    const price = host.querySelector<HTMLInputElement>('input[aria-label="admin.products.form.skuPrice"]')
     const activate = price?.closest('.rounded-lg')?.querySelector<HTMLButtonElement>('button[role="switch"]')
     expect(activate?.getAttribute('aria-checked')).toBe('false')
     activate!.click()
@@ -386,7 +386,7 @@ describe('ProductEditModal Direct SKU edits', () => {
     }
   })
 
-  it('groups one plan across regions, defaults to cost order and applies capped markup to all SKUs', async () => {
+  it('groups one plan across regions, defaults to cost order and previews capped prices', async () => {
     const product = productResponse(1, 'PH')
     product.data.data.skus[0]!.cost_price_amount = 100
     product.data.data.skus[0]!.direct_cost_configured = true
@@ -421,28 +421,27 @@ describe('ProductEditModal Direct SKU edits', () => {
     await nextTick()
     expect(codeOrder()).toEqual(['KGPT_PH', 'KGPT_US'])
 
-    const applyButton = [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'kafuda.applyMarkup')
-    expect(applyButton).toBeTruthy()
-    applyButton!.click()
-    await nextTick()
+    const prices = [...host.querySelectorAll<HTMLInputElement>('input[aria-label="admin.products.form.skuPrice"]')]
+    expect(prices.map(input => input.value)).toEqual(['128', '56'])
+    expect(prices.every(input => input.readOnly)).toBe(true)
 
     const payload = submitUpdate()
     expect(payload.skus).toHaveLength(2)
     expect(payload.direct_sku_manual_sort).toBe(true)
-    expect(payload.kafuda_pricing).toEqual({ percent: 10, max_markup: 8, manual_skus: [] })
-    expect(payload.skus[0]).toMatchObject({ sku_code: 'KGPT_PH', price_amount: 108, sort_order: 5 })
-    expect(payload.skus[1]).toMatchObject({ sku_code: 'KGPT_US', cost_price_amount: 50.5, price_amount: 55.55 })
+    expect(payload.kafuda_pricing).toEqual({ percent: 10, max_markup: 8 })
+    expect(payload.skus[0]).toMatchObject({ sku_code: 'KGPT_PH', sort_order: 5 })
+    expect(payload.skus[1]).toMatchObject({ sku_code: 'KGPT_US', cost_price_amount: 50.5 })
   })
 
-  it('skips Kafuda direct SKUs marked with manual pricing when applying one-click markup and persists manual_skus', async () => {
+  it('previews and saves independent Kafuda markups, including clearing an override', async () => {
     const base = productResponse(1, 'PH').data.data
     api.getProduct.mockResolvedValue({
       data: {
         data: {
           ...base,
-          kafuda_pricing: { percent: '10', max_markup: '150', manual_skus: ['KGPT_PH'] },
+          kafuda_pricing: { percent: '10', max_markup: '150' },
           skus: [
-            { ...base.skus[0], sku_code: 'KGPT_PH', price_amount: 188, cost_price_amount: 100 },
+            { ...base.skus[0], sku_code: 'KGPT_PH', price_amount: 188, cost_price_amount: 100, direct_markup_percent: '25' },
           ],
         },
       },
@@ -457,36 +456,23 @@ describe('ProductEditModal Direct SKU edits', () => {
     context.open = true
     await flushRequests()
 
-    const manualLabels = [...host.querySelectorAll('label')].filter((label) => label.textContent?.includes('quefa.manualPrice'))
-    expect(manualLabels).toHaveLength(2)
-    const manualBoxes = manualLabels.map((label) => label.querySelector<HTMLInputElement>('input[type="checkbox"]')!)
-    // Default cost sort puts US (cost 50) first and PH (cost 100, saved manual) second.
-    expect(manualBoxes[0]!.checked).toBe(false)
-    expect(manualBoxes[1]!.checked).toBe(true)
+    const markups = [...host.querySelectorAll<HTMLInputElement>('input[aria-label="kafuda.skuMarkupLabel"]')]
+    const prices = [...host.querySelectorAll<HTMLInputElement>('input[aria-label="admin.products.form.skuPrice"]')]
+    expect(markups.map(input => input.value)).toEqual(['', '25'])
+    expect(prices.map(input => input.value)).toEqual(['55', '125'])
 
-    const applyButton = [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'kafuda.applyMarkup')
-    expect(applyButton).toBeTruthy()
-    applyButton!.click()
+    markups[0]!.value = '0'
+    markups[0]!.dispatchEvent(new Event('input', { bubbles: true }))
+    markups[1]!.value = ''
+    markups[1]!.dispatchEvent(new Event('input', { bubbles: true }))
     await nextTick()
-
-    const priceInputs = [...host.querySelectorAll<HTMLInputElement>('input[placeholder="admin.products.form.skuPricePlaceholder"]')]
-    expect(priceInputs.map((el) => el.value)).toEqual(['55', '188'])
-
-    // Toggle manual pricing on KGPT_US, set a custom price, and re-apply one-click markup.
-    manualBoxes[0]!.click()
-    await nextTick()
-    priceInputs[0]!.value = '66'
-    priceInputs[0]!.dispatchEvent(new Event('input', { bubbles: true }))
-    await nextTick()
-    applyButton!.click()
-    await nextTick()
-    expect(priceInputs.map((el) => el.value)).toEqual(['66', '188'])
+    expect(prices.map(input => input.value)).toEqual(['50', '110'])
 
     const payload = submitUpdate()
-    expect(payload.kafuda_pricing).toEqual({ percent: 10, max_markup: 150, manual_skus: ['KGPT_PH', 'KGPT_US'] })
-    // Unchanged KGPT_PH is omitted from direct diff; KGPT_US keeps its custom manual price.
-    expect(payload.skus.find((sku: any) => sku.sku_code === 'KGPT_PH')).toBeUndefined()
-    expect(payload.skus.find((sku: any) => sku.sku_code === 'KGPT_US')).toMatchObject({ price_amount: 66, cost_price_amount: 50 })
+    expect(payload.kafuda_pricing).toEqual({ percent: 10, max_markup: 150 })
+    expect(payload.skus.find((sku: any) => sku.sku_code === 'KGPT_PH')).toMatchObject({ direct_markup_percent: null })
+    expect(payload.skus.find((sku: any) => sku.sku_code === 'KGPT_US')).toMatchObject({ direct_markup_percent: 0 })
+    for (const sku of payload.skus) expect(sku).not.toHaveProperty('price_amount')
   })
 
   it('populates editable direct SKU code and spec name from catalog defaults', async () => {
@@ -538,10 +524,10 @@ describe('ProductEditModal Direct SKU edits', () => {
 })
 
 describe('ProductEditModal Quefa Hosted SKU auto-sync', () => {
-  it('loads a saved automatic rule, previews its cap, and saves a manual SKU override', async () => {
+  it('loads a saved automatic rule, previews its cap, and saves a SKU markup override', async () => {
     const product = productResponse(9, 'PH').data.data
     api.getProduct.mockResolvedValue({ data: { data: {
-      ...product, fulfillment_type: 'quefa_hosted', quefa_pricing: { enabled: true, percent: '20', max_markup: '15' },
+      ...product, fulfillment_type: 'quefa_hosted', quefa_pricing: { percent: '20', max_markup: '15' },
       skus: [{ ...product.skus[0], sku_code: 'local-plus', spec_values: { product_code: 'plus' } }],
     } } })
     api.getQuefaCatalog.mockResolvedValue({ data: { data: { products: [
@@ -552,18 +538,17 @@ describe('ProductEditModal Quefa Hosted SKU auto-sync', () => {
     context.open = true
     await flushRequests()
     expect(host.querySelector<HTMLInputElement>('input[readonly][type="number"]')?.value).toBe('115')
-    const manual = [...host.querySelectorAll('label')].find(label => label.textContent?.includes('quefa.manualPrice'))
-    manual!.querySelector('input')!.click()
+    const markup = host.querySelector<HTMLInputElement>('input[aria-label="kafuda.skuMarkupLabel"]')!
+    markup.value = '22.01'
+    markup.dispatchEvent(new Event('input', { bubbles: true }))
     await nextTick()
-    const price = host.querySelector<HTMLInputElement>('input[placeholder="admin.products.form.skuPricePlaceholder"]')!
-    price.value = '123'
-    price.dispatchEvent(new Event('input', { bubbles: true }))
-    await nextTick()
+    expect(host.querySelector<HTMLInputElement>('input[readonly][type="number"]')?.value).toBe('123')
     const payload = submitUpdate()
-    expect(payload.quefa_pricing).toEqual({ enabled: true, percent: 20, max_markup: 15, manual_skus: ['local-plus'] })
-    expect(payload.skus[0].price_amount).toBe(123)
+    expect(payload.quefa_pricing).toEqual({ percent: 20, max_markup: 15 })
+    expect(payload.skus[0]).toMatchObject({ direct_markup_percent: 22.01 })
+    expect(payload.skus[0]).not.toHaveProperty('price_amount')
   })
-  it('groups Quefa catalog SKUs by plan, preserves saved prices and supports markup across tabs', async () => {
+  it('groups Quefa catalog SKUs by plan and previews supplier price floors', async () => {
     api.getProduct.mockResolvedValue({
       data: {
         data: {
@@ -646,10 +631,9 @@ describe('ProductEditModal Quefa Hosted SKU auto-sync', () => {
     expect(host.textContent).toContain('ChatGPT Plus 月卡')
     expect(host.textContent).toContain('quefa.skuQuoteRequired')
 
-    const priceInputs = [...host.querySelectorAll<HTMLInputElement>('input[placeholder="admin.products.form.skuPricePlaceholder"]')]
+    const priceInputs = [...host.querySelectorAll<HTMLInputElement>('input[aria-label="admin.products.form.skuPrice"]')]
     const costInputs = [...host.querySelectorAll<HTMLInputElement>('input[placeholder="admin.products.form.skuCostPricePlaceholder"]')]
-    // Existing SKU preserves saved price & cost; newly synced fixed-price SKU prefills supply cost and starts at price 0 (inactive)
-    expect(priceInputs[0]?.value).toBe('145')
+    expect(priceInputs[0]?.value).toBe('115')
     expect(costInputs[0]?.value).toBe('112')
     expect(priceInputs[0]?.parentElement?.textContent).toContain('115.00 CNY')
     expect(costInputs[0]?.parentElement?.textContent).toContain('110.00 CNY')
@@ -661,13 +645,9 @@ describe('ProductEditModal Quefa Hosted SKU auto-sync', () => {
     expect(tabs[1]!.getAttribute('aria-selected')).toBe('true')
     const proCodeInputs = [...host.querySelectorAll<HTMLInputElement>('input[placeholder="admin.products.form.skuCodePlaceholder"]')]
     expect(proCodeInputs.map((el) => el.value)).toEqual(['chatgpt_pro_cdk_1m'])
-    expect(host.querySelector<HTMLInputElement>('input[placeholder="admin.products.form.skuCostPricePlaceholder"]')?.value).toBe('1000')
+    expect(host.querySelector<HTMLInputElement>('input[placeholder="admin.products.form.skuCostPricePlaceholder"]')?.value).toBe('0')
 
-    // Apply 10% markup to all SKUs with cost across all regions
-    const markupBtn = [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'kafuda.applyMarkup')
-    expect(markupBtn).toBeTruthy()
-    markupBtn!.click()
-    await nextTick()
+    expect(host.querySelector<HTMLInputElement>('input[aria-label="admin.products.form.skuPrice"]')?.value).toBe('1050')
 
     const payload = submitUpdate()
     expect(payload.skus).toHaveLength(3)
@@ -675,21 +655,18 @@ describe('ProductEditModal Quefa Hosted SKU auto-sync', () => {
       id: 91,
       sku_code: 'local-plus',
       spec_values: expect.objectContaining({ product_code: 'chatgpt_plus_cdk_1m', country: 'PH' }),
-      price_amount: 123.2,
       cost_price_amount: 112,
       is_active: true,
     })
     expect(payload.skus[1]).toMatchObject({
       sku_code: 'chatgpt_pro_cdk_1m',
       spec_values: expect.objectContaining({ product_code: 'chatgpt_pro_cdk_1m', country: 'PH' }),
-      price_amount: 1100,
-      cost_price_amount: 1000,
+      cost_price_amount: 0,
       is_active: false,
     })
     expect(payload.skus[2]).toMatchObject({
       sku_code: 'chatgpt_plus_us_direct_1m',
       spec_values: expect.objectContaining({ product_code: 'chatgpt_plus_us_direct_1m', country: 'US' }),
-      price_amount: 0,
       is_active: false,
     })
   })

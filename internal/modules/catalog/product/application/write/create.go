@@ -64,6 +64,7 @@ func (s *WriteService) Create(input CreateProductInput) (*productdomain.Product,
 		if err != nil {
 			return nil, err
 		}
+		priceKafudaInputs(input.KafudaPricing, input.SKUs, options)
 	}
 
 	priceAmount := input.PriceAmount.Round(2)
@@ -172,11 +173,14 @@ func (s *WriteService) Create(input CreateProductInput) (*productdomain.Product,
 		cardSecretRepo := repositories.CardSecrets
 		if isQuefa {
 			product.QuefaPricing = input.QuefaPricing
-			skus, err := priceQuefaInputs(repositories.QuefaCatalog, product.QuefaPricing, input.SKUs)
+			prices, err := quefaPrices(repositories.QuefaCatalog)
 			if err != nil {
 				return err
 			}
-			normalizedSKUs, priceAmount, _, err = s.normalizeProductSKUInputs(skus, fulfillmentType, nil)
+			if err := priceQuefaInputs(product.QuefaPricing, input.SKUs, nil, prices); err != nil {
+				return err
+			}
+			normalizedSKUs, priceAmount, _, err = s.normalizeProductSKUInputs(input.SKUs, fulfillmentType, nil)
 			if err != nil {
 				return err
 			}
@@ -193,6 +197,7 @@ func (s *WriteService) Create(input CreateProductInput) (*productdomain.Product,
 			if err != nil {
 				return err
 			}
+			priceKafudaInputs(product.KafudaPricing, skuInputs, options)
 			normalizedSKUs, priceAmount, manualStockTotal, err = s.normalizeProductSKUInputs(skuInputs, fulfillmentType, nil)
 			if err != nil {
 				return err

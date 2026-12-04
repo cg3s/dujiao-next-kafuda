@@ -12,6 +12,7 @@ import (
 
 	kafudawiring "github.com/dujiao-next/internal/bootstrap/kafudagpt"
 	"github.com/dujiao-next/internal/config"
+	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
 	kafudadomain "github.com/dujiao-next/internal/modules/kafudagpt/domain"
 	kafudahttp "github.com/dujiao-next/internal/modules/kafudagpt/transport/http"
 	orderstore "github.com/dujiao-next/internal/modules/order/infrastructure/gormstore"
@@ -35,6 +36,13 @@ func TestAdminConfigHotReloadsGatewayCatalogAndSalesReadiness(t *testing.T) {
 
 	previousTransport := http.DefaultTransport
 	http.DefaultTransport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Host == "open.er-api.com" && r.URL.Path == "/v6/latest/CNY" {
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Body:       io.NopCloser(strings.NewReader(`{"result":"success","base_code":"CNY","rates":{"PHP":8}}`)),
+				Header:     make(http.Header),
+			}, nil
+		}
 		if r.URL.Scheme+"://"+r.URL.Host != supplierOrigin {
 			return &http.Response{
 				StatusCode: http.StatusBadGateway,
@@ -76,7 +84,7 @@ func TestAdminConfigHotReloadsGatewayCatalogAndSalesReadiness(t *testing.T) {
 	}
 	pool.SetMaxOpenConns(1)
 	t.Cleanup(func() { _ = pool.Close() })
-	if err := db.AutoMigrate(&kafudadomain.Setting{}, &kafudadomain.Catalog{}, &kafudadomain.Recharge{}, &kafudadomain.Attempt{}); err != nil {
+	if err := db.AutoMigrate(&productdomain.Product{}, &productdomain.ProductSKU{}, &kafudadomain.Setting{}, &kafudadomain.Catalog{}, &kafudadomain.Recharge{}, &kafudadomain.Attempt{}); err != nil {
 		t.Fatal(err)
 	}
 	// Create minimal orders table expected by syncLegacyManualOrders join.

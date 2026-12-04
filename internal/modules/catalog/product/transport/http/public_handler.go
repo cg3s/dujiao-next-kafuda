@@ -68,7 +68,7 @@ type RelatedPostReader interface {
 }
 
 type DirectAvailability interface {
-	SyncCatalog(context.Context) error
+	SyncCatalog(context.Context) (bool, error)
 	PurchasableSKURevisions(context.Context) (map[string]uint64, error)
 }
 
@@ -184,6 +184,9 @@ func (h *PublicHandler) GetProductBySlug(c *gin.Context) {
 	tenant := tenantFromRequest(c)
 
 	product, err := h.products.GetPublicBySlugForTenant(tenant, slug)
+	if err == nil && h.syncDirectCatalogOnVisit(c, tenant, product) {
+		product, err = h.products.GetPublicBySlugForTenant(tenant, slug)
+	}
 	if err != nil {
 		if errors.Is(err, productcontract.ErrNotFound) {
 			ginutil.RespondError(c, response.CodeNotFound, "error.product_not_found", nil)
@@ -213,7 +216,6 @@ func (h *PublicHandler) GetProductBySlug(c *gin.Context) {
 		}
 	}
 
-	h.syncDirectCatalogOnVisit(c, tenant, product)
 	directRevisions := h.directSKURevisions(c.Request.Context(), tenant, temp)
 	decorated, derr := h.decoratePublicProductForTenant(product, h.promotions, tenant, resellerBatch, directRevisions)
 	if derr != nil {
@@ -232,17 +234,19 @@ func (h *PublicHandler) GetProductBySlug(c *gin.Context) {
 	response.Success(c, decorated)
 }
 
-func (h *PublicHandler) syncDirectCatalogOnVisit(c *gin.Context, tenant reseller.TenantContext, product *productdomain.Product) {
+func (h *PublicHandler) syncDirectCatalogOnVisit(c *gin.Context, tenant reseller.TenantContext, product *productdomain.Product) bool {
 	if h.direct == nil || product == nil || product.FulfillmentType != constants.FulfillmentTypeKafudaGPT ||
 		!tenant.IsMain || tenant.ResellerID != nil || tenant.Unavailable {
-		return
+		return false
 	}
 	syncCtx, cancel := context.WithTimeout(c.Request.Context(), directCatalogSyncTimeout)
 	defer cancel()
-	if err := h.direct.SyncCatalog(syncCtx); err != nil {
+	synced, err := h.direct.SyncCatalog(syncCtx)
+	if err != nil {
 		// Never log raw upstream errors here; they may contain sensitive details.
 		ginutil.RequestLog(c).Warnw("kafuda_product_visit_catalog_sync_failed", "product_id", product.ID)
 	}
+	return synced
 }
 
 func (h *PublicHandler) directSKURevisions(ctx context.Context, tenant reseller.TenantContext, products []productdomain.Product) map[string]uint64 {

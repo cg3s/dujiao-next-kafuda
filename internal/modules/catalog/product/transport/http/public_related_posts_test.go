@@ -96,21 +96,25 @@ type stubDirectAvailability struct {
 	revisions    map[string]uint64
 	afterSyncRev map[string]uint64
 	syncCalls    int
+	onSync       func()
 }
 
-func (s *stubDirectAvailability) SyncCatalog(ctx context.Context) error {
+func (s *stubDirectAvailability) SyncCatalog(ctx context.Context) (bool, error) {
 	s.syncCalls++
 	s.events = append(s.events, "sync")
 	if _, ok := ctx.Deadline(); !ok {
-		return errors.New("expected bounded sync context deadline")
+		return false, errors.New("expected bounded sync context deadline")
 	}
 	if s.syncErr != nil {
-		return s.syncErr
+		return false, s.syncErr
 	}
 	if s.afterSyncRev != nil {
 		s.revisions = s.afterSyncRev
 	}
-	return nil
+	if s.onSync != nil {
+		s.onSync()
+	}
+	return true, nil
 }
 
 func (s *stubDirectAvailability) PurchasableSKURevisions(context.Context) (map[string]uint64, error) {
@@ -150,17 +154,25 @@ func TestGetProductBySlugSyncsDirectCatalogBeforeReadingRevisions(t *testing.T) 
 		PriceAmount:     money.FromDecimal(decimal.NewFromInt(50)),
 	}
 
+	bySlug := map[string]productdomain.Product{
+		directProduct.Slug: directProduct,
+		normalProduct.Slug: normalProduct,
+	}
 	direct := &stubDirectAvailability{
 		revisions:    map[string]uint64{skuCode: 1},
 		afterSyncRev: map[string]uint64{skuCode: 2},
+		onSync: func() {
+			product := bySlug[directProduct.Slug]
+			product.SKUs = append([]productdomain.ProductSKU(nil), product.SKUs...)
+			product.PriceAmount = money.FromDecimal(decimal.NewFromInt(120))
+			product.SKUs[0].PriceAmount = product.PriceAmount
+			bySlug[directProduct.Slug] = product
+		},
 	}
 	handler := NewPublicHandler(
 		&stubPublicProductQueries{
 			products: []productdomain.Product{directProduct, normalProduct},
-			bySlug: map[string]productdomain.Product{
-				directProduct.Slug: directProduct,
-				normalProduct.Slug: normalProduct,
-			},
+			bySlug:   bySlug,
 		},
 		nil, nil, nil, nil, nil,
 		&relatedPostReaderStub{},
@@ -189,6 +201,9 @@ func TestGetProductBySlugSyncsDirectCatalogBeforeReadingRevisions(t *testing.T) 
 	}
 	if detailEnvelope.Data.IsSoldOut {
 		t.Fatalf("expected direct product to be in stock after on-visit sync, got sold out")
+	}
+	if !detailEnvelope.Data.PriceAmount.Equal(decimal.NewFromInt(120)) {
+		t.Fatalf("expected refreshed price, got %s", detailEnvelope.Data.PriceAmount)
 	}
 
 	// 2. Sync failure degrades gracefully and still returns HTTP 200 using cached revisions.

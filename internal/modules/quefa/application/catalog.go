@@ -146,6 +146,9 @@ func (s *CatalogService) Sync(ctx context.Context) (*CatalogView, error) {
 		}
 		var rev int64 = 1
 		if existing != nil {
+			if existing.SyncedAt != nil && existing.SyncedAt.After(now) {
+				return nil
+			}
 			rev = existing.Revision + 1
 		}
 		return tx.SaveCatalog(&quefadomain.Catalog{

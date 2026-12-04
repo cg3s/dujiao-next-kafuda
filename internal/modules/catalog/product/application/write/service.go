@@ -109,8 +109,8 @@ func NewWriteService(options Options) *WriteService {
 
 // CreateProductInput 创建或完整更新商品的输入。
 type CreateProductInput struct {
-	QuefaPricing         *productdomain.QuefaPricing
-	KafudaPricing        *productdomain.KafudaPricing
+	QuefaPricing         *productdomain.DirectPricing
+	KafudaPricing        *productdomain.DirectPricing
 	DirectSKUManualSort  *bool
 	CategoryID           uint
 	Slug                 string
@@ -145,14 +145,16 @@ type CreateProductInput struct {
 
 // ProductSKUInput 描述商品 SKU 的写入值。
 type ProductSKUInput struct {
-	DirectCatalogRevision *uint64
-	ID                    uint
-	SKUCode               string
-	SpecValuesJSON        map[string]interface{}
-	PriceAmount           decimal.Decimal
-	KeepPriceAmount       bool // 直充编辑省略售价时保留锁内读取的值。
-	CostPriceAmount       decimal.Decimal
-	CostPriceProvided     bool
+	DirectMarkupPercent    *decimal.Decimal
+	DirectMarkupPercentSet bool
+	DirectCatalogRevision  *uint64
+	ID                     uint
+	SKUCode                string
+	SpecValuesJSON         map[string]interface{}
+	PriceAmount            decimal.Decimal
+	KeepPriceAmount        bool // 直充编辑省略售价时保留锁内读取的值。
+	CostPriceAmount        decimal.Decimal
+	CostPriceProvided      bool
 	// ManualStockTotal 为 nil 表示保持该 SKU 现有的实时库存（新建 SKU 视为 0），
 	// 避免后台用打开表单时的旧值覆盖期间被下单预占后的库存。
 	ManualStockTotal *int

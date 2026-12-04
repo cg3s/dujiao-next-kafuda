@@ -108,8 +108,7 @@ const isProductCategorySelectable = (categoryID: number | null | undefined) => {
 }
 
 type SKUFormItem = {
-  manualQuefaPrice: boolean
-  manualDirectPrice: boolean
+  direct_markup_percent: number | ''
   direct_catalog_revision: number
   direct_cost_configured: boolean
   id: number
@@ -126,7 +125,7 @@ type SKUFormItem = {
   sort_order: number
 }
 
-const originalDirectSKUs = new Map<string, Pick<SKUFormItem, 'sku_code' | 'spec_values' | 'price_amount' | 'cost_price_amount' | 'is_active' | 'sort_order' | 'affiliate_rate_percent' | 'direct_catalog_revision'>>()
+const originalDirectSKUs = new Map<string, Pick<SKUFormItem, 'sku_code' | 'spec_values' | 'direct_markup_percent' | 'cost_price_amount' | 'is_active' | 'sort_order' | 'affiliate_rate_percent' | 'direct_catalog_revision'>>()
 const directCostConfirmations = reactive(new Map<string, number>())
 let originalDirectProductActive: boolean | undefined
 
@@ -229,18 +228,11 @@ const resolveEditableSKURows = (product: AdminProduct): SKUFormItem[] => {
   const rows = Array.isArray(product.skus) ? product.skus : []
   const isSingleSpecMode = rows.length === 1 && String(rows[0]?.sku_code || '').trim().toUpperCase() === 'DEFAULT'
   if (isSingleSpecMode) return []
-  const manualCodes = new Set(product.quefa_pricing?.manual_skus?.map(code => code.trim().toLowerCase()))
-  const manualDirectCodes = new Set(product.kafuda_pricing?.manual_skus?.map(code => code.trim().toLowerCase()))
-  return rows.map((item: AdminProductSKU) => ({
-    ...createSKUFormItem(item, product.fulfillment_type === 'kafuda_gpt_direct'),
-    manualQuefaPrice: manualCodes.has(item.sku_code.trim().toLowerCase()),
-    manualDirectPrice: manualDirectCodes.has(item.sku_code.trim().toLowerCase()),
-  }))
+  return rows.map((item) => createSKUFormItem(item, product.fulfillment_type === 'kafuda_gpt_direct'))
 }
 
 const createSKUFormItem = (raw?: Partial<AdminProductSKU>, direct = false): SKUFormItem => ({
-  manualQuefaPrice: false,
-  manualDirectPrice: false,
+  direct_markup_percent: parseOptionalRate(raw?.direct_markup_percent),
   direct_catalog_revision: Number(raw?.direct_catalog_revision || 0),
   direct_cost_configured: Boolean(raw?.direct_cost_configured),
   id: Number(raw?.id || 0),
@@ -268,7 +260,6 @@ const form = reactive({
   directSKUManualSort: false,
   kafudaPercent: 10,
   kafudaMaxMarkup: 150,
-  quefaAutoPrice: false,
   quefaPercent: 10,
   quefaMaxMarkup: 150,
   id: 0,
@@ -595,7 +586,12 @@ const normalizeSKUsForSubmit = () => {
     }
     seenCode.add(codeKey)
 
-    const priceAmount = quefaPriceForDisplay(item)
+    const markup = item.direct_markup_percent
+    if (isDirectOrQuefa && markup !== '' && !isValidMarkupValue(markup)) {
+      activeSKUPlan.value = skuPlan(item)
+      throw new Error(t('quefa.invalidPricing'))
+    }
+    const priceAmount = salePriceForDisplay(item)
     if (!Number.isFinite(priceAmount) || (priceAmount <= 0 && !(isDirectOrQuefa && !item.is_active && priceAmount === 0))) {
       if (isDirectOrQuefa) activeSKUPlan.value = skuPlan(item)
       throw new Error(t('admin.products.errors.skuPriceInvalid', { index: index + 1 }))
@@ -621,6 +617,7 @@ const normalizeSKUsForSubmit = () => {
       sku_code: skuCode,
       spec_values: specValues,
       price_amount: priceAmount,
+      direct_markup_percent: isDirectOrQuefa ? (markup === '' ? null : markup) : undefined,
       cost_price_amount: costPriceAmount,
       direct_catalog_revision: isDirect.value ? item.direct_catalog_revision : undefined,
       manual_stock_total: stockUnchanged ? undefined : manualStockTotal,
@@ -658,17 +655,17 @@ const directSKUChanges = (skus: NormalizedSKU[]) => skus.flatMap<Partial<Normali
   const activeChanged = sku.is_active !== original.is_active
   const costConfirmed = sku.cost_price_amount !== undefined && directCostConfirmations.get(key) === sku.cost_price_amount
   const includeCost = costConfirmed || sku.cost_price_amount !== (original.cost_price_amount === '' ? undefined : original.cost_price_amount)
-  const priceChanged = sku.price_amount !== original.price_amount
+  const markupChanged = sku.direct_markup_percent !== (original.direct_markup_percent === '' ? null : original.direct_markup_percent)
   const sortChanged = sku.sort_order !== original.sort_order
   const rateChanged = sku.affiliate_rate_percent !== (original.affiliate_rate_percent === '' ? null : original.affiliate_rate_percent)
-  if (!rateChanged && !codeChanged && !specChanged && !activeChanged && !includeCost && !priceChanged && !sortChanged) return []
+  if (!rateChanged && !codeChanged && !specChanged && !activeChanged && !includeCost && !markupChanged && !sortChanged) return []
   if (!sku.id) return [sku]
   return [{
     ...sku,
     affiliate_rate_percent: rateChanged ? sku.affiliate_rate_percent : undefined,
     is_active: activeChanged ? sku.is_active : undefined,
     cost_price_amount: includeCost ? sku.cost_price_amount : undefined,
-    price_amount: priceChanged ? sku.price_amount : undefined,
+    direct_markup_percent: markupChanged ? sku.direct_markup_percent : undefined,
     sort_order: sortChanged ? sku.sort_order : undefined,
   }]
 })
@@ -712,7 +709,6 @@ const resetForm = () => {
     directSKUManualSort: false,
     kafudaPercent: 10,
     kafudaMaxMarkup: 150,
-    quefaAutoPrice: false,
     quefaPercent: 10,
     quefaMaxMarkup: 150,
     id: 0,
@@ -767,10 +763,9 @@ const populateForm = (product: AdminProduct) => {
   Object.assign(form, {
     id: product.id,
     directSKUManualSort: product.direct_sku_manual_sort ?? false,
-    kafudaPercent: Number(product.kafuda_pricing?.percent ?? 10),
+    kafudaPercent: Number(product.kafuda_pricing?.percent ?? 0),
     kafudaMaxMarkup: Number(product.kafuda_pricing?.max_markup ?? 150),
-    quefaAutoPrice: product.quefa_pricing?.enabled ?? false,
-    quefaPercent: Number(product.quefa_pricing?.percent ?? 10),
+    quefaPercent: Number(product.quefa_pricing?.percent ?? 0),
     quefaMaxMarkup: Number(product.quefa_pricing?.max_markup ?? 150),
     title: product.title || { 'zh-CN': '', 'zh-TW': '', 'en-US': '' },
     slug: product.slug,
@@ -815,8 +810,6 @@ const quefaCatalogSyncedAt = ref('')
 const quefaBlockReasons = ref<string[]>([])
 const quefaAvailability = ref<Record<string, boolean>>({})
 const quefaProductsByCode = ref(new Map<string, QuefaCatalogProduct>())
-const quefaSupplyCostCNY = ref<Record<string, number>>({})
-const quefaFloorCNY = ref<Record<string, number>>({})
 const quefaSearchQuery = ref('')
 const quefaOnlySellable = ref(false)
 
@@ -832,8 +825,6 @@ const resetQuefaCatalog = () => {
   quefaBlockReasons.value = []
   quefaAvailability.value = {}
   quefaProductsByCode.value = new Map()
-  quefaSupplyCostCNY.value = {}
-  quefaFloorCNY.value = {}
   quefaSearchQuery.value = ''
   quefaOnlySellable.value = false
 }
@@ -864,36 +855,31 @@ const buildQuefaSpecValues = (
   return out
 }
 
-const applyQuefaMarkupToAllSKUs = () => {
-  const markup = Number(form.quefaPercent)
-  if (!Number.isFinite(markup) || markup < 0) {
-    notifyError(t('kafuda.markupInvalid'))
-    return
-  }
-  const multiplier = 1 + markup / 100
-  for (const sku of form.skus) {
+const salePriceForDisplay = (sku: SKUFormItem) => {
+  let supply: number | undefined
+  let floor = 0
+  let defaultPercent = form.kafudaPercent
+  let cap = form.kafudaMaxMarkup
+  if (isDirect.value) {
+    supply = directEstimatedCostCNY.value[directSKUKey(sku)]
+  } else if (isQuefa.value) {
     const key = quefaSKUKey(sku)
-    const presetCost = quefaSupplyCostCNY.value[key]
-    let cost = sku.cost_price_amount === '' ? Number.NaN : Number(sku.cost_price_amount)
-    if ((!Number.isFinite(cost) || cost <= 0) && typeof presetCost === 'number' && presetCost > 0) {
-      cost = presetCost
-      sku.cost_price_amount = presetCost
+    const item = quefaProductsByCode.value.get(key)
+    if (item && quefaAvailability.value[key]) {
+      supply = Number(item.supply_price)
+      floor = Math.max(Number(item.min_sale_price || 0), Number(sku.cost_price_amount))
     }
-    if (Number.isFinite(cost) && cost > 0) {
-      const floor = quefaFloorCNY.value[key] ?? cost
-      sku.price_amount = Math.max(floor, roundCurrencyAmount(cost * multiplier))
-    }
+    defaultPercent = form.quefaPercent
+    cap = form.quefaMaxMarkup
   }
-}
-
-const quefaPriceForDisplay = (sku: SKUFormItem) => {
-  if (!isQuefa.value || !form.quefaAutoPrice || sku.manualQuefaPrice) return Number(sku.price_amount)
-  const item = quefaProductsByCode.value.get(quefaSKUKey(sku))
-  if (!item || item.currency.toUpperCase() !== 'CNY' || !quefaAvailability.value[quefaSKUKey(sku)] ||
-      (item.delivery_modes?.length && !item.delivery_modes.includes('auto_recharge'))) return Number(sku.price_amount)
-  const supply = Number(item.supply_price)
-  const markup = Math.min(supply * form.quefaPercent / 100, form.quefaMaxMarkup)
-  return roundCurrencyAmount(Math.max(supply + markup, Number(item.min_sale_price), Number(sku.cost_price_amount)))
+  if (supply === undefined || !Number.isFinite(supply) || supply <= 0) return sku.price_amount
+  const supplyCents = Math.round(supply * 100)
+  const override = sku.direct_markup_percent
+  const percent = override === '' ? defaultPercent : override
+  // Work in cents and hundredths of a percent before rounding up to yuan.
+  const markup = supplyCents * Math.round(Number(percent) * 100)
+  const effectiveMarkup = override === '' ? Math.min(markup, Math.round(Number(cap) * 100) * 10000) : markup
+  return Math.ceil(Math.max((supplyCents * 10000 + effectiveMarkup) / 1000000, floor))
 }
 
 const loadQuefaCatalog = async (sync: boolean) => {
@@ -917,37 +903,25 @@ const loadQuefaCatalog = async (sync: boolean) => {
     )
     const availableMap: Record<string, boolean> = {}
     const productsByCode = new Map<string, QuefaCatalogProduct>()
-    const supplyMap: Record<string, number> = {}
-    const floorMap: Record<string, number> = {}
 
     const merged: SKUFormItem[] = products.map((item) => {
       const productCode = String(item.product_code || '').trim()
       const key = productCode.toLowerCase()
       const supply = Number(item.supply_price || 0)
-      const minSale = Number(item.min_sale_price || 0)
       const quoteRequired = Boolean(item.quote_required)
-      const sellable = Boolean(item.available && !quoteRequired && Number.isFinite(supply) && supply > 0)
+      const sellable = Boolean(item.available && !quoteRequired && item.currency.toUpperCase() === 'CNY' && Number.isFinite(supply) && supply > 0 &&
+        (!item.delivery_modes?.length || item.delivery_modes.includes('auto_recharge')))
       availableMap[key] = sellable
       productsByCode.set(key, item)
-      const presetCost = Number.isFinite(supply) && supply > 0 ? roundCurrencyAmount(supply) : undefined
-      if (presetCost !== undefined) {
-        supplyMap[key] = presetCost
-        floorMap[key] = roundCurrencyAmount(Math.max(supply, Number.isFinite(minSale) ? minSale : 0))
-      }
-
       const existing = old.get(key)
       old.delete(key)
       const specValues = buildQuefaSpecValues(productCode, item.title, item.payment_country, item.fulfillment_mode, existing?.spec_values)
-      const defaults = createSKUFormItem({ sku_code: productCode, spec_values: specValues, is_active: false }, true)
-      const resolvedCost = existing && existing.cost_price_amount !== ''
-        ? existing.cost_price_amount
-        : (presetCost ?? defaults.cost_price_amount)
+      const defaults = createSKUFormItem({ sku_code: productCode, spec_values: specValues, is_active: false })
       return {
         ...defaults,
         ...existing,
         sku_code: existing?.sku_code || productCode,
         spec_values: specValues,
-        cost_price_amount: resolvedCost,
         manual_stock_total: 0,
         is_active: Boolean(existing?.is_active && sellable),
       }
@@ -959,8 +933,6 @@ const loadQuefaCatalog = async (sync: boolean) => {
     form.skus = merged
     quefaAvailability.value = availableMap
     quefaProductsByCode.value = productsByCode
-    quefaSupplyCostCNY.value = supplyMap
-    quefaFloorCNY.value = floorMap
     quefaCatalogStale.value = Boolean(payload?.stale)
     quefaBlockReasons.value = Array.isArray(payload?.readiness?.block_reasons) ? payload.readiness.block_reasons : []
     quefaCatalogSyncedAt.value = payload?.synced_at ? new Date(payload.synced_at).toLocaleString() : ''
@@ -1031,10 +1003,12 @@ const visibleSKUs = computed(() => {
       })
     }
   }
-  const sortCost = (sku: SKUFormItem) =>
-    sku.cost_price_amount === '' || (isQuefa.value && sku.cost_price_amount === 0)
-      ? Number.POSITIVE_INFINITY
-      : sku.cost_price_amount
+  const sortCost = (sku: SKUFormItem) => {
+    if (isQuefa.value && Number(sku.cost_price_amount) === 0) {
+      return Number(quefaProductsByCode.value.get(quefaSKUKey(sku))?.supply_price) || Number.POSITIVE_INFINITY
+    }
+    return sku.cost_price_amount === '' ? Number.POSITIVE_INFINITY : sku.cost_price_amount
+  }
   return rows.sort(({ sku: a }, { sku: b }) => {
     if (form.directSKUManualSort) {
       const order = Number(b.sort_order || 0) - Number(a.sort_order || 0)
@@ -1045,27 +1019,7 @@ const visibleSKUs = computed(() => {
 })
 
 const roundCurrencyAmount = (value: number) => Math.round(value * 100) / 100
-const isValidMarkupValue = (value: number) => Number.isFinite(value) && value >= 0 && roundCurrencyAmount(value) === value
-
-const applyDirectMarkupToAllSKUs = () => {
-  const { kafudaPercent, kafudaMaxMarkup } = form
-  if (![kafudaPercent, kafudaMaxMarkup].every(isValidMarkupValue)) {
-    notifyError(t('quefa.invalidPricing'))
-    return
-  }
-  for (const sku of form.skus) {
-    if (sku.manualDirectPrice) continue
-    const presetCost = directEstimatedCostCNY.value[directSKUKey(sku)]
-    let cost = sku.cost_price_amount === '' ? Number.NaN : Number(sku.cost_price_amount)
-    if ((!Number.isFinite(cost) || cost <= 0) && typeof presetCost === 'number' && presetCost > 0) {
-      cost = presetCost
-      sku.cost_price_amount = presetCost
-    }
-    if (Number.isFinite(cost) && cost > 0) {
-      sku.price_amount = roundCurrencyAmount(cost + Math.min(cost * kafudaPercent / 100, kafudaMaxMarkup))
-    }
-  }
-}
+const isValidMarkupValue = (value: number) => Number.isFinite(value) && value >= 0 && value < 100000000 && roundCurrencyAmount(value) === value
 
 const loadDirectCatalog = async (sync: boolean) => {
   const request = ++catalogRequest
@@ -1193,6 +1147,9 @@ const handleSubmit = async () => {
     const normalizedSKUs = normalizeSKUsForSubmit()
     const editingDirect = isDirect.value && originalDirectProductActive !== undefined
     const submittedSKUs = editingDirect ? directSKUChanges(normalizedSKUs) : normalizedSKUs
+    const skuPayload = isDirect.value || isQuefa.value
+      ? submittedSKUs.map(({ price_amount: _price, ...sku }) => sku)
+      : submittedSKUs
     const activeSKU = normalizedSKUs.find((item) => item.is_active)
     let effectivePrice = Number(form.price_amount)
     let effectiveCostPrice = Number(form.cost_price_amount)
@@ -1230,13 +1187,10 @@ const handleSubmit = async () => {
       kafuda_pricing: isDirect.value ? {
         percent: form.kafudaPercent,
         max_markup: form.kafudaMaxMarkup,
-        manual_skus: form.skus.filter(sku => sku.manualDirectPrice).map(sku => sku.sku_code.trim()).filter(Boolean),
       } : undefined,
       quefa_pricing: isQuefa.value ? {
-        enabled: form.quefaAutoPrice,
         percent: form.quefaPercent,
         max_markup: form.quefaMaxMarkup,
-        manual_skus: form.skus.filter(sku => sku.manualQuefaPrice).map(sku => sku.sku_code.trim()),
       } : undefined,
       slug: String(form.slug || '').trim(),
       category_id: Math.floor(normalizedCategoryID),
@@ -1255,7 +1209,7 @@ const handleSubmit = async () => {
       stock_display_mode: form.stock_display_mode,
       fulfillment_type: form.fulfillment_type,
       manual_stock_total: productStockUnchanged ? undefined : effectiveManualStockTotal,
-      skus: editingDirect && submittedSKUs.length === 0 ? undefined : submittedSKUs,
+      skus: editingDirect && skuPayload.length === 0 ? undefined : skuPayload,
       payment_channel_ids: form.payment_channel_ids.length > 0 ? form.payment_channel_ids : [],
       affiliate_rate_percent: resolveAffiliateRateForSubmit(),
       is_active: editingDirect && form.is_active === originalDirectProductActive ? undefined : form.is_active,
@@ -1596,16 +1550,9 @@ watch(
                   {{ t('quefa.maxMarkup') }}
                   <Input v-model.number="form.kafudaMaxMarkup" type="number" min="0" step="0.01" class="h-8 w-24 text-xs" :aria-label="t('quefa.maxMarkup')" />
                 </label>
-                <Button type="button" size="sm" variant="outline" :disabled="!form.skus.length" @click="applyDirectMarkupToAllSKUs">
-                  {{ t('kafuda.applyMarkup') }}
-                </Button>
                 <Button type="button" size="sm" variant="outline" :disabled="catalogBusy" @click="loadDirectCatalog(true)">{{ t('kafuda.sync') }}</Button>
               </div>
               <div v-else-if="isQuefa" class="flex flex-wrap items-center gap-2">
-                <label class="inline-flex items-center gap-1.5 text-xs">
-                  <input v-model="form.quefaAutoPrice" type="checkbox" />
-                  {{ t('quefa.autoPricing') }}
-                </label>
                 <label class="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
                   <span>{{ t('kafuda.markupLabel') }}</span>
                   <Input
@@ -1617,13 +1564,10 @@ watch(
                     :aria-label="t('kafuda.markupLabel')"
                   />
                 </label>
-                <label v-if="form.quefaAutoPrice" class="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                <label class="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
                   {{ t('quefa.maxMarkup') }}
                   <Input v-model.number="form.quefaMaxMarkup" type="number" min="0" step="0.01" class="h-8 w-24 text-xs" />
                 </label>
-                <Button v-else type="button" size="sm" variant="outline" :disabled="!form.skus.length" @click="applyQuefaMarkupToAllSKUs">
-                  {{ t('kafuda.applyMarkup') }}
-                </Button>
                 <Button type="button" size="sm" variant="outline" :disabled="quefaCatalogBusy" @click="loadQuefaCatalog(true)">
                   {{ quefaCatalogBusy ? t('quefa.syncing') : t('quefa.syncCatalog') }}
                 </Button>
@@ -1721,15 +1665,13 @@ watch(
                     </div>
                     <div class="md:col-span-1">
                       <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.products.form.skuPrice') }}</label>
-                      <Input v-if="isQuefa && form.quefaAutoPrice && !sku.manualQuefaPrice" :model-value="quefaPriceForDisplay(sku)" readonly type="number" />
+                      <Input v-if="isDirect || isQuefa" :model-value="salePriceForDisplay(sku)" :aria-label="t('admin.products.form.skuPrice')" readonly type="number" />
                       <Input v-else v-model.number="sku.price_amount" type="number" step="0.01" min="0" :placeholder="t('admin.products.form.skuPricePlaceholder')" />
-                      <label v-if="isQuefa && form.quefaAutoPrice" class="mt-1 inline-flex items-center gap-1 text-xs">
-                        <input type="checkbox" :checked="sku.manualQuefaPrice" @change="sku.price_amount = quefaPriceForDisplay(sku); sku.manualQuefaPrice = !sku.manualQuefaPrice" />
-                        {{ t('quefa.manualPrice') }}
-                      </label>
-                      <label v-else-if="isDirect" class="mt-1 inline-flex items-center gap-1 text-xs">
-                        <input v-model="sku.manualDirectPrice" type="checkbox" />
-                        {{ t('quefa.manualPrice') }}
+                      <label v-if="isDirect || isQuefa" class="mt-1 block text-xs">
+                        {{ t('kafuda.skuMarkupLabel') }}
+                        <Input v-model.number="sku.direct_markup_percent" type="number" min="0" step="0.01"
+                          :placeholder="String(isDirect ? form.kafudaPercent : form.quefaPercent)"
+                          :aria-label="t('kafuda.skuMarkupLabel')" />
                       </label>
                       <p v-if="upstream && !upstream.quote_required" class="mt-1 text-xs text-muted-foreground">
                         {{ t('quefa.upstreamMinSalePrice', { amount: upstream.min_sale_price, currency: upstream.currency }) }}
@@ -1772,7 +1714,7 @@ watch(
                         <div class="inline-flex items-center gap-2">
                           <Switch
                             v-model="sku.is_active"
-                            :disabled="(isDirect && (!directAvailability[directSKUKey(sku)] || sku.price_amount <= 0)) || (isQuefa && (!quefaAvailability[quefaSKUKey(sku)] || quefaPriceForDisplay(sku) <= 0))"
+                            :disabled="(isDirect && (!directAvailability[directSKUKey(sku)] || salePriceForDisplay(sku) <= 0)) || (isQuefa && (!quefaAvailability[quefaSKUKey(sku)] || salePriceForDisplay(sku) <= 0))"
                           />
                           <Label class="text-sm text-muted-foreground">{{ t('admin.products.form.skuActive') }}</Label>
                         </div>
