@@ -37,6 +37,7 @@ import (
 	resellerstore "github.com/dujiao-next/internal/modules/reseller/infrastructure/gormstore"
 	settingsstore "github.com/dujiao-next/internal/modules/settings/infrastructure/gormstore"
 	siteconnectiondomain "github.com/dujiao-next/internal/modules/siteconnection/domain"
+	smsverifydomain "github.com/dujiao-next/internal/modules/smsverify/domain"
 	broadcastdomain "github.com/dujiao-next/internal/modules/telegram/broadcast/domain"
 	walletdomain "github.com/dujiao-next/internal/modules/wallet/domain"
 	"github.com/dujiao-next/internal/plugin/directfulfillment"
@@ -101,6 +102,9 @@ func AutoMigrate() error {
 		&memberleveldomain.MemberLevelPrice{},
 		&memberleveldomain.UserProductPrice{},
 		&contentdomain.Media{},
+		&smsverifydomain.Setting{},
+		&smsverifydomain.CatalogCache{},
+		&smsverifydomain.ActivationOrder{},
 	); err != nil {
 		return err
 	}

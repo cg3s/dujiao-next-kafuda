@@ -101,6 +101,9 @@ test('aurora template is registered and all 3 storefront locales define white-la
     assert.ok(json.aurora?.hero?.defaultTitle, `${locale} missing aurora.hero.defaultTitle`)
     assert.ok(json.aurora?.matrix?.lowest, `${locale} missing aurora.matrix.lowest`)
     assert.ok(json.aurora?.support?.button, `${locale} missing aurora.support.button`)
-    assert.doesNotMatch(source, /kafuda|quefa|tibo\.ink/i, `${locale} must stay white-labeled`)
+    assert.ok(json.tutorial?.stepsTitle, `${locale} missing tutorial.stepsTitle`)
+    assert.ok(json.invoice?.calculator?.title, `${locale} missing invoice.calculator.title`)
+    assert.ok(json.smsVerify?.step1Title, `${locale} missing smsVerify.step1Title`)
+    assert.doesNotMatch(source, /kafuda|quefa|tibo\.ink|sms-activate/i, `${locale} must stay white-labeled`)
   }
 })

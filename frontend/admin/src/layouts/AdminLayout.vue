@@ -48,6 +48,7 @@ import {
   Bell,
   ImageIcon,
   Zap,
+  MessageSquare,
 } from 'lucide-vue-next'
 import { Menu } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
@@ -471,6 +472,12 @@ const navGroups = computed<NavGroup[]>(() => {
           to: '/quefa-hosted',
           icon: Zap,
           permission: 'GET:/admin/quefa/config',
+        },
+        {
+          label: t('admin.navItems.smsVerify'),
+          to: '/sms-verify',
+          icon: MessageSquare,
+          permission: 'GET:/admin/sms-verify/config',
         },
       ],
     },

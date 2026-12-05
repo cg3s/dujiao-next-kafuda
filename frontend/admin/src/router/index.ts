@@ -340,6 +340,12 @@ const routes = [
         meta: { permission: 'GET:/admin/quefa/config' },
       },
       {
+        path: 'sms-verify',
+        name: 'sms-verify',
+        component: () => import('@/views/admin/SmsVerify.vue'),
+        meta: { permission: 'GET:/admin/sms-verify/config' },
+      },
+      {
         path: 'telegram-bot',
         name: 'telegram-bot',
         component: () => import('@/views/admin/TelegramBot.vue'),

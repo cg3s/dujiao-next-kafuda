@@ -4,6 +4,7 @@ import (
 	"github.com/dujiao-next/internal/authz"
 	kafudawiring "github.com/dujiao-next/internal/bootstrap/kafudagpt"
 	quefawiring "github.com/dujiao-next/internal/bootstrap/quefa"
+	smsverifywiring "github.com/dujiao-next/internal/bootstrap/smsverify"
 	"github.com/dujiao-next/internal/config"
 	adproxyapp "github.com/dujiao-next/internal/modules/adproxy/application"
 	affiliateapp "github.com/dujiao-next/internal/modules/affiliate/application"
@@ -91,6 +92,7 @@ import (
 type Container struct {
 	KafudaGPT     *kafudawiring.Module
 	Quefa         *quefawiring.Module
+	SmsVerify     *smsverifywiring.Module
 	DirectPlugins map[string]any
 	Config        *config.Config
 	QueueClient   *queue.Client

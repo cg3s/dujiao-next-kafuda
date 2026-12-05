@@ -897,4 +897,13 @@ export const adminAPI = {
   updatePostCategory: (id: number, data: any) => api.put(`/admin/post-categories/${id}`, data),
   deletePostCategory: (id: number) => api.delete(`/admin/post-categories/${id}`),
   patchPostCategoryStatus: (id: number, is_active: boolean) => api.patch(`/admin/post-categories/${id}/status`, { is_active }),
+
+  // 接码服务管理
+  getSmsVerifyConfig: () => api.get('/admin/sms-verify/config'),
+  updateSmsVerifyConfig: (data: Record<string, unknown>) => api.put('/admin/sms-verify/config', data),
+  testSmsVerifyConnection: () => api.post('/admin/sms-verify/test', {}),
+  syncSmsVerifyCatalog: () => api.post('/admin/sms-verify/catalog/sync', {}),
+  getSmsVerifyCatalog: () => api.get('/admin/sms-verify/catalog'),
+  getSmsVerifyOrders: (params?: Record<string, unknown>) => api.get('/admin/sms-verify/orders', { params }),
+  refundSmsVerifyOrder: (id: number, data?: { remark?: string }) => api.post(`/admin/sms-verify/orders/${id}/refund`, data || {}),
 }

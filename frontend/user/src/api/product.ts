@@ -1,4 +1,4 @@
-import { api } from './client'
+import { api, userApi } from './client'
 
 export const productAPI = {
     list: (params?: any) => api.get('/public/products', { params }),
@@ -24,4 +24,13 @@ export const memberLevelAPI = {
 
 export const tutorialAPI = {
     detail: (slug: string) => api.get(`/public/tutorials/${encodeURIComponent(slug)}`),
+}
+
+export const smsVerifyAPI = {
+    listServices: () => api.get('/public/sms/services'),
+    listCountries: (serviceCode: string) => api.get(`/public/sms/services/${encodeURIComponent(serviceCode)}/countries`),
+    createOrder: (payload: { service_code: string; country_code: string }) => userApi.post('/sms/orders', payload),
+    listOrders: (params?: { page?: number; page_size?: number }) => userApi.get('/sms/orders', { params }),
+    getOrder: (orderNo: string) => userApi.get(`/sms/orders/${encodeURIComponent(orderNo)}`),
+    cancelOrder: (orderNo: string) => userApi.post(`/sms/orders/${encodeURIComponent(orderNo)}/cancel`, {}),
 }

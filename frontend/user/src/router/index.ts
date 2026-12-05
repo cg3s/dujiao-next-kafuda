@@ -295,6 +295,11 @@ const router = createRouter({
             component: templateView('Invoice', () => import('../views/Invoice.vue')),
         },
         {
+            path: '/sms',
+            name: 'sms-verify',
+            component: templateView('SmsVerify', () => import('../views/SmsVerify.vue')),
+        },
+        {
             path: '/about',
             name: 'about',
             component: templateView('About', () => import('../views/About.vue')),

@@ -44,6 +44,8 @@ const (
 	TaskQuefaPollOrders = constants.TaskQuefaPollOrders
 	// TaskQuefaRefreshCatalog 定时刷新 Quefa 直充目录。
 	TaskQuefaRefreshCatalog = constants.TaskQuefaRefreshCatalog
+	// TaskSmsVerifyPollOrder 轮询接码订单验证码状态。
+	TaskSmsVerifyPollOrder = constants.TaskSmsVerifyPollOrder
 	// TaskDownstreamCallback 下游回调通知任务
 	TaskDownstreamCallback = constants.TaskDownstreamCallback
 	// TaskReconciliationRun 对账执行任务
@@ -86,6 +88,20 @@ type OrderTimeoutCancelPayload struct {
 // WalletRechargeExpirePayload 钱包充值超时过期任务载荷
 type WalletRechargeExpirePayload struct {
 	PaymentID uint `json:"payment_id"`
+}
+
+// SmsVerifyPollOrderPayload 接码订单轮询任务载荷
+type SmsVerifyPollOrderPayload struct {
+	OrderID uint `json:"order_id"`
+}
+
+// NewSmsVerifyPollOrderTask 创建接码状态轮询任务
+func NewSmsVerifyPollOrderTask(payload SmsVerifyPollOrderPayload) (*asynq.Task, error) {
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return nil, err
+	}
+	return asynq.NewTask(TaskSmsVerifyPollOrder, body), nil
 }
 
 // NotificationDispatchPayload 通知中心分发任务载荷

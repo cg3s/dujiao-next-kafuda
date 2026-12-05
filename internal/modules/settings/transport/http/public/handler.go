@@ -80,15 +80,23 @@ type ResellerOverlay interface {
 
 // Handler 处理公开站点配置 HTTP 请求。
 type Handler struct {
-	cache          ConfigCache
-	settings       Settings
-	payments       PaymentChannels
-	captcha        CaptchaPublic
-	telegram       TelegramAuthPublic
-	fallback       TelegramAuthFallback
-	google         GoogleAuthPublic
-	googleFallback GoogleAuthFallback
-	overlay        ResellerOverlay
+	cache                   ConfigCache
+	settings                Settings
+	payments                PaymentChannels
+	captcha                 CaptchaPublic
+	telegram                TelegramAuthPublic
+	fallback                TelegramAuthFallback
+	google                  GoogleAuthPublic
+	googleFallback          GoogleAuthFallback
+	overlay                 ResellerOverlay
+	smsVerifyEnabledChecker func() bool
+}
+
+// SetSmsVerifyEnabledChecker 注入接码服务启用状态查询函数，用于公开配置透出。
+func (h *Handler) SetSmsVerifyEnabledChecker(fn func() bool) {
+	if h != nil {
+		h.smsVerifyEnabledChecker = fn
+	}
 }
 
 func NewHandler(
@@ -241,6 +249,11 @@ func (h *Handler) GetConfig(c *gin.Context) {
 	}
 
 	_ = h.cache.SetJSON(c.Request.Context(), cacheKey, data, publicConfigCacheTTL)
+	if h.smsVerifyEnabledChecker != nil {
+		data["sms_verify_enabled"] = h.smsVerifyEnabledChecker()
+	} else {
+		data["sms_verify_enabled"] = false
+	}
 	data["server_time"] = time.Now().UnixMilli()
 	data["app_version"] = version.Version
 	response.Success(c, data)

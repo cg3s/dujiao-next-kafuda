@@ -37,6 +37,7 @@ import (
 	resellertransport "github.com/dujiao-next/internal/modules/reseller/transport/http/admin"
 	settingstransport "github.com/dujiao-next/internal/modules/settings/transport/http"
 	siteconnectiontransport "github.com/dujiao-next/internal/modules/siteconnection/transport/http"
+	smsverifytransport "github.com/dujiao-next/internal/modules/smsverify/transport/http"
 	broadcasthttp "github.com/dujiao-next/internal/modules/telegram/broadcast/transport/http"
 	uploadtransport "github.com/dujiao-next/internal/modules/upload/transport/http"
 	wallettransport "github.com/dujiao-next/internal/modules/wallet/transport/http"
@@ -215,4 +216,9 @@ func registerAdminRoutes(
 
 	// Telegram Bot 群发
 	broadcasthttp.RegisterAdminRoutes(authorized, broadcasthttp.NewAdminHandler(c.TelegramBroadcastService))
+
+	// 接码服务管理
+	if c.SmsVerify != nil && c.SmsVerify.Handler != nil {
+		smsverifytransport.RegisterAdminRoutes(authorized, c.SmsVerify.Handler)
+	}
 }

@@ -139,6 +139,84 @@ func (s *Service) changeBalance(
 	return accountResult, transactionResult, nil
 }
 
+// DebitByReference performs an idempotent wallet balance deduction keyed by reference.
+func (s *Service) DebitByReference(userID uint, amount money.Amount, currency, transactionType, reference, remark string) error {
+	if s == nil || s.transactions == nil {
+		return walletcontract.ErrTransactionRequired
+	}
+	if userID == 0 {
+		return walletcontract.ErrAccountNotFound
+	}
+	dec := amount.Decimal.Round(2)
+	if dec.LessThanOrEqual(decimal.Zero) {
+		return walletcontract.ErrInvalidAmount
+	}
+	ref := strings.TrimSpace(reference)
+	if ref == "" {
+		return walletcontract.ErrTransactionCreateFailed
+	}
+	return s.transactions.WithinTransaction(func(tx walletcontract.Transaction) error {
+		repository := tx.Wallets()
+		existing, err := repository.GetTransactionByReference(ref)
+		if err != nil {
+			return err
+		}
+		if existing != nil {
+			return nil
+		}
+		now := time.Now()
+		account, err := ensureAccountForUpdate(repository, userID, now)
+		if err != nil {
+			return err
+		}
+		before := account.Balance.Decimal.Round(2)
+		after := before.Sub(dec).Round(2)
+		if after.LessThan(decimal.Zero) {
+			return walletcontract.ErrInsufficientBalance
+		}
+		account.Balance = money.FromDecimal(after)
+		account.UpdatedAt = now
+		if err := repository.UpdateAccount(account); err != nil {
+			return walletcontract.ErrAccountUpdateFailed
+		}
+		txn := &walletdomain.Transaction{
+			UserID:        userID,
+			Type:          strings.TrimSpace(transactionType),
+			Direction:     constants.WalletTxnDirectionOut,
+			Amount:        money.FromDecimal(dec),
+			BalanceBefore: money.FromDecimal(before),
+			BalanceAfter:  money.FromDecimal(after),
+			Currency:      normalizeCurrency(currency),
+			Reference:     ref,
+			Remark:        cleanRemark(remark, "钱包扣款"),
+			CreatedAt:     now,
+			UpdatedAt:     now,
+		}
+		if err := repository.CreateTransaction(txn); err != nil {
+			return walletcontract.ErrTransactionCreateFailed
+		}
+		return nil
+	})
+}
+
+// CreditByReference performs an idempotent wallet balance credit keyed by reference.
+func (s *Service) CreditByReference(userID uint, amount money.Amount, currency, transactionType, reference, remark string) error {
+	if s == nil || s.transactions == nil {
+		return walletcontract.ErrTransactionRequired
+	}
+	return s.transactions.WithinTransaction(func(tx walletcontract.Transaction) error {
+		_, _, err := s.CreditInTransaction(tx, walletcontract.CreditInput{
+			UserID:    userID,
+			Amount:    amount,
+			Currency:  currency,
+			Type:      transactionType,
+			Reference: reference,
+			Remark:    remark,
+		})
+		return err
+	})
+}
+
 func ensureAccountForUpdate(repository walletcontract.Repository, userID uint, now time.Time) (*walletdomain.Account, error) {
 	if repository == nil {
 		return nil, walletcontract.ErrTransactionRequired

@@ -22,6 +22,7 @@ import (
 	quefahttp "github.com/dujiao-next/internal/modules/quefa/transport/http"
 	resellertransport "github.com/dujiao-next/internal/modules/reseller/transport/http/user"
 	publicconfigtransport "github.com/dujiao-next/internal/modules/settings/transport/http/public"
+	smsverifytransport "github.com/dujiao-next/internal/modules/smsverify/transport/http"
 	wallettransport "github.com/dujiao-next/internal/modules/wallet/transport/http"
 
 	"github.com/gin-gonic/gin"
@@ -76,6 +77,9 @@ func registerStorefrontRoutes(
 	// 公开接口
 	public := storefront.Group("/public")
 	{
+		if c.SmsVerify != nil && c.SmsVerify.Config != nil && publicConfigHandler != nil {
+			publicConfigHandler.SetSmsVerifyEnabledChecker(c.SmsVerify.Config.IsEnabled)
+		}
 		publicconfigtransport.RegisterPublicRoutes(public, publicConfigHandler)
 		producthttp.RegisterPublicRoutes(public, publicCatalogHandler)
 		categoryhttp.RegisterPublicRoutes(public, publicCategoryHandler)
@@ -83,6 +87,9 @@ func registerStorefrontRoutes(
 		captchatransport.RegisterPublicRoutes(public, captchatransport.NewPublicHandler(c.CaptchaService))
 		affiliatetransport.RegisterPublicRoutes(public, affiliateHandler)
 		memberleveltransport.RegisterPublicRoutes(public, publicMemberLevelHandler)
+		if c.SmsVerify != nil && c.SmsVerify.Handler != nil {
+			smsverifytransport.RegisterPublicRoutes(public, c.SmsVerify.Handler)
+		}
 	}
 
 	// 游客接口
@@ -179,6 +186,14 @@ func registerStorefrontRoutes(
 
 		// API 对接权限（用户中心）
 		apicredentialtransport.RegisterUserRoutes(user, userApiCredentialHandler)
+
+		// 接码专区（强制登录 + 限流）
+		if c.SmsVerify != nil && c.SmsVerify.Handler != nil {
+			smsLimit := middleware.RateLimitRule{Prefix: loginRule.Prefix + ":sms:create", WindowSeconds: 60, MaxRequests: 10}
+			smsverifytransport.RegisterUserRoutes(user, c.SmsVerify.Handler,
+				middleware.RateLimitMiddleware(redisClient, smsLimit, middleware.KeyByUserID),
+			)
+		}
 	}
 }
 

@@ -3,6 +3,7 @@ package container
 import (
 	"context"
 	catalogmappingbootstrap "github.com/dujiao-next/internal/bootstrap/catalogmapping"
+	smsverifywiring "github.com/dujiao-next/internal/bootstrap/smsverify"
 	telegrambroadcast "github.com/dujiao-next/internal/bootstrap/telegrambroadcast"
 	"github.com/dujiao-next/internal/logger"
 	apicredentialapp "github.com/dujiao-next/internal/modules/apicredential/application"
@@ -169,6 +170,7 @@ func (c *Container) initIntegrationServices() {
 		telegramNotifyService,
 	)
 	c.wireQuefaLifecycle()
+	c.SmsVerify = smsverifywiring.New(gormdb.DB, c.Config.App.SecretKey, c.WalletService, c.QueueClient)
 }
 
 func (c *Container) wireQuefaLifecycle() {

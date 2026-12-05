@@ -1,0 +1,284 @@
+package smsverifyhttp
+
+import (
+	"errors"
+	"strconv"
+	"strings"
+	"time"
+
+	smsapp "github.com/dujiao-next/internal/modules/smsverify/application"
+	"github.com/dujiao-next/internal/modules/smsverify/contract"
+	"github.com/dujiao-next/internal/modules/smsverify/domain"
+	"github.com/dujiao-next/internal/platform/http/ginutil"
+	"github.com/dujiao-next/internal/platform/http/response"
+	"github.com/gin-gonic/gin"
+)
+
+// Handler handles public, user, and admin HTTP endpoints for SMS verification.
+type Handler struct {
+	config  *smsapp.ConfigService
+	catalog *smsapp.CatalogService
+	orders  *smsapp.OrderService
+}
+
+func NewHandler(config *smsapp.ConfigService, catalog *smsapp.CatalogService, orders *smsapp.OrderService) *Handler {
+	return &Handler{config: config, catalog: catalog, orders: orders}
+}
+
+func respondSmsError(c *gin.Context, err error) {
+	switch {
+	case errors.Is(err, contract.ErrDisabled):
+		ginutil.RespondError(c, response.CodeBadRequest, "error.sms_verify_disabled", nil)
+	case errors.Is(err, contract.ErrProviderUnconfigured):
+		ginutil.RespondError(c, response.CodeBadRequest, "error.sms_verify_unconfigured", nil)
+	case errors.Is(err, contract.ErrServiceUnavailable):
+		ginutil.RespondError(c, response.CodeBadRequest, "error.sms_verify_service_unavailable", nil)
+	case errors.Is(err, contract.ErrInsufficientBalance):
+		ginutil.RespondError(c, response.CodeBadRequest, "error.sms_verify_insufficient_balance", nil)
+	case errors.Is(err, contract.ErrAcquireFailed):
+		ginutil.RespondError(c, response.CodeBadRequest, "error.sms_verify_acquire_failed", nil)
+	case errors.Is(err, contract.ErrOrderNotFound):
+		ginutil.RespondError(c, response.CodeNotFound, "error.sms_verify_order_not_found", nil)
+	case errors.Is(err, contract.ErrCancelTooEarly):
+		ginutil.RespondError(c, response.CodeBadRequest, "error.sms_verify_cancel_too_early", nil)
+	case errors.Is(err, contract.ErrOrderStatusInvalid):
+		ginutil.RespondError(c, response.CodeBadRequest, "error.sms_verify_order_status_invalid", nil)
+	case errors.Is(err, contract.ErrInvalidConfig):
+		ginutil.RespondError(c, response.CodeBadRequest, "error.sms_verify_config_invalid", nil)
+	default:
+		ginutil.RespondError(c, response.CodeInternal, "error.bad_request", err)
+	}
+}
+
+// BuyerOrderView is the white-labeled buyer representation (strips upstream activation ID & cost).
+type BuyerOrderView struct {
+	OrderNo       string     `json:"order_no"`
+	ServiceCode   string     `json:"service_code"`
+	ServiceName   string     `json:"service_name"`
+	CountryCode   string     `json:"country_code"`
+	CountryName   string     `json:"country_name"`
+	PhoneNumber   string     `json:"phone_number"`
+	SMSCode       string     `json:"sms_code"`
+	SaleAmount    string     `json:"sale_amount"`
+	Currency      string     `json:"currency"`
+	Status        string     `json:"status"`
+	CancelAfterAt time.Time  `json:"cancel_after_at"`
+	ExpiresAt     time.Time  `json:"expires_at"`
+	ReceivedAt    *time.Time `json:"received_at,omitempty"`
+	RefundedAt    *time.Time `json:"refunded_at,omitempty"`
+	CreatedAt     time.Time  `json:"created_at"`
+}
+
+func toBuyerOrderView(o *domain.ActivationOrder) BuyerOrderView {
+	return BuyerOrderView{
+		OrderNo:       o.OrderNo,
+		ServiceCode:   o.ServiceCode,
+		ServiceName:   o.ServiceName,
+		CountryCode:   o.CountryCode,
+		CountryName:   o.CountryName,
+		PhoneNumber:   o.PhoneNumber,
+		SMSCode:       o.SMSCode,
+		SaleAmount:    o.SaleAmount.Decimal.Round(2).StringFixed(2),
+		Currency:      o.Currency,
+		Status:        o.Status,
+		CancelAfterAt: o.CancelAfterAt,
+		ExpiresAt:     o.ExpiresAt,
+		ReceivedAt:    o.ReceivedAt,
+		RefundedAt:    o.RefundedAt,
+		CreatedAt:     o.CreatedAt,
+	}
+}
+
+// PublicListServices lists available services and min prices.
+func (h *Handler) PublicListServices(c *gin.Context) {
+	items, err := h.catalog.ListPublicServices()
+	if err != nil {
+		respondSmsError(c, err)
+		return
+	}
+	cfg, _ := h.config.GetAdminConfig()
+	response.Success(c, gin.H{
+		"enabled":            true,
+		"cancel_min_seconds": cfg.CancelMinSeconds,
+		"expire_seconds":     cfg.ExpireSeconds,
+		"currency":           cfg.Currency,
+		"items":              items,
+	})
+}
+
+// PublicListServiceCountries lists country offers for a service.
+func (h *Handler) PublicListServiceCountries(c *gin.Context) {
+	code := strings.TrimSpace(c.Param("code"))
+	items, err := h.catalog.ListServiceCountries(code)
+	if err != nil {
+		respondSmsError(c, err)
+		return
+	}
+	response.Success(c, gin.H{"items": items})
+}
+
+// UserCreateOrder deducts wallet balance and acquires a phone number.
+func (h *Handler) UserCreateOrder(c *gin.Context) {
+	uid, ok := ginutil.GetUserID(c)
+	if !ok {
+		return
+	}
+	var req struct {
+		ServiceCode string `json:"service_code" binding:"required"`
+		CountryCode string `json:"country_code" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		ginutil.RespondBindError(c, err)
+		return
+	}
+	order, err := h.orders.CreateOrder(c.Request.Context(), uid, req.ServiceCode, req.CountryCode)
+	if err != nil {
+		respondSmsError(c, err)
+		return
+	}
+	response.Success(c, toBuyerOrderView(order))
+}
+
+// UserListOrders lists current user's SMS activation orders.
+func (h *Handler) UserListOrders(c *gin.Context) {
+	uid, ok := ginutil.GetUserID(c)
+	if !ok {
+		return
+	}
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	pageSize, _ := strconv.Atoi(c.DefaultQuery("page_size", "20"))
+	rows, total, err := h.orders.ListUserOrders(uid, page, pageSize)
+	if err != nil {
+		respondSmsError(c, err)
+		return
+	}
+	items := make([]BuyerOrderView, 0, len(rows))
+	for i := range rows {
+		items = append(items, toBuyerOrderView(&rows[i]))
+	}
+	response.Success(c, gin.H{"items": items, "total": total})
+}
+
+// UserGetOrder fetches order status (and polls upstream if waiting_code).
+func (h *Handler) UserGetOrder(c *gin.Context) {
+	uid, ok := ginutil.GetUserID(c)
+	if !ok {
+		return
+	}
+	orderNo := strings.TrimSpace(c.Param("order_no"))
+	order, err := h.orders.GetUserOrder(c.Request.Context(), uid, orderNo)
+	if err != nil {
+		respondSmsError(c, err)
+		return
+	}
+	response.Success(c, toBuyerOrderView(order))
+}
+
+// UserCancelOrder cancels an activation order after the 2-minute policy window and refunds wallet.
+func (h *Handler) UserCancelOrder(c *gin.Context) {
+	uid, ok := ginutil.GetUserID(c)
+	if !ok {
+		return
+	}
+	orderNo := strings.TrimSpace(c.Param("order_no"))
+	order, err := h.orders.CancelOrder(c.Request.Context(), uid, orderNo)
+	if err != nil {
+		respondSmsError(c, err)
+		return
+	}
+	response.Success(c, toBuyerOrderView(order))
+}
+
+// AdminGetConfig returns safe SMS verification config (API key masked).
+func (h *Handler) AdminGetConfig(c *gin.Context) {
+	view, err := h.config.GetAdminConfig()
+	if err != nil {
+		respondSmsError(c, err)
+		return
+	}
+	response.Success(c, view)
+}
+
+// AdminUpdateConfig updates encrypted SMS verification config.
+func (h *Handler) AdminUpdateConfig(c *gin.Context) {
+	var req smsapp.UpdateConfigInput
+	if err := c.ShouldBindJSON(&req); err != nil {
+		ginutil.RespondBindError(c, err)
+		return
+	}
+	view, err := h.config.UpdateConfig(req)
+	if err != nil {
+		respondSmsError(c, err)
+		return
+	}
+	response.Success(c, view)
+}
+
+// AdminTestConnection verifies upstream provider credentials and returns upstream balance.
+func (h *Handler) AdminTestConnection(c *gin.Context) {
+	balance, err := h.config.TestConnection(c.Request.Context())
+	if err != nil {
+		respondSmsError(c, err)
+		return
+	}
+	response.Success(c, gin.H{"ok": true, "balance": balance})
+}
+
+// AdminSyncCatalog syncs upstream catalog into local cache.
+func (h *Handler) AdminSyncCatalog(c *gin.Context) {
+	items, err := h.catalog.SyncCatalog(c.Request.Context())
+	if err != nil {
+		respondSmsError(c, err)
+		return
+	}
+	response.Success(c, gin.H{"count": len(items), "items": items})
+}
+
+// AdminGetCatalog reads the cached catalog snapshot.
+func (h *Handler) AdminGetCatalog(c *gin.Context) {
+	items, syncedAt, err := h.catalog.GetAdminCatalog()
+	if err != nil {
+		respondSmsError(c, err)
+		return
+	}
+	response.Success(c, gin.H{"items": items, "synced_at": syncedAt})
+}
+
+// AdminListOrders lists all SMS activation orders.
+func (h *Handler) AdminListOrders(c *gin.Context) {
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	pageSize, _ := strconv.Atoi(c.DefaultQuery("page_size", "20"))
+	userID, _ := strconv.ParseUint(strings.TrimSpace(c.Query("user_id")), 10, 64)
+	rows, total, err := h.orders.ListAdminOrders(contract.OrderListFilter{
+		Page:        page,
+		PageSize:    pageSize,
+		UserID:      uint(userID),
+		OrderNo:     strings.TrimSpace(c.Query("order_no")),
+		ServiceCode: strings.TrimSpace(c.Query("service_code")),
+		Status:      strings.TrimSpace(c.Query("status")),
+	})
+	if err != nil {
+		respondSmsError(c, err)
+		return
+	}
+	response.Success(c, gin.H{"items": rows, "total": total})
+}
+
+// AdminRefundOrder manually refunds an unrefunded SMS activation order.
+func (h *Handler) AdminRefundOrder(c *gin.Context) {
+	orderID, err := ginutil.ParseParamUint(c, "id")
+	if err != nil {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.sms_verify_order_not_found", nil)
+		return
+	}
+	var req struct {
+		Remark string `json:"remark"`
+	}
+	_ = c.ShouldBindJSON(&req)
+	order, err := h.orders.AdminRefundOrder(c.Request.Context(), orderID, req.Remark)
+	if err != nil {
+		respondSmsError(c, err)
+		return
+	}
+	response.Success(c, order)
+}

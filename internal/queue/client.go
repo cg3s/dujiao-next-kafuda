@@ -191,6 +191,26 @@ func (c *Client) EnqueueQuefaRefreshCatalog(ctx context.Context) error {
 	return err
 }
 
+// EnqueueSmsVerifyPollOrder schedules a delayed SMS activation status poll task.
+func (c *Client) EnqueueSmsVerifyPollOrder(orderID uint, delay time.Duration) error {
+	if !c.Enabled() || orderID == 0 {
+		return nil
+	}
+	task, err := NewSmsVerifyPollOrderTask(SmsVerifyPollOrderPayload{OrderID: orderID})
+	if err != nil {
+		return err
+	}
+	opts := []asynq.Option{
+		asynq.Queue(c.defaultQueue),
+		asynq.MaxRetry(3),
+	}
+	if delay > 0 {
+		opts = append(opts, asynq.ProcessIn(delay))
+	}
+	_, err = c.client.Enqueue(task, opts...)
+	return err
+}
+
 // EnqueueOrderStatusEmail 推送订单状态邮件任务
 func (c *Client) EnqueueOrderStatusEmail(payload OrderStatusEmailPayload, opts ...asynq.Option) error {
 	if !c.Enabled() {

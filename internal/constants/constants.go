@@ -156,12 +156,14 @@ const (
 
 // 钱包交易类型常量
 const (
-	WalletTxnTypeRecharge    = "recharge"
-	WalletTxnTypeOrderPay    = "order_pay"
-	WalletTxnTypeOrderRefund = "order_refund"
-	WalletTxnTypeAdminAdjust = "admin_adjust"
-	WalletTxnTypeAdminRefund = "admin_refund"
-	WalletTxnTypeGiftCard    = "gift_card_redeem"
+	WalletTxnTypeRecharge        = "recharge"
+	WalletTxnTypeOrderPay        = "order_pay"
+	WalletTxnTypeOrderRefund     = "order_refund"
+	WalletTxnTypeAdminAdjust     = "admin_adjust"
+	WalletTxnTypeAdminRefund     = "admin_refund"
+	WalletTxnTypeGiftCard        = "gift_card_redeem"
+	WalletTxnTypeSmsVerifyPay    = "sms_verify_pay"
+	WalletTxnTypeSmsVerifyRefund = "sms_verify_refund"
 	// WalletTxnTypeOrderUnderpaidCredit 记录"支付成功但金额不足以履约订单"时转入用户余额的款项。
 	WalletTxnTypeOrderUnderpaidCredit = "order_underpaid_credit"
 )
@@ -433,6 +435,7 @@ const (
 	TaskQuefaSyncOrder              = "quefa:sync_order"
 	TaskQuefaPollOrders             = "quefa:poll_orders"
 	TaskQuefaRefreshCatalog         = "quefa:refresh_catalog"
+	TaskSmsVerifyPollOrder          = "smsverify:poll_order"
 	TaskUpstreamSyncProducts        = "upstream:sync_products"
 	TaskUpstreamSyncStock           = "upstream:sync_stock"
 	TaskReconciliationRun           = "reconciliation:run"
