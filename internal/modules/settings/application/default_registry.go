@@ -82,6 +82,17 @@ var defaultSettingRegistry = MustNewRegistry(
 		Effects:   []Effect{EffectInvalidatePublicConfigCache},
 	},
 	Definition{
+		Key:       constants.SettingKeyStorefrontTutorials,
+		Normalize: settingsstorefront.NormalizeStorefrontTutorialsJSON,
+		Validate: func(value jsonmap.JSON) error {
+			if invalidField := settingsstorefront.ValidateStorefrontTutorialsField(value); invalidField != "" {
+				return &SettingFieldError{Field: invalidField}
+			}
+			return nil
+		},
+		Effects: []Effect{EffectInvalidatePublicConfigCache},
+	},
+	Definition{
 		Key:     constants.SettingKeyWalletConfig,
 		Effects: []Effect{EffectInvalidatePublicConfigCache},
 	},

@@ -1,6 +1,7 @@
 package settingsapp
 
 import (
+	settingsstorefront "github.com/dujiao-next/internal/modules/settings/schema/storefront"
 	settingsvalue "github.com/dujiao-next/internal/modules/settings/schema/value"
 	"regexp"
 	"strings"
@@ -50,6 +51,9 @@ func normalizeSiteSetting(value map[string]interface{}) jsonmap.JSON {
 
 	if raw, ok := value["languages"]; ok {
 		normalized["languages"] = normalizeSiteLanguages(raw)
+	}
+	if raw, ok := value["aurora_config"]; ok {
+		normalized["aurora_config"] = settingsstorefront.NormalizeAuroraConfig(raw)
 	}
 
 	return normalized
@@ -157,6 +161,11 @@ func validateSiteSetting(value jsonmap.JSON) error {
 	}
 	if whatsApp, _ := contact["whatsapp"].(string); whatsApp != "" && !contactlink.IsWhatsApp(whatsApp) {
 		return &SettingFieldError{Field: "contact_whatsapp"}
+	}
+	if auroraCfg, ok := value["aurora_config"].(map[string]interface{}); ok {
+		if invalidField := settingsstorefront.ValidateAuroraConfigField(auroraCfg); invalidField != "" {
+			return &SettingFieldError{Field: invalidField}
+		}
 	}
 	return nil
 }

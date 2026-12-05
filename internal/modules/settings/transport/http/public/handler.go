@@ -246,6 +246,44 @@ func (h *Handler) GetConfig(c *gin.Context) {
 	response.Success(c, data)
 }
 
+// GetTutorial 按 slug 返回单个已发布的互动视频教程。
+func (h *Handler) GetTutorial(c *gin.Context) {
+	slug := strings.ToLower(strings.TrimSpace(c.Param("slug")))
+	if slug == "" || len(slug) > 80 {
+		ginutil.RespondError(c, response.CodeNotFound, "error.post_not_found", nil)
+		return
+	}
+	raw, err := h.settings.GetByKey(constants.SettingKeyStorefrontTutorials)
+	if err != nil || raw == nil {
+		ginutil.RespondError(c, response.CodeNotFound, "error.post_not_found", nil)
+		return
+	}
+	var root map[string]interface{}
+	switch v := raw.(type) {
+	case jsonmap.JSON:
+		root = v
+	case map[string]interface{}:
+		root = v
+	default:
+		ginutil.RespondError(c, response.CodeNotFound, "error.post_not_found", nil)
+		return
+	}
+	items, _ := root["items"].([]interface{})
+	for _, itemRaw := range items {
+		item, ok := itemRaw.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		itemSlug, _ := item["slug"].(string)
+		published, _ := item["is_published"].(bool)
+		if strings.EqualFold(strings.TrimSpace(itemSlug), slug) && published {
+			response.Success(c, item)
+			return
+		}
+	}
+	ginutil.RespondError(c, response.CodeNotFound, "error.post_not_found", nil)
+}
+
 func stringValue(value interface{}) string {
 	text, _ := value.(string)
 	return text

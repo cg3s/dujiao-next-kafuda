@@ -2022,5 +2022,16 @@
       "instantGuarantee": "支持自动履约与订单实时追踪，付款后即可按指引完成使用。",
       "backToList": "返回商品列表"
     }
+  },
+  "tutorial": {
+    "title": "操作教程",
+    "backToStore": "返回商品列表",
+    "notFound": "未找到该教程或暂未发布",
+    "noVideo": "暂无视频内容，请查看下方图文步骤",
+    "playbackSpeed": "播放倍速",
+    "chaptersTitle": "视频章节",
+    "watched": "已看",
+    "stepsTitle": "图文步骤指引",
+    "faqTitle": "常见问题"
   }
 }

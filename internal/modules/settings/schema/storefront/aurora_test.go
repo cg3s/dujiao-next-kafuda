@@ -1,0 +1,95 @@
+package settingsstorefront
+
+import (
+	"testing"
+
+	"github.com/dujiao-next/internal/shared/jsonmap"
+)
+
+func TestAuroraConfigNormalizationAndValidation(t *testing.T) {
+	raw := map[string]interface{}{
+		"hero": map[string]interface{}{
+			"badge":              map[string]interface{}{"zh-CN": "正价开通"},
+			"title":              map[string]interface{}{"zh-CN": "AI 直充"},
+			"hot_category_slugs": []interface{}{"gpt", "", "grok"},
+			"trust_badges": []interface{}{
+				map[string]interface{}{"icon": "shield", "label": map[string]interface{}{"zh-CN": "账单可查"}},
+			},
+		},
+		"welcome_modal": map[string]interface{}{
+			"enabled":  true,
+			"version":  "2026-12",
+			"cta_href": "/products",
+		},
+		"floating_support": map[string]interface{}{
+			"enabled":      true,
+			"qr_image_url": "/uploads/qr.png",
+			"action_url":   "https://example.com/support",
+		},
+	}
+
+	normalized := NormalizeAuroraConfig(raw)
+	if field := ValidateAuroraConfigField(normalized); field != "" {
+		t.Fatalf("expected valid aurora_config, got invalid field %q", field)
+	}
+
+	bad := NormalizeAuroraConfig(map[string]interface{}{
+		"welcome_modal": map[string]interface{}{
+			"enabled":  true,
+			"cta_href": "javascript:alert(1)",
+		},
+	})
+	if field := ValidateAuroraConfigField(bad); field != "aurora_welcome_cta_href" {
+		t.Fatalf("expected aurora_welcome_cta_href for javascript URL, got %q", field)
+	}
+}
+
+func TestStorefrontTutorialsNormalizationAndValidation(t *testing.T) {
+	valid := NormalizeStorefrontTutorialsJSON(jsonmap.JSON{
+		"items": []interface{}{
+			map[string]interface{}{
+				"slug":         "ChatGPT-Plus-Redeem",
+				"title":        map[string]interface{}{"zh-CN": "兑换教程"},
+				"video_url":    "https://cdn.example.com/guide.mp4",
+				"poster_url":   "/uploads/poster.jpg",
+				"is_published": true,
+				"chapters": []interface{}{
+					map[string]interface{}{"title": map[string]interface{}{"zh-CN": "获取 Session"}, "start_seconds": 15, "duration_label": "0:30"},
+				},
+				"steps": []interface{}{
+					map[string]interface{}{"title": map[string]interface{}{"zh-CN": "打开链接"}, "timestamp_seconds": 15, "copy_value": "https://chatgpt.com/api/auth/session"},
+				},
+				"faqs": []interface{}{
+					map[string]interface{}{"q": map[string]interface{}{"zh-CN": "失败怎么办？"}, "a": map[string]interface{}{"zh-CN": "免费重试"}},
+				},
+			},
+		},
+	})
+	if field := ValidateStorefrontTutorialsField(valid); field != "" {
+		t.Fatalf("expected valid tutorials, got invalid field %q", field)
+	}
+	items := valid["items"].([]interface{})
+	first := items[0].(map[string]interface{})
+	if first["slug"] != "chatgpt-plus-redeem" {
+		t.Fatalf("expected lowercase slug, got %v", first["slug"])
+	}
+
+	dup := NormalizeStorefrontTutorialsJSON(jsonmap.JSON{
+		"items": []interface{}{
+			map[string]interface{}{"slug": "guide-1", "video_url": "https://cdn.example.com/a.mp4"},
+			map[string]interface{}{"slug": "guide-1", "video_url": "https://cdn.example.com/b.mp4"},
+		},
+	})
+	if field := ValidateStorefrontTutorialsField(dup); field != "tutorial_slug_duplicate" {
+		t.Fatalf("expected tutorial_slug_duplicate, got %q", field)
+	}
+
+	unsafe := NormalizeStorefrontTutorialsJSON(jsonmap.JSON{
+		"items": []interface{}{
+			map[string]interface{}{"slug": "guide-bad", "video_url": "javascript:alert(1)"},
+		},
+	})
+	if field := ValidateStorefrontTutorialsField(unsafe); field != "tutorial_video_url" {
+		t.Fatalf("expected tutorial_video_url, got %q", field)
+	}
+}

@@ -21,3 +21,7 @@ export const categoryAPI = {
 export const memberLevelAPI = {
     list: () => api.get('/public/member-levels'),
 }
+
+export const tutorialAPI = {
+    detail: (slug: string) => api.get(`/public/tutorials/${encodeURIComponent(slug)}`),
+}

@@ -23,6 +23,7 @@ import SettingsOrderEmailTemplateTab from './components/SettingsOrderEmailTempla
 import SettingsNavigationTab from './components/SettingsNavigationTab.vue'
 import SettingsHomeAnnouncementTab from './components/SettingsHomeAnnouncementTab.vue'
 import SettingsUpstreamSyncTab from './components/SettingsUpstreamSyncTab.vue'
+import AuroraSettingsPanel from './components/AuroraSettingsPanel.vue'
 
 const { t } = useI18n()
 const loading = ref(false)
@@ -222,6 +223,7 @@ const form = reactive({
   footer_links: [] as FooterLinkItem[],
   storefront_template: 'classic' as 'classic' | 'vault' | 'atelier' | 'aurora',
   template_mode: 'card' as 'card' | 'list',
+  aurora_config: {} as Record<string, unknown>,
 })
 
 const smtpData = reactive({
@@ -462,6 +464,10 @@ const fetchSettings = async () => {
       form.storefront_template = rawStorefrontTemplate === 'vault' || rawStorefrontTemplate === 'atelier' || rawStorefrontTemplate === 'aurora'
         ? rawStorefrontTemplate
         : 'classic'
+
+      form.aurora_config = data.aurora_config && typeof data.aurora_config === 'object'
+        ? (data.aurora_config as Record<string, unknown>)
+        : {}
     }
 
     if (orderRes.data && orderRes.data.data) {
@@ -624,6 +630,7 @@ const saveSiteSettings = async () => {
       footer_links: form.footer_links,
       storefront_template: form.storefront_template,
       template_mode: form.template_mode,
+      aurora_config: form.aurora_config,
     },
   }
   await adminAPI.updateSettings(payload)
@@ -1325,6 +1332,11 @@ onMounted(() => {
           </RadioGroup>
         </div>
       </div>
+
+      <AuroraSettingsPanel
+        v-model="form.aurora_config"
+        :current-lang="currentLang"
+      />
       </TabsContent>
 
       <TabsContent value="about" :forceMount="true" v-show="currentTab === 'about'" class="space-y-6 mt-0">

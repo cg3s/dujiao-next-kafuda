@@ -2022,5 +2022,16 @@
       "instantGuarantee": "Automated fulfillment with real-time order tracking right after payment.",
       "backToList": "Back to products"
     }
+  },
+  "tutorial": {
+    "title": "Video Guide",
+    "backToStore": "Back to products",
+    "notFound": "Tutorial not found or not published yet",
+    "noVideo": "No video attached — follow the step-by-step guide below",
+    "playbackSpeed": "Playback speed",
+    "chaptersTitle": "Chapters",
+    "watched": "watched",
+    "stepsTitle": "Step-by-Step Guide",
+    "faqTitle": "Frequently Asked Questions"
   }
 }

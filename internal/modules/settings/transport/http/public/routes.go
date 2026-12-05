@@ -8,4 +8,5 @@ func RegisterPublicRoutes(public gin.IRoutes, handler *Handler) {
 		panic("public config routes: required dependency is nil")
 	}
 	public.GET("/config", handler.GetConfig)
+	public.GET("/tutorials/:slug", handler.GetTutorial)
 }
