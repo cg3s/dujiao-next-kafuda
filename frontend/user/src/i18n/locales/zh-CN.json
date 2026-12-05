@@ -2035,6 +2035,87 @@
       "tutorialView": "查看",
       "instantGuarantee": "支持自动履约与订单实时追踪，付款后即可按指引完成使用。",
       "backToList": "返回商品列表"
+    },
+    "soul": {
+      "eyebrow": "为什么诞生 {brand}",
+      "titlePrefix": "让每一份创造力，",
+      "titleHighlight": "零阻力直达原生 AI",
+      "manifesto": "我们相信，顶尖 AI 生产力不该被外币卡门槛、拼车封号风险或不透明溢价阻挡。{brand} 只做一件事：用可验证的零密码直充架构，把全球官方订阅以透明低价安全交到你的原号手里。",
+      "simulateBtn": "体验 3 秒免密码直充模拟",
+      "simulatingBtn": "正在演示直充流水线…",
+      "replayBtn": "再演练一次",
+      "exploreBtn": "挑选你的方案",
+      "stageTag": "实时直充引擎原理",
+      "stageHint": "点击任意信念卡片或节点，探索底层安全机制",
+      "autoCycleOn": "自动演示中",
+      "autoCyclePaused": "已锁定当前视角",
+      "simDoneBanner": "模拟完成 · 订阅即时生效 · 历史记录 100% 保留 · 凭据已销毁",
+      "nodes": {
+        "account": "你的原生账号",
+        "accountSub": "绝不索取密码",
+        "route": "智能比价路由",
+        "routeSub": "多区实时优选",
+        "activate": "官方直充开通",
+        "activateSub": "1–3 分钟自动到账",
+        "wipe": "凭据阅后即焚",
+        "wipeSub": "零留存更安心"
+      },
+      "pillars": {
+        "zeroPassword": {
+          "tag": "01 · 隐私至上",
+          "title": "全程免密码，原号独享不拼车",
+          "desc": "拒绝共享账号与密码托管。仅通过单次加密 Session 完成官方结算，提交后浏览器即时清空，服务器绝不落盘，聊天记录与自定义 GPT 100% 归你所有。",
+          "metric": "0% 密码接触",
+          "terminalTitle": "零密码安全校验日志",
+          "log1": "password_required = false  // 永不索取账号密码",
+          "log2": "session_scope = EPHEMERAL_SINGLE_USE",
+          "log3": "history_and_gpts = PRESERVED_100%",
+          "log4": "post_submit_action = INSTANT_MEMORY_WIPE"
+        },
+        "smartRouting": {
+          "tag": "02 · 透明定价",
+          "title": "全球多区实时比价，拒绝黑箱溢价",
+          "desc": "同步对接多个官方账单地区，实时监控库存与汇率波动，首页直接标出有货最低价。用正规官方通道替代黑卡风险，让你花更少、用得更久。",
+          "metric": "多区实时寻优",
+          "terminalTitle": "全球账单路由优选",
+          "log1": "scan_regions = [PH, EG, CL, JP, US, DE, SE]",
+          "log2": "filter = IN_STOCK && OFFICIAL_BILLING_ONLY",
+          "log3": "best_route = LOWEST_AVAILABLE_AUTO_TAGGED",
+          "log4": "feature_parity = 100%_IDENTICAL_GLOBAL_MODELS"
+        },
+        "instantPipeline": {
+          "tag": "03 · 极速履约",
+          "title": "全自动直充流水线，进度毫秒可见",
+          "desc": "告别漫长人工排队与反复沟通。付款后在订单页粘贴凭据即可触发全自动履约，每一步状态实时回传，平均 1–3 分钟刷新页面即可投入工作。",
+          "metric": "1–3 分钟生效",
+          "terminalTitle": "自动化履约状态机",
+          "log1": "[00:01] order_paid -> unlock_session_panel",
+          "log2": "[00:08] account_email_verified -> queue_direct_job",
+          "log3": "[01:42] official_subscription_active -> receipt_ready",
+          "log4": "[01:43] credential_buffer -> PURGED"
+        },
+        "enterpriseTrust": {
+          "tag": "04 · 无忧兜底",
+          "title": "失败全额退款，支持企业电子发票",
+          "desc": "账号受限或风控未开通？零风险试错，本页免费重提或 100% 原路/余额退回。个人与企业采购均支持结算一键勾选电子发票，合规报销无压力。",
+          "metric": "100% 失败退款",
+          "terminalTitle": "资金兜底与合规保障",
+          "log1": "on_activation_failed -> AUTO_REFUND_100%",
+          "log2": "duplicate_charge_guard = STRICT_IDEMPOTENT",
+          "log3": "e_invoice_support = VAT_PDF_READY",
+          "log4": "human_support = DEDICATED_CONCIERGE"
+        }
+      },
+      "stats": {
+        "passwordVal": "0 次",
+        "passwordLabel": "索取账号密码",
+        "exclusiveVal": "100%",
+        "exclusiveLabel": "原生原号独享",
+        "speedVal": "1–3 min",
+        "speedLabel": "平均自动开通",
+        "refundVal": "100%",
+        "refundLabel": "失败全额兜底"
+      }
     }
   },
   "tutorial": {

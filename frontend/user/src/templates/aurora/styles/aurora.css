@@ -245,3 +245,101 @@ body.aurora-tokens {
     transform: translateY(0);
   }
 }
+
+/* Interactive Brand Soul Showcase Animations */
+.au-soul-stage {
+  position: relative;
+  overflow: hidden;
+  border-radius: 24px;
+  background:
+    radial-gradient(60% 80% at 15% 15%, rgba(99, 102, 241, 0.24) 0%, transparent 65%),
+    radial-gradient(50% 70% at 88% 20%, rgba(139, 92, 246, 0.2) 0%, transparent 65%),
+    radial-gradient(55% 60% at 50% 100%, rgba(16, 185, 129, 0.14) 0%, transparent 70%),
+    linear-gradient(145deg, #0b1021 0%, #111936 52%, #0d1328 100%);
+  border: 1px solid rgba(129, 140, 248, 0.22);
+  box-shadow: 0 24px 60px -28px rgba(15, 23, 42, 0.65);
+}
+
+.au-soul-orb {
+  position: absolute;
+  border-radius: 9999px;
+  pointer-events: none;
+  filter: blur(48px);
+  animation: auSoulFloat 9s ease-in-out infinite alternate;
+}
+
+.au-soul-beam {
+  stroke-dasharray: 8 10;
+  animation: auBeamFlow 1.6s linear infinite;
+}
+
+.au-soul-beam-fast {
+  stroke-dasharray: 10 8;
+  animation: auBeamFlow 0.55s linear infinite;
+}
+
+.au-soul-ring {
+  animation: auSoulPulse 2.4s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+}
+
+.au-soul-shimmer {
+  background: linear-gradient(95deg, #c7d2fe 0%, #ffffff 35%, #a5b4fc 65%, #6ee7b7 100%);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: auShimmer 6s linear infinite;
+}
+
+@keyframes auSoulFloat {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(18px, -14px, 0) scale(1.08);
+  }
+}
+
+@keyframes auBeamFlow {
+  from {
+    stroke-dashoffset: 36;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes auSoulPulse {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.7;
+  }
+  70% {
+    transform: scale(1.45);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.45);
+    opacity: 0;
+  }
+}
+
+@keyframes auShimmer {
+  from {
+    background-position: 0% center;
+  }
+  to {
+    background-position: 200% center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .au-soul-orb,
+  .au-soul-beam,
+  .au-soul-beam-fast,
+  .au-soul-ring,
+  .au-soul-shimmer,
+  .au-reveal {
+    animation: none !important;
+  }
+}

@@ -104,6 +104,8 @@ test('aurora template is registered and all 3 storefront locales define white-la
     assert.ok(json.aurora?.hero?.defaultTitle, `${locale} missing aurora.hero.defaultTitle`)
     assert.ok(json.aurora?.matrix?.lowest, `${locale} missing aurora.matrix.lowest`)
     assert.ok(json.aurora?.support?.button, `${locale} missing aurora.support.button`)
+    assert.ok(json.aurora?.soul?.titleHighlight, `${locale} missing aurora.soul.titleHighlight`)
+    assert.ok(json.aurora?.soul?.pillars?.zeroPassword?.title, `${locale} missing aurora.soul.pillars.zeroPassword.title`)
     assert.ok(json.tutorial?.stepsTitle, `${locale} missing tutorial.stepsTitle`)
     assert.ok(json.invoice?.calculator?.title, `${locale} missing invoice.calculator.title`)
     assert.ok(json.smsVerify?.step1Title, `${locale} missing smsVerify.step1Title`)

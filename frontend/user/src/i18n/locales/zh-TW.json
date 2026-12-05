@@ -2035,6 +2035,87 @@
       "tutorialView": "查看",
       "instantGuarantee": "支援自動履約與訂單即時追蹤，付款後即可依指引完成使用。",
       "backToList": "返回商品列表"
+    },
+    "soul": {
+      "eyebrow": "為什麼誕生 {brand}",
+      "titlePrefix": "讓每一份創造力，",
+      "titleHighlight": "零阻力直達原生 AI",
+      "manifesto": "我們相信，頂尖 AI 生產力不該被外幣卡門檻、拼車封號風險或不透明溢價阻擋。{brand} 只做一件事：用可驗證的零密碼直充架構，將全球官方訂閱以透明低價安全交到你的原號手裡。",
+      "simulateBtn": "體驗 3 秒免密碼直充模擬",
+      "simulatingBtn": "正在示範直充流水線…",
+      "replayBtn": "再演練一次",
+      "exploreBtn": "挑選你的方案",
+      "stageTag": "即時直充引擎原理",
+      "stageHint": "點擊任意信念卡片或節點，探索底層安全機制",
+      "autoCycleOn": "自動示範中",
+      "autoCyclePaused": "已鎖定目前視角",
+      "simDoneBanner": "模擬完成 · 訂閱即時生效 · 歷史紀錄 100% 保留 · 憑證已銷毀",
+      "nodes": {
+        "account": "你的原生帳號",
+        "accountSub": "絕不索取密碼",
+        "route": "智慧比價路由",
+        "routeSub": "多區即時優選",
+        "activate": "官方直充開通",
+        "activateSub": "1–3 分鐘自動到帳",
+        "wipe": "憑證閱後即焚",
+        "wipeSub": "零留存更安心"
+      },
+      "pillars": {
+        "zeroPassword": {
+          "tag": "01 · 隱私至上",
+          "title": "全程免密碼，原號獨享不拼車",
+          "desc": "拒絕共享帳號與密碼託管。僅透過單次加密 Session 完成官方結算，提交後瀏覽器即時清空，伺服器絕不落盤，聊天紀錄與自訂 GPT 100% 歸你所有。",
+          "metric": "0% 密碼接觸",
+          "terminalTitle": "零密碼安全校驗日誌",
+          "log1": "password_required = false  // 永不索取帳號密碼",
+          "log2": "session_scope = EPHEMERAL_SINGLE_USE",
+          "log3": "history_and_gpts = PRESERVED_100%",
+          "log4": "post_submit_action = INSTANT_MEMORY_WIPE"
+        },
+        "smartRouting": {
+          "tag": "02 · 透明定價",
+          "title": "全球多區即時比價，拒絕黑箱溢價",
+          "desc": "同步對接多個官方帳單地區，即時監控庫存與匯率波動，首頁直接標出有貨最低價。用正規官方通道取代黑卡風險，讓你花更少、用得更久。",
+          "metric": "多區即時尋優",
+          "terminalTitle": "全球帳單路由優選",
+          "log1": "scan_regions = [PH, EG, CL, JP, US, DE, SE]",
+          "log2": "filter = IN_STOCK && OFFICIAL_BILLING_ONLY",
+          "log3": "best_route = LOWEST_AVAILABLE_AUTO_TAGGED",
+          "log4": "feature_parity = 100%_IDENTICAL_GLOBAL_MODELS"
+        },
+        "instantPipeline": {
+          "tag": "03 · 極速履約",
+          "title": "全自動直充流水線，進度毫秒可見",
+          "desc": "告別漫長人工排隊與反覆溝通。付款後在訂單頁貼上憑證即可觸發全自動履約，每一步狀態即時回傳，平均 1–3 分鐘重新整理頁面即可投入工作。",
+          "metric": "1–3 分鐘生效",
+          "terminalTitle": "自動化履約狀態機",
+          "log1": "[00:01] order_paid -> unlock_session_panel",
+          "log2": "[00:08] account_email_verified -> queue_direct_job",
+          "log3": "[01:42] official_subscription_active -> receipt_ready",
+          "log4": "[01:43] credential_buffer -> PURGED"
+        },
+        "enterpriseTrust": {
+          "tag": "04 · 無憂兜底",
+          "title": "失敗全額退款，支援企業電子發票",
+          "desc": "帳號受限或風控未開通？零風險試錯，本頁免費重提或 100% 退回餘額。個人與企業採購皆支援結算一鍵勾選電子發票，合規報銷無壓力。",
+          "metric": "100% 失敗退款",
+          "terminalTitle": "資金兜底與合規保障",
+          "log1": "on_activation_failed -> AUTO_REFUND_100%",
+          "log2": "duplicate_charge_guard = STRICT_IDEMPOTENT",
+          "log3": "e_invoice_support = VAT_PDF_READY",
+          "log4": "human_support = DEDICATED_CONCIERGE"
+        }
+      },
+      "stats": {
+        "passwordVal": "0 次",
+        "passwordLabel": "索取帳號密碼",
+        "exclusiveVal": "100%",
+        "exclusiveLabel": "原生原號獨享",
+        "speedVal": "1–3 min",
+        "speedLabel": "平均自動開通",
+        "refundVal": "100%",
+        "refundLabel": "失敗全額兜底"
+      }
     }
   },
   "tutorial": {

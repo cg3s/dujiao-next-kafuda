@@ -2035,6 +2035,87 @@
       "tutorialView": "View",
       "instantGuarantee": "Automated fulfillment with real-time order tracking right after payment.",
       "backToList": "Back to products"
+    },
+    "soul": {
+      "eyebrow": "THE SOUL BEHIND {brand}",
+      "titlePrefix": "Removing every barrier to ",
+      "titleHighlight": "Native Official AI",
+      "manifesto": "World-class AI productivity shouldn't be locked behind foreign cards, risky shared accounts, or hidden markups. {brand} exists for one purpose: delivering official subscriptions directly to your own account with zero password exposure.",
+      "simulateBtn": "Simulate 3-Sec Recharge",
+      "simulatingBtn": "Running Live Simulation…",
+      "replayBtn": "Replay Simulation",
+      "exploreBtn": "Choose Your Plan",
+      "stageTag": "LIVE DIRECT ENGINE",
+      "stageHint": "Click any pillar or pipeline node to inspect how it protects you",
+      "autoCycleOn": "Auto showcase",
+      "autoCyclePaused": "Focused view",
+      "simDoneBanner": "Simulation complete · Plan active · 100% history kept · Session wiped",
+      "nodes": {
+        "account": "Your Own Account",
+        "accountSub": "Zero password access",
+        "route": "Smart Price Router",
+        "routeSub": "Multi-region lowest rate",
+        "activate": "Official Activation",
+        "activateSub": "1–3 min automated",
+        "wipe": "Instant Session Wipe",
+        "wipeSub": "Nothing stored"
+      },
+      "pillars": {
+        "zeroPassword": {
+          "tag": "01 · ZERO PASSWORD",
+          "title": "Never share passwords. 100% your own account.",
+          "desc": "Say goodbye to shared seats and credential risks. A single-use encrypted session completes official billing, clears from your browser immediately, and preserves all your chats and custom GPTs.",
+          "metric": "0% Password Exposure",
+          "terminalTitle": "Zero-Password Security Trace",
+          "log1": "password_required = false  // never requested",
+          "log2": "session_scope = EPHEMERAL_SINGLE_USE",
+          "log3": "history_and_gpts = PRESERVED_100%",
+          "log4": "post_submit_action = INSTANT_MEMORY_WIPE"
+        },
+        "smartRouting": {
+          "tag": "02 · SMART ROUTING",
+          "title": "Live multi-region pricing with zero hidden fees.",
+          "desc": "We aggregate official billing regions in real time and automatically highlight the lowest in-stock price—giving you genuine official access for less.",
+          "metric": "Live Lowest Rate",
+          "terminalTitle": "Global Billing Router",
+          "log1": "scan_regions = [PH, EG, CL, JP, US, DE, SE]",
+          "log2": "filter = IN_STOCK && OFFICIAL_BILLING_ONLY",
+          "log3": "best_route = LOWEST_AVAILABLE_AUTO_TAGGED",
+          "log4": "feature_parity = 100%_IDENTICAL_GLOBAL_MODELS"
+        },
+        "instantPipeline": {
+          "tag": "03 · INSTANT PIPELINE",
+          "title": "Automated 1–3 minute delivery with live tracking.",
+          "desc": "No manual waiting queues. Paste your session on the order page to trigger automated fulfillment with real-time progress updates until your plan goes live.",
+          "metric": "1–3 Min Activation",
+          "terminalTitle": "Automated Fulfillment Engine",
+          "log1": "[00:01] order_paid -> unlock_session_panel",
+          "log2": "[00:08] account_email_verified -> queue_direct_job",
+          "log3": "[01:42] official_subscription_active -> receipt_ready",
+          "log4": "[01:43] credential_buffer -> PURGED"
+        },
+        "enterpriseTrust": {
+          "tag": "04 · FULL PROTECTION",
+          "title": "100% refund on failure & corporate e-invoicing.",
+          "desc": "If an account hits regional or eligibility limits, retry free on-page or get a full refund automatically. Need reimbursement? Toggle official e-invoicing right at checkout.",
+          "metric": "100% Refund Guarantee",
+          "terminalTitle": "Protection & Compliance",
+          "log1": "on_activation_failed -> AUTO_REFUND_100%",
+          "log2": "duplicate_charge_guard = STRICT_IDEMPOTENT",
+          "log3": "e_invoice_support = VAT_PDF_READY",
+          "log4": "human_support = DEDICATED_CONCIERGE"
+        }
+      },
+      "stats": {
+        "passwordVal": "0",
+        "passwordLabel": "Passwords Requested",
+        "exclusiveVal": "100%",
+        "exclusiveLabel": "Private Own Account",
+        "speedVal": "1–3 min",
+        "speedLabel": "Avg. Activation",
+        "refundVal": "100%",
+        "refundLabel": "Failure Refunded"
+      }
     }
   },
   "tutorial": {

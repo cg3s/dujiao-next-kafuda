@@ -142,6 +142,9 @@
       </div>
     </section>
 
+    <!-- Brand Soul & Interactive Live Direct Engine Showcase -->
+    <AuroraSoulShowcase />
+
     <!-- Latest Updates / Notice Strip -->
     <section v-if="notices.length" class="au-container au-reveal mt-12">
       <div class="mb-5 flex flex-wrap items-end justify-between gap-2">
@@ -205,6 +208,7 @@ import ProductQuickBuy from '../../components/ProductQuickBuy.vue'
 import AuroraPricingMatrix from './components/AuroraPricingMatrix.vue'
 import AuroraBentoOverview from './components/AuroraBentoOverview.vue'
 import AuroraProductCard from './components/AuroraProductCard.vue'
+import AuroraSoulShowcase from './components/AuroraSoulShowcase.vue'
 import { readAuroraConfig, resolveAuroraLocalized } from './utils/auroraConfig'
 import { buildAuroraBentoCategories, buildAuroraPricingMatrixTabs, type AuroraMatrixCell } from './utils/pricingMatrix'
 
