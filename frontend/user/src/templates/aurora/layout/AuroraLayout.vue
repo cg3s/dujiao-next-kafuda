@@ -123,15 +123,27 @@
             </span>
           </RouterLink>
 
-          <!-- Auth CTA / User Pill -->
-          <RouterLink
-            v-if="userAuthStore.isAuthenticated"
-            to="/me"
-            class="inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-xs font-semibold text-foreground transition-colors hover:border-primary/40"
-          >
-            <User class="h-3.5 w-3.5 text-primary" />
-            <span class="hidden max-w-[96px] truncate sm:inline">{{ userDisplayName }}</span>
-          </RouterLink>
+          <!-- Auth CTA / User Pill + Logout -->
+          <template v-if="userAuthStore.isAuthenticated">
+            <RouterLink
+              to="/me"
+              class="inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-xs font-semibold text-foreground transition-colors hover:border-primary/40"
+              :title="t('navbar.personalCenter')"
+            >
+              <User class="h-3.5 w-3.5 text-primary" />
+              <span class="hidden max-w-[96px] truncate sm:inline">{{ userDisplayName }}</span>
+            </RouterLink>
+            <button
+              type="button"
+              class="hidden h-9 items-center gap-1 rounded-full border border-border bg-card px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:border-destructive/40 hover:bg-destructive/10 hover:text-destructive sm:inline-flex"
+              :aria-label="t('navbar.logout')"
+              :title="t('navbar.logout')"
+              @click="handleLogout"
+            >
+              <LogOut class="h-3.5 w-3.5 shrink-0" />
+              <span class="hidden md:inline">{{ t('navbar.logout') }}</span>
+            </button>
+          </template>
           <RouterLink
             v-else
             to="/auth/login"
@@ -177,8 +189,26 @@
               <ExternalLink class="h-3.5 w-3.5 text-muted-foreground" />
             </a>
           </template>
+          <template v-if="userAuthStore.isAuthenticated">
+            <RouterLink
+              to="/me"
+              class="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-medium text-foreground hover:bg-secondary"
+              @click="mobileOpen = false"
+            >
+              <User class="h-4 w-4 text-primary" />
+              <span>{{ t('navbar.personalCenter') }}</span>
+            </RouterLink>
+            <button
+              type="button"
+              class="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-destructive hover:bg-destructive/10"
+              @click="handleLogout"
+            >
+              <LogOut class="h-4 w-4 shrink-0" />
+              <span>{{ t('navbar.logout') }}</span>
+            </button>
+          </template>
           <RouterLink
-            v-if="!userAuthStore.isAuthenticated"
+            v-else
             to="/guest/orders"
             class="rounded-xl px-3 py-2.5 text-sm font-medium text-foreground hover:bg-secondary"
             @click="mobileOpen = false"
@@ -358,6 +388,7 @@ import {
   ExternalLink,
   Headphones,
   Languages,
+  LogOut,
   Menu,
   Moon,
   Search,
@@ -413,6 +444,11 @@ const currentLocaleShort = computed(() => {
 const changeLanguage = (code: string) => {
   appStore.setLocale(code)
   langOpen.value = false
+}
+
+const handleLogout = () => {
+  mobileOpen.value = false
+  userAuthStore.logout()
 }
 
 const cartCount = computed(() => cartStore.totalItems)
