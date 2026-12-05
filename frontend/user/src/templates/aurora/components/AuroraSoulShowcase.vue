@@ -286,15 +286,10 @@ import {
   UserCheck,
   Zap,
 } from 'lucide-vue-next'
-import { useAppStore } from '../../../stores/app'
+import { useFooterConfig } from '../../../composables/useFooterConfig'
 
 const { t } = useI18n()
-const appStore = useAppStore()
-
-const brandName = computed(() => {
-  const cfgName = String(appStore.config?.site_name || '').trim()
-  return cfgName || t('common.siteName')
-})
+const { brandSiteName: brandName } = useFooterConfig()
 
 const activeIndex = ref(0)
 const autoCycle = ref(true)
