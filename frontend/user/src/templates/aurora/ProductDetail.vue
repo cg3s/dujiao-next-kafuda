@@ -125,7 +125,7 @@
 
             <!-- Standard Multi-SKU 4-Column Grid -->
             <div v-else-if="activeSkus.length > 1" class="space-y-2">
-              <div class="text-xs font-semibold text-muted-foreground">{{ t('productDetail.selectSku') }}</div>
+              <div class="text-xs font-semibold text-muted-foreground">{{ t('productDetail.skuTitle') }}</div>
               <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
                 <button
                   v-for="sku in activeSkus"
@@ -188,7 +188,7 @@
                 class="au-btn-gradient inline-flex h-11 flex-1 items-center justify-center rounded-full px-6 text-sm font-bold"
                 @click="goLogin"
               >
-                {{ t('products.loginToBuy') }}
+                {{ t('productDetail.loginToBuy') }}
               </button>
               <template v-else>
                 <button
@@ -197,7 +197,7 @@
                   class="au-btn-gradient inline-flex h-11 flex-1 items-center justify-center rounded-full px-6 text-sm font-bold disabled:opacity-45"
                   @click="buyNow"
                 >
-                  {{ canPurchase ? t('products.buyNow') : (cannotPurchaseReason || t('products.soldOut')) }}
+                  {{ canPurchase ? t('productDetail.buyNow') : (cannotPurchaseReason || t('products.stockStatus.outOfStock')) }}
                 </button>
                 <button
                   v-if="!isDirect && !isHostedRecharge"
@@ -206,7 +206,7 @@
                   class="inline-flex h-11 items-center justify-center rounded-full border border-border bg-card px-5 text-sm font-semibold text-foreground transition-colors hover:border-primary/40 hover:text-primary disabled:opacity-45"
                   @click="addToCart"
                 >
-                  {{ t('products.addToCart') }}
+                  {{ t('productDetail.addToCart') }}
                 </button>
               </template>
             </div>
@@ -221,7 +221,7 @@
 
         <!-- Detailed Rich Content -->
         <section v-if="sanitizedContent" class="au-card p-6 sm:p-8">
-          <h2 class="mb-4 border-b border-border pb-3 text-base font-bold text-foreground">{{ t('productDetail.detailsTitle') }}</h2>
+          <h2 class="mb-4 border-b border-border pb-3 text-base font-bold text-foreground">{{ t('productDetail.details') }}</h2>
           <div class="prose prose-sm max-w-none dark:prose-invert" v-html="sanitizedContent" />
         </section>
 

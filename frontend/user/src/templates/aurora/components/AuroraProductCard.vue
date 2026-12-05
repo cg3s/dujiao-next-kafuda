@@ -23,7 +23,7 @@
         v-if="soldOut"
         class="absolute right-2.5 top-2.5 rounded-full bg-rose-500/90 px-2 py-0.5 text-[10px] font-bold text-white"
       >
-        {{ t('products.soldOut') }}
+        {{ t('products.stockStatus.outOfStock') }}
       </span>
     </RouterLink>
 

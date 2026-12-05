@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import { isSafeAuroraHref, resolveAuroraLocalized } from '../src/templates/aurora/utils/auroraConfig.ts'
 import {
@@ -106,4 +108,49 @@ test('aurora template is registered and all 3 storefront locales define white-la
     assert.ok(json.smsVerify?.step1Title, `${locale} missing smsVerify.step1Title`)
     assert.doesNotMatch(source, /kafuda|quefa|tibo\.ink|sms-activate/i, `${locale} must stay white-labeled`)
   }
+})
+
+test('all static and ternary i18n keys used across storefront exist in zh-CN, zh-TW, and en-US', () => {
+  const flatten = (obj: Record<string, unknown>, prefix = '', out = new Set<string>()) => {
+    for (const [k, v] of Object.entries(obj)) {
+      const key = prefix ? `${prefix}.${k}` : k
+      if (v && typeof v === 'object' && !Array.isArray(v)) {
+        flatten(v as Record<string, unknown>, key, out)
+      } else {
+        out.add(key)
+      }
+    }
+    return out
+  }
+
+  const localeMaps = (['zh-CN', 'zh-TW', 'en-US'] as const).map((locale) => [
+    locale,
+    flatten(JSON.parse(readFileSync(new URL(`../src/i18n/locales/${locale}.json`, import.meta.url), 'utf8'))),
+  ] as const)
+
+  const srcRoot = fileURLToPath(new URL('../src', import.meta.url))
+  const walk = (dir: string, acc: string[] = []) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name)
+      if (entry.isDirectory()) walk(full, acc)
+      else if (/\.(vue|ts)$/.test(entry.name) && !entry.name.endsWith('.test.ts')) acc.push(full)
+    }
+    return acc
+  }
+
+  const missing: string[] = []
+  const callRe = /(?<![A-Za-z0-9_])(?:\$t|t|i18n\.global\.t)\(\s*['"]([A-Za-z0-9_]+\.[A-Za-z0-9_.-]+)['"]/g
+  for (const file of walk(srcRoot)) {
+    const content = readFileSync(file, 'utf8')
+    for (const match of content.matchAll(callRe)) {
+      const key = match[1]!
+      if (key.endsWith('.')) continue
+      for (const [locale, set] of localeMaps) {
+        if (!set.has(key)) {
+          missing.push(`${locale}: ${key} (${path.relative(srcRoot, file)})`)
+        }
+      }
+    }
+  }
+  assert.deepEqual(missing, [], `Missing storefront i18n keys:\n${missing.join('\n')}`)
 })

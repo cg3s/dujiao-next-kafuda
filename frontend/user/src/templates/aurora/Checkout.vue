@@ -141,7 +141,7 @@
                   :class="checkoutMode === 'member' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'"
                   @click="checkoutMode = 'member'"
                 >
-                  {{ t('checkout.loginPurchase') }}
+                  {{ t('checkout.memberPurchase') }}
                 </button>
               </div>
             </div>
@@ -180,7 +180,7 @@
 
         <!-- Right 5 cols: Sticky Summary -->
         <aside class="au-card p-5 lg:sticky lg:top-24 lg:col-span-5 space-y-4">
-          <h2 class="border-b border-border pb-3 text-sm font-bold text-foreground">{{ t('checkout.summaryTitle') }}</h2>
+          <h2 class="border-b border-border pb-3 text-sm font-bold text-foreground">{{ t('cart.summaryTitle') }}</h2>
 
           <Alert v-if="checkoutAlert" :variant="pageAlertVariant(checkoutAlert.level)">
             <AlertDescription :class="pageAlertToneClass(checkoutAlert.level)">{{ checkoutAlert.message }}</AlertDescription>
@@ -188,23 +188,27 @@
 
           <div class="space-y-2 text-xs">
             <div class="flex justify-between text-muted-foreground">
-              <span>{{ t('checkout.itemsCount', { count: totalItems }) }}</span>
+              <span>{{ t('cart.itemsCount') }}</span>
+              <span class="font-mono font-semibold text-foreground">{{ totalItems }}</span>
+            </div>
+            <div class="flex justify-between text-muted-foreground">
+              <span>{{ t('checkout.previewOriginal') }}</span>
               <span class="font-mono font-semibold text-foreground">{{ formatPrice(previewOriginal, previewCurrency) }}</span>
             </div>
             <div v-if="hasPositiveAmount(previewCoupon)" class="flex justify-between text-emerald-600 dark:text-emerald-400">
-              <span>{{ t('checkout.couponDiscount') }}</span>
+              <span>{{ t('checkout.previewCoupon') }}</span>
               <span class="font-mono">-{{ formatDiscountPrice(previewCoupon, previewCurrency) }}</span>
             </div>
             <div v-if="hasPositiveAmount(previewPromotion)" class="flex justify-between text-emerald-600 dark:text-emerald-400">
-              <span>{{ t('checkout.promotionDiscount') }}</span>
+              <span>{{ t('checkout.previewPromotion') }}</span>
               <span class="font-mono">-{{ formatDiscountPrice(previewPromotion, previewCurrency) }}</span>
             </div>
             <div v-if="hasPositiveAmount(previewWholesale)" class="flex justify-between text-emerald-600 dark:text-emerald-400">
-              <span>{{ t('checkout.wholesaleDiscount') }}</span>
+              <span>{{ t('checkout.previewWholesale') }}</span>
               <span class="font-mono">-{{ formatDiscountPrice(previewWholesale, previewCurrency) }}</span>
             </div>
             <div v-if="hasPositiveAmount(previewMemberDiscount)" class="flex justify-between text-emerald-600 dark:text-emerald-400">
-              <span>{{ t('checkout.memberDiscount') }}</span>
+              <span>{{ t('checkout.previewMemberDiscount') }}</span>
               <span class="font-mono">-{{ formatDiscountPrice(previewMemberDiscount, previewCurrency) }}</span>
             </div>
             <div v-if="invoiceEnabled && invoiceRequested && hasPositiveAmount(previewInvoiceFee)" class="flex justify-between text-primary">
@@ -212,13 +216,13 @@
               <span class="font-mono">+{{ formatPrice(previewInvoiceFee, previewCurrency) }}</span>
             </div>
             <div class="flex items-baseline justify-between border-t border-border pt-3">
-              <span class="text-sm font-bold text-foreground">{{ t('checkout.totalPayable') }}</span>
+              <span class="text-sm font-bold text-foreground">{{ t('checkout.previewTotal') }}</span>
               <span class="font-mono text-2xl font-extrabold text-primary">{{ formatPrice(previewTotal, previewCurrency) }}</span>
             </div>
             <div v-if="previewLoading || couponRefreshing || previewStatusText" class="text-[11px] text-muted-foreground">
               {{ previewStatusText || t('common.loading') }}
               <button v-if="canRetryDirectPreview" type="button" class="ml-2 font-semibold text-primary underline" @click="retryDirectPreview">
-                {{ t('common.retry') }}
+                {{ t('errorBoundary.retry') }}
               </button>
             </div>
           </div>
@@ -228,12 +232,12 @@
             <label class="flex items-center justify-between gap-2 cursor-pointer">
               <span class="inline-flex items-center gap-2 font-semibold text-foreground">
                 <Checkbox :model-value="useBalance" :disabled="walletOnlyPayment || walletLoading" @update:model-value="useBalance = Boolean($event)" />
-                <span>{{ t('checkout.useBalance') }}</span>
+                <span>{{ t('payment.useBalance') }}</span>
               </span>
               <span class="font-mono text-muted-foreground">{{ formatPrice(walletBalance, previewCurrency) }}</span>
             </label>
             <div v-if="useBalance" class="text-[11px] text-muted-foreground">
-              {{ t('checkout.walletPaidAmount') }}: {{ expectedWalletPaidDisplay }} · {{ t('checkout.onlinePayAmount') }}: {{ expectedOnlinePayDisplay }}
+              {{ t('payment.walletDeductLabel') }}: {{ expectedWalletPaidDisplay }} · {{ t('payment.onlinePayLabel') }}: {{ expectedOnlinePayDisplay }}
             </div>
           </div>
 

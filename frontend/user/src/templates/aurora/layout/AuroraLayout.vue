@@ -112,7 +112,7 @@
           <RouterLink
             to="/cart"
             class="relative grid h-9 w-9 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-            :aria-label="t('nav.cart')"
+            :aria-label="t('navbar.cart')"
           >
             <ShoppingCart class="h-4 w-4" />
             <span
@@ -137,7 +137,7 @@
             to="/auth/login"
             class="au-btn-gradient inline-flex h-9 items-center rounded-full px-4 text-xs font-semibold"
           >
-            {{ t('nav.login') }}
+            {{ t('navbar.login') }}
           </RouterLink>
 
           <!-- Mobile Hamburger -->
@@ -418,7 +418,7 @@ const changeLanguage = (code: string) => {
 const cartCount = computed(() => cartStore.totalItems)
 const userDisplayName = computed(() => {
   const user = userAuthStore.user as Record<string, any> | null
-  return String(user?.display_name || user?.nickname || user?.email || t('nav.personalCenter'))
+  return String(user?.display_name || user?.nickname || user?.email || t('navbar.personalCenter'))
 })
 
 const smsEnabled = computed(() => Boolean(appStore.config?.sms_verify_enabled))
