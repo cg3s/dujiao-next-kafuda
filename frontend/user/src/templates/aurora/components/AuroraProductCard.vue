@@ -49,44 +49,30 @@
       <!-- Title -->
       <RouterLink
         :to="`/products/${product.slug}`"
-        class="mt-2 line-clamp-2 text-sm font-bold leading-snug text-foreground hover:text-primary transition-colors"
+        class="mt-2 line-clamp-2 text-[15px] font-bold leading-snug text-foreground hover:text-primary transition-colors"
       >
         {{ title }}
       </RouterLink>
 
-      <!-- Inline Multi-SKU Price Preview Box -->
-      <div v-if="skuPreview.isMultiSku" class="mt-2.5 space-y-1 rounded-xl border border-border/80 bg-secondary/40 p-2">
-        <button
-          v-for="item in skuPreview.items"
-          :key="item.skuId"
-          type="button"
-          class="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1 text-left text-[11px] transition-colors hover:bg-card hover:text-primary"
-          :class="item.available ? 'text-foreground' : 'text-muted-foreground/60 line-through'"
-          @click="emit('buy', { product, skuId: item.skuId })"
-        >
-          <span class="truncate font-medium">{{ item.label }}</span>
-          <span class="shrink-0 font-mono font-bold text-primary">{{ formatPrice(item.price, siteCurrency) }}</span>
-        </button>
-        <RouterLink
-          v-if="skuPreview.remaining > 0"
-          :to="`/products/${product.slug}`"
-          class="block px-2 pt-0.5 text-center text-[10px] font-semibold text-muted-foreground hover:text-primary"
-        >
-          {{ t('aurora.featured.moreSpecs', { count: skuPreview.remaining }) }}
-        </RouterLink>
-      </div>
+      <!-- Lead Summary -->
+      <p
+        v-if="highlights.summary"
+        class="mt-2 line-clamp-2 text-xs leading-relaxed text-muted-foreground"
+      >
+        {{ highlights.summary }}
+      </p>
 
-      <!-- Single-SKU Feature Bullets -->
-      <div v-else class="mt-2.5 space-y-1 text-[11px] text-muted-foreground">
-        <div class="flex items-center gap-1.5">
-          <Check class="h-3 w-3 shrink-0 text-emerald-600 dark:text-emerald-400" />
-          <span class="truncate">{{ shortDescription || t('aurora.featured.featureInstant') }}</span>
-        </div>
-        <div class="flex items-center gap-1.5">
-          <Check class="h-3 w-3 shrink-0 text-emerald-600 dark:text-emerald-400" />
-          <span class="truncate">{{ t('aurora.featured.featureWarranty') }}</span>
-        </div>
-      </div>
+      <!-- Feature Highlights List -->
+      <ul class="mt-3 space-y-1.5 rounded-xl border border-border/75 bg-secondary/35 p-3 text-xs">
+        <li
+          v-for="(feature, idx) in displayFeatures"
+          :key="`${idx}-${feature}`"
+          class="flex items-start gap-2 text-foreground/90"
+        >
+          <Check class="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+          <span class="leading-snug">{{ feature }}</span>
+        </li>
+      </ul>
 
       <!-- Delivery & Stock Strip -->
       <div class="mt-auto pt-3 flex items-center gap-1.5 text-[11px] text-emerald-700 dark:text-emerald-400">
@@ -98,7 +84,7 @@
       <div class="mt-2.5 flex items-center justify-between gap-2 border-t border-border pt-2.5">
         <div class="min-w-0">
           <div v-if="startingPrice !== null" class="truncate font-mono text-base font-extrabold text-foreground">
-            {{ skuPreview.isMultiSku ? t('aurora.featured.fromPrice', { price: formatPrice(startingPrice, siteCurrency) }) : formatPrice(startingPrice, siteCurrency) }}
+            {{ hasMultipleSkus ? t('aurora.featured.fromPrice', { price: formatPrice(startingPrice, siteCurrency) }) : formatPrice(startingPrice, siteCurrency) }}
           </div>
           <div v-else class="text-xs font-medium text-muted-foreground">—</div>
         </div>
@@ -125,6 +111,7 @@ import { useLocalized, useProductLabels } from '../../../composables/useProduct'
 import { getFirstImageUrl, getImageUrl } from '../../../utils/image'
 import { isSingleItemDirectType } from '../../../utils/directPurchase'
 import { getInlineSkuPreviews, getProductStartingPrice } from '../utils/pricingMatrix'
+import { parseProductHighlights } from '../utils/productHighlights'
 
 const props = defineProps<{
   product: any
@@ -140,7 +127,13 @@ const { getLocalizedText, siteCurrency, formatPrice } = useLocalized()
 const { getStockStatusLabel, isSoldOut } = useProductLabels()
 
 const title = computed(() => getLocalizedText(props.product?.title))
-const shortDescription = computed(() => getLocalizedText(props.product?.description))
+const highlights = computed(() => parseProductHighlights(getLocalizedText(props.product?.description), 6))
+const displayFeatures = computed(() => {
+  if (highlights.value.features.length > 0) {
+    return highlights.value.features
+  }
+  return [t('aurora.featured.featureInstant'), t('aurora.featured.featureWarranty')]
+})
 const categoryName = computed(() => getLocalizedText(props.product?.category?.name))
 const soldOut = computed(() => isSoldOut(props.product))
 const stockLabel = computed(() => getStockStatusLabel(props.product))
@@ -157,8 +150,8 @@ const displayTags = computed(() => {
   return raw.map((item: unknown) => String(item || '').trim()).filter(Boolean).slice(0, 2)
 })
 
-const skuPreview = computed(() =>
-  getInlineSkuPreviews(props.product, appStore.locale, t('productDetail.skuFallback'), 4),
+const hasMultipleSkus = computed(() =>
+  getInlineSkuPreviews(props.product, appStore.locale, t('productDetail.skuFallback'), 2).isMultiSku,
 )
 
 const startingPrice = computed(() => getProductStartingPrice(props.product))

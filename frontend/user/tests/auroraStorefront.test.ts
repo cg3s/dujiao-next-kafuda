@@ -10,6 +10,7 @@ import {
   getInlineSkuPreviews,
   getProductStartingPrice,
 } from '../src/templates/aurora/utils/pricingMatrix.ts'
+import { parseProductHighlights } from '../src/templates/aurora/utils/productHighlights.ts'
 
 test('aurora pricing matrix groups regions, splits subscription vs credits, and highlights lowest available price', () => {
   const products = [
@@ -153,4 +154,37 @@ test('all static and ternary i18n keys used across storefront exist in zh-CN, zh
     }
   }
   assert.deepEqual(missing, [], `Missing storefront i18n keys:\n${missing.join('\n')}`)
+})
+
+test('parseProductHighlights splits lead summary and feature checklist lines cleanly', () => {
+  const raw = `写东西、做研究、写代码，含 Dots 个人智能体，大多数人选这个。
+
+Codex 和深度研究
+- 项目和自定义 GPT
+• ChatGPT Work 和生图
+✓ 可随时加购 Codex 点数
+5. Dots 个人智能体
+Extra line 6
+Extra line 7`
+
+  const parsed = parseProductHighlights(raw, 6)
+  assert.equal(parsed.summary, '写东西、做研究、写代码，含 Dots 个人智能体，大多数人选这个。')
+  assert.deepEqual(parsed.features, [
+    'Codex 和深度研究',
+    '项目和自定义 GPT',
+    'ChatGPT Work 和生图',
+    '可随时加购 Codex 点数',
+    'Dots 个人智能体',
+    'Extra line 6',
+  ])
+
+  const single = parseProductHighlights('免密码原号极速直充')
+  assert.equal(single.summary, '免密码原号极速直充')
+  assert.deepEqual(single.features, [])
+
+  const bulletOnly = parseProductHighlights('- 自动交付\n- 失败退款')
+  assert.equal(bulletOnly.summary, '')
+  assert.deepEqual(bulletOnly.features, ['自动交付', '失败退款'])
+
+  assert.deepEqual(parseProductHighlights('   '), { summary: '', features: [] })
 })

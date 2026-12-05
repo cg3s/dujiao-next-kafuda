@@ -89,7 +89,7 @@
         </button>
       </div>
 
-      <div v-else class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
+      <div v-else class="grid" :class="productsGridClass">
         <AuroraProductCard
           v-for="product in filteredProducts"
           :key="product.id"
@@ -168,6 +168,13 @@ const filteredProducts = computed(() => {
     }
     return true
   })
+})
+
+const productsGridClass = computed(() => {
+  const count = filteredProducts.value.length
+  if (count <= 3) return 'grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3'
+  if (count === 4) return 'grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4'
+  return 'grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5'
 })
 
 watch(

@@ -78,9 +78,19 @@
               <h1 class="text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">
                 {{ getLocalizedText(product.title) }}
               </h1>
-              <p v-if="getLocalizedText(product.description)" class="mt-2 text-sm leading-relaxed text-muted-foreground">
-                {{ getLocalizedText(product.description) }}
+              <p v-if="detailHighlights.summary" class="mt-2 text-sm leading-relaxed text-muted-foreground">
+                {{ detailHighlights.summary }}
               </p>
+              <ul v-if="detailHighlights.features.length" class="mt-3 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                <li
+                  v-for="(feature, idx) in detailHighlights.features"
+                  :key="`${idx}-${feature}`"
+                  class="flex items-start gap-2 text-xs text-foreground/90"
+                >
+                  <Check class="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                  <span class="leading-snug">{{ feature }}</span>
+                </li>
+              </ul>
             </div>
 
             <!-- Accent Price -->
@@ -243,7 +253,7 @@
 import { computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { ArrowLeft, PlayCircle, ShieldCheck } from 'lucide-vue-next'
+import { ArrowLeft, Check, PlayCircle, ShieldCheck } from 'lucide-vue-next'
 import DOMPurify from 'dompurify'
 import { useAppStore } from '../../stores/app'
 import { useProductDetail } from '../../composables/useProductDetail'
@@ -254,6 +264,7 @@ import HostedRechargeSkuPicker from '../../components/HostedRechargeSkuPicker.vu
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { readAuroraConfig, resolveAuroraLocalized } from './utils/auroraConfig'
+import { parseProductHighlights } from './utils/productHighlights'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -332,6 +343,10 @@ const matchedTutorial = computed(() => {
 
 const matchedTutorialTitle = computed(() =>
   resolveAuroraLocalized(matchedTutorial.value?.banner_title, appStore.locale, t('aurora.detail.tutorialCta')),
+)
+
+const detailHighlights = computed(() =>
+  parseProductHighlights(getLocalizedText(product.value?.description), 8),
 )
 
 const sanitizedContent = computed(() => {

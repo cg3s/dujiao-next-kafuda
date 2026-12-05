@@ -129,10 +129,10 @@
         </RouterLink>
       </div>
 
-      <div v-if="loading" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
-        <div v-for="n in 5" :key="n" class="au-card h-72 animate-pulse" />
+      <div v-if="loading" class="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <div v-for="n in 3" :key="n" class="au-card h-80 animate-pulse" />
       </div>
-      <div v-else class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
+      <div v-else class="grid" :class="featuredGridClass">
         <AuroraProductCard
           v-for="product in featuredProducts"
           :key="product.id"
@@ -287,6 +287,12 @@ const matrixTabs = computed(() =>
 
 const bentoCategories = computed(() => buildAuroraBentoCategories(products.value, categories.value, appStore.locale))
 const featuredProducts = computed(() => products.value.slice(0, 10))
+const featuredGridClass = computed(() => {
+  const count = featuredProducts.value.length
+  if (count <= 3) return 'grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3'
+  if (count === 4) return 'grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4'
+  return 'grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5'
+})
 
 const submitSearch = () => {
   const q = searchQuery.value.trim()
