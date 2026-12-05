@@ -372,10 +372,12 @@
       </div>
     </footer>
 
-    <AuroraFloatingSupport />
+    <div class="au-floating-dock pointer-events-none fixed right-4 z-40 flex flex-col items-end gap-3 sm:right-6">
+      <BackToTop inline />
+      <AuroraFloatingSupport inline />
+    </div>
     <AuroraWelcomeModal />
     <AuroraEdgePromoTab v-if="route.name === 'home'" />
-    <BackToTop />
   </div>
 </template>
 

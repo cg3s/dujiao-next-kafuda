@@ -12,7 +12,10 @@
       variant="secondary"
       size="icon"
       @click="scrollToTop"
-      class="back-to-top fixed right-4 md:right-6 z-30 lg:z-40 h-11 w-11 rounded-full border shadow-lg transition-all hover:shadow-xl hover:-translate-y-0.5 [&_svg]:size-5"
+      :class="[
+        inline ? 'pointer-events-auto' : 'back-to-top fixed right-4 md:right-6 z-30 lg:z-40',
+        'h-11 w-11 rounded-full border shadow-lg transition-all hover:shadow-xl hover:-translate-y-0.5 [&_svg]:size-5',
+      ]"
       :aria-label="t('common.backToTop')"
     >
       <ChevronUp />
@@ -25,6 +28,10 @@ import { ref, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronUp } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
+
+withDefaults(defineProps<{ inline?: boolean }>(), {
+  inline: false,
+})
 
 const { t } = useI18n()
 const visible = ref(false)

@@ -1,5 +1,8 @@
 <template>
-  <div v-if="visible" class="fixed bottom-5 right-4 z-40 sm:bottom-6 sm:right-6">
+  <div
+    v-if="visible"
+    :class="inline ? 'relative pointer-events-auto' : 'fixed bottom-5 right-4 z-40 sm:bottom-6 sm:right-6'"
+  >
     <!-- Popover Card -->
     <Transition
       enter-active-class="transition duration-150 ease-out"
@@ -11,7 +14,7 @@
     >
       <div
         v-if="open"
-        class="mb-3 w-72 rounded-2xl border bg-card p-4 text-card-foreground shadow-[var(--au-shadow-float)]"
+        class="absolute bottom-full right-0 z-10 mb-3 w-72 max-w-[calc(100vw-2rem)] rounded-2xl border bg-card p-4 text-card-foreground shadow-[var(--au-shadow-float)]"
         role="dialog"
         :aria-label="pillLabel"
       >
@@ -100,6 +103,10 @@ import { Check, Copy, ExternalLink, Headphones, X } from 'lucide-vue-next'
 import { useAppStore } from '../../../stores/app'
 import { getImageUrl } from '../../../utils/image'
 import { isSafeAuroraHref, readAuroraConfig, resolveAuroraLocalized } from '../utils/auroraConfig'
+
+withDefaults(defineProps<{ inline?: boolean }>(), {
+  inline: false,
+})
 
 const { t } = useI18n()
 const appStore = useAppStore()
