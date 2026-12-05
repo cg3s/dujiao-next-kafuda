@@ -42,6 +42,40 @@ func TestAuroraConfigNormalizationAndValidation(t *testing.T) {
 	if field := ValidateAuroraConfigField(bad); field != "aurora_welcome_cta_href" {
 		t.Fatalf("expected aurora_welcome_cta_href for javascript URL, got %q", field)
 	}
+
+	validTheme := NormalizeAuroraConfig(map[string]interface{}{
+		"theme": map[string]interface{}{
+			"preset":    "Emerald",
+			"primary":   "#10A37F",
+			"secondary": "#059669",
+		},
+	})
+	if field := ValidateAuroraConfigField(validTheme); field != "" {
+		t.Fatalf("expected valid theme config, got invalid field %q", field)
+	}
+	themeMap := validTheme["theme"].(map[string]interface{})
+	if themeMap["preset"] != "emerald" || themeMap["primary"] != "#10a37f" {
+		t.Fatalf("expected lowercased theme values, got %+v", themeMap)
+	}
+
+	badThemeColor := NormalizeAuroraConfig(map[string]interface{}{
+		"theme": map[string]interface{}{
+			"preset":  "custom",
+			"primary": "red;background:url(x)",
+		},
+	})
+	if field := ValidateAuroraConfigField(badThemeColor); field != "aurora_theme_primary" {
+		t.Fatalf("expected aurora_theme_primary for invalid hex, got %q", field)
+	}
+
+	badThemePreset := NormalizeAuroraConfig(map[string]interface{}{
+		"theme": map[string]interface{}{
+			"preset": "unknown-preset",
+		},
+	})
+	if field := ValidateAuroraConfigField(badThemePreset); field != "aurora_theme_preset" {
+		t.Fatalf("expected aurora_theme_preset for invalid preset, got %q", field)
+	}
 }
 
 func TestStorefrontTutorialsNormalizationAndValidation(t *testing.T) {

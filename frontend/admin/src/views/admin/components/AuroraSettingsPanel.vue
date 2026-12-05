@@ -88,7 +88,28 @@ const { t } = useI18n()
 const activeSection = ref<'visual' | 'tutorials'>('visual')
 const tutorialsLoaded = ref(false)
 
+const themePresets = [
+  { key: 'indigo', primary: '#4f46e5', secondary: '#7c3aed' },
+  { key: 'emerald', primary: '#10a37f', secondary: '#059669' },
+  { key: 'ocean', primary: '#0284c7', secondary: '#2563eb' },
+  { key: 'amber', primary: '#ea580c', secondary: '#d97706' },
+  { key: 'rose', primary: '#e11d48', secondary: '#db2777' },
+  { key: 'slate', primary: '#18181b', secondary: '#3f3f46' },
+] as const
+
+const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i
+
+const normalizeHex = (raw: unknown, fallback: string): string => {
+  const val = String(raw || '').trim().toLowerCase()
+  return HEX_COLOR_RE.test(val) ? val : fallback
+}
+
 const state = reactive({
+  theme: {
+    preset: 'indigo',
+    primary: '#4f46e5',
+    secondary: '#7c3aed',
+  },
   hero: {
     badge: createLocalized(),
     title: createLocalized(),
@@ -152,6 +173,13 @@ const splitCSV = (raw: string): string[] =>
 
 const hydrateFromModel = (raw: Record<string, unknown> | null | undefined) => {
   const cfg = (raw && typeof raw === 'object' ? raw : {}) as Record<string, any>
+
+  const themeCfg = cfg.theme || {}
+  const presetKey = String(themeCfg.preset || 'indigo').trim().toLowerCase() || 'indigo'
+  const matchedPreset = themePresets.find((p) => p.key === presetKey)
+  state.theme.preset = matchedPreset ? matchedPreset.key : (presetKey === 'custom' ? 'custom' : 'indigo')
+  state.theme.primary = normalizeHex(themeCfg.primary, matchedPreset?.primary || '#4f46e5')
+  state.theme.secondary = normalizeHex(themeCfg.secondary, matchedPreset?.secondary || '#7c3aed')
 
   const hero = cfg.hero || {}
   state.hero.badge = createLocalized(hero.badge)
@@ -232,7 +260,33 @@ const hydrateFromModel = (raw: Record<string, unknown> | null | undefined) => {
     : []
 }
 
+const selectThemePreset = (preset: (typeof themePresets)[number]) => {
+  state.theme.preset = preset.key
+  state.theme.primary = preset.primary
+  state.theme.secondary = preset.secondary
+}
+
+const handleCustomColorInput = (field: 'primary' | 'secondary', value: string) => {
+  state.theme[field] = value.trim().toLowerCase()
+  const matched = themePresets.find(
+    (p) => p.primary === state.theme.primary && p.secondary === state.theme.secondary,
+  )
+  state.theme.preset = matched ? matched.key : 'custom'
+}
+
+const resetThemeColor = () => {
+  selectThemePreset(themePresets[0])
+}
+
+const previewPrimaryColor = computed(() => normalizeHex(state.theme.primary, '#4f46e5'))
+const previewSecondaryColor = computed(() => normalizeHex(state.theme.secondary, '#7c3aed'))
+
 const buildAuroraPayload = (): Record<string, unknown> => ({
+  theme: {
+    preset: state.theme.preset.trim().toLowerCase() || 'indigo',
+    primary: normalizeHex(state.theme.primary, '#4f46e5'),
+    secondary: normalizeHex(state.theme.secondary, '#7c3aed'),
+  },
   hero: {
     badge: { ...state.hero.badge },
     title: { ...state.hero.title },
@@ -517,6 +571,90 @@ defineExpose({
 
     <!-- Visual & Conversion Config -->
     <div v-show="activeSection === 'visual'" class="space-y-6 p-6">
+      <!-- Theme Color -->
+      <div class="rounded-xl border border-border">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/30 px-4 py-3">
+          <h3 class="text-sm font-semibold">{{ t('admin.settings.aurora.themeTitle') }}</h3>
+          <Button type="button" size="sm" variant="outline" @click="resetThemeColor">
+            {{ t('admin.settings.aurora.themeReset') }}
+          </Button>
+        </div>
+        <div class="space-y-4 p-4">
+          <div class="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+            <button
+              v-for="preset in themePresets"
+              :key="preset.key"
+              type="button"
+              class="flex items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs font-medium transition-all"
+              :class="state.theme.preset === preset.key
+                ? 'border-primary bg-primary/10 text-foreground ring-1 ring-primary/30'
+                : 'border-border bg-background text-muted-foreground hover:border-primary/40 hover:text-foreground'"
+              @click="selectThemePreset(preset)"
+            >
+              <span
+                class="h-4 w-4 shrink-0 rounded-full border border-white/25 shadow-xs"
+                :style="{ background: `linear-gradient(135deg, ${preset.primary}, ${preset.secondary})` }"
+              />
+              <span class="truncate">{{ t(`admin.settings.aurora.themePresets.${preset.key}`) }}</span>
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+            <div class="space-y-1.5">
+              <Label class="text-xs text-muted-foreground">{{ t('admin.settings.aurora.themePrimary') }}</Label>
+              <div class="flex items-center gap-2">
+                <input
+                  type="color"
+                  :value="previewPrimaryColor"
+                  class="h-9 w-11 shrink-0 cursor-pointer rounded-md border border-border bg-transparent p-0.5"
+                  @input="handleCustomColorInput('primary', ($event.target as HTMLInputElement).value)"
+                />
+                <Input
+                  :model-value="state.theme.primary"
+                  placeholder="#4f46e5"
+                  class="font-mono text-xs"
+                  @update:model-value="handleCustomColorInput('primary', String($event))"
+                />
+              </div>
+            </div>
+            <div class="space-y-1.5">
+              <Label class="text-xs text-muted-foreground">{{ t('admin.settings.aurora.themeSecondary') }}</Label>
+              <div class="flex items-center gap-2">
+                <input
+                  type="color"
+                  :value="previewSecondaryColor"
+                  class="h-9 w-11 shrink-0 cursor-pointer rounded-md border border-border bg-transparent p-0.5"
+                  @input="handleCustomColorInput('secondary', ($event.target as HTMLInputElement).value)"
+                />
+                <Input
+                  :model-value="state.theme.secondary"
+                  placeholder="#7c3aed"
+                  class="font-mono text-xs"
+                  @update:model-value="handleCustomColorInput('secondary', String($event))"
+                />
+              </div>
+            </div>
+            <div class="space-y-1.5">
+              <Label class="text-xs text-muted-foreground">{{ t('admin.settings.aurora.themePreviewLabel') }}</Label>
+              <div class="flex h-9 items-center gap-2 rounded-lg border border-border bg-muted/20 px-3">
+                <span
+                  class="inline-flex h-6 items-center rounded-full px-3 text-[11px] font-semibold text-white shadow-xs"
+                  :style="{ background: `linear-gradient(135deg, ${previewPrimaryColor}, ${previewSecondaryColor})` }"
+                >
+                  {{ t('admin.settings.aurora.themePreviewBtn') }}
+                </span>
+                <span
+                  class="rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                  :style="{ color: previewPrimaryColor, backgroundColor: `${previewPrimaryColor}1a` }"
+                >
+                  {{ t('admin.settings.aurora.themePreviewBadge') }}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <!-- Hero -->
       <div class="rounded-xl border border-border">
         <div class="flex items-center justify-between border-b border-border bg-muted/30 px-4 py-3">

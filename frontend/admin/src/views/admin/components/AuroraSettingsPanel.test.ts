@@ -16,6 +16,11 @@ vi.mock('vue-i18n', async (importOriginal) => ({
 describe('AuroraSettingsPanel', () => {
   it('hydrates without reactive update loops and exposes buildAuroraPayload', async () => {
     const model = ref<Record<string, unknown>>({
+      theme: {
+        preset: 'emerald',
+        primary: '#10a37f',
+        secondary: '#059669',
+      },
       hero: {
         badge: { 'zh-CN': '正价开通', 'zh-TW': '', 'en-US': '' },
         hot_category_slugs: ['gpt', 'claude'],
@@ -49,6 +54,11 @@ describe('AuroraSettingsPanel', () => {
       expect(api.getSettings).not.toHaveBeenCalled()
 
       const payload = panelRef.value!.buildAuroraPayload()
+      expect(payload.theme).toEqual({
+        preset: 'emerald',
+        primary: '#10a37f',
+        secondary: '#059669',
+      })
       expect(payload.hero.badge['zh-CN']).toBe('正价开通')
       expect(payload.hero.hot_category_slugs).toEqual(['gpt', 'claude'])
       expect(payload.welcome_modal.enabled).toBe(true)

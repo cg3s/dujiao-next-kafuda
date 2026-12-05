@@ -200,14 +200,14 @@ body.aurora-tokens {
 }
 
 .au-btn-gradient {
-  background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+  background: linear-gradient(135deg, var(--au-btn-from, #4f46e5) 0%, var(--au-btn-to, #7c3aed) 100%);
   color: #ffffff;
   transition: opacity 150ms ease, transform 150ms ease, box-shadow 150ms ease;
 }
 
 .au-btn-gradient:hover:not(:disabled) {
   opacity: 0.94;
-  box-shadow: 0 8px 20px -8px rgba(79, 70, 229, 0.65);
+  box-shadow: 0 8px 20px -8px var(--au-brand-shadow, rgba(79, 70, 229, 0.65));
 }
 
 .dark .au-btn-invert {
@@ -220,9 +220,9 @@ body.aurora-tokens {
 }
 
 .au-cta-banner {
-  background: linear-gradient(135deg, #4f46e5 0%, #6d28d9 55%, #7c3aed 100%);
+  background: linear-gradient(135deg, var(--au-btn-from, #4f46e5) 0%, var(--au-btn-to, #7c3aed) 100%);
   border-radius: 20px;
-  box-shadow: 0 20px 44px -22px rgba(79, 70, 229, 0.55);
+  box-shadow: 0 20px 44px -22px var(--au-brand-shadow, rgba(79, 70, 229, 0.55));
 }
 
 .au-footer-dark {

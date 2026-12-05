@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
-import { isSafeAuroraHref, resolveAuroraLocalized } from '../src/templates/aurora/utils/auroraConfig.ts'
+import { buildAuroraThemeVars, isSafeAuroraHref, resolveAuroraLocalized } from '../src/templates/aurora/utils/auroraConfig.ts'
 import {
   buildAuroraBentoCategories,
   buildAuroraPricingMatrixTabs,
@@ -93,6 +93,25 @@ test('aurora config href validator rejects javascript and protocol-relative URLs
   assert.equal(isSafeAuroraHref('javascript:alert(1)'), false)
   assert.equal(isSafeAuroraHref('//evil.example/x'), false)
   assert.equal(resolveAuroraLocalized({ 'zh-CN': '中文', 'en-US': 'English' }, 'en-US'), 'English')
+})
+
+test('buildAuroraThemeVars resolves presets, custom hex colors, dark-mode lift, and rejects invalid hex', () => {
+  assert.deepEqual(buildAuroraThemeVars(undefined, false), {})
+  assert.deepEqual(buildAuroraThemeVars({ preset: 'custom', primary: 'not-a-hex' }, false), {})
+
+  const emeraldLight = buildAuroraThemeVars({ preset: 'emerald' }, false)
+  assert.equal(emeraldLight['--au-brand'], '#10a37f')
+  assert.equal(emeraldLight['--au-btn-from'], '#10a37f')
+  assert.equal(emeraldLight['--au-btn-to'], '#059669')
+  assert.equal(emeraldLight['--ui-accent'], '#10a37f')
+
+  const slateDark = buildAuroraThemeVars({ preset: 'slate' }, true)
+  assert.equal(slateDark['--au-btn-from'], '#18181b')
+  assert.notEqual(slateDark['--au-brand'], '#18181b')
+
+  const custom = buildAuroraThemeVars({ preset: 'custom', primary: '#2563EB', secondary: '#0EA5E9' }, false)
+  assert.equal(custom['--au-brand'], '#2563eb')
+  assert.equal(custom['--au-brand-2'], '#0ea5e9')
 })
 
 test('aurora template is registered and all 3 storefront locales define white-labeled aurora keys', () => {

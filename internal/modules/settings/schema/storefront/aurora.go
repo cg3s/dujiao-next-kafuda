@@ -14,7 +14,20 @@ import (
 	"github.com/dujiao-next/internal/shared/jsonmap"
 )
 
-var tutorialSlugPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,79}$`)
+var (
+	tutorialSlugPattern       = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,79}$`)
+	auroraHexColorPattern     = regexp.MustCompile(`^#[0-9a-f]{6}$`)
+	auroraAllowedThemePresets = map[string]struct{}{
+		"":        {},
+		"indigo":  {},
+		"emerald": {},
+		"ocean":   {},
+		"amber":   {},
+		"rose":    {},
+		"slate":   {},
+		"custom":  {},
+	}
+)
 
 const (
 	auroraMaxTrustBadges       = 8
@@ -113,6 +126,14 @@ func NormalizeAuroraConfig(raw interface{}) map[string]interface{} {
 		return map[string]interface{}{}
 	}
 	out := map[string]interface{}{}
+
+	if themeRaw, ok := cfg["theme"].(map[string]interface{}); ok {
+		out["theme"] = map[string]interface{}{
+			"preset":    strings.ToLower(normalizeAuroraTextLimit(themeRaw["preset"], 32)),
+			"primary":   strings.ToLower(normalizeAuroraTextLimit(themeRaw["primary"], 16)),
+			"secondary": strings.ToLower(normalizeAuroraTextLimit(themeRaw["secondary"], 16)),
+		}
+	}
 
 	if heroRaw, ok := cfg["hero"].(map[string]interface{}); ok {
 		hero := map[string]interface{}{
@@ -312,6 +333,26 @@ func ValidateAuroraConfigField(cfg map[string]interface{}) string {
 			return field
 		}
 		return ""
+	}
+	if theme, ok := cfg["theme"].(map[string]interface{}); ok {
+		if rawPreset, ok := theme["preset"].(string); ok {
+			preset := strings.ToLower(strings.TrimSpace(rawPreset))
+			if _, allowed := auroraAllowedThemePresets[preset]; !allowed {
+				return "aurora_theme_preset"
+			}
+		}
+		if rawPrimary, ok := theme["primary"].(string); ok {
+			primary := strings.ToLower(strings.TrimSpace(rawPrimary))
+			if primary != "" && !auroraHexColorPattern.MatchString(primary) {
+				return "aurora_theme_primary"
+			}
+		}
+		if rawSecondary, ok := theme["secondary"].(string); ok {
+			secondary := strings.ToLower(strings.TrimSpace(rawSecondary))
+			if secondary != "" && !auroraHexColorPattern.MatchString(secondary) {
+				return "aurora_theme_secondary"
+			}
+		}
 	}
 	if spot, ok := cfg["bento_spotlight"].(map[string]interface{}); ok {
 		if f := checkURL("aurora_bento_spotlight_href", spot["href"]); f != "" {

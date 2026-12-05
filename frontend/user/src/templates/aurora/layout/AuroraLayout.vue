@@ -1,5 +1,5 @@
 <template>
-  <div class="aurora-scope">
+  <div class="aurora-scope" :style="auroraThemeVars">
     <!-- Sticky Frosted Glass Header -->
     <header class="au-header sticky top-0 z-50">
       <div class="au-container flex h-full items-center justify-between gap-3">
@@ -380,7 +380,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import {
@@ -408,7 +408,7 @@ import { useTheme } from '../../../utils/theme'
 import AuroraFloatingSupport from '../components/AuroraFloatingSupport.vue'
 import AuroraWelcomeModal from '../components/AuroraWelcomeModal.vue'
 import AuroraEdgePromoTab from '../components/AuroraEdgePromoTab.vue'
-import { isSafeAuroraHref, readAuroraConfig, resolveAuroraLocalized } from '../utils/auroraConfig'
+import { buildAuroraThemeVars, isSafeAuroraHref, readAuroraConfig, resolveAuroraLocalized } from '../utils/auroraConfig'
 import '../styles/aurora.css'
 
 const { t } = useI18n()
@@ -482,6 +482,27 @@ const navItems = computed(() => {
 })
 
 const auroraCfg = computed(() => readAuroraConfig(appStore.config))
+const auroraThemeVars = computed(() => buildAuroraThemeVars(auroraCfg.value.theme, theme.value === 'dark'))
+
+let appliedBodyVarKeys: string[] = []
+const syncBodyThemeVars = (vars: Record<string, string>) => {
+  if (typeof document === 'undefined') return
+  for (const key of appliedBodyVarKeys) {
+    if (!(key in vars)) {
+      document.body.style.removeProperty(key)
+    }
+  }
+  const nextKeys = Object.keys(vars)
+  for (const key of nextKeys) {
+    document.body.style.setProperty(key, vars[key]!)
+  }
+  appliedBodyVarKeys = nextKeys
+}
+
+watch(auroraThemeVars, (vars) => {
+  syncBodyThemeVars(vars)
+}, { immediate: true })
+
 const footerCtaCfg = computed(() => auroraCfg.value.footer_cta)
 const showFooterCta = computed(() => {
   if (footerCtaCfg.value?.enabled === false) return false
@@ -512,9 +533,11 @@ const footerCtaSecondaryHref = computed(() => {
 
 onMounted(() => {
   document.body.classList.add('aurora-tokens')
+  syncBodyThemeVars(auroraThemeVars.value)
 })
 
 onUnmounted(() => {
   document.body.classList.remove('aurora-tokens')
+  syncBodyThemeVars({})
 })
 </script>
