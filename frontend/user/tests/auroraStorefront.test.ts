@@ -1,0 +1,106 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import test from 'node:test'
+import { isSafeAuroraHref, resolveAuroraLocalized } from '../src/templates/aurora/utils/auroraConfig.ts'
+import {
+  buildAuroraBentoCategories,
+  buildAuroraPricingMatrixTabs,
+  getInlineSkuPreviews,
+  getProductStartingPrice,
+} from '../src/templates/aurora/utils/pricingMatrix.ts'
+
+test('aurora pricing matrix groups regions, splits subscription vs credits, and highlights lowest available price', () => {
+  const products = [
+    {
+      id: 1,
+      slug: 'gpt-direct',
+      category_id: 10,
+      category: { id: 10, slug: 'gpt', name: { 'zh-CN': 'GPT' } },
+      fulfillment_type: 'gpt_direct',
+      title: { 'zh-CN': 'GPT Direct' },
+      skus: [
+        { id: 101, sku_code: 'plus-us', price_amount: '150.00', is_active: true, stock_status: 'in_stock', spec_values: { plan: 'plus', country: 'US' } },
+        { id: 102, sku_code: 'plus-ph', price_amount: '128.00', is_active: true, stock_status: 'in_stock', spec_values: { plan: 'plus', country: 'PH' } },
+        { id: 103, sku_code: 'plus-cl', price_amount: '110.00', is_active: true, stock_status: 'out_of_stock', spec_values: { plan: 'plus', country: 'CL' } },
+        { id: 104, sku_code: 'codex-500-us', price_amount: '88.00', is_active: true, stock_status: 'in_stock', spec_values: { plan: 'codex_500', country: 'US', kind: 'credit' } },
+        { id: 105, sku_code: 'codex-500-ph', price_amount: '79.00', is_active: true, stock_status: 'in_stock', spec_values: { plan: 'codex_500', country: 'PH', kind: 'credit' } },
+      ],
+    },
+  ]
+  const categories = [{ id: 10, slug: 'gpt', name: { 'zh-CN': 'GPT' } }]
+  const tabs = buildAuroraPricingMatrixTabs(products, categories, 'zh-CN', [
+    { key: 'oai', label: { 'zh-CN': 'OAI 套餐' }, category_slug: 'gpt', regions: ['US', 'PH', 'CL'], collapsible_credit_group: true },
+  ], 'Popular')
+
+  assert.equal(tabs.length, 1)
+  const tab = tabs[0]!
+  assert.deepEqual(tab.regions.map((r) => r.code), ['US', 'PH', 'CL'])
+  assert.equal(tab.subscriptionRows.length, 1)
+  assert.equal(tab.creditRows.length, 1)
+
+  const plusRow = tab.subscriptionRows[0]!
+  // CL is cheaper (110) but out_of_stock, so PH (128, in_stock) must be marked lowest!
+  assert.equal(plusRow.cells.PH?.isLowest, true)
+  assert.equal(plusRow.cells.US?.isLowest, false)
+  assert.equal(plusRow.cells.CL?.isLowest, false)
+
+  const creditRow = tab.creditRows[0]!
+  assert.equal(creditRow.cells.PH?.isLowest, true)
+  assert.equal(creditRow.cells.US?.isLowest, false)
+})
+
+test('aurora inline SKU preview sorts ascending, caps at 4, and reports remaining count', () => {
+  const product = {
+    fulfillment_type: 'auto',
+    price_amount: '50.00',
+    skus: [
+      { id: 1, sku_code: 'S1', price_amount: '99.00', is_active: true, spec_values: { 'zh-CN': 'A' } },
+      { id: 2, sku_code: 'S2', price_amount: '39.00', is_active: true, spec_values: { 'zh-CN': 'B' } },
+      { id: 3, sku_code: 'S3', price_amount: '59.00', is_active: true, spec_values: { 'zh-CN': 'C' } },
+      { id: 4, sku_code: 'S4', price_amount: '79.00', is_active: true, spec_values: { 'zh-CN': 'D' } },
+      { id: 5, sku_code: 'S5', price_amount: '129.00', is_active: true, spec_values: { 'zh-CN': 'E' } },
+    ],
+  }
+  const preview = getInlineSkuPreviews(product, 'zh-CN', 'Spec', 4)
+  assert.equal(preview.isMultiSku, true)
+  assert.deepEqual(preview.items.map((item) => item.price), [39, 59, 79, 99])
+  assert.equal(preview.remaining, 1)
+  assert.equal(getProductStartingPrice(product), 39)
+})
+
+test('aurora bento categories aggregate product counts, min prices, and tags', () => {
+  const categories = [
+    { id: 1, slug: 'gpt', name: { 'zh-CN': 'GPT' }, icon: '' },
+    { id: 2, slug: 'empty', name: { 'zh-CN': 'Empty' }, icon: '' },
+  ]
+  const products = [
+    { id: 11, category_id: 1, price_amount: '120', tags: ['gpt', 'plus'], skus: [] },
+    { id: 12, category_id: 1, price_amount: '45', tags: ['go'], skus: [] },
+  ]
+  const cards = buildAuroraBentoCategories(products, categories, 'zh-CN')
+  assert.equal(cards.length, 1)
+  assert.equal(cards[0]!.productCount, 2)
+  assert.equal(cards[0]!.minPrice, 45)
+  assert.deepEqual(cards[0]!.tags, ['gpt', 'plus', 'go'])
+})
+
+test('aurora config href validator rejects javascript and protocol-relative URLs', () => {
+  assert.equal(isSafeAuroraHref('/products'), true)
+  assert.equal(isSafeAuroraHref('https://example.com/guide'), true)
+  assert.equal(isSafeAuroraHref('javascript:alert(1)'), false)
+  assert.equal(isSafeAuroraHref('//evil.example/x'), false)
+  assert.equal(resolveAuroraLocalized({ 'zh-CN': '中文', 'en-US': 'English' }, 'en-US'), 'English')
+})
+
+test('aurora template is registered and all 3 storefront locales define white-labeled aurora keys', () => {
+  const registry = readFileSync(new URL('../src/templates/registry.ts', import.meta.url), 'utf8')
+  assert.match(registry, /'aurora'/)
+  for (const locale of ['zh-CN', 'zh-TW', 'en-US']) {
+    const source = readFileSync(new URL(`../src/i18n/locales/${locale}.json`, import.meta.url), 'utf8')
+    const json = JSON.parse(source)
+    assert.ok(json.aurora?.hero?.defaultTitle, `${locale} missing aurora.hero.defaultTitle`)
+    assert.ok(json.aurora?.matrix?.lowest, `${locale} missing aurora.matrix.lowest`)
+    assert.ok(json.aurora?.support?.button, `${locale} missing aurora.support.button`)
+    assert.doesNotMatch(source, /kafuda|quefa|tibo\.ink/i, `${locale} must stay white-labeled`)
+  }
+})

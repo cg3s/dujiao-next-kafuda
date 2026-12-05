@@ -1920,5 +1920,107 @@
     "authInvalid": "Credentials mismatch, please try again",
     "authSubmit": "Save and search",
     "authClear": "Clear saved info"
+  },
+  "aurora": {
+    "nav": {
+      "search": "Search products",
+      "menu": "Open menu",
+      "sms": "SMS Verify",
+      "invoice": "Invoicing"
+    },
+    "support": {
+      "button": "Support",
+      "contactAccount": "Contact",
+      "copy": "Copy",
+      "copied": "Copied",
+      "joinNow": "Contact Now"
+    },
+    "welcome": {
+      "defaultTitle": "Welcome",
+      "hideToday": "Hide today",
+      "hideForever": "Don't show again",
+      "learnMore": "Learn more"
+    },
+    "footerCta": {
+      "title": "Need assistance or bulk purchasing?",
+      "subtitle": "Automated fast delivery, warranty protection, and multi-region direct recharge with transparent billing.",
+      "primaryAction": "Browse Products",
+      "secondaryAction": "Contact Support"
+    },
+    "footer": {
+      "contactUs": "Contact",
+      "store": "Store",
+      "support": "Support",
+      "legal": "Legal"
+    },
+    "hero": {
+      "defaultBadge": "Instant Delivery",
+      "defaultTitle": "Official AI Plans & Direct Recharge",
+      "defaultSubtitle": "Multi-region plans with automated delivery, verifiable receipts, and reliable warranty support.",
+      "searchPlaceholder": "Search products, plans, or keywords…",
+      "searchButton": "Search",
+      "hotLabel": "Popular:",
+      "trustOfficial": "Official Plans",
+      "trustBill": "Verifiable Receipts",
+      "trustWarranty": "Warranty Support",
+      "trustInvoice": "Invoicing Available",
+      "invoiceBanner": "Need an invoice? Check it at checkout (+{rate}% fee)",
+      "learnMore": "Details",
+      "purchaseNotes": "Purchase Notes"
+    },
+    "matrix": {
+      "title": "Popular Plan Pricing",
+      "allProducts": "All Products",
+      "planCol": "Plan",
+      "lowest": "Lowest",
+      "clickHint": "Click any price to buy",
+      "subscriptions": "Subscriptions",
+      "credits": "Credits",
+      "expandMore": "{count} more · Expand",
+      "collapse": "Collapse",
+      "empty": "No comparable plans yet",
+      "regionCount": "{count} regions",
+      "allTab": "Popular"
+    },
+    "bento": {
+      "title": "Services Overview",
+      "subtitle": "Jump straight to each category with live starting prices and item counts",
+      "productCount": "{count} items",
+      "fromPrice": "From {price}",
+      "spotlightAction": "Explore"
+    },
+    "featured": {
+      "title": "Featured Products",
+      "subtitle": "Inline spec prices for faster comparison and one-click checkout",
+      "viewAll": "View all",
+      "moreSpecs": "+{count} more",
+      "fromPrice": "From {price}",
+      "buy": "Buy",
+      "autoDelivery": "Auto delivery",
+      "manualDelivery": "Manual delivery",
+      "directDelivery": "Direct recharge",
+      "featureInstant": "Fast automated fulfillment",
+      "featureWarranty": "Warranty & receipt support"
+    },
+    "updates": {
+      "title": "Latest Updates",
+      "subtitle": "Coupons, announcements, and helpful tips",
+      "noticeTag": "Notice",
+      "readMore": "Read more",
+      "viewAll": "All notices"
+    },
+    "products": {
+      "title": "All Products",
+      "subtitle": "Browse all digital products and direct-recharge plans with instant search and category filters",
+      "allCategories": "All Products",
+      "empty": "No matching products found",
+      "resetFilter": "Reset filters"
+    },
+    "detail": {
+      "tutorialCta": "First time buying? Watch the step-by-step guide",
+      "tutorialView": "View",
+      "instantGuarantee": "Automated fulfillment with real-time order tracking right after payment.",
+      "backToList": "Back to products"
+    }
   }
 }

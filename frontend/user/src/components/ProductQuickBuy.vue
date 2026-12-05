@@ -349,6 +349,7 @@ import { Badge } from '@/components/ui/badge'
 const props = defineProps<{
   product: any
   visible: boolean
+  initialSkuId?: number
 }>()
 
 const emit = defineEmits<{
@@ -582,6 +583,11 @@ const isSkuPurchasable = (sku: any) => {
 const syncSelectedSku = () => {
   const rows = activeSkus.value
   if (rows.length === 0) { selectedSkuId.value = 0; return }
+  const preferred = normalizeSkuId(props.initialSkuId)
+  if (preferred > 0 && rows.some((sku: any) => normalizeSkuId(sku?.id) === preferred)) {
+    selectedSkuId.value = preferred
+    return
+  }
   if (rows.length === 1) { selectedSkuId.value = normalizeSkuId(rows[0]?.id); return }
   const firstAvailable = rows.find((sku: any) => isSkuPurchasable(sku))
   if (firstAvailable) { selectedSkuId.value = normalizeSkuId(firstAvailable?.id); return }
@@ -589,7 +595,7 @@ const syncSelectedSku = () => {
 }
 
 // Reset state when product changes or drawer opens
-watch(() => [props.product, props.visible], () => {
+watch(() => [props.product, props.visible, props.initialSkuId], () => {
   if (props.visible && props.product) {
     purchaseWarning.value = ''
     quantity.value = effectiveMin.value

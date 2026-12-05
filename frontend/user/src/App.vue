@@ -24,6 +24,17 @@
         </ErrorBoundary>
       </AtelierLayout>
 
+      <!-- aurora 模板：极光直充高转化外壳（吸顶磨砂顶栏 + 深海蓝页脚 + 悬浮客服与欢迎弹窗） -->
+      <AuroraLayout v-else-if="activeTemplate === 'aurora' && !isResellerConsole">
+        <ErrorBoundary>
+          <RouterView v-slot="{ Component }">
+            <Transition name="page-fade" mode="out-in">
+              <component :is="Component" />
+            </Transition>
+          </RouterView>
+        </ErrorBoundary>
+      </AuroraLayout>
+
       <!-- classic 模板 / 分销控制台（保持原有结构不变） -->
       <template v-else>
         <Navbar v-if="!isResellerConsole" />
@@ -65,6 +76,7 @@ import MobileBottomNav from './components/MobileBottomNav.vue'
 // 独立模板外壳按需加载，classic 用户不会拉取其 chunk/样式
 const VaultLayout = defineAsyncComponent(() => import('./templates/vault/layout/VaultLayout.vue'))
 const AtelierLayout = defineAsyncComponent(() => import('./templates/atelier/layout/AtelierLayout.vue'))
+const AuroraLayout = defineAsyncComponent(() => import('./templates/aurora/layout/AuroraLayout.vue'))
 
 // config 由 router.beforeEach 统一加载，无需在此重复调用
 const appStore = useAppStore()

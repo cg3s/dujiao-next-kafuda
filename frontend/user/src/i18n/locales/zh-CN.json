@@ -1920,5 +1920,107 @@
     "label": "购买身份",
     "member": "会员购买",
     "guest": "游客可购"
+  },
+  "aurora": {
+    "nav": {
+      "search": "搜索商品",
+      "menu": "展开菜单",
+      "sms": "接码",
+      "invoice": "发票说明"
+    },
+    "support": {
+      "button": "联系客服",
+      "contactAccount": "联系账号",
+      "copy": "复制",
+      "copied": "已复制",
+      "joinNow": "立即联系"
+    },
+    "welcome": {
+      "defaultTitle": "欢迎光临",
+      "hideToday": "今日不再提示",
+      "hideForever": "不再提示",
+      "learnMore": "查看详情"
+    },
+    "footerCta": {
+      "title": "需要更多协助或企业采购？",
+      "subtitle": "支持自动化快速交付、售后质保与多规格直充服务，随时查看选购指南或联系客服。",
+      "primaryAction": "浏览全部商品",
+      "secondaryAction": "联系客服"
+    },
+    "footer": {
+      "contactUs": "联系方式",
+      "store": "商城",
+      "support": "支持",
+      "legal": "条款"
+    },
+    "hero": {
+      "defaultBadge": "自动交付",
+      "defaultTitle": "AI 会员正价直充",
+      "defaultSubtitle": "多地区多规格自动交付，账单透明可查，全天候稳定履约。",
+      "searchPlaceholder": "搜索商品名称、套餐或关键词…",
+      "searchButton": "搜索",
+      "hotLabel": "热门：",
+      "trustOfficial": "正价开通",
+      "trustBill": "账单可查",
+      "trustWarranty": "售后质保",
+      "trustInvoice": "支持开票",
+      "invoiceBanner": "需要发票？结算时勾选，开票附加费 {rate}%",
+      "learnMore": "了解",
+      "purchaseNotes": "完整购买须知"
+    },
+    "matrix": {
+      "title": "热门会员套餐价目表",
+      "allProducts": "全部商品",
+      "planCol": "套餐规格",
+      "lowest": "最低",
+      "clickHint": "点击价格直接下单",
+      "subscriptions": "订阅套餐",
+      "credits": "点数充值",
+      "expandMore": "还有 {count} 项 · 展开",
+      "collapse": "收起",
+      "empty": "暂无可比价规格",
+      "regionCount": "{count} 区",
+      "allTab": "热门套餐"
+    },
+    "bento": {
+      "title": "业务一览",
+      "subtitle": "按业务分类快速直达，实时呈现起步价与在售商品数",
+      "productCount": "{count} 个商品",
+      "fromPrice": "低至 {price}",
+      "spotlightAction": "立即查看"
+    },
+    "featured": {
+      "title": "精选商品",
+      "subtitle": "热门规格直出价格，一键快速购买",
+      "viewAll": "查看全部",
+      "moreSpecs": "+{count} 个规格",
+      "fromPrice": "{price} 起",
+      "buy": "购买",
+      "autoDelivery": "自动交付",
+      "manualDelivery": "人工交付",
+      "directDelivery": "自动直充",
+      "featureInstant": "下单后快速自动履约",
+      "featureWarranty": "售后保障 · 账单可查"
+    },
+    "updates": {
+      "title": "最新动态",
+      "subtitle": "优惠公告、上新通知与使用贴士",
+      "noticeTag": "公告",
+      "readMore": "阅读全文",
+      "viewAll": "全部公告"
+    },
+    "products": {
+      "title": "全部商品",
+      "subtitle": "浏览全部在售数字商品与直充规格，支持关键词与分类筛选",
+      "allCategories": "全部商品",
+      "empty": "暂无符合条件的商品",
+      "resetFilter": "重置筛选"
+    },
+    "detail": {
+      "tutorialCta": "首次购买？查看操作教程",
+      "tutorialView": "查看",
+      "instantGuarantee": "支持自动履约与订单实时追踪，付款后即可按指引完成使用。",
+      "backToList": "返回商品列表"
+    }
   }
 }
