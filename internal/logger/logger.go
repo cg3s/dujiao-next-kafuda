@@ -2,6 +2,7 @@ package logger
 
 import (
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"path/filepath"
@@ -52,12 +53,11 @@ func Init(mode string, options Options) *zap.Logger {
 
 // New 创建日志实例
 func New(mode string, options Options) *zap.Logger {
-	logger, _ := newLogger(mode, options)
-	return logger
+	log, _ := newLogger(mode, options)
+	return log
 }
 
-func newLogger(mode string, options Options) (*zap.Logger, func() error) {
-	noClose := func() error { return nil }
+func newLogger(mode string, options Options) (*zap.Logger, io.Closer) {
 	level := zap.NewAtomicLevelAt(zap.InfoLevel)
 	if strings.EqualFold(strings.TrimSpace(mode), "debug") {
 		level = zap.NewAtomicLevelAt(zap.DebugLevel)
@@ -77,10 +77,10 @@ func newLogger(mode string, options Options) (*zap.Logger, func() error) {
 			zapcore.AddSync(os.Stdout),
 			level,
 		)
-		return zap.New(core, zap.AddCaller(), zap.AddCallerSkip(1)), noClose
+		return zap.New(core, zap.AddCaller(), zap.AddCallerSkip(1)), nil
 	}
 
-	writeSyncer, closeLog, err := newFileWriteSyncer(options)
+	writeSyncer, closer, err := newFileWriteSyncer(options)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "logger init failed, fallback to stdout: %v\n", err)
 		core := zapcore.NewCore(
@@ -88,7 +88,7 @@ func newLogger(mode string, options Options) (*zap.Logger, func() error) {
 			zapcore.AddSync(os.Stdout),
 			level,
 		)
-		return zap.New(core, zap.AddCaller(), zap.AddCallerSkip(1)), noClose
+		return zap.New(core, zap.AddCaller(), zap.AddCallerSkip(1)), nil
 	}
 
 	core := zapcore.NewCore(
@@ -96,7 +96,7 @@ func newLogger(mode string, options Options) (*zap.Logger, func() error) {
 		writeSyncer,
 		level,
 	)
-	return zap.New(core, zap.AddCaller(), zap.AddCallerSkip(1)), closeLog
+	return zap.New(core, zap.AddCaller(), zap.AddCallerSkip(1)), closer
 }
 
 // StdLogger 返回兼容标准库 log 的 logger
@@ -164,7 +164,7 @@ func fallbackLogger() *zap.Logger {
 	return fallbackLog
 }
 
-func newFileWriteSyncer(options Options) (zapcore.WriteSyncer, func() error, error) {
+func newFileWriteSyncer(options Options) (zapcore.WriteSyncer, io.Closer, error) {
 	logFilePath, err := resolveLogFilePath(options)
 	if err != nil {
 		return nil, nil, err
@@ -182,7 +182,7 @@ func newFileWriteSyncer(options Options) (zapcore.WriteSyncer, func() error, err
 	} else {
 		writer.Compress = defaultLogCompress
 	}
-	return zapcore.AddSync(writer), writer.Close, nil
+	return zapcore.AddSync(writer), writer, nil
 }
 
 func resolveLogFilePath(options Options) (string, error) {

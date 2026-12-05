@@ -121,7 +121,7 @@ func (s *Service) ListPublicForTenant(tenant reseller.TenantContext, resellerRep
 
 // ListForUpstreamSync 查询可供下游同步的非直充商品。
 // includeInactive=true 时保留未软删的下架商品，便于下游同步下架状态。
-func (s *Service) ListForUpstreamSync(updatedAfter *time.Time, includeInactive bool, page, pageSize int) ([]productdomain.Product, int64, error) {
+func (s *Service) ListForUpstreamSync(updatedAfter *time.Time, includeInactive bool, page, pageSize int, categoryID uint) ([]productdomain.Product, int64, error) {
 	filter := productcontract.ListFilter{
 		Page:                    page,
 		PageSize:                pageSize,
@@ -129,6 +129,9 @@ func (s *Service) ListForUpstreamSync(updatedAfter *time.Time, includeInactive b
 		WithCategory:            true,
 		UpdatedAfter:            updatedAfter,
 		ExcludeFulfillmentTypes: []string{constants.FulfillmentTypeKafudaGPT, constants.FulfillmentTypeQuefaHosted},
+	}
+	if categoryID != 0 {
+		filter.CategoryIDs = []uint{categoryID}
 	}
 	return s.products.List(filter)
 }

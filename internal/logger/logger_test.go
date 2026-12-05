@@ -25,17 +25,17 @@ func TestResolveLogFilePathDefaultDir(t *testing.T) {
 		t.Fatalf("resolve default log path failed: %v", err)
 	}
 
-	expectedRoot, err := os.Stat(tmpDir)
+	realTmpDir, err := filepath.EvalSymlinks(tmpDir)
 	if err != nil {
-		t.Fatalf("stat temp dir: %v", err)
+		t.Fatalf("resolve tmp dir symlink failed: %v", err)
 	}
-	gotDir := filepath.Dir(got)
-	gotRoot, err := os.Stat(filepath.Dir(gotDir))
+	realGot, err := filepath.EvalSymlinks(filepath.Dir(got))
 	if err != nil {
-		t.Fatalf("stat log root: %v", err)
+		t.Fatalf("resolve got dir symlink failed: %v", err)
 	}
-	if filepath.Base(gotDir) != defaultLogDirName || !os.SameFile(gotRoot, expectedRoot) {
-		t.Fatalf("unexpected log dir: got=%s expected=%s", gotDir, filepath.Join(tmpDir, defaultLogDirName))
+	expectedDir := filepath.Join(realTmpDir, defaultLogDirName)
+	if realGot != expectedDir {
+		t.Fatalf("unexpected log dir: got=%s expected=%s", realGot, expectedDir)
 	}
 	if filepath.Base(got) != defaultLogFilename {
 		t.Fatalf("unexpected log filename: %s", filepath.Base(got))
@@ -51,12 +51,10 @@ func TestNewReleaseWritesToConfiguredFile(t *testing.T) {
 		Dir:      tmpDir,
 		Filename: "release.log",
 	}
-	log, closeLog := newLogger("release", cfg)
-	t.Cleanup(func() {
-		if err := closeLog(); err != nil {
-			t.Errorf("close release log: %v", err)
-		}
-	})
+	log, closer := newLogger("release", cfg)
+	if closer != nil {
+		t.Cleanup(func() { _ = closer.Close() })
+	}
 	log.Info("release-log-test")
 	_ = log.Sync()
 

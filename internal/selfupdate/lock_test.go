@@ -4,9 +4,17 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"testing"
 )
+
+func requireSelfUpdatePlatform(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+		t.Skip("self-update file lock tests only run on linux and darwin")
+	}
+}
 
 // TestBinaryLockIsExclusive 第二次获取必须失败而不是阻塞等待——
 // 用户点了「回滚」，我们要立刻告诉他有别的操作在跑，而不是把 HTTP 请求挂住。
