@@ -33,6 +33,7 @@ const orderEmailTemplateTabRef = ref<InstanceType<typeof SettingsOrderEmailTempl
 const navigationTabRef = ref<InstanceType<typeof SettingsNavigationTab>>()
 const homeAnnouncementTabRef = ref<InstanceType<typeof SettingsHomeAnnouncementTab>>()
 const upstreamSyncTabRef = ref<InstanceType<typeof SettingsUpstreamSyncTab>>()
+const auroraPanelRef = ref<InstanceType<typeof AuroraSettingsPanel>>()
 const siteIconPickerRef = ref<InstanceType<typeof MediaPicker> | null>(null)
 const siteLogoPickerRef = ref<InstanceType<typeof MediaPicker> | null>(null)
 const supportedLanguages = ['zh-CN', 'zh-TW', 'en-US'] as const
@@ -642,7 +643,7 @@ const saveSiteSettings = async () => {
       footer_links: form.footer_links,
       storefront_template: form.storefront_template,
       template_mode: form.template_mode,
-      aurora_config: form.aurora_config,
+      aurora_config: auroraPanelRef.value ? auroraPanelRef.value.buildAuroraPayload() : form.aurora_config,
       invoice_config: {
         enabled: form.invoice_config.enabled,
         surcharge_rate_percent: clampNumber(form.invoice_config.surcharge_rate_percent, 0, 100, 10),
@@ -1398,7 +1399,8 @@ onMounted(() => {
       </div>
 
       <AuroraSettingsPanel
-        v-model="form.aurora_config"
+        ref="auroraPanelRef"
+        :model-value="form.aurora_config"
         :current-lang="currentLang"
       />
       </TabsContent>

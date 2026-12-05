@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
 import { Button } from '@/components/ui/button'
@@ -83,14 +83,10 @@ const props = defineProps<{
   currentLang: SupportedLanguage
 }>()
 
-const emit = defineEmits<{
-  (e: 'update:modelValue', value: Record<string, unknown>): void
-}>()
-
 const { t } = useI18n()
 
 const activeSection = ref<'visual' | 'tutorials'>('visual')
-const syncingFromProp = ref(false)
+const tutorialsLoaded = ref(false)
 
 const state = reactive({
   hero: {
@@ -155,7 +151,6 @@ const splitCSV = (raw: string): string[] =>
     .filter(Boolean)
 
 const hydrateFromModel = (raw: Record<string, unknown> | null | undefined) => {
-  syncingFromProp.value = true
   const cfg = (raw && typeof raw === 'object' ? raw : {}) as Record<string, any>
 
   const hero = cfg.hero || {}
@@ -235,8 +230,6 @@ const hydrateFromModel = (raw: Record<string, unknown> | null | undefined) => {
         duration: String(item?.duration || ''),
       }))
     : []
-
-  syncingFromProp.value = false
 }
 
 const buildAuroraPayload = (): Record<string, unknown> => ({
@@ -323,14 +316,11 @@ watch(
   { immediate: true },
 )
 
-watch(
-  state,
-  () => {
-    if (syncingFromProp.value) return
-    emit('update:modelValue', buildAuroraPayload())
-  },
-  { deep: true },
-)
+watch(activeSection, (section) => {
+  if (section === 'tutorials' && !tutorialsLoaded.value) {
+    void fetchTutorials()
+  }
+})
 
 const addMatrixTab = () => {
   state.pricing_matrix.tabs.push({
@@ -381,6 +371,7 @@ const activeTutorial = computed(() => tutorials.value[selectedTutorialIndex.valu
 
 const fetchTutorials = async () => {
   tutorialsLoading.value = true
+  tutorialsLoaded.value = true
   try {
     const res = await adminAPI.getSettings({ key: 'storefront_tutorials' })
     const rawItems = (res.data?.data as Record<string, unknown> | undefined)?.items
@@ -490,10 +481,6 @@ const saveTutorials = async () => {
     tutorialsSaving.value = false
   }
 }
-
-onMounted(() => {
-  fetchTutorials()
-})
 
 defineExpose({
   buildAuroraPayload,
