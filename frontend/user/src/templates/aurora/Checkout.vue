@@ -87,6 +87,41 @@
             <Input id="au-coupon" v-model="couponCode" :placeholder="t('checkout.couponPlaceholder')" />
           </section>
 
+          <!-- Invoice -->
+          <section v-if="invoiceEnabled" class="au-card p-5 space-y-3.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <label class="inline-flex items-center gap-2.5 cursor-pointer text-sm font-bold text-foreground">
+                <Checkbox :model-value="invoiceRequested" @update:model-value="invoiceRequested = Boolean($event)" />
+                <span>{{ t('invoice.checkoutToggle') }}</span>
+                <span class="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
+                  +{{ invoiceRatePercent }}%
+                </span>
+              </label>
+              <RouterLink to="/invoice" class="text-xs font-medium text-primary hover:underline">
+                {{ t('invoice.viewPolicyAndCalc') }} →
+              </RouterLink>
+            </div>
+            <p class="text-xs text-muted-foreground">{{ t('invoice.checkoutHint', { rate: invoiceRatePercent }) }}</p>
+            <div v-if="invoiceRequested" class="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2">
+              <div>
+                <label class="mb-1 block text-xs font-medium text-muted-foreground">{{ t('invoice.fields.title') }} *</label>
+                <Input v-model="invoiceTitle" :placeholder="t('invoice.fields.titlePlaceholder')" />
+              </div>
+              <div>
+                <label class="mb-1 block text-xs font-medium text-muted-foreground">{{ t('invoice.fields.taxNo') }}</label>
+                <Input v-model="invoiceTaxNo" :placeholder="t('invoice.fields.taxNoPlaceholder')" />
+              </div>
+              <div>
+                <label class="mb-1 block text-xs font-medium text-muted-foreground">{{ t('invoice.fields.email') }} *</label>
+                <Input v-model="invoiceEmail" type="email" :placeholder="t('invoice.fields.emailPlaceholder')" />
+              </div>
+              <div>
+                <label class="mb-1 block text-xs font-medium text-muted-foreground">{{ t('invoice.fields.remark') }}</label>
+                <Input v-model="invoiceRemark" :placeholder="t('invoice.fields.remarkPlaceholder')" />
+              </div>
+            </div>
+          </section>
+
           <!-- Guest / Login Mode -->
           <section v-if="!userAuthStore.isAuthenticated" class="au-card p-5 space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
@@ -171,6 +206,10 @@
             <div v-if="hasPositiveAmount(previewMemberDiscount)" class="flex justify-between text-emerald-600 dark:text-emerald-400">
               <span>{{ t('checkout.memberDiscount') }}</span>
               <span class="font-mono">-{{ formatDiscountPrice(previewMemberDiscount, previewCurrency) }}</span>
+            </div>
+            <div v-if="invoiceEnabled && invoiceRequested && hasPositiveAmount(previewInvoiceFee)" class="flex justify-between text-primary">
+              <span>{{ t('invoice.surchargeLabel', { rate: invoiceRatePercent }) }}</span>
+              <span class="font-mono">+{{ formatPrice(previewInvoiceFee, previewCurrency) }}</span>
             </div>
             <div class="flex items-baseline justify-between border-t border-border pt-3">
               <span class="text-sm font-bold text-foreground">{{ t('checkout.totalPayable') }}</span>
@@ -276,6 +315,7 @@ const {
   checkoutItemCurrency, checkoutItemPriceParts, checkoutItemOriginalPriceParts, checkoutItemHasPriceDiscount,
   manualFormProducts, manualFormData, submitAttempted, getManualFieldLabel, getManualFieldPlaceholder, manualFieldError,
   couponCode, isResellerTenant,
+  invoiceEnabled, invoiceRequested, invoiceTitle, invoiceTaxNo, invoiceEmail, invoiceRemark, invoiceRatePercent, previewInvoiceFee,
   checkoutMode, guestEmail, guestPassword,
   guestCaptchaEnabled, captchaProvider, guestCaptchaPayload, guestTurnstileToken, guestTurnstileSiteKey,
   guestImageCaptchaRef, guestTurnstileRef, handleGuestCaptchaConfigStale,

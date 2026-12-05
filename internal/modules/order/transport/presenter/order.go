@@ -74,6 +74,11 @@ type OrderDetail struct {
 	MemberDiscountAmount     money.Amount      `json:"member_discount_amount"`
 	PromotionDiscountAmount  money.Amount      `json:"promotion_discount_amount"`
 	WholesaleDiscountAmount  money.Amount      `json:"wholesale_discount_amount"`
+	InvoiceRequested         bool              `json:"invoice_requested"`
+	InvoiceFeeRatePercent    money.Amount      `json:"invoice_fee_rate_percent"`
+	InvoiceFeeAmount         money.Amount      `json:"invoice_fee_amount"`
+	InvoiceInfo              jsonmap.JSON      `json:"invoice_info,omitempty"`
+	InvoiceStatus            string            `json:"invoice_status,omitempty"`
 	TotalAmount              money.Amount      `json:"total_amount"`
 	WalletPaidAmount         money.Amount      `json:"wallet_paid_amount"`
 	OnlinePaidAmount         money.Amount      `json:"online_paid_amount"`
@@ -112,6 +117,11 @@ func NewOrderDetail(o *orderdomain.Order) OrderDetail {
 		MemberDiscountAmount:    o.MemberDiscountAmount,
 		PromotionDiscountAmount: o.PromotionDiscountAmount,
 		WholesaleDiscountAmount: o.WholesaleDiscountAmount,
+		InvoiceRequested:        o.InvoiceRequested,
+		InvoiceFeeRatePercent:   o.InvoiceFeeRatePercent,
+		InvoiceFeeAmount:        o.InvoiceFeeAmount,
+		InvoiceInfo:             orderdomain.MaskInvoiceInfo(o.InvoiceInfoJSON),
+		InvoiceStatus:           o.InvoiceStatus,
 		TotalAmount:             o.TotalAmount,
 		WalletPaidAmount:        o.WalletPaidAmount,
 		OnlinePaidAmount:        o.OnlinePaidAmount,

@@ -55,6 +55,9 @@ func reserveParentRefund(orderStore ordercontract.Store, order *orderdomain.Orde
 	if parent == nil {
 		return ErrOrderNotFound
 	}
+	if parent.InvoiceRequested && parent.InvoiceStatus == constants.OrderInvoiceStatusIssued {
+		return ErrOrderInvoiceIssuedRefundBlocked
+	}
 	parentRefunded := parent.RefundedAmount.Decimal.Round(2)
 	if amount.GreaterThan(parent.TotalAmount.Decimal.Sub(parentRefunded).Round(2)) {
 		return walletcontract.ErrRefundExceeded

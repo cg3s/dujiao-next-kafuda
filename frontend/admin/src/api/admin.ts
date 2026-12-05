@@ -748,6 +748,8 @@ export const adminAPI = {
     api.post(`/admin/orders/${id}/direct-manual-refund`, data),
   manualConfirmOrderPayment: (id: number, data: AdminManualConfirmPaymentPayload) =>
     api.post(`/admin/orders/${id}/manual-confirm-payment`, data),
+  updateOrderInvoiceStatus: (id: number, invoice_status: string) =>
+    api.patch(`/admin/orders/${id}/invoice-status`, { invoice_status }),
   getOrderRefunds: (params?: Record<string, unknown>) => api.get('/admin/order-refunds', { params }),
   getOrderRefund: (id: number) => api.get(`/admin/order-refunds/${id}`),
   updateOrderRefundPaymentFee: (id: number, data: AdminUpdateRefundPaymentFeePayload) =>

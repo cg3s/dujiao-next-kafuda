@@ -93,3 +93,22 @@ func TestStorefrontTutorialsNormalizationAndValidation(t *testing.T) {
 		t.Fatalf("expected tutorial_video_url, got %q", field)
 	}
 }
+
+func TestInvoiceConfigNormalization(t *testing.T) {
+	def := DefaultInvoiceConfig()
+	if def.Enabled || def.SurchargeRatePercent != 10 || def.MinAmount != 0 {
+		t.Fatalf("unexpected default invoice config: %+v", def)
+	}
+	clamped := DecodeInvoiceConfig(map[string]interface{}{
+		"enabled":                true,
+		"surcharge_rate_percent": 150.556,
+		"min_amount":             -20,
+		"notes":                  map[string]interface{}{"zh-CN": "开票说明"},
+	})
+	if !clamped.Enabled || clamped.SurchargeRatePercent != 100 || clamped.MinAmount != 0 {
+		t.Fatalf("unexpected clamped invoice config: %+v", clamped)
+	}
+	if clamped.Notes["zh-CN"] != "开票说明" {
+		t.Fatalf("expected localized note, got %+v", clamped.Notes)
+	}
+}

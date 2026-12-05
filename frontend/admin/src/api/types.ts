@@ -199,6 +199,16 @@ export interface AdminOrder {
   promotion_discount_amount: number
   wholesale_discount_amount?: number
   member_discount_amount?: number
+  invoice_requested?: boolean
+  invoice_fee_rate_percent?: number | string
+  invoice_fee_amount?: number | string
+  invoice_info?: {
+    title?: string
+    tax_no?: string
+    email?: string
+    remark?: string
+  }
+  invoice_status?: 'pending' | 'issued' | 'voided' | ''
   total_amount: number
   wallet_paid_amount: number
   online_paid_amount: number

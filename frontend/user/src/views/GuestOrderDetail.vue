@@ -368,6 +368,13 @@
               <div class="text-foreground tabular-nums mt-1">{{ formatMoney(order.total_amount,
                 order.currency) }}</div>
             </div>
+            <div v-if="order.invoice_requested" class="rounded-2xl border border-primary/25 bg-primary/5 p-4">
+              <div class="text-xs text-primary">{{ t('invoice.surchargeLabel', { rate: order.invoice_fee_rate_percent || 0 }) }} · {{ t(`invoice.status.${order.invoice_status || 'pending'}`) }}</div>
+              <div class="text-primary tabular-nums mt-1 font-semibold">{{ formatMoney(order.invoice_fee_amount, order.currency) }}</div>
+              <div v-if="order.invoice_info?.title" class="mt-1 text-[11px] text-muted-foreground truncate">
+                {{ order.invoice_info.title }} <span v-if="order.invoice_info.email">({{ order.invoice_info.email }})</span>
+              </div>
+            </div>
             <div v-if="hasDiscountAmount(order.member_discount_amount)" class="border border-amber-200 bg-amber-50/50 dark:border-amber-800 dark:bg-amber-950/30 rounded-xl p-4">
               <div class="text-xs text-amber-700 dark:text-amber-400">{{ t('orderDetail.amountMemberDiscount') }}</div>
               <div class="text-amber-700 dark:text-amber-400 tabular-nums mt-1">{{ formatDiscountMoney(order.member_discount_amount,

@@ -372,6 +372,13 @@
               <div class="text-foreground tabular-nums mt-1">{{ formatMoney(order.total_amount,
                 order.currency) }}</div>
             </div>
+            <div v-if="order.invoice_requested" class="rounded-2xl border border-primary/25 bg-primary/5 p-4">
+              <div class="text-xs text-primary">{{ t('invoice.surchargeLabel', { rate: order.invoice_fee_rate_percent || 0 }) }} · {{ t(`invoice.status.${order.invoice_status || 'pending'}`) }}</div>
+              <div class="text-primary tabular-nums mt-1 font-semibold">{{ formatMoney(order.invoice_fee_amount, order.currency) }}</div>
+              <div v-if="order.invoice_info?.title" class="mt-1 text-[11px] text-muted-foreground truncate">
+                {{ order.invoice_info.title }} <span v-if="order.invoice_info.email">({{ order.invoice_info.email }})</span>
+              </div>
+            </div>
             <div v-if="hasAmount(order.wallet_paid_amount)" class="rounded-2xl bg-secondary/60 p-4">
               <div class="text-xs text-muted-foreground">{{ t('orderDetail.amountWalletPaid') }}</div>
               <div class="text-foreground tabular-nums mt-1">{{ formatMoney(order.wallet_paid_amount,

@@ -84,6 +84,29 @@ export function useCheckout() {
   const totalItems = computed(() => cartItems.value.reduce((sum, item) => sum + item.quantity, 0))
   const couponCode = ref('')
   const normalizedCouponCode = computed(() => couponCode.value.trim())
+
+  // Invoice state (opt-in when site invoice_config.enabled === true)
+  const invoiceConfig = computed(() => {
+    const raw = (appStore.config as Record<string, any> | null)?.invoice_config
+    return {
+      enabled: raw?.enabled === true,
+      surchargeRatePercent: Number(raw?.surcharge_rate_percent ?? 10) || 0,
+      minAmount: Number(raw?.min_amount ?? 0) || 0,
+    }
+  })
+  const invoiceEnabled = computed(() => invoiceConfig.value.enabled)
+  const invoiceRequested = ref(false)
+  const invoiceTitle = ref('')
+  const invoiceTaxNo = ref('')
+  const invoiceEmail = ref('')
+  const invoiceRemark = ref('')
+  const invoiceEmailValid = computed(() => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(invoiceEmail.value.trim()))
+  const invoiceRatePercent = computed(() => {
+    const fromPreview = Number(preview.value?.invoice_fee_rate_percent)
+    if (Number.isFinite(fromPreview) && fromPreview > 0) return fromPreview
+    return invoiceConfig.value.surchargeRatePercent
+  })
+  const previewInvoiceFee = computed(() => preview.value?.invoice_fee_amount ?? '0')
   const submitting = ref(false)
   const error = ref('')
   const preview = ref<any>(null)
@@ -641,6 +664,11 @@ export function useCheckout() {
       return t('cart.minPurchaseNotMet', { count: itemPurchaseMin(minBlockedItem) })
     }
     if (walletOnlyPayment.value && hasHostedRechargeItems.value) return t('hostedRecharge.walletOnlyUnavailable')
+    if (invoiceEnabled.value && invoiceRequested.value) {
+      if (!invoiceTitle.value.trim() || !invoiceEmailValid.value) {
+        return t('invoice.errors.infoInvalid')
+      }
+    }
     if (walletOnlyPayment.value && expectedOnlinePayCents.value > 0) return t('payment.walletInsufficientHint')
     const selectedChannel = hasDirectItems.value ? selectedPaymentChannel.value : selectedChannelId.value
     if (!walletOnlyPayment.value && requiresOnlineChannel.value && !selectedChannel) return t('checkout.errors.selectPayment')
@@ -689,13 +717,25 @@ export function useCheckout() {
         : item.fulfillmentType || undefined,
   }))
 
-  const buildOrderPayload = () => ({
-    coupon_code: normalizedCouponCode.value || undefined,
-    affiliate_code: getAffiliateCode() || undefined,
-    affiliate_visitor_key: getAffiliateVisitorKey() || undefined,
-    items: buildItemsPayload(),
-    manual_form_data: buildManualFormDataPayload(),
-  })
+  const buildOrderPayload = () => {
+    const payload: Record<string, any> = {
+      coupon_code: normalizedCouponCode.value || undefined,
+      affiliate_code: getAffiliateCode() || undefined,
+      affiliate_visitor_key: getAffiliateVisitorKey() || undefined,
+      items: buildItemsPayload(),
+      manual_form_data: buildManualFormDataPayload(),
+    }
+    if (invoiceEnabled.value && invoiceRequested.value) {
+      payload.invoice_requested = true
+      payload.invoice_info = {
+        title: invoiceTitle.value.trim(),
+        tax_no: invoiceTaxNo.value.trim(),
+        email: invoiceEmail.value.trim(),
+        remark: invoiceRemark.value.trim(),
+      }
+    }
+    return payload
+  }
 
   const isCurrentCheckout = (revision: number) => revision === checkoutRevision && isCurrentSession()
 
@@ -955,7 +995,7 @@ export function useCheckout() {
   watch(
     () => [cartItems.value, manualFormFingerprint.value, normalizedCouponCode.value, checkoutMode.value,
       guestEmail.value, guestPassword.value, userAuthStore.isAuthenticated, userAuthStore.token,
-      directCheckoutError.value, route.fullPath],
+      directCheckoutError.value, route.fullPath, invoiceRequested.value],
     () => {
       checkoutRevision++
       directPreviewRetryable.value = false
@@ -1275,6 +1315,15 @@ export function useCheckout() {
     // coupon
     couponCode,
     isResellerTenant,
+    // invoice
+    invoiceEnabled,
+    invoiceRequested,
+    invoiceTitle,
+    invoiceTaxNo,
+    invoiceEmail,
+    invoiceRemark,
+    invoiceRatePercent,
+    previewInvoiceFee,
     // mode select / guest
     checkoutMode,
     canGuestCheckout,

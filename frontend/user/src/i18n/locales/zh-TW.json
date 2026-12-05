@@ -2033,5 +2033,83 @@
     "watched": "已看",
     "stepsTitle": "圖文步驟指引",
     "faqTitle": "常見問題"
+  },
+  "invoice": {
+    "pageBadge": "企業報銷與開票服務",
+    "pageTitle": "開票費用計算器與規則說明",
+    "pageSubtitle": "支援在結算時自助勾選開票，系統按商品折後淨額即時加收 {rate}% 開票附加費，電子發票發送至指定信箱。",
+    "rateHighlightLabel": "目前開票附加費率",
+    "rateUnit": "按折後淨額計收",
+    "statusActive": "開票服務已開啟",
+    "statusDisabled": "目前暫未開啟結帳開票",
+    "jumpToNotes": "查看購買與開票須知",
+    "checkoutToggle": "需要開具電子發票",
+    "viewPolicyAndCalc": "費用試算與開票規則",
+    "checkoutHint": "勾選後將按商品淨額加收 {rate}% 開票附加費，發票開具後發送至您填寫的信箱。",
+    "surchargeLabel": "開票附加費 ({rate}%)",
+    "status": {
+      "pending": "待開票",
+      "issued": "已開票",
+      "voided": "已作廢"
+    },
+    "fields": {
+      "title": "發票抬頭",
+      "titlePlaceholder": "公司名稱或個人姓名",
+      "taxNo": "統一編號 / 稅號",
+      "taxNoPlaceholder": "企業發票請填寫稅號（可選）",
+      "email": "收票信箱",
+      "emailPlaceholder": "用於接收電子發票 PDF",
+      "remark": "備註",
+      "remarkPlaceholder": "其他開票要求（可選）"
+    },
+    "errors": {
+      "infoInvalid": "請填寫完整的發票抬頭與有效的收票信箱"
+    },
+    "calculator": {
+      "title": "開票費用即時試算",
+      "subtitle": "輸入預計消費金額，即時查看開票附加費與預估支付總額",
+      "amountLabel": "商品金額",
+      "channelFeeLabel": "支付通道費率預估",
+      "noChannelFee": "無額外通道費",
+      "goodsSubtotal": "商品折後淨額",
+      "estimatedChannelFee": "預估支付通道費 ({rate}%)",
+      "estimatedTotal": "預計實付總額",
+      "orderTotal": "含稅訂單總額",
+      "disclaimer": "實際金額以結算頁伺服器端即時計算為準；優惠券與返利基數僅按商品折後淨額計算，不含開票附加費。"
+    },
+    "rules": {
+      "title": "開票規則說明",
+      "typeTitle": "發票類型",
+      "typeDesc": "支援電子普通發票（PDF 格式），適用於企業報銷與合規記帳。",
+      "rateTitle": "附加費標準",
+      "rateDesc": "按商品折後淨額加收 {rate}% 開票附加費，並在結算頁透明展示，隨訂單一併支付。",
+      "deliveryTitle": "開具時效",
+      "deliveryDesc": "訂單支付完成後，財務人員通常在 1–3 個工作日內完成開票並發送至收票信箱。",
+      "infoTitle": "資訊核對",
+      "infoDesc": "請確保發票抬頭、統一編號與信箱準確無誤，開具後原則上不支援修改抬頭。",
+      "refundTitle": "退款與作廢",
+      "refundDesc": "未開票訂單全額退款時附加費一併退回；已開票訂單須由財務先作廢發票後方可辦理退款。",
+      "thresholdTitle": "起開金額",
+      "thresholdMinDesc": "單筆訂單商品淨額需滿 {min} 方可申請開票。",
+      "thresholdAnyDesc": "不設最低起開金額限制，任意正常訂單均可在結算時勾選開票。"
+    },
+    "workflow": {
+      "title": "4 步完成開票",
+      "s1Title": "選擇商品進入結算",
+      "s1Desc": "挑選所需方案或規格並進入結算頁面。",
+      "s2Title": "勾選開票並填寫抬頭",
+      "s2Desc": "填寫公司抬頭、稅號（可選）與接收電子發票的信箱。",
+      "s3Title": "確認總額並支付",
+      "s3Desc": "核對包含開票附加費的即時總額後完成支付。",
+      "s4Title": "查收電子發票",
+      "s4Desc": "後台審核開具後，電子發票將直達您的收票信箱。"
+    },
+    "notes": {
+      "title": "購買與開票須知",
+      "item1": "數位商品與直充類服務一經交付生效，非品質問題原則上不支援無理由退款，請在下單前核對規格與帳號資訊。",
+      "item2": "開票附加費不計入優惠券滿減門檻，亦不計入推廣返利佣金計算基數。",
+      "item3": "如需補開發票或更正未開具的抬頭資訊，請在訂單完成前聯繫線上客服協助處理。",
+      "item4": "已標記「已開票」的訂單如需售後退款，需先配合完成電子發票作廢流程。"
+    }
   }
 }

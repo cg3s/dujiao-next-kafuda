@@ -54,6 +54,13 @@ func IsDirectRechargeFulfillment(value string) bool {
 	return value == FulfillmentTypeKafudaGPT || value == FulfillmentTypeQuefaHosted
 }
 
+// 订单开票状态常量
+const (
+	OrderInvoiceStatusPending = "pending"
+	OrderInvoiceStatusIssued  = "issued"
+	OrderInvoiceStatusVoided  = "voided"
+)
+
 // 支付状态常量
 const (
 	PaymentStatusInitiated = "initiated"

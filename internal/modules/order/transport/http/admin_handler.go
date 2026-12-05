@@ -61,6 +61,7 @@ type OrderQuery interface {
 	ListOrdersForAdmin(filter OrderListFilter) ([]orderdomain.Order, int64, error)
 	GetOrderForAdmin(orderID uint) (*orderdomain.Order, error)
 	UpdateOrderStatus(orderID uint, status string) (*orderdomain.Order, error)
+	UpdateOrderInvoiceStatus(orderID uint, status string) (*orderdomain.Order, error)
 }
 
 // UserDirectory 用户目录端口。
@@ -645,6 +646,41 @@ func (h *AdminHandler) AdminUpdateOrderStatus(c *gin.Context) {
 			ginutil.RespondError(c, response.CodeNotFound, "error.order_not_found", nil)
 		case errors.Is(err, ErrOrderStatusInvalid):
 			ginutil.RespondError(c, response.CodeBadRequest, "error.order_status_invalid", nil)
+		default:
+			ginutil.RespondError(c, response.CodeInternal, "error.order_update_failed", err)
+		}
+		return
+	}
+
+	response.Success(c, order)
+}
+
+// AdminUpdateOrderInvoiceStatusRequest 管理端更新订单开票状态请求
+type AdminUpdateOrderInvoiceStatusRequest struct {
+	InvoiceStatus string `json:"invoice_status" binding:"required"`
+}
+
+// AdminUpdateOrderInvoiceStatus 管理端更新订单开票状态（pending / issued / voided）
+func (h *AdminHandler) AdminUpdateOrderInvoiceStatus(c *gin.Context) {
+	orderID, err := ginutil.ParseParamUint(c, "id")
+	if err != nil {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.order_item_invalid", nil)
+		return
+	}
+
+	var req AdminUpdateOrderInvoiceStatusRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		ginutil.RespondBindError(c, err)
+		return
+	}
+
+	order, err := h.orders.UpdateOrderInvoiceStatus(orderID, req.InvoiceStatus)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrOrderNotFound):
+			ginutil.RespondError(c, response.CodeNotFound, "error.order_not_found", nil)
+		case errors.Is(err, ErrOrderInvoiceStatusInvalid):
+			ginutil.RespondError(c, response.CodeBadRequest, "error.order_invoice_status_invalid", nil)
 		default:
 			ginutil.RespondError(c, response.CodeInternal, "error.order_update_failed", err)
 		}

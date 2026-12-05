@@ -2,8 +2,10 @@ package settingsstorefront
 
 import (
 	"fmt"
+	"math"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -484,4 +486,83 @@ func ValidateStorefrontTutorialsField(value jsonmap.JSON) string {
 		}
 	}
 	return ""
+}
+
+// InvoiceConfig 站点开票附加费与规则配置。
+type InvoiceConfig struct {
+	Enabled              bool                   `json:"enabled"`
+	SurchargeRatePercent float64                `json:"surcharge_rate_percent"`
+	MinAmount            float64                `json:"min_amount"`
+	Notes                map[string]interface{} `json:"notes"`
+}
+
+// DefaultInvoiceConfig 返回默认开票配置（默认关闭，费率 10%）。
+func DefaultInvoiceConfig() InvoiceConfig {
+	return InvoiceConfig{
+		Enabled:              false,
+		SurchargeRatePercent: 10,
+		MinAmount:            0,
+		Notes:                normalizeAuroraLocalizedField(nil),
+	}
+}
+
+func parseClampedFloat(raw interface{}, minVal, maxVal, fallback float64) float64 {
+	var parsed float64
+	switch v := raw.(type) {
+	case float64:
+		parsed = v
+	case float32:
+		parsed = float64(v)
+	case int:
+		parsed = float64(v)
+	case int64:
+		parsed = float64(v)
+	case string:
+		p, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
+		if err != nil {
+			return fallback
+		}
+		parsed = p
+	default:
+		return fallback
+	}
+	if math.IsNaN(parsed) || math.IsInf(parsed, 0) {
+		return fallback
+	}
+	if parsed < minVal {
+		return minVal
+	}
+	if maxVal >= minVal && parsed > maxVal {
+		return maxVal
+	}
+	return math.Round(parsed*100) / 100
+}
+
+// DecodeInvoiceConfig 解析并归一化开票配置。
+func DecodeInvoiceConfig(raw interface{}) InvoiceConfig {
+	cfg := DefaultInvoiceConfig()
+	m, ok := raw.(map[string]interface{})
+	if !ok || len(m) == 0 {
+		return cfg
+	}
+	cfg.Enabled = settingsvalue.ParseBool(m["enabled"])
+	if rateRaw, exists := m["surcharge_rate_percent"]; exists {
+		cfg.SurchargeRatePercent = parseClampedFloat(rateRaw, 0, 100, cfg.SurchargeRatePercent)
+	}
+	if minRaw, exists := m["min_amount"]; exists {
+		cfg.MinAmount = parseClampedFloat(minRaw, 0, 100000000, 0)
+	}
+	cfg.Notes = normalizeAuroraLocalizedField(m["notes"])
+	return cfg
+}
+
+// NormalizeInvoiceConfig 归一化站点开票配置为 JSON Map。
+func NormalizeInvoiceConfig(raw interface{}) map[string]interface{} {
+	cfg := DecodeInvoiceConfig(raw)
+	return map[string]interface{}{
+		"enabled":                cfg.Enabled,
+		"surcharge_rate_percent": cfg.SurchargeRatePercent,
+		"min_amount":             cfg.MinAmount,
+		"notes":                  cfg.Notes,
+	}
 }

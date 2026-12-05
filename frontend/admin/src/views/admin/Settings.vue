@@ -224,6 +224,12 @@ const form = reactive({
   storefront_template: 'classic' as 'classic' | 'vault' | 'atelier' | 'aurora',
   template_mode: 'card' as 'card' | 'list',
   aurora_config: {} as Record<string, unknown>,
+  invoice_config: {
+    enabled: false,
+    surcharge_rate_percent: 10,
+    min_amount: 0,
+    notes: createLocalizedField(),
+  },
 })
 
 const smtpData = reactive({
@@ -468,6 +474,12 @@ const fetchSettings = async () => {
       form.aurora_config = data.aurora_config && typeof data.aurora_config === 'object'
         ? (data.aurora_config as Record<string, unknown>)
         : {}
+
+      const inv = data.invoice_config as Record<string, unknown> | undefined
+      form.invoice_config.enabled = inv?.enabled === true
+      form.invoice_config.surcharge_rate_percent = clampNumber(inv?.surcharge_rate_percent, 0, 100, 10)
+      form.invoice_config.min_amount = clampNumber(inv?.min_amount, 0, 100000000, 0)
+      form.invoice_config.notes = normalizeLocalizedField(inv?.notes)
     }
 
     if (orderRes.data && orderRes.data.data) {
@@ -631,6 +643,12 @@ const saveSiteSettings = async () => {
       storefront_template: form.storefront_template,
       template_mode: form.template_mode,
       aurora_config: form.aurora_config,
+      invoice_config: {
+        enabled: form.invoice_config.enabled,
+        surcharge_rate_percent: clampNumber(form.invoice_config.surcharge_rate_percent, 0, 100, 10),
+        min_amount: clampNumber(form.invoice_config.min_amount, 0, 100000000, 0),
+        notes: form.invoice_config.notes,
+      },
     },
   }
   await adminAPI.updateSettings(payload)
@@ -932,6 +950,52 @@ onMounted(() => {
               :placeholder="t('admin.settings.order.maxRefundDaysPlaceholder')"
             />
             <p class="text-xs text-muted-foreground">{{ t('admin.settings.order.maxRefundDaysTip') }}</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="rounded-xl border border-border bg-card">
+        <div class="flex flex-col gap-3 border-b border-border bg-muted/40 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 class="text-lg font-semibold">{{ t('admin.settings.invoice.title') }}</h2>
+            <p class="mt-1 text-xs text-muted-foreground">{{ t('admin.settings.invoice.subtitle') }}</p>
+          </div>
+          <span class="rounded bg-muted px-2 py-1 text-xs text-muted-foreground">{{ currentLang }}</span>
+        </div>
+        <div class="space-y-4 p-6">
+          <div class="flex flex-col gap-3 rounded-lg border border-border bg-muted/20 px-4 py-3 sm:flex-row sm:items-center">
+            <Switch id="invoice-enabled" v-model="form.invoice_config.enabled" />
+            <div>
+              <Label for="invoice-enabled" class="text-sm font-medium">{{ t('admin.settings.invoice.enabled') }}</Label>
+              <p class="text-xs text-muted-foreground">{{ t('admin.settings.invoice.enabledDesc') }}</p>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
+            <div class="space-y-2">
+              <label class="text-xs font-medium text-muted-foreground">{{ t('admin.settings.invoice.surchargeRate') }}</label>
+              <Input
+                v-model.number="form.invoice_config.surcharge_rate_percent"
+                type="number"
+                min="0"
+                max="100"
+                step="0.01"
+              />
+              <p class="text-xs text-muted-foreground">{{ t('admin.settings.invoice.surchargeRateTip') }}</p>
+            </div>
+            <div class="space-y-2">
+              <label class="text-xs font-medium text-muted-foreground">{{ t('admin.settings.invoice.minAmount') }}</label>
+              <Input
+                v-model.number="form.invoice_config.min_amount"
+                type="number"
+                min="0"
+                step="0.01"
+              />
+              <p class="text-xs text-muted-foreground">{{ t('admin.settings.invoice.minAmountTip') }}</p>
+            </div>
+            <div class="space-y-2 md:col-span-2">
+              <label class="text-xs font-medium text-muted-foreground">{{ t('admin.settings.invoice.notes') }} ({{ currentLang }})</label>
+              <Textarea v-model="form.invoice_config.notes[currentLang]" rows="3" :placeholder="t('admin.settings.invoice.notesPlaceholder')" />
+            </div>
           </div>
         </div>
       </div>

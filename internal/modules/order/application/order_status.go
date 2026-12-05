@@ -99,3 +99,40 @@ func CalcParentStatus(children []orderdomain.Order, currentStatus string) string
 	}
 	return currentStatus
 }
+
+// UpdateOrderInvoiceStatus 管理员更新已申请开票订单的开票状态（pending / issued / voided）。
+func (s *OrderService) UpdateOrderInvoiceStatus(orderID uint, status string) (*orderdomain.Order, error) {
+	if orderID == 0 || s.orderStore == nil {
+		return nil, ErrOrderNotFound
+	}
+	normalized := strings.ToLower(strings.TrimSpace(status))
+	switch normalized {
+	case constants.OrderInvoiceStatusPending, constants.OrderInvoiceStatusIssued, constants.OrderInvoiceStatusVoided:
+	default:
+		return nil, ErrOrderInvoiceStatusInvalid
+	}
+	order, err := s.orderStore.GetByID(orderID)
+	if err != nil {
+		return nil, ErrOrderFetchFailed
+	}
+	if order == nil {
+		return nil, ErrOrderNotFound
+	}
+	if !order.InvoiceRequested {
+		return nil, ErrOrderInvoiceStatusInvalid
+	}
+	now := time.Now()
+	if err := s.orderStore.UpdateFields(order.ID, map[string]interface{}{
+		"invoice_status": normalized,
+		"updated_at":     now,
+	}); err != nil {
+		return nil, ErrOrderUpdateFailed
+	}
+	updated, err := s.orderStore.GetByID(order.ID)
+	if err == nil && updated != nil {
+		return updated, nil
+	}
+	order.InvoiceStatus = normalized
+	order.UpdatedAt = now
+	return order, nil
+}

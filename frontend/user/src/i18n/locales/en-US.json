@@ -2033,5 +2033,83 @@
     "watched": "watched",
     "stepsTitle": "Step-by-Step Guide",
     "faqTitle": "Frequently Asked Questions"
+  },
+  "invoice": {
+    "pageBadge": "Corporate Invoicing",
+    "pageTitle": "Invoice Calculator & Policy",
+    "pageSubtitle": "Request an electronic invoice right at checkout with a transparent {rate}% surcharge on net product subtotal, delivered directly to your inbox.",
+    "rateHighlightLabel": "Current Invoice Surcharge",
+    "rateUnit": "of net subtotal",
+    "statusActive": "Invoicing Active",
+    "statusDisabled": "Invoicing Currently Disabled",
+    "jumpToNotes": "Jump to Purchase Notes",
+    "checkoutToggle": "Request Electronic Invoice",
+    "viewPolicyAndCalc": "Calculator & Policy",
+    "checkoutHint": "Adds a {rate}% invoice surcharge to the net product subtotal. Electronic invoices are sent to your email.",
+    "surchargeLabel": "Invoice Surcharge ({rate}%)",
+    "status": {
+      "pending": "Pending",
+      "issued": "Issued",
+      "voided": "Voided"
+    },
+    "fields": {
+      "title": "Invoice Title",
+      "titlePlaceholder": "Company or personal name",
+      "taxNo": "Tax ID",
+      "taxNoPlaceholder": "Optional tax registration number",
+      "email": "Recipient Email",
+      "emailPlaceholder": "Email to receive electronic invoice",
+      "remark": "Remark",
+      "remarkPlaceholder": "Optional notes"
+    },
+    "errors": {
+      "infoInvalid": "Please enter a valid invoice title and recipient email"
+    },
+    "calculator": {
+      "title": "Interactive Invoice Calculator",
+      "subtitle": "Estimate invoice surcharge and total payable before checkout",
+      "amountLabel": "Order Subtotal",
+      "channelFeeLabel": "Estimated Payment Channel Fee",
+      "noChannelFee": "No channel fee",
+      "goodsSubtotal": "Net Product Subtotal",
+      "estimatedChannelFee": "Est. Payment Fee ({rate}%)",
+      "estimatedTotal": "Estimated Total",
+      "orderTotal": "Total with Invoice",
+      "disclaimer": "Final payable amount is always computed authoritatively by the server at checkout. Coupons and affiliate commissions apply to net product subtotal only."
+    },
+    "rules": {
+      "title": "Invoicing Rules",
+      "typeTitle": "Invoice Format",
+      "typeDesc": "Standard electronic PDF invoice suitable for corporate reimbursement and accounting.",
+      "rateTitle": "Surcharge Rate",
+      "rateDesc": "A {rate}% surcharge is calculated on the discounted product subtotal and paid together with the order.",
+      "deliveryTitle": "Turnaround Time",
+      "deliveryDesc": "Invoices are typically issued and emailed within 1–3 business days after payment.",
+      "infoTitle": "Accuracy Check",
+      "infoDesc": "Please double-check your title, Tax ID, and email before submitting; issued invoices cannot be edited.",
+      "refundTitle": "Refunds & Voiding",
+      "refundDesc": "Full refunds on unissued orders refund the surcharge too. Issued invoices must be voided before refunding.",
+      "thresholdTitle": "Minimum Threshold",
+      "thresholdMinDesc": "Minimum net order amount of {min} is required to request an invoice.",
+      "thresholdAnyDesc": "No minimum order amount required — any eligible order can request an invoice."
+    },
+    "workflow": {
+      "title": "4-Step Invoicing Flow",
+      "s1Title": "Select Items & Checkout",
+      "s1Desc": "Choose your products or tiers and proceed to checkout.",
+      "s2Title": "Check Invoice & Fill Info",
+      "s2Desc": "Toggle electronic invoice and enter your title, optional tax ID, and email.",
+      "s3Title": "Verify Total & Pay",
+      "s3Desc": "Review the live server-calculated total including the surcharge and pay.",
+      "s4Title": "Receive Electronic Invoice",
+      "s4Desc": "Once processed, the PDF invoice is delivered straight to your email."
+    },
+    "notes": {
+      "title": "Purchase & Invoicing Notes",
+      "item1": "Digital goods and direct top-up services are generally non-refundable once fulfilled; verify SKU and account info before paying.",
+      "item2": "Invoice surcharges are excluded from coupon minimum-spend thresholds and affiliate commission calculations.",
+      "item3": "If you need to update unissued invoice info, contact support before the invoice is issued.",
+      "item4": "Orders with an issued invoice require finance to void the invoice prior to processing any refund."
+    }
   }
 }

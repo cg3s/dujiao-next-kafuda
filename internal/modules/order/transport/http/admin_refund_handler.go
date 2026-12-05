@@ -17,11 +17,12 @@ import (
 )
 
 var (
-	ErrOrderFetchFailed           = errors.New("order fetch failed")
-	ErrOrderRefundExpired         = errors.New("order refund expired")
-	ErrWalletInvalidAmount        = errors.New("wallet invalid amount")
-	ErrWalletRefundExceeded       = errors.New("wallet refund exceeded")
-	ErrWalletNotSupportedForGuest = errors.New("wallet not supported for guest")
+	ErrOrderFetchFailed                = errors.New("order fetch failed")
+	ErrOrderRefundExpired              = errors.New("order refund expired")
+	ErrOrderInvoiceIssuedRefundBlocked = errors.New("order invoice issued refund blocked")
+	ErrWalletInvalidAmount             = errors.New("wallet invalid amount")
+	ErrWalletRefundExceeded            = errors.New("wallet refund exceeded")
+	ErrWalletNotSupportedForGuest      = errors.New("wallet not supported for guest")
 )
 
 // AdminRefundListQuery 管理端退款列表查询。
@@ -255,6 +256,8 @@ func (h *AdminRefundHandler) adminRefundOrderToWallet(c *gin.Context, direct boo
 			ginutil.RespondError(c, response.CodeBadRequest, "error.order_status_invalid", nil)
 		case errors.Is(err, ErrOrderRefundExpired):
 			ginutil.RespondError(c, response.CodeBadRequest, "error.order_refund_expired", nil)
+		case errors.Is(err, ErrOrderInvoiceIssuedRefundBlocked):
+			ginutil.RespondError(c, response.CodeBadRequest, "error.order_invoice_issued_refund_blocked", nil)
 		case errors.Is(err, ErrWalletInvalidAmount), errors.Is(err, ErrWalletRefundExceeded), errors.Is(err, ErrWalletNotSupportedForGuest):
 			ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", nil)
 		default:
@@ -331,6 +334,8 @@ func (h *AdminRefundHandler) adminManualRefundOrder(c *gin.Context, direct bool)
 			ginutil.RespondError(c, response.CodeBadRequest, "error.order_status_invalid", nil)
 		case errors.Is(err, ErrOrderRefundExpired):
 			ginutil.RespondError(c, response.CodeBadRequest, "error.order_refund_expired", nil)
+		case errors.Is(err, ErrOrderInvoiceIssuedRefundBlocked):
+			ginutil.RespondError(c, response.CodeBadRequest, "error.order_invoice_issued_refund_blocked", nil)
 		case errors.Is(err, ErrWalletInvalidAmount), errors.Is(err, ErrWalletRefundExceeded):
 			ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", nil)
 		default:

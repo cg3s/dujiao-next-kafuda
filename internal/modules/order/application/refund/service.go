@@ -312,6 +312,9 @@ func (s *Service) AdminManualRefund(input AdminManualRefundInput) (*orderdomain.
 		if order.PaidAt == nil {
 			return ErrOrderStatusInvalid
 		}
+		if order.InvoiceRequested && order.InvoiceStatus == constants.OrderInvoiceStatusIssued {
+			return ErrOrderInvoiceIssuedRefundBlocked
+		}
 		if err := validateDirectRefund(tx, &order, input.DirectAttemptID); err != nil {
 			return err
 		}

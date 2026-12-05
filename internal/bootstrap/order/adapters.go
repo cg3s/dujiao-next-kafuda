@@ -253,6 +253,11 @@ func (a orderAdminQueryAdapter) UpdateOrderStatus(orderID uint, status string) (
 	return order, mapOrderTransportError(err)
 }
 
+func (a orderAdminQueryAdapter) UpdateOrderInvoiceStatus(orderID uint, status string) (*orderdomain.Order, error) {
+	order, err := a.orders.UpdateOrderInvoiceStatus(orderID, status)
+	return order, mapOrderTransportError(err)
+}
+
 type orderAdminUserAdapter struct {
 	users usercontract.Store
 }
@@ -540,6 +545,8 @@ func (a orderCreateAdapter) CreateOrder(input ordertransport.CreateOrderInput) (
 		AffiliateVisitorKey: input.AffiliateVisitorKey,
 		ClientIP:            input.ClientIP,
 		ManualFormData:      input.ManualFormData,
+		InvoiceRequested:    input.InvoiceRequested,
+		InvoiceInfo:         input.InvoiceInfo,
 	})
 	return order, mapOrderTransportError(err)
 }
@@ -557,6 +564,8 @@ func (a orderCreateAdapter) CreateGuestOrder(input ordertransport.CreateGuestOrd
 		AffiliateVisitorKey: input.AffiliateVisitorKey,
 		ClientIP:            input.ClientIP,
 		ManualFormData:      input.ManualFormData,
+		InvoiceRequested:    input.InvoiceRequested,
+		InvoiceInfo:         input.InvoiceInfo,
 	})
 	return order, mapOrderTransportError(err)
 }
@@ -614,6 +623,8 @@ func (a orderPreviewAdapter) PreviewOrder(input ordertransport.CreateOrderInput)
 		AffiliateVisitorKey: input.AffiliateVisitorKey,
 		ClientIP:            input.ClientIP,
 		ManualFormData:      input.ManualFormData,
+		InvoiceRequested:    input.InvoiceRequested,
+		InvoiceInfo:         input.InvoiceInfo,
 	})
 	if err != nil {
 		return nil, mapOrderTransportError(err)
@@ -634,6 +645,8 @@ func (a orderPreviewAdapter) PreviewGuestOrder(input ordertransport.CreateGuestO
 		AffiliateVisitorKey: input.AffiliateVisitorKey,
 		ClientIP:            input.ClientIP,
 		ManualFormData:      input.ManualFormData,
+		InvoiceRequested:    input.InvoiceRequested,
+		InvoiceInfo:         input.InvoiceInfo,
 	})
 	if err != nil {
 		return nil, mapOrderTransportError(err)
@@ -685,6 +698,9 @@ func mapOrderPreview(preview *orderapp.OrderPreview) *ordertransport.OrderPrevie
 		DiscountAmount:          preview.DiscountAmount,
 		PromotionDiscountAmount: preview.PromotionDiscountAmount,
 		WholesaleDiscountAmount: preview.WholesaleDiscountAmount,
+		InvoiceRequested:        preview.InvoiceRequested,
+		InvoiceFeeRatePercent:   preview.InvoiceFeeRatePercent,
+		InvoiceFeeAmount:        preview.InvoiceFeeAmount,
 		TotalAmount:             preview.TotalAmount,
 		Items:                   items,
 	}
@@ -707,6 +723,11 @@ func mapOrderTransportError(err error) error {
 		{orderapp.ErrGuestOrderNotFound, ordertransport.ErrGuestOrderNotFound},
 		{orderapp.ErrOrderCancelNotAllowed, ordertransport.ErrOrderCancelNotAllowed},
 		{orderapp.ErrOrderRefundExpired, ordertransport.ErrOrderRefundExpired},
+		{orderapp.ErrInvoiceDisabled, ordertransport.ErrInvoiceDisabled},
+		{orderapp.ErrInvoiceInfoInvalid, ordertransport.ErrInvoiceInfoInvalid},
+		{orderapp.ErrInvoiceMinAmountNotMet, ordertransport.ErrInvoiceMinAmountNotMet},
+		{orderapp.ErrOrderInvoiceIssuedRefundBlocked, ordertransport.ErrOrderInvoiceIssuedRefundBlocked},
+		{orderapp.ErrOrderInvoiceStatusInvalid, ordertransport.ErrOrderInvoiceStatusInvalid},
 		{walletcontract.ErrInvalidAmount, ordertransport.ErrWalletInvalidAmount},
 		{walletcontract.ErrRefundExceeded, ordertransport.ErrWalletRefundExceeded},
 		{walletcontract.ErrNotSupportedForGuest, ordertransport.ErrWalletNotSupportedForGuest},

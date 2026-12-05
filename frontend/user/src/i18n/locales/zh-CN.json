@@ -2033,5 +2033,83 @@
     "watched": "已看",
     "stepsTitle": "图文步骤指引",
     "faqTitle": "常见问题"
+  },
+  "invoice": {
+    "pageBadge": "企业报销与开票服务",
+    "pageTitle": "开票费用计算器与规则说明",
+    "pageSubtitle": "支持在结算时自助勾选开票，系统按商品折后净额实时加收 {rate}% 开票附加费，电子发票发送至指定邮箱。",
+    "rateHighlightLabel": "当前开票附加费率",
+    "rateUnit": "按折后净额计收",
+    "statusActive": "开票服务已开启",
+    "statusDisabled": "当前暂未开启结账开票",
+    "jumpToNotes": "查看购买与开票须知",
+    "checkoutToggle": "需要开具电子发票",
+    "viewPolicyAndCalc": "费用试算与开票规则",
+    "checkoutHint": "勾选后将按商品净额加收 {rate}% 开票附加费，发票开具后发送至您填写的邮箱。",
+    "surchargeLabel": "开票附加费 ({rate}%)",
+    "status": {
+      "pending": "待开票",
+      "issued": "已开票",
+      "voided": "已作废"
+    },
+    "fields": {
+      "title": "发票抬头",
+      "titlePlaceholder": "公司名称或个人姓名",
+      "taxNo": "纳税人识别号",
+      "taxNoPlaceholder": "企业发票请填写税号（可选）",
+      "email": "收票邮箱",
+      "emailPlaceholder": "用于接收电子发票 PDF",
+      "remark": "备注",
+      "remarkPlaceholder": "其他开票要求（可选）"
+    },
+    "errors": {
+      "infoInvalid": "请填写完整的发票抬头与有效的收票邮箱"
+    },
+    "calculator": {
+      "title": "开票费用实时试算",
+      "subtitle": "输入预计消费金额，实时查看开票附加费与预估支付总额",
+      "amountLabel": "商品金额",
+      "channelFeeLabel": "支付通道费率预估",
+      "noChannelFee": "无额外通道费",
+      "goodsSubtotal": "商品折后净额",
+      "estimatedChannelFee": "预估支付通道费 ({rate}%)",
+      "estimatedTotal": "预计实付总额",
+      "orderTotal": "含税订单总额",
+      "disclaimer": "实际金额以结算页服务端实时计算为准；优惠券与返利基数仅按商品折后净额计算，不含开票附加费。"
+    },
+    "rules": {
+      "title": "开票规则说明",
+      "typeTitle": "发票类型",
+      "typeDesc": "支持增值税电子普通发票（PDF/OFD 格式），适用于企业报销与合规记账。",
+      "rateTitle": "附加费标准",
+      "rateDesc": "按商品折后净额加收 {rate}% 开票附加费，并在结算页透明展示，随订单一并支付。",
+      "deliveryTitle": "开具时效",
+      "deliveryDesc": "订单支付完成后，财务人员通常在 1–3 个工作日内完成开票并发送至收票邮箱。",
+      "infoTitle": "信息核对",
+      "infoDesc": "请确保发票抬头、纳税人识别号与邮箱准确无误，开具后原则上不支持修改抬头。",
+      "refundTitle": "退款与作废",
+      "refundDesc": "未开票订单全额退款时附加费一并退回；已开票订单须由财务先作废发票后方可办理退款。",
+      "thresholdTitle": "起开金额",
+      "thresholdMinDesc": "单笔订单商品净额需满 {min} 方可申请开票。",
+      "thresholdAnyDesc": "不设最低起开金额限制，任意正常订单均可在结算时勾选开票。"
+    },
+    "workflow": {
+      "title": "4 步完成开票",
+      "s1Title": "选择商品进入结算",
+      "s1Desc": "挑选所需套餐或规格并进入结算页面。",
+      "s2Title": "勾选开票并填写抬头",
+      "s2Desc": "填写公司抬头、税号（可选）与接收电子发票的邮箱。",
+      "s3Title": "确认总额并支付",
+      "s3Desc": "核对包含开票附加费的实时总额后完成支付。",
+      "s4Title": "查收电子发票",
+      "s4Desc": "后台审核开具后，电子发票将直达您的收票邮箱。"
+    },
+    "notes": {
+      "title": "购买与开票须知",
+      "item1": "数字商品与代充类服务一经交付生效，非质量问题原则上不支持无理由退款，请在下单前核对规格与账号信息。",
+      "item2": "开票附加费不计入优惠券满减门槛，亦不计入推广返利佣金计算基数。",
+      "item3": "如需补开发票或更正未开具的抬头信息，请在订单完成前联系在线客服协助处理。",
+      "item4": "已标记“已开票”的订单如需售后退款，需先配合完成电子发票红冲/作废流程。"
+    }
   }
 }

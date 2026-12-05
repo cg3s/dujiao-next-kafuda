@@ -33,3 +33,16 @@ func (s *Service) GetOrderRiskControlConfig() (settingssecurity.OrderRiskControl
 	}
 	return settingssecurity.DecodeOrderRiskControlConfig(value, fallback), nil
 }
+
+// GetInvoiceConfig returns the normalized storefront invoicing policy from site_config.
+func (s *Service) GetInvoiceConfig() (settingsstorefront.InvoiceConfig, error) {
+	fallback := settingsstorefront.DefaultInvoiceConfig()
+	if s == nil {
+		return fallback, nil
+	}
+	value, err := s.GetByKey(constants.SettingKeySiteConfig)
+	if err != nil || value == nil {
+		return fallback, err
+	}
+	return settingsstorefront.DecodeInvoiceConfig(value["invoice_config"]), nil
+}

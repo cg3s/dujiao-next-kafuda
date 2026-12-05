@@ -45,6 +45,10 @@ var (
 	ErrRiskProductQuantityLimit  = errors.New("risk: product quantity limit")
 	ErrRiskPendingProductLimit   = errors.New("risk: pending product quantity limit")
 	ErrRiskOrderRateLimited      = errors.New("risk: order rate limited")
+	ErrInvoiceDisabled           = errors.New("invoice disabled")
+	ErrInvoiceInfoInvalid        = errors.New("invoice info invalid")
+	ErrInvoiceMinAmountNotMet    = errors.New("invoice min amount not met")
+	ErrOrderInvoiceStatusInvalid = errors.New("order invoice status invalid")
 )
 
 type riskRateLimitedError struct {
@@ -92,6 +96,8 @@ type CreateOrderRequest struct {
 	AffiliateCode       string                  `json:"affiliate_code"`
 	AffiliateVisitorKey string                  `json:"affiliate_visitor_key"`
 	ManualFormData      map[string]jsonmap.JSON `json:"manual_form_data"`
+	InvoiceRequested    bool                    `json:"invoice_requested"`
+	InvoiceInfo         jsonmap.JSON            `json:"invoice_info"`
 }
 
 // CreateGuestOrderRequest 游客订单预览请求体。
@@ -103,6 +109,8 @@ type CreateGuestOrderRequest struct {
 	AffiliateCode       string                            `json:"affiliate_code"`
 	AffiliateVisitorKey string                            `json:"affiliate_visitor_key"`
 	ManualFormData      map[string]jsonmap.JSON           `json:"manual_form_data"`
+	InvoiceRequested    bool                              `json:"invoice_requested"`
+	InvoiceInfo         jsonmap.JSON                      `json:"invoice_info"`
 	CaptchaPayload      captchahttp.CaptchaPayloadRequest `json:"captcha_payload"`
 }
 
@@ -124,6 +132,8 @@ type CreateOrderInput struct {
 	AffiliateVisitorKey string
 	ClientIP            string
 	ManualFormData      map[string]jsonmap.JSON
+	InvoiceRequested    bool
+	InvoiceInfo         jsonmap.JSON
 }
 
 // CreateGuestOrderInput 游客订单预览输入。
@@ -138,6 +148,8 @@ type CreateGuestOrderInput struct {
 	AffiliateVisitorKey string
 	ClientIP            string
 	ManualFormData      map[string]jsonmap.JSON
+	InvoiceRequested    bool
+	InvoiceInfo         jsonmap.JSON
 }
 
 // OrderPreview 订单金额预览。
@@ -148,6 +160,9 @@ type OrderPreview struct {
 	DiscountAmount          money.Amount       `json:"discount_amount"`
 	PromotionDiscountAmount money.Amount       `json:"promotion_discount_amount"`
 	WholesaleDiscountAmount money.Amount       `json:"wholesale_discount_amount"`
+	InvoiceRequested        bool               `json:"invoice_requested"`
+	InvoiceFeeRatePercent   money.Amount       `json:"invoice_fee_rate_percent"`
+	InvoiceFeeAmount        money.Amount       `json:"invoice_fee_amount"`
 	TotalAmount             money.Amount       `json:"total_amount"`
 	Items                   []OrderPreviewItem `json:"items"`
 }
@@ -211,6 +226,8 @@ func (h *PreviewHandler) PreviewOrder(c *gin.Context) {
 		AffiliateVisitorKey: req.AffiliateVisitorKey,
 		ClientIP:            c.ClientIP(),
 		ManualFormData:      req.ManualFormData,
+		InvoiceRequested:    req.InvoiceRequested,
+		InvoiceInfo:         req.InvoiceInfo,
 	})
 	if err != nil {
 		respondUserOrderPreviewError(c, err)
@@ -238,6 +255,8 @@ func (h *PreviewHandler) PreviewGuestOrder(c *gin.Context) {
 		AffiliateVisitorKey: req.AffiliateVisitorKey,
 		ClientIP:            c.ClientIP(),
 		ManualFormData:      req.ManualFormData,
+		InvoiceRequested:    req.InvoiceRequested,
+		InvoiceInfo:         req.InvoiceInfo,
 	})
 	if err != nil {
 		respondGuestOrderPreviewError(c, err)
@@ -371,6 +390,9 @@ var userOrderCommonErrorRules = []mappedError{
 	{target: manualform.ErrFieldInvalid, code: response.CodeBadRequest, key: "error.manual_form_field_invalid"},
 	{target: manualform.ErrTypeInvalid, code: response.CodeBadRequest, key: "error.manual_form_type_invalid"},
 	{target: manualform.ErrOptionInvalid, code: response.CodeBadRequest, key: "error.manual_form_option_invalid"},
+	{target: ErrInvoiceDisabled, code: response.CodeBadRequest, key: "error.invoice_disabled"},
+	{target: ErrInvoiceInfoInvalid, code: response.CodeBadRequest, key: "error.invoice_info_invalid"},
+	{target: ErrInvoiceMinAmountNotMet, code: response.CodeBadRequest, key: "error.invoice_min_amount_not_met"},
 }
 
 var userOrderPreviewExtraErrorRules = []mappedError{
@@ -407,6 +429,9 @@ var guestOrderCommonErrorRules = []mappedError{
 	{target: manualform.ErrFieldInvalid, code: response.CodeBadRequest, key: "error.manual_form_field_invalid"},
 	{target: manualform.ErrTypeInvalid, code: response.CodeBadRequest, key: "error.manual_form_type_invalid"},
 	{target: manualform.ErrOptionInvalid, code: response.CodeBadRequest, key: "error.manual_form_option_invalid"},
+	{target: ErrInvoiceDisabled, code: response.CodeBadRequest, key: "error.invoice_disabled"},
+	{target: ErrInvoiceInfoInvalid, code: response.CodeBadRequest, key: "error.invoice_info_invalid"},
+	{target: ErrInvoiceMinAmountNotMet, code: response.CodeBadRequest, key: "error.invoice_min_amount_not_met"},
 }
 
 var guestOrderPreviewExtraErrorRules = []mappedError{

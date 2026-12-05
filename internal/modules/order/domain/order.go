@@ -1,10 +1,12 @@
 package domain
 
 import (
+	"strings"
 	"time"
 
 	"github.com/dujiao-next/internal/constants"
 	fulfillmentdomain "github.com/dujiao-next/internal/modules/fulfillment/domain"
+	"github.com/dujiao-next/internal/shared/jsonmap"
 	"github.com/dujiao-next/internal/shared/money"
 )
 
@@ -54,6 +56,11 @@ type Order struct {
 	MemberDiscountAmount    money.Amount `gorm:"type:decimal(20,2);not null;default:0" json:"member_discount_amount"`              // 会员优惠金额
 	PromotionDiscountAmount money.Amount `gorm:"type:decimal(20,2);not null;default:0" json:"promotion_discount_amount"`           // 活动价优惠金额
 	WholesaleDiscountAmount money.Amount `gorm:"type:decimal(20,2);not null;default:0" json:"wholesale_discount_amount"`           // 批发价优惠金额
+	InvoiceRequested        bool         `gorm:"not null;default:false" json:"invoice_requested"`                                  // 是否申请开票
+	InvoiceFeeRatePercent   money.Amount `gorm:"type:decimal(10,2);not null;default:0" json:"invoice_fee_rate_percent"`            // 开票附加费率(%)
+	InvoiceFeeAmount        money.Amount `gorm:"type:decimal(20,2);not null;default:0" json:"invoice_fee_amount"`                  // 开票附加费金额
+	InvoiceInfoJSON         jsonmap.JSON `gorm:"type:text" json:"invoice_info,omitempty"`                                          // 开票抬头/税号/邮箱/备注
+	InvoiceStatus           string       `gorm:"type:varchar(24);not null;default:''" json:"invoice_status,omitempty"`             // 开票状态(pending/issued/voided)
 	TotalAmount             money.Amount `gorm:"type:decimal(20,2);not null;default:0" json:"total_amount"`                        // 实付金额
 	WalletPaidAmount        money.Amount `gorm:"type:decimal(20,2);not null;default:0" json:"wallet_paid_amount"`                  // 钱包支付金额
 	OnlinePaidAmount        money.Amount `gorm:"type:decimal(20,2);not null;default:0" json:"online_paid_amount"`                  // 在线支付金额
@@ -122,4 +129,37 @@ func (o *Order) TruncateFulfillmentPayload() {
 	for i := range o.Children {
 		o.Children[i].TruncateFulfillmentPayload()
 	}
+}
+
+// MaskInvoiceInfo 对开票信息中的邮箱与税号做前台展示脱敏。
+func MaskInvoiceInfo(raw jsonmap.JSON) jsonmap.JSON {
+	if len(raw) == 0 {
+		return nil
+	}
+	out := make(jsonmap.JSON, len(raw))
+	if title, ok := raw["title"].(string); ok && strings.TrimSpace(title) != "" {
+		out["title"] = strings.TrimSpace(title)
+	}
+	if taxNo, ok := raw["tax_no"].(string); ok && strings.TrimSpace(taxNo) != "" {
+		runes := []rune(strings.TrimSpace(taxNo))
+		if len(runes) > 8 {
+			out["tax_no"] = string(runes[:4]) + "****" + string(runes[len(runes)-4:])
+		} else {
+			out["tax_no"] = string(runes)
+		}
+	}
+	if email, ok := raw["email"].(string); ok && strings.TrimSpace(email) != "" {
+		trimmed := strings.TrimSpace(email)
+		if at := strings.Index(trimmed, "@"); at > 1 {
+			local := []rune(trimmed[:at])
+			prefix := string(local[:min(2, len(local))])
+			out["email"] = prefix + "***" + trimmed[at:]
+		} else {
+			out["email"] = trimmed
+		}
+	}
+	if remark, ok := raw["remark"].(string); ok && strings.TrimSpace(remark) != "" {
+		out["remark"] = strings.TrimSpace(remark)
+	}
+	return out
 }

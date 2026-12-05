@@ -1,6 +1,14 @@
 package application
 
-import "github.com/shopspring/decimal"
+import (
+	"net/mail"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/dujiao-next/internal/constants"
+	"github.com/dujiao-next/internal/shared/jsonmap"
+	"github.com/shopspring/decimal"
+)
 
 func normalizeOrderAmount(amount decimal.Decimal) decimal.Decimal {
 	normalized := amount.Round(2)
@@ -8,4 +16,80 @@ func normalizeOrderAmount(amount decimal.Decimal) decimal.Decimal {
 		return decimal.Zero
 	}
 	return normalized
+}
+
+type resolvedOrderInvoice struct {
+	Requested   bool
+	RatePercent decimal.Decimal
+	FeeAmount   decimal.Decimal
+	InfoJSON    jsonmap.JSON
+	Status      string
+}
+
+func trimInvoiceRuneLimit(raw interface{}, maxRunes int) string {
+	text, ok := raw.(string)
+	if !ok {
+		return ""
+	}
+	trimmed := strings.TrimSpace(text)
+	if maxRunes <= 0 || utf8.RuneCountInString(trimmed) <= maxRunes {
+		return trimmed
+	}
+	return string([]rune(trimmed)[:maxRunes])
+}
+
+func (s *OrderService) resolveOrderInvoice(requested bool, rawInfo jsonmap.JSON, netGoodsAmount decimal.Decimal, strictInfo bool) (resolvedOrderInvoice, error) {
+	if !requested {
+		return resolvedOrderInvoice{}, nil
+	}
+	if s.settingService == nil {
+		return resolvedOrderInvoice{}, ErrInvoiceDisabled
+	}
+	cfg, err := s.settingService.GetInvoiceConfig()
+	if err != nil || !cfg.Enabled {
+		return resolvedOrderInvoice{}, ErrInvoiceDisabled
+	}
+	minAmount := decimal.NewFromFloat(cfg.MinAmount).Round(2)
+	if minAmount.GreaterThan(decimal.Zero) && netGoodsAmount.LessThan(minAmount) {
+		return resolvedOrderInvoice{}, ErrInvoiceMinAmountNotMet
+	}
+
+	title := trimInvoiceRuneLimit(rawInfo["title"], 120)
+	taxNo := trimInvoiceRuneLimit(rawInfo["tax_no"], 64)
+	email := trimInvoiceRuneLimit(rawInfo["email"], 160)
+	remark := trimInvoiceRuneLimit(rawInfo["remark"], 300)
+
+	if strictInfo {
+		if title == "" || email == "" {
+			return resolvedOrderInvoice{}, ErrInvoiceInfoInvalid
+		}
+		parsed, err := mail.ParseAddress(email)
+		if err != nil || parsed == nil || !strings.Contains(parsed.Address, "@") {
+			return resolvedOrderInvoice{}, ErrInvoiceInfoInvalid
+		}
+		email = parsed.Address
+	}
+
+	rate := decimal.NewFromFloat(cfg.SurchargeRatePercent).Round(2)
+	if rate.LessThan(decimal.Zero) {
+		rate = decimal.Zero
+	}
+	if rate.GreaterThan(decimal.NewFromInt(100)) {
+		rate = decimal.NewFromInt(100)
+	}
+	fee := normalizeOrderAmount(netGoodsAmount.Mul(rate).Div(decimal.NewFromInt(100)))
+
+	info := jsonmap.JSON{
+		"title":  title,
+		"tax_no": taxNo,
+		"email":  email,
+		"remark": remark,
+	}
+	return resolvedOrderInvoice{
+		Requested:   true,
+		RatePercent: rate,
+		FeeAmount:   fee,
+		InfoJSON:    info,
+		Status:      constants.OrderInvoiceStatusPending,
+	}, nil
 }

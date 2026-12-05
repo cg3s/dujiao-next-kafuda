@@ -30,6 +30,7 @@ import { providerTypeLabel as providerTypeLabelMap, paymentChannelTypeLabel as p
 import { resolveSkuCodeFromSnapshot, resolveSkuSpecFromSnapshot } from '@/utils/sku'
 import { adminUrl } from '@/utils/adminBase'
 import { confirmAction } from '@/utils/confirm'
+import { notifyError, notifySuccess } from '@/utils/notify'
 import { useAdminAuthStore } from '@/stores/auth'
 import { buildItemRefundAllocation, calcItemProfit, toNumber } from '@/utils/orderProfit'
 import DirectQuoteCosts from './DirectQuoteCosts.vue'
@@ -520,6 +521,25 @@ const resetManualConfirmForm = () => {
   manualConfirmPaymentId.value = null
   manualConfirmError.value = ''
   manualConfirmSuccess.value = ''
+}
+
+const invoiceStatusUpdating = ref(false)
+const updateInvoiceStatus = async (status: 'pending' | 'issued' | 'voided') => {
+  if (!selectedOrder.value?.id || invoiceStatusUpdating.value) return
+  invoiceStatusUpdating.value = true
+  try {
+    const res = await adminAPI.updateOrderInvoiceStatus(selectedOrder.value.id, status)
+    if (res.data?.data) {
+      selectedOrder.value = { ...selectedOrder.value, ...res.data.data }
+    } else {
+      selectedOrder.value = { ...selectedOrder.value, invoice_status: status }
+    }
+    notifySuccess(t('admin.orders.invoice.statusUpdated'))
+  } catch (err: any) {
+    notifyError(err?.message || t('admin.common.operationFailed'))
+  } finally {
+    invoiceStatusUpdating.value = false
+  }
 }
 
 const paymentExceptionLabel = (code?: string) => paymentExceptionLabelMap(t, code)
@@ -1059,6 +1079,12 @@ onUnmounted(() => { detailSession++ })
                   <div class="text-foreground font-mono mt-1">{{ formatMoney(selectedOrder.total_amount, selectedOrder.currency) }}</div>
                 </CardContent>
               </Card>
+              <Card v-if="selectedOrder.invoice_requested" class="min-w-0 rounded-lg border-blue-200 bg-blue-50/40 shadow-none">
+                <CardContent class="p-3">
+                  <div class="text-xs text-blue-700">{{ t('admin.orders.invoice.surcharge') }} ({{ selectedOrder.invoice_fee_rate_percent || 0 }}%)</div>
+                  <div class="text-blue-700 font-mono mt-1">{{ formatMoney(selectedOrder.invoice_fee_amount, selectedOrder.currency) }}</div>
+                </CardContent>
+              </Card>
               <Card v-if="hasPositiveAmount(selectedOrder.wallet_paid_amount)" class="min-w-0 rounded-lg border-border bg-background shadow-none">
                 <CardContent class="p-3">
                   <div class="text-xs text-muted-foreground">{{ t('admin.orders.detailWalletPaid') }}</div>
@@ -1083,6 +1109,52 @@ onUnmounted(() => { detailSession++ })
                   <div class="text-foreground mt-1">{{ orderPaymentMethodLabel(selectedOrder) }}</div>
                 </CardContent>
               </Card>
+            </div>
+          </div>
+
+          <div v-if="selectedOrder.invoice_requested" class="rounded-xl border border-blue-200 bg-blue-50/30 p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <h3 class="text-sm font-semibold text-foreground">{{ t('admin.orders.invoice.sectionTitle') }}</h3>
+                <span class="rounded-full border px-2 py-0.5 text-xs font-medium" :class="selectedOrder.invoice_status === 'issued' ? 'border-emerald-300 bg-emerald-50 text-emerald-700' : (selectedOrder.invoice_status === 'voided' ? 'border-border bg-muted text-muted-foreground' : 'border-amber-300 bg-amber-50 text-amber-700')">
+                  {{ t(`admin.orders.invoice.status.${selectedOrder.invoice_status || 'pending'}`) }}
+                </span>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <Button
+                  v-if="selectedOrder.invoice_status !== 'issued'"
+                  size="sm"
+                  variant="default"
+                  :disabled="invoiceStatusUpdating"
+                  @click="updateInvoiceStatus('issued')"
+                >
+                  {{ t('admin.orders.invoice.markIssued') }}
+                </Button>
+                <Button
+                  v-if="selectedOrder.invoice_status !== 'voided'"
+                  size="sm"
+                  variant="outline"
+                  :disabled="invoiceStatusUpdating"
+                  @click="updateInvoiceStatus('voided')"
+                >
+                  {{ t('admin.orders.invoice.markVoided') }}
+                </Button>
+                <Button
+                  v-if="selectedOrder.invoice_status !== 'pending'"
+                  size="sm"
+                  variant="ghost"
+                  :disabled="invoiceStatusUpdating"
+                  @click="updateInvoiceStatus('pending')"
+                >
+                  {{ t('admin.orders.invoice.markPending') }}
+                </Button>
+              </div>
+            </div>
+            <div class="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
+              <div><span class="text-muted-foreground">{{ t('admin.orders.invoice.titleLabel') }}: </span><span class="font-medium">{{ selectedOrder.invoice_info?.title || '-' }}</span></div>
+              <div><span class="text-muted-foreground">{{ t('admin.orders.invoice.taxNoLabel') }}: </span><span class="font-mono">{{ selectedOrder.invoice_info?.tax_no || '-' }}</span></div>
+              <div><span class="text-muted-foreground">{{ t('admin.orders.invoice.emailLabel') }}: </span><span class="font-mono">{{ selectedOrder.invoice_info?.email || '-' }}</span></div>
+              <div><span class="text-muted-foreground">{{ t('admin.orders.invoice.remarkLabel') }}: </span><span>{{ selectedOrder.invoice_info?.remark || '-' }}</span></div>
             </div>
           </div>
 
