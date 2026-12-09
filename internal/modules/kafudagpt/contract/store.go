@@ -82,3 +82,56 @@ func CanConfirmUpstreamCompletion(record *kafudadomain.Recharge, attempt *kafuda
 		attempt.OrderID == record.OrderID && attempt.Status == kafudadomain.AttemptCompleted &&
 		attempt.UpstreamOrderID != nil && attempt.ChargedUSDCents != nil && attempt.Validate() == nil
 }
+
+// CanManageUnsubmittedOrder reports whether a direct recharge order is still
+// waiting for a buyer session with no live supplier attempt in flight.
+func CanManageUnsubmittedOrder(record *kafudadomain.Recharge, attempt *kafudadomain.Attempt) bool {
+	if record == nil || record.Stage != kafudadomain.StageWaiting || record.CompletedAt != nil {
+		return false
+	}
+	if record.CurrentAttemptID == nil {
+		return attempt == nil
+	}
+	return attempt != nil &&
+		attempt.ID == *record.CurrentAttemptID &&
+		attempt.OrderID == record.OrderID &&
+		attempt.ActiveOrderID == nil &&
+		(attempt.Status == kafudadomain.AttemptFailed || attempt.Status == kafudadomain.AttemptCancelled)
+}
+
+// CanManageUnsubmittedOrderInTx locks the recharge record and its current
+// attempt (if any) in the active transaction and reports whether the order is
+// still waiting for a buyer session with no live supplier attempt in flight.
+func CanManageUnsubmittedOrderInTx(tx Transaction, orderID uint) (*kafudadomain.Recharge, bool, error) {
+	if tx == nil || orderID == 0 {
+		return nil, false, nil
+	}
+	record, err := tx.GetRechargeForUpdate(orderID)
+	if err != nil {
+		return nil, false, err
+	}
+	if record == nil || record.OrderID != orderID {
+		return nil, false, nil
+	}
+	if record.CurrentAttemptID == nil {
+		return record, CanManageUnsubmittedOrder(record, nil), nil
+	}
+	attempt, err := tx.GetAttemptForUpdate(*record.CurrentAttemptID)
+	if err != nil {
+		return nil, false, err
+	}
+	return record, CanManageUnsubmittedOrder(record, attempt), nil
+}
+
+// MarkUnsubmittedOrderCompleted transitions a waiting_session recharge record
+// into terminal StageCompleted inside an active transaction.
+func MarkUnsubmittedOrderCompleted(record *kafudadomain.Recharge, now time.Time) bool {
+	if record == nil || record.Stage == kafudadomain.StageCompleted {
+		return false
+	}
+	record.Stage = kafudadomain.StageCompleted
+	record.ReasonCode = ""
+	record.CompletedAt = &now
+	record.UpdatedAt = now
+	return true
+}

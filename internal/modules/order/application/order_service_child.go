@@ -7,6 +7,8 @@ import (
 
 	cardsecretcontract "github.com/dujiao-next/internal/modules/cardsecret/contract"
 	coupondomain "github.com/dujiao-next/internal/modules/coupon/domain"
+	fulfillmentdomain "github.com/dujiao-next/internal/modules/fulfillment/domain"
+	kafudacontract "github.com/dujiao-next/internal/modules/kafudagpt/contract"
 	ordercontract "github.com/dujiao-next/internal/modules/order/contract"
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
 
@@ -178,7 +180,7 @@ func (s *OrderService) UpdateOrderStatus(orderID uint, targetStatus string) (*or
 	if order.Status == target {
 		return order, nil
 	}
-	if (order.HasDirectRecharge() || order.HasQuefaHosted()) && target != constants.OrderStatusCanceled {
+	if order.HasQuefaHosted() && target != constants.OrderStatusCanceled {
 		return nil, ErrOrderStatusInvalid
 	}
 	if order.HasQuefaHosted() && target == constants.OrderStatusCanceled && s.quefaCancelGuard != nil && !s.quefaCancelGuard(order.ID) {
@@ -188,6 +190,9 @@ func (s *OrderService) UpdateOrderStatus(orderID uint, targetStatus string) (*or
 	// 管理端通用状态接口不得绕过支付事实直接触发库存、累计消费和交付副作用。
 	if target == constants.OrderStatusPaid {
 		return nil, ErrOrderStatusInvalid
+	}
+	if order.HasDirectRecharge() && target != constants.OrderStatusCanceled {
+		return s.updateUnsubmittedDirectOrderStatus(order, target)
 	}
 	isParent := order.ParentID == nil && len(order.Children) > 0
 	if isParent {
@@ -371,6 +376,116 @@ func (s *OrderService) UpdateOrderStatus(orderID uint, targetStatus string) (*or
 	}
 	FillOrderItemsFromChildren(order)
 	return order, nil
+}
+
+func (s *OrderService) updateUnsubmittedDirectOrderStatus(order *orderdomain.Order, target string) (*orderdomain.Order, error) {
+	if order == nil || order.ParentID != nil || order.ResellerID != nil || len(order.Children) != 1 || order.PaidAt == nil {
+		return nil, ErrOrderStatusInvalid
+	}
+	now := time.Now()
+	childID := order.Children[0].ID
+	var changed bool
+	err := s.orderStore.WithinTransaction(func(tx ordercontract.Transaction) error {
+		orderStore := tx.Orders()
+		lockedParent, err := orderStore.GetByIDForUpdateWithChildren(order.ID)
+		if err != nil {
+			return err
+		}
+		if lockedParent == nil || lockedParent.ParentID != nil || lockedParent.ResellerID != nil ||
+			len(lockedParent.Children) != 1 || lockedParent.Children[0].ID != childID || lockedParent.PaidAt == nil {
+			return ErrOrderStatusInvalid
+		}
+		if lockedParent.Status == target {
+			return nil
+		}
+		if !isUnsubmittedDirectTransitionAllowed(lockedParent.Status, target) {
+			return ErrOrderStatusInvalid
+		}
+		lockedChild, err := orderStore.GetByIDForUpdateWithChildren(childID)
+		if err != nil {
+			return err
+		}
+		if lockedChild == nil || lockedChild.ParentID == nil || *lockedChild.ParentID != lockedParent.ID ||
+			lockedChild.ResellerID != nil || lockedChild.UserID != lockedParent.UserID || lockedChild.PaidAt == nil ||
+			len(lockedChild.Children) != 0 || len(lockedChild.Items) != 1 ||
+			lockedChild.Items[0].FulfillmentType != constants.FulfillmentTypeKafudaGPT ||
+			lockedChild.Status != lockedParent.Status {
+			return ErrOrderStatusInvalid
+		}
+		recharges := tx.KafudaGPT()
+		record, eligible, err := kafudacontract.CanManageUnsubmittedOrderInTx(recharges, lockedChild.ID)
+		if err != nil {
+			return err
+		}
+		if !eligible {
+			return ErrOrderStatusInvalid
+		}
+		updates := map[string]interface{}{"updated_at": now}
+		if err := orderStore.UpdateStatus(lockedParent.ID, target, updates); err != nil {
+			return ErrOrderUpdateFailed
+		}
+		if err := orderStore.UpdateStatus(lockedChild.ID, target, updates); err != nil {
+			return ErrOrderUpdateFailed
+		}
+		if target == constants.OrderStatusCompleted {
+			if _, exists, err := tx.Fulfillments().FindByOrderIDForUpdate(lockedChild.ID); err != nil {
+				return err
+			} else if !exists {
+				if err := tx.Fulfillments().Create(&fulfillmentdomain.Fulfillment{
+					OrderID:     lockedChild.ID,
+					Type:        constants.FulfillmentTypeManual,
+					Status:      constants.FulfillmentStatusDelivered,
+					DeliveredAt: &now,
+					CreatedAt:   now,
+					UpdatedAt:   now,
+				}); err != nil {
+					return err
+				}
+			}
+			if kafudacontract.MarkUnsubmittedOrderCompleted(record, now) {
+				if err := recharges.SaveRecharge(record); err != nil {
+					return err
+				}
+			}
+		}
+		changed = true
+		return nil
+	})
+	if err != nil {
+		if errors.Is(err, ErrOrderStatusInvalid) {
+			return nil, ErrOrderStatusInvalid
+		}
+		return nil, ErrOrderUpdateFailed
+	}
+	order.Status = target
+	order.UpdatedAt = now
+	order.Children[0].Status = target
+	order.Children[0].UpdatedAt = now
+	if changed && s.queueClient != nil {
+		if _, err := EnqueueStatusEmailTaskIfEligible(s.orderStore, s.queueClient, s.settingService, s.defaultEmailConfig, order.ID, target); err != nil {
+			logger.Warnw("order_enqueue_status_email_failed",
+				"order_id", order.ID,
+				"target_order_id", order.ID,
+				"status", target,
+				"error", err,
+			)
+		}
+	}
+	FillOrderItemsFromChildren(order)
+	return order, nil
+}
+
+func isUnsubmittedDirectTransitionAllowed(current, target string) bool {
+	if current == target {
+		return true
+	}
+	if target == constants.OrderStatusCompleted {
+		return current == constants.OrderStatusPaid ||
+			current == constants.OrderStatusFulfilling ||
+			current == constants.OrderStatusPartiallyDelivered ||
+			current == constants.OrderStatusDelivered
+	}
+	return IsTransitionAllowed(current, target)
 }
 
 func (s *OrderService) completeParentOrderInTx(tx ordercontract.Transaction, order *orderdomain.Order, now time.Time) error {

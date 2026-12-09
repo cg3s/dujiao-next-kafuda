@@ -326,7 +326,7 @@ func (s *Service) AdminManualRefund(input AdminManualRefundInput) (*orderdomain.
 		}
 		refundedBefore := order.RefundedAmount.Decimal.Round(2)
 		refundable := order.TotalAmount.Decimal.Sub(refundedBefore).Round(2)
-		if input.DirectAttemptID != 0 && !amount.Equal(refundable) {
+		if (input.DirectAttemptID != 0 || order.HasDirectRecharge()) && !amount.Equal(refundable) {
 			return ErrOrderStatusInvalid
 		}
 		if amount.GreaterThan(refundable) {

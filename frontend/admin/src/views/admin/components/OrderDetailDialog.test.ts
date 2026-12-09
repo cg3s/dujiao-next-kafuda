@@ -8,6 +8,8 @@ const api = vi.hoisted(() => ({
   getProcurementOrders: vi.fn(),
   reconcileDirectOrder: vi.fn(),
   confirmDirectUpstreamCompletion: vi.fn(),
+  refundOrderToWallet: vi.fn(),
+  manualRefundOrder: vi.fn(),
   refundDirectOrderToWallet: vi.fn(),
   manualRefundDirectOrder: vi.fn(),
 }))
@@ -540,4 +542,46 @@ it('shows the customer delivery page link only when permitted for GET:/admin/ord
   context.open = true
   await vi.waitFor(() => expect(host.textContent).toContain(order.order_no))
   expect(host.querySelector(`a[href="/orders/${order.order_no}?admin_assist=1"]`)).toBeNull()
+})
+
+it.each([
+  { label: 'no attempt submitted', hasAttempt: false, manual: false },
+  { label: 'no attempt submitted (manual)', hasAttempt: false, manual: true },
+  { label: 'inactive rejected attempt back in waiting_session', hasAttempt: true, manual: false },
+])('allows standard refund for direct waiting_session order with $label', async ({ hasAttempt, manual }) => {
+  const order = orderFixture(91, 'paid', 'waiting_session', false)
+  if (!hasAttempt) delete order.direct_recharge!.attempt
+  const submitRefund = manual ? api.manualRefundOrder : api.refundOrderToWallet
+  submitRefund.mockResolvedValueOnce({ data: { data: {} } })
+  api.getOrder.mockResolvedValueOnce(response(order)).mockResolvedValueOnce(response(orderFixture(91, 'refunded', 'waiting_session', false)))
+  const { context, onRefresh } = mountDialog()
+  context.order = order
+  context.open = true
+
+  await vi.waitFor(() => expect(host.textContent).toContain(order.order_no))
+  expect(findButton('admin.orders.directReview.complete')).toBeUndefined()
+  expect(findButton('admin.orders.directReview.release')).toBeUndefined()
+  expect(findButton('admin.orders.directReview.reconcile')).toBeUndefined()
+  expect(findButton('admin.orders.refundSubmit')).toBeDefined()
+  expect(findButton('admin.orders.refundTabManual')).toBeDefined()
+
+  if (manual) {
+    findButton('admin.orders.refundTabManual')!.click()
+    await nextTick()
+  }
+  const placeholder = manual ? 'manualRefundReasonPlaceholder' : 'refundRemarkPlaceholder'
+  const field = host.querySelector<HTMLInputElement>(`input[placeholder="admin.orders.${placeholder}"]`)!
+  field.value = 'unsubmitted refund'
+  field.dispatchEvent(new Event('input', { bubbles: true }))
+  await nextTick()
+  field.form!.dispatchEvent(new Event('submit', { cancelable: true }))
+  await vi.waitFor(() => expect(submitRefund).toHaveBeenCalledOnce())
+
+  expect(submitRefund).toHaveBeenCalledWith(order.id, expect.objectContaining({
+    amount: '10.00',
+    remark: 'unsubmitted refund',
+  }))
+  expect(api.refundDirectOrderToWallet).not.toHaveBeenCalled()
+  expect(api.manualRefundDirectOrder).not.toHaveBeenCalled()
+  await vi.waitFor(() => expect(onRefresh).toHaveBeenCalledOnce())
 })

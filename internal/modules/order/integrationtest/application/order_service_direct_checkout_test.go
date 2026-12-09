@@ -2845,3 +2845,184 @@ func TestDirectGuestPreviewAndCheckoutHTTP(t *testing.T) {
 		assertNoDirectCheckoutRows(t, f)
 	})
 }
+
+func TestUpdateOrderStatusUnsubmittedDirectOrder(t *testing.T) {
+	newPaidOrder := func(t *testing.T) (directCheckoutFixture, *orderapp.OrderService, *orderdomain.Order) {
+		t.Helper()
+		f := newDirectCheckoutFixture(t)
+		if err := f.db.AutoMigrate(&kafudadomain.Attempt{}, &orderdomain.OrderRefundRecord{}, &walletdomain.Account{}, &walletdomain.Transaction{}); err != nil {
+			t.Fatal(err)
+		}
+		svc := orderapp.NewOrderService(f.options)
+		order, err := svc.CreateOrder(f.input)
+		if err != nil || order == nil || len(order.Children) != 1 {
+			t.Fatalf("create direct order: %+v, %v", order, err)
+		}
+		now := time.Now().UTC()
+		if err := f.db.Model(&orderdomain.Order{}).Where("id IN ?", []uint{order.ID, order.Children[0].ID}).
+			Updates(map[string]any{"status": constants.OrderStatusPaid, "paid_at": now}).Error; err != nil {
+			t.Fatal(err)
+		}
+		return f, svc, order
+	}
+
+	t.Run("paid_to_completed_syncs_child_recharge_and_blocks_session_submit", func(t *testing.T) {
+		f, svc, order := newPaidOrder(t)
+		childID := order.Children[0].ID
+
+		if _, err := svc.UpdateOrderStatus(childID, constants.OrderStatusCompleted); !errors.Is(err, orderapp.ErrOrderStatusInvalid) {
+			t.Fatalf("direct child status update should fail, got %v", err)
+		}
+
+		updated, err := svc.UpdateOrderStatus(order.ID, constants.OrderStatusCompleted)
+		if err != nil {
+			t.Fatalf("update unsubmitted direct order to completed: %v", err)
+		}
+		if updated.Status != constants.OrderStatusCompleted || len(updated.Children) != 1 || updated.Children[0].Status != constants.OrderStatusCompleted {
+			t.Fatalf("unexpected updated statuses: parent=%s children=%+v", updated.Status, updated.Children)
+		}
+
+		record, err := f.store.GetRecharge(context.Background(), childID)
+		if err != nil || record == nil || record.Stage != kafudadomain.StageCompleted || record.CompletedAt == nil {
+			t.Fatalf("recharge should be marked completed: %+v, %v", record, err)
+		}
+		var deliveries []fulfillmentdomain.Fulfillment
+		if err := f.db.Where("order_id = ?", childID).Find(&deliveries).Error; err != nil || len(deliveries) != 1 ||
+			deliveries[0].Type != constants.FulfillmentTypeManual || deliveries[0].Status != constants.FulfillmentStatusDelivered {
+			t.Fatalf("expected manual delivered fulfillment: %+v, %v", deliveries, err)
+		}
+		now := time.Now().UTC()
+		if _, err := kafudaworkflow.ReserveBuyerAttempt(f.options.OrderStore, ordercontract.TenantScope{}, order.OrderNo, order.UserID, now, now.Add(time.Minute)); !errors.Is(err, orderapp.ErrOrderStatusInvalid) {
+			t.Fatalf("buyer session submit after manual completion should fail, got %v", err)
+		}
+	})
+
+	t.Run("paid_to_fulfilling_to_delivered_to_completed", func(t *testing.T) {
+		f, svc, order := newPaidOrder(t)
+		childID := order.Children[0].ID
+
+		for _, target := range []string{constants.OrderStatusFulfilling, constants.OrderStatusDelivered, constants.OrderStatusCompleted} {
+			updated, err := svc.UpdateOrderStatus(order.ID, target)
+			if err != nil {
+				t.Fatalf("update unsubmitted direct order to %s: %v", target, err)
+			}
+			if updated.Status != target || updated.Children[0].Status != target {
+				t.Fatalf("status mismatch after %s: parent=%s child=%s", target, updated.Status, updated.Children[0].Status)
+			}
+		}
+		record, err := f.store.GetRecharge(context.Background(), childID)
+		if err != nil || record == nil || record.Stage != kafudadomain.StageCompleted || record.CompletedAt == nil {
+			t.Fatalf("recharge should be completed after delivered->completed: %+v, %v", record, err)
+		}
+	})
+
+	t.Run("paid_to_partially_refunded_to_refunded_blocks_session_submit", func(t *testing.T) {
+		f, svc, order := newPaidOrder(t)
+		for _, target := range []string{constants.OrderStatusPartiallyRefunded, constants.OrderStatusRefunded} {
+			updated, err := svc.UpdateOrderStatus(order.ID, target)
+			if err != nil {
+				t.Fatalf("update unsubmitted direct order to %s: %v", target, err)
+			}
+			if updated.Status != target || updated.Children[0].Status != target {
+				t.Fatalf("status mismatch after %s: parent=%s child=%s", target, updated.Status, updated.Children[0].Status)
+			}
+			now := time.Now().UTC()
+			if _, err := kafudaworkflow.ReserveBuyerAttempt(f.options.OrderStore, ordercontract.TenantScope{}, order.OrderNo, order.UserID, now, now.Add(time.Minute)); !errors.Is(err, orderapp.ErrOrderStatusInvalid) {
+				t.Fatalf("buyer session submit in %s should fail, got %v", target, err)
+			}
+		}
+	})
+
+	t.Run("rejected_check_returning_to_waiting_session_allows_status_update", func(t *testing.T) {
+		f, svc, order := newPaidOrder(t)
+		childID := order.Children[0].ID
+		now := time.Now().UTC()
+		records := kafudaworkflow.WithShopOrderTransitions(kafudaapp.New(f.store), f.options.OrderStore)
+		reserved, err := records.Reserve(context.Background(), childID, now, now.Add(time.Minute))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := records.CheckRejected(context.Background(), reserved.Attempt.ID, true, now.Add(time.Second)); err != nil {
+			t.Fatal(err)
+		}
+		updated, err := svc.UpdateOrderStatus(order.ID, constants.OrderStatusCompleted)
+		if err != nil {
+			t.Fatalf("expected status update after rejected check returned to waiting_session: %v", err)
+		}
+		if updated.Status != constants.OrderStatusCompleted || updated.Children[0].Status != constants.OrderStatusCompleted {
+			t.Fatalf("unexpected statuses: %+v", updated)
+		}
+	})
+
+	t.Run("unpaid_order_still_rejects_non_cancel_and_active_attempt_remains_protected", func(t *testing.T) {
+		f := newDirectCheckoutFixture(t)
+		if err := f.db.AutoMigrate(&kafudadomain.Attempt{}); err != nil {
+			t.Fatal(err)
+		}
+		svc := orderapp.NewOrderService(f.options)
+		unpaid, err := svc.CreateOrder(f.input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, status := range []string{constants.OrderStatusPaid, constants.OrderStatusCompleted, constants.OrderStatusRefunded} {
+			if _, err := svc.UpdateOrderStatus(unpaid.ID, status); !errors.Is(err, orderapp.ErrOrderStatusInvalid) {
+				t.Fatalf("unpaid direct order transition to %s should fail, got %v", status, err)
+			}
+		}
+
+		f2, svc2, paid := newPaidOrder(t)
+		now := time.Now().UTC()
+		if _, err := kafudaworkflow.ReserveBuyerAttempt(f2.options.OrderStore, ordercontract.TenantScope{}, paid.OrderNo, paid.UserID, now, now.Add(time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+		for _, status := range []string{constants.OrderStatusFulfilling, constants.OrderStatusDelivered, constants.OrderStatusCompleted, constants.OrderStatusRefunded} {
+			if _, err := svc2.UpdateOrderStatus(paid.ID, status); !errors.Is(err, orderapp.ErrOrderStatusInvalid) {
+				t.Fatalf("active direct attempt transition to %s should fail, got %v", status, err)
+			}
+		}
+	})
+}
+
+func TestDirectUnsubmittedOrderRefund(t *testing.T) {
+	for _, method := range []string{"wallet", "manual"} {
+		t.Run(method, func(t *testing.T) {
+			f := newDirectCheckoutFixture(t)
+			if err := f.db.AutoMigrate(&kafudadomain.Attempt{}, &orderdomain.OrderRefundRecord{}, &walletdomain.Account{}, &walletdomain.Transaction{}); err != nil {
+				t.Fatal(err)
+			}
+			svc := orderapp.NewOrderService(f.options)
+			order, err := svc.CreateOrder(f.input)
+			if err != nil || order == nil || len(order.Children) != 1 {
+				t.Fatalf("create direct order: %+v, %v", order, err)
+			}
+			now := time.Now().UTC()
+			if err := f.db.Model(&orderdomain.Order{}).Where("id IN ?", []uint{order.ID, order.Children[0].ID}).
+				Updates(map[string]any{"status": constants.OrderStatusPaid, "paid_at": now}).Error; err != nil {
+				t.Fatal(err)
+			}
+			wallets := walletstore.New(f.db)
+			refunds := orderrefund.New(f.options.OrderStore, nil, nil, nil, walletapp.NewService(walletapp.Options{Repository: wallets, Transactions: wallets}), nil)
+			partial := money.FromDecimal(decimal.NewFromInt(1))
+			if method == "wallet" {
+				if _, _, _, err := refunds.AdminRefundToWallet(orderrefund.AdminRefundToWalletInput{OrderID: order.ID, Amount: partial}); !errors.Is(err, orderrefund.ErrOrderStatusInvalid) {
+					t.Fatalf("partial unsubmitted direct wallet refund should fail, got %v", err)
+				}
+				refunded, _, record, err := refunds.AdminRefundToWallet(orderrefund.AdminRefundToWalletInput{OrderID: order.ID, Amount: order.TotalAmount, Remark: "buyer canceled before session"})
+				if err != nil || refunded == nil || record == nil || refunded.Status != constants.OrderStatusRefunded {
+					t.Fatalf("unsubmitted direct wallet refund failed: order=%+v record=%+v err=%v", refunded, record, err)
+				}
+			} else {
+				if _, _, err := refunds.AdminManualRefund(orderrefund.AdminManualRefundInput{OrderID: order.ID, Amount: partial}); !errors.Is(err, orderrefund.ErrOrderStatusInvalid) {
+					t.Fatalf("partial unsubmitted direct manual refund should fail, got %v", err)
+				}
+				refunded, record, err := refunds.AdminManualRefund(orderrefund.AdminManualRefundInput{OrderID: order.ID, Amount: order.TotalAmount, Remark: "buyer canceled before session"})
+				if err != nil || refunded == nil || record == nil || refunded.Status != constants.OrderStatusRefunded {
+					t.Fatalf("unsubmitted direct manual refund failed: order=%+v record=%+v err=%v", refunded, record, err)
+				}
+			}
+			if _, err := kafudaworkflow.ReserveBuyerAttempt(f.options.OrderStore, ordercontract.TenantScope{}, order.OrderNo, order.UserID, now, now.Add(time.Minute)); !errors.Is(err, orderapp.ErrOrderStatusInvalid) {
+				t.Fatalf("buyer session submit after refund should fail, got %v", err)
+			}
+		})
+	}
+}

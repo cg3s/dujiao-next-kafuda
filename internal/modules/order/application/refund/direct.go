@@ -19,7 +19,7 @@ func validateDirectRefund(tx ordercontract.Transaction, parent *orderdomain.Orde
 	if !parent.HasDirectRecharge() && confirmedAttemptID == 0 {
 		return nil
 	}
-	if confirmedAttemptID == 0 || parent.ParentID != nil || parent.ResellerID != nil ||
+	if parent.ParentID != nil || parent.ResellerID != nil ||
 		parent.PaidAt == nil || !parent.RefundedAmount.IsZero() || len(parent.Children) != 1 ||
 		(parent.Status != constants.OrderStatusPaid && parent.Status != constants.OrderStatusFulfilling) {
 		return ErrOrderStatusInvalid
@@ -34,19 +34,29 @@ func validateDirectRefund(tx ordercontract.Transaction, parent *orderdomain.Orde
 		return ErrOrderStatusInvalid
 	}
 	recharges := tx.KafudaGPT()
-	record, err := recharges.GetRechargeForUpdate(child.ID)
-	if err != nil {
-		return err
-	}
-	if record == nil || record.OrderID != child.ID || record.CurrentAttemptID == nil || *record.CurrentAttemptID != confirmedAttemptID {
-		return ErrOrderStatusInvalid
-	}
-	attempt, err := recharges.GetAttemptForUpdate(confirmedAttemptID)
-	if err != nil {
-		return err
-	}
-	if !kafudacontract.CanResolveManualAttempt(record, attempt) {
-		return ErrOrderStatusInvalid
+	if confirmedAttemptID == 0 {
+		_, eligible, err := kafudacontract.CanManageUnsubmittedOrderInTx(recharges, child.ID)
+		if err != nil {
+			return err
+		}
+		if !eligible {
+			return ErrOrderStatusInvalid
+		}
+	} else {
+		record, err := recharges.GetRechargeForUpdate(child.ID)
+		if err != nil {
+			return err
+		}
+		if record == nil || record.OrderID != child.ID || record.CurrentAttemptID == nil || *record.CurrentAttemptID != confirmedAttemptID {
+			return ErrOrderStatusInvalid
+		}
+		attempt, err := recharges.GetAttemptForUpdate(confirmedAttemptID)
+		if err != nil {
+			return err
+		}
+		if !kafudacontract.CanResolveManualAttempt(record, attempt) {
+			return ErrOrderStatusInvalid
+		}
 	}
 	_, exists, err := tx.Fulfillments().FindByOrderIDForUpdate(child.ID)
 	if err != nil {

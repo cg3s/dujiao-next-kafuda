@@ -469,12 +469,30 @@ const refundableAmountValue = (order: AdminOrder | null) => {
 
 const refundableAmountDisplay = (order: AdminOrder | null) => formatMoney(refundableAmountValue(order).toFixed(2), order?.currency)
 
+const isDirectManualDelivery = (order: AdminOrder | null) => {
+  const recharge = order?.direct_recharge
+  return Boolean(order && !order.parent_id && isOpenDirectOrder(order) && recharge?.stage === 'manual_delivery'
+    && recharge.attempt && !recharge.attempt.active)
+}
+
+const isDirectWaitingSession = (order: AdminOrder | null) => {
+  const recharge = order?.direct_recharge
+  return Boolean(order && !order.parent_id && isOpenDirectOrder(order) && recharge?.stage === 'waiting_session'
+    && !recharge.attempt?.active)
+}
+
 const canUseRefundMethod = (order: AdminOrder, action: 'refund-to-wallet' | 'manual-refund') => {
   const recharge = order.direct_recharge
-  if (recharge && (order.parent_id || !isOpenDirectOrder(order) || recharge.stage !== 'manual_delivery'
-    || !recharge.attempt || recharge.attempt.active)) return false
-  const endpoint = recharge ? `direct-${action}` : action
-  return auth.hasPermission(`POST:/admin/orders/${order.id}/${endpoint}`)
+  if (recharge) {
+    if (isDirectManualDelivery(order)) {
+      return auth.hasPermission(`POST:/admin/orders/${order.id}/direct-${action}`)
+    }
+    if (isDirectWaitingSession(order)) {
+      return auth.hasPermission(`POST:/admin/orders/${order.id}/${action}`)
+    }
+    return false
+  }
+  return auth.hasPermission(`POST:/admin/orders/${order.id}/${action}`)
 }
 
 const canSelectWalletRefundTab = (order: AdminOrder | null) => Boolean(order?.user_id && canUseRefundMethod(order, 'refund-to-wallet'))
@@ -686,8 +704,9 @@ const submitRefundToWallet = async () => {
     refundError.value = t('admin.orders.refundNoRemaining')
     return
   }
-  const attempt = order.direct_recharge?.attempt
-  const amount = attempt ? refundableAmountValue(order).toFixed(2) : refundForm.amount.trim()
+  const useDirectEndpoint = isDirectManualDelivery(order)
+  const attempt = useDirectEndpoint ? order.direct_recharge?.attempt : undefined
+  const amount = order.direct_recharge ? refundableAmountValue(order).toFixed(2) : refundForm.amount.trim()
   const value = Number(amount)
   if (!amount || Number.isNaN(value) || value <= 0) {
     refundError.value = t('admin.orders.refundInvalidAmount')
@@ -740,8 +759,9 @@ const submitManualRefund = async () => {
     manualRefundError.value = t('admin.orders.refundNoRemaining')
     return
   }
-  const attempt = order.direct_recharge?.attempt
-  const amount = attempt ? refundableAmountValue(order).toFixed(2) : manualRefundForm.amount.trim()
+  const useDirectEndpoint = isDirectManualDelivery(order)
+  const attempt = useDirectEndpoint ? order.direct_recharge?.attempt : undefined
+  const amount = order.direct_recharge ? refundableAmountValue(order).toFixed(2) : manualRefundForm.amount.trim()
   const value = Number(amount)
   if (!amount || Number.isNaN(value) || value <= 0) {
     manualRefundError.value = t('admin.orders.refundInvalidAmount')
