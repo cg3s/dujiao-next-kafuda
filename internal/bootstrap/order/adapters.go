@@ -258,6 +258,16 @@ func (a orderAdminQueryAdapter) UpdateOrderInvoiceStatus(orderID uint, status st
 	return order, mapOrderTransportError(err)
 }
 
+func (a orderAdminQueryAdapter) UpdateOrderInvoiceInfo(orderID uint, input ordertransport.UpdateOrderInvoiceInfoInput) (*orderdomain.Order, error) {
+	order, err := a.orders.UpdateOrderInvoiceInfo(orderID, orderapp.UpdateOrderInvoiceInfoInput{
+		Title:  input.Title,
+		TaxNo:  input.TaxNo,
+		Email:  input.Email,
+		Remark: input.Remark,
+	})
+	return order, mapOrderTransportError(err)
+}
+
 type orderAdminUserAdapter struct {
 	users usercontract.Store
 }

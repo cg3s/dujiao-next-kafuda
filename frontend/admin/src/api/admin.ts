@@ -750,6 +750,10 @@ export const adminAPI = {
     api.post(`/admin/orders/${id}/manual-confirm-payment`, data),
   updateOrderInvoiceStatus: (id: number, invoice_status: string) =>
     api.patch(`/admin/orders/${id}/invoice-status`, { invoice_status }),
+  updateOrderInvoiceInfo: (
+    id: number,
+    data: { title: string; tax_no?: string; email: string; remark?: string },
+  ) => api.patch(`/admin/orders/${id}/invoice-info`, data),
   uploadOrderInvoiceFile: (id: number, formData: FormData) =>
     api.post(`/admin/orders/${id}/invoice-file`, formData),
   downloadOrderInvoiceFile: (id: number) =>

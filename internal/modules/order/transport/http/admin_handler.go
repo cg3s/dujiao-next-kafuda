@@ -97,12 +97,21 @@ type OrderListFilter struct {
 	DirectReview   bool
 }
 
+// UpdateOrderInvoiceInfoInput 管理端更新开票信息参数。
+type UpdateOrderInvoiceInfoInput struct {
+	Title  string
+	TaxNo  string
+	Email  string
+	Remark string
+}
+
 // OrderQuery 管理端订单查询与状态更新端口。
 type OrderQuery interface {
 	ListOrdersForAdmin(filter OrderListFilter) ([]orderdomain.Order, int64, error)
 	GetOrderForAdmin(orderID uint) (*orderdomain.Order, error)
 	UpdateOrderStatus(orderID uint, status string) (*orderdomain.Order, error)
 	UpdateOrderInvoiceStatus(orderID uint, status string) (*orderdomain.Order, error)
+	UpdateOrderInvoiceInfo(orderID uint, input UpdateOrderInvoiceInfoInput) (*orderdomain.Order, error)
 }
 
 // UserDirectory 用户目录端口。
@@ -730,6 +739,51 @@ func (h *AdminHandler) AdminUpdateOrderInvoiceStatus(c *gin.Context) {
 			ginutil.RespondError(c, response.CodeNotFound, "error.order_not_found", nil)
 		case errors.Is(err, ErrOrderInvoiceStatusInvalid):
 			ginutil.RespondError(c, response.CodeBadRequest, "error.order_invoice_status_invalid", nil)
+		default:
+			ginutil.RespondError(c, response.CodeInternal, "error.order_update_failed", err)
+		}
+		return
+	}
+
+	response.Success(c, order)
+}
+
+// AdminUpdateOrderInvoiceInfoRequest 管理端人工修改订单开票信息请求
+type AdminUpdateOrderInvoiceInfoRequest struct {
+	Title  string `json:"title" binding:"required"`
+	TaxNo  string `json:"tax_no"`
+	Email  string `json:"email" binding:"required"`
+	Remark string `json:"remark"`
+}
+
+// AdminUpdateOrderInvoiceInfo 管理端人工修改订单开票信息（抬头/税号/邮箱/备注）
+func (h *AdminHandler) AdminUpdateOrderInvoiceInfo(c *gin.Context) {
+	orderID, err := ginutil.ParseParamUint(c, "id")
+	if err != nil {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.order_item_invalid", nil)
+		return
+	}
+
+	var req AdminUpdateOrderInvoiceInfoRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		ginutil.RespondBindError(c, err)
+		return
+	}
+
+	order, err := h.orders.UpdateOrderInvoiceInfo(orderID, UpdateOrderInvoiceInfoInput{
+		Title:  req.Title,
+		TaxNo:  req.TaxNo,
+		Email:  req.Email,
+		Remark: req.Remark,
+	})
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrOrderNotFound):
+			ginutil.RespondError(c, response.CodeNotFound, "error.order_not_found", nil)
+		case errors.Is(err, ErrOrderInvoiceStatusInvalid):
+			ginutil.RespondError(c, response.CodeBadRequest, "error.order_invoice_status_invalid", nil)
+		case errors.Is(err, ErrInvoiceInfoInvalid):
+			ginutil.RespondError(c, response.CodeBadRequest, "error.invoice_info_invalid", nil)
 		default:
 			ginutil.RespondError(c, response.CodeInternal, "error.order_update_failed", err)
 		}

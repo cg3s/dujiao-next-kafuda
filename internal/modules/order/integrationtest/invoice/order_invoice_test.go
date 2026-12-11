@@ -271,6 +271,24 @@ func (q invoiceTestOrderQuery) UpdateOrderStatus(id uint, status string) (*order
 func (q invoiceTestOrderQuery) UpdateOrderInvoiceStatus(id uint, status string) (*orderdomain.Order, error) {
 	return q.svc.UpdateOrderInvoiceStatus(id, status)
 }
+func (q invoiceTestOrderQuery) UpdateOrderInvoiceInfo(id uint, input orderhttp.UpdateOrderInvoiceInfoInput) (*orderdomain.Order, error) {
+	o, err := q.svc.UpdateOrderInvoiceInfo(id, orderapp.UpdateOrderInvoiceInfoInput{
+		Title:  input.Title,
+		TaxNo:  input.TaxNo,
+		Email:  input.Email,
+		Remark: input.Remark,
+	})
+	switch {
+	case errors.Is(err, orderapp.ErrOrderNotFound):
+		return nil, orderhttp.ErrOrderNotFound
+	case errors.Is(err, orderapp.ErrOrderInvoiceStatusInvalid):
+		return nil, orderhttp.ErrOrderInvoiceStatusInvalid
+	case errors.Is(err, orderapp.ErrInvoiceInfoInvalid):
+		return nil, orderhttp.ErrInvoiceInfoInvalid
+	default:
+		return o, err
+	}
+}
 func (q invoiceTestOrderQuery) ListOrdersByUserForTenant(reseller.TenantContext, orderhttp.UserOrderListFilter) ([]orderdomain.Order, int64, error) {
 	return nil, 0, nil
 }
@@ -637,5 +655,31 @@ func TestOrderInvoiceFileUploadDownloadResendAndMasking(t *testing.T) {
 	}
 	if uploadResp.Data.EmailSent || uploadResp.Data.Order.InvoiceStatus != constants.OrderInvoiceStatusIssued || !strings.Contains(recUpload.Body.String(), "http-upload.pdf") {
 		t.Fatalf("unexpected upload response: %s", recUpload.Body.String())
+	}
+
+	// Admin updates invoice info manually -> updates title/tax_no/email/remark while preserving uploaded file metadata.
+	updatedBySvc, err := orderSvc.UpdateOrderInvoiceInfo(memberOrder.ID, orderapp.UpdateOrderInvoiceInfoInput{
+		Title:  "更新后科技有限公司",
+		TaxNo:  "91310115MA1K99999X",
+		Email:  "new-finance@example.com",
+		Remark: "更正抬头",
+	})
+	if err != nil {
+		t.Fatalf("UpdateOrderInvoiceInfo failed: %v", err)
+	}
+	if updatedBySvc.InvoiceInfoJSON["title"] != "更新后科技有限公司" ||
+		updatedBySvc.InvoiceInfoJSON["tax_no"] != "91310115MA1K99999X" ||
+		updatedBySvc.InvoiceInfoJSON["email"] != "new-finance@example.com" ||
+		updatedBySvc.InvoiceInfoJSON["remark"] != "更正抬头" {
+		t.Fatalf("expected updated invoice fields, got %#v", updatedBySvc.InvoiceInfoJSON)
+	}
+	if updatedBySvc.InvoiceInfoJSON["file_name"] != "http-upload.pdf" || updatedBySvc.InvoiceInfoJSON["file_storage_key"] == "" {
+		t.Fatalf("expected existing uploaded file metadata preserved, got %#v", updatedBySvc.InvoiceInfoJSON)
+	}
+	if _, err := orderSvc.UpdateOrderInvoiceInfo(memberOrder.ID, orderapp.UpdateOrderInvoiceInfoInput{
+		Title: "Bad Email Co",
+		Email: "telegram_123@login.local",
+	}); !errors.Is(err, orderapp.ErrInvoiceInfoInvalid) {
+		t.Fatalf("expected ErrInvoiceInfoInvalid for placeholder email, got %v", err)
 	}
 }

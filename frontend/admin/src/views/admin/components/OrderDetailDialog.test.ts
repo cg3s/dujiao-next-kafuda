@@ -13,6 +13,7 @@ const api = vi.hoisted(() => ({
   refundDirectOrderToWallet: vi.fn(),
   manualRefundDirectOrder: vi.fn(),
   updateOrderInvoiceStatus: vi.fn(),
+  updateOrderInvoiceInfo: vi.fn(),
   uploadOrderInvoiceFile: vi.fn(),
   downloadOrderInvoiceFile: vi.fn(),
   resendOrderInvoiceEmail: vi.fn(),
@@ -663,4 +664,69 @@ it('uploads invoice file, updates order state, shows email failure warning, and 
   await vi.waitFor(() => expect(api.resendOrderInvoiceEmail).toHaveBeenCalledWith(105))
   await vi.waitFor(() => expect(host.textContent).toContain('finance@acme.test'))
   expect(onRefresh).toHaveBeenCalledTimes(2)
+})
+
+it('allows admin to manually edit invoice info inline and updates order display', async () => {
+  const baseOrder: AdminOrder = {
+    ...orderFixture(106, 'paid', 'waiting_session', false),
+    direct_recharge: undefined,
+    invoice_requested: true,
+    invoice_fee_rate_percent: '10.00',
+    invoice_fee_amount: '1.00',
+    invoice_status: 'pending',
+    invoice_info: {
+      title: 'Old Title',
+      tax_no: 'OLD123',
+      email: 'old@acme.test',
+      remark: 'old note',
+    },
+  }
+  const updatedOrder: AdminOrder = {
+    ...baseOrder,
+    invoice_info: {
+      title: 'New Corp Ltd',
+      tax_no: '91310115MA1K88888X',
+      email: 'billing@newcorp.test',
+      remark: 'fixed title',
+    },
+  }
+
+  api.getOrder.mockResolvedValueOnce(response(baseOrder))
+  api.updateOrderInvoiceInfo.mockResolvedValueOnce(response(updatedOrder))
+
+  const { context, onRefresh } = mountDialog()
+  context.order = baseOrder
+  context.open = true
+
+  await vi.waitFor(() => expect(host.querySelector('[data-testid="invoice-edit-info-btn"]')).not.toBeNull())
+  host.querySelector<HTMLButtonElement>('[data-testid="invoice-edit-info-btn"]')!.click()
+  await nextTick()
+
+  const titleInput = host.querySelector<HTMLInputElement>('[data-testid="invoice-info-title-input"]')!
+  const taxInput = host.querySelector<HTMLInputElement>('[data-testid="invoice-info-taxno-input"]')!
+  const emailInput = host.querySelector<HTMLInputElement>('[data-testid="invoice-info-email-input"]')!
+  const remarkInput = host.querySelector<HTMLInputElement>('[data-testid="invoice-info-remark-input"]')!
+
+  titleInput.value = 'New Corp Ltd'
+  titleInput.dispatchEvent(new Event('input', { bubbles: true }))
+  taxInput.value = '91310115MA1K88888X'
+  taxInput.dispatchEvent(new Event('input', { bubbles: true }))
+  emailInput.value = 'billing@newcorp.test'
+  emailInput.dispatchEvent(new Event('input', { bubbles: true }))
+  remarkInput.value = 'fixed title'
+  remarkInput.dispatchEvent(new Event('input', { bubbles: true }))
+  await nextTick()
+
+  host.querySelector<HTMLFormElement>('[data-testid="invoice-info-form"]')!.dispatchEvent(new Event('submit', { cancelable: true }))
+  await vi.waitFor(() => expect(api.updateOrderInvoiceInfo).toHaveBeenCalledWith(106, {
+    title: 'New Corp Ltd',
+    tax_no: '91310115MA1K88888X',
+    email: 'billing@newcorp.test',
+    remark: 'fixed title',
+  }))
+
+  await vi.waitFor(() => expect(host.textContent).toContain('New Corp Ltd'))
+  expect(host.textContent).toContain('billing@newcorp.test')
+  expect(host.querySelector('[data-testid="invoice-info-form"]')).toBeNull()
+  expect(onRefresh).toHaveBeenCalledOnce()
 })

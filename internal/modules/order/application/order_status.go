@@ -1,6 +1,7 @@
 package application
 
 import (
+	"net/mail"
 	"strings"
 	"time"
 
@@ -8,6 +9,8 @@ import (
 
 	"github.com/dujiao-next/internal/constants"
 	ordercontract "github.com/dujiao-next/internal/modules/order/contract"
+	"github.com/dujiao-next/internal/shared/jsonmap"
+	"github.com/dujiao-next/internal/telegramidentity"
 )
 
 // SyncParentStatus 汇总父订单状态并写入
@@ -133,6 +136,69 @@ func (s *OrderService) UpdateOrderInvoiceStatus(orderID uint, status string) (*o
 		return updated, nil
 	}
 	order.InvoiceStatus = normalized
+	order.UpdatedAt = now
+	return order, nil
+}
+
+// UpdateOrderInvoiceInfoInput 描述管理员人工修改开票信息的输入。
+type UpdateOrderInvoiceInfoInput struct {
+	Title  string
+	TaxNo  string
+	Email  string
+	Remark string
+}
+
+// UpdateOrderInvoiceInfo 管理员人工修改已申请开票订单的开票抬头、税号、收票邮箱与备注，
+// 同时保留已上传的电子发票文件及邮件发送记录等服务端元数据。
+func (s *OrderService) UpdateOrderInvoiceInfo(orderID uint, input UpdateOrderInvoiceInfoInput) (*orderdomain.Order, error) {
+	if orderID == 0 || s.orderStore == nil {
+		return nil, ErrOrderNotFound
+	}
+	order, err := s.orderStore.GetByID(orderID)
+	if err != nil {
+		return nil, ErrOrderFetchFailed
+	}
+	if order == nil {
+		return nil, ErrOrderNotFound
+	}
+	if !order.InvoiceRequested {
+		return nil, ErrOrderInvoiceStatusInvalid
+	}
+
+	title := trimInvoiceRuneLimit(input.Title, 120)
+	taxNo := trimInvoiceRuneLimit(input.TaxNo, 64)
+	email := trimInvoiceRuneLimit(input.Email, 160)
+	remark := trimInvoiceRuneLimit(input.Remark, 300)
+	if title == "" || email == "" || telegramidentity.IsPlaceholderEmail(email) {
+		return nil, ErrInvoiceInfoInvalid
+	}
+	parsed, err := mail.ParseAddress(email)
+	if err != nil || parsed == nil || !strings.Contains(parsed.Address, "@") {
+		return nil, ErrInvoiceInfoInvalid
+	}
+	email = parsed.Address
+
+	nextInfo := make(jsonmap.JSON, len(order.InvoiceInfoJSON)+4)
+	for k, v := range order.InvoiceInfoJSON {
+		nextInfo[k] = v
+	}
+	nextInfo["title"] = title
+	nextInfo["tax_no"] = taxNo
+	nextInfo["email"] = email
+	nextInfo["remark"] = remark
+
+	now := time.Now()
+	if err := s.orderStore.UpdateFields(order.ID, map[string]interface{}{
+		"invoice_info_json": nextInfo,
+		"updated_at":        now,
+	}); err != nil {
+		return nil, ErrOrderUpdateFailed
+	}
+	updated, err := s.orderStore.GetByID(order.ID)
+	if err == nil && updated != nil {
+		return updated, nil
+	}
+	order.InvoiceInfoJSON = nextInfo
 	order.UpdatedAt = now
 	return order, nil
 }

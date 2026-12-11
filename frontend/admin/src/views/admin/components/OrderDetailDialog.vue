@@ -542,6 +542,14 @@ const resetManualConfirmForm = () => {
 }
 
 const invoiceStatusUpdating = ref(false)
+const invoiceInfoEditing = ref(false)
+const invoiceInfoSaving = ref(false)
+const invoiceInfoForm = reactive({
+  title: '',
+  tax_no: '',
+  email: '',
+  remark: '',
+})
 const invoiceFileInputRef = ref<HTMLInputElement | null>(null)
 const invoiceAutoMarkIssued = ref(true)
 const invoiceSendEmail = ref(true)
@@ -555,6 +563,69 @@ const hasInvoiceFile = (order: AdminOrder | null) =>
 
 const canUpdateInvoiceStatus = (order: AdminOrder | null) =>
   Boolean(order?.id && auth.hasPermission(`PATCH:/admin/orders/${order.id}/invoice-status`))
+
+const canUpdateInvoiceInfo = (order: AdminOrder | null) =>
+  Boolean(order?.id && auth.hasPermission(`PATCH:/admin/orders/${order.id}/invoice-info`))
+
+const startEditInvoiceInfo = () => {
+  const info = selectedOrder.value?.invoice_info
+  invoiceInfoForm.title = String(info?.title || '')
+  invoiceInfoForm.tax_no = String(info?.tax_no || '')
+  invoiceInfoForm.email = String(info?.email || '')
+  invoiceInfoForm.remark = String(info?.remark || '')
+  invoiceInfoEditing.value = true
+}
+
+const cancelEditInvoiceInfo = () => {
+  invoiceInfoEditing.value = false
+}
+
+const saveInvoiceInfo = async () => {
+  const order = selectedOrder.value
+  if (!order?.id || invoiceInfoSaving.value) return
+  const title = invoiceInfoForm.title.trim()
+  const email = invoiceInfoForm.email.trim()
+  if (!title || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    notifyError(t('admin.orders.invoice.infoInvalid'))
+    return
+  }
+  invoiceInfoSaving.value = true
+  const isCurrent = captureOrderContext(order.id)
+  try {
+    const res = await adminAPI.updateOrderInvoiceInfo(order.id, {
+      title,
+      tax_no: invoiceInfoForm.tax_no.trim(),
+      email,
+      remark: invoiceInfoForm.remark.trim(),
+    })
+    if (!isCurrent() || !selectedOrder.value) return
+    if (res.data?.data) {
+      selectedOrder.value = { ...selectedOrder.value, ...res.data.data }
+    } else {
+      selectedOrder.value = {
+        ...selectedOrder.value,
+        invoice_info: {
+          ...(selectedOrder.value.invoice_info || {}),
+          title,
+          tax_no: invoiceInfoForm.tax_no.trim(),
+          email,
+          remark: invoiceInfoForm.remark.trim(),
+        },
+      }
+    }
+    invoiceInfoEditing.value = false
+    notifySuccess(t('admin.orders.invoice.infoUpdated'))
+    emit('refresh')
+  } catch (err: any) {
+    if (isCurrent()) {
+      notifyError(err?.message || t('admin.common.operationFailed'))
+    }
+  } finally {
+    if (isCurrent()) {
+      invoiceInfoSaving.value = false
+    }
+  }
+}
 
 const canUploadInvoiceFile = (order: AdminOrder | null) =>
   Boolean(order?.id && auth.hasPermission(`POST:/admin/orders/${order.id}/invoice-file`))
@@ -950,6 +1021,7 @@ const resetDetail = () => {
   resetManualRefundForm()
   resetManualConfirmForm()
   invoiceEmailWarning.value = ''
+  invoiceInfoEditing.value = false
 }
 
 const handleClose = () => {
@@ -1270,37 +1342,110 @@ onUnmounted(() => { detailSession++ })
                   {{ t(`admin.orders.invoice.status.${selectedOrder.invoice_status || 'pending'}`) }}
                 </span>
               </div>
-              <div v-if="canUpdateInvoiceStatus(selectedOrder)" class="flex flex-wrap items-center gap-2">
+              <div class="flex flex-wrap items-center gap-2">
                 <Button
-                  v-if="selectedOrder.invoice_status !== 'issued'"
-                  size="sm"
-                  variant="default"
-                  :disabled="invoiceStatusUpdating"
-                  @click="updateInvoiceStatus('issued')"
-                >
-                  {{ t('admin.orders.invoice.markIssued') }}
-                </Button>
-                <Button
-                  v-if="selectedOrder.invoice_status !== 'voided'"
+                  v-if="canUpdateInvoiceInfo(selectedOrder) && !invoiceInfoEditing"
                   size="sm"
                   variant="outline"
-                  :disabled="invoiceStatusUpdating"
-                  @click="updateInvoiceStatus('voided')"
+                  data-testid="invoice-edit-info-btn"
+                  @click="startEditInvoiceInfo"
                 >
-                  {{ t('admin.orders.invoice.markVoided') }}
+                  {{ t('admin.orders.invoice.editInfo') }}
                 </Button>
-                <Button
-                  v-if="selectedOrder.invoice_status !== 'pending'"
-                  size="sm"
-                  variant="ghost"
-                  :disabled="invoiceStatusUpdating"
-                  @click="updateInvoiceStatus('pending')"
-                >
-                  {{ t('admin.orders.invoice.markPending') }}
-                </Button>
+                <template v-if="canUpdateInvoiceStatus(selectedOrder)">
+                  <Button
+                    v-if="selectedOrder.invoice_status !== 'issued'"
+                    size="sm"
+                    variant="default"
+                    :disabled="invoiceStatusUpdating"
+                    @click="updateInvoiceStatus('issued')"
+                  >
+                    {{ t('admin.orders.invoice.markIssued') }}
+                  </Button>
+                  <Button
+                    v-if="selectedOrder.invoice_status !== 'voided'"
+                    size="sm"
+                    variant="outline"
+                    :disabled="invoiceStatusUpdating"
+                    @click="updateInvoiceStatus('voided')"
+                  >
+                    {{ t('admin.orders.invoice.markVoided') }}
+                  </Button>
+                  <Button
+                    v-if="selectedOrder.invoice_status !== 'pending'"
+                    size="sm"
+                    variant="ghost"
+                    :disabled="invoiceStatusUpdating"
+                    @click="updateInvoiceStatus('pending')"
+                  >
+                    {{ t('admin.orders.invoice.markPending') }}
+                  </Button>
+                </template>
               </div>
             </div>
-            <div class="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
+            <form
+              v-if="invoiceInfoEditing"
+              class="rounded-lg border border-blue-200/80 bg-background/90 p-3 space-y-3"
+              data-testid="invoice-info-form"
+              @submit.prevent="saveInvoiceInfo"
+            >
+              <div class="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
+                <div>
+                  <label class="mb-1 block text-muted-foreground">{{ t('admin.orders.invoice.titleLabel') }} *</label>
+                  <Input
+                    v-model="invoiceInfoForm.title"
+                    data-testid="invoice-info-title-input"
+                    :placeholder="t('admin.orders.invoice.titlePlaceholder')"
+                  />
+                </div>
+                <div>
+                  <label class="mb-1 block text-muted-foreground">{{ t('admin.orders.invoice.taxNoLabel') }}</label>
+                  <Input
+                    v-model="invoiceInfoForm.tax_no"
+                    data-testid="invoice-info-taxno-input"
+                    :placeholder="t('admin.orders.invoice.taxNoPlaceholder')"
+                  />
+                </div>
+                <div>
+                  <label class="mb-1 block text-muted-foreground">{{ t('admin.orders.invoice.emailLabel') }} *</label>
+                  <Input
+                    v-model="invoiceInfoForm.email"
+                    type="email"
+                    data-testid="invoice-info-email-input"
+                    :placeholder="t('admin.orders.invoice.emailPlaceholder')"
+                  />
+                </div>
+                <div>
+                  <label class="mb-1 block text-muted-foreground">{{ t('admin.orders.invoice.remarkLabel') }}</label>
+                  <Input
+                    v-model="invoiceInfoForm.remark"
+                    data-testid="invoice-info-remark-input"
+                    :placeholder="t('admin.orders.invoice.remarkPlaceholder')"
+                  />
+                </div>
+              </div>
+              <div class="flex items-center justify-end gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  :disabled="invoiceInfoSaving"
+                  @click="cancelEditInvoiceInfo"
+                >
+                  {{ t('admin.orders.invoice.cancelEdit') }}
+                </Button>
+                <Button
+                  type="submit"
+                  size="sm"
+                  variant="default"
+                  :disabled="invoiceInfoSaving"
+                  data-testid="invoice-info-save-btn"
+                >
+                  {{ invoiceInfoSaving ? t('admin.orders.invoice.savingInfo') : t('admin.orders.invoice.saveInfo') }}
+                </Button>
+              </div>
+            </form>
+            <div v-else class="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
               <div><span class="text-muted-foreground">{{ t('admin.orders.invoice.titleLabel') }}: </span><span class="font-medium">{{ selectedOrder.invoice_info?.title || '-' }}</span></div>
               <div><span class="text-muted-foreground">{{ t('admin.orders.invoice.taxNoLabel') }}: </span><span class="font-mono">{{ selectedOrder.invoice_info?.tax_no || '-' }}</span></div>
               <div><span class="text-muted-foreground">{{ t('admin.orders.invoice.emailLabel') }}: </span><span class="font-mono">{{ selectedOrder.invoice_info?.email || '-' }}</span></div>
