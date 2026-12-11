@@ -201,6 +201,18 @@ func TestOrderInvoiceSurchargeStatusAndRefundProtection(t *testing.T) {
 		t.Fatalf("expected masked tax_no, got %v", detail.InvoiceInfo["tax_no"])
 	}
 
+	// Verify TEXT-typed SQL values (as returned by PostgreSQL text columns via pgx and SQLite TEXT) scan back intact.
+	if err := db.Exec(`UPDATE orders SET invoice_info_json = CAST(invoice_info_json AS TEXT) WHERE id = ?`, created.ID).Error; err != nil {
+		t.Fatalf("cast invoice_info_json to text: %v", err)
+	}
+	reloadedFromText, err := svc.GetOrderForAdmin(created.ID)
+	if err != nil || reloadedFromText == nil {
+		t.Fatalf("reload order after text cast: %v", err)
+	}
+	if reloadedFromText.InvoiceInfoJSON["title"] != "示例科技有限公司" || reloadedFromText.InvoiceInfoJSON["email"] != "finance@example.com" {
+		t.Fatalf("expected invoice_info_json decoded from TEXT column, got %#v", reloadedFromText.InvoiceInfoJSON)
+	}
+
 	// 6. Mark order paid, mark invoice issued -> refund must be blocked until voided!
 	paidAt := time.Now()
 	if err := db.Model(&orderdomain.Order{}).Where("id = ?", created.ID).Updates(map[string]interface{}{

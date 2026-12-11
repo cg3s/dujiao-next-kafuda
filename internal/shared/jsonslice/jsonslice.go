@@ -1,6 +1,7 @@
 package jsonslice
 
 import (
+	"bytes"
 	"database/sql/driver"
 	"encoding/json"
 )
@@ -20,8 +21,17 @@ func (items *Strings) Scan(value interface{}) error {
 		*items = Strings{}
 		return nil
 	}
-	data, ok := value.([]byte)
-	if !ok {
+	var data []byte
+	switch v := value.(type) {
+	case []byte:
+		data = v
+	case string:
+		data = []byte(v)
+	default:
+		return nil
+	}
+	if len(bytes.TrimSpace(data)) == 0 {
+		*items = Strings{}
 		return nil
 	}
 	return json.Unmarshal(data, items)
@@ -42,8 +52,17 @@ func (items *Uints) Scan(value interface{}) error {
 		*items = Uints{}
 		return nil
 	}
-	data, ok := value.([]byte)
-	if !ok {
+	var data []byte
+	switch v := value.(type) {
+	case []byte:
+		data = v
+	case string:
+		data = []byte(v)
+	default:
+		return nil
+	}
+	if len(bytes.TrimSpace(data)) == 0 {
+		*items = Uints{}
 		return nil
 	}
 	return json.Unmarshal(data, items)

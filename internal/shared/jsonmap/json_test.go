@@ -46,3 +46,28 @@ func TestJSONNilDatabaseValueStaysNull(t *testing.T) {
 		t.Fatalf("nil JSON should produce a NULL driver value, got %#v", encoded)
 	}
 }
+
+func TestJSONScanStringFromTextColumn(t *testing.T) {
+	var decoded JSON
+	raw := `{"title":"示例公司","tax_no":"91110105MA0012345X","email":"finance@example.com","remark":"电子普票"}`
+	if err := decoded.Scan(raw); err != nil {
+		t.Fatalf("scan string JSON: %v", err)
+	}
+	want := JSON{
+		"title":  "示例公司",
+		"tax_no": "91110105MA0012345X",
+		"email":  "finance@example.com",
+		"remark": "电子普票",
+	}
+	if !reflect.DeepEqual(decoded, want) {
+		t.Fatalf("string JSON scan mismatch\nwant: %#v\ngot:  %#v", want, decoded)
+	}
+
+	// Empty or whitespace text column yields empty non-nil object instead of error.
+	if err := decoded.Scan("   "); err != nil {
+		t.Fatalf("scan whitespace string JSON: %v", err)
+	}
+	if decoded == nil || len(decoded) != 0 {
+		t.Fatalf("whitespace string should yield empty object, got %#v", decoded)
+	}
+}

@@ -5,6 +5,7 @@
 package jsonmap
 
 import (
+	"bytes"
 	"database/sql/driver"
 	"encoding/json"
 )
@@ -26,9 +27,27 @@ func (value *JSON) Scan(source interface{}) error {
 		*value = make(JSON)
 		return nil
 	}
-	bytes, ok := source.([]byte)
-	if !ok {
+	var raw []byte
+	switch v := source.(type) {
+	case []byte:
+		raw = v
+	case string:
+		raw = []byte(v)
+	default:
 		return nil
 	}
-	return json.Unmarshal(bytes, value)
+	if len(bytes.TrimSpace(raw)) == 0 {
+		*value = make(JSON)
+		return nil
+	}
+	var parsed JSON
+	if err := json.Unmarshal(raw, &parsed); err != nil {
+		return err
+	}
+	if parsed == nil {
+		*value = make(JSON)
+		return nil
+	}
+	*value = parsed
+	return nil
 }

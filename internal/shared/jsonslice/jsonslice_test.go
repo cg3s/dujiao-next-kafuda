@@ -34,4 +34,12 @@ func TestUintsValueAndScan(t *testing.T) {
 	if !reflect.DeepEqual(decoded, Uints{1, 2}) {
 		t.Fatalf("unexpected uints: %#v", decoded)
 	}
+	var fromText Uints
+	if err := fromText.Scan("[3,4]"); err != nil || !reflect.DeepEqual(fromText, Uints{3, 4}) {
+		t.Fatalf("scan string uints failed: got=%#v err=%v", fromText, err)
+	}
+	var stringsFromText Strings
+	if err := stringsFromText.Scan(`["a","b"]`); err != nil || !reflect.DeepEqual(stringsFromText, Strings{"a", "b"}) {
+		t.Fatalf("scan string slice failed: got=%#v err=%v", stringsFromText, err)
+	}
 }
