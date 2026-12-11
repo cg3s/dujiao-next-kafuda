@@ -761,6 +761,8 @@ func TestNormalizeStorefrontTemplate(t *testing.T) {
 		{raw: "  atelier  ", want: constants.StorefrontTemplateAtelier},
 		{raw: "aurora", want: constants.StorefrontTemplateAurora},
 		{raw: "  aurora  ", want: constants.StorefrontTemplateAurora},
+		{raw: "spotlight", want: constants.StorefrontTemplateSpotlight},
+		{raw: "  spotlight  ", want: constants.StorefrontTemplateSpotlight},
 		{raw: "unknown", want: constants.StorefrontTemplateClassic},
 	}
 	for _, tc := range cases {

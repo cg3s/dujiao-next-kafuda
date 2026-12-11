@@ -344,7 +344,7 @@ func normalizeSiteTemplateMode(raw interface{}) string {
 	return "card"
 }
 
-// normalizeStorefrontTemplate 归一化店面模板，允许 "classic"、"vault"、"atelier" 或 "aurora"，默认 "classic"。
+// normalizeStorefrontTemplate 归一化店面模板，允许 "classic"、"vault"、"atelier"、"aurora" 或 "spotlight"，默认 "classic"。
 func normalizeStorefrontTemplate(raw interface{}) string {
 	switch normalizeSettingText(raw) {
 	case constants.StorefrontTemplateVault:
@@ -353,6 +353,8 @@ func normalizeStorefrontTemplate(raw interface{}) string {
 		return constants.StorefrontTemplateAtelier
 	case constants.StorefrontTemplateAurora:
 		return constants.StorefrontTemplateAurora
+	case constants.StorefrontTemplateSpotlight:
+		return constants.StorefrontTemplateSpotlight
 	default:
 		return constants.StorefrontTemplateDefault
 	}

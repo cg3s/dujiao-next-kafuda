@@ -1,4 +1,4 @@
-import { ref, onMounted, onUnmounted, computed, watch, nextTick } from 'vue'
+import { ref, onMounted, onUnmounted, computed, watch, nextTick, toValue, type MaybeRefOrGetter } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useHead } from '@unhead/vue'
@@ -43,7 +43,11 @@ import { useAffiliateProductLink } from './useAffiliateProductLink'
  * 视图专属的移动端购买条（IntersectionObserver + DOM ref）仍留在各视图中，
  * 通过 options.onLoaded 在商品加载完成后回调以初始化。
  */
-export function useProductDetail(options: { onLoaded?: () => void } = {}) {
+export function useProductDetail(options: {
+  onLoaded?: () => void
+  slug?: MaybeRefOrGetter<string>
+  manageSeo?: boolean
+} = {}) {
   const route = useRoute()
   const router = useRouter()
   const { t } = useI18n()
@@ -789,31 +793,54 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
     router.push(`/auth/login?redirect=${encodeURIComponent(route.fullPath)}`)
   }
 
+  const resolvedSlug = computed(() => {
+    if (options.slug !== undefined) {
+      return String(toValue(options.slug) || '').trim()
+    }
+    return String(route.params.slug || '').trim()
+  })
+
+  let loadProductSeq = 0
   const loadProduct = async () => {
+    const slug = resolvedSlug.value
+    const seq = ++loadProductSeq
+    if (!slug) {
+      product.value = null
+      selectedSkuId.value = 0
+      activeSkuSpec.value = ''
+      currentImage.value = ''
+      purchaseWarning.value = ''
+      loading.value = false
+      return
+    }
     loading.value = true
     try {
-      const slug = route.params.slug as string
       const response = await productAPI.detail(slug)
+      if (seq !== loadProductSeq) return
       const nextProduct = response.data.data || null
-      if (isSingleItemDirectType(nextProduct?.fulfillment_type) &&
-          (!isDirect.value || nextProduct.slug !== product.value?.slug)) {
+      const slugChanged = nextProduct?.slug !== product.value?.slug
+      if (slugChanged) {
         selectedSkuId.value = 0
         activeSkuSpec.value = ''
+        purchaseWarning.value = ''
+        quantity.value = 1
       }
       product.value = nextProduct
-      if (images.value.length > 0) {
-        currentImage.value = images.value[0] || ''
-      }
+      currentImage.value = images.value[0] || ''
       syncSelectedSku()
     } catch (error) {
+      if (seq !== loadProductSeq) return
       console.error('Failed to load product:', error)
       product.value = null
       selectedSkuId.value = 0
       activeSkuSpec.value = ''
+      currentImage.value = ''
     } finally {
-      loading.value = false
+      if (seq === loadProductSeq) {
+        loading.value = false
+      }
     }
-    if (product.value) {
+    if (seq === loadProductSeq && product.value) {
       await nextTick()
       options.onLoaded?.()
     }
@@ -828,88 +855,98 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
     return `${base}/products/${product.value.slug}`
   })
 
-  useHead({
-    title: () => product.value ? getLocalizedText(product.value.title) : '',
-    link: () => {
-      if (!canonicalUrl.value) return []
-      return [{ rel: 'canonical', href: canonicalUrl.value }]
-    },
-    meta: () => {
-      if (!product.value) return []
-      const seoMeta = product.value.seo_meta || {}
-      const seoKeywords = getLocalizedText(seoMeta.keywords) || (typeof seoMeta.keywords === 'string' ? seoMeta.keywords : '')
-      const seoDescription = getLocalizedText(seoMeta.description) || (typeof seoMeta.description === 'string' ? seoMeta.description : '')
-      const tags = []
+  if (options.manageSeo !== false) {
+    useHead({
+      title: () => product.value ? getLocalizedText(product.value.title) : '',
+      link: () => {
+        if (!canonicalUrl.value) return []
+        return [{ rel: 'canonical', href: canonicalUrl.value }]
+      },
+      meta: () => {
+        if (!product.value) return []
+        const seoMeta = product.value.seo_meta || {}
+        const seoKeywords = getLocalizedText(seoMeta.keywords) || (typeof seoMeta.keywords === 'string' ? seoMeta.keywords : '')
+        const seoDescription = getLocalizedText(seoMeta.description) || (typeof seoMeta.description === 'string' ? seoMeta.description : '')
+        const tags = []
 
-      if (seoKeywords) tags.push({ name: 'keywords', content: seoKeywords })
-      if (seoDescription) tags.push({ name: 'description', content: seoDescription })
+        if (seoKeywords) tags.push({ name: 'keywords', content: seoKeywords })
+        if (seoDescription) tags.push({ name: 'description', content: seoDescription })
 
-      tags.push({ property: 'og:type', content: 'product' })
-      if (product.value.title) {
-        tags.push({ property: 'og:title', content: getLocalizedText(product.value.title) })
-      }
-      if (seoDescription) {
-        tags.push({ property: 'og:description', content: seoDescription })
-      }
-      if (images.value && images.value.length > 0) {
-        tags.push({ property: 'og:image', content: images.value[0] })
-      }
-      if (canonicalUrl.value) {
-        tags.push({ property: 'og:url', content: canonicalUrl.value })
-      }
+        tags.push({ property: 'og:type', content: 'product' })
+        if (product.value.title) {
+          tags.push({ property: 'og:title', content: getLocalizedText(product.value.title) })
+        }
+        if (seoDescription) {
+          tags.push({ property: 'og:description', content: seoDescription })
+        }
+        if (images.value && images.value.length > 0) {
+          tags.push({ property: 'og:image', content: images.value[0] })
+        }
+        if (canonicalUrl.value) {
+          tags.push({ property: 'og:url', content: canonicalUrl.value })
+        }
 
-      tags.push({ name: 'twitter:card', content: 'summary_large_image' })
-      if (product.value.title) {
-        tags.push({ name: 'twitter:title', content: getLocalizedText(product.value.title) })
-      }
-      if (seoDescription) {
-        tags.push({ name: 'twitter:description', content: seoDescription })
-      }
-      if (images.value && images.value.length > 0) {
-        tags.push({ name: 'twitter:image', content: images.value[0] })
-      }
+        tags.push({ name: 'twitter:card', content: 'summary_large_image' })
+        if (product.value.title) {
+          tags.push({ name: 'twitter:title', content: getLocalizedText(product.value.title) })
+        }
+        if (seoDescription) {
+          tags.push({ name: 'twitter:description', content: seoDescription })
+        }
+        if (images.value && images.value.length > 0) {
+          tags.push({ name: 'twitter:image', content: images.value[0] })
+        }
 
-      return tags
-    },
-    script: () => {
-      if (!product.value) return []
-      const title = getLocalizedText(product.value.title)
-      const seoMeta = product.value.seo_meta || {}
-      const description = getLocalizedText(seoMeta.description) || (typeof seoMeta.description === 'string' ? seoMeta.description : '')
-      const priceAmount = product.value.price_amount || '0'
-      const currency = siteCurrency.value || 'CNY'
+        return tags
+      },
+      script: () => {
+        if (!product.value) return []
+        const title = getLocalizedText(product.value.title)
+        const seoMeta = product.value.seo_meta || {}
+        const description = getLocalizedText(seoMeta.description) || (typeof seoMeta.description === 'string' ? seoMeta.description : '')
+        const priceAmount = product.value.price_amount || '0'
+        const currency = siteCurrency.value || 'CNY'
 
-      const jsonLd: Record<string, any> = {
-        '@context': 'https://schema.org',
-        '@type': 'Product',
-        name: title,
-        url: canonicalUrl.value || window.location.href,
-        offers: {
-          '@type': 'Offer',
-          price: priceAmount,
-          priceCurrency: currency,
-          availability: product.value.stock_status === 'out_of_stock'
-            ? 'https://schema.org/OutOfStock'
-            : 'https://schema.org/InStock',
-        },
-      }
-      if (description) jsonLd.description = description
-      if (images.value.length > 0) jsonLd.image = images.value
-      if (product.value.category?.name) {
-        jsonLd.category = getLocalizedText(product.value.category.name)
-      }
+        const jsonLd: Record<string, any> = {
+          '@context': 'https://schema.org',
+          '@type': 'Product',
+          name: title,
+          url: canonicalUrl.value || window.location.href,
+          offers: {
+            '@type': 'Offer',
+            price: priceAmount,
+            priceCurrency: currency,
+            availability: product.value.stock_status === 'out_of_stock'
+              ? 'https://schema.org/OutOfStock'
+              : 'https://schema.org/InStock',
+          },
+        }
+        if (description) jsonLd.description = description
+        if (images.value.length > 0) jsonLd.image = images.value
+        if (product.value.category?.name) {
+          jsonLd.category = getLocalizedText(product.value.category.name)
+        }
 
-      return [{
-        type: 'application/ld+json',
-        innerHTML: JSON.stringify(jsonLd),
-      }]
-    },
-  })
+        return [{
+          type: 'application/ld+json',
+          innerHTML: JSON.stringify(jsonLd),
+        }]
+      },
+    })
+  }
 
   onMounted(() => {
     loadProduct()
     ensureMemberLevels()
   })
+
+  if (options.slug !== undefined) {
+    watch(resolvedSlug, (nextSlug, prevSlug) => {
+      if (nextSlug !== prevSlug) {
+        void loadProduct()
+      }
+    })
+  }
 
   watch(userMemberLevelId, () => {
     ensureMemberLevels()

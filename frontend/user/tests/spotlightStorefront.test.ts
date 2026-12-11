@@ -1,0 +1,100 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import test from 'node:test'
+import {
+  SPOTLIGHT_MAX_PILL_ITEMS,
+  buildSpotlightMonogram,
+  buildSpotlightSwitcherItems,
+  classifySpotlightOrderBucket,
+  extractSpotlightSubtitle,
+  resolveSpotlightProductAccent,
+  selectDefaultSpotlightProduct,
+} from '../src/templates/spotlight/utils/spotlightShowcase.ts'
+
+test('spotlight switcher keeps up to maxItems and reserves last slot when overflowing', () => {
+  assert.deepEqual(buildSpotlightSwitcherItems([]), { items: [], hasMore: false, hiddenCount: 0 })
+
+  const five = ['a', 'b', 'c', 'd', 'e']
+  const exact = buildSpotlightSwitcherItems(five, SPOTLIGHT_MAX_PILL_ITEMS)
+  assert.deepEqual(exact.items, five)
+  assert.equal(exact.hasMore, false)
+  assert.equal(exact.hiddenCount, 0)
+
+  const seven = ['a', 'b', 'c', 'd', 'e', 'f', 'g']
+  const overflow = buildSpotlightSwitcherItems(seven, SPOTLIGHT_MAX_PILL_ITEMS)
+  assert.deepEqual(overflow.items, ['a', 'b', 'c', 'd'])
+  assert.equal(overflow.hasMore, true)
+  assert.equal(overflow.hiddenCount, 3)
+})
+
+test('selectDefaultSpotlightProduct prefers query slug, then first in-stock item, then first item', () => {
+  const products = [
+    { slug: 'sold-out', stock_status: 'out_of_stock' },
+    { slug: 'flagship', stock_status: 'in_stock' },
+    { slug: 'secondary', stock_status: 'in_stock' },
+  ]
+  assert.equal(selectDefaultSpotlightProduct(products, 'secondary')?.slug, 'secondary')
+  assert.equal(selectDefaultSpotlightProduct(products, 'missing')?.slug, 'flagship')
+  assert.equal(selectDefaultSpotlightProduct(products)?.slug, 'flagship')
+
+  const allOut = [
+    { slug: 'first-out', stock_status: 'out_of_stock' },
+    { slug: 'second-out', stock_status: 'out_of_stock' },
+  ]
+  assert.equal(selectDefaultSpotlightProduct(allOut)?.slug, 'first-out')
+  assert.equal(selectDefaultSpotlightProduct([]), null)
+})
+
+test('resolveSpotlightProductAccent is deterministic and returns complete palette tokens', () => {
+  const a1 = resolveSpotlightProductAccent(12, 0)
+  const a2 = resolveSpotlightProductAccent(12, 3)
+  assert.deepEqual(a1, a2)
+  assert.match(a1.accent, /^#[0-9a-f]{6}$/i)
+  assert.match(a1.accentDark, /^#[0-9a-f]{6}$/i)
+  assert.ok(a1.cardGradient.includes('linear-gradient'))
+
+  const bySlug = resolveSpotlightProductAccent('pro-membership', 1)
+  assert.deepEqual(bySlug, resolveSpotlightProductAccent('pro-membership', 4))
+})
+
+test('extractSpotlightSubtitle strips bullet prefixes and truncates cleanly', () => {
+  assert.equal(extractSpotlightSubtitle('\n  - 首行亮点说明\n第二行'), '首行亮点说明')
+  assert.equal(extractSpotlightSubtitle('1. Instant automatic delivery'), 'Instant automatic delivery')
+  assert.equal(extractSpotlightSubtitle('   '), '')
+
+  const longLine = 'A'.repeat(120)
+  const trimmed = extractSpotlightSubtitle(longLine, 20)
+  assert.equal(trimmed.length, 20)
+  assert.ok(trimmed.endsWith('…'))
+})
+
+test('buildSpotlightMonogram handles Latin phrases, CJK text, and empty strings', () => {
+  assert.equal(buildSpotlightMonogram('Cloud Pass'), 'CP')
+  assert.equal(buildSpotlightMonogram('极速会员卡'), '极')
+  assert.equal(buildSpotlightMonogram(''), '•')
+})
+
+test('classifySpotlightOrderBucket maps order statuses into active, completed, and closed', () => {
+  assert.equal(classifySpotlightOrderBucket('completed'), 'completed')
+  assert.equal(classifySpotlightOrderBucket('delivered'), 'completed')
+  assert.equal(classifySpotlightOrderBucket('canceled'), 'closed')
+  assert.equal(classifySpotlightOrderBucket('expired'), 'closed')
+  assert.equal(classifySpotlightOrderBucket('refunded'), 'closed')
+  assert.equal(classifySpotlightOrderBucket('partially_refunded'), 'closed')
+  assert.equal(classifySpotlightOrderBucket('pending_payment'), 'active')
+  assert.equal(classifySpotlightOrderBucket('paid'), 'active')
+  assert.equal(classifySpotlightOrderBucket('fulfilling'), 'active')
+})
+
+test('spotlight template is registered and defines complete white-labeled keys in all 3 locales', () => {
+  const registry = readFileSync(new URL('../src/templates/registry.ts', import.meta.url), 'utf8')
+  assert.match(registry, /'spotlight'/)
+  for (const locale of ['zh-CN', 'zh-TW', 'en-US']) {
+    const source = readFileSync(new URL(`../src/i18n/locales/${locale}.json`, import.meta.url), 'utf8')
+    const json = JSON.parse(source)
+    assert.ok(json.spotlight?.nav?.allProducts, `${locale} missing spotlight.nav.allProducts`)
+    assert.ok(json.spotlight?.card?.buyNow, `${locale} missing spotlight.card.buyNow`)
+    assert.ok(json.spotlight?.orders?.lookupToggle, `${locale} missing spotlight.orders.lookupToggle`)
+    assert.doesNotMatch(source, /gptibo|小怪兽/i, `${locale} must stay white-labeled`)
+  }
+})

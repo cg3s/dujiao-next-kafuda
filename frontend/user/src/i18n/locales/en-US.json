@@ -2263,5 +2263,60 @@
       "expired": "Expired",
       "refunded": "Refunded"
     }
+  },
+  "spotlight": {
+    "nav": {
+      "allProducts": "All Products",
+      "myOrders": "My Orders",
+      "catalog": "Product Showcase",
+      "sms": "SMS Verify",
+      "invoice": "Invoice"
+    },
+    "stage": {
+      "switchImage": "View image {n}"
+    },
+    "card": {
+      "selectPlan": "Select plan",
+      "quantityHint": "Min {min}",
+      "maxHint": "Max {max} per order",
+      "decreaseQty": "Decrease quantity",
+      "increaseQty": "Increase quantity",
+      "totalLabel": "Total",
+      "totalHint": "Proceed to checkout & payment",
+      "buyNow": "Continue to checkout",
+      "viewDetails": "Product notes",
+      "fullPageLink": "Full details",
+      "detailsEmpty": "No additional product notes yet",
+      "closeModal": "Got it"
+    },
+    "home": {
+      "emptyTitle": "No products available yet",
+      "emptyDesc": "Published products will appear on this stage"
+    },
+    "products": {
+      "title": "All Products",
+      "subtitle": "Choose the right plan or digital service",
+      "allCategories": "All",
+      "searchPlaceholder": "Search products or tags…",
+      "empty": "No matching products found",
+      "resetFilter": "Reset filters",
+      "startingFrom": "from",
+      "selectButton": "Select"
+    },
+    "orders": {
+      "subtitle": "Track progress and access your delivery.",
+      "lookupToggle": "Find orders by email",
+      "hideLookup": "Hide lookup",
+      "tabs": {
+        "all": "All",
+        "active": "In Progress",
+        "completed": "Completed",
+        "closed": "Closed / Refunded"
+      },
+      "filterPlaceholder": "Filter loaded order numbers…",
+      "emptyTitle": "No orders found yet",
+      "emptyDesc": "Use your checkout email and order password to check payment and delivery progress.",
+      "browseProducts": "Browse products"
+    }
   }
 }

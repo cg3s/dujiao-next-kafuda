@@ -35,6 +35,17 @@
         </ErrorBoundary>
       </AuroraLayout>
 
+      <!-- spotlight 模板：聚焦展台极简直购外壳（顶部胶囊切换 + 留白光晕展台 + 极简页脚） -->
+      <SpotlightLayout v-else-if="activeTemplate === 'spotlight' && !isResellerConsole">
+        <ErrorBoundary>
+          <RouterView v-slot="{ Component }">
+            <Transition name="page-fade" mode="out-in">
+              <component :is="Component" />
+            </Transition>
+          </RouterView>
+        </ErrorBoundary>
+      </SpotlightLayout>
+
       <!-- classic 模板 / 分销控制台（保持原有结构不变） -->
       <template v-else>
         <Navbar v-if="!isResellerConsole" />
@@ -77,6 +88,7 @@ import MobileBottomNav from './components/MobileBottomNav.vue'
 const VaultLayout = defineAsyncComponent(() => import('./templates/vault/layout/VaultLayout.vue'))
 const AtelierLayout = defineAsyncComponent(() => import('./templates/atelier/layout/AtelierLayout.vue'))
 const AuroraLayout = defineAsyncComponent(() => import('./templates/aurora/layout/AuroraLayout.vue'))
+const SpotlightLayout = defineAsyncComponent(() => import('./templates/spotlight/layout/SpotlightLayout.vue'))
 
 // config 由 router.beforeEach 统一加载，无需在此重复调用
 const appStore = useAppStore()

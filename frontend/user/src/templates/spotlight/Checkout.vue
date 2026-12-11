@@ -1,0 +1,412 @@
+<template>
+  <div class="pb-16 pt-6 lg:pt-8">
+    <div class="sp-container">
+      <!-- Minimal Header + Step Pill -->
+      <div class="mb-8 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 class="text-[28px] font-semibold tracking-[-0.03em] text-foreground sm:text-[34px]">
+            {{ t('checkout.title') }}
+          </h1>
+          <p class="mt-1 text-sm text-muted-foreground">{{ t('checkout.subtitle') }}</p>
+        </div>
+
+        <ol class="sp-pill-rail inline-flex items-center gap-1 text-xs font-medium">
+          <li class="sp-pill-item is-active inline-flex h-8 items-center gap-1.5 px-3.5 font-semibold">
+            <span class="font-mono text-[11px]">1</span>
+            <span>{{ t('checkout.title') }}</span>
+          </li>
+          <li class="sp-pill-item inline-flex h-8 items-center gap-1.5 px-3.5">
+            <span class="font-mono text-[11px]">2</span>
+            <span>{{ t('payment.title') }}</span>
+          </li>
+        </ol>
+      </div>
+
+      <EmptyState
+        v-if="cartItems.length === 0"
+        icon="cart"
+        :title="t('checkout.empty')"
+        :action-label="t('checkout.emptyAction')"
+        action-to="/products"
+      />
+
+      <div v-else class="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_430px] lg:gap-8">
+        <!-- Left Column: Items, Manual Form, Coupon, Invoice, Guest/Member -->
+        <div class="space-y-5">
+          <!-- Order Items -->
+          <section class="sp-card p-6">
+            <h2 class="border-b border-border/80 pb-3.5 text-sm font-semibold text-foreground">
+              {{ t('checkout.itemsTitle') }}
+            </h2>
+            <div class="mt-3 divide-y divide-border/70">
+              <div
+                v-for="item in cartItems"
+                :key="cartItemKey(item)"
+                class="flex items-center gap-3.5 py-3.5 first:pt-1 last:pb-0"
+              >
+                <div class="h-14 w-14 shrink-0 overflow-hidden rounded-[14px] border border-border bg-secondary/50">
+                  <SmartImage :src="checkoutItemImage(item)" alt="" img-class="h-full w-full object-cover" />
+                </div>
+                <div class="min-w-0 flex-1">
+                  <RouterLink
+                    :to="`/products/${item.slug}`"
+                    class="line-clamp-2 text-sm font-semibold text-foreground transition-opacity hover:opacity-75"
+                  >
+                    {{ getLocalizedText(item.title) }}
+                  </RouterLink>
+                  <p class="mt-0.5 text-xs text-muted-foreground">
+                    <template v-if="itemSkuDisplay(item)">{{ itemSkuDisplay(item) }} · </template>× {{ item.quantity }}
+                  </p>
+                  <p
+                    v-if="itemStockHint(item)"
+                    class="mt-0.5 text-xs"
+                    :class="itemStockExceeded(item) ? 'font-semibold text-warning' : 'text-muted-foreground'"
+                  >
+                    {{ itemStockHint(item) }}
+                  </p>
+                </div>
+                <div class="shrink-0 text-right font-mono tabular-nums">
+                  <div class="text-sm font-semibold text-foreground">
+                    {{ checkoutItemPriceParts(item).integer }}{{ checkoutItemPriceParts(item).decimal }} {{ checkoutItemCurrency }}
+                  </div>
+                  <div v-if="checkoutItemHasPriceDiscount(item)" class="text-[11px] text-muted-foreground line-through">
+                    {{ checkoutItemOriginalPriceParts(item).integer }}{{ checkoutItemOriginalPriceParts(item).decimal }}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Manual Delivery Form -->
+          <CheckoutManualForm
+            class="sp-card!"
+            :manual-form-products="manualFormProducts"
+            v-model="manualFormData"
+            :submit-attempted="submitAttempted"
+            :get-manual-field-label="getManualFieldLabel"
+            :get-manual-field-placeholder="getManualFieldPlaceholder"
+            :manual-field-error="manualFieldError"
+          />
+
+          <!-- Coupon -->
+          <section v-if="!isResellerTenant" class="sp-card p-6 space-y-2.5">
+            <label for="sp-coupon" class="text-sm font-semibold text-foreground">{{ t('checkout.couponTitle') }}</label>
+            <Input id="sp-coupon" v-model="couponCode" class="h-11 rounded-[12px]" :placeholder="t('checkout.couponPlaceholder')" />
+          </section>
+
+          <!-- Enterprise Invoice -->
+          <section v-if="invoiceEnabled" class="sp-card p-6 space-y-3.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <label class="inline-flex cursor-pointer items-center gap-2.5 text-sm font-semibold text-foreground">
+                <Checkbox :model-value="invoiceRequested" @update:model-value="invoiceRequested = Boolean($event)" />
+                <span>{{ t('invoice.checkoutToggle') }}</span>
+                <span class="rounded-full bg-secondary px-2 py-0.5 font-mono text-[11px] font-semibold text-foreground">
+                  +{{ invoiceRatePercent }}%
+                </span>
+              </label>
+              <RouterLink to="/invoice" class="text-xs font-medium text-muted-foreground hover:text-foreground">
+                {{ t('invoice.viewPolicyAndCalc') }} →
+              </RouterLink>
+            </div>
+            <p class="text-xs text-muted-foreground">{{ t('invoice.checkoutHint', { rate: invoiceRatePercent }) }}</p>
+            <div v-if="invoiceRequested" class="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2">
+              <div class="relative">
+                <label class="mb-1 block text-xs font-medium text-muted-foreground">{{ t('invoice.fields.title') }} *</label>
+                <Input
+                  v-model="invoiceTitle"
+                  autocomplete="off"
+                  class="h-10 rounded-[11px]"
+                  :placeholder="t('invoice.fields.titlePlaceholder')"
+                  @input="handleInvoiceTitleInput"
+                  @focus="handleInvoiceTitleFocus"
+                  @blur="handleInvoiceTitleBlur"
+                  @keydown="handleInvoiceTitleKeydown"
+                />
+                <div
+                  v-if="invoiceTitleDropdownOpen && (invoiceTitleSuggestions.length > 0 || invoiceTitleSearching)"
+                  class="absolute left-0 right-0 top-full z-30 mt-1 max-h-60 overflow-y-auto rounded-2xl border border-border bg-popover p-1 shadow-lg"
+                >
+                  <div v-if="invoiceTitleSearching && invoiceTitleSuggestions.length === 0" class="px-3 py-2 text-xs text-muted-foreground">
+                    {{ t('invoice.fields.searchingTitles') }}
+                  </div>
+                  <button
+                    v-for="(item, idx) in invoiceTitleSuggestions"
+                    :key="`${item.title}-${item.tax_no}-${idx}`"
+                    type="button"
+                    class="flex w-full flex-col gap-0.5 rounded-xl px-3 py-2 text-left transition-colors"
+                    :class="idx === invoiceTitleActiveIndex ? 'bg-secondary text-foreground' : 'hover:bg-secondary/60'"
+                    @mousedown.prevent="selectInvoiceTitleSuggestion(item)"
+                  >
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="truncate text-xs font-semibold text-foreground">{{ item.title }}</span>
+                      <span class="shrink-0 rounded bg-secondary px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                        {{ item.source === 'external' ? t('invoice.fields.sourceExternal') : t('invoice.fields.sourceHistory') }}
+                      </span>
+                    </div>
+                    <span v-if="item.tax_no" class="font-mono text-[11px] text-muted-foreground">{{ item.tax_no }}</span>
+                  </button>
+                </div>
+              </div>
+              <div>
+                <label class="mb-1 block text-xs font-medium text-muted-foreground">{{ t('invoice.fields.taxNo') }}</label>
+                <Input v-model="invoiceTaxNo" class="h-10 rounded-[11px]" :placeholder="t('invoice.fields.taxNoPlaceholder')" />
+              </div>
+              <div>
+                <div class="mb-1 flex items-center justify-between gap-2">
+                  <label class="text-xs font-medium text-muted-foreground">{{ t('invoice.fields.email') }} *</label>
+                  <label
+                    v-if="canSyncInvoiceEmail"
+                    class="inline-flex cursor-pointer select-none items-center gap-1.5 text-[11px] font-medium text-foreground"
+                  >
+                    <Checkbox
+                      :model-value="invoiceSyncEmail"
+                      @update:model-value="invoiceSyncEmail = Boolean($event)"
+                    />
+                    <span>{{ userAuthStore.isAuthenticated ? t('invoice.fields.syncAccountEmail') : t('invoice.fields.syncGuestEmail') }}</span>
+                  </label>
+                </div>
+                <Input
+                  v-model="invoiceEmail"
+                  type="email"
+                  class="h-10 rounded-[11px]"
+                  :disabled="canSyncInvoiceEmail && invoiceSyncEmail"
+                  :placeholder="invoiceSyncEmail && !userAuthStore.isAuthenticated ? t('invoice.fields.syncGuestEmailPlaceholder') : t('invoice.fields.emailPlaceholder')"
+                />
+              </div>
+              <div>
+                <label class="mb-1 block text-xs font-medium text-muted-foreground">{{ t('invoice.fields.remark') }}</label>
+                <Input v-model="invoiceRemark" class="h-10 rounded-[11px]" :placeholder="t('invoice.fields.remarkPlaceholder')" />
+              </div>
+            </div>
+          </section>
+
+          <!-- Guest / Member Account Section -->
+          <section v-if="!userAuthStore.isAuthenticated" class="sp-card p-6 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border/80 pb-3.5">
+              <h2 class="text-sm font-semibold text-foreground">{{ t('checkout.modeTitle') }}</h2>
+              <div class="sp-pill-rail inline-flex items-center gap-1 text-xs font-medium">
+                <button
+                  type="button"
+                  class="sp-pill-item h-8 px-3.5"
+                  :class="{ 'is-active font-semibold': checkoutMode === 'guest' }"
+                  @click="checkoutMode = 'guest'"
+                >
+                  {{ t('checkout.guestPurchase') }}
+                </button>
+                <button
+                  type="button"
+                  class="sp-pill-item h-8 px-3.5"
+                  :class="{ 'is-active font-semibold': checkoutMode === 'member' }"
+                  @click="checkoutMode = 'member'"
+                >
+                  {{ t('checkout.memberPurchase') }}
+                </button>
+              </div>
+            </div>
+
+            <div v-if="checkoutMode === 'guest'" class="space-y-3">
+              <div>
+                <label class="mb-1 block text-xs font-medium text-muted-foreground">{{ t('checkout.guestEmail') }}</label>
+                <Input v-model="guestEmail" type="email" class="h-11 rounded-[12px]" :placeholder="t('checkout.guestEmailPlaceholder')" />
+              </div>
+              <div>
+                <label class="mb-1 block text-xs font-medium text-muted-foreground">{{ t('checkout.guestPassword') }}</label>
+                <Input v-model="guestPassword" type="password" class="h-11 rounded-[12px]" :placeholder="t('checkout.guestPasswordPlaceholder')" />
+              </div>
+              <div v-if="guestCaptchaEnabled">
+                <ImageCaptcha
+                  v-if="captchaProvider === 'image'"
+                  ref="guestImageCaptchaRef"
+                  v-model="guestCaptchaPayload"
+                  @config-stale="handleGuestCaptchaConfigStale"
+                />
+                <TurnstileCaptcha
+                  v-else-if="captchaProvider === 'turnstile'"
+                  ref="guestTurnstileRef"
+                  v-model="guestTurnstileToken"
+                  :site-key="guestTurnstileSiteKey"
+                />
+              </div>
+            </div>
+            <div v-else class="text-xs text-muted-foreground">
+              <RouterLink to="/auth/login?redirect=/checkout" class="font-semibold text-foreground underline underline-offset-4">
+                {{ t('checkout.goLogin') }}
+              </RouterLink>
+            </div>
+          </section>
+        </div>
+
+        <!-- Right Sticky Payment & Summary Card (430px) -->
+        <aside class="sp-card p-6 sm:p-7 lg:sticky lg:top-24 space-y-5">
+          <h2 class="border-b border-border/80 pb-3.5 text-sm font-semibold text-foreground">
+            {{ t('cart.summaryTitle') }}
+          </h2>
+
+          <Alert v-if="checkoutAlert" :variant="pageAlertVariant(checkoutAlert.level)">
+            <AlertDescription :class="pageAlertToneClass(checkoutAlert.level)">{{ checkoutAlert.message }}</AlertDescription>
+          </Alert>
+
+          <div class="space-y-2 text-xs">
+            <div class="flex justify-between text-muted-foreground">
+              <span>{{ t('cart.itemsCount') }}</span>
+              <span class="font-mono font-semibold tabular-nums text-foreground">{{ totalItems }}</span>
+            </div>
+            <div class="flex justify-between text-muted-foreground">
+              <span>{{ t('checkout.previewOriginal') }}</span>
+              <span class="font-mono font-semibold tabular-nums text-foreground">{{ formatPrice(previewOriginal, previewCurrency) }}</span>
+            </div>
+            <div v-if="hasPositiveAmount(previewCoupon)" class="flex justify-between text-emerald-600 dark:text-emerald-400">
+              <span>{{ t('checkout.previewCoupon') }}</span>
+              <span class="font-mono tabular-nums">-{{ formatDiscountPrice(previewCoupon, previewCurrency) }}</span>
+            </div>
+            <div v-if="hasPositiveAmount(previewPromotion)" class="flex justify-between text-emerald-600 dark:text-emerald-400">
+              <span>{{ t('checkout.previewPromotion') }}</span>
+              <span class="font-mono tabular-nums">-{{ formatDiscountPrice(previewPromotion, previewCurrency) }}</span>
+            </div>
+            <div v-if="hasPositiveAmount(previewWholesale)" class="flex justify-between text-emerald-600 dark:text-emerald-400">
+              <span>{{ t('checkout.previewWholesale') }}</span>
+              <span class="font-mono tabular-nums">-{{ formatDiscountPrice(previewWholesale, previewCurrency) }}</span>
+            </div>
+            <div v-if="hasPositiveAmount(previewMemberDiscount)" class="flex justify-between text-emerald-600 dark:text-emerald-400">
+              <span>{{ t('checkout.previewMemberDiscount') }}</span>
+              <span class="font-mono tabular-nums">-{{ formatDiscountPrice(previewMemberDiscount, previewCurrency) }}</span>
+            </div>
+            <div v-if="invoiceEnabled && invoiceRequested && hasPositiveAmount(previewInvoiceFee)" class="flex justify-between text-foreground">
+              <span>{{ t('invoice.surchargeLabel', { rate: invoiceRatePercent }) }}</span>
+              <span class="font-mono tabular-nums">+{{ formatPrice(previewInvoiceFee, previewCurrency) }}</span>
+            </div>
+
+            <div class="flex items-baseline justify-between border-t border-border/80 pt-3.5">
+              <span class="text-sm font-semibold text-foreground">{{ t('checkout.previewTotal') }}</span>
+              <span class="font-mono text-[26px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-foreground">
+                {{ formatPrice(previewTotal, previewCurrency) }}
+              </span>
+            </div>
+            <div v-if="previewLoading || couponRefreshing || previewStatusText" class="text-[11px] text-muted-foreground">
+              {{ previewStatusText || t('common.loading') }}
+              <button
+                v-if="canRetryDirectPreview"
+                type="button"
+                class="ml-2 font-semibold text-foreground underline"
+                @click="retryDirectPreview"
+              >
+                {{ t('errorBoundary.retry') }}
+              </button>
+            </div>
+          </div>
+
+          <!-- Wallet Balance -->
+          <div v-if="showBalanceOption" class="space-y-1.5 rounded-[14px] border border-border bg-secondary/40 p-3.5 text-xs">
+            <label class="flex cursor-pointer items-center justify-between gap-2">
+              <span class="inline-flex items-center gap-2 font-semibold text-foreground">
+                <Checkbox :model-value="useBalance" :disabled="walletOnlyPayment || walletLoading" @update:model-value="useBalance = Boolean($event)" />
+                <span>{{ t('payment.useBalance') }}</span>
+              </span>
+              <span class="font-mono tabular-nums text-muted-foreground">{{ formatPrice(walletBalance, previewCurrency) }}</span>
+            </label>
+            <div v-if="useBalance" class="text-[11px] text-muted-foreground">
+              {{ t('payment.walletDeductLabel') }}: {{ expectedWalletPaidDisplay }} · {{ t('payment.onlinePayLabel') }}: {{ expectedOnlinePayDisplay }}
+            </div>
+          </div>
+
+          <!-- Payment Channels -->
+          <div v-if="requiresOnlineChannel" class="space-y-2">
+            <div class="text-xs font-medium text-muted-foreground">{{ t('checkout.paymentMethod') }}</div>
+            <div v-if="paymentChannels.length" class="space-y-2">
+              <button
+                v-for="channel in paymentChannels"
+                :key="channel.id"
+                type="button"
+                :disabled="isChannelDisabledForAmount(channel)"
+                class="flex w-full items-center justify-between gap-3 rounded-[14px] border px-3.5 py-3 text-left transition-all disabled:opacity-45"
+                :class="selectedChannelId === channel.id && !isChannelDisabledForAmount(channel)
+                  ? 'border-[var(--sp-accent)] bg-[var(--sp-accent-soft)]'
+                  : 'border-border bg-background/60 hover:border-hairline-strong'"
+                @click="handleSelectChannel(channel)"
+              >
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center gap-2.5">
+                    <img v-if="channel.icon" :src="getImageUrl(channel.icon)" alt="" class="h-5 w-5 shrink-0 rounded object-contain" />
+                    <span class="truncate text-xs font-semibold text-foreground">{{ channel.name }}</span>
+                  </div>
+                  <div v-if="channel.fee_policy === 'customer_surcharge'" class="mt-1 text-[10.5px] text-warning">
+                    {{ t('payment.feeLabel') }}：{{ formatChannelFeeRate(channel) }} · {{ t('payment.fixedFeeLabel') }}：{{ formatChannelFixedFee(channel) }}
+                  </div>
+                  <div v-if="isChannelDisabledForAmount(channel)" class="mt-1 text-[10.5px] text-warning">
+                    {{ channelAmountLimitHint(channel) }}
+                  </div>
+                </div>
+                <span
+                  class="grid h-4.5 w-4.5 shrink-0 place-items-center rounded-full border transition-colors"
+                  :class="selectedChannelId === channel.id && !isChannelDisabledForAmount(channel)
+                    ? 'border-[var(--sp-accent)] bg-[var(--sp-accent)] text-white'
+                    : 'border-hairline-strong bg-card'"
+                >
+                  <Check v-if="selectedChannelId === channel.id && !isChannelDisabledForAmount(channel)" class="h-3 w-3" :stroke-width="3" />
+                </span>
+              </button>
+            </div>
+            <div v-else class="text-xs text-muted-foreground">{{ t('checkout.noPaymentChannels') }}</div>
+          </div>
+          <div v-else class="text-xs font-medium text-emerald-600 dark:text-emerald-400">
+            {{ t('checkout.walletCoversAll') }}
+          </div>
+
+          <button
+            type="button"
+            :disabled="!canSubmit"
+            class="sp-btn-primary inline-flex h-12 w-full items-center justify-center gap-1.5 text-[15px] font-semibold"
+            @click="handleSubmit"
+          >
+            <span>{{ submitting ? t('checkout.submitting') : t('checkout.submitButton') }}</span>
+            <ArrowRight v-if="!submitting" class="h-4 w-4" />
+          </button>
+          <p class="text-[11px] leading-relaxed text-muted-foreground">{{ t('checkout.submitHint') }}</p>
+        </aside>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { useI18n } from 'vue-i18n'
+import { ArrowRight, Check } from 'lucide-vue-next'
+import { pageAlertToneClass, pageAlertVariant } from '../../utils/alerts'
+import ImageCaptcha from '../../components/captcha/ImageCaptcha.vue'
+import TurnstileCaptcha from '../../components/captcha/TurnstileCaptcha.vue'
+import CheckoutManualForm from '../../components/checkout/CheckoutManualForm.vue'
+import EmptyState from '../../components/EmptyState.vue'
+import SmartImage from '../../components/SmartImage.vue'
+import { Input } from '@/components/ui/input'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { useCheckout } from '../../composables/useCheckout'
+
+const { t } = useI18n()
+
+const {
+  userAuthStore, getLocalizedText, formatPrice, getImageUrl,
+  cartItems, totalItems, cartItemKey, checkoutItemImage, itemSkuDisplay,
+  itemStockExceeded, itemStockHint,
+  checkoutItemCurrency, checkoutItemPriceParts, checkoutItemOriginalPriceParts, checkoutItemHasPriceDiscount,
+  manualFormProducts, manualFormData, submitAttempted, getManualFieldLabel, getManualFieldPlaceholder, manualFieldError,
+  couponCode, isResellerTenant,
+  invoiceEnabled, invoiceRequested, invoiceTitle, invoiceTaxNo,
+  invoiceTitleSuggestions, invoiceTitleSearching, invoiceTitleDropdownOpen, invoiceTitleActiveIndex,
+  handleInvoiceTitleInput, handleInvoiceTitleFocus, handleInvoiceTitleBlur, handleInvoiceTitleKeydown, selectInvoiceTitleSuggestion,
+  invoiceEmail, invoiceSyncEmail, canSyncInvoiceEmail, invoiceRemark, invoiceRatePercent, previewInvoiceFee,
+  checkoutMode, guestEmail, guestPassword,
+  guestCaptchaEnabled, captchaProvider, guestCaptchaPayload, guestTurnstileToken, guestTurnstileSiteKey,
+  guestImageCaptchaRef, guestTurnstileRef, handleGuestCaptchaConfigStale,
+  previewCurrency, previewOriginal, previewCoupon, previewPromotion, previewWholesale, previewMemberDiscount, previewTotal,
+  previewLoading, couponRefreshing, previewStatusText, canRetryDirectPreview, retryDirectPreview, hasPositiveAmount, formatDiscountPrice, checkoutAlert,
+  showBalanceOption, walletLoading, walletBalance, useBalance, walletOnlyPayment,
+  expectedWalletPaidDisplay, expectedOnlinePayDisplay,
+  requiresOnlineChannel, paymentChannels, selectedChannelId, isChannelDisabledForAmount, channelAmountLimitHint,
+  handleSelectChannel, formatChannelFeeRate, formatChannelFixedFee,
+  submitting, canSubmit, handleSubmit,
+} = useCheckout()
+
+void guestImageCaptchaRef
+void guestTurnstileRef
+</script>
