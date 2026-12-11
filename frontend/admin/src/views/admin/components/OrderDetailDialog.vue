@@ -550,6 +550,93 @@ const invoiceInfoForm = reactive({
   email: '',
   remark: '',
 })
+type InvoiceTitleSuggestionItem = {
+  title: string
+  tax_no: string
+  source?: string
+}
+const invoiceTitleSuggestions = ref<InvoiceTitleSuggestionItem[]>([])
+const invoiceTitleSearching = ref(false)
+const invoiceTitleDropdownOpen = ref(false)
+const invoiceTitleActiveIndex = ref(-1)
+let invoiceTitleSearchTimer: ReturnType<typeof setTimeout> | null = null
+let invoiceTitleSearchSeq = 0
+
+const fetchInvoiceTitleSuggestions = async (keyword: string) => {
+  const seq = ++invoiceTitleSearchSeq
+  invoiceTitleSearching.value = true
+  try {
+    const res = await adminAPI.searchInvoiceTitles(keyword.trim())
+    if (seq !== invoiceTitleSearchSeq) return
+    const list = Array.isArray(res.data?.data) ? res.data.data : []
+    invoiceTitleSuggestions.value = list
+    invoiceTitleActiveIndex.value = list.length > 0 ? 0 : -1
+    invoiceTitleDropdownOpen.value = list.length > 0
+  } catch {
+    if (seq === invoiceTitleSearchSeq) {
+      invoiceTitleSuggestions.value = []
+      invoiceTitleDropdownOpen.value = false
+    }
+  } finally {
+    if (seq === invoiceTitleSearchSeq) {
+      invoiceTitleSearching.value = false
+    }
+  }
+}
+
+const scheduleInvoiceTitleSearch = (keyword: string) => {
+  if (invoiceTitleSearchTimer) {
+    clearTimeout(invoiceTitleSearchTimer)
+  }
+  invoiceTitleSearchTimer = setTimeout(() => {
+    void fetchInvoiceTitleSuggestions(keyword)
+  }, 250)
+}
+
+const handleInvoiceTitleInput = () => {
+  scheduleInvoiceTitleSearch(invoiceInfoForm.title)
+}
+
+const handleInvoiceTitleFocus = () => {
+  if (invoiceTitleSuggestions.value.length > 0) {
+    invoiceTitleDropdownOpen.value = true
+    return
+  }
+  void fetchInvoiceTitleSuggestions(invoiceInfoForm.title)
+}
+
+const handleInvoiceTitleBlur = () => {
+  setTimeout(() => {
+    invoiceTitleDropdownOpen.value = false
+  }, 150)
+}
+
+const selectInvoiceTitleSuggestion = (item: InvoiceTitleSuggestionItem) => {
+  invoiceInfoForm.title = item.title
+  if (item.tax_no) {
+    invoiceInfoForm.tax_no = item.tax_no
+  }
+  invoiceTitleDropdownOpen.value = false
+  invoiceTitleActiveIndex.value = -1
+}
+
+const handleInvoiceTitleKeydown = (event: KeyboardEvent) => {
+  if (!invoiceTitleDropdownOpen.value || invoiceTitleSuggestions.value.length === 0) return
+  if (event.key === 'ArrowDown') {
+    event.preventDefault()
+    invoiceTitleActiveIndex.value = (invoiceTitleActiveIndex.value + 1) % invoiceTitleSuggestions.value.length
+  } else if (event.key === 'ArrowUp') {
+    event.preventDefault()
+    invoiceTitleActiveIndex.value =
+      (invoiceTitleActiveIndex.value - 1 + invoiceTitleSuggestions.value.length) % invoiceTitleSuggestions.value.length
+  } else if (event.key === 'Enter' && invoiceTitleActiveIndex.value >= 0) {
+    event.preventDefault()
+    const picked = invoiceTitleSuggestions.value[invoiceTitleActiveIndex.value]
+    if (picked) selectInvoiceTitleSuggestion(picked)
+  } else if (event.key === 'Escape') {
+    invoiceTitleDropdownOpen.value = false
+  }
+}
 const invoiceFileInputRef = ref<HTMLInputElement | null>(null)
 const invoiceAutoMarkIssued = ref(true)
 const invoiceSendEmail = ref(true)
@@ -578,6 +665,11 @@ const startEditInvoiceInfo = () => {
 
 const cancelEditInvoiceInfo = () => {
   invoiceInfoEditing.value = false
+  invoiceTitleDropdownOpen.value = false
+  if (invoiceTitleSearchTimer) {
+    clearTimeout(invoiceTitleSearchTimer)
+    invoiceTitleSearchTimer = null
+  }
 }
 
 const saveInvoiceInfo = async () => {
@@ -1022,6 +1114,8 @@ const resetDetail = () => {
   resetManualConfirmForm()
   invoiceEmailWarning.value = ''
   invoiceInfoEditing.value = false
+  invoiceTitleDropdownOpen.value = false
+  invoiceTitleSuggestions.value = []
 }
 
 const handleClose = () => {
@@ -1390,13 +1484,43 @@ onUnmounted(() => { detailSession++ })
               @submit.prevent="saveInvoiceInfo"
             >
               <div class="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
-                <div>
+                <div class="relative">
                   <label class="mb-1 block text-muted-foreground">{{ t('admin.orders.invoice.titleLabel') }} *</label>
                   <Input
                     v-model="invoiceInfoForm.title"
+                    autocomplete="off"
                     data-testid="invoice-info-title-input"
                     :placeholder="t('admin.orders.invoice.titlePlaceholder')"
+                    @input="handleInvoiceTitleInput"
+                    @focus="handleInvoiceTitleFocus"
+                    @blur="handleInvoiceTitleBlur"
+                    @keydown="handleInvoiceTitleKeydown"
                   />
+                  <div
+                    v-if="invoiceTitleDropdownOpen && (invoiceTitleSuggestions.length > 0 || invoiceTitleSearching)"
+                    class="absolute left-0 right-0 top-full z-30 mt-1 max-h-56 overflow-y-auto rounded-lg border border-border bg-popover p-1 shadow-lg"
+                    data-testid="invoice-title-suggestions"
+                  >
+                    <div v-if="invoiceTitleSearching && invoiceTitleSuggestions.length === 0" class="px-2.5 py-2 text-xs text-muted-foreground">
+                      {{ t('admin.orders.invoice.autocompleteSearching') }}
+                    </div>
+                    <button
+                      v-for="(item, idx) in invoiceTitleSuggestions"
+                      :key="`${item.title}-${item.tax_no}-${idx}`"
+                      type="button"
+                      class="flex w-full flex-col gap-0.5 rounded-md px-2.5 py-1.5 text-left transition-colors"
+                      :class="idx === invoiceTitleActiveIndex ? 'bg-accent text-accent-foreground' : 'hover:bg-accent/60'"
+                      @mousedown.prevent="selectInvoiceTitleSuggestion(item)"
+                    >
+                      <div class="flex items-center justify-between gap-2">
+                        <span class="truncate text-xs font-medium text-foreground">{{ item.title }}</span>
+                        <span class="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                          {{ item.source === 'external' ? t('admin.orders.invoice.autocompleteSourceExternal') : t('admin.orders.invoice.autocompleteSourceHistory') }}
+                        </span>
+                      </div>
+                      <span v-if="item.tax_no" class="font-mono text-[11px] text-muted-foreground">{{ item.tax_no }}</span>
+                    </button>
+                  </div>
                 </div>
                 <div>
                   <label class="mb-1 block text-muted-foreground">{{ t('admin.orders.invoice.taxNoLabel') }}</label>

@@ -14,6 +14,7 @@ const api = vi.hoisted(() => ({
   manualRefundDirectOrder: vi.fn(),
   updateOrderInvoiceStatus: vi.fn(),
   updateOrderInvoiceInfo: vi.fn(),
+  searchInvoiceTitles: vi.fn(),
   uploadOrderInvoiceFile: vi.fn(),
   downloadOrderInvoiceFile: vi.fn(),
   resendOrderInvoiceEmail: vi.fn(),
@@ -692,6 +693,13 @@ it('allows admin to manually edit invoice info inline and updates order display'
   }
 
   api.getOrder.mockResolvedValueOnce(response(baseOrder))
+  api.searchInvoiceTitles.mockResolvedValue({
+    data: {
+      data: [
+        { title: 'New Corp Ltd', tax_no: '91310115MA1K88888X', source: 'external' },
+      ],
+    },
+  })
   api.updateOrderInvoiceInfo.mockResolvedValueOnce(response(updatedOrder))
 
   const { context, onRefresh } = mountDialog()
@@ -703,14 +711,17 @@ it('allows admin to manually edit invoice info inline and updates order display'
   await nextTick()
 
   const titleInput = host.querySelector<HTMLInputElement>('[data-testid="invoice-info-title-input"]')!
-  const taxInput = host.querySelector<HTMLInputElement>('[data-testid="invoice-info-taxno-input"]')!
   const emailInput = host.querySelector<HTMLInputElement>('[data-testid="invoice-info-email-input"]')!
   const remarkInput = host.querySelector<HTMLInputElement>('[data-testid="invoice-info-remark-input"]')!
 
-  titleInput.value = 'New Corp Ltd'
-  titleInput.dispatchEvent(new Event('input', { bubbles: true }))
-  taxInput.value = '91310115MA1K88888X'
-  taxInput.dispatchEvent(new Event('input', { bubbles: true }))
+  titleInput.dispatchEvent(new Event('focus'))
+  await vi.waitFor(() => expect(host.querySelector('[data-testid="invoice-title-suggestions"]')).not.toBeNull())
+  const suggestionBtn = host.querySelector<HTMLButtonElement>('[data-testid="invoice-title-suggestions"] button')!
+  expect(suggestionBtn.textContent).toContain('New Corp Ltd')
+  expect(suggestionBtn.textContent).toContain('91310115MA1K88888X')
+  suggestionBtn.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+  await nextTick()
+
   emailInput.value = 'billing@newcorp.test'
   emailInput.dispatchEvent(new Event('input', { bubbles: true }))
   remarkInput.value = 'fixed title'

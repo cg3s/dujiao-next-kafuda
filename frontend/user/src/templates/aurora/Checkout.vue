@@ -103,9 +103,41 @@
             </div>
             <p class="text-xs text-muted-foreground">{{ t('invoice.checkoutHint', { rate: invoiceRatePercent }) }}</p>
             <div v-if="invoiceRequested" class="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2">
-              <div>
+              <div class="relative">
                 <label class="mb-1 block text-xs font-medium text-muted-foreground">{{ t('invoice.fields.title') }} *</label>
-                <Input v-model="invoiceTitle" :placeholder="t('invoice.fields.titlePlaceholder')" />
+                <Input
+                  v-model="invoiceTitle"
+                  autocomplete="off"
+                  :placeholder="t('invoice.fields.titlePlaceholder')"
+                  @input="handleInvoiceTitleInput"
+                  @focus="handleInvoiceTitleFocus"
+                  @blur="handleInvoiceTitleBlur"
+                  @keydown="handleInvoiceTitleKeydown"
+                />
+                <div
+                  v-if="invoiceTitleDropdownOpen && (invoiceTitleSuggestions.length > 0 || invoiceTitleSearching)"
+                  class="absolute left-0 right-0 top-full z-30 mt-1 max-h-60 overflow-y-auto rounded-xl border border-border bg-popover p-1 shadow-lg"
+                >
+                  <div v-if="invoiceTitleSearching && invoiceTitleSuggestions.length === 0" class="px-3 py-2 text-xs text-muted-foreground">
+                    {{ t('invoice.fields.searchingTitles') }}
+                  </div>
+                  <button
+                    v-for="(item, idx) in invoiceTitleSuggestions"
+                    :key="`${item.title}-${item.tax_no}-${idx}`"
+                    type="button"
+                    class="flex w-full flex-col gap-0.5 rounded-lg px-3 py-2 text-left transition-colors"
+                    :class="idx === invoiceTitleActiveIndex ? 'bg-accent text-accent-foreground' : 'hover:bg-accent/60'"
+                    @mousedown.prevent="selectInvoiceTitleSuggestion(item)"
+                  >
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="truncate text-xs font-semibold text-foreground">{{ item.title }}</span>
+                      <span class="shrink-0 rounded bg-secondary px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                        {{ item.source === 'external' ? t('invoice.fields.sourceExternal') : t('invoice.fields.sourceHistory') }}
+                      </span>
+                    </div>
+                    <span v-if="item.tax_no" class="font-mono text-[11px] text-muted-foreground">{{ item.tax_no }}</span>
+                  </button>
+                </div>
               </div>
               <div>
                 <label class="mb-1 block text-xs font-medium text-muted-foreground">{{ t('invoice.fields.taxNo') }}</label>
@@ -336,7 +368,10 @@ const {
   checkoutItemCurrency, checkoutItemPriceParts, checkoutItemOriginalPriceParts, checkoutItemHasPriceDiscount,
   manualFormProducts, manualFormData, submitAttempted, getManualFieldLabel, getManualFieldPlaceholder, manualFieldError,
   couponCode, isResellerTenant,
-  invoiceEnabled, invoiceRequested, invoiceTitle, invoiceTaxNo, invoiceEmail, invoiceSyncEmail, canSyncInvoiceEmail, invoiceRemark, invoiceRatePercent, previewInvoiceFee,
+  invoiceEnabled, invoiceRequested, invoiceTitle, invoiceTaxNo,
+  invoiceTitleSuggestions, invoiceTitleSearching, invoiceTitleDropdownOpen, invoiceTitleActiveIndex,
+  handleInvoiceTitleInput, handleInvoiceTitleFocus, handleInvoiceTitleBlur, handleInvoiceTitleKeydown, selectInvoiceTitleSuggestion,
+  invoiceEmail, invoiceSyncEmail, canSyncInvoiceEmail, invoiceRemark, invoiceRatePercent, previewInvoiceFee,
   checkoutMode, guestEmail, guestPassword,
   guestCaptchaEnabled, captchaProvider, guestCaptchaPayload, guestTurnstileToken, guestTurnstileSiteKey,
   guestImageCaptchaRef, guestTurnstileRef, handleGuestCaptchaConfigStale,

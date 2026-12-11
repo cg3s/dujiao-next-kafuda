@@ -522,6 +522,7 @@ const (
 	SettingKeyTelegramBotConfig        = "telegram_bot_config"
 	SettingKeyTelegramBotRuntimeStatus = "telegram_bot_runtime_status"
 	SettingKeyOrderEmailTemplateConfig = "order_email_template_config"
+	SettingKeyInvoiceLookupConfig      = "invoice_lookup_config"
 	SettingKeyStorefrontTutorials      = "storefront_tutorials"
 	SettingFieldSiteCurrency           = "currency"
 	SettingFieldStorefrontTemplate     = "storefront_template"

@@ -2151,7 +2151,10 @@
     },
     "fields": {
       "title": "發票抬頭",
-      "titlePlaceholder": "公司名稱或個人姓名",
+      "titlePlaceholder": "輸入公司關鍵詞搜尋或填寫個人姓名",
+      "searchingTitles": "正在檢索企業抬頭...",
+      "sourceHistory": "歷史紀錄",
+      "sourceExternal": "企業庫",
       "taxNo": "統一編號 / 稅號",
       "taxNoPlaceholder": "企業發票請填寫稅號（可選）",
       "email": "收票信箱",

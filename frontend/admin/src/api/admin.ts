@@ -754,6 +754,22 @@ export const adminAPI = {
     id: number,
     data: { title: string; tax_no?: string; email: string; remark?: string },
   ) => api.patch(`/admin/orders/${id}/invoice-info`, data),
+  searchInvoiceTitles: (q: string) =>
+    api.get('/admin/orders/invoice-titles', { params: { q } }),
+  getInvoiceLookupSettings: () => api.get('/admin/settings/invoice-lookup'),
+  updateInvoiceLookupSettings: (data: {
+    enabled: boolean
+    provider: string
+    endpoint_url: string
+    api_key?: string
+    clear_api_key?: boolean
+    auth_header?: string
+    auth_prefix?: string
+    query_param?: string
+    timeout_seconds?: number
+  }) => api.put('/admin/settings/invoice-lookup', data),
+  testInvoiceLookupSettings: (keyword: string) =>
+    api.post('/admin/settings/invoice-lookup/test', { keyword }),
   uploadOrderInvoiceFile: (id: number, formData: FormData) =>
     api.post(`/admin/orders/${id}/invoice-file`, formData),
   downloadOrderInvoiceFile: (id: number) =>

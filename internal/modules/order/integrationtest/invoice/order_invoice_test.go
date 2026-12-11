@@ -682,4 +682,95 @@ func TestOrderInvoiceFileUploadDownloadResendAndMasking(t *testing.T) {
 	}); !errors.Is(err, orderapp.ErrInvoiceInfoInvalid) {
 		t.Fatalf("expected ErrInvoiceInfoInvalid for placeholder email, got %v", err)
 	}
+
+	// Verify invoice title autocomplete (history privacy + Aliyun Market external API + TTL cache).
+	var upstreamHits int
+	var gotAuthHeader string
+	upstreamSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		upstreamHits++
+		gotAuthHeader = r.Header.Get("Authorization")
+		kw := r.URL.Query().Get("keyword")
+		w.Header().Set("Content-Type", "application/json")
+		if strings.Contains(kw, "腾讯") {
+			_, _ = w.Write([]byte(`{"data":{"items":[{"companyName":"深圳市腾讯计算机系统有限公司","creditCode":"91440300708461136T"}]}}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"data":{"items":[]}}`))
+	}))
+	t.Cleanup(upstreamSrv.Close)
+
+	lookupMgr := orderwiring.NewInvoiceLookupManager(orderwiring.InvoiceLookupOptions{
+		OrderStore:     orderStore,
+		SettingService: settingSvc,
+		HTTPClient:     upstreamSrv.Client(),
+	})
+
+	// Reject invalid URL.
+	if _, err := lookupMgr.UpdateConfig(orderhttp.InvoiceLookupConfigUpdate{
+		Enabled:     true,
+		Provider:    "aliyun_market",
+		EndpointURL: "ftp://invalid.example.com",
+	}); !errors.Is(err, orderhttp.ErrInvoiceLookupConfigInvalid) {
+		t.Fatalf("expected ErrInvoiceLookupConfigInvalid for non-http scheme, got %v", err)
+	}
+
+	cfgView, err := lookupMgr.UpdateConfig(orderhttp.InvoiceLookupConfigUpdate{
+		Enabled:        true,
+		Provider:       "aliyun_market",
+		EndpointURL:    upstreamSrv.URL + "/search",
+		APIKey:         "test-appcode-123",
+		QueryParam:     "keyword",
+		TimeoutSeconds: 5,
+	})
+	if err != nil {
+		t.Fatalf("save lookup config failed: %v", err)
+	}
+	if !cfgView.Enabled || !cfgView.HasAPIKey {
+		t.Fatalf("expected enabled & HasAPIKey=true, got %+v", cfgView)
+	}
+	// Blank APIKey on subsequent update must preserve stored secret.
+	cfgView2, err := lookupMgr.UpdateConfig(orderhttp.InvoiceLookupConfigUpdate{
+		Enabled:        true,
+		Provider:       "aliyun_market",
+		EndpointURL:    upstreamSrv.URL + "/search",
+		QueryParam:     "keyword",
+		TimeoutSeconds: 5,
+	})
+	if err != nil || !cfgView2.HasAPIKey {
+		t.Fatalf("expected blank api_key update to preserve secret, got %+v err=%v", cfgView2, err)
+	}
+
+	// Member owner sees own updated history title + tax_no.
+	ownerItems, err := lookupMgr.SearchForUser(context.Background(), owner.ID, "更新后")
+	if err != nil || len(ownerItems) != 1 || ownerItems[0].Title != "更新后科技有限公司" || ownerItems[0].TaxNo != "91310115MA1K99999X" {
+		t.Fatalf("expected owner history match, got %+v err=%v", ownerItems, err)
+	}
+	// Another user must NEVER see owner's history!
+	otherItems, err := lookupMgr.SearchForUser(context.Background(), otherUser.ID, "更新后")
+	if err != nil || len(otherItems) != 0 {
+		t.Fatalf("other user must not see owner invoice history, got %+v err=%v", otherItems, err)
+	}
+	// Guest must NEVER see any user's history, but DOES get external API matches.
+	guestHistItems, err := lookupMgr.SearchForGuest(context.Background(), "更新后")
+	if err != nil || len(guestHistItems) != 0 {
+		t.Fatalf("guest must not see member history, got %+v err=%v", guestHistItems, err)
+	}
+	guestExtItems, err := lookupMgr.SearchForGuest(context.Background(), "腾讯")
+	if err != nil || len(guestExtItems) != 1 || guestExtItems[0].Title != "深圳市腾讯计算机系统有限公司" || guestExtItems[0].TaxNo != "91440300708461136T" || guestExtItems[0].Source != "external" {
+		t.Fatalf("expected external API match for guest, got %+v err=%v", guestExtItems, err)
+	}
+	if gotAuthHeader != "APPCODE test-appcode-123" {
+		t.Fatalf("expected Aliyun APPCODE header, got %q", gotAuthHeader)
+	}
+	hitsBeforeCache := upstreamHits
+	// Second search with same keyword must hit TTL cache, not upstream.
+	cachedItems, err := lookupMgr.SearchForAdmin(context.Background(), "腾讯")
+	if err != nil || len(cachedItems) != 1 || upstreamHits != hitsBeforeCache {
+		t.Fatalf("expected cached lookup without extra upstream hit: hits %d->%d items=%+v err=%v", hitsBeforeCache, upstreamHits, cachedItems, err)
+	}
+	// Admin sees store history too.
+	adminHistItems, err := lookupMgr.SearchForAdmin(context.Background(), "更新后")
+	if err != nil || len(adminHistItems) != 1 || adminHistItems[0].TaxNo != "91310115MA1K99999X" {
+		t.Fatalf("expected admin store history match, got %+v err=%v", adminHistItems, err)
+	}
 }

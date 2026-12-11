@@ -8,6 +8,7 @@ func RegisterAdminRoutes(authorized gin.IRoutes, handler *AdminHandler) {
 		panic("order admin routes: required dependency is nil")
 	}
 	authorized.GET("/orders", handler.AdminListOrders)
+	authorized.GET("/orders/invoice-titles", handler.AdminSearchInvoiceTitles)
 	authorized.GET("/orders/:id", handler.AdminGetOrder)
 	authorized.PATCH("/orders/:id", handler.AdminUpdateOrderStatus)
 	authorized.PATCH("/orders/:id/invoice-status", handler.AdminUpdateOrderInvoiceStatus)
@@ -15,6 +16,9 @@ func RegisterAdminRoutes(authorized gin.IRoutes, handler *AdminHandler) {
 	authorized.POST("/orders/:id/invoice-file", handler.AdminUploadOrderInvoiceFile)
 	authorized.GET("/orders/:id/invoice-file", handler.AdminDownloadOrderInvoiceFile)
 	authorized.POST("/orders/:id/invoice-send-email", handler.AdminResendOrderInvoiceEmail)
+	authorized.GET("/settings/invoice-lookup", handler.AdminGetInvoiceLookupConfig)
+	authorized.PUT("/settings/invoice-lookup", handler.AdminUpdateInvoiceLookupConfig)
+	authorized.POST("/settings/invoice-lookup/test", handler.AdminTestInvoiceLookup)
 	authorized.POST("/orders/:id/direct-complete", handler.AdminCompleteDirect)
 	authorized.POST("/orders/:id/direct-release", handler.AdminReleaseDirect)
 	authorized.POST("/orders/:id/direct-reconcile", handler.AdminReconcileDirect)
@@ -56,6 +60,7 @@ func RegisterUserReadRoutes(user gin.IRoutes, handler *UserHandler) {
 	}
 	user.GET("/orders", handler.ListOrders)
 	user.GET("/orders/stats", handler.OrderStats)
+	user.GET("/orders/invoice-titles", handler.SearchInvoiceTitles)
 	user.GET("/orders/:order_no", handler.GetOrderByOrderNo)
 	user.GET("/orders/:order_no/direct-status", handler.GetDirectStatus)
 	user.GET("/orders/:order_no/hosted-recharge/status", handler.GetHostedRechargeStatus)
@@ -92,6 +97,7 @@ func RegisterGuestReadRoutes(guest gin.IRoutes, handler *GuestHandler) {
 		panic("order guest read routes: required dependency is nil")
 	}
 	guest.GET("/orders", handler.ListGuestOrders)
+	guest.GET("/orders/invoice-titles", handler.SearchGuestInvoiceTitles)
 	guest.GET("/orders/:order_no", handler.GetGuestOrderByOrderNo)
 	guest.GET("/orders/:order_no/direct-status", handler.GetGuestDirectStatus)
 	guest.GET("/orders/:order_no/hosted-recharge/status", handler.GetGuestHostedRechargeStatus)

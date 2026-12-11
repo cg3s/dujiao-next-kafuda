@@ -2151,7 +2151,10 @@
     },
     "fields": {
       "title": "发票抬头",
-      "titlePlaceholder": "公司名称或个人姓名",
+      "titlePlaceholder": "输入公司关键词搜索或填写个人姓名",
+      "searchingTitles": "正在检索企业抬头...",
+      "sourceHistory": "历史记录",
+      "sourceExternal": "企业库",
       "taxNo": "纳税人识别号",
       "taxNoPlaceholder": "企业发票请填写税号（可选）",
       "email": "收票邮箱",

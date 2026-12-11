@@ -204,6 +204,11 @@ func New(c *container.Container) Handlers {
 		handlers.User.SetInvoiceFileReader(invoiceDelivery.ReadInvoiceFileByOrder)
 		handlers.Guest.SetInvoiceFileReader(invoiceDelivery.ReadInvoiceFileByOrder)
 	}
+	if invoiceLookup := newInvoiceLookupManagerFromContainer(c); invoiceLookup != nil {
+		handlers.Admin.SetInvoiceLookup(invoiceLookup)
+		handlers.User.SetInvoiceTitleSearcher(invoiceLookup.SearchForUser)
+		handlers.Guest.SetInvoiceTitleSearcher(invoiceLookup.SearchForGuest)
+	}
 	return handlers
 }
 

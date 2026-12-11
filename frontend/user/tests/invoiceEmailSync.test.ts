@@ -140,6 +140,43 @@ test('checkout invoice email syncs with guest or account email and respects manu
       app.unmount()
     }
   })
+
+  await t.test('invoice title autocomplete fetches suggestions with tax_no and auto-fills both fields', async (scenario) => {
+    storage.removeItem('user_token')
+    storage.removeItem('user_profile')
+    storage.setItem('dujiao_recent_invoice_titles', JSON.stringify([
+      { title: '本地历史科技公司', tax_no: '91110105MA0000001A' },
+    ]))
+    scenario.mock.method(globalThis, 'fetch', async (url: string) => {
+      if (String(url).includes('/guest/orders/invoice-titles')) {
+        return Response.json({
+          status_code: 0,
+          data: [
+            { title: '深圳市腾讯计算机系统有限公司', tax_no: '91440300708461136T', source: 'external' },
+          ],
+        })
+      }
+      return Response.json({ status_code: 0, data: {} })
+    })
+    const { checkout, app } = await mountCheckout()
+    try {
+      checkout.invoiceTitle.value = '腾讯'
+      checkout.handleInvoiceTitleFocus()
+      await new Promise((r) => setTimeout(r, 30))
+      await nextTick()
+
+      assert.equal(checkout.invoiceTitleDropdownOpen.value, true)
+      assert.equal(checkout.invoiceTitleSuggestions.value.length, 1)
+      assert.equal(checkout.invoiceTitleSuggestions.value[0]?.tax_no, '91440300708461136T')
+
+      checkout.selectInvoiceTitleSuggestion(checkout.invoiceTitleSuggestions.value[0]!)
+      assert.equal(checkout.invoiceTitle.value, '深圳市腾讯计算机系统有限公司')
+      assert.equal(checkout.invoiceTaxNo.value, '91440300708461136T')
+      assert.equal(checkout.invoiceTitleDropdownOpen.value, false)
+    } finally {
+      app.unmount()
+    }
+  })
 })
 
 test('all three storefront locale files define invoice sync and download labels', () => {
@@ -151,5 +188,8 @@ test('all three storefront locale files define invoice sync and download labels'
     assert.ok(data.invoice?.fields?.syncAccountEmail, `${locale}: missing invoice.fields.syncAccountEmail`)
     assert.ok(data.invoice?.fields?.syncGuestEmail, `${locale}: missing invoice.fields.syncGuestEmail`)
     assert.ok(data.invoice?.fields?.syncGuestEmailPlaceholder, `${locale}: missing invoice.fields.syncGuestEmailPlaceholder`)
+    assert.ok(data.invoice?.fields?.searchingTitles, `${locale}: missing invoice.fields.searchingTitles`)
+    assert.ok(data.invoice?.fields?.sourceHistory, `${locale}: missing invoice.fields.sourceHistory`)
+    assert.ok(data.invoice?.fields?.sourceExternal, `${locale}: missing invoice.fields.sourceExternal`)
   }
 })

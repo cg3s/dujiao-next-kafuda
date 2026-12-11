@@ -35,14 +35,16 @@ import (
 )
 
 var (
-	ErrOrderNotFound         = errors.New("order not found")
-	ErrOrderStatusInvalid    = errors.New("order status invalid")
-	ErrGuestOrderNotFound    = errors.New("guest order not found")
-	ErrOrderCancelNotAllowed = errors.New("order cancel not allowed")
-	ErrInvoiceFileInvalid    = errors.New("invoice file invalid")
-	ErrInvoiceFileTooLarge   = errors.New("invoice file too large")
-	ErrInvoiceFileNotFound   = errors.New("invoice file not found")
-	ErrInvoiceEmailFailed    = errors.New("invoice email failed")
+	ErrOrderNotFound              = errors.New("order not found")
+	ErrOrderStatusInvalid         = errors.New("order status invalid")
+	ErrGuestOrderNotFound         = errors.New("guest order not found")
+	ErrOrderCancelNotAllowed      = errors.New("order cancel not allowed")
+	ErrInvoiceFileInvalid         = errors.New("invoice file invalid")
+	ErrInvoiceFileTooLarge        = errors.New("invoice file too large")
+	ErrInvoiceFileNotFound        = errors.New("invoice file not found")
+	ErrInvoiceEmailFailed         = errors.New("invoice email failed")
+	ErrInvoiceLookupConfigInvalid = errors.New("invoice lookup config invalid")
+	ErrInvoiceLookupFailed        = errors.New("invoice lookup failed")
 )
 
 const MaxInvoiceFileBytes = 10 << 20
@@ -79,6 +81,52 @@ type AdminInvoiceDelivery interface {
 	ReadInvoiceFileByOrder(order *orderdomain.Order) (*InvoiceFileDownload, error)
 	ResendInvoiceEmail(ctx context.Context, orderID uint) (*InvoiceUploadResult, error)
 }
+
+// InvoiceTitleSuggestion 表示一条企业发票抬头自动补全建议。
+type InvoiceTitleSuggestion struct {
+	Title  string `json:"title"`
+	TaxNo  string `json:"tax_no"`
+	Source string `json:"source"`
+}
+
+// InvoiceLookupConfigView 返回给管理端的脱敏抬头查询配置（不回传明文密钥）。
+type InvoiceLookupConfigView struct {
+	Enabled        bool   `json:"enabled"`
+	Provider       string `json:"provider"`
+	EndpointURL    string `json:"endpoint_url"`
+	HasAPIKey      bool   `json:"has_api_key"`
+	AuthHeader     string `json:"auth_header"`
+	AuthPrefix     string `json:"auth_prefix"`
+	QueryParam     string `json:"query_param"`
+	TimeoutSeconds int    `json:"timeout_seconds"`
+}
+
+// InvoiceLookupConfigUpdate 管理端更新抬头查询配置的参数。
+type InvoiceLookupConfigUpdate struct {
+	Enabled        bool   `json:"enabled"`
+	Provider       string `json:"provider"`
+	EndpointURL    string `json:"endpoint_url"`
+	APIKey         string `json:"api_key"`
+	ClearAPIKey    bool   `json:"clear_api_key"`
+	AuthHeader     string `json:"auth_header"`
+	AuthPrefix     string `json:"auth_prefix"`
+	QueryParam     string `json:"query_param"`
+	TimeoutSeconds int    `json:"timeout_seconds"`
+}
+
+// AdminInvoiceLookup 管理端抬头自动补全查询与配置端口。
+type AdminInvoiceLookup interface {
+	SearchForAdmin(ctx context.Context, keyword string) ([]InvoiceTitleSuggestion, error)
+	GetConfig() (InvoiceLookupConfigView, error)
+	UpdateConfig(input InvoiceLookupConfigUpdate) (InvoiceLookupConfigView, error)
+	TestLookup(ctx context.Context, keyword string) ([]InvoiceTitleSuggestion, error)
+}
+
+// UserInvoiceTitleSearcher 登录用户发票抬头自动补全查询端口。
+type UserInvoiceTitleSearcher func(ctx context.Context, userID uint, keyword string) ([]InvoiceTitleSuggestion, error)
+
+// GuestInvoiceTitleSearcher 游客发票抬头自动补全查询端口（仅查询外部企业库，不返回他人历史）。
+type GuestInvoiceTitleSearcher func(ctx context.Context, keyword string) ([]InvoiceTitleSuggestion, error)
 
 // OrderListFilter 管理端订单列表过滤。
 type OrderListFilter struct {
@@ -176,6 +224,7 @@ type AdminHandler struct {
 	confirmUpstream func(childID, attemptID, adminID uint, confirmed bool) error
 	deliveryAssist  AdminOrderDeliveryAssist
 	invoiceDelivery AdminInvoiceDelivery
+	invoiceLookup   AdminInvoiceLookup
 }
 
 // SetDeliveryAssist 注入管理员代客访问/操作订单交付页所需的端口。
@@ -189,6 +238,13 @@ func (h *AdminHandler) SetDeliveryAssist(assist AdminOrderDeliveryAssist) {
 func (h *AdminHandler) SetInvoiceDelivery(delivery AdminInvoiceDelivery) {
 	if h != nil {
 		h.invoiceDelivery = delivery
+	}
+}
+
+// SetInvoiceLookup 注入企业发票抬头自动补全与配置端口。
+func (h *AdminHandler) SetInvoiceLookup(lookup AdminInvoiceLookup) {
+	if h != nil {
+		h.invoiceLookup = lookup
 	}
 }
 
@@ -976,6 +1032,96 @@ func (h *AdminHandler) AdminResendOrderInvoiceEmail(c *gin.Context) {
 		return
 	}
 	response.Success(c, res)
+}
+
+// AdminSearchInvoiceTitles 管理端搜索企业发票抬头自动补全建议（历史订单 + 外部企业库）
+func (h *AdminHandler) AdminSearchInvoiceTitles(c *gin.Context) {
+	if h.invoiceLookup == nil {
+		response.Success(c, []InvoiceTitleSuggestion{})
+		return
+	}
+	keyword := strings.TrimSpace(c.Query("q"))
+	items, err := h.invoiceLookup.SearchForAdmin(c.Request.Context(), keyword)
+	if err != nil {
+		ginutil.RespondError(c, response.CodeInternal, "error.order_fetch_failed", err)
+		return
+	}
+	if items == nil {
+		items = []InvoiceTitleSuggestion{}
+	}
+	response.Success(c, items)
+}
+
+// AdminGetInvoiceLookupConfig 获取企业发票抬头自动补全 API 配置（脱敏）
+func (h *AdminHandler) AdminGetInvoiceLookupConfig(c *gin.Context) {
+	if h.invoiceLookup == nil {
+		response.Success(c, InvoiceLookupConfigView{
+			Provider:       "aliyun_market",
+			AuthHeader:     "Authorization",
+			AuthPrefix:     "Bearer ",
+			QueryParam:     "keyword",
+			TimeoutSeconds: 5,
+		})
+		return
+	}
+	cfg, err := h.invoiceLookup.GetConfig()
+	if err != nil {
+		ginutil.RespondError(c, response.CodeInternal, "error.settings_fetch_failed", err)
+		return
+	}
+	response.Success(c, cfg)
+}
+
+// AdminUpdateInvoiceLookupConfig 更新企业发票抬头自动补全 API 配置
+func (h *AdminHandler) AdminUpdateInvoiceLookupConfig(c *gin.Context) {
+	if h.invoiceLookup == nil {
+		ginutil.RespondError(c, response.CodeInternal, "error.settings_save_failed", nil)
+		return
+	}
+	var req InvoiceLookupConfigUpdate
+	if err := c.ShouldBindJSON(&req); err != nil {
+		ginutil.RespondBindError(c, err)
+		return
+	}
+	cfg, err := h.invoiceLookup.UpdateConfig(req)
+	if err != nil {
+		if errors.Is(err, ErrInvoiceLookupConfigInvalid) {
+			ginutil.RespondError(c, response.CodeBadRequest, "error.invoice_lookup_config_invalid", nil)
+			return
+		}
+		ginutil.RespondError(c, response.CodeInternal, "error.settings_save_failed", err)
+		return
+	}
+	response.Success(c, cfg)
+}
+
+// AdminTestInvoiceLookup 测试企业发票抬头查询 API 连通性与返回解析
+func (h *AdminHandler) AdminTestInvoiceLookup(c *gin.Context) {
+	if h.invoiceLookup == nil {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.invoice_lookup_config_invalid", nil)
+		return
+	}
+	var req struct {
+		Keyword string `json:"keyword" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		ginutil.RespondBindError(c, err)
+		return
+	}
+	items, err := h.invoiceLookup.TestLookup(c.Request.Context(), strings.TrimSpace(req.Keyword))
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrInvoiceLookupConfigInvalid):
+			ginutil.RespondError(c, response.CodeBadRequest, "error.invoice_lookup_config_invalid", nil)
+		default:
+			ginutil.RespondError(c, response.CodeBadRequest, "error.invoice_lookup_failed", err)
+		}
+		return
+	}
+	if items == nil {
+		items = []InvoiceTitleSuggestion{}
+	}
+	response.Success(c, gin.H{"items": items})
 }
 
 // AdminGetOrderDelivery 管理员按订单号获取前台订单交付视图（支持会员与游客订单）。

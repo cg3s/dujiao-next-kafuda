@@ -2151,7 +2151,10 @@
     },
     "fields": {
       "title": "Invoice Title",
-      "titlePlaceholder": "Company or personal name",
+      "titlePlaceholder": "Search company name or enter personal name",
+      "searchingTitles": "Searching company titles...",
+      "sourceHistory": "History",
+      "sourceExternal": "Directory",
       "taxNo": "Tax ID",
       "taxNoPlaceholder": "Optional tax registration number",
       "email": "Recipient Email",

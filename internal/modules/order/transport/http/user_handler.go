@@ -87,6 +87,7 @@ type UserHandler struct {
 	hostedEntry     HostedRechargeEntryOpener
 	hostedSubmit    HostedRechargeSubmitter
 	invoiceReader   InvoiceFileReader
+	invoiceSearcher UserInvoiceTitleSearcher
 }
 
 type HostedRechargeStatusReader func(ctx context.Context, orderNo string, userID uint) (*quefacontract.BuyerStatus, error)
@@ -109,6 +110,12 @@ func (h *UserHandler) SetHostedRechargeSubmitter(submit HostedRechargeSubmitter)
 func (h *UserHandler) SetInvoiceFileReader(reader InvoiceFileReader) {
 	if h != nil {
 		h.invoiceReader = reader
+	}
+}
+
+func (h *UserHandler) SetInvoiceTitleSearcher(searcher UserInvoiceTitleSearcher) {
+	if h != nil {
+		h.invoiceSearcher = searcher
 	}
 }
 
@@ -569,6 +576,28 @@ func (h *UserHandler) DownloadInvoiceFile(c *gin.Context) {
 		return
 	}
 	respondInvoiceFileDownload(c, file)
+}
+
+// SearchInvoiceTitles 登录用户搜索发票抬头自动补全（本人历史抬头 + 外部企业库）
+func (h *UserHandler) SearchInvoiceTitles(c *gin.Context) {
+	uid, ok := ginutil.GetUserID(c)
+	if !ok {
+		return
+	}
+	if h.invoiceSearcher == nil {
+		response.Success(c, []InvoiceTitleSuggestion{})
+		return
+	}
+	keyword := strings.TrimSpace(c.Query("q"))
+	items, err := h.invoiceSearcher(c.Request.Context(), uid, keyword)
+	if err != nil {
+		response.Success(c, []InvoiceTitleSuggestion{})
+		return
+	}
+	if items == nil {
+		items = []InvoiceTitleSuggestion{}
+	}
+	response.Success(c, items)
 }
 
 // GetOrderPaymentChannels 获取当前用户订单可用支付渠道（按金额与商品范围过滤）

@@ -41,6 +41,7 @@ type GuestHandler struct {
 	hostedEntry     GuestHostedRechargeEntryOpener
 	hostedSubmit    GuestHostedRechargeSubmitter
 	invoiceReader   InvoiceFileReader
+	invoiceSearcher GuestInvoiceTitleSearcher
 }
 
 func (h *GuestHandler) SetHostedRecharge(status GuestHostedRechargeStatusReader, entry GuestHostedRechargeEntryOpener) {
@@ -59,6 +60,12 @@ func (h *GuestHandler) SetHostedRechargeSubmitter(submit GuestHostedRechargeSubm
 func (h *GuestHandler) SetInvoiceFileReader(reader InvoiceFileReader) {
 	if h != nil {
 		h.invoiceReader = reader
+	}
+}
+
+func (h *GuestHandler) SetInvoiceTitleSearcher(searcher GuestInvoiceTitleSearcher) {
+	if h != nil {
+		h.invoiceSearcher = searcher
 	}
 }
 
@@ -385,4 +392,22 @@ func (h *GuestHandler) DownloadGuestInvoiceFile(c *gin.Context) {
 		return
 	}
 	respondInvoiceFileDownload(c, file)
+}
+
+// SearchGuestInvoiceTitles 游客搜索企业发票抬头自动补全（仅查外部企业库，受 IP 限流保护）
+func (h *GuestHandler) SearchGuestInvoiceTitles(c *gin.Context) {
+	if h.invoiceSearcher == nil {
+		response.Success(c, []InvoiceTitleSuggestion{})
+		return
+	}
+	keyword := strings.TrimSpace(c.Query("q"))
+	items, err := h.invoiceSearcher(c.Request.Context(), keyword)
+	if err != nil {
+		response.Success(c, []InvoiceTitleSuggestion{})
+		return
+	}
+	if items == nil {
+		items = []InvoiceTitleSuggestion{}
+	}
+	response.Success(c, items)
 }

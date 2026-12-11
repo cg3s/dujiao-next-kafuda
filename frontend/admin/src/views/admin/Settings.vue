@@ -382,7 +382,7 @@ const notifyErrorIfNeeded = (err: unknown, fallback: string) => {
 const fetchSettings = async () => {
   loading.value = true
   try {
-    const [siteRes, orderRes, smtpRes, captchaRes, telegramRes, googleRes, dashboardRes, registrationRes, orderEmailTmplRes] = await Promise.all([
+    const [siteRes, orderRes, smtpRes, captchaRes, telegramRes, googleRes, dashboardRes, registrationRes, orderEmailTmplRes, invoiceLookupRes] = await Promise.all([
       adminAPI.getSettings({ key: 'site_config' }),
       adminAPI.getSettings({ key: 'order_config' }),
       adminAPI.getSMTPSettings(),
@@ -392,6 +392,7 @@ const fetchSettings = async () => {
       adminAPI.getSettings({ key: 'dashboard_config' }),
       adminAPI.getSettings({ key: 'registration_config' }),
       adminAPI.getOrderEmailTemplateSettings(),
+      adminAPI.getInvoiceLookupSettings().catch(() => null),
     ])
 
     if (siteRes.data && siteRes.data.data) {
@@ -481,6 +482,19 @@ const fetchSettings = async () => {
       form.invoice_config.surcharge_rate_percent = clampNumber(inv?.surcharge_rate_percent, 0, 100, 10)
       form.invoice_config.min_amount = clampNumber(inv?.min_amount, 0, 100000000, 0)
       form.invoice_config.notes = normalizeLocalizedField(inv?.notes)
+    }
+
+    if (invoiceLookupRes?.data?.data) {
+      const lookup = invoiceLookupRes.data.data as Record<string, unknown>
+      invoiceLookupData.enabled = lookup.enabled === true
+      invoiceLookupData.provider = String(lookup.provider || 'aliyun_market')
+      invoiceLookupData.endpoint_url = String(lookup.endpoint_url || '')
+      invoiceLookupData.has_api_key = lookup.has_api_key === true
+      invoiceLookupData.api_key = ''
+      invoiceLookupData.auth_header = String(lookup.auth_header || 'Authorization')
+      invoiceLookupData.auth_prefix = String(lookup.auth_prefix ?? 'Bearer ')
+      invoiceLookupData.query_param = String(lookup.query_param || 'keyword')
+      invoiceLookupData.timeout_seconds = clampNumber(lookup.timeout_seconds, 2, 15, 5)
     }
 
     if (orderRes.data && orderRes.data.data) {
@@ -654,6 +668,70 @@ const saveSiteSettings = async () => {
   }
   await adminAPI.updateSettings(payload)
   applySiteIcon(form.brand.site_icon)
+}
+
+const invoiceLookupData = reactive({
+  enabled: false,
+  provider: 'aliyun_market',
+  endpoint_url: '',
+  api_key: '',
+  has_api_key: false,
+  auth_header: 'Authorization',
+  auth_prefix: 'Bearer ',
+  query_param: 'keyword',
+  timeout_seconds: 5,
+})
+const invoiceLookupSaving = ref(false)
+const invoiceLookupTesting = ref(false)
+const invoiceLookupTestKeyword = ref('')
+const invoiceLookupTestResults = ref<Array<{ title: string; tax_no: string }>>([])
+const invoiceLookupTestMessage = ref('')
+
+const saveInvoiceLookupSettings = async () => {
+  if (invoiceLookupSaving.value) return
+  invoiceLookupSaving.value = true
+  try {
+    const res = await adminAPI.updateInvoiceLookupSettings({
+      enabled: invoiceLookupData.enabled,
+      provider: invoiceLookupData.provider,
+      endpoint_url: invoiceLookupData.endpoint_url.trim(),
+      api_key: invoiceLookupData.api_key.trim() || undefined,
+      auth_header: invoiceLookupData.auth_header.trim() || 'Authorization',
+      auth_prefix: invoiceLookupData.auth_prefix,
+      query_param: invoiceLookupData.query_param.trim() || 'keyword',
+      timeout_seconds: clampNumber(invoiceLookupData.timeout_seconds, 2, 15, 5),
+    })
+    const saved = res.data?.data as Record<string, unknown> | undefined
+    if (saved) {
+      invoiceLookupData.has_api_key = saved.has_api_key === true
+      invoiceLookupData.api_key = ''
+    }
+    notifySuccess(t('admin.settings.invoice.lookup.saved'))
+  } catch (err) {
+    notifyErrorIfNeeded(err, t('admin.common.operationFailed'))
+  } finally {
+    invoiceLookupSaving.value = false
+  }
+}
+
+const testInvoiceLookupSettings = async () => {
+  const kw = invoiceLookupTestKeyword.value.trim()
+  if (kw.length < 2 || invoiceLookupTesting.value) return
+  invoiceLookupTesting.value = true
+  invoiceLookupTestMessage.value = ''
+  invoiceLookupTestResults.value = []
+  try {
+    const res = await adminAPI.testInvoiceLookupSettings(kw)
+    const items = Array.isArray(res.data?.data?.items) ? res.data.data.items : []
+    invoiceLookupTestResults.value = items
+    invoiceLookupTestMessage.value = items.length > 0
+      ? t('admin.settings.invoice.lookup.testMatched', { count: items.length })
+      : t('admin.settings.invoice.lookup.testEmpty')
+  } catch (err) {
+    notifyErrorIfNeeded(err, t('admin.common.operationFailed'))
+  } finally {
+    invoiceLookupTesting.value = false
+  }
 }
 
 const openSiteIconPicker = () => {
@@ -996,6 +1074,97 @@ onMounted(() => {
             <div class="space-y-2 md:col-span-2">
               <label class="text-xs font-medium text-muted-foreground">{{ t('admin.settings.invoice.notes') }} ({{ currentLang }})</label>
               <Textarea v-model="form.invoice_config.notes[currentLang]" rows="3" :placeholder="t('admin.settings.invoice.notesPlaceholder')" />
+            </div>
+          </div>
+
+          <div class="border-t border-border pt-5 space-y-4">
+            <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h3 class="text-sm font-semibold text-foreground">{{ t('admin.settings.invoice.lookup.title') }}</h3>
+                <p class="mt-0.5 text-xs text-muted-foreground">{{ t('admin.settings.invoice.lookup.subtitle') }}</p>
+              </div>
+              <Button size="sm" variant="default" :disabled="invoiceLookupSaving" @click="saveInvoiceLookupSettings">
+                {{ invoiceLookupSaving ? t('admin.settings.invoice.lookup.savingBtn') : t('admin.settings.invoice.lookup.saveBtn') }}
+              </Button>
+            </div>
+            <div class="flex items-center gap-3 rounded-lg border border-border bg-muted/20 px-4 py-2.5">
+              <Switch id="invoice-lookup-enabled" v-model="invoiceLookupData.enabled" />
+              <Label for="invoice-lookup-enabled" class="text-sm font-medium">{{ t('admin.settings.invoice.lookup.enabled') }}</Label>
+            </div>
+            <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div class="space-y-1.5">
+                <label class="text-xs font-medium text-muted-foreground">{{ t('admin.settings.invoice.lookup.provider') }}</label>
+                <Select v-model="invoiceLookupData.provider">
+                  <SelectTrigger class="h-10 w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="aliyun_market">{{ t('admin.settings.invoice.lookup.providerAliyun') }}</SelectItem>
+                    <SelectItem value="custom">{{ t('admin.settings.invoice.lookup.providerCustom') }}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div class="space-y-1.5">
+                <label class="text-xs font-medium text-muted-foreground">{{ t('admin.settings.invoice.lookup.apiKey') }}</label>
+                <Input
+                  v-model="invoiceLookupData.api_key"
+                  type="password"
+                  autocomplete="new-password"
+                  :placeholder="invoiceLookupData.has_api_key ? t('admin.settings.invoice.lookup.apiKeyConfiguredPlaceholder') : t('admin.settings.invoice.lookup.apiKeyPlaceholder')"
+                />
+              </div>
+              <div class="space-y-1.5 md:col-span-2">
+                <label class="text-xs font-medium text-muted-foreground">{{ t('admin.settings.invoice.lookup.endpointUrl') }}</label>
+                <Input
+                  v-model="invoiceLookupData.endpoint_url"
+                  :placeholder="t('admin.settings.invoice.lookup.endpointPlaceholder')"
+                />
+              </div>
+              <div class="space-y-1.5">
+                <label class="text-xs font-medium text-muted-foreground">{{ t('admin.settings.invoice.lookup.queryParam') }}</label>
+                <Input v-model="invoiceLookupData.query_param" placeholder="keyword" />
+              </div>
+              <div class="space-y-1.5">
+                <label class="text-xs font-medium text-muted-foreground">{{ t('admin.settings.invoice.lookup.timeoutSeconds') }}</label>
+                <Input v-model.number="invoiceLookupData.timeout_seconds" type="number" min="2" max="15" />
+              </div>
+              <template v-if="invoiceLookupData.provider === 'custom'">
+                <div class="space-y-1.5">
+                  <label class="text-xs font-medium text-muted-foreground">{{ t('admin.settings.invoice.lookup.authHeader') }}</label>
+                  <Input v-model="invoiceLookupData.auth_header" placeholder="Authorization" />
+                </div>
+                <div class="space-y-1.5">
+                  <label class="text-xs font-medium text-muted-foreground">{{ t('admin.settings.invoice.lookup.authPrefix') }}</label>
+                  <Input v-model="invoiceLookupData.auth_prefix" placeholder="Bearer " />
+                </div>
+              </template>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 pt-1">
+              <Input
+                v-model="invoiceLookupTestKeyword"
+                class="max-w-xs"
+                :placeholder="t('admin.settings.invoice.lookup.testPlaceholder')"
+                @keyup.enter="testInvoiceLookupSettings"
+              />
+              <Button
+                size="sm"
+                variant="outline"
+                :disabled="invoiceLookupTesting || invoiceLookupTestKeyword.trim().length < 2"
+                @click="testInvoiceLookupSettings"
+              >
+                {{ invoiceLookupTesting ? t('admin.settings.invoice.lookup.testingBtn') : t('admin.settings.invoice.lookup.testBtn') }}
+              </Button>
+              <span v-if="invoiceLookupTestMessage" class="text-xs text-muted-foreground">{{ invoiceLookupTestMessage }}</span>
+            </div>
+            <div v-if="invoiceLookupTestResults.length > 0" class="rounded-lg border border-border bg-muted/20 p-3 space-y-1.5 text-xs">
+              <div
+                v-for="(item, idx) in invoiceLookupTestResults"
+                :key="`${item.title}-${item.tax_no}-${idx}`"
+                class="flex flex-wrap items-center justify-between gap-2"
+              >
+                <span class="font-medium text-foreground">{{ item.title }}</span>
+                <span class="font-mono text-muted-foreground">{{ item.tax_no || '-' }}</span>
+              </div>
             </div>
           </div>
         </div>
