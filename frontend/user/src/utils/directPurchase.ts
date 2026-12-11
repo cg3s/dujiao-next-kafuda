@@ -45,7 +45,13 @@ export const getDirectSkuRegion = (sku?: {
 }
 
 type HostedRechargeSkuLike = {
+  id?: unknown
   sku_code?: unknown
+  price_amount?: unknown
+  is_active?: boolean
+  is_sold_out?: boolean
+  stock_status?: string
+  sort_order?: number | string | null
   spec_values?: Record<string, unknown> | null
 }
 
@@ -84,18 +90,84 @@ export const getHostedRechargeSkuPlan = (sku: HostedRechargeSkuLike): string => 
   return plan.replace(hostedChannel2Suffix, '$1').replace(/^pro_?(\d+x)(?=_|$)/, 'pro_$1') || UNKNOWN_HOSTED_PLAN
 }
 
+export interface HostedRechargeSkuPlanOptions {
+  getPriceCents?: (sku: HostedRechargeSkuLike) => number | null
+  manualSort?: boolean
+}
+
+const normalizeSkuSortOrder = (value: unknown): number => {
+  const parsed = Number(value ?? 0)
+  return Number.isFinite(parsed) ? parsed : 0
+}
+
 export const buildHostedRechargeSkuPlans = (
   skus: readonly HostedRechargeSkuLike[],
   unknownLabel: string,
+  options?: HostedRechargeSkuPlanOptions,
 ): DirectSkuSpecOption[] => {
-  return Array.from(new Set(skus.map(getHostedRechargeSkuPlan)), plan => ({
-    value: plan,
-    label: plan === UNKNOWN_HOSTED_PLAN
-      ? unknownLabel
-      : plan.replace(/[_-]+/g, ' ')
-        .replace(/([a-z])(\d+x\b)/gi, '$1 $2')
-        .replace(/\b(\d+[my]|[a-z])/gi, token => token.toUpperCase()),
-  }))
+  const resolvePrice = options?.getPriceCents ?? ((sku: HostedRechargeSkuLike) => amountToCents(sku.price_amount))
+  const manualSort = Boolean(options?.manualSort)
+  const entries = new Map<string, {
+    value: string
+    label: string
+    group: DirectSkuSpecGroup
+    index: number
+    hasAvailable: boolean
+    minAvailablePrice: number
+    minAnyPrice: number
+    maxSortOrder: number
+  }>()
+  let nextIndex = 0
+  for (const sku of skus) {
+    const plan = getHostedRechargeSkuPlan(sku)
+    const available = isDirectSkuAvailable(sku)
+    const cents = resolvePrice(sku)
+    const price = cents !== null && cents >= 0 ? cents : Number.POSITIVE_INFINITY
+    const sortOrder = normalizeSkuSortOrder(sku.sort_order)
+    const group: DirectSkuSpecGroup = isDirectCreditSku(sku, plan) ? 'credits' : 'subscriptions'
+    const existing = entries.get(plan)
+    if (existing) {
+      if (group === 'credits') existing.group = 'credits'
+      if (available) {
+        existing.hasAvailable = true
+        if (price < existing.minAvailablePrice) existing.minAvailablePrice = price
+      }
+      if (price < existing.minAnyPrice) existing.minAnyPrice = price
+      if (sortOrder > existing.maxSortOrder) existing.maxSortOrder = sortOrder
+    } else {
+      const label = plan === UNKNOWN_HOSTED_PLAN
+        ? unknownLabel
+        : plan.replace(/[_-]+/g, ' ')
+          .replace(/([a-z])(\d+x\b)/gi, '$1 $2')
+          .replace(/\b(\d+[my]|[a-z])/gi, token => token.toUpperCase())
+      entries.set(plan, {
+        value: plan,
+        label,
+        group,
+        index: nextIndex++,
+        hasAvailable: available,
+        minAvailablePrice: available ? price : Number.POSITIVE_INFINITY,
+        minAnyPrice: price,
+        maxSortOrder: sortOrder,
+      })
+    }
+  }
+  return Array.from(entries.values())
+    .sort((a, b) => {
+      if (manualSort) {
+        const orderDiff = b.maxSortOrder - a.maxSortOrder
+        if (orderDiff) return orderDiff
+      }
+      const groupDiff = (a.group === 'credits' ? 1 : 0) - (b.group === 'credits' ? 1 : 0)
+      if (groupDiff !== 0) return groupDiff
+      const availDiff = (a.hasAvailable ? 0 : 1) - (b.hasAvailable ? 0 : 1)
+      if (availDiff !== 0) return availDiff
+      const priceA = a.hasAvailable ? a.minAvailablePrice : a.minAnyPrice
+      const priceB = b.hasAvailable ? b.minAvailablePrice : b.minAnyPrice
+      if (priceA !== priceB) return priceA - priceB
+      return a.index - b.index
+    })
+    .map(({ value, label }) => ({ value, label }))
 }
 
 export const formatDirectSkuRegionLabel = (
@@ -159,11 +231,13 @@ export const buildDirectSkuSpecs = <T extends {
   is_sold_out?: boolean
   stock_status?: string
   price_amount?: unknown
+  sort_order?: number | string | null
   spec_values?: Record<string, unknown> | null
 }>(
   skus: readonly T[],
   getSpecName: (sku: T) => string,
   getPriceCents?: (sku: T) => number | null,
+  manualSort = false,
 ): DirectSkuSpecOption[] => {
   const resolvePrice = getPriceCents ?? ((sku: T) => amountToCents(sku.price_amount))
   const entries = new Map<string, {
@@ -174,6 +248,7 @@ export const buildDirectSkuSpecs = <T extends {
     hasAvailable: boolean
     minAvailablePrice: number
     minAnyPrice: number
+    maxSortOrder: number
   }>()
 
   let nextIndex = 0
@@ -183,6 +258,7 @@ export const buildDirectSkuSpecs = <T extends {
     const available = isDirectSkuAvailable(sku)
     const cents = resolvePrice(sku)
     const price = cents !== null && cents >= 0 ? cents : Number.POSITIVE_INFINITY
+    const sortOrder = normalizeSkuSortOrder(sku.sort_order)
     const group: DirectSkuSpecGroup = isDirectCreditSku(sku, label) ? 'credits' : 'subscriptions'
     const existing = entries.get(label)
     if (existing) {
@@ -192,6 +268,7 @@ export const buildDirectSkuSpecs = <T extends {
         if (price < existing.minAvailablePrice) existing.minAvailablePrice = price
       }
       if (price < existing.minAnyPrice) existing.minAnyPrice = price
+      if (sortOrder > existing.maxSortOrder) existing.maxSortOrder = sortOrder
     } else {
       entries.set(label, {
         value: label,
@@ -201,19 +278,25 @@ export const buildDirectSkuSpecs = <T extends {
         hasAvailable: available,
         minAvailablePrice: available ? price : Number.POSITIVE_INFINITY,
         minAnyPrice: price,
+        maxSortOrder: sortOrder,
       })
     }
   }
 
   return Array.from(entries.values())
     .sort((a, b) => {
+      if (manualSort) {
+        const orderDiff = b.maxSortOrder - a.maxSortOrder
+        if (orderDiff) return orderDiff
+      }
       const groupDiff = (a.group === 'credits' ? 1 : 0) - (b.group === 'credits' ? 1 : 0)
       if (groupDiff !== 0) return groupDiff
       const availDiff = (a.hasAvailable ? 0 : 1) - (b.hasAvailable ? 0 : 1)
       if (availDiff !== 0) return availDiff
       const priceA = a.hasAvailable ? a.minAvailablePrice : a.minAnyPrice
       const priceB = b.hasAvailable ? b.minAvailablePrice : b.minAnyPrice
-      return (priceA - priceB) || (a.index - b.index)
+      if (priceA !== priceB) return priceA - priceB
+      return a.index - b.index
     })
     .map(({ value, label, group }) => ({ value, label, group }))
 }
@@ -233,9 +316,11 @@ export const sortDirectSkusByPrice = <T extends {
   is_sold_out?: boolean
   stock_status?: string
   price_amount?: unknown
+  sort_order?: number | string | null
 }>(
   skus: readonly T[],
   getPriceCents?: (sku: T) => number | null,
+  manualSort = false,
 ): T[] => {
   const resolvePrice = getPriceCents ?? ((sku: T) => amountToCents(sku.price_amount))
   return skus
@@ -245,10 +330,16 @@ export const sortDirectSkusByPrice = <T extends {
         sku,
         index,
         available: isDirectSkuAvailable(sku) ? 0 : 1,
+        sortOrder: normalizeSkuSortOrder(sku.sort_order),
         price: cents !== null && cents >= 0 ? cents : Number.POSITIVE_INFINITY,
       }
     })
-    .sort((a, b) => (a.available - b.available) || (a.price - b.price) || (a.index - b.index))
+    .sort((a, b) => {
+      if (a.available !== b.available) return a.available - b.available
+      if (manualSort && b.sortOrder !== a.sortOrder) return b.sortOrder - a.sortOrder
+      if (a.price !== b.price) return a.price - b.price
+      return a.index - b.index
+    })
     .map((entry) => entry.sku)
 }
 
@@ -258,6 +349,7 @@ export const resolveDirectSkuIdForSpec = <T extends {
   is_sold_out?: boolean
   stock_status?: string
   price_amount?: unknown
+  sort_order?: number | string | null
 }>(
   skus: readonly T[],
   specName: string,
@@ -265,11 +357,12 @@ export const resolveDirectSkuIdForSpec = <T extends {
     getSpecName: (sku: T) => string
     getPriceCents?: (sku: T) => number | null
     normalizeId: (id: unknown) => number
+    manualSort?: boolean
   },
 ): number => {
   const inSpec = filterDirectSkusBySpec(skus, specName, options.getSpecName)
   if (inSpec.length === 0) return 0
-  const sorted = sortDirectSkusByPrice(inSpec, options.getPriceCents)
+  const sorted = sortDirectSkusByPrice(inSpec, options.getPriceCents, Boolean(options.manualSort))
   return options.normalizeId(sorted[0]?.id)
 }
 

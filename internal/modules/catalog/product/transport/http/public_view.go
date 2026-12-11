@@ -71,6 +71,7 @@ func (v *publicProductView) toProductResp() productpresenter.Product {
 			StockQuantityHidden:  skuDisplay.QuantityHidden,
 			IsSoldOut:            skuStatus == constants.ProductStockStatusOutOfStock,
 			IsActive:             sv.IsActive,
+			SortOrder:            sv.SortOrder,
 			PromotionPriceAmount: sv.PromotionPriceAmount,
 			MemberPriceAmount:    sv.MemberPriceAmount,
 		})
@@ -97,6 +98,7 @@ func (v *publicProductView) toProductResp() productpresenter.Product {
 		StockRangeMax:        productDisplay.RangeMax,
 		StockQuantityHidden:  productDisplay.QuantityHidden,
 		FulfillmentType:      constants.BuyerFulfillmentType(v.Product.FulfillmentType),
+		DirectSKUManualSort:  v.Product.DirectSKUManualSort && constants.IsDirectRechargeFulfillment(v.Product.FulfillmentType),
 		ManualFormSchema:     v.Product.ManualFormSchemaJSON,
 		ManualStockAvailable: domaincatalog.MaskStockInt(mode, v.ManualStockAvailable),
 		AutoStockAvailable:   domaincatalog.MaskStockInt64(mode, v.AutoStockAvailable),

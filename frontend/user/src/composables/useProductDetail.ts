@@ -448,12 +448,17 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
     isHostedRecharge.value ? getHostedRechargeSkuPlan(sku) : skuDisplayText(sku).trim()
   )
 
+  const isDirectManualSort = computed(() => Boolean(product.value?.direct_sku_manual_sort))
+
   const directSkuSpecs = computed(() => {
     if (isGptDirect.value) {
-      return buildDirectSkuSpecs(activeSkus.value, skuDisplayText, getSkuComparablePriceCents)
+      return buildDirectSkuSpecs(activeSkus.value, skuDisplayText, getSkuComparablePriceCents, isDirectManualSort.value)
     }
     if (isHostedRecharge.value) {
-      return buildHostedRechargeSkuPlans(activeSkus.value, t('hostedRecharge.unknownPlan'))
+      return buildHostedRechargeSkuPlans(activeSkus.value, t('hostedRecharge.unknownPlan'), {
+        getPriceCents: getSkuComparablePriceCents,
+        manualSort: isDirectManualSort.value,
+      })
     }
     return []
   })
@@ -464,6 +469,7 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
       return sortDirectSkusByPrice(
         filterDirectSkusBySpec(activeSkus.value, activeSkuSpec.value, skuGroupKey),
         getSkuComparablePriceCents,
+        isDirectManualSort.value,
       )
     }
     return activeSkus.value
@@ -549,6 +555,7 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
     getSpecName: skuGroupKey,
     getPriceCents: getSkuComparablePriceCents,
     normalizeId: normalizeSkuId,
+    manualSort: isDirectManualSort.value,
   })
 
   const selectHostedRegion = () => {

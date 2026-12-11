@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/dujiao-next/internal/constants"
 	productcontract "github.com/dujiao-next/internal/modules/catalog/product/contract"
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
 
@@ -182,5 +183,43 @@ func TestDecoratePublicProductForTenantInvalidDisplayPricingIsHidden(t *testing.
 				t.Fatalf("expected ErrResellerProductNotListed, got %v", err)
 			}
 		})
+	}
+}
+
+func TestDecoratePublicProductProjectsDirectManualSortAndSKUSortOrder(t *testing.T) {
+	h := &PublicHandler{}
+	quefaProduct := &productdomain.Product{
+		ID:                  1,
+		FulfillmentType:     constants.FulfillmentTypeQuefaHosted,
+		DirectSKUManualSort: true,
+		PriceAmount:         money.FromDecimal(decimal.NewFromInt(660)),
+		SKUs: []productdomain.ProductSKU{
+			{ID: 11, IsActive: true, SortOrder: 50, PriceAmount: money.FromDecimal(decimal.NewFromInt(1100))},
+			{ID: 12, IsActive: true, SortOrder: 10, PriceAmount: money.FromDecimal(decimal.NewFromInt(660))},
+		},
+	}
+	got, err := h.decoratePublicProduct(quefaProduct, nil, nil)
+	if err != nil {
+		t.Fatalf("decoratePublicProduct failed: %v", err)
+	}
+	if !got.DirectSKUManualSort {
+		t.Fatalf("expected direct_sku_manual_sort=true for quefa_hosted product")
+	}
+	if len(got.SKUs) != 2 || got.SKUs[0].SortOrder != 50 || got.SKUs[1].SortOrder != 10 {
+		t.Fatalf("expected sku sort_order [50, 10], got %+v", got.SKUs)
+	}
+
+	manualProduct := &productdomain.Product{
+		ID:                  2,
+		FulfillmentType:     constants.FulfillmentTypeManual,
+		DirectSKUManualSort: true,
+		PriceAmount:         money.FromDecimal(decimal.NewFromInt(10)),
+	}
+	gotManual, err := h.decoratePublicProduct(manualProduct, nil, nil)
+	if err != nil {
+		t.Fatalf("decoratePublicProduct manual failed: %v", err)
+	}
+	if gotManual.DirectSKUManualSort {
+		t.Fatalf("expected direct_sku_manual_sort=false for non-direct product")
 	}
 }

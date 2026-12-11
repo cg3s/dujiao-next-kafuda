@@ -670,4 +670,47 @@ describe('ProductEditModal Quefa Hosted SKU auto-sync', () => {
       is_active: false,
     })
   })
+
+  it('sorts Quefa plan tabs by lowest cost by default and follows max sort_order in manual sort mode', async () => {
+    const product = productResponse(9, 'PH').data.data
+    api.getProduct.mockResolvedValue({
+      data: {
+        data: {
+          ...product,
+          fulfillment_type: 'quefa_hosted',
+          quefa_pricing: { percent: '10', max_markup: '150' },
+          skus: [
+            { ...product.skus[0], id: 101, sku_code: 'chatgpt_pro_50x_cdk_1m', cost_price_amount: 3200, sort_order: 0, spec_values: { product_code: 'chatgpt_pro_50x_cdk_1m', country: 'PH' } },
+            { ...product.skus[0], id: 102, sku_code: 'chatgpt_pro_20x_cdk_1m', cost_price_amount: 1000, sort_order: 20, spec_values: { product_code: 'chatgpt_pro_20x_cdk_1m', country: 'PH' } },
+            { ...product.skus[0], id: 103, sku_code: 'chatgpt_pro_5x_cdk_1m', cost_price_amount: 600, sort_order: 5, spec_values: { product_code: 'chatgpt_pro_5x_cdk_1m', country: 'PH' } },
+          ],
+        },
+      },
+    })
+    api.getQuefaCatalog.mockResolvedValue({
+      data: {
+        data: {
+          products: [
+            { product_code: 'chatgpt_pro_50x_cdk_1m', title: 'Pro 50x', currency: 'CNY', supply_price: '3200', min_sale_price: '0', available: true },
+            { product_code: 'chatgpt_pro_20x_cdk_1m', title: 'Pro 20x', currency: 'CNY', supply_price: '1000', min_sale_price: '0', available: true },
+            { product_code: 'chatgpt_pro_5x_cdk_1m', title: 'Pro 5x', currency: 'CNY', supply_price: '600', min_sale_price: '0', available: true },
+          ],
+        },
+      },
+    })
+
+    const context = mountModal()
+    context.productId = 9
+    context.open = true
+    await flushRequests()
+
+    const tabLabels = () => [...host.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent?.trim())
+    expect(tabLabels()).toEqual(['Pro 5x 1M (1)', 'Pro 20x 1M (1)', 'Pro 50x 1M (1)'])
+
+    const manualSort = [...host.querySelectorAll('label')].find((label) => label.textContent?.includes('kafuda.skuManualSort'))
+    manualSort!.querySelector('input')!.click()
+    await nextTick()
+
+    expect(tabLabels()).toEqual(['Pro 20x 1M (1)', 'Pro 5x 1M (1)', 'Pro 50x 1M (1)'])
+  })
 })

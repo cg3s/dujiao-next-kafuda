@@ -100,8 +100,13 @@ test('storefront purchase flows use the correct product selection and browser se
     app.use(createPinia()).use(router).use(i18n).use(createHead()).mount({})
     scenario.after(() => app.unmount())
     for (let attempt = 0; detail.loading.value && attempt < 100; attempt++) await delay(10)
-    assert.deepEqual(detail.directSkuSpecs.value.map(({ label }) => label), ['Plus 1M', 'Pro 1M', 'Go 1M', 'Team 1M'])
-    assert.equal(detail.activeSkuSpec.value, 'plus_1m')
+    assert.deepEqual(detail.directSkuSpecs.value.map(({ label }) => label), ['Go 1M', 'Plus 1M', 'Pro 1M', 'Team 1M'])
+    assert.equal(detail.activeSkuSpec.value, 'go_1m')
+    assert.equal(detail.selectedSkuId.value, 6)
+    assert.equal(detail.mobileBarSkuPriceDisplay.value, '80.00 CNY')
+    assert.equal(detail.canPurchase.value, true)
+
+    detail.selectSkuSpec('plus_1m')
     assert.deepEqual(detail.visibleSkus.value.map((row: { id: number }) => row.id), [2, 1, 9])
     assert.deepEqual(detail.hostedRegionOptions.value.map(({ id, selected }) => [id, selected]), [[2, true], [1, false]])
     assert.deepEqual(detail.hostedChannelOptions.value, [])
@@ -128,11 +133,6 @@ test('storefront purchase flows use the correct product selection and browser se
     assert.deepEqual(detail.hostedChannelOptions.value, [])
     assert.equal(detail.canPurchase.value, true)
 
-    detail.selectSkuSpec('go_1m')
-    assert.equal(detail.selectedSkuId.value, 6)
-    assert.equal(detail.mobileBarSkuPriceDisplay.value, '80.00 CNY')
-    assert.equal(detail.canPurchase.value, true)
-
     detail.selectSkuSpec('team_1m')
     assert.equal(detail.selectedSkuId.value, 0)
     assert.equal(detail.canPurchase.value, false)
@@ -149,9 +149,22 @@ test('storefront purchase flows use the correct product selection and browser se
     product = { ...product, id: 3, slug: 'first-spec-sold-out', skus: [skus.find(row => row.id === 8)!, skus[0]!] }
     await router.push('/products/first-spec-sold-out')
     await detail.loadProduct()
-    assert.equal(detail.activeSkuSpec.value, 'team_1m')
-    assert.equal(detail.selectedSkuId.value, 0)
-    assert.equal(detail.canPurchase.value, false)
+    assert.deepEqual(detail.directSkuSpecs.value.map(({ label }) => label), ['Plus 1M', 'Team 1M'])
+    assert.equal(detail.activeSkuSpec.value, 'plus_1m')
+    assert.equal(detail.selectedSkuId.value, 1)
+    assert.equal(detail.canPurchase.value, true)
+
+    const manualSkus = [
+      { ...sku(1, 'plus', 'PH', '120.00'), sort_order: 10 },
+      { ...sku(3, 'pro', 'PH', '300.00'), sort_order: 50 },
+      { ...sku(6, 'go', 'JP', '80.00'), sort_order: 20 },
+    ]
+    product = { ...product, id: 4, slug: 'manual-sort-hosted', direct_sku_manual_sort: true, skus: manualSkus } as any
+    await router.push('/products/manual-sort-hosted')
+    await detail.loadProduct()
+    assert.deepEqual(detail.directSkuSpecs.value.map(({ label }) => label), ['Pro 1M', 'Go 1M', 'Plus 1M'])
+    assert.equal(detail.activeSkuSpec.value, 'pro_1m')
+    assert.equal(detail.selectedSkuId.value, 3)
   })
 
   await t.test('gpt_direct separates subscriptions from credits, sorts specs and regions by price, and selects the cheapest subscription first', async (scenario) => {

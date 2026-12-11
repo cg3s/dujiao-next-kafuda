@@ -140,6 +140,39 @@ test('hosted subscription tiers group across channels without changing the actua
   assert.equal(isHostedChannel2Sku(compactPro), false)
 })
 
+test('hosted plan tabs sort by availability and lowest price by default, and follow max sort_order in manual sort mode', () => {
+  const available = { is_active: true, stock_status: 'in_stock' }
+  const skus = [
+    { ...available, id: 1, sku_code: 'chatgpt_pro_50x_cdk_1m', price_amount: '3350.00', sort_order: 10, spec_values: { country: 'PH' } },
+    { ...available, id: 2, sku_code: 'chatgpt_pro_20x_cdk_1m', price_amount: '1100.00', sort_order: 50, spec_values: { country: 'PH' } },
+    { ...available, id: 3, sku_code: 'chatgpt_pro_5x_cdk_1m', price_amount: '660.00', sort_order: 20, spec_values: { country: 'PH' } },
+    { ...available, id: 4, sku_code: 'chatgpt_pro_5x_us_1m', price_amount: '781.00', sort_order: 100, spec_values: { country: 'US' } },
+    { ...available, id: 5, sku_code: 'chatgpt_plus_1m', price_amount: '120.00', is_sold_out: true, sort_order: 1, spec_values: { country: 'PH' } },
+  ]
+  assert.deepEqual(buildHostedRechargeSkuPlans(skus, 'Other plans'), [
+    { value: 'pro_5x_1m', label: 'Pro 5x 1M' },
+    { value: 'pro_20x_1m', label: 'Pro 20x 1M' },
+    { value: 'pro_50x_1m', label: 'Pro 50x 1M' },
+    { value: 'plus_1m', label: 'Plus 1M' },
+  ])
+  assert.deepEqual(buildHostedRechargeSkuPlans(skus, 'Other plans', { manualSort: true }), [
+    { value: 'pro_5x_1m', label: 'Pro 5x 1M' },
+    { value: 'pro_20x_1m', label: 'Pro 20x 1M' },
+    { value: 'pro_50x_1m', label: 'Pro 50x 1M' },
+    { value: 'plus_1m', label: 'Plus 1M' },
+  ])
+  const reordered = skus.map(s => s.id === 4 ? { ...s, sort_order: 5 } : s)
+  assert.deepEqual(buildHostedRechargeSkuPlans(reordered, 'Other plans', { manualSort: true }), [
+    { value: 'pro_20x_1m', label: 'Pro 20x 1M' },
+    { value: 'pro_5x_1m', label: 'Pro 5x 1M' },
+    { value: 'pro_50x_1m', label: 'Pro 50x 1M' },
+    { value: 'plus_1m', label: 'Plus 1M' },
+  ])
+  const options = { getSpecName: getHostedRechargeSkuPlan, normalizeId: Number }
+  assert.equal(resolveDirectSkuIdForSpec(skus, 'pro_5x_1m', options), 3)
+  assert.equal(resolveDirectSkuIdForSpec(skus, 'pro_5x_1m', { ...options, manualSort: true }), 4)
+})
+
 test('storefront translations are white-labeled and contain no quefa, tibo.ink, or external hosted portal wording', () => {
   for (const locale of ['zh-CN', 'zh-TW', 'en-US']) {
     const source = readFileSync(new URL(`../src/i18n/locales/${locale}.json`, import.meta.url), 'utf8')

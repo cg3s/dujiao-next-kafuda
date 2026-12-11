@@ -958,6 +958,13 @@ const skuRegionLabel = (sku: SKUFormItem) => {
   return /^[A-Z]{2}$/.test(region) ? (regionNames.value.of(region) || region) : region
 }
 
+const skuSortCost = (sku: SKUFormItem) => {
+  if (isQuefa.value && Number(sku.cost_price_amount) === 0) {
+    return Number(quefaProductsByCode.value.get(quefaSKUKey(sku))?.supply_price) || Number.POSITIVE_INFINITY
+  }
+  return sku.cost_price_amount === '' ? Number.POSITIVE_INFINITY : Number(sku.cost_price_amount)
+}
+
 const indexedSKUs = computed(() => form.skus.map((sku, index) => ({
   sku,
   index,
@@ -965,12 +972,42 @@ const indexedSKUs = computed(() => form.skus.map((sku, index) => ({
 })))
 const directSKUPlans = computed(() => {
   if (!isDirect.value && !isQuefa.value) return []
-  const counts = new Map<string, number>()
+  const groups = new Map<string, {
+    plan: string
+    count: number
+    index: number
+    minCost: number
+    maxSortOrder: number
+  }>()
+  let nextIndex = 0
   for (const { sku } of indexedSKUs.value) {
     const plan = skuPlan(sku)
-    counts.set(plan, (counts.get(plan) ?? 0) + 1)
+    const cost = skuSortCost(sku)
+    const sortOrder = Number(sku.sort_order || 0)
+    const existing = groups.get(plan)
+    if (existing) {
+      existing.count += 1
+      if (cost < existing.minCost) existing.minCost = cost
+      if (sortOrder > existing.maxSortOrder) existing.maxSortOrder = sortOrder
+    } else {
+      groups.set(plan, {
+        plan,
+        count: 1,
+        index: nextIndex++,
+        minCost: cost,
+        maxSortOrder: sortOrder,
+      })
+    }
   }
-  return Array.from(counts, ([plan, count]) => {
+  const sorted = Array.from(groups.values()).sort((a, b) => {
+    if (form.directSKUManualSort) {
+      const orderDiff = b.maxSortOrder - a.maxSortOrder
+      if (orderDiff) return orderDiff
+    }
+    if (a.minCost !== b.minCost) return a.minCost - b.minCost
+    return a.index - b.index
+  })
+  return sorted.map(({ plan, count }) => {
     const name = plan === unknownSKUPlan
       ? t('kafuda.unknownPlan')
       : plan.replace(/[_-]+/g, ' ')
@@ -1003,18 +1040,15 @@ const visibleSKUs = computed(() => {
       })
     }
   }
-  const sortCost = (sku: SKUFormItem) => {
-    if (isQuefa.value && Number(sku.cost_price_amount) === 0) {
-      return Number(quefaProductsByCode.value.get(quefaSKUKey(sku))?.supply_price) || Number.POSITIVE_INFINITY
-    }
-    return sku.cost_price_amount === '' ? Number.POSITIVE_INFINITY : sku.cost_price_amount
-  }
   return rows.sort(({ sku: a }, { sku: b }) => {
     if (form.directSKUManualSort) {
       const order = Number(b.sort_order || 0) - Number(a.sort_order || 0)
       if (order) return order
     }
-    return (sortCost(a) - sortCost(b)) || a.sku_code.localeCompare(b.sku_code)
+    const costA = skuSortCost(a)
+    const costB = skuSortCost(b)
+    if (costA !== costB) return costA - costB
+    return a.sku_code.localeCompare(b.sku_code)
   })
 })
 
