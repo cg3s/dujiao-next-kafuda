@@ -2142,6 +2142,8 @@
     "viewPolicyAndCalc": "費用試算與開票規則",
     "checkoutHint": "勾選後將按商品淨額加收 {rate}% 開票附加費，發票開具後發送至您填寫的信箱。",
     "surchargeLabel": "開票附加費 ({rate}%)",
+    "downloadFile": "下載電子發票",
+    "downloading": "下載中...",
     "status": {
       "pending": "待開票",
       "issued": "已開票",
@@ -2154,6 +2156,9 @@
       "taxNoPlaceholder": "企業發票請填寫稅號（可選）",
       "email": "收票信箱",
       "emailPlaceholder": "用於接收電子發票 PDF",
+      "syncAccountEmail": "同目前帳號信箱",
+      "syncGuestEmail": "同下方接收信箱",
+      "syncGuestEmailPlaceholder": "將自動同步下方遊客接收信箱",
       "remark": "備註",
       "remarkPlaceholder": "其他開票要求（可選）"
     },

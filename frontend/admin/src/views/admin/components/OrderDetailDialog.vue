@@ -542,6 +542,29 @@ const resetManualConfirmForm = () => {
 }
 
 const invoiceStatusUpdating = ref(false)
+const invoiceFileInputRef = ref<HTMLInputElement | null>(null)
+const invoiceAutoMarkIssued = ref(true)
+const invoiceSendEmail = ref(true)
+const invoiceUploading = ref(false)
+const invoiceDownloading = ref(false)
+const invoiceResending = ref(false)
+const invoiceEmailWarning = ref('')
+
+const hasInvoiceFile = (order: AdminOrder | null) =>
+  Boolean(order?.invoice_info?.file_storage_key || order?.invoice_info?.file_name)
+
+const canUpdateInvoiceStatus = (order: AdminOrder | null) =>
+  Boolean(order?.id && auth.hasPermission(`PATCH:/admin/orders/${order.id}/invoice-status`))
+
+const canUploadInvoiceFile = (order: AdminOrder | null) =>
+  Boolean(order?.id && auth.hasPermission(`POST:/admin/orders/${order.id}/invoice-file`))
+
+const canDownloadInvoiceFile = (order: AdminOrder | null) =>
+  Boolean(order?.id && hasInvoiceFile(order) && auth.hasPermission(`GET:/admin/orders/${order.id}/invoice-file`))
+
+const canResendInvoiceEmail = (order: AdminOrder | null) =>
+  Boolean(order?.id && hasInvoiceFile(order) && auth.hasPermission(`POST:/admin/orders/${order.id}/invoice-send-email`))
+
 const updateInvoiceStatus = async (status: 'pending' | 'issued' | 'voided') => {
   if (!selectedOrder.value?.id || invoiceStatusUpdating.value) return
   invoiceStatusUpdating.value = true
@@ -553,10 +576,116 @@ const updateInvoiceStatus = async (status: 'pending' | 'issued' | 'voided') => {
       selectedOrder.value = { ...selectedOrder.value, invoice_status: status }
     }
     notifySuccess(t('admin.orders.invoice.statusUpdated'))
+    emit('refresh')
   } catch (err: any) {
     notifyError(err?.message || t('admin.common.operationFailed'))
   } finally {
     invoiceStatusUpdating.value = false
+  }
+}
+
+const triggerInvoiceFileSelect = () => {
+  if (invoiceUploading.value) return
+  invoiceFileInputRef.value?.click()
+}
+
+const handleInvoiceFileChange = async (event: Event) => {
+  const input = event.target as HTMLInputElement | null
+  const file = input?.files?.[0]
+  if (input) {
+    input.value = ''
+  }
+  const order = selectedOrder.value
+  if (!file || !order?.id || invoiceUploading.value) return
+  if (file.size > 10 * 1024 * 1024) {
+    notifyError(t('admin.orders.invoice.fileTooLarge'))
+    return
+  }
+
+  invoiceUploading.value = true
+  invoiceEmailWarning.value = ''
+  const isCurrent = captureOrderContext(order.id)
+  try {
+    const formData = new FormData()
+    formData.append('file', file)
+    formData.append('auto_mark_issued', String(invoiceAutoMarkIssued.value))
+    formData.append('send_email', String(invoiceSendEmail.value))
+    const res = await adminAPI.uploadOrderInvoiceFile(order.id, formData)
+    if (!isCurrent()) return
+    const payload = res.data?.data
+    if (payload?.order) {
+      selectedOrder.value = { ...selectedOrder.value, ...payload.order }
+    }
+    if (invoiceSendEmail.value) {
+      if (payload?.email_sent) {
+        notifySuccess(t('admin.orders.invoice.uploadAndSentSuccess'))
+      } else {
+        const msg = t('admin.orders.invoice.uploadSavedEmailFailed', {
+          reason: payload?.email_error || t('admin.common.operationFailed'),
+        })
+        invoiceEmailWarning.value = msg
+        notifyError(msg)
+      }
+    } else {
+      notifySuccess(t('admin.orders.invoice.uploadSuccess'))
+    }
+    emit('refresh')
+  } catch (err: any) {
+    if (isCurrent()) {
+      notifyError(err?.message || t('admin.common.operationFailed'))
+    }
+  } finally {
+    if (isCurrent()) {
+      invoiceUploading.value = false
+    }
+  }
+}
+
+const handleDownloadInvoiceFile = async () => {
+  const order = selectedOrder.value
+  if (!order?.id || invoiceDownloading.value) return
+  invoiceDownloading.value = true
+  try {
+    const res = await adminAPI.downloadOrderInvoiceFile(order.id)
+    const blob = res.data instanceof Blob
+      ? res.data
+      : new Blob([res.data], { type: order.invoice_info?.file_mime || 'application/octet-stream' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = order.invoice_info?.file_name || `invoice-${order.order_no}.pdf`
+    a.click()
+    URL.revokeObjectURL(url)
+  } catch (err: any) {
+    notifyError(err?.message || t('admin.common.operationFailed'))
+  } finally {
+    invoiceDownloading.value = false
+  }
+}
+
+const handleResendInvoiceEmail = async () => {
+  const order = selectedOrder.value
+  if (!order?.id || invoiceResending.value) return
+  invoiceResending.value = true
+  invoiceEmailWarning.value = ''
+  const isCurrent = captureOrderContext(order.id)
+  try {
+    const res = await adminAPI.resendOrderInvoiceEmail(order.id)
+    if (!isCurrent()) return
+    const payload = res.data?.data
+    if (payload?.order) {
+      selectedOrder.value = { ...selectedOrder.value, ...payload.order }
+    }
+    notifySuccess(t('admin.orders.invoice.resendSuccess'))
+    emit('refresh')
+  } catch (err: any) {
+    if (isCurrent()) {
+      notifyError(err?.message || t('admin.common.operationFailed'))
+    }
+  } finally {
+    if (isCurrent()) {
+      invoiceResending.value = false
+    }
   }
 }
 
@@ -820,6 +949,7 @@ const resetDetail = () => {
   resetRefundForm()
   resetManualRefundForm()
   resetManualConfirmForm()
+  invoiceEmailWarning.value = ''
 }
 
 const handleClose = () => {
@@ -1140,7 +1270,7 @@ onUnmounted(() => { detailSession++ })
                   {{ t(`admin.orders.invoice.status.${selectedOrder.invoice_status || 'pending'}`) }}
                 </span>
               </div>
-              <div class="flex flex-wrap items-center gap-2">
+              <div v-if="canUpdateInvoiceStatus(selectedOrder)" class="flex flex-wrap items-center gap-2">
                 <Button
                   v-if="selectedOrder.invoice_status !== 'issued'"
                   size="sm"
@@ -1175,6 +1305,78 @@ onUnmounted(() => { detailSession++ })
               <div><span class="text-muted-foreground">{{ t('admin.orders.invoice.taxNoLabel') }}: </span><span class="font-mono">{{ selectedOrder.invoice_info?.tax_no || '-' }}</span></div>
               <div><span class="text-muted-foreground">{{ t('admin.orders.invoice.emailLabel') }}: </span><span class="font-mono">{{ selectedOrder.invoice_info?.email || '-' }}</span></div>
               <div><span class="text-muted-foreground">{{ t('admin.orders.invoice.remarkLabel') }}: </span><span>{{ selectedOrder.invoice_info?.remark || '-' }}</span></div>
+            </div>
+            <div class="border-t border-blue-200/70 pt-3 space-y-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="text-xs font-medium text-foreground">{{ t('admin.orders.invoice.fileSectionTitle') }}</div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <input
+                    ref="invoiceFileInputRef"
+                    type="file"
+                    accept=".pdf,.ofd,.png,.jpg,.jpeg"
+                    class="hidden"
+                    data-testid="invoice-file-input"
+                    @change="handleInvoiceFileChange"
+                  />
+                  <Button
+                    v-if="canUploadInvoiceFile(selectedOrder)"
+                    size="sm"
+                    variant="default"
+                    :disabled="invoiceUploading"
+                    data-testid="invoice-upload-btn"
+                    @click="triggerInvoiceFileSelect"
+                  >
+                    {{ invoiceUploading ? t('admin.orders.invoice.uploading') : (hasInvoiceFile(selectedOrder) ? t('admin.orders.invoice.replaceFile') : t('admin.orders.invoice.uploadFile')) }}
+                  </Button>
+                  <Button
+                    v-if="canDownloadInvoiceFile(selectedOrder)"
+                    size="sm"
+                    variant="outline"
+                    :disabled="invoiceDownloading"
+                    data-testid="invoice-download-btn"
+                    @click="handleDownloadInvoiceFile"
+                  >
+                    {{ invoiceDownloading ? t('admin.orders.invoice.downloading') : t('admin.orders.invoice.downloadFile') }}
+                  </Button>
+                  <Button
+                    v-if="canResendInvoiceEmail(selectedOrder)"
+                    size="sm"
+                    variant="outline"
+                    :disabled="invoiceResending"
+                    data-testid="invoice-resend-btn"
+                    @click="handleResendInvoiceEmail"
+                  >
+                    {{ invoiceResending ? t('admin.orders.invoice.sendingEmail') : (selectedOrder.invoice_info?.email_sent_at ? t('admin.orders.invoice.resendEmail') : t('admin.orders.invoice.sendEmail')) }}
+                  </Button>
+                </div>
+              </div>
+              <div v-if="canUploadInvoiceFile(selectedOrder)" class="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
+                <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
+                  <input v-model="invoiceAutoMarkIssued" type="checkbox" class="h-3.5 w-3.5 rounded border-border accent-primary" />
+                  <span>{{ t('admin.orders.invoice.autoMarkIssued') }}</span>
+                </label>
+                <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
+                  <input v-model="invoiceSendEmail" type="checkbox" class="h-3.5 w-3.5 rounded border-border accent-primary" />
+                  <span>{{ t('admin.orders.invoice.sendEmailAfterUpload') }}</span>
+                </label>
+              </div>
+              <div v-if="hasInvoiceFile(selectedOrder)" class="rounded-lg border border-blue-200/80 bg-background/80 px-3 py-2 text-xs space-y-1">
+                <div class="font-mono text-foreground break-all">{{ selectedOrder.invoice_info?.file_name }}</div>
+                <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-muted-foreground">
+                  <span v-if="selectedOrder.invoice_info?.file_uploaded_at">
+                    {{ t('admin.orders.invoice.fileUploadedAt') }}: {{ formatDate(selectedOrder.invoice_info.file_uploaded_at) }}
+                  </span>
+                  <span v-if="selectedOrder.invoice_info?.email_sent_at" class="text-emerald-700">
+                    {{ t('admin.orders.invoice.emailSentAt') }}: {{ formatDate(selectedOrder.invoice_info.email_sent_at) }}
+                    <template v-if="selectedOrder.invoice_info?.email_sent_to">({{ selectedOrder.invoice_info.email_sent_to }})</template>
+                  </span>
+                  <span v-else class="text-amber-700">{{ t('admin.orders.invoice.emailNotSent') }}</span>
+                </div>
+              </div>
+              <div v-else class="text-xs text-muted-foreground">{{ t('admin.orders.invoice.fileNotUploaded') }}</div>
+              <div v-if="invoiceEmailWarning" class="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                {{ invoiceEmailWarning }}
+              </div>
             </div>
           </div>
 

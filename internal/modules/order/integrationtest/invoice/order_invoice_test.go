@@ -1,11 +1,22 @@
 package invoice_test
 
 import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	orderwiring "github.com/dujiao-next/internal/bootstrap/order"
 	"github.com/dujiao-next/internal/constants"
 	categorydomain "github.com/dujiao-next/internal/modules/catalog/category/domain"
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
@@ -13,18 +24,22 @@ import (
 	fulfillmentdomain "github.com/dujiao-next/internal/modules/fulfillment/domain"
 	userdomain "github.com/dujiao-next/internal/modules/identity/user/domain"
 	userstore "github.com/dujiao-next/internal/modules/identity/user/infrastructure/gormstore"
+	notificationcontract "github.com/dujiao-next/internal/modules/notification/contract"
 	orderapp "github.com/dujiao-next/internal/modules/order/application"
 	orderrefund "github.com/dujiao-next/internal/modules/order/application/refund"
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
 	ordergormstore "github.com/dujiao-next/internal/modules/order/infrastructure/gormstore"
+	orderhttp "github.com/dujiao-next/internal/modules/order/transport/http"
 	orderpresenter "github.com/dujiao-next/internal/modules/order/transport/presenter"
 	promotiondomain "github.com/dujiao-next/internal/modules/promotion/domain"
 	promotiongormstore "github.com/dujiao-next/internal/modules/promotion/infrastructure/gormstore"
+	reseller "github.com/dujiao-next/internal/modules/reseller/contract"
 	settingsapp "github.com/dujiao-next/internal/modules/settings/application"
 	settingsstore "github.com/dujiao-next/internal/modules/settings/infrastructure/gormstore"
 	"github.com/dujiao-next/internal/shared/jsonmap"
 	"github.com/dujiao-next/internal/shared/money"
 
+	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
 	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
@@ -221,5 +236,394 @@ func TestOrderInvoiceSurchargeStatusAndRefundProtection(t *testing.T) {
 	}
 	if refundedOrder.Status != constants.OrderStatusRefunded {
 		t.Fatalf("expected refunded status, got %q", refundedOrder.Status)
+	}
+}
+
+type invoiceTestOrderQuery struct {
+	svc *orderapp.OrderService
+}
+
+func (q invoiceTestOrderQuery) ListOrdersForAdmin(orderhttp.OrderListFilter) ([]orderdomain.Order, int64, error) {
+	return nil, 0, nil
+}
+func (q invoiceTestOrderQuery) GetOrderForAdmin(id uint) (*orderdomain.Order, error) {
+	o, err := q.svc.GetOrderForAdmin(id)
+	if errors.Is(err, orderapp.ErrOrderNotFound) {
+		return nil, orderhttp.ErrOrderNotFound
+	}
+	return o, err
+}
+func (q invoiceTestOrderQuery) UpdateOrderStatus(id uint, status string) (*orderdomain.Order, error) {
+	return q.svc.UpdateOrderStatus(id, status)
+}
+func (q invoiceTestOrderQuery) UpdateOrderInvoiceStatus(id uint, status string) (*orderdomain.Order, error) {
+	return q.svc.UpdateOrderInvoiceStatus(id, status)
+}
+func (q invoiceTestOrderQuery) ListOrdersByUserForTenant(reseller.TenantContext, orderhttp.UserOrderListFilter) ([]orderdomain.Order, int64, error) {
+	return nil, 0, nil
+}
+func (q invoiceTestOrderQuery) StatsOrdersByUserForTenant(reseller.TenantContext, orderhttp.UserOrderListFilter) (map[string]int64, error) {
+	return nil, nil
+}
+func (q invoiceTestOrderQuery) GetOrderByUserOrderNoForTenant(tenant reseller.TenantContext, orderNo string, userID uint) (*orderdomain.Order, error) {
+	o, err := q.svc.GetOrderByUserOrderNoForTenant(tenant, orderNo, userID)
+	if errors.Is(err, orderapp.ErrOrderNotFound) {
+		return nil, orderhttp.ErrOrderNotFound
+	}
+	return o, err
+}
+func (q invoiceTestOrderQuery) GetAnyOrderByUserOrderNoForTenant(tenant reseller.TenantContext, orderNo string, userID uint) (*orderdomain.Order, error) {
+	o, err := q.svc.GetAnyOrderByUserOrderNoForTenant(tenant, orderNo, userID)
+	if errors.Is(err, orderapp.ErrOrderNotFound) {
+		return nil, orderhttp.ErrOrderNotFound
+	}
+	return o, err
+}
+func (q invoiceTestOrderQuery) CancelOrder(id uint, userID uint) (*orderdomain.Order, error) {
+	return q.svc.CancelOrder(id, userID)
+}
+func (q invoiceTestOrderQuery) ListOrdersByGuestForTenant(reseller.TenantContext, string, string, int, int) ([]orderdomain.Order, int64, error) {
+	return nil, 0, nil
+}
+func (q invoiceTestOrderQuery) GetOrderByGuestOrderNoForTenant(tenant reseller.TenantContext, orderNo, email, password string) (*orderdomain.Order, error) {
+	o, err := q.svc.GetOrderByGuestOrderNoForTenant(tenant, orderNo, email, password)
+	if errors.Is(err, orderapp.ErrGuestOrderNotFound) {
+		return nil, orderhttp.ErrGuestOrderNotFound
+	}
+	return o, err
+}
+func (q invoiceTestOrderQuery) GetAnyOrderByGuestOrderNoForTenant(tenant reseller.TenantContext, orderNo, email, password string) (*orderdomain.Order, error) {
+	o, err := q.svc.GetAnyOrderByGuestOrderNoForTenant(tenant, orderNo, email, password)
+	if errors.Is(err, orderapp.ErrGuestOrderNotFound) {
+		return nil, orderhttp.ErrGuestOrderNotFound
+	}
+	return o, err
+}
+
+func TestOrderInvoiceFileUploadDownloadResendAndMasking(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	dsn := fmt.Sprintf("file:order_invoice_file_%d?mode=memory&cache=shared", time.Now().UnixNano())
+	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
+	if err != nil {
+		t.Fatalf("open sqlite failed: %v", err)
+	}
+	if err := db.AutoMigrate(
+		&settingsstore.SettingRecord{},
+		&categorydomain.Category{},
+		&productdomain.Product{},
+		&productdomain.ProductSKU{},
+		&promotiondomain.Promotion{},
+		&userdomain.User{},
+		&orderdomain.Order{},
+		&orderdomain.OrderItem{},
+		&orderdomain.OrderRefundRecord{},
+		&fulfillmentdomain.Fulfillment{},
+	); err != nil {
+		t.Fatalf("auto migrate failed: %v", err)
+	}
+
+	now := time.Now()
+	settingSvc := settingsapp.NewService(settingsstore.New(db))
+	if _, err := settingSvc.Update(constants.SettingKeySiteConfig, map[string]interface{}{
+		"invoice_config": map[string]interface{}{
+			"enabled":                true,
+			"surcharge_rate_percent": 10,
+			"min_amount":             0,
+		},
+	}); err != nil {
+		t.Fatalf("enable invoice config: %v", err)
+	}
+
+	cat := categorydomain.Category{Slug: "ai", NameJSON: jsonmap.JSON{"zh-CN": "AI"}, CreatedAt: now}
+	if err := db.Create(&cat).Error; err != nil {
+		t.Fatalf("create category: %v", err)
+	}
+	prod := productdomain.Product{
+		CategoryID:      cat.ID,
+		Slug:            "pro-plan",
+		TitleJSON:       jsonmap.JSON{"zh-CN": "Pro 套餐"},
+		PriceAmount:     money.FromDecimal(decimal.RequireFromString("200.00")),
+		PurchaseType:    constants.ProductPurchaseGuest,
+		FulfillmentType: constants.FulfillmentTypeManual,
+		IsActive:        true,
+		CreatedAt:       now,
+		UpdatedAt:       now,
+	}
+	if err := db.Create(&prod).Error; err != nil {
+		t.Fatalf("create product: %v", err)
+	}
+	sku := productdomain.ProductSKU{
+		ProductID:        prod.ID,
+		SKUCode:          productdomain.DefaultSKUCode,
+		PriceAmount:      money.FromDecimal(decimal.RequireFromString("200.00")),
+		IsActive:         true,
+		ManualStockTotal: constants.ManualStockUnlimited,
+		CreatedAt:        now,
+		UpdatedAt:        now,
+	}
+	if err := db.Create(&sku).Error; err != nil {
+		t.Fatalf("create sku: %v", err)
+	}
+	owner := userdomain.User{Email: "owner@example.com", PasswordHash: "hash", Status: "active", Locale: "zh-CN", CreatedAt: now, UpdatedAt: now}
+	otherUser := userdomain.User{Email: "other@example.com", PasswordHash: "hash", Status: "active", Locale: "en-US", CreatedAt: now, UpdatedAt: now}
+	if err := db.Create(&owner).Error; err != nil {
+		t.Fatalf("create owner: %v", err)
+	}
+	if err := db.Create(&otherUser).Error; err != nil {
+		t.Fatalf("create other user: %v", err)
+	}
+
+	orderStore := ordergormstore.New(db, "sqlite")
+	uStore := userstore.New(db)
+	orderSvc := orderapp.NewOrderService(orderapp.OrderServiceOptions{
+		OrderStore:      orderStore,
+		UserStore:       uStore,
+		ProductStore:    productgormstore.NewProductStore(db),
+		ProductSKUStore: productgormstore.NewSKUStore(db),
+		PromotionRepo:   promotiongormstore.New(db),
+		Queue:           invoiceTestQueue{},
+		SettingService:  settingSvc,
+		ExpireMinutes:   15,
+	})
+
+	memberOrder, err := orderSvc.CreateOrder(orderapp.CreateOrderInput{
+		UserID:           owner.ID,
+		Items:            []orderapp.CreateOrderItem{{ProductID: prod.ID, SKUID: sku.ID, Quantity: 1}},
+		InvoiceRequested: true,
+		InvoiceInfo: jsonmap.JSON{
+			"title":  "示例科技有限公司",
+			"tax_no": "91110105MA0012345X",
+			"email":  "finance@example.com",
+		},
+	})
+	if err != nil {
+		t.Fatalf("create member order: %v", err)
+	}
+
+	guestOrder, err := orderSvc.CreateGuestOrder(orderapp.CreateGuestOrderInput{
+		Email:            "guest@example.com",
+		OrderPassword:    "secret123",
+		Locale:           "en-US",
+		Items:            []orderapp.CreateOrderItem{{ProductID: prod.ID, SKUID: sku.ID, Quantity: 1}},
+		InvoiceRequested: true,
+		InvoiceInfo: jsonmap.JSON{
+			"title": "Guest Corp",
+			"email": "guest-billing@example.com",
+		},
+	})
+	if err != nil {
+		t.Fatalf("create guest order: %v", err)
+	}
+
+	storageDir := t.TempDir()
+	var sentEmails []struct {
+		to     string
+		input  notificationcontract.InvoiceEmailInput
+		locale string
+	}
+	var nextSendErr error
+	deliveryMgr := orderwiring.NewInvoiceDeliveryManager(orderwiring.InvoiceDeliveryOptions{
+		StorageRoot:    storageDir,
+		OrderStore:     orderStore,
+		UserStore:      uStore,
+		SettingService: settingSvc,
+		CustomEmailSender: func(toEmail string, input notificationcontract.InvoiceEmailInput, locale string) error {
+			if nextSendErr != nil {
+				return nextSendErr
+			}
+			sentEmails = append(sentEmails, struct {
+				to     string
+				input  notificationcontract.InvoiceEmailInput
+				locale string
+			}{to: toEmail, input: input, locale: locale})
+			return nil
+		},
+	})
+
+	// 1. Reject invalid file magic bytes.
+	if _, err := deliveryMgr.UploadInvoiceFile(context.Background(), orderhttp.InvoiceUploadInput{
+		OrderID:  memberOrder.ID,
+		FileName: "fake.pdf",
+		Data:     []byte("not a real pdf"),
+	}); !errors.Is(err, orderhttp.ErrInvoiceFileInvalid) {
+		t.Fatalf("expected ErrInvoiceFileInvalid for spoofed PDF, got %v", err)
+	}
+
+	// 2. Upload valid PDF -> auto-mark issued + email sent + masked presenter hides storage key.
+	pdfV1 := []byte("%PDF-1.7\n1 0 obj\n<<>>\nendobj\n%%EOF\n")
+	res1, err := deliveryMgr.UploadInvoiceFile(context.Background(), orderhttp.InvoiceUploadInput{
+		OrderID:        memberOrder.ID,
+		FileName:       "电子发票-001.pdf",
+		Data:           pdfV1,
+		AutoMarkIssued: true,
+		SendEmail:      true,
+	})
+	if err != nil {
+		t.Fatalf("upload pdf v1 failed: %v", err)
+	}
+	if !res1.EmailSent || res1.EmailError != "" {
+		t.Fatalf("expected EmailSent=true, got sent=%v err=%q", res1.EmailSent, res1.EmailError)
+	}
+	if res1.Order.InvoiceStatus != constants.OrderInvoiceStatusIssued {
+		t.Fatalf("expected auto-marked issued, got %q", res1.Order.InvoiceStatus)
+	}
+	if len(sentEmails) != 1 || sentEmails[0].to != "finance@example.com" || sentEmails[0].locale != "zh-CN" || !bytes.Equal(sentEmails[0].input.AttachmentData, pdfV1) {
+		t.Fatalf("unexpected email capture: %+v", sentEmails)
+	}
+	storageKeyV1, _ := res1.Order.InvoiceInfoJSON["file_storage_key"].(string)
+	if storageKeyV1 == "" {
+		t.Fatalf("expected file_storage_key persisted")
+	}
+	if _, statErr := os.Stat(filepath.Join(storageDir, filepath.FromSlash(storageKeyV1))); statErr != nil {
+		t.Fatalf("expected invoice file stored privately in storageDir: %v", statErr)
+	}
+
+	// Buyer presenter must expose has_file & file_name without leaking file_storage_key or email_sent_to.
+	masked := orderpresenter.NewOrderDetail(res1.Order)
+	if masked.InvoiceInfo["has_file"] != true || masked.InvoiceInfo["file_name"] != "电子发票-001.pdf" {
+		t.Fatalf("expected has_file=true and file_name in buyer view, got %+v", masked.InvoiceInfo)
+	}
+	if _, leaked := masked.InvoiceInfo["file_storage_key"]; leaked {
+		t.Fatalf("file_storage_key must never leak to buyer presenter")
+	}
+	if _, leaked := masked.InvoiceInfo["email_sent_to"]; leaked {
+		t.Fatalf("unmasked email_sent_to must never leak to buyer presenter")
+	}
+
+	// 3. Replace PDF when SMTP fails -> file saved, old file removed, EmailSent=false, then Resend succeeds.
+	nextSendErr = notificationcontract.ErrEmailServiceDisabled
+	pdfV2 := []byte("%PDF-1.7\n%revised invoice\n%%EOF\n")
+	res2, err := deliveryMgr.UploadInvoiceFile(context.Background(), orderhttp.InvoiceUploadInput{
+		OrderID:        memberOrder.ID,
+		FileName:       "电子发票-002.pdf",
+		Data:           pdfV2,
+		AutoMarkIssued: true,
+		SendEmail:      true,
+	})
+	if err != nil {
+		t.Fatalf("upload pdf v2 should succeed even if SMTP fails, got %v", err)
+	}
+	if res2.EmailSent || res2.EmailError == "" {
+		t.Fatalf("expected EmailSent=false with error message, got sent=%v err=%q", res2.EmailSent, res2.EmailError)
+	}
+	if _, statErr := os.Stat(filepath.Join(storageDir, filepath.FromSlash(storageKeyV1))); !os.IsNotExist(statErr) {
+		t.Fatalf("expected replaced old invoice file to be deleted, stat err=%v", statErr)
+	}
+
+	nextSendErr = nil
+	resendRes, err := deliveryMgr.ResendInvoiceEmail(context.Background(), memberOrder.ID)
+	if err != nil || !resendRes.EmailSent {
+		t.Fatalf("resend invoice email failed: res=%+v err=%v", resendRes, err)
+	}
+	if len(sentEmails) != 2 || !bytes.Equal(sentEmails[1].input.AttachmentData, pdfV2) {
+		t.Fatalf("expected resend to attach latest pdfV2, got %d emails", len(sentEmails))
+	}
+
+	// 4. Upload PDF for guest order too.
+	if _, err := deliveryMgr.UploadInvoiceFile(context.Background(), orderhttp.InvoiceUploadInput{
+		OrderID:        guestOrder.ID,
+		FileName:       "guest-invoice.pdf",
+		Data:           pdfV1,
+		AutoMarkIssued: true,
+		SendEmail:      true,
+	}); err != nil {
+		t.Fatalf("upload guest invoice failed: %v", err)
+	}
+
+	// 5. Verify HTTP download handlers (member owner, wrong user, guest valid/invalid, admin upload + download).
+	query := invoiceTestOrderQuery{svc: orderSvc}
+	userHandler := orderhttp.NewUserHandler(query, nil, nil, nil, nil)
+	userHandler.SetInvoiceFileReader(deliveryMgr.ReadInvoiceFileByOrder)
+	guestHandler := orderhttp.NewGuestHandler(query, nil, nil)
+	guestHandler.SetInvoiceFileReader(deliveryMgr.ReadInvoiceFileByOrder)
+
+	router := gin.New()
+	router.GET("/user/orders/:order_no/invoice-file", func(c *gin.Context) {
+		if uid := c.GetHeader("X-Test-User-ID"); uid == "owner" {
+			c.Set("user_id", owner.ID)
+		} else {
+			c.Set("user_id", otherUser.ID)
+		}
+		userHandler.DownloadInvoiceFile(c)
+	})
+	router.GET("/guest/orders/:order_no/invoice-file", guestHandler.DownloadGuestInvoiceFile)
+
+	// Member owner downloads issued invoice -> 200 with pdfV2.
+	req := httptest.NewRequest(http.MethodGet, "/user/orders/"+memberOrder.OrderNo+"/invoice-file", nil)
+	req.Header.Set("X-Test-User-ID", "owner")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), pdfV2) {
+		t.Fatalf("expected 200 + pdfV2 for member owner, got code=%d len=%d", rec.Code, rec.Body.Len())
+	}
+	if rec.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatalf("expected nosniff header")
+	}
+
+	// Different member cannot download owner's invoice -> business 404 envelope, no PDF leaked.
+	reqOther := httptest.NewRequest(http.MethodGet, "/user/orders/"+memberOrder.OrderNo+"/invoice-file", nil)
+	reqOther.Header.Set("X-Test-User-ID", "other")
+	recOther := httptest.NewRecorder()
+	router.ServeHTTP(recOther, reqOther)
+	if bytes.Equal(recOther.Body.Bytes(), pdfV2) || !strings.Contains(recOther.Body.String(), `"status_code":404`) {
+		t.Fatalf("expected 404 envelope for non-owner user, got code=%d body=%s", recOther.Code, recOther.Body.String())
+	}
+
+	// Voided invoice cannot be downloaded by buyer.
+	if _, err := orderSvc.UpdateOrderInvoiceStatus(memberOrder.ID, constants.OrderInvoiceStatusVoided); err != nil {
+		t.Fatalf("void invoice: %v", err)
+	}
+	reqVoided := httptest.NewRequest(http.MethodGet, "/user/orders/"+memberOrder.OrderNo+"/invoice-file", nil)
+	reqVoided.Header.Set("X-Test-User-ID", "owner")
+	recVoided := httptest.NewRecorder()
+	router.ServeHTTP(recVoided, reqVoided)
+	if bytes.Equal(recVoided.Body.Bytes(), pdfV2) || !strings.Contains(recVoided.Body.String(), `"status_code":404`) {
+		t.Fatalf("expected 404 envelope for voided invoice download, got code=%d body=%s", recVoided.Code, recVoided.Body.String())
+	}
+
+	// Guest downloads with valid Guest Authorization header -> 200 with pdfV1.
+	guestToken := base64.RawURLEncoding.EncodeToString([]byte("guest@example.com\nsecret123"))
+	reqGuest := httptest.NewRequest(http.MethodGet, "/guest/orders/"+guestOrder.OrderNo+"/invoice-file", nil)
+	reqGuest.Header.Set("Authorization", "Guest "+guestToken)
+	recGuest := httptest.NewRecorder()
+	router.ServeHTTP(recGuest, reqGuest)
+	if recGuest.Code != http.StatusOK || !bytes.Equal(recGuest.Body.Bytes(), pdfV1) {
+		t.Fatalf("expected 200 + pdfV1 for guest buyer, got code=%d body=%s", recGuest.Code, recGuest.Body.String())
+	}
+
+	// Verify multipart HTTP upload handler parses file & form flags cleanly.
+	var bodyBuf bytes.Buffer
+	mw := multipart.NewWriter(&bodyBuf)
+	fw, _ := mw.CreateFormFile("file", "http-upload.pdf")
+	_, _ = fw.Write(pdfV1)
+	_ = mw.WriteField("auto_mark_issued", "true")
+	_ = mw.WriteField("send_email", "false")
+	_ = mw.Close()
+
+	// Exercise AdminUploadOrderInvoiceFile via gin context.
+	adminHandler := &orderhttp.AdminHandler{}
+	adminHandler.SetInvoiceDelivery(deliveryMgr)
+	adminRouter := gin.New()
+	adminRouter.POST("/admin/orders/:id/invoice-file", adminHandler.AdminUploadOrderInvoiceFile)
+	reqUpload := httptest.NewRequest(http.MethodPost, fmt.Sprintf("/admin/orders/%d/invoice-file", memberOrder.ID), &bodyBuf)
+	reqUpload.Header.Set("Content-Type", mw.FormDataContentType())
+	recUpload := httptest.NewRecorder()
+	adminRouter.ServeHTTP(recUpload, reqUpload)
+	if recUpload.Code != http.StatusOK {
+		t.Fatalf("admin multipart upload failed: code=%d body=%s", recUpload.Code, recUpload.Body.String())
+	}
+	var uploadResp struct {
+		Data struct {
+			EmailSent bool `json:"email_sent"`
+			Order     struct {
+				InvoiceStatus string `json:"invoice_status"`
+			} `json:"order"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(recUpload.Body.Bytes(), &uploadResp); err != nil {
+		t.Fatalf("unmarshal upload response: %v", err)
+	}
+	if uploadResp.Data.EmailSent || uploadResp.Data.Order.InvoiceStatus != constants.OrderInvoiceStatusIssued || !strings.Contains(recUpload.Body.String(), "http-upload.pdf") {
+		t.Fatalf("unexpected upload response: %s", recUpload.Body.String())
 	}
 }

@@ -1,7 +1,9 @@
 package smtp
 
 import (
+	"bytes"
 	"crypto/tls"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"net/mail"
@@ -343,6 +345,81 @@ func TestLoginAuthRejectsInsecureRemoteConnection(t *testing.T) {
 
 	if _, _, err := login.Start(&smtp.ServerInfo{Name: "smtp.office365.com", TLS: false}); err == nil {
 		t.Fatal("Start() should reject insecure remote connection")
+	}
+}
+
+func TestBuildEmailMessageWithBinaryAttachmentAndInvoiceContent(t *testing.T) {
+	pdfBytes := append([]byte("%PDF-1.4\n"), bytes.Repeat([]byte("A"), 200)...)
+	msg := buildEmailMessageWithBinaryAttachment(
+		buildFromAddress("billing@example.com", "Pay4GPT"),
+		"finance@company.com",
+		"Pay4GPT - 电子发票已开具：订单 DJ20261211001",
+		"您的电子发票已开具",
+		"电子发票-DJ20261211001.pdf",
+		"application/pdf",
+		pdfBytes,
+		"support@example.com",
+	)
+	if !strings.Contains(msg, "Content-Type: multipart/mixed; boundary=\"----=_DujiaoNextBoundary_") {
+		t.Fatalf("missing multipart/mixed boundary header: %s", msg)
+	}
+	if !strings.Contains(msg, "Content-Type: application/pdf; name=") {
+		t.Fatalf("missing application/pdf attachment content-type: %s", msg)
+	}
+	if !strings.Contains(msg, "Content-Disposition: attachment; filename=") {
+		t.Fatalf("missing attachment disposition: %s", msg)
+	}
+	// Verify base64 lines do not exceed RFC 2045 76-character wrapping.
+	parts := strings.Split(msg, "\r\n\r\n")
+	if len(parts) < 3 {
+		t.Fatalf("expected MIME parts, got %d", len(parts))
+	}
+	attachSection := strings.Split(parts[len(parts)-1], "\r\n--")[0]
+	var b64Joined strings.Builder
+	for _, line := range strings.Split(attachSection, "\r\n") {
+		if len(line) > 76 {
+			t.Fatalf("base64 line exceeded 76 chars: len=%d", len(line))
+		}
+		b64Joined.WriteString(line)
+	}
+	decoded, err := base64.StdEncoding.DecodeString(b64Joined.String())
+	if err != nil {
+		t.Fatalf("decode attachment base64 failed: %v", err)
+	}
+	if !bytes.Equal(decoded, pdfBytes) {
+		t.Fatalf("decoded attachment bytes mismatch: got %d bytes, want %d", len(decoded), len(pdfBytes))
+	}
+
+	// Verify 3-language invoice email rendering.
+	for _, tc := range []struct {
+		locale      string
+		wantSubject string
+		wantBody    string
+	}{
+		{locale: i18n.LocaleZH, wantSubject: "电子发票已开具：订单 DJ001", wantBody: "发票抬头：示例公司"},
+		{locale: i18n.LocaleTW, wantSubject: "電子發票已開具：訂單 DJ001", wantBody: "發票抬頭：示例公司"},
+		{locale: i18n.LocaleEN, wantSubject: "Electronic Invoice Issued: Order DJ001", wantBody: "Invoice Title: 示例公司"},
+	} {
+		subj, body := buildOrderInvoiceContent(notificationcontract.InvoiceEmailInput{
+			OrderNo:      "DJ001",
+			InvoiceTitle: "示例公司",
+			Amount:       money.FromDecimal(decimal.RequireFromString("173.80")),
+			Currency:     "CNY",
+			SiteName:     "Pay4GPT",
+			SiteURL:      "https://pay4gpt.com",
+		}, tc.locale)
+		if !strings.Contains(subj, tc.wantSubject) {
+			t.Fatalf("locale %s subject=%q, want substring %q", tc.locale, subj, tc.wantSubject)
+		}
+		if !strings.Contains(body, tc.wantBody) || !strings.Contains(body, "https://pay4gpt.com") {
+			t.Fatalf("locale %s body=%q, want %q and site URL", tc.locale, body, tc.wantBody)
+		}
+	}
+
+	// Verify SendInvoiceEmail rejects placeholder email.
+	svc := New(&config.EmailConfig{Enabled: true, Host: "127.0.0.1", Port: 25, From: "no-reply@example.com"})
+	if err := svc.SendInvoiceEmail("telegram_12345@login.local", notificationcontract.InvoiceEmailInput{OrderNo: "DJ001"}, i18n.LocaleZH); !errors.Is(err, notificationcontract.ErrInvalidEmail) {
+		t.Fatalf("expected ErrInvalidEmail for placeholder email, got %v", err)
 	}
 }
 

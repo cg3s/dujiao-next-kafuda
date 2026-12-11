@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -37,7 +39,46 @@ var (
 	ErrOrderStatusInvalid    = errors.New("order status invalid")
 	ErrGuestOrderNotFound    = errors.New("guest order not found")
 	ErrOrderCancelNotAllowed = errors.New("order cancel not allowed")
+	ErrInvoiceFileInvalid    = errors.New("invoice file invalid")
+	ErrInvoiceFileTooLarge   = errors.New("invoice file too large")
+	ErrInvoiceFileNotFound   = errors.New("invoice file not found")
+	ErrInvoiceEmailFailed    = errors.New("invoice email failed")
 )
+
+const MaxInvoiceFileBytes = 10 << 20
+
+// InvoiceUploadInput 描述管理员上传电子发票文件的参数。
+type InvoiceUploadInput struct {
+	OrderID        uint
+	FileName       string
+	Data           []byte
+	AutoMarkIssued bool
+	SendEmail      bool
+}
+
+// InvoiceUploadResult 描述上传或重发电子发票的结果。
+type InvoiceUploadResult struct {
+	Order      *orderdomain.Order `json:"order"`
+	EmailSent  bool               `json:"email_sent"`
+	EmailError string             `json:"email_error,omitempty"`
+}
+
+// InvoiceFileDownload 描述可下载的电子发票二进制内容。
+type InvoiceFileDownload struct {
+	FileName string
+	MimeType string
+	Data     []byte
+}
+
+// InvoiceFileReader 读取订单已上传的电子发票文件。
+type InvoiceFileReader func(order *orderdomain.Order) (*InvoiceFileDownload, error)
+
+// AdminInvoiceDelivery 管理员电子发票文件与邮件投递端口。
+type AdminInvoiceDelivery interface {
+	UploadInvoiceFile(ctx context.Context, input InvoiceUploadInput) (*InvoiceUploadResult, error)
+	ReadInvoiceFileByOrder(order *orderdomain.Order) (*InvoiceFileDownload, error)
+	ResendInvoiceEmail(ctx context.Context, orderID uint) (*InvoiceUploadResult, error)
+}
 
 // OrderListFilter 管理端订单列表过滤。
 type OrderListFilter struct {
@@ -125,12 +166,20 @@ type AdminHandler struct {
 	reconcileDirect func(context.Context, uint, uint, uint, uint64) error
 	confirmUpstream func(childID, attemptID, adminID uint, confirmed bool) error
 	deliveryAssist  AdminOrderDeliveryAssist
+	invoiceDelivery AdminInvoiceDelivery
 }
 
 // SetDeliveryAssist 注入管理员代客访问/操作订单交付页所需的端口。
 func (h *AdminHandler) SetDeliveryAssist(assist AdminOrderDeliveryAssist) {
 	if h != nil {
 		h.deliveryAssist = assist
+	}
+}
+
+// SetInvoiceDelivery 注入管理员电子发票文件存储与邮件发送端口。
+func (h *AdminHandler) SetInvoiceDelivery(delivery AdminInvoiceDelivery) {
+	if h != nil {
+		h.invoiceDelivery = delivery
 	}
 }
 
@@ -688,6 +737,191 @@ func (h *AdminHandler) AdminUpdateOrderInvoiceStatus(c *gin.Context) {
 	}
 
 	response.Success(c, order)
+}
+
+func parseOptionalFormBool(raw string, defaultVal bool) bool {
+	trimmed := strings.ToLower(strings.TrimSpace(raw))
+	if trimmed == "" {
+		return defaultVal
+	}
+	switch trimmed {
+	case "false", "0", "no", "off":
+		return false
+	case "true", "1", "yes", "on":
+		return true
+	default:
+		return defaultVal
+	}
+}
+
+func respondInvoiceFileDownload(c *gin.Context, file *InvoiceFileDownload) {
+	if file == nil || len(file.Data) == 0 {
+		ginutil.RespondError(c, response.CodeNotFound, "error.order_invoice_file_not_found", nil)
+		return
+	}
+	mimeType := strings.TrimSpace(file.MimeType)
+	if mimeType == "" {
+		mimeType = "application/octet-stream"
+	}
+	displayName := strings.TrimSpace(strings.NewReplacer("\r", "", "\n", "", "\"", "").Replace(file.FileName))
+	if displayName == "" {
+		displayName = "invoice.pdf"
+	}
+	ext := filepath.Ext(displayName)
+	asciiFallback := "invoice" + ext
+	escapedUTF8 := url.PathEscape(displayName)
+	c.Header("X-Content-Type-Options", "nosniff")
+	c.Header("Cache-Control", "private, no-store")
+	c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s\"; filename*=UTF-8''%s", asciiFallback, escapedUTF8))
+	c.Data(http.StatusOK, mimeType, file.Data)
+}
+
+// AdminUploadOrderInvoiceFile 管理端上传订单电子发票文件（可选自动标记已开票并发送邮件）
+func (h *AdminHandler) AdminUploadOrderInvoiceFile(c *gin.Context) {
+	orderID, err := ginutil.ParseParamUint(c, "id")
+	if err != nil {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.order_item_invalid", nil)
+		return
+	}
+	if h.invoiceDelivery == nil {
+		ginutil.RespondError(c, response.CodeInternal, "error.order_update_failed", nil)
+		return
+	}
+
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, MaxInvoiceFileBytes+(1<<20))
+	fileHeader, err := c.FormFile("file")
+	if err != nil {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			ginutil.RespondError(c, response.CodeBadRequest, "error.order_invoice_file_too_large", nil)
+			return
+		}
+		ginutil.RespondError(c, response.CodeBadRequest, "error.order_invoice_file_invalid", nil)
+		return
+	}
+	if fileHeader.Size <= 0 {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.order_invoice_file_invalid", nil)
+		return
+	}
+	if fileHeader.Size > MaxInvoiceFileBytes {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.order_invoice_file_too_large", nil)
+		return
+	}
+
+	opened, err := fileHeader.Open()
+	if err != nil {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.order_invoice_file_invalid", nil)
+		return
+	}
+	defer opened.Close()
+
+	data, err := io.ReadAll(io.LimitReader(opened, MaxInvoiceFileBytes+1))
+	if err != nil {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.order_invoice_file_invalid", nil)
+		return
+	}
+	if len(data) == 0 {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.order_invoice_file_invalid", nil)
+		return
+	}
+	if len(data) > MaxInvoiceFileBytes {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.order_invoice_file_too_large", nil)
+		return
+	}
+
+	autoMarkIssued := parseOptionalFormBool(c.PostForm("auto_mark_issued"), true)
+	sendEmail := parseOptionalFormBool(c.PostForm("send_email"), true)
+
+	res, err := h.invoiceDelivery.UploadInvoiceFile(c.Request.Context(), InvoiceUploadInput{
+		OrderID:        orderID,
+		FileName:       fileHeader.Filename,
+		Data:           data,
+		AutoMarkIssued: autoMarkIssued,
+		SendEmail:      sendEmail,
+	})
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrOrderNotFound):
+			ginutil.RespondError(c, response.CodeNotFound, "error.order_not_found", nil)
+		case errors.Is(err, ErrOrderInvoiceStatusInvalid):
+			ginutil.RespondError(c, response.CodeBadRequest, "error.order_invoice_status_invalid", nil)
+		case errors.Is(err, ErrInvoiceFileTooLarge):
+			ginutil.RespondError(c, response.CodeBadRequest, "error.order_invoice_file_too_large", nil)
+		case errors.Is(err, ErrInvoiceFileInvalid):
+			ginutil.RespondError(c, response.CodeBadRequest, "error.order_invoice_file_invalid", nil)
+		default:
+			ginutil.RespondError(c, response.CodeInternal, "error.order_update_failed", err)
+		}
+		return
+	}
+
+	response.Success(c, res)
+}
+
+// AdminDownloadOrderInvoiceFile 管理端下载已上传的订单电子发票文件
+func (h *AdminHandler) AdminDownloadOrderInvoiceFile(c *gin.Context) {
+	orderID, err := ginutil.ParseParamUint(c, "id")
+	if err != nil {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.order_item_invalid", nil)
+		return
+	}
+	if h.invoiceDelivery == nil {
+		ginutil.RespondError(c, response.CodeNotFound, "error.order_invoice_file_not_found", nil)
+		return
+	}
+	order, err := h.orders.GetOrderForAdmin(orderID)
+	if err != nil {
+		if errors.Is(err, ErrOrderNotFound) {
+			ginutil.RespondError(c, response.CodeNotFound, "error.order_not_found", nil)
+			return
+		}
+		ginutil.RespondError(c, response.CodeInternal, "error.order_fetch_failed", err)
+		return
+	}
+	if order == nil || !order.InvoiceRequested {
+		ginutil.RespondError(c, response.CodeNotFound, "error.order_invoice_file_not_found", nil)
+		return
+	}
+	file, err := h.invoiceDelivery.ReadInvoiceFileByOrder(order)
+	if err != nil {
+		if errors.Is(err, ErrInvoiceFileNotFound) {
+			ginutil.RespondError(c, response.CodeNotFound, "error.order_invoice_file_not_found", nil)
+			return
+		}
+		ginutil.RespondError(c, response.CodeInternal, "error.order_fetch_failed", err)
+		return
+	}
+	respondInvoiceFileDownload(c, file)
+}
+
+// AdminResendOrderInvoiceEmail 管理端重发订单电子发票邮件
+func (h *AdminHandler) AdminResendOrderInvoiceEmail(c *gin.Context) {
+	orderID, err := ginutil.ParseParamUint(c, "id")
+	if err != nil {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.order_item_invalid", nil)
+		return
+	}
+	if h.invoiceDelivery == nil {
+		ginutil.RespondError(c, response.CodeInternal, "error.order_update_failed", nil)
+		return
+	}
+	res, err := h.invoiceDelivery.ResendInvoiceEmail(c.Request.Context(), orderID)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrOrderNotFound):
+			ginutil.RespondError(c, response.CodeNotFound, "error.order_not_found", nil)
+		case errors.Is(err, ErrOrderInvoiceStatusInvalid):
+			ginutil.RespondError(c, response.CodeBadRequest, "error.order_invoice_status_invalid", nil)
+		case errors.Is(err, ErrInvoiceFileNotFound):
+			ginutil.RespondError(c, response.CodeNotFound, "error.order_invoice_file_not_found", nil)
+		case errors.Is(err, ErrInvoiceEmailFailed):
+			ginutil.RespondError(c, response.CodeBadRequest, "error.order_invoice_email_failed", err)
+		default:
+			ginutil.RespondError(c, response.CodeInternal, "error.order_update_failed", err)
+		}
+		return
+	}
+	response.Success(c, res)
 }
 
 // AdminGetOrderDelivery 管理员按订单号获取前台订单交付视图（支持会员与游客订单）。

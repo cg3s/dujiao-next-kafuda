@@ -374,6 +374,18 @@
               <div v-if="order.invoice_info?.title" class="mt-1 text-[11px] text-muted-foreground truncate">
                 {{ order.invoice_info.title }} <span v-if="order.invoice_info.email">({{ order.invoice_info.email }})</span>
               </div>
+              <div v-if="order.invoice_status === 'issued' && order.invoice_info?.has_file" class="mt-2.5">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  class="h-7 gap-1.5 text-xs"
+                  :disabled="invoiceDownloading"
+                  @click="handleDownloadInvoice(order.order_no, order.invoice_info?.file_name)"
+                >
+                  <Download class="w-3.5 h-3.5" :stroke-width="2" />
+                  {{ invoiceDownloading ? t('invoice.downloading') : t('invoice.downloadFile') }}
+                </Button>
+              </div>
             </div>
             <div v-if="hasDiscountAmount(order.member_discount_amount)" class="border border-amber-200 bg-amber-50/50 dark:border-amber-800 dark:bg-amber-950/30 rounded-xl p-4">
               <div class="text-xs text-amber-700 dark:text-amber-400">{{ t('orderDetail.amountMemberDiscount') }}</div>
@@ -461,6 +473,7 @@ const {
   hostedRechargeOrderNo, hostedRechargeStatus, hostedRechargeUnavailable, refreshHostedRechargeStatus,
   authError, auth, viewState, handleAuthSubmit, clearAuth,
   fulfillmentDownloading, handleDownloadFulfillment,
+  invoiceDownloading, handleDownloadInvoice,
   statusLabel, statusVariant, fulfillmentTypeLabelText, fulfillmentStatusLabelText,
   formatDate, getLocalizedText, formatMoney, formatDiscountMoney, hasDiscountAmount,
   refundReasonText, showRefundRecordsCard, refundRecords, showTimeCard,

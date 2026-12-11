@@ -112,8 +112,25 @@
                 <Input v-model="invoiceTaxNo" :placeholder="t('invoice.fields.taxNoPlaceholder')" />
               </div>
               <div>
-                <label class="mb-1 block text-xs font-medium text-muted-foreground">{{ t('invoice.fields.email') }} *</label>
-                <Input v-model="invoiceEmail" type="email" :placeholder="t('invoice.fields.emailPlaceholder')" />
+                <div class="mb-1 flex items-center justify-between gap-2">
+                  <label class="text-xs font-medium text-muted-foreground">{{ t('invoice.fields.email') }} *</label>
+                  <label
+                    v-if="canSyncInvoiceEmail"
+                    class="inline-flex items-center gap-1.5 cursor-pointer select-none text-[11px] font-medium text-primary"
+                  >
+                    <Checkbox
+                      :model-value="invoiceSyncEmail"
+                      @update:model-value="invoiceSyncEmail = Boolean($event)"
+                    />
+                    <span>{{ userAuthStore.isAuthenticated ? t('invoice.fields.syncAccountEmail') : t('invoice.fields.syncGuestEmail') }}</span>
+                  </label>
+                </div>
+                <Input
+                  v-model="invoiceEmail"
+                  type="email"
+                  :disabled="canSyncInvoiceEmail && invoiceSyncEmail"
+                  :placeholder="invoiceSyncEmail && !userAuthStore.isAuthenticated ? t('invoice.fields.syncGuestEmailPlaceholder') : t('invoice.fields.emailPlaceholder')"
+                />
               </div>
               <div>
                 <label class="mb-1 block text-xs font-medium text-muted-foreground">{{ t('invoice.fields.remark') }}</label>
@@ -319,7 +336,7 @@ const {
   checkoutItemCurrency, checkoutItemPriceParts, checkoutItemOriginalPriceParts, checkoutItemHasPriceDiscount,
   manualFormProducts, manualFormData, submitAttempted, getManualFieldLabel, getManualFieldPlaceholder, manualFieldError,
   couponCode, isResellerTenant,
-  invoiceEnabled, invoiceRequested, invoiceTitle, invoiceTaxNo, invoiceEmail, invoiceRemark, invoiceRatePercent, previewInvoiceFee,
+  invoiceEnabled, invoiceRequested, invoiceTitle, invoiceTaxNo, invoiceEmail, invoiceSyncEmail, canSyncInvoiceEmail, invoiceRemark, invoiceRatePercent, previewInvoiceFee,
   checkoutMode, guestEmail, guestPassword,
   guestCaptchaEnabled, captchaProvider, guestCaptchaPayload, guestTurnstileToken, guestTurnstileSiteKey,
   guestImageCaptchaRef, guestTurnstileRef, handleGuestCaptchaConfigStale,

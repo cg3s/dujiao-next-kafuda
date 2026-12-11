@@ -378,6 +378,18 @@
               <div v-if="order.invoice_info?.title" class="mt-1 text-[11px] text-muted-foreground truncate">
                 {{ order.invoice_info.title }} <span v-if="order.invoice_info.email">({{ order.invoice_info.email }})</span>
               </div>
+              <div v-if="order.invoice_status === 'issued' && order.invoice_info?.has_file && !adminAssist" class="mt-2.5">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  class="h-7 gap-1.5 text-xs"
+                  :disabled="invoiceDownloading"
+                  @click="handleDownloadInvoice(order.order_no, order.invoice_info?.file_name)"
+                >
+                  <Download class="w-3.5 h-3.5" :stroke-width="2" />
+                  {{ invoiceDownloading ? t('invoice.downloading') : t('invoice.downloadFile') }}
+                </Button>
+              </div>
             </div>
             <div v-if="hasAmount(order.wallet_paid_amount)" class="rounded-2xl bg-secondary/60 p-4">
               <div class="text-xs text-muted-foreground">{{ t('orderDetail.amountWalletPaid') }}</div>
@@ -486,6 +498,7 @@ const {
   hasItemDiscount, formatItemDiscountTotal, formatItemPaidAmount, resolvedChildStatus,
   fulfillmentDeliveryLines, instructionBlocks, isFulfillmentTruncated,
   fulfillmentCopied, handleCopyFulfillment, fulfillmentDownloading, handleDownloadFulfillment,
+  invoiceDownloading, handleDownloadInvoice,
   directOrderNo, directStatus, directStatusUnavailable, refreshDirectStatus,
   hostedRechargeOrderNo, hostedRechargeStatus, hostedRechargeUnavailable, refreshHostedRechargeStatus,
 } = useOrderDetail()

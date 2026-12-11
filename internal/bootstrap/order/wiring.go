@@ -199,6 +199,11 @@ func New(c *container.Container) Handlers {
 		)
 	}
 	handlers.Admin.SetDeliveryAssist(adminAssist)
+	if invoiceDelivery := newInvoiceDeliveryManagerFromContainer(c); invoiceDelivery != nil {
+		handlers.Admin.SetInvoiceDelivery(invoiceDelivery)
+		handlers.User.SetInvoiceFileReader(invoiceDelivery.ReadInvoiceFileByOrder)
+		handlers.Guest.SetInvoiceFileReader(invoiceDelivery.ReadInvoiceFileByOrder)
+	}
 	return handlers
 }
 

@@ -750,6 +750,12 @@ export const adminAPI = {
     api.post(`/admin/orders/${id}/manual-confirm-payment`, data),
   updateOrderInvoiceStatus: (id: number, invoice_status: string) =>
     api.patch(`/admin/orders/${id}/invoice-status`, { invoice_status }),
+  uploadOrderInvoiceFile: (id: number, formData: FormData) =>
+    api.post(`/admin/orders/${id}/invoice-file`, formData),
+  downloadOrderInvoiceFile: (id: number) =>
+    api.get(`/admin/orders/${id}/invoice-file`, { blob: true }),
+  resendOrderInvoiceEmail: (id: number) =>
+    api.post(`/admin/orders/${id}/invoice-send-email`),
   getOrderRefunds: (params?: Record<string, unknown>) => api.get('/admin/order-refunds', { params }),
   getOrderRefund: (id: number) => api.get(`/admin/order-refunds/${id}`),
   updateOrderRefundPaymentFee: (id: number, data: AdminUpdateRefundPaymentFeePayload) =>

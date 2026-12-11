@@ -12,6 +12,10 @@ const api = vi.hoisted(() => ({
   manualRefundOrder: vi.fn(),
   refundDirectOrderToWallet: vi.fn(),
   manualRefundDirectOrder: vi.fn(),
+  updateOrderInvoiceStatus: vi.fn(),
+  uploadOrderInvoiceFile: vi.fn(),
+  downloadOrderInvoiceFile: vi.fn(),
+  resendOrderInvoiceEmail: vi.fn(),
 }))
 const confirmAction = vi.hoisted(() => vi.fn())
 const hasPermission = vi.hoisted(() => vi.fn())
@@ -584,4 +588,79 @@ it.each([
   expect(api.refundDirectOrderToWallet).not.toHaveBeenCalled()
   expect(api.manualRefundDirectOrder).not.toHaveBeenCalled()
   await vi.waitFor(() => expect(onRefresh).toHaveBeenCalledOnce())
+})
+
+it('uploads invoice file, updates order state, shows email failure warning, and supports resend', async () => {
+  const baseOrder: AdminOrder = {
+    ...orderFixture(105, 'paid', 'waiting_session', false),
+    direct_recharge: undefined,
+    invoice_requested: true,
+    invoice_fee_rate_percent: '10.00',
+    invoice_fee_amount: '1.00',
+    invoice_status: 'pending',
+    invoice_info: {
+      title: 'Acme Inc.',
+      tax_no: '91110105MA0012345X',
+      email: 'finance@acme.test',
+    },
+  }
+  const uploadedOrder: AdminOrder = {
+    ...baseOrder,
+    invoice_status: 'issued',
+    invoice_info: {
+      ...baseOrder.invoice_info,
+      file_name: 'invoice-105.pdf',
+      file_storage_key: '2026/12/order-105-abc.pdf',
+      file_uploaded_at: '2026-12-11T10:00:00Z',
+    },
+  }
+  const sentOrder: AdminOrder = {
+    ...uploadedOrder,
+    invoice_info: {
+      ...uploadedOrder.invoice_info,
+      email_sent_at: '2026-12-11T10:05:00Z',
+      email_sent_to: 'finance@acme.test',
+    },
+  }
+
+  api.getOrder.mockResolvedValueOnce(response(baseOrder))
+  api.uploadOrderInvoiceFile.mockResolvedValueOnce(response({
+    order: uploadedOrder,
+    email_sent: false,
+    email_error: 'SMTP email service is disabled',
+  }))
+  api.resendOrderInvoiceEmail.mockResolvedValueOnce(response({
+    order: sentOrder,
+    email_sent: true,
+  }))
+
+  const { context, onRefresh } = mountDialog()
+  context.order = baseOrder
+  context.open = true
+
+  await vi.waitFor(() => expect(host.querySelector('[data-testid="invoice-upload-btn"]')).not.toBeNull())
+  expect(host.querySelector('[data-testid="invoice-download-btn"]')).toBeNull()
+  expect(host.querySelector('[data-testid="invoice-resend-btn"]')).toBeNull()
+
+  const fileInput = host.querySelector<HTMLInputElement>('[data-testid="invoice-file-input"]')!
+  const file = new File([new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d])], 'invoice-105.pdf', { type: 'application/pdf' })
+  Object.defineProperty(fileInput, 'files', { configurable: true, value: [file] })
+  fileInput.dispatchEvent(new Event('change'))
+
+  await vi.waitFor(() => expect(api.uploadOrderInvoiceFile).toHaveBeenCalledOnce())
+  const [calledOrderId, formData] = api.uploadOrderInvoiceFile.mock.calls[0]!
+  expect(calledOrderId).toBe(105)
+  expect(formData).toBeInstanceOf(FormData)
+  expect((formData as FormData).get('auto_mark_issued')).toBe('true')
+  expect((formData as FormData).get('send_email')).toBe('true')
+
+  await vi.waitFor(() => expect(host.textContent).toContain('invoice-105.pdf'))
+  expect(host.querySelector('[data-testid="invoice-download-btn"]')).not.toBeNull()
+  expect(host.querySelector('[data-testid="invoice-resend-btn"]')).not.toBeNull()
+  expect(host.textContent).toContain('admin.orders.invoice.uploadSavedEmailFailed')
+
+  host.querySelector<HTMLButtonElement>('[data-testid="invoice-resend-btn"]')!.click()
+  await vi.waitFor(() => expect(api.resendOrderInvoiceEmail).toHaveBeenCalledWith(105))
+  await vi.waitFor(() => expect(host.textContent).toContain('finance@acme.test'))
+  expect(onRefresh).toHaveBeenCalledTimes(2)
 })

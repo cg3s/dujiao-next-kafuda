@@ -41,6 +41,20 @@ type OrderStatusEmailInput struct {
 	MailBrand         mailbrand.Brand
 }
 
+// InvoiceEmailInput carries the order and binary attachment required to email an electronic invoice.
+type InvoiceEmailInput struct {
+	OrderNo            string
+	InvoiceTitle       string
+	Amount             money.Amount
+	Currency           string
+	SiteName           string
+	SiteURL            string
+	AttachmentName     string
+	AttachmentMimeType string
+	AttachmentData     []byte
+	MailBrand          mailbrand.Brand
+}
+
 type DispatchQueue interface {
 	EnqueueNotificationDispatch(payload queue.NotificationDispatchPayload, maxRetry int) error
 }

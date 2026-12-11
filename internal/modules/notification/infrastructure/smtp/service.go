@@ -94,6 +94,34 @@ func (s *Service) SendOrderStatusEmailWithTemplate(toEmail string, input notific
 	return s.sendTextEmail(toEmail, subject, body, input.MailBrand)
 }
 
+// SendInvoiceEmail 发送电子发票邮件（附带二进制发票文件）
+func (s *Service) SendInvoiceEmail(toEmail string, input notificationcontract.InvoiceEmailInput, locale string) error {
+	toEmail = strings.TrimSpace(toEmail)
+	if toEmail == "" || telegramidentity.IsPlaceholderEmail(toEmail) {
+		return notificationcontract.ErrInvalidEmail
+	}
+	subject, body := buildOrderInvoiceContent(input, locale)
+	from, addr, err := s.prepareSMTPEnvelope(toEmail, input.MailBrand.FromName)
+	if err != nil {
+		return err
+	}
+	if len(input.AttachmentData) > 0 && strings.TrimSpace(input.AttachmentName) != "" {
+		msg := buildEmailMessageWithBinaryAttachment(
+			from,
+			toEmail,
+			subject,
+			body,
+			strings.TrimSpace(input.AttachmentName),
+			strings.TrimSpace(input.AttachmentMimeType),
+			input.AttachmentData,
+			input.MailBrand.ReplyTo,
+		)
+		return s.sendSMTPMessage(addr, toEmail, []byte(msg))
+	}
+	msg := buildEmailMessage(from, toEmail, subject, body, input.MailBrand.ReplyTo)
+	return s.sendSMTPMessage(addr, toEmail, []byte(msg))
+}
+
 func buildOrderStatusContentFromTemplate(input notificationcontract.OrderStatusEmailInput, locale string, tmplSetting settingsmessaging.OrderEmailTemplateSetting) (string, string) {
 	normalized := normalizeLocale(locale)
 
@@ -271,6 +299,90 @@ func buildEmailMessageWithAttachment(from, to, subject, body, attachName, attach
 	buf.WriteString(fmt.Sprintf("--%s--\r\n", boundary))
 
 	return buf.String()
+}
+
+func generateMIMEBoundary() string {
+	var b [12]byte
+	if _, err := rand.Read(b[:]); err == nil {
+		return "----=_DujiaoNextBoundary_" + hex.EncodeToString(b[:])
+	}
+	return fmt.Sprintf("----=_DujiaoNextBoundary_%d", time.Now().UnixNano())
+}
+
+func writeWrappedBase64(buf *bytes.Buffer, data []byte) {
+	encoded := base64.StdEncoding.EncodeToString(data)
+	for i := 0; i < len(encoded); i += 76 {
+		end := i + 76
+		if end > len(encoded) {
+			end = len(encoded)
+		}
+		buf.WriteString(encoded[i:end])
+		buf.WriteString("\r\n")
+	}
+}
+
+func sanitizeAttachmentMimeType(raw string) string {
+	cleaned := strings.TrimSpace(strings.NewReplacer("\r", "", "\n", "").Replace(raw))
+	if cleaned == "" || !strings.Contains(cleaned, "/") {
+		return "application/octet-stream"
+	}
+	return cleaned
+}
+
+func buildEmailMessageWithBinaryAttachment(from, to, subject, body, attachName, attachMime string, attachData []byte, replyTo string) string {
+	boundary := generateMIMEBoundary()
+	encodedName := mime.QEncoding.Encode("UTF-8", strings.TrimSpace(strings.NewReplacer("\r", "", "\n", "", "\"", "").Replace(attachName)))
+	mimeType := sanitizeAttachmentMimeType(attachMime)
+
+	var buf bytes.Buffer
+	writeStandardHeaders(&buf, from, to, subject, replyTo)
+	buf.WriteString(fmt.Sprintf("Content-Type: multipart/mixed; boundary=\"%s\"\r\n", boundary))
+	buf.WriteString("\r\n")
+
+	// 正文部分
+	buf.WriteString(fmt.Sprintf("--%s\r\n", boundary))
+	buf.WriteString("Content-Type: text/plain; charset=UTF-8\r\n")
+	buf.WriteString("Content-Transfer-Encoding: base64\r\n")
+	buf.WriteString("\r\n")
+	writeWrappedBase64(&buf, []byte(body))
+
+	// 二进制附件部分
+	buf.WriteString(fmt.Sprintf("--%s\r\n", boundary))
+	buf.WriteString(fmt.Sprintf("Content-Type: %s; name=\"%s\"\r\n", mimeType, encodedName))
+	buf.WriteString(fmt.Sprintf("Content-Disposition: attachment; filename=\"%s\"\r\n", encodedName))
+	buf.WriteString("Content-Transfer-Encoding: base64\r\n")
+	buf.WriteString("\r\n")
+	writeWrappedBase64(&buf, attachData)
+
+	// 结束边界
+	buf.WriteString(fmt.Sprintf("--%s--\r\n", boundary))
+	return buf.String()
+}
+
+func buildOrderInvoiceContent(input notificationcontract.InvoiceEmailInput, locale string) (string, string) {
+	normalized := normalizeLocale(locale)
+	siteName := strings.TrimSpace(input.SiteName)
+	siteURL := strings.TrimRight(strings.TrimSpace(input.SiteURL), "/")
+	title := strings.TrimSpace(input.InvoiceTitle)
+	if title == "" {
+		title = "-"
+	}
+	subject := i18n.Sprintf(normalized, "email.order_invoice.subject", strings.TrimSpace(input.OrderNo))
+	if siteName != "" {
+		subject = siteName + " - " + subject
+	}
+	body := i18n.Sprintf(
+		normalized,
+		"email.order_invoice.body",
+		strings.TrimSpace(input.OrderNo),
+		title,
+		input.Amount.String(),
+		strings.TrimSpace(input.Currency),
+	)
+	if siteName != "" && siteURL != "" {
+		body += i18n.Sprintf(normalized, "email.order_invoice.site_footer", siteName, siteURL)
+	}
+	return subject, body
 }
 
 func buildVerifyCodeContent(code, purpose, locale string, brands ...mailbrand.Brand) (string, string) {

@@ -207,6 +207,13 @@ export interface AdminOrder {
     tax_no?: string
     email?: string
     remark?: string
+    file_name?: string
+    file_storage_key?: string
+    file_mime?: string
+    file_size?: number
+    file_uploaded_at?: string
+    email_sent_at?: string
+    email_sent_to?: string
   }
   invoice_status?: 'pending' | 'issued' | 'voided' | ''
   total_amount: number

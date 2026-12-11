@@ -2142,6 +2142,8 @@
     "viewPolicyAndCalc": "Calculator & Policy",
     "checkoutHint": "Adds a {rate}% invoice surcharge to the net product subtotal. Electronic invoices are sent to your email.",
     "surchargeLabel": "Invoice Surcharge ({rate}%)",
+    "downloadFile": "Download E-Invoice",
+    "downloading": "Downloading...",
     "status": {
       "pending": "Pending",
       "issued": "Issued",
@@ -2154,6 +2156,9 @@
       "taxNoPlaceholder": "Optional tax registration number",
       "email": "Recipient Email",
       "emailPlaceholder": "Email to receive electronic invoice",
+      "syncAccountEmail": "Same as account email",
+      "syncGuestEmail": "Same as guest email",
+      "syncGuestEmailPlaceholder": "Synced with guest email below",
       "remark": "Remark",
       "remarkPlaceholder": "Optional notes"
     },

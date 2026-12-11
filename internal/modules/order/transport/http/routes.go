@@ -11,6 +11,9 @@ func RegisterAdminRoutes(authorized gin.IRoutes, handler *AdminHandler) {
 	authorized.GET("/orders/:id", handler.AdminGetOrder)
 	authorized.PATCH("/orders/:id", handler.AdminUpdateOrderStatus)
 	authorized.PATCH("/orders/:id/invoice-status", handler.AdminUpdateOrderInvoiceStatus)
+	authorized.POST("/orders/:id/invoice-file", handler.AdminUploadOrderInvoiceFile)
+	authorized.GET("/orders/:id/invoice-file", handler.AdminDownloadOrderInvoiceFile)
+	authorized.POST("/orders/:id/invoice-send-email", handler.AdminResendOrderInvoiceEmail)
 	authorized.POST("/orders/:id/direct-complete", handler.AdminCompleteDirect)
 	authorized.POST("/orders/:id/direct-release", handler.AdminReleaseDirect)
 	authorized.POST("/orders/:id/direct-reconcile", handler.AdminReconcileDirect)
@@ -56,6 +59,7 @@ func RegisterUserReadRoutes(user gin.IRoutes, handler *UserHandler) {
 	user.GET("/orders/:order_no/direct-status", handler.GetDirectStatus)
 	user.GET("/orders/:order_no/hosted-recharge/status", handler.GetHostedRechargeStatus)
 	user.GET("/orders/:order_no/fulfillment/download", handler.DownloadFulfillment)
+	user.GET("/orders/:order_no/invoice-file", handler.DownloadInvoiceFile)
 }
 
 // RegisterUserPaymentChannelsRoute 注册前台用户订单可用支付渠道查询路由。
@@ -91,6 +95,7 @@ func RegisterGuestReadRoutes(guest gin.IRoutes, handler *GuestHandler) {
 	guest.GET("/orders/:order_no/direct-status", handler.GetGuestDirectStatus)
 	guest.GET("/orders/:order_no/hosted-recharge/status", handler.GetGuestHostedRechargeStatus)
 	guest.GET("/orders/:order_no/fulfillment/download", handler.DownloadGuestFulfillment)
+	guest.GET("/orders/:order_no/invoice-file", handler.DownloadGuestInvoiceFile)
 }
 
 // RegisterGuestDirectAuthorizationRoute registers the guest direct recharge submission endpoint.

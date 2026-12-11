@@ -99,7 +99,12 @@ export function useCheckout() {
   const invoiceTitle = ref('')
   const invoiceTaxNo = ref('')
   const invoiceEmail = ref('')
+  const invoiceSyncEmail = ref(true)
   const invoiceRemark = ref('')
+  const isTelegramPlaceholderEmail = (raw: unknown) => {
+    const lower = String(raw || '').trim().toLowerCase()
+    return lower.startsWith('telegram_') && lower.endsWith('@login.local')
+  }
   const invoiceEmailValid = computed(() => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(invoiceEmail.value.trim()))
   const invoiceRatePercent = computed(() => {
     const fromPreview = Number(preview.value?.invoice_fee_rate_percent)
@@ -341,6 +346,33 @@ export function useCheckout() {
   const checkoutMode = ref<'guest' | 'member'>('guest')
   const guestEmail = ref('')
   const guestPassword = ref('')
+  const defaultInvoiceEmail = computed(() => {
+    if (userAuthStore.isAuthenticated) {
+      const accountEmail = String(userAuthStore.user?.email || '').trim()
+      if (!accountEmail || isTelegramPlaceholderEmail(accountEmail)) return ''
+      return accountEmail
+    }
+    return guestEmail.value.trim()
+  })
+  const canSyncInvoiceEmail = computed(() => {
+    if (!userAuthStore.isAuthenticated) return true
+    return defaultInvoiceEmail.value !== ''
+  })
+  watch(
+    [() => userAuthStore.isAuthenticated, () => userAuthStore.user, defaultInvoiceEmail, invoiceSyncEmail],
+    ([isAuth, userProfile, syncedEmail, shouldSync]) => {
+      if (isAuth && userProfile && !syncedEmail) {
+        if (invoiceSyncEmail.value) {
+          invoiceSyncEmail.value = false
+        }
+        return
+      }
+      if (shouldSync) {
+        invoiceEmail.value = syncedEmail
+      }
+    },
+    { immediate: true },
+  )
   const GUEST_PASSWORD_MIN_LENGTH = 6
   const guestPasswordValid = computed(() => guestPassword.value.trim().length >= GUEST_PASSWORD_MIN_LENGTH)
   const guestCaptchaPayload = ref<CaptchaPayload>({})
@@ -1321,6 +1353,8 @@ export function useCheckout() {
     invoiceTitle,
     invoiceTaxNo,
     invoiceEmail,
+    invoiceSyncEmail,
+    canSyncInvoiceEmail,
     invoiceRemark,
     invoiceRatePercent,
     previewInvoiceFee,

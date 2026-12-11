@@ -56,6 +56,7 @@ export const userOrderAPI = {
         userApi.post(`/orders/${encodeURIComponent(orderNo)}/hosted-recharge/submit`, payload, { sensitiveBody: true, silentBusinessError: true }),
     cancel: (orderNo: string) => userApi.post(`/orders/${encodeURIComponent(orderNo)}/cancel`),
     downloadFulfillment: (orderNo: string) => userApi.get(`/orders/${encodeURIComponent(orderNo)}/fulfillment/download`, { blob: true }),
+    downloadInvoice: (orderNo: string) => userApi.get(`/orders/${encodeURIComponent(orderNo)}/invoice-file`, { blob: true }),
 }
 
 export const guestOrderAPI = {
@@ -93,6 +94,10 @@ export const guestOrderAPI = {
     downloadFulfillment: (orderNo: string, params: GuestAuthInput) => {
         const request = withGuestAuth(params, { blob: true })
         return userApi.get(`/guest/orders/${encodeURIComponent(orderNo)}/fulfillment/download`, { ...request.options, params: request.payload })
+    },
+    downloadInvoice: (orderNo: string, params: GuestAuthInput) => {
+        const request = withGuestAuth(params, { blob: true })
+        return userApi.get(`/guest/orders/${encodeURIComponent(orderNo)}/invoice-file`, { ...request.options, params: request.payload })
     },
     createPayment: (data: GuestAuthInput) => {
         const request = withGuestAuth(data)

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/dujiao-next/internal/constants"
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
 
 	orderpresenter "github.com/dujiao-next/internal/modules/order/transport/presenter"
@@ -39,6 +40,7 @@ type GuestHandler struct {
 	hostedStatus    GuestHostedRechargeStatusReader
 	hostedEntry     GuestHostedRechargeEntryOpener
 	hostedSubmit    GuestHostedRechargeSubmitter
+	invoiceReader   InvoiceFileReader
 }
 
 func (h *GuestHandler) SetHostedRecharge(status GuestHostedRechargeStatusReader, entry GuestHostedRechargeEntryOpener) {
@@ -51,6 +53,12 @@ func (h *GuestHandler) SetHostedRecharge(status GuestHostedRechargeStatusReader,
 func (h *GuestHandler) SetHostedRechargeSubmitter(submit GuestHostedRechargeSubmitter) {
 	if h != nil {
 		h.hostedSubmit = submit
+	}
+}
+
+func (h *GuestHandler) SetInvoiceFileReader(reader InvoiceFileReader) {
+	if h != nil {
+		h.invoiceReader = reader
 	}
 }
 
@@ -332,4 +340,49 @@ func (h *GuestHandler) DownloadGuestFulfillment(c *gin.Context) {
 		return
 	}
 	respondFulfillmentDownload(c, order)
+}
+
+// DownloadGuestInvoiceFile 下载已开具订单的电子发票文件（游客）
+func (h *GuestHandler) DownloadGuestInvoiceFile(c *gin.Context) {
+	email, password, ok := ginutil.GetGuestCredentials(c)
+	if !ok || email == "" {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.guest_email_required", nil)
+		return
+	}
+	if password == "" {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.guest_password_required", nil)
+		return
+	}
+	orderNo := strings.TrimSpace(c.Param("order_no"))
+	if orderNo == "" {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.order_item_invalid", nil)
+		return
+	}
+	if h.invoiceReader == nil {
+		ginutil.RespondError(c, response.CodeNotFound, "error.order_invoice_file_not_found", nil)
+		return
+	}
+	order, err := h.orders.GetOrderByGuestOrderNoForTenant(tenantFromRequest(c), orderNo, email, password)
+	if err != nil {
+		if errors.Is(err, ErrGuestOrderNotFound) {
+			ginutil.RespondError(c, response.CodeNotFound, "error.guest_order_not_found", nil)
+			return
+		}
+		ginutil.RespondError(c, response.CodeInternal, "error.order_fetch_failed", err)
+		return
+	}
+	if order == nil || !order.InvoiceRequested || order.InvoiceStatus != constants.OrderInvoiceStatusIssued {
+		ginutil.RespondError(c, response.CodeNotFound, "error.order_invoice_file_not_found", nil)
+		return
+	}
+	file, err := h.invoiceReader(order)
+	if err != nil {
+		if errors.Is(err, ErrInvoiceFileNotFound) {
+			ginutil.RespondError(c, response.CodeNotFound, "error.order_invoice_file_not_found", nil)
+			return
+		}
+		ginutil.RespondError(c, response.CodeInternal, "error.order_fetch_failed", err)
+		return
+	}
+	respondInvoiceFileDownload(c, file)
 }

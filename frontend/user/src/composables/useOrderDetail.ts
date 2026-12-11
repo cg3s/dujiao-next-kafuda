@@ -32,6 +32,7 @@ export function useOrderDetail() {
   const orderOffline = ref(!navigator.onLine)
   const orderLoadFailed = ref(false)
   const fulfillmentDownloading = ref(false)
+  const invoiceDownloading = ref(false)
   const orderNo = computed(() => String(route.params.order_no || '').trim())
   const directStatus = ref<DirectOrderStatus | null>(null)
   const directStatusRefresh = ref(0)
@@ -125,6 +126,24 @@ export function useOrderDetail() {
       URL.revokeObjectURL(url)
     } catch {} finally {
       fulfillmentDownloading.value = false
+    }
+  }
+
+  const handleDownloadInvoice = async (number: string, fileName?: string) => {
+    if (invoiceDownloading.value || adminAssist.value || !isCurrentSession()) return
+    invoiceDownloading.value = true
+    try {
+      const res = await userOrderAPI.downloadInvoice(number)
+      if (!isCurrentSession()) return
+      const blob = res.data instanceof Blob ? res.data : new Blob([res.data])
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = fileName || `invoice-${number}.pdf`
+      a.click()
+      URL.revokeObjectURL(url)
+    } catch {} finally {
+      invoiceDownloading.value = false
     }
   }
 
@@ -405,6 +424,8 @@ export function useOrderDetail() {
     cancelOrder,
     fulfillmentDownloading,
     handleDownloadFulfillment,
+    invoiceDownloading,
+    handleDownloadInvoice,
     ...helpers,
   }
 }

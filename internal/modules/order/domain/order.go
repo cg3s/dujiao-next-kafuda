@@ -161,5 +161,17 @@ func MaskInvoiceInfo(raw jsonmap.JSON) jsonmap.JSON {
 	if remark, ok := raw["remark"].(string); ok && strings.TrimSpace(remark) != "" {
 		out["remark"] = strings.TrimSpace(remark)
 	}
+	if storageKey, ok := raw["file_storage_key"].(string); ok && strings.TrimSpace(storageKey) != "" {
+		out["has_file"] = true
+		if fileName, ok := raw["file_name"].(string); ok && strings.TrimSpace(fileName) != "" {
+			out["file_name"] = strings.TrimSpace(fileName)
+		}
+		if uploadedAt, ok := raw["file_uploaded_at"].(string); ok && strings.TrimSpace(uploadedAt) != "" {
+			out["file_uploaded_at"] = strings.TrimSpace(uploadedAt)
+		}
+		if sentAt, ok := raw["email_sent_at"].(string); ok && strings.TrimSpace(sentAt) != "" {
+			out["email_sent_at"] = strings.TrimSpace(sentAt)
+		}
+	}
 	return out
 }

@@ -2142,6 +2142,8 @@
     "viewPolicyAndCalc": "费用试算与开票规则",
     "checkoutHint": "勾选后将按商品净额加收 {rate}% 开票附加费，发票开具后发送至您填写的邮箱。",
     "surchargeLabel": "开票附加费 ({rate}%)",
+    "downloadFile": "下载电子发票",
+    "downloading": "下载中...",
     "status": {
       "pending": "待开票",
       "issued": "已开票",
@@ -2154,6 +2156,9 @@
       "taxNoPlaceholder": "企业发票请填写税号（可选）",
       "email": "收票邮箱",
       "emailPlaceholder": "用于接收电子发票 PDF",
+      "syncAccountEmail": "同当前账号邮箱",
+      "syncGuestEmail": "同下方接收邮箱",
+      "syncGuestEmailPlaceholder": "将自动同步下方游客接收邮箱",
       "remark": "备注",
       "remarkPlaceholder": "其他开票要求（可选）"
     },

@@ -86,6 +86,7 @@ type UserHandler struct {
 	hostedStatus    HostedRechargeStatusReader
 	hostedEntry     HostedRechargeEntryOpener
 	hostedSubmit    HostedRechargeSubmitter
+	invoiceReader   InvoiceFileReader
 }
 
 type HostedRechargeStatusReader func(ctx context.Context, orderNo string, userID uint) (*quefacontract.BuyerStatus, error)
@@ -102,6 +103,12 @@ func (h *UserHandler) SetHostedRecharge(status HostedRechargeStatusReader, entry
 func (h *UserHandler) SetHostedRechargeSubmitter(submit HostedRechargeSubmitter) {
 	if h != nil {
 		h.hostedSubmit = submit
+	}
+}
+
+func (h *UserHandler) SetInvoiceFileReader(reader InvoiceFileReader) {
+	if h != nil {
+		h.invoiceReader = reader
 	}
 }
 
@@ -522,6 +529,46 @@ func (h *UserHandler) DownloadFulfillment(c *gin.Context) {
 		return
 	}
 	respondFulfillmentDownload(c, order)
+}
+
+// DownloadInvoiceFile 下载已开具订单的电子发票文件（登录用户）
+func (h *UserHandler) DownloadInvoiceFile(c *gin.Context) {
+	uid, ok := ginutil.GetUserID(c)
+	if !ok {
+		return
+	}
+	orderNo := strings.TrimSpace(c.Param("order_no"))
+	if orderNo == "" {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.order_item_invalid", nil)
+		return
+	}
+	if h.invoiceReader == nil {
+		ginutil.RespondError(c, response.CodeNotFound, "error.order_invoice_file_not_found", nil)
+		return
+	}
+	order, err := h.orders.GetOrderByUserOrderNoForTenant(tenantFromRequest(c), orderNo, uid)
+	if err != nil {
+		if errors.Is(err, ErrOrderNotFound) {
+			ginutil.RespondError(c, response.CodeNotFound, "error.order_not_found", nil)
+			return
+		}
+		ginutil.RespondError(c, response.CodeInternal, "error.order_fetch_failed", err)
+		return
+	}
+	if order == nil || !order.InvoiceRequested || order.InvoiceStatus != constants.OrderInvoiceStatusIssued {
+		ginutil.RespondError(c, response.CodeNotFound, "error.order_invoice_file_not_found", nil)
+		return
+	}
+	file, err := h.invoiceReader(order)
+	if err != nil {
+		if errors.Is(err, ErrInvoiceFileNotFound) {
+			ginutil.RespondError(c, response.CodeNotFound, "error.order_invoice_file_not_found", nil)
+			return
+		}
+		ginutil.RespondError(c, response.CodeInternal, "error.order_fetch_failed", err)
+		return
+	}
+	respondInvoiceFileDownload(c, file)
 }
 
 // GetOrderPaymentChannels 获取当前用户订单可用支付渠道（按金额与商品范围过滤）
