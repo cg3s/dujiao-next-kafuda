@@ -134,7 +134,15 @@
     "terms": "服務條款",
     "privacy": "隱私政策",
     "email": "信箱",
-    "supportUrl": "線上客服"
+    "supportUrl": "線上客服",
+    "wechat": "微信聯絡",
+    "wechatGroup": "加入微信群組",
+    "wechatId": "微信號",
+    "wechatGroupQr": "微信群組 QR 碼",
+    "wechatIdHint": "複製微信號，在微信中搜尋並加入好友。",
+    "wechatGroupHint": "使用微信掃描 QR 碼，或儲存圖片後在微信中辨識 QR 碼加入群組。",
+    "wechatCopyFailed": "複製失敗，請長按或選取微信號手動複製。",
+    "wechatQrFailed": "無法載入 QR 碼，請稍後再試。"
   },
   "notFoundPage": {
     "title": "頁面不存在",

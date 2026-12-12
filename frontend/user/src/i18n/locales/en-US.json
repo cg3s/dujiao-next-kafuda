@@ -134,7 +134,15 @@
     "terms": "Terms of Service",
     "privacy": "Privacy Policy",
     "email": "Email",
-    "supportUrl": "Support"
+    "supportUrl": "Support",
+    "wechat": "Contact via WeChat",
+    "wechatGroup": "Join our WeChat group",
+    "wechatId": "WeChat ID",
+    "wechatGroupQr": "WeChat group QR code",
+    "wechatIdHint": "Copy this ID and search for it in WeChat to add us.",
+    "wechatGroupHint": "Scan the code in WeChat or save the image and open it in the WeChat scanner to join the group.",
+    "wechatCopyFailed": "Couldn’t copy the ID. Select it and copy it manually.",
+    "wechatQrFailed": "The QR code didn’t load. Please try again later."
   },
   "notFoundPage": {
     "title": "Page Not Found",

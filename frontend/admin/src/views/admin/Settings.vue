@@ -2,6 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { QrCode } from 'lucide-vue-next'
 import { adminAPI } from '@/api/admin'
 import RichEditor from '@/components/RichEditor.vue'
 import { Button } from '@/components/ui/button'
@@ -38,6 +39,7 @@ const auroraPanelRef = ref<InstanceType<typeof AuroraSettingsPanel>>()
 const spotlightPanelRef = ref<InstanceType<typeof SpotlightSettingsPanel>>()
 const siteIconPickerRef = ref<InstanceType<typeof MediaPicker> | null>(null)
 const siteLogoPickerRef = ref<InstanceType<typeof MediaPicker> | null>(null)
+const wechatGroupPickerRef = ref<InstanceType<typeof MediaPicker> | null>(null)
 const supportedLanguages = ['zh-CN', 'zh-TW', 'en-US'] as const
 type SupportedLanguage = (typeof supportedLanguages)[number]
 type SiteScriptPosition = 'head' | 'body_end'
@@ -197,6 +199,8 @@ const form = reactive({
   contact: {
     telegram: '',
     whatsapp: '',
+    wechat: '',
+    wechat_group_qr: '',
   },
   seo: {
     title: createLocalizedField(),
@@ -412,9 +416,11 @@ const fetchSettings = async () => {
         const rawCurrency = String(data.currency || 'CNY').trim().toUpperCase()
         form.currency = /^[A-Z]{3}$/.test(rawCurrency) ? rawCurrency : 'CNY'
       }
-      if (data.contact) {
-        Object.assign(form.contact, data.contact)
-      }
+      const contact = data.contact as Record<string, unknown> | undefined
+      Object.assign(form.contact, contact, {
+        wechat: typeof contact?.wechat === 'string' ? contact.wechat.trim() : '',
+        wechat_group_qr: typeof contact?.wechat_group_qr === 'string' ? contact.wechat_group_qr.trim() : '',
+      })
       const seo = data.seo as Record<string, unknown> | undefined
       if (seo) {
         ;['title', 'keywords', 'description'].forEach((field) => {
@@ -650,13 +656,18 @@ const saveRegistrationSettings = async () => {
   })
 }
 
-const saveSiteSettings = async () => {
+const invalidWechat = computed(() => {
+  const id = form.contact.wechat.trim()
+  return Array.from(id).length > 64 || /[\s\p{Cc}]/u.test(id)
+})
+
+const saveSiteSettings = async (contact: typeof form.contact) => {
   const payload = {
     key: 'site_config',
     value: {
       brand: form.brand,
       currency: String(form.currency || 'CNY').trim().toUpperCase(),
-      contact: form.contact,
+      contact,
       seo: form.seo,
       about: form.about,
       legal: form.legal,
@@ -911,9 +922,14 @@ const saveSettings = async () => {
     } else if (currentTab.value === 'dashboard') {
       await saveDashboardSettings()
     } else {
+      if (invalidWechat.value) {
+        notifyError(t('admin.settings.contact.wechatInvalid'))
+        return
+      }
+      const contact = { ...form.contact, wechat: form.contact.wechat.trim() }
       await saveRegistrationSettings()
       await saveOrderSettings()
-      await saveSiteSettings()
+      await saveSiteSettings(contact)
     }
     notifySuccess(t('admin.settings.alerts.saveSuccess'))
   } catch (err) {
@@ -1297,6 +1313,39 @@ onMounted(() => {
           <div class="space-y-2">
             <label class="text-xs font-medium text-muted-foreground">{{ t('admin.settings.contact.whatsapp') }}</label>
             <Input v-model="form.contact.whatsapp" :placeholder="t('admin.settings.contact.whatsappPlaceholder')" />
+          </div>
+          <div class="space-y-2">
+            <Label for="site-wechat" class="text-xs font-medium text-muted-foreground">{{ t('admin.settings.contact.wechat') }}</Label>
+            <Input
+              id="site-wechat"
+              v-model="form.contact.wechat"
+              :placeholder="t('admin.settings.contact.wechatPlaceholder')"
+              :aria-invalid="invalidWechat"
+              :aria-describedby="invalidWechat ? 'site-wechat-error' : undefined"
+            />
+            <p v-if="invalidWechat" id="site-wechat-error" class="text-xs text-destructive">{{ t('admin.settings.contact.wechatInvalid') }}</p>
+          </div>
+          <div class="space-y-2">
+            <Label for="site-wechat-group-qr" class="text-xs font-medium text-muted-foreground">{{ t('admin.settings.contact.wechatGroupQR') }}</Label>
+            <div class="flex flex-wrap items-center gap-3">
+              <button
+                id="site-wechat-group-qr"
+                type="button"
+                class="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-muted/20 transition-colors hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                :aria-label="t('admin.settings.contact.wechatGroupQR')"
+                @click="wechatGroupPickerRef?.openPicker()"
+              >
+                <img v-if="form.contact.wechat_group_qr" :src="getImageUrl(form.contact.wechat_group_qr)" class="h-full w-full object-contain" :alt="t('admin.settings.contact.wechatGroupQR')" />
+                <QrCode v-else class="h-7 w-7 text-muted-foreground" aria-hidden="true" />
+              </button>
+              <Button type="button" variant="outline" size="sm" @click="wechatGroupPickerRef?.openPicker()">
+                {{ t('admin.settings.contact.wechatGroupQRSelect') }}
+              </Button>
+              <Button v-if="form.contact.wechat_group_qr" type="button" variant="ghost" size="sm" @click="form.contact.wechat_group_qr = ''">
+                {{ t('admin.settings.contact.wechatGroupQRClear') }}
+              </Button>
+            </div>
+            <MediaPicker ref="wechatGroupPickerRef" v-model="form.contact.wechat_group_qr" scene="common" dialog-only />
           </div>
         </div>
       </div>

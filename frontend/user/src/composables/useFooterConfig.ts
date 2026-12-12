@@ -4,6 +4,7 @@ import { useAppStore } from '../stores/app'
 import { useNavConfig } from './useNavConfig'
 import { getImageUrl } from '../utils/image'
 import { getLocalizedText } from '../utils/resellerSiteConfig'
+import { hasContactChannels, type SiteContact } from '../utils/siteContact'
 
 /**
  * 站点页脚与品牌共享配置（classic Footer 与 atelier Layout 共用）。
@@ -16,13 +17,6 @@ export interface FooterQuickLink {
   path: string
   label: string
   icon: Component
-}
-
-export interface FooterContact {
-  telegram?: string
-  whatsapp?: string
-  email?: string
-  support_url?: string
 }
 
 export interface FooterCustomLink {
@@ -63,11 +57,9 @@ export const useFooterConfig = (options: UseFooterConfigOptions = {}) => {
     return ''
   })
 
-  const contact = computed(() => config.value?.contact as FooterContact | undefined)
+  const contact = computed(() => config.value?.contact as SiteContact | undefined)
 
-  const hasContact = computed(() => Boolean(
-    contact.value?.telegram || contact.value?.whatsapp || contact.value?.email || contact.value?.support_url
-  ))
+  const hasContact = computed(() => hasContactChannels(contact.value))
 
   const quickLinks = computed<FooterQuickLink[]>(() => {
     const items: FooterQuickLink[] = [{ path: '/', label: 'nav.home', icon: Home }]

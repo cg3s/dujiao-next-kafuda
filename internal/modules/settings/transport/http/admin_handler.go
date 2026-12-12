@@ -55,10 +55,12 @@ func (h *AdminHandler) Get(c *gin.Context) {
 	response.Success(c, value)
 }
 
-// settingFieldErrorKeys 复用分销站同名字段的文案，两边校验规则一致。
+// settingFieldErrorKeys 将设置校验错误映射到对应的多语言文案。
 var settingFieldErrorKeys = map[string]string{
-	"contact_telegram": "error.reseller_support_telegram_invalid",
-	"contact_whatsapp": "error.reseller_support_whatsapp_invalid",
+	"contact_telegram":        "error.reseller_support_telegram_invalid",
+	"contact_whatsapp":        "error.reseller_support_whatsapp_invalid",
+	"contact_wechat":          "error.contact_wechat_invalid",
+	"contact_wechat_group_qr": "error.contact_wechat_group_qr_invalid",
 }
 
 // dedicatedSettingEndpoints 有专用接口的设置：专用接口负责校验、归一化与运行时生效（如 SMTP、登录方式），

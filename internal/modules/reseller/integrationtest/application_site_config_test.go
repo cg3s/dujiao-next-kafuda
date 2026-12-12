@@ -156,8 +156,10 @@ func TestResellerSiteConfigServiceApplyPublicConfigOverlay(t *testing.T) {
 		},
 		"currency": "CNY",
 		"contact": map[string]interface{}{
-			"telegram": "https://t.me/main",
-			"whatsapp": "https://wa.me/1234567890",
+			"telegram":        "https://t.me/main",
+			"whatsapp":        "https://wa.me/1234567890",
+			"wechat":          "main_shop",
+			"wechat_group_qr": "/uploads/main-group.png",
 		},
 		"seo": map[string]interface{}{
 			"title": map[string]interface{}{"zh-CN": "主站标题", "en-US": "Main Title"},
@@ -188,11 +190,10 @@ func TestResellerSiteConfigServiceApplyPublicConfigOverlay(t *testing.T) {
 	if contact["email"] != "help@shop.example.test" || contact["support_url"] != "https://shop.example.test/support" {
 		t.Fatalf("reseller contact fields should be emitted, got %+v", contact)
 	}
-	if _, exists := contact["telegram"]; exists {
-		t.Fatalf("empty reseller contact must not fall back to main site, got %+v", contact)
-	}
-	if _, exists := contact["whatsapp"]; exists {
-		t.Fatalf("empty reseller contact must not fall back to main site, got %+v", contact)
+	for _, field := range []string{"telegram", "whatsapp", "wechat", "wechat_group_qr"} {
+		if _, exists := contact[field]; exists {
+			t.Fatalf("empty reseller contact must not fall back to main site, got %+v", contact)
+		}
 	}
 	seo := resellerSiteConfigTestMap(out["seo"])
 	title := resellerSiteConfigTestMap(seo["title"])
@@ -208,6 +209,20 @@ func TestResellerSiteConfigServiceApplyPublicConfigOverlay(t *testing.T) {
 	tenantPayload := out["tenant"].(map[string]interface{})
 	if tenantPayload["mode"] != "reseller" || tenantPayload["host"] != "shop.example.test" {
 		t.Fatalf("unexpected tenant payload: %+v", tenantPayload)
+	}
+	if err := svc.ResetAdminSiteConfig(context.Background(), resellerID); err != nil {
+		t.Fatal(err)
+	}
+	out, err = svc.ApplyPublicConfigOverlay(context.Background(), tenant, base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	contact = resellerSiteConfigTestMap(out["contact"])
+	if contact["wechat"] != nil || contact["wechat_group_qr"] != nil || contact["telegram"] != "https://t.me/main" {
+		t.Fatalf("reseller without settings must omit main-site WeChat contacts: %+v", contact)
+	}
+	if main := resellerSiteConfigTestMap(base["contact"]); main["wechat"] != "main_shop" || main["wechat_group_qr"] != "/uploads/main-group.png" {
+		t.Fatalf("overlay changed main-site contacts: %+v", main)
 	}
 }
 

@@ -134,7 +134,15 @@
     "terms": "服务条款",
     "privacy": "隐私政策",
     "email": "邮箱",
-    "supportUrl": "在线客服"
+    "supportUrl": "在线客服",
+    "wechat": "微信联系",
+    "wechatGroup": "加入微信群",
+    "wechatId": "微信号",
+    "wechatGroupQr": "微信群二维码",
+    "wechatIdHint": "复制微信号，在微信中搜索并添加好友。",
+    "wechatGroupHint": "用微信扫一扫，或保存图片后在微信中识别二维码入群。",
+    "wechatCopyFailed": "复制失败，请长按或选中微信号手动复制。",
+    "wechatQrFailed": "二维码加载失败，请稍后重试。"
   },
   "notFoundPage": {
     "title": "页面不存在",

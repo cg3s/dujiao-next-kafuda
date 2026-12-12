@@ -370,6 +370,11 @@ func (s *SiteConfigService) ApplyPublicConfigOverlay(ctx context.Context, tenant
 	}
 	// 主站的统计/客服等自定义脚本不能在白标分销站上运行，否则主站能看到分销站顾客
 	out["scripts"] = []interface{}{}
+	// 微信联系方式仅供主站使用，未保存站点设置的分销站也不能继承。
+	if contact, ok := out["contact"].(map[string]interface{}); ok {
+		delete(contact, "wechat")
+		delete(contact, "wechat_group_qr")
+	}
 	brand, _ := out["brand"].(map[string]interface{})
 	if brand == nil {
 		brand = map[string]interface{}{}

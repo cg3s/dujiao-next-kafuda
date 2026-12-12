@@ -61,6 +61,10 @@
               <MessageCircle class="h-4 w-4" />
               <span>WhatsApp</span>
             </a>
+            <WeChatContact
+              :contact="contactConfig"
+              class="inline-flex h-11 items-center gap-2.5 rounded-full border bg-background px-5 text-sm font-semibold text-foreground transition-colors hover:border-primary hover:bg-primary hover:text-primary-foreground"
+            />
             <a
               v-if="contactConfig?.email"
               :href="`mailto:${contactConfig.email}`"
@@ -88,6 +92,7 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
+import WeChatContact from '@/components/WeChatContact.vue'
 import { Check, Headphones, Mail, MessageCircle, Send } from 'lucide-vue-next'
 import { useAbout } from '../../composables/useAbout'
 

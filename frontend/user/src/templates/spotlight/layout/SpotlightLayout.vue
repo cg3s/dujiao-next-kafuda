@@ -448,6 +448,7 @@
         <div>&copy; {{ currentYear }} {{ brandSiteName }}</div>
 
         <div class="flex flex-wrap items-center gap-x-5 gap-y-1.5">
+          <WeChatContact :contact="contact" class="inline-flex items-center gap-1.5 py-1.5 transition-colors hover:text-foreground" />
           <RouterLink to="/terms" class="transition-colors hover:text-foreground">{{ t('footer.terms') }}</RouterLink>
           <RouterLink to="/privacy" class="transition-colors hover:text-foreground">{{ t('footer.privacy') }}</RouterLink>
           <a
@@ -496,6 +497,7 @@ import { useCartStore } from '../../../stores/cart'
 import { useUserAuthStore } from '../../../stores/userAuth'
 import { useLocalized } from '../../../composables/useProduct'
 import { useNavConfig, type NavItem } from '../../../composables/useNavConfig'
+import WeChatContact from '@/components/WeChatContact.vue'
 import { useFooterConfig } from '../../../composables/useFooterConfig'
 import { isSingleItemDirectType } from '../../../utils/directPurchase'
 import { getFirstImageUrl, getImageUrl } from '../../../utils/image'
@@ -533,6 +535,7 @@ const {
   brandSiteName,
   brandInitial,
   brandLogo,
+  contact,
   footerLinks,
 } = useFooterConfig({ includeNotice: true })
 

@@ -1,12 +1,16 @@
 package settingsapp
 
 import (
-	settingsstorefront "github.com/dujiao-next/internal/modules/settings/schema/storefront"
-	settingsvalue "github.com/dujiao-next/internal/modules/settings/schema/value"
+	"net/url"
+	"path"
 	"regexp"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/dujiao-next/internal/constants"
+	settingsstorefront "github.com/dujiao-next/internal/modules/settings/schema/storefront"
+	settingsvalue "github.com/dujiao-next/internal/modules/settings/schema/value"
 	"github.com/dujiao-next/internal/shared/contactlink"
 	"github.com/dujiao-next/internal/shared/jsonmap"
 )
@@ -137,17 +141,32 @@ func normalizeSiteFooterLinks(raw interface{}) []interface{} {
 }
 
 func normalizeSiteContact(raw interface{}) map[string]interface{} {
-	result := map[string]interface{}{
-		"telegram": "",
-		"whatsapp": "",
+	contact, _ := raw.(map[string]interface{})
+	return map[string]interface{}{
+		"telegram":        normalizeSettingText(contact["telegram"]),
+		"whatsapp":        normalizeSettingText(contact["whatsapp"]),
+		"wechat":          normalizeSettingText(contact["wechat"]),
+		"wechat_group_qr": normalizeSettingText(contact["wechat_group_qr"]),
 	}
-	contactMap, ok := raw.(map[string]interface{})
-	if !ok {
-		return result
+}
+
+func isSpaceOrControl(r rune) bool {
+	return unicode.IsSpace(r) || unicode.IsControl(r)
+}
+
+func isSafeWeChatGroupQR(raw string) bool {
+	if strings.IndexFunc(raw, isSpaceOrControl) >= 0 || strings.Contains(raw, "\\") {
+		return false
 	}
-	result["telegram"] = normalizeSettingText(contactMap["telegram"])
-	result["whatsapp"] = normalizeSettingText(contactMap["whatsapp"])
-	return result
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.User != nil {
+		return false
+	}
+	if strings.HasPrefix(raw, "/uploads/") {
+		// 在解码后的路径上检查，避免编码的 ../ 越过上传目录。
+		return path.Clean(parsed.Path) == parsed.Path && !strings.Contains(parsed.Path, "\\")
+	}
+	return (parsed.Scheme == "http" || parsed.Scheme == "https") && parsed.Hostname() != ""
 }
 
 // SettingFieldError 表示设置中某个字段校验失败，Field 供 handler 映射为 i18n 文案。
@@ -167,6 +186,12 @@ func validateSiteSetting(value jsonmap.JSON) error {
 	}
 	if whatsApp, _ := contact["whatsapp"].(string); whatsApp != "" && !contactlink.IsWhatsApp(whatsApp) {
 		return &SettingFieldError{Field: "contact_whatsapp"}
+	}
+	if wechat, _ := contact["wechat"].(string); utf8.RuneCountInString(wechat) > 64 || strings.IndexFunc(wechat, isSpaceOrControl) >= 0 {
+		return &SettingFieldError{Field: "contact_wechat"}
+	}
+	if qr, _ := contact["wechat_group_qr"].(string); qr != "" && !isSafeWeChatGroupQR(qr) {
+		return &SettingFieldError{Field: "contact_wechat_group_qr"}
 	}
 	if auroraCfg, ok := value["aurora_config"].(map[string]interface{}); ok {
 		if invalidField := settingsstorefront.ValidateAuroraConfigField(auroraCfg); invalidField != "" {

@@ -372,6 +372,10 @@
                 <MessageCircle class="h-3.5 w-3.5 text-primary" />
                 <span>WhatsApp</span>
               </a>
+              <WeChatContact
+                :contact="contact"
+                class="inline-flex h-8.5 items-center gap-2 rounded-[10px] border bg-background px-3 text-[12.5px] font-medium text-foreground/85 transition-colors hover:border-primary/40 hover:bg-secondary hover:text-foreground"
+              />
               <a
                 v-if="contact?.email"
                 :href="`mailto:${contact.email}`"
@@ -441,6 +445,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import WeChatContact from '@/components/WeChatContact.vue'
 import {
   ClipboardList,
   Github,

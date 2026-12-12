@@ -3,6 +3,7 @@ package settingsapp
 import (
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/dujiao-next/internal/config"
@@ -725,6 +726,18 @@ func TestUpdateSiteSettingValidatesContactLinks(t *testing.T) {
 	}{
 		{map[string]interface{}{"whatsapp": "https://example.com/logo.png"}, "contact_whatsapp"},
 		{map[string]interface{}{"telegram": "javascript:alert(1)"}, "contact_telegram"},
+		{map[string]interface{}{"wechat": strings.Repeat("a", 65)}, "contact_wechat"},
+		{map[string]interface{}{"wechat": "wx\u3000id"}, "contact_wechat"},
+		{map[string]interface{}{"wechat": "wx\x00id"}, "contact_wechat"},
+		{map[string]interface{}{"wechat_group_qr": "javascript:alert(1)"}, "contact_wechat_group_qr"},
+		{map[string]interface{}{"wechat_group_qr": "data:image/png;base64,abc"}, "contact_wechat_group_qr"},
+		{map[string]interface{}{"wechat_group_qr": "//example.test/group.png"}, "contact_wechat_group_qr"},
+		{map[string]interface{}{"wechat_group_qr": "https://user:pass@example.test/group.png"}, "contact_wechat_group_qr"},
+		{map[string]interface{}{"wechat_group_qr": "https:///group.png"}, "contact_wechat_group_qr"},
+		{map[string]interface{}{"wechat_group_qr": "/uploads/"}, "contact_wechat_group_qr"},
+		{map[string]interface{}{"wechat_group_qr": "/uploads/%2e%2e/private.png"}, "contact_wechat_group_qr"},
+		{map[string]interface{}{"wechat_group_qr": "/uploads/..\\private.png"}, "contact_wechat_group_qr"},
+		{map[string]interface{}{"wechat_group_qr": "/other/group.png"}, "contact_wechat_group_qr"},
 	}
 	for _, tc := range cases {
 		_, err := svc.Update(constants.SettingKeySiteConfig, map[string]interface{}{"contact": tc.contact})
@@ -744,6 +757,37 @@ func TestUpdateSiteSettingValidatesContactLinks(t *testing.T) {
 	}
 	if _, err := svc.Update(constants.SettingKeySiteConfig, map[string]interface{}{"contact": map[string]interface{}{}}); err != nil {
 		t.Fatalf("empty contact links rejected: %v", err)
+	}
+}
+
+func TestSiteWeChatContactRoundTrip(t *testing.T) {
+	svc := NewService(newMockSettingRepo())
+	for _, tc := range []struct{ id, qr string }{
+		{"  wx_shop  ", " /uploads/site/2026/12/group.png "},
+		{"", "https://cdn.example.test/qr?size=500&v=1"},
+		{strings.Repeat("a", 64), ""},
+		{"wx_shop", "http://cdn.example.test/group.png"},
+		{" ", " "},
+	} {
+		result, err := svc.UpdateWithEffects(constants.SettingKeySiteConfig, map[string]interface{}{
+			"contact": map[string]interface{}{
+				"telegram": "https://t.me/shop", "wechat": tc.id, "wechat_group_qr": tc.qr,
+			},
+		})
+		if err != nil || !result.HasEffect(EffectInvalidatePublicConfigCache) {
+			t.Fatalf("update contact %+v: effects=%v err=%v", tc, result.Effects, err)
+		}
+		public, err := svc.GetConfig(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := map[string]interface{}{
+			"telegram": "https://t.me/shop", "whatsapp": "",
+			"wechat": strings.TrimSpace(tc.id), "wechat_group_qr": strings.TrimSpace(tc.qr),
+		}
+		if !reflect.DeepEqual(result.Value["contact"], want) || !reflect.DeepEqual(public["contact"], want) {
+			t.Fatalf("saved=%v public=%v want=%v", result.Value["contact"], public["contact"], want)
+		}
 	}
 }
 

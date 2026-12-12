@@ -57,6 +57,10 @@
               </svg>
               <span class="font-semibold">WhatsApp</span>
             </a>
+            <WeChatContact
+              :contact="contactConfig"
+              class="flex items-center justify-center gap-3 rounded-2xl bg-secondary px-6 py-4 text-foreground transition-colors hover:bg-foreground hover:text-background font-semibold"
+            />
             <a v-if="contactConfig?.email" :href="`mailto:${contactConfig.email}`"
               class="flex items-center justify-center gap-3 rounded-2xl bg-secondary px-6 py-4 text-foreground transition-colors hover:bg-foreground hover:text-background">
               <Mail class="w-6 h-6 text-amber-500" />
@@ -77,6 +81,7 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
+import WeChatContact from '@/components/WeChatContact.vue'
 import { Check, Mail, Headphones } from 'lucide-vue-next'
 import { useAbout } from '../composables/useAbout'
 

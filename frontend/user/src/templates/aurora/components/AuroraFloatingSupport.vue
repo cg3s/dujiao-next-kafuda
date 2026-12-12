@@ -66,6 +66,10 @@
               <span>{{ actionLabel }}</span>
             </a>
 
+            <WeChatContact
+              :contact="contact"
+              class="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-border bg-background px-2.5 text-xs font-medium text-foreground hover:border-primary/40 hover:text-primary"
+            />
             <div v-if="fallbackContacts.length" class="grid grid-cols-2 gap-1.5">
               <a
                 v-for="item in fallbackContacts"
@@ -100,6 +104,8 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Check, Copy, ExternalLink, Headphones, X } from 'lucide-vue-next'
+import WeChatContact from '@/components/WeChatContact.vue'
+import { resolveWeChatContact } from '../../../utils/siteContact'
 import { useAppStore } from '../../../stores/app'
 import { getImageUrl } from '../../../utils/image'
 import { isSafeAuroraHref, readAuroraConfig, resolveAuroraLocalized } from '../utils/auroraConfig'
@@ -163,7 +169,7 @@ const fallbackContacts = computed(() => {
 
 const visible = computed(() => {
   if (supportCfg.value?.enabled === false) return false
-  return Boolean(qrImageUrl.value || accountValue.value || primaryActionUrl.value || fallbackContacts.value.length)
+  return Boolean(qrImageUrl.value || accountValue.value || primaryActionUrl.value || fallbackContacts.value.length || resolveWeChatContact(contact.value))
 })
 
 const copyAccount = async () => {
