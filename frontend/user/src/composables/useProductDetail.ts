@@ -462,6 +462,8 @@ export function useProductDetail(options: {
     }
     if (isHostedRecharge.value) {
       return buildHostedRechargeSkuPlans(activeSkus.value, t('hostedRecharge.unknownPlan'), {
+        locale: appStore.locale,
+        oneMonth: t('hostedRecharge.oneMonth'),
         getPriceCents: getSkuComparablePriceCents,
         manualSort: isDirectManualSort.value,
       })

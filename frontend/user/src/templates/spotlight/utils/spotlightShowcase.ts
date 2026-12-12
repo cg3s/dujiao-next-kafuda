@@ -1,4 +1,5 @@
 import { amountToCents, centsToAmount } from '../../../utils/money.ts'
+import type { DirectSkuSpecOption } from '../../../utils/directPurchase.ts'
 
 export const SPOTLIGHT_MAX_PILL_ITEMS = 5
 
@@ -310,7 +311,7 @@ export function resolveSpotlightSkuCardTheme(
     usedIds?: Set<string>
   },
 ): SpotlightAccentTheme {
-  const token = `${String(specKey ?? '')} ${String(specLabel ?? '')}`.toLowerCase()
+  const token = `${String(specKey ?? '').replace(/_/g, ' ')} ${String(specLabel ?? '')}`.toLowerCase()
   const slug = String(options?.productSlug ?? '').toLowerCase()
   const isSms = /\bsms\b|接码|接碼|验证码|驗證碼/.test(`${token} ${slug}`)
   const isCredit =
@@ -371,8 +372,12 @@ export function parseSpotlightSpecDisplay(
 
   let period: SpotlightBillingPeriod = null
   let cleaned = original
+  const oneMonth = original.match(/\s+(1\s*(?:[个個]月|month))$/i)
 
-  if (/\b(?:12\s*m|1\s*y|yearly|annual)\b|年付|年卡|包年/i.test(cleaned)) {
+  if (oneMonth) {
+    period = 'month'
+    cleaned = original.slice(0, oneMonth.index).trim()
+  } else if (/\b(?:12\s*m|1\s*y|yearly|annual)\b|年付|年卡|包年/i.test(cleaned)) {
     period = 'year'
     cleaned = cleaned.replace(/(?:[\s·/_-]*(?:\b(?:12\s*m|1\s*y|yearly|annual)\b|年付|年卡|包年))/gi, '').trim()
   } else if (/\b(?:6\s*m|half[\s_-]*year)\b|半年/i.test(cleaned)) {
@@ -396,7 +401,7 @@ export function parseSpotlightSpecDisplay(
       /\b(?:codex|credit|credits|points?)\b|点数|點數/i.test(original))
 
   let sublabel = ''
-  if (period === 'month') sublabel = 'Monthly'
+  if (period === 'month') sublabel = oneMonth?.[1] || 'Monthly'
   else if (period === 'quarter') sublabel = isEn ? 'Quarterly' : (isZhTW ? '季度方案' : '季度方案')
   else if (period === 'half_year') sublabel = isEn ? '6 Months' : '6 Months'
   else if (period === 'year') sublabel = 'Yearly'
@@ -466,7 +471,7 @@ export interface SpotlightSkuSlide {
 
 export interface BuildSpotlightSkuSlidesInput {
   isDirectOrHosted: boolean
-  directSpecs: Array<{ value: string; label: string; group?: string }>
+  directSpecs: DirectSkuSpecOption[]
   activeSkus: any[]
   productTitle: string
   productSlug?: string
@@ -491,8 +496,8 @@ export function buildSpotlightSkuSlides(input: BuildSpotlightSkuSlidesInput): Sp
   const fallbackSublabel = String(input.fallbackSublabel || '').trim()
 
   if (input.isDirectOrHosted && input.directSpecs.length > 0) {
-    const subscriptions: Array<{ value: string; label: string; group?: string }> = []
-    const credits: Array<{ value: string; label: string; group?: string }> = []
+    const subscriptions: DirectSkuSpecOption[] = []
+    const credits: DirectSkuSpecOption[] = []
     for (const plan of input.directSpecs) {
       const isCredit = plan.group === 'credits' || (!plan.group && plan.value.startsWith('codex_'))
       if (isCredit) credits.push({ ...plan, group: 'credits' })
@@ -502,16 +507,24 @@ export function buildSpotlightSkuSlides(input: BuildSpotlightSkuSlidesInput): Sp
     let creditIdx = 0
     return ordered.map((plan, index) => {
       const isCredit = plan.group === 'credits'
-      const rawLabel = isCredit && input.formatCreditLabel
+      const rawLabel = isCredit && !plan.defaultLabel && input.formatCreditLabel
         ? input.formatCreditLabel(plan.label)
         : plan.label
-      const parsed = parseSpotlightSpecDisplay(rawLabel, {
+      const sourceLabel = plan.defaultLabel || rawLabel
+      const parsed = parseSpotlightSpecDisplay(sourceLabel, {
         group: plan.group,
         locale: input.locale,
         fallbackTitle: productTitle,
         fallbackSublabel,
       })
-      const accent = resolveSpotlightSkuCardTheme(plan.value, rawLabel, index, {
+      // A custom name can omit the billing period. Keep it tied to the original plan.
+      if (plan.defaultLabel) {
+        const suffix = ' ' + parsed.sublabel
+        parsed.specTitle = parsed.period && rawLabel.endsWith(suffix)
+          ? rawLabel.slice(0, -suffix.length).trim()
+          : rawLabel
+      }
+      const accent = resolveSpotlightSkuCardTheme(plan.value, sourceLabel, index, {
         group: plan.group,
         productSlug,
         creditIndex: isCredit ? creditIdx++ : undefined,

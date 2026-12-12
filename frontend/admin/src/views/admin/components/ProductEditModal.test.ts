@@ -1,5 +1,6 @@
 import { createApp, h, nextTick, reactive, type App } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import i18n from '@/i18n'
 import ProductEditModal from './ProductEditModal.vue'
 
 const api = vi.hoisted(() => ({
@@ -20,7 +21,8 @@ vi.mock('@/components/admin/MediaPicker.vue', () => ({ default: { render: () => 
 vi.mock('vue-i18n', async (importOriginal) => {
   const actual = await importOriginal<typeof import('vue-i18n')>()
   const { ref } = await import('vue')
-  const t = (key: string, params: Record<string, unknown> = {}) => [key, ...Object.values(params)].join(' ')
+  const t = (key: string, params: Record<string, unknown> = {}, options?: { locale: typeof i18n.global.locale.value }) =>
+    options?.locale ? i18n.global.t(key, params, options) : [key, ...Object.values(params)].join(' ')
   return { ...actual, useI18n: () => ({ t, locale: ref('zh-CN') }) }
 })
 vi.mock('@/components/ui/dialog', async () => {
@@ -186,6 +188,111 @@ describe('ProductEditModal product loading', () => {
     second.resolve(productResponse(1, 'PH'))
     await flushRequests()
     expect(host.querySelector('form')).not.toBeNull()
+  })
+})
+
+describe('ProductEditModal Quefa storefront plan names', () => {
+  const planInput = () => [...host.querySelectorAll('label')]
+    .find(label => label.textContent?.includes('quefa.storefrontPlanLabel'))!.querySelector('input')!
+  const clickButton = async (text: string) => {
+    const button = [...host.querySelectorAll('button')].find(el => el.textContent?.trim() === text)!
+    button.click()
+    await flushRequests()
+  }
+  const selectTab = async (name: string) => {
+    const tab = [...host.querySelectorAll('[role="tab"]')].find(el => el.textContent?.trim() === name)!
+    tab.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }))
+    await nextTick()
+  }
+  const editName = async (text: string) => {
+    const input = planInput()
+    input.value = text
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await nextTick()
+  }
+  const openProduct = async (mapped = false) => {
+    const product = productResponse(9, 'PH').data.data
+    const codes = ['chatgpt_plus_cdk_1m', 'chatgpt_plus_pro20x_ph_1m', 'chatgpt_pro20x_cdk_1m', 'codex_250', 'custom_bundle']
+    const catalogItem = (product_code: string) => ({
+      product_code, title: product_code, currency: 'CNY', supply_price: '100', available: true,
+    })
+    const products = codes.map(catalogItem)
+    api.getProduct.mockResolvedValue({ data: { data: {
+      ...product, fulfillment_type: 'quefa_hosted', is_mapped: mapped,
+      skus: codes.map((code, index) => ({
+        ...product.skus[0], id: index + 1, sku_code: code,
+        spec_values: {
+          product_code: code, 'zh-CN': 'SKU ' + index,
+          ...(index === 0 && { 'plan_label_zh-CN': '原名称', 'plan_label_en-US': 'Original Plus' }),
+          ...(index === 4 && { plan: 'pro_20x_1m' }),
+        },
+      })),
+    } } })
+    api.getQuefaCatalog.mockResolvedValue({ data: { data: { products } } })
+    api.syncQuefaCatalog.mockResolvedValue({ data: { data: {
+      products: [catalogItem('chatgpt_plus_eg_cdk_1m'), ...products],
+    } } })
+    const context = mountModal()
+    context.productId = 9
+    context.open = true
+    await flushRequests()
+  }
+
+  it('shares translated labels across channels and new regions while keeping other plans and SKU names separate', async () => {
+    await openProduct()
+    expect(planInput().value).toBe('原名称')
+    expect(planInput().placeholder).toBe('Plus 1个月')
+    await editName('  自定义月卡  ')
+    await selectTab('Plus Pro 20x 1M (1)')
+    expect(planInput().value.trim()).toBe('自定义月卡')
+    await clickButton('admin.common.lang.zhTW')
+    expect(planInput().placeholder).toBe('Plus 1個月')
+    expect(planInput().value).toBe('')
+    await editName('自訂月卡')
+    await clickButton('admin.common.lang.enUS')
+    expect(planInput().value).toBe('Original Plus')
+    await selectTab('Pro 20x 1M (1)')
+    expect(planInput().placeholder).toBe('Pro 200 1 month')
+    expect(planInput().value).toBe('')
+    await editName('Premium')
+    await selectTab('Custom Bundle (1)')
+    expect(planInput().value).toBe('Premium')
+    await selectTab('Codex 250 (1)')
+    expect(planInput().placeholder).toBe('250')
+    await editName('250 credits')
+    await clickButton('quefa.syncCatalog')
+    expect(api.syncQuefaCatalog).toHaveBeenCalledOnce()
+    const { skus } = submitUpdate()
+    expect(skus).toHaveLength(6)
+    for (const sku of skus.slice(0, 3)) {
+      expect(sku.spec_values).toMatchObject({
+        'plan_label_zh-CN': '自定义月卡', 'plan_label_zh-TW': '自訂月卡', 'plan_label_en-US': 'Original Plus',
+      })
+    }
+    expect(skus[0].is_active).toBe(false)
+    expect(skus[1].spec_values['zh-CN']).toBe('SKU 0')
+    expect(skus[2].spec_values['zh-CN']).toBe('SKU 1')
+    expect(skus[3].spec_values['plan_label_en-US']).toBe('Premium')
+    expect(skus[4].spec_values['plan_label_en-US']).toBe('250 credits')
+    expect(skus[5].spec_values).toMatchObject({ plan: 'pro_20x_1m', 'plan_label_en-US': 'Premium' })
+  })
+
+  it('clears only the selected locale across the plan and never persists placeholder text', async () => {
+    await openProduct()
+    await selectTab('Plus Pro 20x 1M (1)')
+    await editName(' ')
+    await clickButton('quefa.syncCatalog')
+    const { skus } = submitUpdate()
+    for (const sku of skus) {
+      expect(sku.spec_values).not.toHaveProperty('plan_label_zh-CN')
+      expect(sku.spec_values).not.toHaveProperty('plan_label_zh-TW')
+    }
+    expect(skus[0].spec_values['plan_label_en-US']).toBe('Original Plus')
+  })
+
+  it('disables the storefront name on mapped products', async () => {
+    await openProduct(true)
+    expect(planInput().disabled).toBe(true)
   })
 })
 

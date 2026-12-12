@@ -1839,6 +1839,7 @@
     "notice": "每单限购 1 件。付款后可直接在订单详情页提交 ChatGPT Session JSON 自动直充，实时查看进度，无需手动兑换卡密。",
     "walletOnlyUnavailable": "当前仅余额支付模式下暂不支持自动直充商品。",
     "planTitle": "选择规格",
+    "oneMonth": "1个月",
     "subscriptions": "ChatGPT 订阅",
     "credits": "Codex 点数",
     "regionTitle": "选择地区",
@@ -2298,7 +2299,6 @@
       "buyNow": "确认订单",
       "viewDetails": "商品说明",
       "viewDetailsAndGuide": "商品说明与教程",
-      "hasTutorialBadge": "含教程",
       "fullPageLink": "完整详情",
       "detailsEmpty": "暂无更多商品说明",
       "closeModal": "我知道了"

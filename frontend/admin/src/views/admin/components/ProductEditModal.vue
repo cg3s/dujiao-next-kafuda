@@ -23,6 +23,12 @@ import {
   resolveQuefaCountry,
   resolveQuefaPlan,
 } from '@/utils/quefaCatalog'
+import {
+  formatDirectCreditPlanLabel,
+  formatHostedPlanLabel,
+  getHostedRechargeSkuPlan,
+  hostedPlanLabelKey,
+} from '../../../../../shared/hostedPlans'
 
 const props = defineProps<{
   modelValue: boolean
@@ -606,7 +612,9 @@ const normalizeSKUsForSubmit = () => {
     }
     const manualStockTotal = form.fulfillment_type === 'manual' ? toSafeStockTotal(item.manual_stock_total) : 0
     const stockUnchanged = item.id > 0 && form.fulfillment_type === 'manual' && manualStockTotal === item.original_manual_stock_total
-    const specValues = normalizeSpecValues(item.spec_values)
+    const specValues = normalizeSpecValues(isQuefa.value
+      ? { ...item.spec_values, ...quefaStorefrontPlans.value.get(getHostedRechargeSkuPlan(item))?.labels }
+      : item.spec_values)
     const skuAffiliateRate = parseOptionalRate(item.affiliate_rate_percent)
     if (skuAffiliateRate !== '' && !isValidAffiliateRate(skuAffiliateRate)) {
       throw new Error(t('admin.products.errors.skuAffiliateRateInvalid', { index: index + 1 }))
@@ -951,6 +959,39 @@ const unknownSKUPlan = '__unknown__'
 const skuPlan = (sku: SKUFormItem) =>
   (isQuefa.value ? resolveQuefaPlan(sku) : sku.spec_values.plan?.trim()) || unknownSKUPlan
 
+// An upstream tab can represent one channel of a storefront plan. Keep its name
+// shared across all regions and channels, including new rows from catalog sync.
+const quefaStorefrontPlans = computed(() => {
+  const groups = new Map<string, { plan: string; skus: SKUFormItem[]; labels: Record<string, string> }>()
+  if (!isQuefa.value) return groups
+  for (const sku of form.skus) {
+    const plan = getHostedRechargeSkuPlan(sku)
+    let group = groups.get(plan)
+    if (!group) {
+      group = { plan, skus: [], labels: {} }
+      groups.set(plan, group)
+    }
+    group.skus.push(sku)
+    for (const lang of directSpecLocales) {
+      const key = hostedPlanLabelKey(lang)
+      const label = sku.spec_values[key]
+      if (label) group.labels[key] ||= label
+    }
+  }
+  return groups
+})
+const activeStorefrontPlans = computed(() => Array.from(quefaStorefrontPlans.value.values())
+  .filter(({ skus }) => skus.some(sku => skuPlan(sku) === activeSKUPlan.value)))
+const storefrontLabelKey = computed(() => hostedPlanLabelKey(currentLang.value))
+const setStorefrontPlanLabel = (skus: SKUFormItem[], value: string | number) => {
+  for (const sku of skus) sku.spec_values[storefrontLabelKey.value] = String(value)
+}
+const storefrontPlanPlaceholder = (plan: string) => {
+  if (plan === unknownSKUPlan) return t('kafuda.unknownPlan')
+  const label = formatHostedPlanLabel(plan, t('quefa.oneMonth', {}, { locale: currentLang.value }))
+  return plan.startsWith('codex_') ? formatDirectCreditPlanLabel(label) : label
+}
+
 const regionNames = computed(() => new Intl.DisplayNames([locale.value], { type: 'region' }))
 const skuRegionLabel = (sku: SKUFormItem) => {
   const region = isQuefa.value ? resolveQuefaCountry(sku) : sku.spec_values.country?.trim().toUpperCase()
@@ -1010,9 +1051,7 @@ const directSKUPlans = computed(() => {
   return sorted.map(({ plan, count }) => {
     const name = plan === unknownSKUPlan
       ? t('kafuda.unknownPlan')
-      : plan.replace(/[_-]+/g, ' ')
-        .replace(/([a-z])(\d+x\b)/gi, '$1 $2')
-        .replace(/\b(\d+[my]|[a-z])/gi, token => token.toUpperCase())
+      : formatHostedPlanLabel(plan)
     return { value: plan, label: `${name} (${count})` }
   })
 })
@@ -1665,6 +1704,20 @@ watch(
                 </TabsTrigger>
               </TabsList>
               <component :is="directSKUPlans.length ? TabsContent : 'div'" v-bind="directSKUPlans.length ? { value: activeSKUPlan } : {}" class="space-y-4">
+                <div v-for="group in activeStorefrontPlans" :key="group.plan" class="flex flex-wrap items-center gap-2">
+                  <label class="flex flex-wrap items-center gap-2 text-xs font-medium">
+                    {{ t('quefa.storefrontPlanLabel', { lang: getCurrentLangName() }) }}
+                    <span v-if="activeStorefrontPlans.length > 1">{{ formatHostedPlanLabel(group.plan) }}</span>
+                    <Input
+                      :model-value="group.labels[storefrontLabelKey] || ''"
+                      :placeholder="storefrontPlanPlaceholder(group.plan)"
+                      :disabled="editingIsMapped"
+                      class="h-8 w-full sm:w-56 text-xs"
+                      @update:model-value="setStorefrontPlanLabel(group.skus, $event)"
+                    />
+                  </label>
+                  <p class="text-xs text-muted-foreground">{{ t('quefa.storefrontPlanHint') }}</p>
+                </div>
                 <div v-if="isQuefa && visibleSKUs.length === 0" class="rounded-lg border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
                   {{ t('quefa.catalogFilters.noMatches') }}
                 </div>

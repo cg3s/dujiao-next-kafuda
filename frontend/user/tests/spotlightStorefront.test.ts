@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { buildHostedRechargeSkuPlans, formatDirectCreditPlanLabel } from '../src/utils/directPurchase.ts'
 import {
   SPOTLIGHT_MAX_PILL_ITEMS,
   buildSpotlightMonogram,
@@ -112,6 +113,8 @@ test('spotlight template is registered and defines complete white-labeled keys i
     assert.ok(json.spotlight?.stage?.prevSpec, `${locale} missing spotlight.stage.prevSpec`)
     assert.ok(json.spotlight?.stage?.nextSpec, `${locale} missing spotlight.stage.nextSpec`)
     assert.ok(json.spotlight?.card?.buyNow, `${locale} missing spotlight.card.buyNow`)
+    assert.ok(json.spotlight.card.viewDetailsAndGuide)
+    assert.equal(json.spotlight.card.hasTutorialBadge, undefined)
     assert.ok(json.spotlight?.orders?.lookupToggle, `${locale} missing spotlight.orders.lookupToggle`)
     assert.doesNotMatch(source, /gptibo|小怪兽/i, `${locale} must stay white-labeled`)
   }
@@ -156,6 +159,36 @@ test('spotlight SKU bank-card palettes give every subscription and credit spec a
   assert.equal(slides[2]!.specTitle, 'Pro 20×')
   assert.equal(slides[3]!.specTitle, 'Pro 50×')
   assert.equal(slides[4]!.period, null)
+})
+
+test('hosted plan titles, pagination and billing stay consistent with the picker after renaming', () => {
+  const directSpecs = buildHostedRechargeSkuPlans([
+    { sku_code: 'chatgpt_plus_cdk_1m' },
+    { sku_code: 'chatgpt_pro_5x_cdk_1m' },
+    { sku_code: 'chatgpt_pro_20x_cdk_1m', spec_values: { 'plan_label_zh-CN': '尊享版' } },
+    { sku_code: 'chatgpt_pro_50x_cdk_1m', spec_values: { 'plan_label_zh-CN': '旗舰版 1个月' } },
+    { sku_code: 'codex_250' },
+    { sku_code: 'codex_500', spec_values: { 'plan_label_zh-CN': 'Codex 500 点' } },
+  ], 'Other', { locale: 'zh-CN', oneMonth: '1个月' })
+  const slides = buildSpotlightSkuSlides({
+    isDirectOrHosted: true, directSpecs, activeSkus: [], productTitle: 'ChatGPT', locale: 'zh-CN',
+    skuDisplayText: () => '', isSkuPurchasable: () => true, formatCreditLabel: formatDirectCreditPlanLabel,
+  })
+  assert.deepEqual(slides.map(s => s.planValue), directSpecs.map(p => p.value))
+  assert.deepEqual(slides.map(s => s.dotLabel), [
+    'Plus 1个月', 'Pro 100 1个月', '尊享版', '旗舰版 1个月', '250', 'Codex 500 点',
+  ])
+  assert.deepEqual(slides.map(s => s.specTitle), ['Plus', 'Pro 100', '尊享版', '旗舰版', '250', 'Codex 500 点'])
+  assert.deepEqual(slides.slice(0, 4).map(s => s.accent.id), [
+    'obsidian-jade', 'matte-navy', 'midnight-violet', 'sovereign-gold',
+  ])
+  assert.ok(slides.slice(0, 4).every(s => s.sublabel === '1个月' && s.period === 'month'))
+  assert.ok(slides.slice(4).every(s => s.period === null && s.group === 'credits'))
+  for (const duration of ['1個月', '1 month']) {
+    assert.deepEqual(parseSpotlightSpecDisplay(`Pro 500 ${duration}`), {
+      specTitle: 'Pro 500', sublabel: duration, period: 'month',
+    })
+  }
 })
 
 test('parseSpotlightSpecDisplay and formatSpotlightCardPrice format prices and cycles crisply', () => {

@@ -140,6 +140,42 @@ test('hosted subscription tiers group across channels without changing the actua
   assert.equal(isHostedChannel2Sku(compactPro), false)
 })
 
+test('monthly display labels are localized without changing subscription keys, credit packs or other plans', () => {
+  const plans = ['plus_1m', 'pro_5x_1m', 'pro_20x_1m', 'pro_50x_1m', 'go_1m', 'plus_1y', 'codex_250']
+  const skus = plans.map(plan => ({ spec_values: { plan } }))
+  for (const [locale, duration] of [['zh-CN', '1个月'], ['zh-TW', '1個月'], ['en-US', '1 month']] as const) {
+    const json = JSON.parse(readFileSync(new URL(`../src/i18n/locales/${locale}.json`, import.meta.url), 'utf8'))
+    const labels = buildHostedRechargeSkuPlans(skus, 'Other', { locale, oneMonth: json.hostedRecharge.oneMonth })
+    assert.deepEqual(labels.map(p => p.value), plans)
+    assert.deepEqual(labels.map(p => p.label), [
+      `Plus ${duration}`, `Pro 100 ${duration}`, `Pro 200 ${duration}`, `Pro 500 ${duration}`,
+      'Go 1M', 'Plus 1Y', 'Codex 250',
+    ])
+  }
+})
+
+test('a localized plan name is shared across channels without changing which SKU is selected', () => {
+  const available = { is_active: true, stock_status: 'in_stock' }
+  const skus = [
+    { ...available, id: 1, sku_code: 'chatgpt_pro_5x_us_cdk_1m', price_amount: '100', spec_values: { country: 'US' } },
+    { ...available, id: 2, sku_code: 'local', price_amount: '120', spec_values: {
+      country: 'PH', product_code: 'chatgpt_pro_5x_pro20x_ph_1m', 'zh-CN': '菲律宾直充',
+      'plan_label_zh-CN': ' 专业版 ', 'plan_label_en-US': '   ',
+    } },
+    { ...available, id: 3, sku_code: 'chatgpt_pro_20x_eg_1m', price_amount: '250', spec_values: { country: 'EG' } },
+  ]
+  const labels = buildHostedRechargeSkuPlans(skus, 'Other', { locale: 'zh-CN', oneMonth: '1个月' })
+  assert.deepEqual(labels, [
+    { value: 'pro_5x_1m', label: '专业版', defaultLabel: 'Pro 100 1个月' },
+    { value: 'pro_20x_1m', label: 'Pro 200 1个月' },
+  ])
+  const english = buildHostedRechargeSkuPlans(skus, 'Other', { locale: 'en-US', oneMonth: '1 month' })
+  assert.deepEqual(english[0], { value: 'pro_5x_1m', label: 'Pro 100 1 month' })
+  assert.equal(resolveDirectSkuIdForSpec(skus, labels[0]!.value, {
+    getSpecName: getHostedRechargeSkuPlan, normalizeId: Number,
+  }), 1)
+})
+
 test('hosted plan tabs sort by availability and lowest price by default, and follow max sort_order in manual sort mode', () => {
   const available = { is_active: true, stock_status: 'in_stock' }
   const skus = [

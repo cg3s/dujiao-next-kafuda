@@ -25,7 +25,7 @@ const planGroups = computed(() => {
   for (const plan of props.plans) {
     const isCredit = plan.group === 'credits' || (!plan.group && plan.value.startsWith('codex_'))
     if (isCredit) {
-      credits.push({ ...plan, label: formatDirectCreditPlanLabel(plan.label) })
+      credits.push(plan.defaultLabel ? plan : { ...plan, label: formatDirectCreditPlanLabel(plan.label) })
     } else {
       subscriptions.push(plan)
     }

@@ -283,12 +283,6 @@
           >
             <FileText class="h-3.5 w-3.5" />
             <span>{{ hasTutorial || hasGuides ? t('spotlight.card.viewDetailsAndGuide') : t('spotlight.card.viewDetails') }}</span>
-            <span
-              v-if="hasTutorial"
-              class="rounded-full bg-[var(--sp-card-accent-soft)] px-1.5 py-0.5 text-[10.5px] font-semibold"
-            >
-              {{ t('spotlight.card.hasTutorialBadge') }}
-            </span>
           </button>
         </div>
       </div>

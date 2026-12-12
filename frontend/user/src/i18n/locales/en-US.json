@@ -311,6 +311,7 @@
     "notice": "Limit 1 item per order. After payment, submit your ChatGPT Session JSON directly on the order detail page to start automated recharge with live status updates.",
     "walletOnlyUnavailable": "Auto direct recharge products are unavailable when wallet-only payment mode is enabled.",
     "planTitle": "Choose a plan",
+    "oneMonth": "1 month",
     "subscriptions": "ChatGPT subscriptions",
     "credits": "Codex credits",
     "regionTitle": "Choose a region",
@@ -2298,7 +2299,6 @@
       "buyNow": "Continue to checkout",
       "viewDetails": "Product notes",
       "viewDetailsAndGuide": "Notes & guides",
-      "hasTutorialBadge": "Guide",
       "fullPageLink": "Full details",
       "detailsEmpty": "No additional product notes yet",
       "closeModal": "Got it"
