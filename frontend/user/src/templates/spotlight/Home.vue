@@ -5,28 +5,28 @@
   <div
     v-else
     class="flex flex-1 flex-col"
-    :class="hasInlineDetailsSection ? 'pb-16 pt-4 lg:pt-8' : 'justify-center py-4 lg:py-8'"
+    :class="hasInlineDetailsFallback ? 'pb-16 pt-3 lg:pt-8' : 'justify-center py-3 pb-20 lg:py-8'"
   >
     <div
       class="sp-stage-container flex flex-1 flex-col"
-      :class="{ 'justify-center': !hasInlineDetailsSection }"
+      :class="{ 'justify-center': !hasInlineDetailsFallback }"
     >
-      <!-- Mobile Product Capsule Switcher (visible below lg) -->
-      <div v-if="!catalogLoading && switcher.items.length > 1" class="mb-6 lg:hidden">
+      <!-- Mobile Compact Single-Row Scrollable Product Capsule Bar (40px tall) -->
+      <div v-if="!catalogLoading && (mobileCapsuleItems.length > 1 || showAllProductsLink)" class="mb-2 lg:hidden">
         <div
-          class="sp-pill-rail grid gap-1 rounded-[22px] p-1.5"
-          :class="mobilePillGridClass"
+          ref="mobileRail"
+          class="sp-pill-rail flex items-center gap-1 overflow-x-auto sp-scrollbar-hide"
           role="tablist"
           :aria-label="t('spotlight.nav.catalog')"
         >
           <button
-            v-for="item in switcherHeaderItems"
+            v-for="item in mobileCapsuleItems"
             :key="item.slug"
             type="button"
             role="tab"
-            :aria-selected="selectedSlug === item.slug"
-            class="sp-pill-item flex flex-col items-center justify-center gap-1 rounded-[16px] px-2 py-2.5 text-center text-[12px] font-medium"
-            :class="{ 'is-active font-semibold': selectedSlug === item.slug }"
+            :aria-selected="isSlugActive(item.slug)"
+            class="sp-pill-item inline-flex h-8 shrink-0 items-center gap-1.5 px-3 text-xs font-medium"
+            :class="{ 'is-active font-semibold': isSlugActive(item.slug) }"
             @click="selectProduct(item.slug)"
           >
             <img
@@ -34,44 +34,44 @@
               v-adaptive-icon
               :src="item.image"
               alt=""
-              class="h-5 w-5 rounded-[6px] object-contain"
+              class="h-4 w-4 shrink-0 rounded-[4px] object-contain"
             />
             <span
               v-else
-              class="grid h-5 w-5 place-items-center rounded-[6px] bg-foreground/10 text-[10px] font-bold text-foreground/80"
+              class="grid h-4 w-4 shrink-0 place-items-center rounded-[4px] bg-foreground/10 text-[9px] font-bold text-foreground/80"
             >
               {{ item.monogram }}
             </span>
-            <span class="w-full truncate">{{ item.title }}</span>
+            <span class="max-w-[120px] truncate">{{ item.title }}</span>
           </button>
 
           <RouterLink
-            v-if="switcher.hasMore"
+            v-if="showAllProductsLink"
             to="/products"
-            class="sp-pill-item flex flex-col items-center justify-center gap-1 rounded-[16px] px-2 py-2.5 text-center text-[12px] font-medium"
+            class="sp-pill-item inline-flex h-8 shrink-0 items-center gap-1 px-3 text-xs font-medium"
           >
-            <LayoutGrid class="h-5 w-5 opacity-75" />
-            <span class="w-full truncate">{{ t('spotlight.nav.allProducts') }}</span>
+            <LayoutGrid class="h-3.5 w-3.5 opacity-75" />
+            <span>{{ t('spotlight.nav.allProducts') }}</span>
           </RouterLink>
         </div>
       </div>
 
-      <!-- Initial Loading Skeleton -->
+      <!-- Initial Loading Skeleton (prevents silver-card / login-CTA hydration flash) -->
       <div
-        v-if="catalogLoading || (detailLoading && !activeProduct)"
-        class="grid grid-cols-1 items-center gap-10 lg:grid-cols-[minmax(0,1fr)_430px] lg:gap-16 xl:gap-24"
+        v-if="showStageSkeleton"
+        class="grid grid-cols-1 items-center gap-8 lg:grid-cols-[minmax(0,1fr)_430px] lg:gap-16 xl:gap-24"
         aria-hidden="true"
       >
-        <div class="flex flex-col items-center justify-center py-8">
-          <div class="aspect-[1.58/1] w-[min(340px,86vw)] animate-pulse rounded-[22px] bg-secondary sm:w-[388px]" />
-          <div class="mt-6 h-5 w-32 animate-pulse rounded-lg bg-secondary" />
+        <div class="flex flex-col items-center justify-center py-4 lg:py-8">
+          <div class="aspect-[1.586/1] w-[min(336px,88vw)] animate-pulse rounded-[22px] bg-secondary sm:w-[404px]" />
+          <div class="mt-5 h-6 w-36 animate-pulse rounded-full bg-secondary" />
         </div>
-        <div class="sp-card h-[420px] w-full animate-pulse" />
+        <div class="sp-card h-[400px] w-full animate-pulse" />
       </div>
 
       <!-- Empty Store State -->
       <div
-        v-else-if="!activeProduct && catalogProducts.length === 0"
+        v-else-if="!selectedSlug && !activeProduct && orderedCatalogProducts.length === 0"
         class="sp-card mx-auto flex max-w-md flex-col items-center gap-3 px-8 py-14 text-center"
       >
         <PackageOpen class="h-10 w-10 text-muted-foreground/60" />
@@ -88,9 +88,9 @@
         action-to="/products"
       />
 
-      <!-- Split Showcase Stage + Instant Purchase Card (+ Inline Details on /products/:slug) -->
+      <!-- Clean Single-Screen Split Showcase Stage + Zero-Clutter Purchase Card -->
       <div v-else class="space-y-12">
-        <div class="grid grid-cols-1 items-center gap-8 lg:grid-cols-[minmax(0,1fr)_430px] lg:gap-16 xl:gap-24">
+        <div class="grid grid-cols-1 items-center gap-3 sm:gap-6 lg:grid-cols-[minmax(0,1fr)_430px] lg:gap-16 xl:gap-24">
           <SpotlightStage
             :stage-key="activeStageKey"
             :product-title="activeTitle"
@@ -101,14 +101,16 @@
             :price-label="stagePriceDisplay"
             :logo-src="stageLogoSrc"
             :accent="activeSlideAccent"
-            :dots="stageDots"
+            :total-slides="skuSlides.length"
+            :pagination="stagePagination"
             @select-dot="handleSelectSkuDot"
             @prev="stepSkuSlide(-1)"
             @next="stepSkuSlide(1)"
           />
 
           <SpotlightBuyCard
-            :loading="detailLoading && !activeProduct"
+            ref="buyCardRef"
+            :loading="false"
             :product="activeProduct"
             :title="activeTitle"
             :subtitle="activeSubtitle"
@@ -128,11 +130,11 @@
             :hosted-channel-options="hostedChannelOptions"
             :is-sku-purchasable="isSkuPurchasable"
             :sku-display-text="skuDisplayText"
-            :sku-stock-text="skuStockText"
             :quantity="quantity"
             :quantity-effective-min="quantityEffectiveMin"
             :quantity-effective-limit="quantityEffectiveLimit"
             :resolved-price="resolvedPrice"
+            :total-display="buyCardTotalDisplay"
             :wholesale-hints="wholesaleHints"
             :promotion-hints="promotionHints"
             :purchase-warning="purchaseWarning"
@@ -141,8 +143,10 @@
             :cannot-purchase-reason="cannotPurchaseReason"
             :can-share-affiliate-link="canShareAffiliateLink"
             :affiliate-rate-hint="affiliateRateHint"
-            :has-details="hasProductNotes"
-            :detail-route="!isProductDetailRoute && activeProduct?.slug ? `/products/${activeProduct.slug}` : ''"
+            :promise-text="buyCardPromiseText"
+            :has-details="hasAnyDrawerContent"
+            :has-tutorial="Boolean(activeTutorialLink)"
+            :has-guides="activeRelatedPosts.length > 0"
             @select-sku="selectedSkuId = $event"
             @select-plan="selectSkuSpec"
             @update:quantity="quantity = $event"
@@ -150,125 +154,89 @@
             @buy-now="buyNow"
             @add-to-cart="addToCart"
             @go-login="goLogin"
-            @open-details="handleOpenDetails"
+            @open-details="openDetailDrawer()"
             @copy-affiliate="copyAffiliateLink"
           />
         </div>
 
-        <!-- Rich Text Product Details (on /products/:slug) -->
-        <section v-if="isProductDetailRoute && sanitizedContent" ref="detailsSectionRef" class="sp-card p-6 sm:p-9">
-          <h2 class="mb-5 border-b border-border pb-3.5 text-base font-semibold tracking-[-0.02em] text-foreground">
-            {{ t('productDetail.details') }}
-          </h2>
-          <div class="prose prose-sm max-w-none dark:prose-invert" v-html="sanitizedContent" />
-        </section>
+        <!-- Optional Inline Fallback (only when merchant explicitly sets details_display_mode = 'inline') -->
+        <div v-if="hasInlineDetailsFallback" id="sp-details" class="scroll-mt-24 space-y-8">
+          <section v-if="hasExpandableNotes" class="sp-card p-6 sm:p-9">
+            <h2 class="mb-5 border-b border-border pb-3.5 text-base font-semibold tracking-[-0.02em] text-foreground">
+              {{ t('productDetail.details') }}
+            </h2>
+            <div v-if="sanitizedContent" class="prose prose-sm max-w-none dark:prose-invert" v-html="sanitizedContent" />
+            <p v-else class="whitespace-pre-line text-sm leading-relaxed">{{ activeDescription }}</p>
+          </section>
+          <SpotlightTutorialCard v-if="activeTutorialLink" :entry="activeTutorialLink" />
 
-        <!-- Related Articles / Guides (on /products/:slug) -->
-        <section v-if="isProductDetailRoute && activeRelatedPosts.length > 0" class="space-y-4">
-          <h2 class="text-base font-semibold tracking-[-0.02em] text-foreground">
-            {{ t('productDetail.relatedPosts') }}
-          </h2>
-          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <RouterLink
-              v-for="post in activeRelatedPosts"
-              :key="post.id"
-              :to="`/blog/${post.slug}`"
-              class="sp-card-subtle flex flex-col justify-between p-5 transition-transform duration-200 hover:-translate-y-0.5"
-            >
-              <div>
-                <div class="font-mono text-[11px] text-muted-foreground">
-                  {{ formatRelatedPostDate(post.published_at) }}
+          <section v-if="activeRelatedPosts.length > 0" class="space-y-4">
+            <h2 class="text-base font-semibold tracking-[-0.02em] text-foreground">
+              {{ t('productDetail.relatedPosts') }}
+            </h2>
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <RouterLink
+                v-for="post in activeRelatedPosts"
+                :key="post.id"
+                :to="`/blog/${post.slug}`"
+                class="sp-card-subtle flex flex-col justify-between p-5 transition-transform duration-200 hover:-translate-y-0.5"
+              >
+                <div>
+                  <div class="font-mono text-[11px] text-muted-foreground">
+                    {{ formatRelatedPostDate(post.published_at) }}
+                  </div>
+                  <h3 class="mt-2 line-clamp-2 text-sm font-semibold text-foreground">
+                    {{ getLocalizedText(post.title) }}
+                  </h3>
+                  <p v-if="getLocalizedText(post.summary)" class="mt-1.5 line-clamp-2 text-xs text-muted-foreground">
+                    {{ getLocalizedText(post.summary) }}
+                  </p>
                 </div>
-                <h3 class="mt-2 line-clamp-2 text-sm font-semibold text-foreground">
-                  {{ getLocalizedText(post.title) }}
-                </h3>
-                <p v-if="getLocalizedText(post.summary)" class="mt-1.5 line-clamp-2 text-xs text-muted-foreground">
-                  {{ getLocalizedText(post.summary) }}
-                </p>
-              </div>
-              <span class="mt-3 text-xs font-medium text-foreground">
-                {{ t('blog.readMore') }} →
-              </span>
-            </RouterLink>
-          </div>
-        </section>
+                <span class="mt-3 text-xs font-medium text-foreground">
+                  {{ t('blog.readMore') }} →
+                </span>
+              </RouterLink>
+            </div>
+          </section>
+        </div>
       </div>
     </div>
 
-    <!-- Minimal Product Notes / Details Modal -->
-    <Teleport to="body">
-      <Transition
-        enter-active-class="transition duration-200 ease-out"
-        enter-from-class="opacity-0"
-        enter-to-class="opacity-100"
-        leave-active-class="transition duration-150 ease-in"
-        leave-from-class="opacity-100"
-        leave-to-class="opacity-0"
-      >
-        <div
-          v-if="detailsModalOpen"
-          class="fixed inset-0 z-[70] flex items-center justify-center bg-black/35 p-4 backdrop-blur-md"
-          @click.self="detailsModalOpen = false"
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            class="sp-card flex max-h-[82vh] w-full max-w-xl flex-col overflow-hidden"
-          >
-            <div class="flex items-center justify-between gap-4 border-b border-border px-6 py-4">
-              <div class="min-w-0">
-                <h2 class="truncate text-base font-semibold text-foreground">{{ activeTitle }}</h2>
-                <p class="mt-0.5 text-xs text-muted-foreground">{{ t('spotlight.card.viewDetails') }}</p>
-              </div>
-              <button
-                type="button"
-                class="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-secondary text-foreground transition-colors hover:bg-secondary/80"
-                :aria-label="t('common.close')"
-                @click="detailsModalOpen = false"
-              >
-                <X class="h-4 w-4" />
-              </button>
-            </div>
+    <!-- Progressive-Disclosure On-Demand Product Notes, Tutorial & Guides Drawer -->
+    <SpotlightDetailDrawer
+      :open="detailDrawerOpen"
+      :active-tab="detailDrawerTab || 'details'"
+      :product-title="activeTitle"
+      :spec-label="activeSkuSlide.dotLabel"
+      :price-display="buyCardTotalDisplay"
+      :sanitized-content="sanitizedContent"
+      :description="activeDescription"
+      :has-notes="hasExpandableNotes"
+      :tutorial-link="activeTutorialLink"
+      :related-posts="activeRelatedPosts"
+      :requires-login="requiresLogin"
+      :can-purchase="canPurchase"
+      :get-localized-text="getLocalizedText"
+      :format-date="formatRelatedPostDate"
+      @close="closeDetailDrawer"
+      @update:active-tab="syncPanelQuery"
+      @buy-now="buyNow"
+      @go-login="goLogin"
+    />
 
-            <div class="flex-1 overflow-y-auto px-6 py-5">
-              <div
-                v-if="sanitizedContent"
-                class="prose prose-sm max-w-none dark:prose-invert"
-                v-html="sanitizedContent"
-              />
-              <p
-                v-else-if="activeDescription"
-                class="whitespace-pre-line text-sm leading-relaxed text-muted-foreground"
-              >
-                {{ activeDescription }}
-              </p>
-              <p v-else class="py-6 text-center text-sm text-muted-foreground">
-                {{ t('spotlight.card.detailsEmpty') }}
-              </p>
-            </div>
-
-            <div class="flex items-center justify-between gap-3 border-t border-border px-6 py-4">
-              <RouterLink
-                v-if="!isProductDetailRoute && activeProduct?.slug"
-                :to="`/products/${activeProduct.slug}`"
-                class="text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
-                @click="detailsModalOpen = false"
-              >
-                {{ t('spotlight.card.fullPageLink') }} →
-              </RouterLink>
-              <span v-else />
-              <button
-                type="button"
-                class="sp-btn-primary inline-flex h-9 items-center px-5 text-xs font-semibold"
-                @click="detailsModalOpen = false"
-              >
-                {{ t('spotlight.card.closeModal') }}
-              </button>
-            </div>
-          </div>
-        </div>
-      </Transition>
-    </Teleport>
+    <!-- Mobile Sticky Quick-Buy Bar (appears when main CTA scrolls off screen) -->
+    <SpotlightMobileBuyBar
+      v-if="activeProduct"
+      :visible="mobileStickyBarVisible"
+      :product-title="activeTitle"
+      :spec-label="activeSkuSlide.dotLabel"
+      :price-display="buyCardTotalDisplay"
+      :requires-login="requiresLogin"
+      :can-purchase="canPurchase"
+      :cannot-purchase-reason="cannotPurchaseReason"
+      @buy-now="buyNow"
+      @go-login="goLogin"
+    />
 
     <AnnouncementModal
       v-if="activeAnnouncement"
@@ -280,13 +248,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, inject, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, inject, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useHead } from '@unhead/vue'
 import DOMPurify from 'dompurify'
-import { LayoutGrid, PackageOpen, X } from 'lucide-vue-next'
-import { productAPI } from '../../api'
+import { LayoutGrid, PackageOpen } from 'lucide-vue-next'
 import { useAppStore } from '../../stores/app'
 import { useProductDetail } from '../../composables/useProductDetail'
 import { useAnnouncement, type HomeAnnouncement } from '../../composables/useAnnouncement'
@@ -296,24 +263,40 @@ import { formatDirectCreditPlanLabel } from '../../utils/directPurchase'
 import { resolveDetailPrice } from '../../utils/detailPrice'
 import AnnouncementModal from '../../components/AnnouncementModal.vue'
 import EmptyState from '../../components/EmptyState.vue'
-import SpotlightStage, { type SpotlightStageDot } from './components/SpotlightStage.vue'
+import SpotlightStage from './components/SpotlightStage.vue'
 import SpotlightBuyCard from './components/SpotlightBuyCard.vue'
+import SpotlightDetailDrawer from './components/SpotlightDetailDrawer.vue'
+import SpotlightTutorialCard, { type SpotlightTutorialEntry } from './components/SpotlightTutorialCard.vue'
+import SpotlightMobileBuyBar from './components/SpotlightMobileBuyBar.vue'
 import SpotlightProducts from './Products.vue'
+import {
+  ensureSpotlightCatalogLoaded,
+  resolveSpotlightSeedProduct,
+  scheduleSpotlightPrefetch,
+  loadSpotlightProductDetail,
+  spotlightCatalogState,
+} from './utils/spotlightCatalog'
 import {
   SPOTLIGHT_HEADER_SHOWCASE_KEY,
   type SpotlightHeaderSwitcherItem,
 } from './utils/spotlightContext'
 import {
-  SPOTLIGHT_MAX_PILL_ITEMS,
   buildSpotlightMonogram,
   buildSpotlightProductRoute,
   buildSpotlightSkuSlides,
-  buildSpotlightSwitcherItems,
+  buildSpotlightStagePagination,
   extractSpotlightSubtitle,
   formatSpotlightCardPrice,
+  hasExpandableSpotlightNotes,
+  orderSpotlightProducts,
+  parseSpotlightPanelParam,
+  resolveSpotlightPanel,
+  matchSpotlightTutorial,
   resolveSpotlightProductAccent,
   resolveSpotlightRouteSlug,
   selectDefaultSpotlightProduct,
+  spotlightLineTotal,
+  type SpotlightDetailPanelTab,
 } from './utils/spotlightShowcase'
 
 const { t } = useI18n()
@@ -328,23 +311,26 @@ const isCatalogRoute = computed(() =>
 )
 const isProductDetailRoute = computed(() => route.name === 'product-detail')
 
-const catalogLoaded = ref(false)
-const catalogLoading = ref(!isCatalogRoute.value)
-const catalogProducts = ref<any[]>([])
+const spotlightConfig = computed<Record<string, any>>(
+  () => (appStore.config?.spotlight_config as Record<string, any> | undefined) || {},
+)
+
+const orderedCatalogProducts = computed(() =>
+  orderSpotlightProducts(
+    spotlightCatalogState.products,
+    spotlightConfig.value.pinned_product_slugs,
+  ),
+)
+
+const catalogLoading = computed(() => !isCatalogRoute.value && !spotlightCatalogState.loaded && spotlightCatalogState.loading)
 const selectedSlug = ref(resolveSpotlightRouteSlug(route.name, route.params.slug, route.query.product))
-const detailsModalOpen = ref(false)
-const detailsSectionRef = ref<HTMLElement | null>(null)
+const mobileRail = ref<HTMLElement | null>(null)
 const activeAnnouncement = ref<HomeAnnouncement | null>(null)
 const announcementVisible = ref(false)
+const buyCardRef = ref<InstanceType<typeof SpotlightBuyCard> | null>(null)
+const mobileStickyBarVisible = ref(false)
 
-const applyQuerySkuSelection = () => {
-  const querySku = Number(route.query.sku || 0)
-  if (!Number.isFinite(querySku) || querySku <= 0) return
-  const matched = activeSkus.value.find((sku: any) => normalizeSkuId(sku.id) === querySku)
-  if (matched) {
-    selectedSkuId.value = querySku
-  }
-}
+const seedProductForSlug = computed(() => resolveSpotlightSeedProduct(selectedSlug.value))
 
 const {
   getLocalizedText, siteCurrency, formatPrice,
@@ -352,7 +338,7 @@ const {
   hasPromotionPrice, getPromotionPriceAmount, getPromotionSaveAmount,
   hasSkuPromotionPrice, getSkuPromotionSaveAmount,
   hasPromotionRules, getPromotionRules, formatPromotionRule, formatWholesaleTier, formatRelatedPostDate,
-  normalizeSkuId,
+  selectSkuById,
   loading: detailLoading, product: detailProduct, isDirect, isHostedRecharge, relatedPosts,
   currentImage, selectedSkuId, activeSkuSpec, quantity, purchaseWarning,
   activeSkus, directSkuSpecs, selectedSku, hostedRegionOptions, hostedChannelOptions,
@@ -360,28 +346,43 @@ const {
   hasSelectedSkuWholesalePrice, selectedSkuWholesaleFinalIsMember, selectedSkuWholesaleFinalPrice,
   selectedSkuWholesaleRules,
   selectedSkuPromotionPrice, selectedSkuPromotionFinalIsMember, selectedSkuPromotionFinalPrice,
-  isSkuPurchasable, skuDisplayText, skuStockText, selectSkuSpec,
+  isSkuPurchasable, skuDisplayText, selectSkuSpec,
   quantityEffectiveLimit, quantityEffectiveMin, handleQuantityInput,
   requiresLogin, canPurchase, cannotPurchaseReason,
   categoryName, images,
-  addToCart, buyNow, goLogin,
+  addToCart, buyNow, goLogin, loadProduct,
   canShareAffiliateLink, copyAffiliateLink, affiliateRateHint,
 } = useProductDetail({
   slug: selectedSlug,
   manageSeo: false,
-  onLoaded: applyQuerySkuSelection,
+  initialProduct: seedProductForSlug,
+  fetchDetail: loadSpotlightProductDetail,
 })
 
-watch(() => route.query.sku, applyQuerySkuSelection)
+watch(() => spotlightCatalogState.loaded, (loaded, previouslyLoaded) => {
+  if (previouslyLoaded && !loaded && selectedSlug.value) void loadProduct()
+  if (loaded && !selectedSlug.value && route.name === 'home') applyDefaultOrRouteSelection()
+})
 
-const switcher = computed(() =>
-  buildSpotlightSwitcherItems(catalogProducts.value, SPOTLIGHT_MAX_PILL_ITEMS),
-)
+watch([() => route.query.sku, detailProduct], ([raw, product]) => {
+  if (!product || String(product.slug).toLowerCase() !== selectedSlug.value.toLowerCase()) return
+  const id = Number(raw)
+  if (Number.isSafeInteger(id) && id > 0) selectSkuById(id)
+})
 
-const switcherHeaderItems = computed<SpotlightHeaderSwitcherItem[]>(() =>
-  switcher.value.items.map((item: any) => {
+const headerMaxProducts = computed(() => {
+  const raw = Number(spotlightConfig.value.header_max_products)
+  if (Number.isFinite(raw) && raw >= 1 && raw <= 6) return Math.floor(raw)
+  return 4
+})
+
+const showAllProductsLink = computed(() => spotlightConfig.value.show_all_products_entry !== false)
+
+const mobileCapsuleItems = computed<SpotlightHeaderSwitcherItem[]>(() =>
+  orderedCatalogProducts.value.slice(0, headerMaxProducts.value).map((item: any) => {
     const title = getLocalizedText(item?.title) || item?.slug || ''
-    const image = getFirstImageUrl(item?.images) || (item?.category?.icon ? getImageUrl(item.category.icon) : '')
+    const image =
+      getFirstImageUrl(item?.images) || (item?.category?.icon ? getImageUrl(item.category.icon) : '')
     return {
       id: item?.id ?? item?.slug,
       slug: String(item?.slug || ''),
@@ -392,29 +393,34 @@ const switcherHeaderItems = computed<SpotlightHeaderSwitcherItem[]>(() =>
   }),
 )
 
-const mobilePillGridClass = computed(() => {
-  const count = switcherHeaderItems.value.length + (switcher.value.hasMore ? 1 : 0)
-  if (count <= 2) return 'grid-cols-2'
-  return 'grid-cols-3'
-})
+const isSlugActive = (slug: string) =>
+  Boolean(slug) && slug.toLowerCase() === selectedSlug.value.toLowerCase()
 
 const selectedSummaryProduct = computed(() => {
   const slug = selectedSlug.value.toLowerCase()
   if (!slug) return null
-  return catalogProducts.value.find((item: any) => String(item?.slug || '').trim().toLowerCase() === slug) || null
+  return orderedCatalogProducts.value.find((item: any) => String(item?.slug || '').trim().toLowerCase() === slug) || null
 })
 
+// Wait for useProductDetail to hydrate the matching product (seeded synchronously from catalog/cache)
+// so we never flash an unhydrated silver card or wrong "Login to buy" button.
 const activeProduct = computed(() => {
   const slug = selectedSlug.value.toLowerCase()
   if (slug && detailProduct.value && String(detailProduct.value.slug || '').trim().toLowerCase() === slug) {
     return detailProduct.value
   }
-  return selectedSummaryProduct.value
+  return null
+})
+
+const showStageSkeleton = computed(() => {
+  if (!selectedSlug.value && catalogLoading.value) return true
+  if (selectedSlug.value && !activeProduct.value && detailLoading.value) return true
+  return false
 })
 
 const activeSwitcherIndex = computed(() => {
   const slug = selectedSlug.value.toLowerCase()
-  const idx = switcher.value.items.findIndex((item: any) => String(item?.slug || '').trim().toLowerCase() === slug)
+  const idx = orderedCatalogProducts.value.findIndex((item: any) => String(item?.slug || '').trim().toLowerCase() === slug)
   return idx >= 0 ? idx : 0
 })
 
@@ -424,7 +430,7 @@ const activeAccent = computed(() =>
 
 const activeTitle = computed(() => getLocalizedText(activeProduct.value?.title))
 const activeDescription = computed(() => getLocalizedText(activeProduct.value?.description))
-const activeSubtitle = computed(() => extractSpotlightSubtitle(activeDescription.value))
+const activeSubtitle = computed(() => extractSpotlightSubtitle(activeDescription.value, 48))
 
 const resolvedPrice = computed(() => {
   const sku = selectedSku.value
@@ -456,6 +462,12 @@ const resolvedPrice = computed(() => {
   return { final: resolved.final, original: resolved.original, label: kindLabel }
 })
 
+const buyCardTotalDisplay = computed(() => {
+  if (!activeProduct.value) return ''
+  const qty = isDirect.value || isHostedRecharge.value ? 1 : Math.max(1, quantity.value)
+  return formatPrice(spotlightLineTotal(resolvedPrice.value.final, qty), siteCurrency.value)
+})
+
 const skuSlides = computed(() =>
   buildSpotlightSkuSlides({
     isDirectOrHosted: isDirect.value || isHostedRecharge.value,
@@ -471,6 +483,10 @@ const skuSlides = computed(() =>
     skuDisplayText,
     isSkuPurchasable,
     formatCreditLabel: formatDirectCreditPlanLabel,
+    groupLabels: {
+      subscriptions: t('hostedRecharge.subscriptions'),
+      credits: t('hostedRecharge.credits'),
+    },
   }),
 )
 
@@ -527,8 +543,7 @@ const stagePriceDisplay = computed(() => {
 })
 
 const stageLogoSrc = computed(() => {
-  const slug = selectedSlug.value.toLowerCase()
-  if (slug && detailProduct.value && String(detailProduct.value.slug || '').trim().toLowerCase() === slug) {
+  if (activeProduct.value) {
     if (currentImage.value || images.value[0]) return currentImage.value || images.value[0] || ''
   }
   const fromSummary = getFirstImageUrl(selectedSummaryProduct.value?.images)
@@ -536,6 +551,10 @@ const stageLogoSrc = computed(() => {
   const catIcon = activeProduct.value?.category?.icon
   return catIcon ? getImageUrl(catIcon) : ''
 })
+
+const stagePagination = computed(() =>
+  buildSpotlightStagePagination(skuSlides.value, activeSkuSlideIndex.value, activeTitle.value),
+)
 
 usePageSeo({
   title: () => (isProductDetailRoute.value ? activeTitle.value || undefined : undefined),
@@ -550,10 +569,8 @@ usePageSeo({
 
 useHead({
   script: () => {
-    if (!isProductDetailRoute.value || !detailProduct.value) return []
-    const item = detailProduct.value
-    const slug = selectedSlug.value.toLowerCase()
-    if (!slug || String(item.slug || '').trim().toLowerCase() !== slug) return []
+    if (!isProductDetailRoute.value || !activeProduct.value) return []
+    const item = activeProduct.value
     const title = getLocalizedText(item.title)
     const seoMeta = item.seo_meta || {}
     const description =
@@ -586,15 +603,6 @@ useHead({
   },
 })
 
-const stageDots = computed<SpotlightStageDot[]>(() =>
-  skuSlides.value.map((slide, index) => ({
-    key: slide.key,
-    label: slide.dotLabel,
-    active: index === activeSkuSlideIndex.value,
-    available: slide.available,
-  })),
-)
-
 const wholesaleHints = computed(() =>
   selectedSkuWholesaleRules.value.slice(0, 3).map((tier: any) => formatWholesaleTier(tier)),
 )
@@ -606,39 +614,102 @@ const promotionHints = computed(() => {
 
 const sanitizedContent = computed(() => {
   const raw = getLocalizedText(activeProduct.value?.content)
-  return raw ? DOMPurify.sanitize(raw) : ''
+  const clean = raw ? DOMPurify.sanitize(raw) : ''
+  return hasExpandableSpotlightNotes({ sanitizedContent: clean, subtitle: activeSubtitle.value }) ? clean : ''
 })
 
 const activeRelatedPosts = computed<any[]>(() => {
-  const slug = selectedSlug.value.toLowerCase()
-  if (!slug || !detailProduct.value || String(detailProduct.value.slug || '').trim().toLowerCase() !== slug) {
-    return []
-  }
+  if (!activeProduct.value) return []
   return relatedPosts.value
 })
 
-const hasInlineDetailsSection = computed(() =>
-  isProductDetailRoute.value && Boolean(sanitizedContent.value || activeRelatedPosts.value.length > 0),
+const activeTutorialLink = computed<SpotlightTutorialEntry | null>(() => {
+  const product = activeProduct.value
+  if (!product) return null
+  const matched = matchSpotlightTutorial(
+    product.slug, product.category?.slug,
+    spotlightConfig.value.product_tutorial_links,
+    appStore.config?.aurora_config?.product_tutorial_links,
+  )
+  if (!matched) return null
+  return {
+    slug: matched.tutorial_slug.trim(),
+    title: getLocalizedText(matched.title || matched.banner_title) || t('tutorial.title'),
+    duration: String(matched.duration || '').trim(),
+  }
+})
+
+const hasExpandableNotes = computed(() =>
+  hasExpandableSpotlightNotes({
+    sanitizedContent: sanitizedContent.value,
+    description: activeDescription.value,
+    subtitle: activeSubtitle.value,
+  }),
 )
 
-const hasProductNotes = computed(() => Boolean(sanitizedContent.value || activeDescription.value))
+const hasAnyDrawerContent = computed(() =>
+  hasExpandableNotes.value || Boolean(activeTutorialLink.value) || activeRelatedPosts.value.length > 0,
+)
 
-const handleOpenDetails = () => {
-  if (isProductDetailRoute.value && sanitizedContent.value && detailsSectionRef.value) {
-    detailsSectionRef.value.scrollIntoView({ behavior: 'smooth', block: 'start' })
+const hasInlineDetailsFallback = computed(() =>
+  spotlightConfig.value.details_display_mode === 'inline' &&
+  isProductDetailRoute.value && hasAnyDrawerContent.value,
+)
+
+const buyCardPromiseText = computed(() => getLocalizedText(spotlightConfig.value.buy_card_promise))
+
+const availablePanels = computed(() => {
+  const tabs: SpotlightDetailPanelTab[] = []
+  if (hasExpandableNotes.value) tabs.push('details')
+  if (activeTutorialLink.value) tabs.push('tutorial')
+  if (activeRelatedPosts.value.length > 0) tabs.push('guides')
+  return tabs
+})
+const requestedPanel = computed(() => parseSpotlightPanelParam(route.query.panel))
+const detailDrawerTab = computed(() => resolveSpotlightPanel(requestedPanel.value, availablePanels.value))
+const detailDrawerOpen = computed(() =>
+  !!requestedPanel.value && !!detailDrawerTab.value &&
+  (!detailLoading.value || requestedPanel.value === detailDrawerTab.value),
+)
+
+const syncPanelQuery = (tab: SpotlightDetailPanelTab | null) => {
+  if (route.name !== 'home' && route.name !== 'product-detail') return
+  const nextQuery: Record<string, any> = { ...route.query }
+  if (tab) {
+    nextQuery.panel = tab
+  } else {
+    delete nextQuery.panel
+  }
+  if (route.query.panel !== nextQuery.panel || (!tab && 'panel' in route.query)) {
+    void router.replace({ path: route.path, query: nextQuery })
+  }
+}
+
+const openDetailDrawer = () => {
+  if (hasInlineDetailsFallback.value) {
+    document.getElementById('sp-details')?.scrollIntoView({ block: 'start' })
     return
   }
-  detailsModalOpen.value = true
+  syncPanelQuery(availablePanels.value[0] ?? null)
 }
+
+const closeDetailDrawer = () => syncPanelQuery(null)
+
+watch(
+  [() => route.query.panel, detailDrawerTab, detailLoading, activeProduct],
+  () => {
+    if (!('panel' in route.query) || !activeProduct.value || detailLoading.value) return
+    syncPanelQuery(requestedPanel.value ? detailDrawerTab.value : null)
+  },
+  { flush: 'post' },
+)
 
 const selectProduct = (slug: string) => {
   const normalized = String(slug || '').trim()
   if (!normalized) return
-  detailsModalOpen.value = false
-  selectedSlug.value = normalized
   if (route.name === 'home' || route.name === 'product-detail') {
     const target = buildSpotlightProductRoute(normalized, route.query)
-    if (route.path !== target.path || 'product' in route.query) {
+    if (route.path !== target.path || 'product' in route.query || 'panel' in route.query) {
       void router.push(target)
     }
   }
@@ -665,67 +736,25 @@ const syncHeaderShowcase = () => {
   if (!headerShowcase) return
   if (isCatalogRoute.value) {
     headerShowcase.active = false
-    headerShowcase.items = []
     headerShowcase.onSelect = null
     return
   }
   headerShowcase.active = true
-  headerShowcase.items = switcherHeaderItems.value
   headerShowcase.selectedSlug = selectedSlug.value
-  headerShowcase.hasMore = switcher.value.hasMore
-  headerShowcase.hiddenCount = switcher.value.hiddenCount
   headerShowcase.onSelect = selectProduct
 }
 
 watch(
-  [switcherHeaderItems, selectedSlug, isCatalogRoute, () => switcher.value.hasMore, () => switcher.value.hiddenCount],
+  [selectedSlug, isCatalogRoute],
   syncHeaderShowcase,
   { immediate: true },
 )
 
-const loadShowcaseCatalog = async () => {
-  if (catalogLoaded.value) return
-  catalogLoading.value = true
-  try {
-    const res = await productAPI.list({ page: 1, page_size: 24 })
-    const raw = res.data?.data
-    const list = Array.isArray(raw) ? raw : (Array.isArray(raw?.items) ? raw.items : [])
-    catalogProducts.value = list
-    catalogLoaded.value = true
-    const routeSlug = resolveSpotlightRouteSlug(route.name, route.params.slug, route.query.product)
-    if (routeSlug) {
-      const matched = list.find(
-        (item: any) => String(item?.slug || '').trim().toLowerCase() === routeSlug.toLowerCase(),
-      )
-      const canonical = matched?.slug ? String(matched.slug) : routeSlug
-      selectedSlug.value = canonical
-      if (route.name === 'home' && 'product' in route.query) {
-        void router.replace(buildSpotlightProductRoute(canonical, route.query, { preserveSku: true }))
-      }
-    } else {
-      const picked = selectDefaultSpotlightProduct(list)
-      if (picked?.slug) {
-        selectedSlug.value = String(picked.slug)
-      }
-    }
-  } catch (error) {
-    console.error('Failed to load spotlight showcase products:', error)
-    catalogProducts.value = []
-  } finally {
-    catalogLoading.value = false
-    syncHeaderShowcase()
-  }
-}
-
-const syncSelectedSlugFromRoute = () => {
-  if (isCatalogRoute.value) return
-  if (!catalogLoaded.value && !catalogLoading.value) {
-    void loadShowcaseCatalog()
-    return
-  }
+const applyDefaultOrRouteSelection = () => {
+  const list = orderedCatalogProducts.value
   const routeSlug = resolveSpotlightRouteSlug(route.name, route.params.slug, route.query.product)
   if (routeSlug) {
-    const matched = catalogProducts.value.find(
+    const matched = list.find(
       (item: any) => String(item?.slug || '').trim().toLowerCase() === routeSlug.toLowerCase(),
     )
     const canonical = matched?.slug ? String(matched.slug) : routeSlug
@@ -733,30 +762,94 @@ const syncSelectedSlugFromRoute = () => {
       selectedSlug.value = canonical
     }
     if (route.name === 'home' && 'product' in route.query) {
-      void router.replace(buildSpotlightProductRoute(canonical, route.query, { preserveSku: true }))
+      void router.replace(
+        buildSpotlightProductRoute(canonical, route.query, { preserveSku: true, preservePanel: true }),
+      )
     }
     return
   }
-  if (route.name === 'home' && catalogProducts.value.length > 0) {
-    const picked = selectDefaultSpotlightProduct(catalogProducts.value)
+  if (route.name === 'home' && list.length > 0) {
+    const configuredDefault = String(spotlightConfig.value.default_product_slug || '').trim()
+    const picked = selectDefaultSpotlightProduct(list, configuredDefault)
     if (picked?.slug && String(picked.slug) !== selectedSlug.value) {
       selectedSlug.value = String(picked.slug)
     }
   }
 }
 
+const initShowcaseCatalog = async () => {
+  await ensureSpotlightCatalogLoaded()
+  applyDefaultOrRouteSelection()
+  syncHeaderShowcase()
+  scheduleSpotlightPrefetch(
+    orderedCatalogProducts.value.slice(0, 4).map((p: any) => String(p?.slug || '')),
+    selectedSlug.value,
+  )
+}
+
 watch(
   [() => route.name, () => route.params.slug, () => route.query.product],
-  syncSelectedSlugFromRoute,
+  () => {
+    if (isCatalogRoute.value) {
+      selectedSlug.value = ''
+      return
+    }
+    if (!spotlightCatalogState.loaded && !spotlightCatalogState.loading) {
+      void initShowcaseCatalog()
+      return
+    }
+    applyDefaultOrRouteSelection()
+  },
 )
 
+watch([selectedSlug, mobileCapsuleItems, mobileRail], () => {
+  const rail = mobileRail.value
+  const active = rail?.querySelector<HTMLElement>('[aria-selected="true"]')
+  if (rail && active) {
+    rail.scrollLeft += active.getBoundingClientRect().left - rail.getBoundingClientRect().left +
+      (active.offsetWidth - rail.clientWidth) / 2
+  }
+}, { flush: 'post' })
+
 const onKeydown = (event: KeyboardEvent) => {
-  if (isCatalogRoute.value || detailsModalOpen.value) return
+  if (isCatalogRoute.value || detailDrawerOpen.value || document.querySelector('[aria-modal="true"]')) return
   const tag = (event.target as HTMLElement | null)?.tagName
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
-  if (event.key === 'ArrowLeft') stepSkuSlide(-1)
-  else if (event.key === 'ArrowRight') stepSkuSlide(1)
+  if (event.altKey || event.metaKey || event.ctrlKey || event.defaultPrevented) return
+  if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+    event.preventDefault()
+    stepSkuSlide(event.key === 'ArrowLeft' ? -1 : 1)
+  }
 }
+
+let ctaObserver: IntersectionObserver | null = null
+const setupMobileCtaObserver = () => {
+  ctaObserver?.disconnect()
+  ctaObserver = null
+  if (typeof window === 'undefined' || typeof IntersectionObserver === 'undefined') return
+  const target = buyCardRef.value?.ctaSentinelRef
+  if (!target) {
+    mobileStickyBarVisible.value = false
+    return
+  }
+  ctaObserver = new IntersectionObserver(
+    (entries) => {
+      const entry = entries[0]
+      if (!entry) return
+      mobileStickyBarVisible.value = !entry.isIntersecting
+    },
+    { rootMargin: '-78px 0px 0px 0px' },
+  )
+  ctaObserver.observe(target)
+}
+
+watch(
+  () => buyCardRef.value?.ctaSentinelRef,
+  async () => {
+    await nextTick()
+    setupMobileCtaObserver()
+  },
+)
 
 const showAnnouncementIfNeeded = () => {
   const announcement = appStore.config?.announcement as HomeAnnouncement | undefined
@@ -768,11 +861,10 @@ const showAnnouncementIfNeeded = () => {
 
 onMounted(async () => {
   window.addEventListener('keydown', onKeydown)
-  if (isCatalogRoute.value) {
-    catalogLoading.value = false
-    return
-  }
-  await loadShowcaseCatalog()
+  if (isCatalogRoute.value) return
+  await initShowcaseCatalog()
+  await nextTick()
+  setupMobileCtaObserver()
   if (route.name === 'home') {
     showAnnouncementIfNeeded()
   }
@@ -780,12 +872,11 @@ onMounted(async () => {
 
 onUnmounted(() => {
   window.removeEventListener('keydown', onKeydown)
+  ctaObserver?.disconnect()
+  ctaObserver = null
   if (headerShowcase) {
     headerShowcase.active = false
-    headerShowcase.items = []
     headerShowcase.selectedSlug = ''
-    headerShowcase.hasMore = false
-    headerShowcase.hiddenCount = 0
     headerShowcase.onSelect = null
   }
 })

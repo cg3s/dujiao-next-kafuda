@@ -24,6 +24,7 @@ import SettingsNavigationTab from './components/SettingsNavigationTab.vue'
 import SettingsHomeAnnouncementTab from './components/SettingsHomeAnnouncementTab.vue'
 import SettingsUpstreamSyncTab from './components/SettingsUpstreamSyncTab.vue'
 import AuroraSettingsPanel from './components/AuroraSettingsPanel.vue'
+import SpotlightSettingsPanel from './components/SpotlightSettingsPanel.vue'
 
 const { t } = useI18n()
 const loading = ref(false)
@@ -34,6 +35,7 @@ const navigationTabRef = ref<InstanceType<typeof SettingsNavigationTab>>()
 const homeAnnouncementTabRef = ref<InstanceType<typeof SettingsHomeAnnouncementTab>>()
 const upstreamSyncTabRef = ref<InstanceType<typeof SettingsUpstreamSyncTab>>()
 const auroraPanelRef = ref<InstanceType<typeof AuroraSettingsPanel>>()
+const spotlightPanelRef = ref<InstanceType<typeof SpotlightSettingsPanel>>()
 const siteIconPickerRef = ref<InstanceType<typeof MediaPicker> | null>(null)
 const siteLogoPickerRef = ref<InstanceType<typeof MediaPicker> | null>(null)
 const supportedLanguages = ['zh-CN', 'zh-TW', 'en-US'] as const
@@ -225,6 +227,7 @@ const form = reactive({
   storefront_template: 'classic' as 'classic' | 'vault' | 'atelier' | 'aurora' | 'spotlight',
   template_mode: 'card' as 'card' | 'list',
   aurora_config: {} as Record<string, unknown>,
+  spotlight_config: {} as Record<string, unknown>,
   invoice_config: {
     enabled: false,
     surcharge_rate_percent: 10,
@@ -477,6 +480,10 @@ const fetchSettings = async () => {
         ? (data.aurora_config as Record<string, unknown>)
         : {}
 
+      form.spotlight_config = data.spotlight_config && typeof data.spotlight_config === 'object'
+        ? (data.spotlight_config as Record<string, unknown>)
+        : {}
+
       const inv = data.invoice_config as Record<string, unknown> | undefined
       form.invoice_config.enabled = inv?.enabled === true
       form.invoice_config.surcharge_rate_percent = clampNumber(inv?.surcharge_rate_percent, 0, 100, 10)
@@ -658,6 +665,7 @@ const saveSiteSettings = async () => {
       storefront_template: form.storefront_template,
       template_mode: form.template_mode,
       aurora_config: auroraPanelRef.value ? auroraPanelRef.value.buildAuroraPayload() : form.aurora_config,
+      spotlight_config: spotlightPanelRef.value ? spotlightPanelRef.value.buildSpotlightPayload() : form.spotlight_config,
       invoice_config: {
         enabled: form.invoice_config.enabled,
         surcharge_rate_percent: clampNumber(form.invoice_config.surcharge_rate_percent, 0, 100, 10),
@@ -1592,6 +1600,13 @@ onMounted(() => {
           </RadioGroup>
         </div>
       </div>
+
+      <SpotlightSettingsPanel
+        v-show="form.storefront_template === 'spotlight'"
+        ref="spotlightPanelRef"
+        :model-value="form.spotlight_config"
+        :current-lang="currentLang"
+      />
 
       <AuroraSettingsPanel
         ref="auroraPanelRef"

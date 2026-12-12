@@ -32,7 +32,7 @@
 
     <div class="mx-auto max-w-[1200px] space-y-12 px-4 pt-9 sm:px-6">
       <!-- Interactive Calculator -->
-      <section class="rounded-2xl border border-border bg-card p-6 shadow-sm">
+      <section :class="cardClass" class="rounded-2xl border border-border bg-card p-6 shadow-sm">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
           <div>
             <h2 class="text-lg font-bold text-foreground">{{ t('invoice.calculator.title') }}</h2>
@@ -56,7 +56,7 @@
               />
             </div>
 
-            <div class="flex flex-wrap items-center gap-2">
+            <div :class="railClass" class="flex flex-wrap items-center gap-2">
               <button
                 v-for="preset in presets"
                 :key="preset"
@@ -71,7 +71,7 @@
 
             <div class="space-y-2">
               <label for="invoice-calc-channel-rate" class="text-xs font-semibold text-foreground">{{ t('invoice.calculator.channelFeeLabel') }}</label>
-              <div class="flex flex-wrap items-center gap-2">
+              <div :class="railClass" class="flex flex-wrap items-center gap-2">
                 <button
                   v-for="opt in channelRateOptions"
                   :key="opt.label"
@@ -157,7 +157,7 @@
       </section>
 
       <!-- #notes Purchase Notes -->
-      <section id="notes" class="scroll-mt-24 rounded-2xl border border-border bg-card p-6 space-y-4">
+      <section id="notes" :class="cardClass" class="scroll-mt-24 rounded-2xl border border-border bg-card p-6 space-y-4">
         <h2 class="text-lg font-bold text-foreground">{{ t('invoice.notes.title') }}</h2>
         <div v-if="configuredNote" class="whitespace-pre-line rounded-xl border border-border bg-secondary/35 p-4 text-sm leading-relaxed text-foreground">
           {{ configuredNote }}
@@ -174,6 +174,8 @@
 </template>
 
 <script setup lang="ts">
+defineProps<{ cardClass?: string; railClass?: string }>()
+
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { FileText } from 'lucide-vue-next'

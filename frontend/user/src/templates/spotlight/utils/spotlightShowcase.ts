@@ -1,3 +1,5 @@
+import { amountToCents, centsToAmount } from '../../../utils/money.ts'
+
 export const SPOTLIGHT_MAX_PILL_ITEMS = 5
 
 export interface SpotlightAccentTheme {
@@ -14,6 +16,8 @@ export interface SpotlightAccentTheme {
   cardMuted: string
   cardPriceInk?: string
   cardBadgeBg: string
+  /** Primary top-left card surface hex used to guard colored logo contrast */
+  cardSurfaceHex: string
   isLightCard?: boolean
 }
 
@@ -32,6 +36,7 @@ const METALLIC_PALETTES: SpotlightAccentTheme[] = [
     cardInk: '#f5faf7',
     cardMuted: 'rgba(245, 250, 247, 0.66)',
     cardBadgeBg: 'rgba(255, 255, 255, 0.12)',
+    cardSurfaceHex: '#2b4036',
   },
   {
     // Pro 5x — Matte Navy Slate (雾面藏蓝 #50688A -> #18233A)
@@ -47,6 +52,7 @@ const METALLIC_PALETTES: SpotlightAccentTheme[] = [
     cardInk: '#f8fafc',
     cardMuted: 'rgba(248, 250, 252, 0.7)',
     cardBadgeBg: 'rgba(255, 255, 255, 0.13)',
+    cardSurfaceHex: '#50688a',
   },
   {
     // Pro 20x / Pro 10x — Midnight Violet Titanium (午夜紫钛)
@@ -62,6 +68,7 @@ const METALLIC_PALETTES: SpotlightAccentTheme[] = [
     cardInk: '#f8f8fc',
     cardMuted: 'rgba(248, 248, 252, 0.68)',
     cardBadgeBg: 'rgba(255, 255, 255, 0.13)',
+    cardSurfaceHex: '#4f4b7d',
   },
   {
     // Pro 50x / Pro 25x / Ultra — Sovereign Obsidian Gold (尊享黑金)
@@ -78,6 +85,7 @@ const METALLIC_PALETTES: SpotlightAccentTheme[] = [
     cardMuted: 'rgba(242, 224, 190, 0.68)',
     cardPriceInk: '#f0d6a0',
     cardBadgeBg: 'rgba(239, 215, 167, 0.14)',
+    cardSurfaceHex: '#3e3525',
   },
   {
     // Brushed Silver Platinum (雾银铂金)
@@ -93,6 +101,7 @@ const METALLIC_PALETTES: SpotlightAccentTheme[] = [
     cardInk: '#172233',
     cardMuted: 'rgba(23, 34, 51, 0.62)',
     cardBadgeBg: 'rgba(23, 34, 51, 0.08)',
+    cardSurfaceHex: '#eef2f8',
     isLightCard: true,
   },
   {
@@ -109,6 +118,7 @@ const METALLIC_PALETTES: SpotlightAccentTheme[] = [
     cardInk: '#f4fbfc',
     cardMuted: 'rgba(244, 251, 252, 0.68)',
     cardBadgeBg: 'rgba(255, 255, 255, 0.12)',
+    cardSurfaceHex: '#2d5d66',
   },
   {
     // Cobalt Sapphire (深钴宝石蓝 — ideal for SMS / Value-Added Services & Credits)
@@ -124,6 +134,7 @@ const METALLIC_PALETTES: SpotlightAccentTheme[] = [
     cardInk: '#f8fbff',
     cardMuted: 'rgba(240, 246, 255, 0.72)',
     cardBadgeBg: 'rgba(255, 255, 255, 0.14)',
+    cardSurfaceHex: '#3c69c8',
   },
   {
     // Bronze Titanium (古铜钛灰)
@@ -139,6 +150,7 @@ const METALLIC_PALETTES: SpotlightAccentTheme[] = [
     cardInk: '#faf6f2',
     cardMuted: 'rgba(250, 242, 235, 0.68)',
     cardBadgeBg: 'rgba(255, 255, 255, 0.12)',
+    cardSurfaceHex: '#635042',
   },
   {
     // Crimson Plum (暗绛莓紫)
@@ -154,6 +166,7 @@ const METALLIC_PALETTES: SpotlightAccentTheme[] = [
     cardInk: '#fcf6f9',
     cardMuted: 'rgba(252, 238, 245, 0.68)',
     cardBadgeBg: 'rgba(255, 255, 255, 0.12)',
+    cardSurfaceHex: '#64374d',
   },
   {
     // Graphite Carbon (石墨碳黑)
@@ -169,6 +182,7 @@ const METALLIC_PALETTES: SpotlightAccentTheme[] = [
     cardInk: '#f8fafc',
     cardMuted: 'rgba(248, 250, 252, 0.68)',
     cardBadgeBg: 'rgba(255, 255, 255, 0.12)',
+    cardSurfaceHex: '#323844',
   },
 ]
 
@@ -446,6 +460,8 @@ export interface SpotlightSkuSlide {
   accent: SpotlightAccentTheme
   skuId?: number
   planValue?: string
+  group?: string
+  groupLabel?: string
 }
 
 export interface BuildSpotlightSkuSlidesInput {
@@ -460,6 +476,7 @@ export interface BuildSpotlightSkuSlidesInput {
   skuDisplayText: (sku: any) => string
   isSkuPurchasable: (sku: any) => boolean
   formatCreditLabel?: (label: string) => string
+  groupLabels?: { subscriptions?: string; credits?: string }
 }
 
 /**
@@ -509,6 +526,10 @@ export function buildSpotlightSkuSlides(input: BuildSpotlightSkuSlidesInput): Sp
         dotLabel: rawLabel,
         available: true,
         accent,
+        group: plan.group,
+        groupLabel: isCredit
+          ? input.groupLabels?.credits || ''
+          : input.groupLabels?.subscriptions || '',
       }
     })
   }
@@ -636,27 +657,242 @@ export function resolveSpotlightRouteSlug(
   return ''
 }
 
+export function matchSpotlightTutorial(
+  productSlug: string, categorySlug: string | undefined, ...sources: unknown[]
+) {
+  const key = (value?: string) => String(value || '').trim().toLowerCase()
+  for (const source of sources) {
+    if (!Array.isArray(source)) continue
+    const links = source.filter((link) => /^[a-z0-9][a-z0-9-]{0,79}$/i.test(key(link?.tutorial_slug)))
+    const hit = links.find((link) => key(productSlug) && key(link.product_slug) === key(productSlug)) ||
+      links.find((link) => key(categorySlug) && key(link.category_slug) === key(categorySlug))
+    if (hit) return hit
+  }
+  return null
+}
+
+export function resolveSpotlightPanel(
+  requested: SpotlightDetailPanelTab | null, available: SpotlightDetailPanelTab[],
+) {
+  return requested && available.includes(requested) ? requested : available[0] ?? null
+}
+
+export type SpotlightDetailPanelTab = 'details' | 'tutorial' | 'guides'
+
+/**
+ * Parses the `?panel=` query parameter used to deep-link directly into the
+ * progressive-disclosure product detail drawer.
+ */
+export function parseSpotlightPanelParam(raw: unknown): SpotlightDetailPanelTab | null {
+  const first = Array.isArray(raw) ? raw[0] : raw
+  const normalized = String(first || '').trim().toLowerCase()
+  if (normalized === 'details' || normalized === 'tutorial' || normalized === 'guides') {
+    return normalized
+  }
+  return null
+}
+
 /**
  * Builds the canonical `/products/<slug>` navigation target while preserving
  * unrelated query parameters (e.g. `template`, `aff`), dropping the legacy
- * `product` query key, and clearing `sku` when switching across products.
+ * `product` query key, and clearing per-product `sku` / `panel` params when
+ * switching across products.
  */
 export function buildSpotlightProductRoute(
   slug: string,
   currentQuery?: Record<string, unknown> | null,
-  options?: { preserveSku?: boolean },
+  options?: { preserveSku?: boolean; preservePanel?: boolean },
 ): { path: string; query: Record<string, any> } {
   const normalized = String(slug || '').trim()
   const preserveSku = Boolean(options?.preserveSku)
+  const preservePanel = Boolean(options?.preservePanel)
   const nextQuery: Record<string, any> = {}
   if (currentQuery && typeof currentQuery === 'object') {
     for (const [key, value] of Object.entries(currentQuery)) {
-      if (key === 'product' || (!preserveSku && key === 'sku') || value === undefined) continue
+      if (
+        (!['template', 'aff', 'sku', 'panel'].includes(key) && !key.startsWith('utm_')) ||
+        (!preserveSku && key === 'sku') ||
+        (!preservePanel && key === 'panel') ||
+        value === undefined
+      ) {
+        continue
+      }
       nextQuery[key] = value
     }
   }
   return {
     path: normalized ? `/products/${encodeURIComponent(normalized)}` : '/',
     query: nextQuery,
+  }
+}
+
+/**
+ * Reorders products so admin-pinned slugs appear first (preserving pin order),
+ * then keeps catalog order within in-stock and sold-out items.
+ */
+export function orderSpotlightProducts<T extends { slug?: string; stock_status?: string }>(
+  products: readonly T[],
+  pinnedSlugs?: readonly string[] | null,
+): T[] {
+  if (!Array.isArray(products) || products.length === 0) return []
+  const rank = new Map<string, number>()
+  const pins = Array.isArray(pinnedSlugs) ? pinnedSlugs : []
+  pins.forEach((raw, idx) => {
+    const key = String(raw || '').trim().toLowerCase()
+    if (key && !rank.has(key)) rank.set(key, idx)
+  })
+
+  const pinned: Array<{ item: T; order: number }> = []
+  const rest: T[] = []
+  for (const item of products) {
+    const key = String(item?.slug || '').trim().toLowerCase()
+    const pos = rank.get(key)
+    if (pos !== undefined) pinned.push({ item, order: pos })
+    else rest.push(item)
+  }
+  pinned.sort((a, b) => a.order - b.order)
+  rest.sort((a, b) => Number(a.stock_status === 'out_of_stock') - Number(b.stock_status === 'out_of_stock'))
+  return [...pinned.map((entry) => entry.item), ...rest]
+}
+
+/**
+ * Hides 0-product categories from storefront filters while keeping any
+ * explicitly visited category slug visible so direct links never lose context.
+ */
+export function filterVisibleSpotlightCategories<T extends { id?: number | string; slug?: string }>(
+  categories: readonly T[],
+  countsById: Record<number, number>,
+  options?: { hideEmpty?: boolean; activeSlug?: string },
+): T[] {
+  if (!Array.isArray(categories) || categories.length === 0) return []
+  if (options?.hideEmpty === false) return categories.slice()
+  const activeKey = String(options?.activeSlug || '').trim().toLowerCase()
+  return categories.filter((cat) => {
+    const id = Number(cat?.id || 0)
+    const slug = String(cat?.slug || '').trim().toLowerCase()
+    if (activeKey && slug === activeKey) return true
+    return (countsById[id] || 0) > 0
+  })
+}
+
+function normalizePlainText(raw: string | null | undefined): string {
+  return String(raw || '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase()
+}
+
+/**
+ * Determines whether the product has genuinely expandable details beyond the
+ * single-line subtitle already shown on the buy card.
+ */
+export function hasExpandableSpotlightNotes(input: {
+  sanitizedContent?: string | null
+  description?: string | null
+  subtitle?: string | null
+}): boolean {
+  const sub = normalizePlainText(input.subtitle)
+  if (/<(?:img|video|audio|table|a)\b/i.test(input.sanitizedContent || '')) return true
+  const contentText = normalizePlainText(input.sanitizedContent)
+  if (contentText && contentText !== sub) return true
+  const descText = normalizePlainText(input.description)
+  if (descText && descText !== sub) return true
+  return false
+}
+
+export interface SpotlightBuyCardVisibility {
+  showStandardSkuSelector: boolean
+  showQuantityStepper: boolean
+  showStockPill: boolean
+}
+
+/**
+ * Zero-clutter visibility rules for SpotlightBuyCard:
+ * - Single-SKU non-direct products hide the redundant "Default SKU" radio card.
+ * - Fixed-quantity (direct or max <= min) products hide the disabled stepper.
+ * - Stock badges appear once at the top only when low_stock or out_of_stock.
+ */
+export function resolveSpotlightBuyCardVisibility(input: {
+  isDirect: boolean
+  isHostedRecharge: boolean
+  activeSkuCount: number
+  quantityMin: number
+  quantityLimit: number | null
+  stockStatus?: string | null
+}): SpotlightBuyCardVisibility {
+  const singleItemDirect = input.isDirect || input.isHostedRecharge
+  const showStandardSkuSelector = !singleItemDirect && input.activeSkuCount > 1
+  const canVaryQuantity = input.quantityLimit === null || input.quantityLimit > input.quantityMin
+  const showQuantityStepper = !singleItemDirect && input.activeSkuCount > 0 && canVaryQuantity
+  const status = String(input.stockStatus || '').trim().toLowerCase()
+  const showStockPill = status === 'out_of_stock' || status === 'low_stock'
+  return { showStandardSkuSelector, showQuantityStepper, showStockPill }
+}
+
+export interface SpotlightStagePagination {
+  groupLabel: string
+  positionInGroup: number
+  groupSize: number
+  dots: Array<{
+    key: string
+    label: string
+    slideIndex: number
+    active: boolean
+    available: boolean
+  }>
+}
+
+/**
+ * Computes compact, grouped pagination for the bank-card stage so products with
+ * many SKUs (e.g. 4 subscriptions + 6 credits) display crisp per-group indicators
+ * instead of 10 undifferentiated dots.
+ */
+export function buildSpotlightStagePagination(
+  slides: readonly SpotlightSkuSlide[],
+  activeIndex: number,
+  fallbackGroupLabel = '',
+): SpotlightStagePagination {
+  if (!Array.isArray(slides) || slides.length === 0) {
+    return { groupLabel: fallbackGroupLabel, positionInGroup: 0, groupSize: 0, dots: [] }
+  }
+  const safeIdx = Math.max(0, Math.min(slides.length - 1, activeIndex))
+  const activeSlide = slides[safeIdx]!
+  const hasMultipleGroups = new Set(slides.map((s) => s.group || '')).size > 1
+  const shouldGroup = slides.length > 5 && hasMultipleGroups
+
+  const entries = slides
+    .map((slide, slideIndex) => ({ slide, slideIndex }))
+    .filter(({ slide }) => !shouldGroup || (slide.group || '') === (activeSlide.group || ''))
+
+  const posInGroup = Math.max(1, entries.findIndex((e) => e.slideIndex === safeIdx) + 1)
+
+  return {
+    groupLabel: activeSlide.groupLabel || fallbackGroupLabel,
+    positionInGroup: posInGroup,
+    groupSize: entries.length,
+    dots: entries.map(({ slide, slideIndex }) => ({
+      key: slide.key,
+      label: slide.dotLabel,
+      slideIndex,
+      active: slideIndex === safeIdx,
+      available: slide.available,
+    })),
+  }
+}
+
+export function spotlightLineTotal(amount: unknown, quantity: number): string {
+  const cents = amountToCents(amount)
+  if (cents === null || !Number.isSafeInteger(quantity) || quantity < 1 || !Number.isSafeInteger(cents * quantity)) return '-'
+  return centsToAmount(cents * quantity)
+}
+
+export function spotlightStartingPrice(product: any) {
+  const rows = Array.isArray(product?.skus) ? product.skus.filter((sku: any) => sku?.is_active) : []
+  const prices = rows.map((sku: any) => amountToCents(sku.price_amount))
+    .filter((n: number | null): n is number => n !== null && n >= 0)
+  return {
+    price: prices.length ? centsToAmount(Math.min(...prices)) : product?.price_amount ?? 0,
+    hasMultiple: rows.length > 1,
   }
 }

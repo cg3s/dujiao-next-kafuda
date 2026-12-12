@@ -1,5 +1,5 @@
 <template>
-  <div class="sp-card w-full p-6 sm:p-8" :style="cardAccentStyle">
+  <div class="sp-card min-w-0 w-full p-5 sm:p-8" :style="cardAccentStyle">
     <!-- Loading Skeleton -->
     <div v-if="loading" class="space-y-5 animate-pulse" aria-hidden="true">
       <div class="space-y-2.5">
@@ -13,8 +13,8 @@
       <div class="h-12 w-full rounded-xl bg-secondary" />
     </div>
 
-    <div v-else-if="product" class="space-y-5">
-      <!-- Title & Concise Subtitle -->
+    <div v-else-if="product" class="space-y-3.5 sm:space-y-5">
+      <!-- Title & Single-Source Minimal Status Row -->
       <div>
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex flex-wrap items-center gap-1.5">
@@ -26,7 +26,7 @@
               <span>{{ fulfillmentLabel }}</span>
             </span>
             <span
-              v-if="showStockPill"
+              v-if="visibility.showStockPill && stockLabel"
               class="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium"
               :class="stockStatus === 'out_of_stock'
                 ? 'bg-destructive/10 text-destructive'
@@ -48,29 +48,29 @@
           </button>
         </div>
 
-        <h1 class="mt-2 text-[30px] font-semibold leading-[1.12] tracking-[-0.035em] text-foreground sm:text-[34px]">
+        <h1 :title="title" class="mt-2.5 truncate text-[26px] font-semibold leading-[1.12] tracking-[-0.035em] text-foreground sm:text-[34px]">
           {{ title }}
         </h1>
-        <p v-if="subtitle" class="mt-1.5 text-[14.5px] leading-relaxed text-muted-foreground">
+        <p v-if="subtitle" :title="subtitle" class="mt-1.5 truncate text-[14px] leading-relaxed text-muted-foreground">
           {{ subtitle }}
         </p>
       </div>
 
-      <!-- Direct / Hosted Recharge Grouped SKU Picker -->
+      <!-- Direct / Hosted Recharge Grouped SKU Picker (single region/channel collapses inline) -->
       <HostedRechargeSkuPicker
         v-if="isHostedRecharge || isDirect"
         :plans="directSkuSpecs"
         :active-plan="activeSkuSpec"
         :regions="hostedRegionOptions"
         :channels="hostedChannelOptions"
+        :compact-single-option="true"
         @select-plan="emit('selectPlan', $event)"
         @select-sku="emit('selectSku', $event)"
       />
 
-      <!-- Standard SKU Selector: Select Dropdown (>4 SKUs) OR Stacked Radio Cards (1-4 SKUs) -->
-      <div v-else-if="activeSkus.length > 0" class="space-y-2">
+      <!-- Standard SKU Selector (ONLY rendered when there are 2+ SKUs; single-SKU omits "Default SKU" clutter) -->
+      <div v-else-if="visibility.showStandardSkuSelector" class="space-y-2">
         <label
-          v-if="activeSkus.length > 1"
           :for="selectControlId"
           class="block text-xs font-medium text-muted-foreground"
         >
@@ -97,7 +97,7 @@
           <ChevronDown class="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         </div>
 
-        <!-- Stacked Radio Cards (1-4 SKUs) -->
+        <!-- Stacked Radio Cards (2-4 SKUs) -->
         <div v-else class="space-y-2" role="radiogroup" :aria-label="t('spotlight.card.selectPlan')">
           <button
             v-for="sku in activeSkus"
@@ -106,7 +106,7 @@
             role="radio"
             :aria-checked="normalizeSkuId(sku.id) === selectedSkuId"
             :disabled="!isSkuPurchasable(sku)"
-            class="flex w-full items-center justify-between gap-3 rounded-[15px] border px-4 py-3.5 text-left transition-all disabled:cursor-not-allowed disabled:opacity-50"
+            class="flex w-full items-center justify-between gap-3 rounded-[15px] border px-4 py-2.5 text-left sm:py-3 transition-all disabled:cursor-not-allowed disabled:opacity-50"
             :class="normalizeSkuId(sku.id) === selectedSkuId
               ? 'border-[var(--sp-card-accent)] bg-[var(--sp-card-accent-soft)]'
               : 'border-border bg-background/50 hover:border-hairline-strong'"
@@ -125,8 +125,8 @@
                 <div class="truncate text-[14px] font-semibold text-foreground">
                   {{ skuDisplayText(sku) }}
                 </div>
-                <div class="mt-0.5 text-[11px] text-muted-foreground">
-                  {{ isSkuPurchasable(sku) ? skuStockText(sku) : t('products.stockStatus.outOfStock') }}
+                <div v-if="!isSkuPurchasable(sku)" class="mt-0.5 text-[11px] text-destructive">
+                  {{ t('products.stockStatus.outOfStock') }}
                 </div>
               </div>
             </div>
@@ -138,9 +138,9 @@
         </div>
       </div>
 
-      <!-- Quantity Stepper (non-direct products) -->
+      <!-- Quantity Stepper (ONLY rendered when user can actually vary quantity) -->
       <div
-        v-if="!isDirect && !isHostedRecharge && activeSkus.length > 0"
+        v-if="visibility.showQuantityStepper"
         class="flex items-center justify-between gap-4 pt-0.5"
       >
         <div class="min-w-0">
@@ -219,8 +219,8 @@
                 {{ resolvedPrice.label }}
               </span>
             </div>
-            <div class="mt-0.5 text-[11px] text-muted-foreground">
-              {{ t('spotlight.card.totalHint') }}
+            <div v-if="promiseText" class="mt-0.5 text-[11px] text-muted-foreground">
+              {{ promiseText }}
             </div>
           </div>
 
@@ -238,6 +238,7 @@
         <button
           v-if="requiresLogin"
           type="button"
+          ref="ctaSentinelRef"
           class="sp-btn-primary inline-flex h-12 w-full items-center justify-center gap-1.5 text-[15px] font-semibold"
           @click="emit('goLogin')"
         >
@@ -249,6 +250,7 @@
           v-else
           type="button"
           :disabled="!canPurchase"
+          ref="ctaSentinelRef"
           class="sp-btn-primary inline-flex h-12 w-full items-center justify-center gap-1.5 text-[15px] font-semibold"
           @click="emit('buyNow')"
         >
@@ -256,10 +258,13 @@
           <ArrowRight v-if="canPurchase" class="h-4 w-4" />
         </button>
 
-        <!-- Secondary Minimal Row: Add to Cart + Product Notes -->
-        <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-xs">
+        <!-- Secondary Minimal Row: Add to Cart + Single On-Demand Details Trigger -->
+        <div
+          v-if="showSecondaryRow"
+          class="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-xs"
+        >
           <button
-            v-if="!isDirect && !isHostedRecharge && !requiresLogin"
+            v-if="showAddToCart"
             type="button"
             :disabled="!canPurchase"
             class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
@@ -270,25 +275,21 @@
           </button>
           <span v-else />
 
-          <div class="flex items-center gap-3">
-            <button
-              v-if="hasDetails"
-              type="button"
-              class="inline-flex items-center gap-1 font-medium text-muted-foreground transition-colors hover:text-foreground"
-              @click="emit('openDetails')"
+          <button
+            v-if="hasDetails"
+            type="button"
+            class="inline-flex items-center gap-1.5 font-medium text-[var(--sp-card-accent)] transition-opacity hover:opacity-80"
+            @click="emit('openDetails')"
+          >
+            <FileText class="h-3.5 w-3.5" />
+            <span>{{ hasTutorial || hasGuides ? t('spotlight.card.viewDetailsAndGuide') : t('spotlight.card.viewDetails') }}</span>
+            <span
+              v-if="hasTutorial"
+              class="rounded-full bg-[var(--sp-card-accent-soft)] px-1.5 py-0.5 text-[10.5px] font-semibold"
             >
-              <FileText class="h-3.5 w-3.5" />
-              <span>{{ t('spotlight.card.viewDetails') }}</span>
-            </button>
-            <RouterLink
-              v-if="detailRoute"
-              :to="detailRoute"
-              class="inline-flex items-center gap-0.5 font-medium text-[var(--sp-card-accent)] transition-opacity hover:opacity-80"
-            >
-              <span>{{ t('spotlight.card.fullPageLink') }}</span>
-              <ArrowUpRight class="h-3.5 w-3.5" />
-            </RouterLink>
-          </div>
+              {{ t('spotlight.card.hasTutorialBadge') }}
+            </span>
+          </button>
         </div>
       </div>
     </div>
@@ -296,11 +297,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   ArrowRight,
-  ArrowUpRight,
   Check,
   ChevronDown,
   FileText,
@@ -313,7 +313,11 @@ import HostedRechargeSkuPicker from '../../../components/HostedRechargeSkuPicker
 import type { DirectSkuSpecOption, HostedSkuChoice } from '../../../utils/directPurchase'
 import { normalizeSkuId } from '../../../utils/sku'
 import { useTheme } from '../../../utils/theme'
-import type { SpotlightAccentTheme } from '../utils/spotlightShowcase'
+import {
+  resolveSpotlightBuyCardVisibility,
+  spotlightLineTotal,
+  type SpotlightAccentTheme,
+} from '../utils/spotlightShowcase'
 
 const props = defineProps<{
   loading?: boolean
@@ -336,10 +340,10 @@ const props = defineProps<{
   hostedChannelOptions: HostedSkuChoice[]
   isSkuPurchasable: (sku: any) => boolean
   skuDisplayText: (sku: any) => string
-  skuStockText: (sku: any) => string
   quantity: number
   quantityEffectiveMin: number
   quantityEffectiveLimit: number | null
+  totalDisplay: string
   resolvedPrice: { final: any; original?: any; label?: string }
   wholesaleHints?: string[]
   promotionHints?: string[]
@@ -349,8 +353,10 @@ const props = defineProps<{
   cannotPurchaseReason?: string
   canShareAffiliateLink?: boolean
   affiliateRateHint?: string
+  promiseText?: string
   hasDetails?: boolean
-  detailRoute?: string
+  hasTutorial?: boolean
+  hasGuides?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -367,8 +373,22 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const { theme } = useTheme()
+const ctaSentinelRef = ref<HTMLElement | null>(null)
+
+defineExpose({ ctaSentinelRef })
 
 const selectControlId = computed(() => `sp-sku-select-${props.product?.id ?? 'default'}`)
+
+const visibility = computed(() =>
+  resolveSpotlightBuyCardVisibility({
+    isDirect: props.isDirect,
+    isHostedRecharge: props.isHostedRecharge,
+    activeSkuCount: props.activeSkus.length,
+    quantityMin: props.quantityEffectiveMin,
+    quantityLimit: props.quantityEffectiveLimit,
+    stockStatus: props.stockStatus,
+  }),
+)
 
 const cardAccentStyle = computed(() => {
   const isDark = theme.value === 'dark'
@@ -381,8 +401,6 @@ const cardAccentStyle = computed(() => {
     '--ui-accent-soft': accentSoft,
   }
 })
-
-const showStockPill = computed(() => props.stockStatus === 'out_of_stock' || props.stockStatus === 'low_stock')
 
 const quantityHintText = computed(() => {
   const parts: string[] = []
@@ -397,19 +415,16 @@ const quantityHintText = computed(() => {
 
 const effectiveQty = computed(() => (props.isDirect || props.isHostedRecharge ? 1 : Math.max(1, props.quantity)))
 
-const totalDisplay = computed(() => {
-  const unit = Number(props.resolvedPrice.final || 0)
-  if (!Number.isFinite(unit)) return props.formatPrice(props.resolvedPrice.final, props.siteCurrency)
-  return props.formatPrice((unit * effectiveQty.value).toFixed(2), props.siteCurrency)
-})
-
 const totalOriginalDisplay = computed(() => {
   if (!props.resolvedPrice.original) return ''
   const orig = Number(props.resolvedPrice.original)
   const final = Number(props.resolvedPrice.final || 0)
   if (!Number.isFinite(orig) || orig <= final) return ''
-  return props.formatPrice((orig * effectiveQty.value).toFixed(2), props.siteCurrency)
+  return props.formatPrice(spotlightLineTotal(orig, effectiveQty.value), props.siteCurrency)
 })
+
+const showAddToCart = computed(() => !props.isDirect && !props.isHostedRecharge && !props.requiresLogin)
+const showSecondaryRow = computed(() => showAddToCart.value || Boolean(props.hasDetails))
 
 const wholesaleHints = computed(() => props.wholesaleHints || [])
 const promotionHints = computed(() => props.promotionHints || [])

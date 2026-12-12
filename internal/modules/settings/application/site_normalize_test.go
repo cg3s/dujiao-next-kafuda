@@ -771,3 +771,29 @@ func TestNormalizeStorefrontTemplate(t *testing.T) {
 		}
 	}
 }
+
+func TestUpdateSiteSpotlightConfig(t *testing.T) {
+	repo := newMockSettingRepo()
+	svc := NewService(repo)
+	result, err := svc.Update(constants.SettingKeySiteConfig, map[string]interface{}{
+		"storefront_template": "spotlight",
+		"spotlight_config": map[string]interface{}{
+			"header_max_products":   11,
+			"details_display_mode":  "inline",
+			"hide_empty_categories": false,
+			"pinned_product_slugs":  []interface{}{" a ", "A", "../b"},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, ok := result["spotlight_config"].(map[string]interface{})
+	if !ok || result["storefront_template"] != "spotlight" || cfg["header_max_products"] != 6 ||
+		cfg["details_display_mode"] != "inline" || cfg["hide_empty_categories"] != false ||
+		!reflect.DeepEqual(cfg["pinned_product_slugs"], []interface{}{"a"}) {
+		t.Fatalf("unexpected Spotlight settings: %#v", cfg)
+	}
+	if !reflect.DeepEqual(repo.store[constants.SettingKeySiteConfig]["spotlight_config"], cfg) {
+		t.Fatal("normalized settings were not persisted")
+	}
+}

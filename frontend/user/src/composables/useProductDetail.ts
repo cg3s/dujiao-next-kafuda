@@ -47,6 +47,8 @@ export function useProductDetail(options: {
   onLoaded?: () => void
   slug?: MaybeRefOrGetter<string>
   manageSeo?: boolean
+  initialProduct?: MaybeRefOrGetter<any>
+  fetchDetail?: (slug: string) => Promise<any>
 } = {}) {
   const route = useRoute()
   const router = useRouter()
@@ -602,6 +604,13 @@ export function useProductDetail(options: {
     }
   }
 
+  const selectSkuById = (id: number) => {
+    const sku = activeSkus.value.find((row: any) => normalizeSkuId(row.id) === id)
+    if (!sku) return
+    if (isDirect.value || isHostedRecharge.value) selectSkuSpec(skuGroupKey(sku))
+    selectedSkuId.value = id
+  }
+
   const syncSelectedSku = () => {
     const rows = activeSkus.value
     if (isHostedRecharge.value) {
@@ -800,6 +809,14 @@ export function useProductDetail(options: {
     return String(route.params.slug || '').trim()
   })
 
+  const resolveSeedForSlug = (slug: string): any | null => {
+    if (options.initialProduct === undefined || !slug) return null
+    const candidate = toValue(options.initialProduct)
+    if (!candidate) return null
+    const candidateSlug = String(candidate.slug || '').trim().toLowerCase()
+    return candidateSlug === slug.toLowerCase() ? candidate : null
+  }
+
   let loadProductSeq = 0
   const loadProduct = async () => {
     const slug = resolvedSlug.value
@@ -813,11 +830,30 @@ export function useProductDetail(options: {
       loading.value = false
       return
     }
+
+    const seed = resolveSeedForSlug(slug)
+    const prevSlug = String(product.value?.slug || '').trim().toLowerCase()
+    const switchingSlug = prevSlug !== slug.toLowerCase()
     loading.value = true
+    if (switchingSlug && options.initialProduct !== undefined) {
+      product.value = null
+      selectedSkuId.value = 0
+      activeSkuSpec.value = ''
+      currentImage.value = ''
+      purchaseWarning.value = ''
+      quantity.value = 1
+    }
+    if (seed) {
+      product.value = seed
+      currentImage.value = images.value[0] || ''
+      syncSelectedSku()
+    }
+
     try {
-      const response = await productAPI.detail(slug)
+      const nextProduct = options.fetchDetail
+        ? await options.fetchDetail(slug)
+        : (await productAPI.detail(slug)).data.data || null
       if (seq !== loadProductSeq) return
-      const nextProduct = response.data.data || null
       const slugChanged = nextProduct?.slug !== product.value?.slug
       if (slugChanged) {
         selectedSkuId.value = 0
@@ -1003,7 +1039,7 @@ export function useProductDetail(options: {
     selectedSkuPromotionPrice, selectedSkuPromotionFinalIsMember, selectedSkuPromotionFinalPrice,
     showSelectedSkuMemberBadge,
     // SKU / 库存 / 数量
-    isSkuPurchasable, isLowestPriceSku, skuDisplayText, skuButtonLabel, skuStockText, skuStockBadgeClass, selectSkuSpec,
+    isSkuPurchasable, isLowestPriceSku, skuDisplayText, skuButtonLabel, skuStockText, skuStockBadgeClass, selectSkuSpec, selectSkuById,
     quantityEffectiveLimit, quantityEffectiveMin, handleQuantityInput,
     // 购买能力
     purchaseType, requiresLogin, requiresSKUSelection, canPurchase, cannotPurchaseReason,

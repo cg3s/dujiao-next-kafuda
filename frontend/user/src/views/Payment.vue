@@ -9,7 +9,7 @@
           </h1>
           <p class="mt-1 text-sm text-muted-foreground">{{ t('payment.subtitle') }}</p>
         </div>
-        <CheckoutSteps plain class="w-full sm:w-[26rem]" current-step="payment" />
+        <CheckoutSteps plain class="payment-steps w-full sm:w-[26rem]" current-step="payment" />
       </div>
 
       <!-- Loading Skeleton -->
@@ -90,7 +90,7 @@
                 class="rounded-2xl bg-secondary/60 p-4 sm:p-6 flex flex-col items-center justify-center text-center">
                 <div class="text-sm text-muted-foreground mb-4">{{ paymentGuideTitle }}</div>
                 <div class="w-full max-w-[280px] sm:max-w-[240px] aspect-square rounded-xl overflow-hidden bg-white p-2">
-                  <img :src="qrImageUrl" alt="QR Code" class="w-full h-full object-contain" />
+                  <img :src="qrImageUrl" alt="QR Code" class="payment-qr w-full h-full object-contain" />
                 </div>
                 <div v-if="qrUsingPayLinkFallback" class="mt-3 text-xs text-muted-foreground">
                   {{ t('payment.qrFallbackHint') }}
@@ -118,10 +118,12 @@
 
               <div v-else class="rounded-2xl bg-secondary/60 p-6">
                 <div class="text-sm text-muted-foreground mb-3">{{ t('payment.openPayLink') }}</div>
-                <Button type="button" variant="default" class="h-11 px-5 rounded-full bg-foreground font-semibold text-background hover:bg-foreground/85" @click="handleOpenPayLink">
-                  <ExternalLink class="h-4 w-4" aria-hidden="true" />
-                  {{ t('payment.openPayLink') }}
-                </Button>
+                <slot name="open-payment" :open="handleOpenPayLink">
+                  <Button type="button" variant="default" class="h-11 px-5 rounded-full bg-foreground font-semibold text-background hover:bg-foreground/85" @click="handleOpenPayLink">
+                    <ExternalLink class="h-4 w-4" aria-hidden="true" />
+                    {{ t('payment.openPayLink') }}
+                  </Button>
+                </slot>
                 <div v-if="openedPayWindow" class="mt-3 text-xs text-success">
                   {{ payLinkOpenedTip }}
                 </div>
@@ -282,7 +284,7 @@
               class="mt-3 gap-2"
             >
               <span>{{ t('payment.countdownLabel') }}</span>
-              <span class="tabular-nums">{{ countdownText }}</span>
+              <span class="payment-countdown tabular-nums">{{ countdownText }}</span>
             </Badge>
             <div v-if="pollingActive" class="mt-3 text-xs text-muted-foreground">{{ t('payment.pollingHint') }}</div>
           </div>
@@ -360,7 +362,7 @@
                   </span>
                 </div>
               </div>
-              <PaymentChannelSelector
+              <PaymentChannelSelector class="payment-channels"
                 v-if="!walletOnlyPayment"
                 :channels="channels"
                 :model-value="selectedChannelId"
@@ -386,7 +388,7 @@
             <div v-if="showQRCode" class="mt-6 grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
               <div
                 class="rounded-2xl bg-secondary/60 p-4 flex items-center justify-center">
-                <img :src="qrImageUrl" alt="QR Code" class="w-48 h-48 object-contain" />
+                <img :src="qrImageUrl" alt="QR Code" class="payment-qr w-48 h-48 object-contain" />
               </div>
               <div class="text-sm text-muted-foreground space-y-3">
                 <div class="text-foreground font-semibold">{{ paymentGuideTitle }}</div>
@@ -424,10 +426,12 @@
             </div>
 
             <div v-if="showPayLink" class="mt-6 flex flex-col md:flex-row md:items-center gap-3">
-              <Button type="button" variant="default" class="h-11 px-5 rounded-full bg-foreground font-semibold text-background hover:bg-foreground/85" @click="handleOpenPayLink">
-                <ExternalLink class="h-4 w-4" aria-hidden="true" />
-                {{ t('payment.openPayLink') }}
-              </Button>
+              <slot name="open-payment" :open="handleOpenPayLink">
+                <Button type="button" variant="default" class="h-11 px-5 rounded-full bg-foreground font-semibold text-background hover:bg-foreground/85" @click="handleOpenPayLink">
+                  <ExternalLink class="h-4 w-4" aria-hidden="true" />
+                  {{ t('payment.openPayLink') }}
+                </Button>
+              </slot>
               <Button type="button" variant="outline" class="rounded-full font-semibold" @click="handleCopyPayLink">
                 <Copy class="h-4 w-4" aria-hidden="true" />
                 {{ t('payment.copyPayLink') }}
@@ -442,7 +446,7 @@
         <div class="theme-float h-fit rounded-[22px] bg-card p-5 md:rounded-[28px] md:p-6 lg:sticky lg:top-24">
           <h2 class="mb-4 text-[17px] font-bold">{{ t('payment.actionTitle') }}</h2>
           <div v-if="showCountdown" class="text-xs text-muted-foreground mb-3">
-            {{ t('payment.countdownLabel') }}：<span class="tabular-nums">{{ countdownText }}</span>
+            {{ t('payment.countdownLabel') }}：<span class="payment-countdown tabular-nums">{{ countdownText }}</span>
           </div>
           <Alert
             v-if="paymentAlert"

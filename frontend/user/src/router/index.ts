@@ -121,9 +121,9 @@ const router = createRouter({
         if (isListRoute && to.path === from.path) {
             return false
         }
-        // Spotlight 顶部商品胶囊切换：位于顶部展台时保持不跳动，若已滚入下方详情则回到顶部看新商品
+        // Spotlight 顶部商品胶囊切换保持当前视口稳定，不跳动
         if (isSpotlightShowcaseSwitch) {
-            return typeof window !== 'undefined' && window.scrollY > 120 ? { top: 0 } : false
+            return false
         }
         if (to.hash) {
             return { el: to.hash, top: 80 }

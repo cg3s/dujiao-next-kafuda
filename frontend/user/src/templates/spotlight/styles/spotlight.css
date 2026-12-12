@@ -189,10 +189,17 @@ body.spotlight-tokens {
   -webkit-backdrop-filter: blur(18px) saturate(160%);
 }
 
+.sp-checkout-steps,
+.sp-payment .payment-steps,
 .sp-pill-rail {
   background: var(--sp-bg-pill-rail);
   border-radius: 999px;
   padding: 4px;
+}
+
+.sp-checkout-steps,
+.sp-payment .payment-steps {
+  padding: .5rem .875rem;
 }
 
 .sp-pill-item {
@@ -344,23 +351,42 @@ body.spotlight-tokens {
   transform: translateY(-4px);
 }
 
+.sp-stage-fade-leave-active {
+  position: absolute;
+}
+
 .sp-stage-fade-enter-active,
 .sp-stage-fade-leave-active {
-  transition: opacity 220ms ease, transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 150ms ease, transform 170ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .sp-stage-fade-enter-from {
   opacity: 0;
-  transform: translateY(8px) scale(0.98);
+  transform: translateY(5px) scale(0.988);
 }
 
 .sp-stage-fade-leave-to {
   opacity: 0;
-  transform: translateY(-6px) scale(0.985);
+  transform: translateY(-4px) scale(0.99);
 }
 
 .sp-footer {
   border-top: 1px solid var(--sp-line);
+}
+
+/* Harmonize fallback storefront views (Payment, OrderDetail, GuestOrderDetail, Blog, Notice, PersonalCenter, Auth)
+   inside SpotlightLayout's sticky header without duplicating stateful templates. */
+.spotlight-scope main > .min-h-screen {
+  min-height: auto;
+  background-color: transparent;
+  padding-top: 24px;
+}
+
+.spotlight-scope main .theme-float {
+  background: var(--sp-bg-surface);
+  border: 1px solid var(--sp-line);
+  border-radius: 26px;
+  box-shadow: var(--sp-shadow-card);
 }
 
 .sp-scrollbar-hide {
@@ -379,5 +405,103 @@ body.spotlight-tokens {
   .sp-stage-fade-leave-active {
     transition: none;
     transform: none;
+  }
+}
+
+/* Keep the shared transaction and delivery views in the same frame as Checkout. */
+.sp-transaction > .container,
+.sp-service > section > .mx-auto,
+.sp-service > .mx-auto {
+  max-width: none;
+  padding-inline: 0;
+}
+
+.sp-transaction h1, .sp-service h1 {
+  font-size: clamp(1.65rem, 3vw, 2.125rem);
+  font-weight: 600;
+  letter-spacing: -.03em;
+}
+
+.sp-transaction h2, .sp-service h2 {
+  font-weight: 600;
+  letter-spacing: -.015em;
+}
+
+.sp-transaction .theme-float, .sp-service .sp-card {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sp-order .theme-float {
+  font-variant-numeric: tabular-nums;
+}
+
+.sp-guest-order > .container > :first-child {
+  flex-wrap: wrap;
+  gap: .75rem;
+}
+
+.sp-payment .payment-countdown {
+  font: 600 1rem/1.4 ui-monospace, monospace;
+  letter-spacing: .04em;
+}
+
+.sp-payment .payment-qr {
+  padding: .625rem;
+  background: white;
+  border-radius: 16px;
+  box-shadow: var(--sp-shadow-pill);
+}
+
+.sp-payment .payment-channels button {
+  border-radius: 16px;
+}
+
+.sp-service > section {
+  background: transparent;
+  border: none;
+}
+
+.sp-service > section > .mx-auto {
+  padding-block: 2rem 0;
+}
+
+.sp-service .sp-pill-rail {
+  width: fit-content;
+  max-width: 100%;
+  flex-wrap: wrap;
+  gap: .25rem;
+  border-radius: 1.25rem;
+}
+
+.sp-invoice .sp-pill-rail button {
+  border-color: transparent;
+}
+
+.sp-tutorial .au-grid-bg {
+  display: none;
+}
+
+body.spotlight-tokens:has([aria-modal="true"]) {
+  overflow: hidden;
+}
+
+.sp-detail-panel {
+  transition: transform .2s ease;
+}
+
+.opacity-0 > .sp-detail-panel {
+  transform: translateY(100%);
+}
+
+@media (min-width: 640px) {
+  .opacity-0 > .sp-detail-panel {
+    transform: translateX(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sp-detail-panel {
+    transition: none;
   }
 }

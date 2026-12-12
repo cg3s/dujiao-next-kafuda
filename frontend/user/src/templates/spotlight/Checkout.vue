@@ -10,16 +10,7 @@
           <p class="mt-1 text-sm text-muted-foreground">{{ t('checkout.subtitle') }}</p>
         </div>
 
-        <ol class="sp-pill-rail inline-flex items-center gap-1 text-xs font-medium">
-          <li class="sp-pill-item is-active inline-flex h-8 items-center gap-1.5 px-3.5 font-semibold">
-            <span class="font-mono text-[11px]">1</span>
-            <span>{{ t('checkout.title') }}</span>
-          </li>
-          <li class="sp-pill-item inline-flex h-8 items-center gap-1.5 px-3.5">
-            <span class="font-mono text-[11px]">2</span>
-            <span>{{ t('payment.title') }}</span>
-          </li>
-        </ol>
+        <CheckoutSteps plain current-step="checkout" class="sp-checkout-steps w-full sm:w-[26rem]" />
       </div>
 
       <EmptyState
@@ -375,6 +366,7 @@ import { pageAlertToneClass, pageAlertVariant } from '../../utils/alerts'
 import ImageCaptcha from '../../components/captcha/ImageCaptcha.vue'
 import TurnstileCaptcha from '../../components/captcha/TurnstileCaptcha.vue'
 import CheckoutManualForm from '../../components/checkout/CheckoutManualForm.vue'
+import CheckoutSteps from '../../components/checkout/CheckoutSteps.vue'
 import EmptyState from '../../components/EmptyState.vue'
 import SmartImage from '../../components/SmartImage.vue'
 import { Input } from '@/components/ui/input'

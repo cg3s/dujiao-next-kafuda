@@ -2271,7 +2271,14 @@
       "myOrders": "我的订单",
       "catalog": "商品展台",
       "sms": "接码验证",
-      "invoice": "开票服务"
+      "invoice": "开票服务",
+      "exploreTitle": "快速选品",
+      "exploreCount": "共 {count} 件",
+      "exploreHint": "按分类快速切换或进入完整商品目录",
+      "viewAllCatalog": "进入全部商品",
+      "groupProducts": "精选商品",
+      "groupServices": "交易与服务",
+      "groupHelp": "帮助与动态"
     },
     "stage": {
       "switchImage": "查看第 {n} 张图片",
@@ -2286,11 +2293,22 @@
       "increaseQty": "增加数量",
       "totalLabel": "合计",
       "totalHint": "确认后进入结算与支付",
+      "singleRegionLabel": "充值节点",
+      "singleChannelLabel": "充值渠道",
       "buyNow": "确认订单",
       "viewDetails": "商品说明",
+      "viewDetailsAndGuide": "商品说明与教程",
+      "hasTutorialBadge": "含教程",
       "fullPageLink": "完整详情",
       "detailsEmpty": "暂无更多商品说明",
       "closeModal": "我知道了"
+    },
+    "drawer": {
+      "tabDetails": "商品说明",
+      "tabTutorial": "开通教程",
+      "tabGuides": "相关指南",
+      "openTutorial": "打开交互式视频教程",
+      "orderNow": "立即下单"
     },
     "home": {
       "emptyTitle": "暂无上架商品",
@@ -2304,6 +2322,7 @@
       "empty": "没有找到匹配的商品",
       "resetFilter": "重置筛选",
       "startingFrom": "起",
+      "plansCount": "{count} 个方案",
       "selectButton": "立即选购"
     },
     "orders": {

@@ -2271,7 +2271,14 @@
       "myOrders": "我的訂單",
       "catalog": "商品展台",
       "sms": "接碼驗證",
-      "invoice": "開票服務"
+      "invoice": "開票服務",
+      "exploreTitle": "快速選品",
+      "exploreCount": "共 {count} 件",
+      "exploreHint": "按分類快速切換或進入完整商品目錄",
+      "viewAllCatalog": "進入全部商品",
+      "groupProducts": "精選商品",
+      "groupServices": "交易與服務",
+      "groupHelp": "幫助與動態"
     },
     "stage": {
       "switchImage": "查看第 {n} 張圖片",
@@ -2286,11 +2293,22 @@
       "increaseQty": "增加數量",
       "totalLabel": "合計",
       "totalHint": "確認後進入結算與支付",
+      "singleRegionLabel": "充值節點",
+      "singleChannelLabel": "充值渠道",
       "buyNow": "確認訂單",
       "viewDetails": "商品說明",
+      "viewDetailsAndGuide": "商品說明與教學",
+      "hasTutorialBadge": "含教學",
       "fullPageLink": "完整詳情",
       "detailsEmpty": "暫無更多商品說明",
       "closeModal": "我知道了"
+    },
+    "drawer": {
+      "tabDetails": "商品說明",
+      "tabTutorial": "開通教學",
+      "tabGuides": "相關指南",
+      "openTutorial": "開啟互動式影片教學",
+      "orderNow": "立即下單"
     },
     "home": {
       "emptyTitle": "暫無上架商品",
@@ -2304,6 +2322,7 @@
       "empty": "沒有找到符合的商品",
       "resetFilter": "重設篩選",
       "startingFrom": "起",
+      "plansCount": "{count} 個方案",
       "selectButton": "立即選購"
     },
     "orders": {

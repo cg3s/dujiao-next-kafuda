@@ -34,7 +34,7 @@
         <!-- Video Player + Chapter Playlist -->
         <div v-if="videoSrc || chapters.length" class="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
           <!-- Player -->
-          <div class="rounded-2xl border border-border bg-card overflow-hidden shadow-sm lg:col-span-8">
+          <div :class="cardClass" class="rounded-2xl border border-border bg-card overflow-hidden shadow-sm lg:col-span-8">
             <div v-if="videoSrc" class="aspect-video bg-black">
               <video
                 ref="videoRef"
@@ -54,7 +54,7 @@
             <!-- Playback Speed Controls -->
             <div v-if="videoSrc" class="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-secondary/30 px-4 py-2.5 text-xs">
               <span class="font-medium text-muted-foreground">{{ t('tutorial.playbackSpeed') }}</span>
-              <div class="inline-flex items-center gap-1">
+              <div :class="railClass" class="inline-flex items-center gap-1">
                 <button
                   v-for="speed in speeds"
                   :key="speed"
@@ -72,7 +72,7 @@
           </div>
 
           <!-- Chapter Playlist Sidebar -->
-          <aside class="rounded-2xl border border-border bg-card p-4 shadow-sm lg:col-span-4">
+          <aside :class="cardClass" class="rounded-2xl border border-border bg-card p-4 shadow-sm lg:col-span-4">
             <div class="flex items-center justify-between gap-2 border-b border-border pb-3">
               <h2 class="text-sm font-bold text-foreground">{{ t('tutorial.chaptersTitle') }}</h2>
               <span class="rounded-full bg-emerald-500/12 px-2.5 py-0.5 font-mono text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
@@ -192,6 +192,8 @@
 </template>
 
 <script setup lang="ts">
+defineProps<{ cardClass?: string; railClass?: string }>()
+
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'

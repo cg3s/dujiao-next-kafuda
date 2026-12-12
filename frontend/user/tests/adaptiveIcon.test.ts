@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { classifyIconPixels } from '../src/utils/adaptiveIcon.ts'
+import {
+  analyzeIconPixels,
+  classifyIconPixels,
+  needsLightBackdropOnCard,
+} from '../src/utils/adaptiveIcon.ts'
 
 function createBuffer(
   width: number,
@@ -76,4 +80,29 @@ test('classifyIconPixels returns opaque for solid photographic or fully opaque b
 
   const empty = createBuffer(32, 32, () => [0, 0, 0, 0])
   assert.equal(classifyIconPixels(empty, 32, 32), 'opaque')
+})
+
+test('needsLightBackdropOnCard detects cobalt-blue icon on cobalt-sapphire card but leaves high-contrast logos bare', () => {
+  const cobaltSms = createBuffer(32, 32, (x, y) => {
+    const inBubble = x >= 5 && x < 27 && y >= 6 && y < 25
+    if (!inBubble) return [0, 0, 0, 0]
+    const inDot = y >= 14 && y <= 16 && ((x >= 9 && x <= 11) || (x >= 15 && x <= 17) || (x >= 21 && x <= 23))
+    return inDot ? [255, 255, 255, 255] : [64, 114, 240, 255]
+  })
+  const smsProfile = analyzeIconPixels(cobaltSms, 32, 32)
+  assert.equal(smsProfile.tone, 'transparent-color')
+  assert.ok(smsProfile.hue > 200 && smsProfile.hue < 245)
+  // Blue SMS icon on cobalt-sapphire (#3c69c8) MUST get frosted light backdrop
+  assert.equal(needsLightBackdropOnCard(smsProfile, '#3c69c8', false), true)
+  // Light card (frosted-silver) never wraps with light backdrop
+  assert.equal(needsLightBackdropOnCard(smsProfile, '#eef2f8', true), false)
+
+  // Bright gold icon on dark navy (#2d405c) has high contrast -> no extra backdrop
+  const brightGold = createBuffer(32, 32, (x, y) => {
+    const inMark = x >= 6 && x < 26 && y >= 6 && y < 26
+    return inMark ? [255, 198, 56, 255] : [0, 0, 0, 0]
+  })
+  const goldProfile = analyzeIconPixels(brightGold, 32, 32)
+  assert.equal(goldProfile.tone, 'transparent-color')
+  assert.equal(needsLightBackdropOnCard(goldProfile, '#2d405c', false), false)
 })

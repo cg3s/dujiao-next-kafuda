@@ -2271,7 +2271,14 @@
       "myOrders": "My Orders",
       "catalog": "Product Showcase",
       "sms": "SMS Verify",
-      "invoice": "Invoice"
+      "invoice": "Invoice",
+      "exploreTitle": "Quick Browse",
+      "exploreCount": "{count} items",
+      "exploreHint": "Jump by category or browse the full catalog",
+      "viewAllCatalog": "View all products",
+      "groupProducts": "Featured Products",
+      "groupServices": "Orders & Services",
+      "groupHelp": "Guides & Updates"
     },
     "stage": {
       "switchImage": "View image {n}",
@@ -2286,11 +2293,22 @@
       "increaseQty": "Increase quantity",
       "totalLabel": "Total",
       "totalHint": "Proceed to checkout & payment",
+      "singleRegionLabel": "Region",
+      "singleChannelLabel": "Channel",
       "buyNow": "Continue to checkout",
       "viewDetails": "Product notes",
+      "viewDetailsAndGuide": "Notes & guides",
+      "hasTutorialBadge": "Guide",
       "fullPageLink": "Full details",
       "detailsEmpty": "No additional product notes yet",
       "closeModal": "Got it"
+    },
+    "drawer": {
+      "tabDetails": "Details",
+      "tabTutorial": "Tutorial",
+      "tabGuides": "Guides",
+      "openTutorial": "Open Interactive Video Guide",
+      "orderNow": "Order Now"
     },
     "home": {
       "emptyTitle": "No products available yet",
@@ -2304,6 +2322,7 @@
       "empty": "No matching products found",
       "resetFilter": "Reset filters",
       "startingFrom": "from",
+      "plansCount": "{count} plans",
       "selectButton": "Select"
     },
     "orders": {

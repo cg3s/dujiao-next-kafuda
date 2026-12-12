@@ -1,0 +1,153 @@
+package settingsstorefront
+
+import (
+	"regexp"
+	"strconv"
+	"strings"
+
+	"github.com/dujiao-next/internal/constants"
+	settingsvalue "github.com/dujiao-next/internal/modules/settings/schema/value"
+)
+
+const (
+	spotlightDefaultHeaderMaxProducts = 4
+	spotlightMinHeaderMaxProducts     = 1
+	spotlightMaxHeaderMaxProducts     = 6
+	spotlightMaxPinnedSlugs           = 12
+	spotlightMaxTutorialLinks         = 30
+)
+
+var spotlightSlugPattern = regexp.MustCompile(`^[\pL\pN][\pL\pN._-]{0,119}$`)
+
+func normalizeSpotlightSlug(raw interface{}) string {
+	slug, _ := raw.(string)
+	slug = strings.TrimSpace(slug)
+	if !spotlightSlugPattern.MatchString(slug) {
+		return ""
+	}
+	return slug
+}
+
+func parseSpotlightBoolDefault(raw interface{}, fallback bool) bool {
+	if raw == nil {
+		return fallback
+	}
+	return settingsvalue.ParseBool(raw)
+}
+
+func parseSpotlightIntClamped(raw interface{}, minVal, maxVal, fallback int) int {
+	var parsed int
+	var ok bool
+	switch v := raw.(type) {
+	case int:
+		parsed, ok = v, true
+	case int64:
+		parsed, ok = int(v), true
+	case float64:
+		parsed, ok = int(v), true
+	case string:
+		if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil {
+			parsed, ok = n, true
+		}
+	}
+	if !ok {
+		return fallback
+	}
+	if parsed < minVal {
+		return minVal
+	}
+	if parsed > maxVal {
+		return maxVal
+	}
+	return parsed
+}
+
+func normalizeSpotlightLocalizedShort(raw interface{}, maxRunes int) map[string]interface{} {
+	out := make(map[string]interface{}, len(constants.SupportedLocales))
+	for _, lang := range constants.SupportedLocales {
+		out[lang] = ""
+	}
+	rec, ok := raw.(map[string]interface{})
+	if !ok {
+		return out
+	}
+	for _, lang := range constants.SupportedLocales {
+		out[lang] = normalizeAuroraTextLimit(rec[lang], maxRunes)
+	}
+	return out
+}
+
+// NormalizeSpotlightConfig 归一化 Spotlight 聚焦展台模板配置，所有字段均提供安全默认值。
+func NormalizeSpotlightConfig(raw interface{}) map[string]interface{} {
+	cfg, _ := raw.(map[string]interface{})
+	if cfg == nil {
+		cfg = map[string]interface{}{}
+	}
+
+	pinned := make([]interface{}, 0)
+	seenPinned := make(map[string]struct{})
+	if rawPinned, ok := cfg["pinned_product_slugs"].([]interface{}); ok {
+		for _, item := range rawPinned {
+			slug := normalizeSpotlightSlug(item)
+			if slug == "" {
+				continue
+			}
+			key := strings.ToLower(slug)
+			if _, exists := seenPinned[key]; exists {
+				continue
+			}
+			seenPinned[key] = struct{}{}
+			pinned = append(pinned, slug)
+			if len(pinned) >= spotlightMaxPinnedSlugs {
+				break
+			}
+		}
+	}
+
+	detailsMode := strings.ToLower(normalizeAuroraTextLimit(cfg["details_display_mode"], 20))
+	if detailsMode != "drawer" && detailsMode != "inline" {
+		detailsMode = "drawer"
+	}
+
+	tutorialLinks := make([]interface{}, 0)
+	if rawLinks, ok := cfg["product_tutorial_links"].([]interface{}); ok {
+		for _, itemRaw := range rawLinks {
+			item, ok := itemRaw.(map[string]interface{})
+			if !ok {
+				continue
+			}
+			productSlug := normalizeSpotlightSlug(item["product_slug"])
+			categorySlug := normalizeSpotlightSlug(item["category_slug"])
+			tutorialSlug := strings.ToLower(normalizeSpotlightSlug(item["tutorial_slug"]))
+			if !tutorialSlugPattern.MatchString(tutorialSlug) || (productSlug == "" && categorySlug == "") {
+				continue
+			}
+			tutorialLinks = append(tutorialLinks, map[string]interface{}{
+				"product_slug":  productSlug,
+				"category_slug": categorySlug,
+				"tutorial_slug": tutorialSlug,
+				"title":         normalizeSpotlightLocalizedShort(item["title"], 160),
+				"duration":      normalizeAuroraTextLimit(item["duration"], 24),
+			})
+			if len(tutorialLinks) >= spotlightMaxTutorialLinks {
+				break
+			}
+		}
+	}
+
+	out := map[string]interface{}{
+		"default_product_slug":    normalizeSpotlightSlug(cfg["default_product_slug"]),
+		"header_max_products":     parseSpotlightIntClamped(cfg["header_max_products"], spotlightMinHeaderMaxProducts, spotlightMaxHeaderMaxProducts, spotlightDefaultHeaderMaxProducts),
+		"pinned_product_slugs":    pinned,
+		"show_all_products_entry": parseSpotlightBoolDefault(cfg["show_all_products_entry"], true),
+		"hide_empty_categories":   parseSpotlightBoolDefault(cfg["hide_empty_categories"], true),
+		"details_display_mode":    detailsMode,
+		"product_tutorial_links":  tutorialLinks,
+	}
+
+	if rawPromise, exists := cfg["buy_card_promise"]; exists && rawPromise != nil {
+		out["buy_card_promise"] = normalizeSpotlightLocalizedShort(rawPromise, 160)
+	}
+
+	return out
+}

@@ -55,6 +55,9 @@ func normalizeSiteSetting(value map[string]interface{}) jsonmap.JSON {
 	if raw, ok := value["aurora_config"]; ok {
 		normalized["aurora_config"] = settingsstorefront.NormalizeAuroraConfig(raw)
 	}
+	if raw, ok := value["spotlight_config"]; ok {
+		normalized["spotlight_config"] = settingsstorefront.NormalizeSpotlightConfig(raw)
+	}
 	if raw, ok := value["invoice_config"]; ok {
 		normalized["invoice_config"] = settingsstorefront.NormalizeInvoiceConfig(raw)
 	}

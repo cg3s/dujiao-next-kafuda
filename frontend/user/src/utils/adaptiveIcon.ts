@@ -2,29 +2,66 @@ import type { Directive } from 'vue'
 
 export type IconTone = 'mono-dark' | 'mono-light' | 'transparent-color' | 'opaque'
 
+export interface IconColorProfile {
+  tone: IconTone
+  /** Average RGB of visible pixels (useful for transparent-color icons) */
+  r: number
+  g: number
+  b: number
+  hue: number
+  saturation: number
+  luminance: number
+}
+
 const SAMPLE_SIZE = 32
 const TRANSPARENT_ALPHA_MAX = 20
 const VISIBLE_ALPHA_MIN = 40
 const SOLID_ALPHA_MIN = 120
 const MAX_CHROMA_FOR_MONO = 28
 
-const toneCache = new Map<string, IconTone>()
+const profileCache = new Map<string, IconColorProfile>()
+
+function srgbToLinear(channel: number): number {
+  const s = Math.max(0, Math.min(255, channel)) / 255
+  return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4)
+}
+
+function relativeLuminance(r: number, g: number, b: number): number {
+  return 0.2126 * srgbToLinear(r) + 0.7152 * srgbToLinear(g) + 0.0722 * srgbToLinear(b)
+}
+
+function hueDegrees(r: number, g: number, b: number): number {
+  const max = Math.max(r, g, b)
+  const chroma = max - Math.min(r, g, b)
+  if (!chroma) return 0
+  const sector = max === r ? (g - b) / chroma : max === g ? (b - r) / chroma + 2 : (r - g) / chroma + 4
+  return (sector * 60 + 360) % 360
+}
+
+function parseHexRgb(hex: string | null | undefined): { r: number; g: number; b: number } | null {
+  const cleaned = String(hex || '').trim().replace(/^#/, '')
+  if (!/^[0-9a-f]{6}$/i.test(cleaned)) return null
+  return {
+    r: parseInt(cleaned.slice(0, 2), 16),
+    g: parseInt(cleaned.slice(2, 4), 16),
+    b: parseInt(cleaned.slice(4, 6), 16),
+  }
+}
 
 /**
- * Pure pixel classifier for a sampled RGBA buffer (e.g. 32x32 offscreen canvas).
- *
- * - Transparent background + monochrome dark foreground  -> 'mono-dark'
- * - Transparent background + monochrome light foreground -> 'mono-light'
- * - Transparent background + colorful foreground         -> 'transparent-color'
- * - Solid / opaque background or mixed B&W badge         -> 'opaque'
+ * Pure pixel analyzer for a sampled RGBA buffer (e.g. 32x32 offscreen canvas).
+ * Returns both tone classification and dominant foreground color metrics so
+ * colored logos can be guarded against low-contrast card backgrounds.
  */
-export function classifyIconPixels(
+export function analyzeIconPixels(
   data: ArrayLike<number>,
   width = SAMPLE_SIZE,
   height = SAMPLE_SIZE,
-): IconTone {
+): IconColorProfile {
   const totalPixels = Math.floor(data.length / 4)
-  if (totalPixels <= 0) return 'opaque'
+  if (totalPixels <= 0) {
+    return { tone: 'opaque', r: 128, g: 128, b: 128, hue: 0, saturation: 0, luminance: 0.2 }
+  }
 
   let transparentCount = 0
   let borderPixels = 0
@@ -39,6 +76,15 @@ export function classifyIconPixels(
 
   let fallbackDark = 0
   let fallbackLight = 0
+
+  let chromaWeightSum = 0
+  let chromaR = 0
+  let chromaG = 0
+  let chromaB = 0
+
+  let visR = 0
+  let visG = 0
+  let visB = 0
 
   const hasGrid = width > 0 && height > 0 && width * height === totalPixels
 
@@ -68,10 +114,20 @@ export function classifyIconPixels(
     if (a < VISIBLE_ALPHA_MIN) continue
 
     visibleCount++
+    visR += r
+    visG += g
+    visB += b
+
     const maxC = Math.max(r, g, b)
     const minC = Math.min(r, g, b)
-    if (maxC - minC <= MAX_CHROMA_FOR_MONO) {
+    const chroma = maxC - minC
+    if (chroma <= MAX_CHROMA_FOR_MONO) {
       lowChromaVisible++
+    } else if (a >= SOLID_ALPHA_MIN) {
+      chromaWeightSum += chroma
+      chromaR += r * chroma
+      chromaG += g * chroma
+      chromaB += b * chroma
     }
 
     const lum = 0.299 * r + 0.587 * g + 0.114 * b
@@ -85,80 +141,137 @@ export function classifyIconPixels(
     }
   }
 
-  if (visibleCount === 0) return 'opaque'
+  if (visibleCount === 0) {
+    return { tone: 'opaque', r: 128, g: 128, b: 128, hue: 0, saturation: 0, luminance: 0.2 }
+  }
+
+  const avgR = chromaWeightSum > 0 ? Math.round(chromaR / chromaWeightSum) : Math.round(visR / visibleCount)
+  const avgG = chromaWeightSum > 0 ? Math.round(chromaG / chromaWeightSum) : Math.round(visG / visibleCount)
+  const avgB = chromaWeightSum > 0 ? Math.round(chromaB / chromaWeightSum) : Math.round(visB / visibleCount)
+  const maxAvg = Math.max(avgR, avgG, avgB)
+  const minAvg = Math.min(avgR, avgG, avgB)
+  const saturation = maxAvg > 0 ? (maxAvg - minAvg) / maxAvg : 0
+  const luminance = relativeLuminance(avgR, avgG, avgB)
 
   const transparentRatio = transparentCount / totalPixels
   const borderTransparentRatio = borderPixels > 0 ? borderTransparent / borderPixels : 0
   const hasTransparentBg = transparentRatio >= 0.12 || borderTransparentRatio >= 0.35
 
-  if (!hasTransparentBg) {
-    return 'opaque'
+  let tone: IconTone = 'opaque'
+  if (hasTransparentBg) {
+    const lowChromaRatio = lowChromaVisible / visibleCount
+    if (lowChromaRatio < 0.9) {
+      tone = 'transparent-color'
+    } else {
+      const sampleBase = solidCount >= 8 ? solidCount : visibleCount
+      const darkRatio = (solidCount >= 8 ? solidDark : fallbackDark) / sampleBase
+      const lightRatio = (solidCount >= 8 ? solidLight : fallbackLight) / sampleBase
+      // Guard against solid B&W badges (e.g. black rounded square with white glyph or vice versa)
+      // which contain both significant dark and light areas even with transparent rounded corners.
+      if (darkRatio >= 0.85 && lightRatio <= 0.08) {
+        tone = 'mono-dark'
+      } else if (lightRatio >= 0.85 && darkRatio <= 0.08) {
+        tone = 'mono-light'
+      }
+    }
   }
 
-  const lowChromaRatio = lowChromaVisible / visibleCount
-  if (lowChromaRatio < 0.9) {
-    return 'transparent-color'
-  }
+  return { tone, r: avgR, g: avgG, b: avgB, hue: hueDegrees(avgR, avgG, avgB), saturation, luminance }
+}
 
-  const sampleBase = solidCount >= 8 ? solidCount : visibleCount
-  const darkRatio = (solidCount >= 8 ? solidDark : fallbackDark) / sampleBase
-  const lightRatio = (solidCount >= 8 ? solidLight : fallbackLight) / sampleBase
+/**
+ * Pure pixel classifier for a sampled RGBA buffer (e.g. 32x32 offscreen canvas).
+ */
+export function classifyIconPixels(
+  data: ArrayLike<number>,
+  width = SAMPLE_SIZE,
+  height = SAMPLE_SIZE,
+): IconTone {
+  return analyzeIconPixels(data, width, height).tone
+}
 
-  // Guard against solid B&W badges (e.g. black rounded square with white glyph or vice versa)
-  // which contain both significant dark and light areas even with transparent rounded corners.
-  if (darkRatio >= 0.85 && lightRatio <= 0.08) {
-    return 'mono-dark'
+/**
+ * Determines whether a colorful transparent icon needs a frosted light badge
+ * backing when placed on a metallic card (e.g. a cobalt-blue SMS icon on a
+ * cobalt-sapphire card) to preserve legibility.
+ */
+export function needsLightBackdropOnCard(
+  profile: IconColorProfile | null | undefined,
+  cardBgHex: string | null | undefined,
+  isLightCard = false,
+): boolean {
+  if (!profile || profile.tone !== 'transparent-color' || isLightCard) {
+    return false
   }
-  if (lightRatio >= 0.85 && darkRatio <= 0.08) {
-    return 'mono-light'
-  }
+  const cardRgb = parseHexRgb(cardBgHex)
+  if (!cardRgb) return false
 
-  return 'opaque'
+  const dr = profile.r - cardRgb.r
+  const dg = profile.g - cardRgb.g
+  const db = profile.b - cardRgb.b
+  const rgbDistance = Math.sqrt(dr * dr + dg * dg + db * db)
+
+  const cardLum = relativeLuminance(cardRgb.r, cardRgb.g, cardRgb.b)
+  const l1 = Math.max(profile.luminance, cardLum)
+  const l2 = Math.min(profile.luminance, cardLum)
+  const contrastRatio = (l1 + 0.05) / (l2 + 0.05)
+
+  const hueGap = Math.abs(profile.hue - hueDegrees(cardRgb.r, cardRgb.g, cardRgb.b))
+  const similarHue = profile.saturation > 0.25 && Math.min(hueGap, 360 - hueGap) < 24
+  return rgbDistance < 120 || contrastRatio < 2.6 || (similarHue && contrastRatio < 3)
 }
 
 /**
  * Analyzes an already-loaded HTMLImageElement via a 32x32 offscreen canvas and
- * caches the detected tone by image URL. Fails gracefully to 'opaque' for
+ * caches the detected profile by image URL. Fails gracefully to 'opaque' for
  * cross-origin tainted canvases or unsupported environments.
  */
-export function detectImageIconTone(img: HTMLImageElement | null | undefined): IconTone {
+export function detectImageIconProfile(img: HTMLImageElement | null | undefined): IconColorProfile {
+  const fallback: IconColorProfile = { tone: 'opaque', r: 128, g: 128, b: 128, hue: 0, saturation: 0, luminance: 0.2 }
   if (!img || !img.complete || img.naturalWidth <= 0 || img.naturalHeight <= 0) {
-    return 'opaque'
+    return fallback
   }
   const cacheKey = img.currentSrc || img.src || ''
-  if (cacheKey && toneCache.has(cacheKey)) {
-    return toneCache.get(cacheKey)!
+  if (cacheKey && profileCache.has(cacheKey)) {
+    return profileCache.get(cacheKey)!
   }
   if (typeof document === 'undefined') {
-    return 'opaque'
+    return fallback
   }
   try {
     const canvas = document.createElement('canvas')
     canvas.width = SAMPLE_SIZE
     canvas.height = SAMPLE_SIZE
     const ctx = canvas.getContext('2d', { willReadFrequently: true })
-    if (!ctx) return 'opaque'
+    if (!ctx) return fallback
 
     ctx.clearRect(0, 0, SAMPLE_SIZE, SAMPLE_SIZE)
     ctx.drawImage(img, 0, 0, SAMPLE_SIZE, SAMPLE_SIZE)
     const { data } = ctx.getImageData(0, 0, SAMPLE_SIZE, SAMPLE_SIZE)
-    const tone = classifyIconPixels(data, SAMPLE_SIZE, SAMPLE_SIZE)
-    if (cacheKey) toneCache.set(cacheKey, tone)
-    return tone
+    const profile = analyzeIconPixels(data, SAMPLE_SIZE, SAMPLE_SIZE)
+    if (cacheKey) profileCache.set(cacheKey, profile)
+    return profile
   } catch {
-    // Cross-origin image without CORS headers or unavailable canvas readback.
-    if (cacheKey) toneCache.set(cacheKey, 'opaque')
-    return 'opaque'
+    if (cacheKey) profileCache.set(cacheKey, fallback)
+    return fallback
   }
 }
 
-export function getCachedIconTone(src: string | null | undefined): IconTone | undefined {
+export function detectImageIconTone(img: HTMLImageElement | null | undefined): IconTone {
+  return detectImageIconProfile(img).tone
+}
+
+export function getCachedIconProfile(src: string | null | undefined): IconColorProfile | undefined {
   const key = String(src || '').trim()
-  return key ? toneCache.get(key) : undefined
+  return key ? profileCache.get(key) : undefined
+}
+
+export function getCachedIconTone(src: string | null | undefined): IconTone | undefined {
+  return getCachedIconProfile(src)?.tone
 }
 
 export function clearIconToneCache(): void {
-  toneCache.clear()
+  profileCache.clear()
 }
 
 export function applyAdaptiveIconClasses(img: HTMLImageElement, tone: IconTone): void {

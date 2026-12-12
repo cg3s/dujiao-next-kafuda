@@ -6,11 +6,21 @@ import {
   buildSpotlightMonogram,
   buildSpotlightProductRoute,
   buildSpotlightSkuSlides,
+  buildSpotlightStagePagination,
   buildSpotlightSwitcherItems,
   classifySpotlightOrderBucket,
   extractSpotlightSubtitle,
+  filterVisibleSpotlightCategories,
   formatSpotlightCardPrice,
+  hasExpandableSpotlightNotes,
+  orderSpotlightProducts,
+  parseSpotlightPanelParam,
+  matchSpotlightTutorial,
+  resolveSpotlightPanel,
+  spotlightLineTotal,
+  spotlightStartingPrice,
   parseSpotlightSpecDisplay,
+  resolveSpotlightBuyCardVisibility,
   resolveSpotlightProductAccent,
   resolveSpotlightRouteSlug,
   resolveSpotlightSkuCardTheme,
@@ -172,26 +182,41 @@ test('spotlight product route helpers unify on /products/:slug, normalize legacy
   assert.equal(resolveSpotlightRouteSlug('category-products', 'value-added', undefined), '')
   assert.equal(resolveSpotlightRouteSlug('products', undefined, 'chatgpt'), '')
 
-  // Canonical URL builder uses /products/<slug>, drops legacy `product` and stale `sku`, keeps template/aff
+  // Canonical URL builder uses /products/<slug>, drops legacy `product` and stale `sku`/`panel`, keeps template/aff
   assert.deepEqual(buildSpotlightProductRoute('chatgpt'), {
     path: '/products/chatgpt',
     query: {},
   })
   assert.deepEqual(
-    buildSpotlightProductRoute('codex-sms', { product: 'chatgpt', sku: '12', template: 'spotlight', aff: 'ref123', extra: undefined }),
+    buildSpotlightProductRoute('codex-sms', {
+      product: 'chatgpt',
+      sku: '12',
+      panel: 'details',
+      template: 'spotlight',
+      aff: 'ref123',
+      extra: undefined,
+    }),
     {
       path: '/products/codex-sms',
       query: { template: 'spotlight', aff: 'ref123' },
     },
   )
-  // Legacy redirect for the same product can preserve explicit ?sku=
+  // Legacy redirect for the same product can preserve explicit ?sku= and ?panel=
   assert.deepEqual(
-    buildSpotlightProductRoute('chatgpt', { product: 'chatgpt', sku: '12', aff: 'ref123' }, { preserveSku: true }),
+    buildSpotlightProductRoute(
+      'chatgpt',
+      { product: 'chatgpt', sku: '12', panel: 'tutorial', aff: 'ref123' },
+      { preserveSku: true, preservePanel: true },
+    ),
     {
       path: '/products/chatgpt',
-      query: { sku: '12', aff: 'ref123' },
+      query: { sku: '12', panel: 'tutorial', aff: 'ref123' },
     },
   )
+  assert.equal(parseSpotlightPanelParam('details'), 'details')
+  assert.equal(parseSpotlightPanelParam('TUTORIAL'), 'tutorial')
+  assert.equal(parseSpotlightPanelParam(['guides']), 'guides')
+  assert.equal(parseSpotlightPanelParam('unknown'), null)
   assert.deepEqual(buildSpotlightProductRoute('chat gpt'), {
     path: '/products/chat%20gpt',
     query: {},
@@ -205,4 +230,145 @@ test('spotlight product route helpers unify on /products/:slug, normalize legacy
   const routerSource = readFileSync(new URL('../src/router/index.ts', import.meta.url), 'utf8')
   assert.match(routerSource, /path:\s*'\/product\/:slug'[\s\S]*?redirect:/)
   assert.match(routerSource, /path:\s*'\/products\/:slug'[\s\S]*?name:\s*'product-detail'[\s\S]*?getActiveTemplate\(\)\s*===\s*'spotlight'/)
+})
+
+test('spotlight zero-clutter visibility, pinned ordering, non-empty categories, and grouped pagination', () => {
+  // Pinned ordering puts pinned slugs first while keeping remaining order intact
+  const products = [
+    { slug: 'alpha' },
+    { slug: 'codex-sms' },
+    { slug: 'chatgpt' },
+    { slug: 'beta' },
+  ]
+  assert.deepEqual(
+    orderSpotlightProducts(products, ['chatgpt', 'codex-sms']).map((p) => p.slug),
+    ['chatgpt', 'codex-sms', 'alpha', 'beta'],
+  )
+
+  // Empty categories are hidden unless directly active via /categories/:slug
+  const categories = [
+    { id: 1, slug: 'gpt' },
+    { id: 2, slug: 'empty-cat' },
+    { id: 3, slug: 'value-added' },
+  ]
+  const counts = { 1: 1, 3: 1 }
+  assert.deepEqual(
+    filterVisibleSpotlightCategories(categories, counts).map((c) => c.slug),
+    ['gpt', 'value-added'],
+  )
+  assert.deepEqual(
+    filterVisibleSpotlightCategories(categories, counts, { activeSlug: 'empty-cat' }).map((c) => c.slug),
+    ['gpt', 'empty-cat', 'value-added'],
+  )
+
+  // Duplicate short description matching subtitle does NOT trigger redundant detail drawer
+  assert.equal(
+    hasExpandableSpotlightNotes({
+      sanitizedContent: '<p>下单会自动发送cdk与兑换页面</p>',
+      description: '下单会自动发送cdk与兑换页面',
+      subtitle: '下单会自动发送cdk与兑换页面',
+    }),
+    false,
+  )
+  assert.equal(
+    hasExpandableSpotlightNotes({
+      sanitizedContent: '<h3>核心优势</h3><p>支持多区直充</p>',
+      description: '支持企业开票',
+      subtitle: '支持企业开票',
+    }),
+    true,
+  )
+
+  // Single-SKU product with stock=1 hides "Default SKU" box & disabled quantity stepper
+  assert.deepEqual(
+    resolveSpotlightBuyCardVisibility({
+      isDirect: false,
+      isHostedRecharge: false,
+      activeSkuCount: 1,
+      quantityMin: 1,
+      quantityLimit: 1,
+      stockStatus: 'low_stock',
+    }),
+    { showStandardSkuSelector: false, showQuantityStepper: false, showStockPill: true },
+  )
+  // Multi-SKU normal product with stock=10 shows SKU selector and stepper, hides stock pill
+  assert.deepEqual(
+    resolveSpotlightBuyCardVisibility({
+      isDirect: false,
+      isHostedRecharge: false,
+      activeSkuCount: 3,
+      quantityMin: 1,
+      quantityLimit: 10,
+      stockStatus: 'in_stock',
+    }),
+    { showStandardSkuSelector: true, showQuantityStepper: true, showStockPill: false },
+  )
+
+  // Grouped stage pagination splits 4 subscriptions + 6 credits instead of rendering 10 undifferentiated dots
+  const slides = buildSpotlightSkuSlides({
+    isDirectOrHosted: true,
+    directSpecs: [
+      { value: 'plus', label: 'Plus 1M', group: 'subscriptions' },
+      { value: 'pro_5x', label: 'Pro 5x 1M', group: 'subscriptions' },
+      { value: 'pro_20x', label: 'Pro 20x 1M', group: 'subscriptions' },
+      { value: 'pro_50x', label: 'Pro 50x 1M', group: 'subscriptions' },
+      { value: 'codex_250', label: 'Codex 250', group: 'credits' },
+      { value: 'codex_500', label: 'Codex 500', group: 'credits' },
+    ],
+    activeSkus: [],
+    productTitle: 'ChatGPT',
+    productSlug: 'chatgpt',
+    locale: 'zh-CN',
+    skuDisplayText: () => '',
+    isSkuPurchasable: () => true,
+    groupLabels: { subscriptions: 'ChatGPT 订阅', credits: 'Codex 点数' },
+  })
+  const subPage = buildSpotlightStagePagination(slides, 1, 'ChatGPT')
+  assert.equal(subPage.groupLabel, 'ChatGPT 订阅')
+  assert.equal(subPage.positionInGroup, 2)
+  assert.equal(subPage.groupSize, 4)
+  assert.equal(subPage.dots.length, 4)
+
+  const creditPage = buildSpotlightStagePagination(slides, 5, 'ChatGPT')
+  assert.equal(creditPage.groupLabel, 'Codex 点数')
+  assert.equal(creditPage.positionInGroup, 2)
+  assert.equal(creditPage.groupSize, 2)
+  assert.equal(creditPage.dots[1]!.slideIndex, 5)
+})
+
+test('Spotlight links discard transaction and search fields and keep campaign context', () => {
+  assert.deepEqual(buildSpotlightProductRoute('a', {
+    aff: 'partner', template: 'spotlight', utm_source: 'test', search: 'product', admin_assist: '1',
+    order_no: 'abc', guest: '1', sku: '12', panel: 'details',
+  }).query, { aff: 'partner', template: 'spotlight', utm_source: 'test' })
+  assert.equal(hasExpandableSpotlightNotes({ sanitizedContent: '<img src="/uploads/help.png">' }), true)
+  assert.equal(resolveSpotlightPanel('tutorial', ['guides']), 'guides')
+  assert.equal(resolveSpotlightPanel('tutorial', []), null)
+  assert.equal(resolveSpotlightPanel('guides', ['details', 'guides']), 'guides')
+})
+
+test('Spotlight tutorials prefer specific product links and fall back per product', () => {
+  const links = [
+    { category_slug: 'shop', tutorial_slug: 'all' },
+    { product_slug: 'a', tutorial_slug: '../bad' },
+    { product_slug: 'A', tutorial_slug: 'specific' },
+  ]
+  assert.equal(matchSpotlightTutorial('a', 'shop', links).tutorial_slug, 'specific')
+  assert.equal(matchSpotlightTutorial('b', 'shop', links).tutorial_slug, 'all')
+  assert.equal(matchSpotlightTutorial('b', 'other', links, [{ product_slug: 'b', tutorial_slug: 'legacy' }]).tutorial_slug, 'legacy')
+  assert.equal(matchSpotlightTutorial('b', 'other', links), null)
+  assert.deepEqual(orderSpotlightProducts([
+    { slug: 'empty', stock_status: 'out_of_stock' }, { slug: 'ready' }, { slug: 'pin' },
+  ], ['pin']).map((p) => p.slug), ['pin', 'ready', 'empty'])
+})
+
+test('Spotlight gallery excludes inactive prices and all purchase actions use cent totals', () => {
+  assert.deepEqual(spotlightStartingPrice({ skus: [
+    { is_active: false, price_amount: '0.10' },
+    { is_active: true, price_amount: '8.99' },
+    { is_active: true, price_amount: '5.75' },
+  ] }), { price: '5.75', hasMultiple: true })
+  assert.equal(spotlightLineTotal('8.99', 3), '26.97')
+  assert.equal(spotlightLineTotal('0.10', 3), '0.30')
+  assert.equal(spotlightLineTotal('invalid', 1), '-')
 })
