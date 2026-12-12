@@ -615,7 +615,7 @@ export function classifySpotlightOrderBucket(status: string | null | undefined):
 
 /**
  * Extracts the target product slug for the Spotlight showcase from either the
- * clean `/product/:slug` route param or the legacy `/?product=<slug>` query.
+ * standard `/products/:slug` route param or the legacy `/?product=<slug>` query.
  * Ignores `:slug` params from unrelated routes such as `/categories/:slug`.
  */
 export function resolveSpotlightRouteSlug(
@@ -623,12 +623,12 @@ export function resolveSpotlightRouteSlug(
   paramsSlug: unknown,
   queryProduct: unknown,
 ): string {
-  if (routeName === 'spotlight-product') {
+  if (routeName === 'product-detail') {
     const rawParam = Array.isArray(paramsSlug) ? paramsSlug[0] : paramsSlug
     const normalizedParam = String(rawParam || '').trim()
     if (normalizedParam) return normalizedParam
   }
-  if (routeName === 'home' || routeName === 'spotlight-product') {
+  if (routeName === 'home' || routeName === 'product-detail') {
     const rawQuery = Array.isArray(queryProduct) ? queryProduct[0] : queryProduct
     const normalizedQuery = String(rawQuery || '').trim()
     if (normalizedQuery) return normalizedQuery
@@ -637,24 +637,26 @@ export function resolveSpotlightRouteSlug(
 }
 
 /**
- * Builds the clean `/product/<slug>` navigation target while preserving
- * unrelated query parameters (e.g. `template`, `aff`) and dropping the legacy
- * `product` query key.
+ * Builds the canonical `/products/<slug>` navigation target while preserving
+ * unrelated query parameters (e.g. `template`, `aff`), dropping the legacy
+ * `product` query key, and clearing `sku` when switching across products.
  */
 export function buildSpotlightProductRoute(
   slug: string,
   currentQuery?: Record<string, unknown> | null,
+  options?: { preserveSku?: boolean },
 ): { path: string; query: Record<string, any> } {
   const normalized = String(slug || '').trim()
+  const preserveSku = Boolean(options?.preserveSku)
   const nextQuery: Record<string, any> = {}
   if (currentQuery && typeof currentQuery === 'object') {
     for (const [key, value] of Object.entries(currentQuery)) {
-      if (key === 'product' || value === undefined) continue
+      if (key === 'product' || (!preserveSku && key === 'sku') || value === undefined) continue
       nextQuery[key] = value
     }
   }
   return {
-    path: normalized ? `/product/${encodeURIComponent(normalized)}` : '/',
+    path: normalized ? `/products/${encodeURIComponent(normalized)}` : '/',
     query: nextQuery,
   }
 }

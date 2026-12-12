@@ -161,10 +161,10 @@ test('parseSpotlightSpecDisplay and formatSpotlightCardPrice format prices and c
   assert.equal(smsTheme.id, 'cobalt-sapphire')
 })
 
-test('spotlight clean product route helpers resolve params, normalize legacy query, and preserve other query keys', () => {
-  // /product/:slug param takes precedence over legacy ?product= query
-  assert.equal(resolveSpotlightRouteSlug('spotlight-product', 'chatgpt', 'codex-sms'), 'chatgpt')
-  assert.equal(resolveSpotlightRouteSlug('spotlight-product', ['codex-sms'], undefined), 'codex-sms')
+test('spotlight product route helpers unify on /products/:slug, normalize legacy query, and preserve other query keys', () => {
+  // /products/:slug param takes precedence over legacy ?product= query
+  assert.equal(resolveSpotlightRouteSlug('product-detail', 'chatgpt', 'codex-sms'), 'chatgpt')
+  assert.equal(resolveSpotlightRouteSlug('product-detail', ['codex-sms'], undefined), 'codex-sms')
   // Legacy /?product=<slug> still resolves on home
   assert.equal(resolveSpotlightRouteSlug('home', undefined, 'chatgpt'), 'chatgpt')
   assert.equal(resolveSpotlightRouteSlug('home', undefined, undefined), '')
@@ -172,20 +172,28 @@ test('spotlight clean product route helpers resolve params, normalize legacy que
   assert.equal(resolveSpotlightRouteSlug('category-products', 'value-added', undefined), '')
   assert.equal(resolveSpotlightRouteSlug('products', undefined, 'chatgpt'), '')
 
-  // Clean URL builder drops legacy `product` query key while keeping template/aff params
+  // Canonical URL builder uses /products/<slug>, drops legacy `product` and stale `sku`, keeps template/aff
   assert.deepEqual(buildSpotlightProductRoute('chatgpt'), {
-    path: '/product/chatgpt',
+    path: '/products/chatgpt',
     query: {},
   })
   assert.deepEqual(
-    buildSpotlightProductRoute('codex-sms', { product: 'chatgpt', template: 'spotlight', aff: 'ref123', extra: undefined }),
+    buildSpotlightProductRoute('codex-sms', { product: 'chatgpt', sku: '12', template: 'spotlight', aff: 'ref123', extra: undefined }),
     {
-      path: '/product/codex-sms',
+      path: '/products/codex-sms',
       query: { template: 'spotlight', aff: 'ref123' },
     },
   )
+  // Legacy redirect for the same product can preserve explicit ?sku=
+  assert.deepEqual(
+    buildSpotlightProductRoute('chatgpt', { product: 'chatgpt', sku: '12', aff: 'ref123' }, { preserveSku: true }),
+    {
+      path: '/products/chatgpt',
+      query: { sku: '12', aff: 'ref123' },
+    },
+  )
   assert.deepEqual(buildSpotlightProductRoute('chat gpt'), {
-    path: '/product/chat%20gpt',
+    path: '/products/chat%20gpt',
     query: {},
   })
   assert.deepEqual(buildSpotlightProductRoute('  ', { aff: 'ref123' }), {
@@ -193,9 +201,8 @@ test('spotlight clean product route helpers resolve params, normalize legacy que
     query: { aff: 'ref123' },
   })
 
-  // Ensure router registers /product/:slug alongside /products/:slug
+  // Ensure router maps /products/:slug to spotlight Home and redirects singular /product/:slug
   const routerSource = readFileSync(new URL('../src/router/index.ts', import.meta.url), 'utf8')
-  assert.match(routerSource, /path:\s*'\/product\/:slug'/)
-  assert.match(routerSource, /name:\s*'spotlight-product'/)
-  assert.match(routerSource, /path:\s*'\/products\/:slug'/)
+  assert.match(routerSource, /path:\s*'\/product\/:slug'[\s\S]*?redirect:/)
+  assert.match(routerSource, /path:\s*'\/products\/:slug'[\s\S]*?name:\s*'product-detail'[\s\S]*?getActiveTemplate\(\)\s*===\s*'spotlight'/)
 })

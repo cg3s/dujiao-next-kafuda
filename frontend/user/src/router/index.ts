@@ -107,8 +107,9 @@ const router = createRouter({
     async scrollBehavior(to, from, savedPosition) {
         const isListRoute = ['home', 'products', 'category-products'].includes(String(to.name))
         const isSpotlightShowcaseSwitch =
-            ['home', 'spotlight-product'].includes(String(to.name)) &&
-            ['home', 'spotlight-product'].includes(String(from.name))
+            getActiveTemplate() === 'spotlight' &&
+            ['home', 'product-detail'].includes(String(to.name)) &&
+            ['home', 'product-detail'].includes(String(from.name))
         if (savedPosition) {
             // 后退/前进到列表页时，等数据加载完再恢复位置，避免页面未撑开就截断
             if (isListRoute) {
@@ -117,8 +118,12 @@ const router = createRouter({
             return savedPosition
         }
         // 列表页内翻页/搜索只改 query，滚动由 useProductList 决定（首页要停在商品区而不是横幅）
-        if ((isListRoute && to.path === from.path) || isSpotlightShowcaseSwitch) {
+        if (isListRoute && to.path === from.path) {
             return false
+        }
+        // Spotlight 顶部商品胶囊切换：位于顶部展台时保持不跳动，若已滚入下方详情则回到顶部看新商品
+        if (isSpotlightShowcaseSwitch) {
+            return typeof window !== 'undefined' && window.scrollY > 120 ? { top: 0 } : false
         }
         if (to.hash) {
             return { el: to.hash, top: 80 }
@@ -153,16 +158,19 @@ const router = createRouter({
         },
         {
             path: '/product/:slug',
-            name: 'spotlight-product',
-            component: () =>
-                getActiveTemplate() === 'spotlight'
-                    ? templateView('Home', homeViewLoader)()
-                    : templateView('ProductDetail', productDetailViewLoader)(),
+            redirect: (to) => ({
+                name: 'product-detail',
+                params: { slug: to.params.slug },
+                query: to.query,
+            }),
         },
         {
             path: '/products/:slug',
             name: 'product-detail',
-            component: templateView('ProductDetail', productDetailViewLoader),
+            component: () =>
+                getActiveTemplate() === 'spotlight'
+                    ? templateView('Home', homeViewLoader)()
+                    : templateView('ProductDetail', productDetailViewLoader)(),
         },
         {
             path: '/cart',

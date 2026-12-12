@@ -2,8 +2,15 @@
   <!-- When template_mode === 'list', router maps /products and /categories/:slug to Home; delegate to catalog view -->
   <SpotlightProducts v-if="isCatalogRoute" />
 
-  <div v-else class="flex flex-1 flex-col justify-center py-4 lg:py-8">
-    <div class="sp-stage-container flex flex-1 flex-col justify-center">
+  <div
+    v-else
+    class="flex flex-1 flex-col"
+    :class="hasInlineDetailsSection ? 'pb-16 pt-4 lg:pt-8' : 'justify-center py-4 lg:py-8'"
+  >
+    <div
+      class="sp-stage-container flex flex-1 flex-col"
+      :class="{ 'justify-center': !hasInlineDetailsSection }"
+    >
       <!-- Mobile Product Capsule Switcher (visible below lg) -->
       <div v-if="!catalogLoading && switcher.items.length > 1" class="mb-6 lg:hidden">
         <div
@@ -72,7 +79,7 @@
         <p class="text-sm text-muted-foreground">{{ t('spotlight.home.emptyDesc') }}</p>
       </div>
 
-      <!-- Direct /product/:slug Not Found -->
+      <!-- Direct /products/:slug Not Found -->
       <EmptyState
         v-else-if="!activeProduct"
         icon="package"
@@ -81,73 +88,110 @@
         action-to="/products"
       />
 
-      <!-- Split Showcase Stage + Instant Purchase Card -->
-      <div
-        v-else
-        class="grid grid-cols-1 items-center gap-8 lg:grid-cols-[minmax(0,1fr)_430px] lg:gap-16 xl:gap-24"
-      >
-        <SpotlightStage
-          :stage-key="activeStageKey"
-          :product-title="activeTitle"
-          :brand-name="activeBrandName"
-          :spec-title="activeSkuSlide.specTitle"
-          :sublabel="activeSkuSlide.sublabel"
-          :region-label="activeRegionLabel"
-          :price-label="stagePriceDisplay"
-          :logo-src="stageLogoSrc"
-          :accent="activeSlideAccent"
-          :dots="stageDots"
-          @select-dot="handleSelectSkuDot"
-          @prev="stepSkuSlide(-1)"
-          @next="stepSkuSlide(1)"
-        />
+      <!-- Split Showcase Stage + Instant Purchase Card (+ Inline Details on /products/:slug) -->
+      <div v-else class="space-y-12">
+        <div class="grid grid-cols-1 items-center gap-8 lg:grid-cols-[minmax(0,1fr)_430px] lg:gap-16 xl:gap-24">
+          <SpotlightStage
+            :stage-key="activeStageKey"
+            :product-title="activeTitle"
+            :brand-name="activeBrandName"
+            :spec-title="activeSkuSlide.specTitle"
+            :sublabel="activeSkuSlide.sublabel"
+            :region-label="activeRegionLabel"
+            :price-label="stagePriceDisplay"
+            :logo-src="stageLogoSrc"
+            :accent="activeSlideAccent"
+            :dots="stageDots"
+            @select-dot="handleSelectSkuDot"
+            @prev="stepSkuSlide(-1)"
+            @next="stepSkuSlide(1)"
+          />
 
-        <SpotlightBuyCard
-          :loading="detailLoading && !activeProduct"
-          :product="activeProduct"
-          :title="activeTitle"
-          :subtitle="activeSubtitle"
-          :fulfillment-label="activeProduct ? getFulfillmentTypeLabel(activeProduct.fulfillment_type) : ''"
-          :stock-label="activeProduct ? getStockStatusLabel(activeProduct) : ''"
-          :stock-status="activeProduct?.stock_status"
-          :site-currency="siteCurrency"
-          :format-price="formatPrice"
-          :accent="activeSlideAccent"
-          :is-direct="isDirect"
-          :is-hosted-recharge="isHostedRecharge"
-          :active-skus="activeSkus"
-          :selected-sku-id="selectedSkuId"
-          :direct-sku-specs="directSkuSpecs"
-          :active-sku-spec="activeSkuSpec"
-          :hosted-region-options="hostedRegionOptions"
-          :hosted-channel-options="hostedChannelOptions"
-          :is-sku-purchasable="isSkuPurchasable"
-          :sku-display-text="skuDisplayText"
-          :sku-stock-text="skuStockText"
-          :quantity="quantity"
-          :quantity-effective-min="quantityEffectiveMin"
-          :quantity-effective-limit="quantityEffectiveLimit"
-          :resolved-price="resolvedPrice"
-          :wholesale-hints="wholesaleHints"
-          :promotion-hints="promotionHints"
-          :purchase-warning="purchaseWarning"
-          :requires-login="requiresLogin"
-          :can-purchase="canPurchase"
-          :cannot-purchase-reason="cannotPurchaseReason"
-          :can-share-affiliate-link="canShareAffiliateLink"
-          :affiliate-rate-hint="affiliateRateHint"
-          :has-details="hasProductNotes"
-          :detail-route="activeProduct?.slug ? `/products/${activeProduct.slug}` : ''"
-          @select-sku="selectedSkuId = $event"
-          @select-plan="selectSkuSpec"
-          @update:quantity="quantity = $event"
-          @quantity-input="handleQuantityInput"
-          @buy-now="buyNow"
-          @add-to-cart="addToCart"
-          @go-login="goLogin"
-          @open-details="detailsModalOpen = true"
-          @copy-affiliate="copyAffiliateLink"
-        />
+          <SpotlightBuyCard
+            :loading="detailLoading && !activeProduct"
+            :product="activeProduct"
+            :title="activeTitle"
+            :subtitle="activeSubtitle"
+            :fulfillment-label="activeProduct ? getFulfillmentTypeLabel(activeProduct.fulfillment_type) : ''"
+            :stock-label="activeProduct ? getStockStatusLabel(activeProduct) : ''"
+            :stock-status="activeProduct?.stock_status"
+            :site-currency="siteCurrency"
+            :format-price="formatPrice"
+            :accent="activeSlideAccent"
+            :is-direct="isDirect"
+            :is-hosted-recharge="isHostedRecharge"
+            :active-skus="activeSkus"
+            :selected-sku-id="selectedSkuId"
+            :direct-sku-specs="directSkuSpecs"
+            :active-sku-spec="activeSkuSpec"
+            :hosted-region-options="hostedRegionOptions"
+            :hosted-channel-options="hostedChannelOptions"
+            :is-sku-purchasable="isSkuPurchasable"
+            :sku-display-text="skuDisplayText"
+            :sku-stock-text="skuStockText"
+            :quantity="quantity"
+            :quantity-effective-min="quantityEffectiveMin"
+            :quantity-effective-limit="quantityEffectiveLimit"
+            :resolved-price="resolvedPrice"
+            :wholesale-hints="wholesaleHints"
+            :promotion-hints="promotionHints"
+            :purchase-warning="purchaseWarning"
+            :requires-login="requiresLogin"
+            :can-purchase="canPurchase"
+            :cannot-purchase-reason="cannotPurchaseReason"
+            :can-share-affiliate-link="canShareAffiliateLink"
+            :affiliate-rate-hint="affiliateRateHint"
+            :has-details="hasProductNotes"
+            :detail-route="!isProductDetailRoute && activeProduct?.slug ? `/products/${activeProduct.slug}` : ''"
+            @select-sku="selectedSkuId = $event"
+            @select-plan="selectSkuSpec"
+            @update:quantity="quantity = $event"
+            @quantity-input="handleQuantityInput"
+            @buy-now="buyNow"
+            @add-to-cart="addToCart"
+            @go-login="goLogin"
+            @open-details="handleOpenDetails"
+            @copy-affiliate="copyAffiliateLink"
+          />
+        </div>
+
+        <!-- Rich Text Product Details (on /products/:slug) -->
+        <section v-if="isProductDetailRoute && sanitizedContent" ref="detailsSectionRef" class="sp-card p-6 sm:p-9">
+          <h2 class="mb-5 border-b border-border pb-3.5 text-base font-semibold tracking-[-0.02em] text-foreground">
+            {{ t('productDetail.details') }}
+          </h2>
+          <div class="prose prose-sm max-w-none dark:prose-invert" v-html="sanitizedContent" />
+        </section>
+
+        <!-- Related Articles / Guides (on /products/:slug) -->
+        <section v-if="isProductDetailRoute && activeRelatedPosts.length > 0" class="space-y-4">
+          <h2 class="text-base font-semibold tracking-[-0.02em] text-foreground">
+            {{ t('productDetail.relatedPosts') }}
+          </h2>
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <RouterLink
+              v-for="post in activeRelatedPosts"
+              :key="post.id"
+              :to="`/blog/${post.slug}`"
+              class="sp-card-subtle flex flex-col justify-between p-5 transition-transform duration-200 hover:-translate-y-0.5"
+            >
+              <div>
+                <div class="font-mono text-[11px] text-muted-foreground">
+                  {{ formatRelatedPostDate(post.published_at) }}
+                </div>
+                <h3 class="mt-2 line-clamp-2 text-sm font-semibold text-foreground">
+                  {{ getLocalizedText(post.title) }}
+                </h3>
+                <p v-if="getLocalizedText(post.summary)" class="mt-1.5 line-clamp-2 text-xs text-muted-foreground">
+                  {{ getLocalizedText(post.summary) }}
+                </p>
+              </div>
+              <span class="mt-3 text-xs font-medium text-foreground">
+                {{ t('blog.readMore') }} →
+              </span>
+            </RouterLink>
+          </div>
+        </section>
       </div>
     </div>
 
@@ -205,7 +249,7 @@
 
             <div class="flex items-center justify-between gap-3 border-t border-border px-6 py-4">
               <RouterLink
-                v-if="activeProduct?.slug"
+                v-if="!isProductDetailRoute && activeProduct?.slug"
                 :to="`/products/${activeProduct.slug}`"
                 class="text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
                 @click="detailsModalOpen = false"
@@ -239,6 +283,7 @@
 import { computed, inject, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { useHead } from '@unhead/vue'
 import DOMPurify from 'dompurify'
 import { LayoutGrid, PackageOpen, X } from 'lucide-vue-next'
 import { productAPI } from '../../api'
@@ -281,22 +326,34 @@ const headerShowcase = inject(SPOTLIGHT_HEADER_SHOWCASE_KEY, null)
 const isCatalogRoute = computed(() =>
   route.name === 'products' || route.name === 'category-products',
 )
+const isProductDetailRoute = computed(() => route.name === 'product-detail')
 
 const catalogLoaded = ref(false)
 const catalogLoading = ref(!isCatalogRoute.value)
 const catalogProducts = ref<any[]>([])
 const selectedSlug = ref(resolveSpotlightRouteSlug(route.name, route.params.slug, route.query.product))
 const detailsModalOpen = ref(false)
+const detailsSectionRef = ref<HTMLElement | null>(null)
 const activeAnnouncement = ref<HomeAnnouncement | null>(null)
 const announcementVisible = ref(false)
+
+const applyQuerySkuSelection = () => {
+  const querySku = Number(route.query.sku || 0)
+  if (!Number.isFinite(querySku) || querySku <= 0) return
+  const matched = activeSkus.value.find((sku: any) => normalizeSkuId(sku.id) === querySku)
+  if (matched) {
+    selectedSkuId.value = querySku
+  }
+}
 
 const {
   getLocalizedText, siteCurrency, formatPrice,
   getFulfillmentTypeLabel, getStockStatusLabel,
   hasPromotionPrice, getPromotionPriceAmount, getPromotionSaveAmount,
   hasSkuPromotionPrice, getSkuPromotionSaveAmount,
-  hasPromotionRules, getPromotionRules, formatPromotionRule, formatWholesaleTier,
-  loading: detailLoading, product: detailProduct, isDirect, isHostedRecharge,
+  hasPromotionRules, getPromotionRules, formatPromotionRule, formatWholesaleTier, formatRelatedPostDate,
+  normalizeSkuId,
+  loading: detailLoading, product: detailProduct, isDirect, isHostedRecharge, relatedPosts,
   currentImage, selectedSkuId, activeSkuSpec, quantity, purchaseWarning,
   activeSkus, directSkuSpecs, selectedSku, hostedRegionOptions, hostedChannelOptions,
   selectedSkuMemberPrice, hasMemberPrice,
@@ -312,7 +369,10 @@ const {
 } = useProductDetail({
   slug: selectedSlug,
   manageSeo: false,
+  onLoaded: applyQuerySkuSelection,
 })
+
+watch(() => route.query.sku, applyQuerySkuSelection)
 
 const switcher = computed(() =>
   buildSpotlightSwitcherItems(catalogProducts.value, SPOTLIGHT_MAX_PILL_ITEMS),
@@ -478,14 +538,52 @@ const stageLogoSrc = computed(() => {
 })
 
 usePageSeo({
-  title: () => (route.name === 'spotlight-product' ? activeTitle.value || undefined : undefined),
-  description: () => (route.name === 'spotlight-product' ? activeDescription.value || undefined : undefined),
-  image: () => (route.name === 'spotlight-product' ? stageLogoSrc.value || undefined : undefined),
+  title: () => (isProductDetailRoute.value ? activeTitle.value || undefined : undefined),
+  description: () => (isProductDetailRoute.value ? activeDescription.value || undefined : undefined),
+  image: () => (isProductDetailRoute.value ? stageLogoSrc.value || undefined : undefined),
   canonicalPath: () =>
-    route.name === 'spotlight-product' && activeProduct.value?.slug
+    isProductDetailRoute.value && activeProduct.value?.slug
       ? `/products/${activeProduct.value.slug}`
       : '/',
-  type: () => (route.name === 'spotlight-product' ? 'product' : 'website'),
+  type: () => (isProductDetailRoute.value ? 'product' : 'website'),
+})
+
+useHead({
+  script: () => {
+    if (!isProductDetailRoute.value || !detailProduct.value) return []
+    const item = detailProduct.value
+    const slug = selectedSlug.value.toLowerCase()
+    if (!slug || String(item.slug || '').trim().toLowerCase() !== slug) return []
+    const title = getLocalizedText(item.title)
+    const seoMeta = item.seo_meta || {}
+    const description =
+      getLocalizedText(seoMeta.description) ||
+      (typeof seoMeta.description === 'string' ? seoMeta.description : '') ||
+      activeDescription.value
+    const base =
+      String(appStore.config?.brand?.site_url || '').trim().replace(/\/+$/, '') ||
+      (typeof window !== 'undefined' ? window.location.origin.replace(/\/+$/, '') : '')
+    const canonical = item.slug && base ? `${base}/products/${item.slug}` : ''
+    const jsonLd: Record<string, any> = {
+      '@context': 'https://schema.org',
+      '@type': 'Product',
+      name: title,
+      url: canonical || (typeof window !== 'undefined' ? window.location.href : ''),
+      offers: {
+        '@type': 'Offer',
+        price: item.price_amount || '0',
+        priceCurrency: siteCurrency.value || 'CNY',
+        availability:
+          item.stock_status === 'out_of_stock'
+            ? 'https://schema.org/OutOfStock'
+            : 'https://schema.org/InStock',
+      },
+    }
+    if (description) jsonLd.description = description
+    if (images.value.length > 0) jsonLd.image = images.value
+    if (item.category?.name) jsonLd.category = getLocalizedText(item.category.name)
+    return [{ key: 'product-jsonld', type: 'application/ld+json', innerHTML: JSON.stringify(jsonLd) }]
+  },
 })
 
 const stageDots = computed<SpotlightStageDot[]>(() =>
@@ -511,14 +609,34 @@ const sanitizedContent = computed(() => {
   return raw ? DOMPurify.sanitize(raw) : ''
 })
 
+const activeRelatedPosts = computed<any[]>(() => {
+  const slug = selectedSlug.value.toLowerCase()
+  if (!slug || !detailProduct.value || String(detailProduct.value.slug || '').trim().toLowerCase() !== slug) {
+    return []
+  }
+  return relatedPosts.value
+})
+
+const hasInlineDetailsSection = computed(() =>
+  isProductDetailRoute.value && Boolean(sanitizedContent.value || activeRelatedPosts.value.length > 0),
+)
+
 const hasProductNotes = computed(() => Boolean(sanitizedContent.value || activeDescription.value))
+
+const handleOpenDetails = () => {
+  if (isProductDetailRoute.value && sanitizedContent.value && detailsSectionRef.value) {
+    detailsSectionRef.value.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    return
+  }
+  detailsModalOpen.value = true
+}
 
 const selectProduct = (slug: string) => {
   const normalized = String(slug || '').trim()
   if (!normalized) return
   detailsModalOpen.value = false
   selectedSlug.value = normalized
-  if (route.name === 'home' || route.name === 'spotlight-product') {
+  if (route.name === 'home' || route.name === 'product-detail') {
     const target = buildSpotlightProductRoute(normalized, route.query)
     if (route.path !== target.path || 'product' in route.query) {
       void router.push(target)
@@ -582,7 +700,7 @@ const loadShowcaseCatalog = async () => {
       const canonical = matched?.slug ? String(matched.slug) : routeSlug
       selectedSlug.value = canonical
       if (route.name === 'home' && 'product' in route.query) {
-        void router.replace(buildSpotlightProductRoute(canonical, route.query))
+        void router.replace(buildSpotlightProductRoute(canonical, route.query, { preserveSku: true }))
       }
     } else {
       const picked = selectDefaultSpotlightProduct(list)
@@ -615,7 +733,7 @@ const syncSelectedSlugFromRoute = () => {
       selectedSlug.value = canonical
     }
     if (route.name === 'home' && 'product' in route.query) {
-      void router.replace(buildSpotlightProductRoute(canonical, route.query))
+      void router.replace(buildSpotlightProductRoute(canonical, route.query, { preserveSku: true }))
     }
     return
   }
@@ -655,7 +773,9 @@ onMounted(async () => {
     return
   }
   await loadShowcaseCatalog()
-  showAnnouncementIfNeeded()
+  if (route.name === 'home') {
+    showAnnouncementIfNeeded()
+  }
 })
 
 onUnmounted(() => {
