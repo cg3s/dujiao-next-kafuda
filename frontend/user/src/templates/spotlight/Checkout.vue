@@ -197,12 +197,12 @@
 
             <div v-if="checkoutMode === 'guest'" class="space-y-3">
               <div>
-                <label class="mb-1 block text-xs font-medium text-muted-foreground">{{ t('checkout.guestEmail') }}</label>
-                <Input v-model="guestEmail" type="email" class="h-11 rounded-[12px]" :placeholder="t('checkout.guestEmailPlaceholder')" />
+                <label for="sp-guest-email" class="mb-1 block text-xs font-medium text-muted-foreground">{{ t('checkout.guestEmail') }}</label>
+                <Input id="sp-guest-email" v-model="guestEmail" type="email" aria-describedby="sp-guest-email-hint" class="h-11 rounded-[12px]" :placeholder="t('checkout.guestEmailPlaceholder')" />
               </div>
               <div>
-                <label class="mb-1 block text-xs font-medium text-muted-foreground">{{ t('checkout.guestPassword') }}</label>
-                <Input v-model="guestPassword" type="password" class="h-11 rounded-[12px]" :placeholder="t('checkout.guestPasswordPlaceholder')" />
+                <label for="sp-guest-password" class="mb-1 block text-xs font-medium text-muted-foreground">{{ t('checkout.guestPassword') }}</label>
+                <Input id="sp-guest-password" v-model="guestPassword" type="password" aria-describedby="sp-guest-password-hint" class="h-11 rounded-[12px]" :placeholder="t('checkout.guestPasswordPlaceholder')" />
               </div>
               <div v-if="guestCaptchaEnabled">
                 <ImageCaptcha
@@ -217,6 +217,13 @@
                   v-model="guestTurnstileToken"
                   :site-key="guestTurnstileSiteKey"
                 />
+              </div>
+              <div class="rounded-[14px] bg-secondary/60 px-4 py-3 text-[13px] leading-relaxed text-muted-foreground">
+                <p class="font-semibold text-foreground">{{ t('checkout.guestInstructions.title') }}</p>
+                <ul class="mt-1.5 list-disc space-y-1 pl-5">
+                  <li id="sp-guest-email-hint">{{ t('checkout.guestInstructions.email') }}</li>
+                  <li id="sp-guest-password-hint">{{ t('checkout.guestInstructions.password') }}</li>
+                </ul>
               </div>
             </div>
             <div v-else class="text-xs text-muted-foreground">
