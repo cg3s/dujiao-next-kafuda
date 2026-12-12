@@ -16,6 +16,11 @@ func TestAuroraConfigNormalizationAndValidation(t *testing.T) {
 				map[string]interface{}{"icon": "shield", "label": map[string]interface{}{"zh-CN": "账单可查"}},
 			},
 		},
+		"pricing_matrix": map[string]interface{}{
+			"enabled":     true,
+			"title":       map[string]interface{}{"zh-CN": "热门 AI 订阅实时比价矩阵"},
+			"footer_note": map[string]interface{}{"zh-CN": "报价即结算价，无手续费叠加"},
+		},
 		"welcome_modal": map[string]interface{}{
 			"enabled":  true,
 			"version":  "2026-12",
@@ -31,6 +36,11 @@ func TestAuroraConfigNormalizationAndValidation(t *testing.T) {
 	normalized := NormalizeAuroraConfig(raw)
 	if field := ValidateAuroraConfigField(normalized); field != "" {
 		t.Fatalf("expected valid aurora_config, got invalid field %q", field)
+	}
+	matrixMap := normalized["pricing_matrix"].(map[string]interface{})
+	footerNoteMap := matrixMap["footer_note"].(map[string]interface{})
+	if footerNoteMap["zh-CN"] != "报价即结算价，无手续费叠加" {
+		t.Fatalf("expected pricing_matrix.footer_note to be preserved, got %+v", footerNoteMap)
 	}
 
 	bad := NormalizeAuroraConfig(map[string]interface{}{

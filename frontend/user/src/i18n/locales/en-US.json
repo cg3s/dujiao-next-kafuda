@@ -1994,7 +1994,8 @@
       "collapse": "Collapse",
       "empty": "No comparable plans yet",
       "regionCount": "{count} regions",
-      "allTab": "Popular"
+      "allTab": "Popular",
+      "noExtraFeeHint": "Quoted price is final — no extra fees"
     },
     "bento": {
       "title": "Services Overview",

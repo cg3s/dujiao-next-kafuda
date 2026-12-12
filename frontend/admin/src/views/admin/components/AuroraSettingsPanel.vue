@@ -120,6 +120,7 @@ const state = reactive({
   pricing_matrix: {
     enabled: true,
     title: createLocalized(),
+    footer_note: createLocalized(),
     tabs: [] as MatrixTabForm[],
   },
   bento_spotlight: {
@@ -193,6 +194,7 @@ const hydrateFromModel = (raw: Record<string, unknown> | null | undefined) => {
   const matrix = cfg.pricing_matrix || {}
   state.pricing_matrix.enabled = matrix.enabled !== false
   state.pricing_matrix.title = createLocalized(matrix.title)
+  state.pricing_matrix.footer_note = createLocalized(matrix.footer_note)
   state.pricing_matrix.tabs = Array.isArray(matrix.tabs)
     ? matrix.tabs.map((tab: any) => ({
         key: String(tab?.key || ''),
@@ -297,6 +299,7 @@ const buildAuroraPayload = (): Record<string, unknown> => ({
   pricing_matrix: {
     enabled: state.pricing_matrix.enabled,
     title: { ...state.pricing_matrix.title },
+    footer_note: { ...state.pricing_matrix.footer_note },
     tabs: state.pricing_matrix.tabs
       .filter((tab) => tab.key.trim() !== '')
       .map((tab) => ({
@@ -697,9 +700,18 @@ defineExpose({
           </Button>
         </div>
         <div class="space-y-4 p-4">
-          <div class="space-y-2">
-            <Label class="text-xs text-muted-foreground">{{ t('admin.settings.aurora.matrixHeading') }} ({{ currentLang }})</Label>
-            <Input v-model="state.pricing_matrix.title[currentLang]" />
+          <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div class="space-y-2">
+              <Label class="text-xs text-muted-foreground">{{ t('admin.settings.aurora.matrixHeading') }} ({{ currentLang }})</Label>
+              <Input v-model="state.pricing_matrix.title[currentLang]" />
+            </div>
+            <div class="space-y-2">
+              <Label class="text-xs text-muted-foreground">{{ t('admin.settings.aurora.matrixFooterNote') }} ({{ currentLang }})</Label>
+              <Input
+                v-model="state.pricing_matrix.footer_note[currentLang]"
+                :placeholder="t('admin.settings.aurora.matrixFooterNotePlaceholder')"
+              />
+            </div>
           </div>
           <div v-if="state.pricing_matrix.tabs.length === 0" class="rounded-lg border border-dashed border-border px-3 py-4 text-xs text-muted-foreground">
             {{ t('admin.settings.aurora.matrixAutoFallbackHint') }}

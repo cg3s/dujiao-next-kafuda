@@ -159,10 +159,14 @@
     </div>
 
     <!-- Footer -->
-    <div class="flex items-center justify-end border-t border-border bg-secondary/20 px-4 py-2.5 sm:px-5">
+    <div class="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-secondary/20 px-4 py-2.5 sm:px-5">
+      <span v-if="resolvedFooterNote" class="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+        <ShieldCheck class="h-3.5 w-3.5 shrink-0" />
+        <span>{{ resolvedFooterNote }}</span>
+      </span>
       <RouterLink
         to="/products"
-        class="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+        class="ml-auto inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
       >
         <span>{{ t('aurora.matrix.allProducts') }}</span>
         <ArrowRight class="h-3.5 w-3.5" />
@@ -174,11 +178,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ArrowRight, ChevronDown, ChevronUp } from 'lucide-vue-next'
+import { ArrowRight, ChevronDown, ChevronUp, ShieldCheck } from 'lucide-vue-next'
 import type { AuroraMatrixCell, AuroraMatrixTab } from '../utils/pricingMatrix'
 
 const props = defineProps<{
   title: string
+  footerNote?: string
   tabs: AuroraMatrixTab[]
   currency: string
   formatPrice: (amount: unknown, currency: string) => string
@@ -189,6 +194,10 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const resolvedFooterNote = computed(() => {
+  const custom = typeof props.footerNote === 'string' ? props.footerNote.trim() : ''
+  return custom || t('aurora.matrix.noExtraFeeHint')
+})
 const activeTabKey = ref('')
 const creditsExpanded = ref(false)
 

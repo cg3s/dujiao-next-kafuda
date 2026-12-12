@@ -97,6 +97,7 @@
             <AuroraPricingMatrix
               v-else
               :title="matrixTitle"
+              :footer-note="matrixFooterNote"
               :tabs="matrixTabs"
               :currency="siteCurrency"
               :format-price="formatPrice"
@@ -277,6 +278,9 @@ const hotCategories = computed(() => {
 
 const matrixTitle = computed(() =>
   resolveAuroraLocalized(auroraCfg.value.pricing_matrix?.title, appStore.locale, t('aurora.matrix.title')),
+)
+const matrixFooterNote = computed(() =>
+  resolveAuroraLocalized(auroraCfg.value.pricing_matrix?.footer_note, appStore.locale, t('aurora.matrix.noExtraFeeHint')),
 )
 
 const matrixTabs = computed(() =>

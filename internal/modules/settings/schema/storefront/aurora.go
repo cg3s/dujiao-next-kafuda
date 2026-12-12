@@ -196,9 +196,10 @@ func NormalizeAuroraConfig(raw interface{}) map[string]interface{} {
 			enabled = settingsvalue.ParseBool(rawVal)
 		}
 		out["pricing_matrix"] = map[string]interface{}{
-			"enabled": enabled,
-			"title":   normalizeAuroraLocalizedField(matrixRaw["title"]),
-			"tabs":    tabs,
+			"enabled":     enabled,
+			"title":       normalizeAuroraLocalizedField(matrixRaw["title"]),
+			"footer_note": normalizeAuroraLocalizedField(matrixRaw["footer_note"]),
+			"tabs":        tabs,
 		}
 	}
 

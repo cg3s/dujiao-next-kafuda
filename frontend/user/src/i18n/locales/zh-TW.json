@@ -1994,7 +1994,8 @@
       "collapse": "收起",
       "empty": "暫無可比價規格",
       "regionCount": "{count} 區",
-      "allTab": "熱門方案"
+      "allTab": "熱門方案",
+      "noExtraFeeHint": "報價即結算價，無手續費疊加"
     },
     "bento": {
       "title": "業務一覽",

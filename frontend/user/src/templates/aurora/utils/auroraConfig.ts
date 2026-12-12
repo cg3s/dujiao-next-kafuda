@@ -92,6 +92,7 @@ export interface AuroraConfig {
   pricing_matrix?: {
     enabled?: boolean
     title?: LocalizedStringMap
+    footer_note?: LocalizedStringMap
     tabs?: AuroraPricingMatrixTabConfig[]
   }
   bento_spotlight?: AuroraBentoSpotlightConfig

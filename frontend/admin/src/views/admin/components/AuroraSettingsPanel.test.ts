@@ -25,6 +25,11 @@ describe('AuroraSettingsPanel', () => {
         badge: { 'zh-CN': '正价开通', 'zh-TW': '', 'en-US': '' },
         hot_category_slugs: ['gpt', 'claude'],
       },
+      pricing_matrix: {
+        enabled: true,
+        title: { 'zh-CN': '热门 AI 订阅实时比价矩阵', 'zh-TW': '', 'en-US': '' },
+        footer_note: { 'zh-CN': '报价即结算价，无手续费叠加', 'zh-TW': '', 'en-US': '' },
+      },
       welcome_modal: {
         enabled: true,
         version: 'v2',
@@ -61,6 +66,7 @@ describe('AuroraSettingsPanel', () => {
       })
       expect(payload.hero.badge['zh-CN']).toBe('正价开通')
       expect(payload.hero.hot_category_slugs).toEqual(['gpt', 'claude'])
+      expect(payload.pricing_matrix.footer_note['zh-CN']).toBe('报价即结算价，无手续费叠加')
       expect(payload.welcome_modal.enabled).toBe(true)
       expect(payload.welcome_modal.version).toBe('v2')
     } finally {
