@@ -75,9 +75,7 @@ export function useCheckout() {
   })
   const hasDirectItems = computed(() => cartItems.value.some((item) => isSingleItemDirectType(item.fulfillmentType)))
   const hasHostedRechargeItems = computed(() => cartItems.value.some((item) => isHostedRechargeType(item.fulfillmentType)))
-  const checkoutLoginTo = computed(() => hasDirectItems.value
-    ? { path: '/auth/login', query: { redirect: route.fullPath } }
-    : '/auth/login')
+  const checkoutLoginTo = computed(() => ({ path: '/auth/login', query: { redirect: route.fullPath } }))
   const directCheckoutError = computed(() => directCheckoutRestriction(
     cartItems.value, isBuyNowMode.value, userAuthStore.isAuthenticated, appStore.isResellerTenant,
   ))
@@ -822,6 +820,14 @@ export function useCheckout() {
     if (!isGuestCheckout.value) return true
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guestEmail.value.trim())
   })
+  const checkoutBuyerError = computed(() => {
+    if (userAuthStore.isAuthenticated) return ''
+    if (!isGuestCheckout.value) return t('checkout.errors.loginOrGuest')
+    if (!guestEmail.value.trim() || !guestPassword.value.trim()) return t('checkout.errors.missingGuest')
+    if (!guestEmailValid.value) return t('error.email_invalid')
+    if (!guestPasswordValid.value) return t('checkout.errors.guestPasswordTooShort')
+    return ''
+  })
 
   const captchaConfig = computed(() => appStore.config?.captcha || null)
   const captchaProvider = computed(() => String(captchaConfig.value?.provider || 'none'))
@@ -857,6 +863,7 @@ export function useCheckout() {
     if (directCheckoutError.value) return t(directCheckoutError.value)
     if (syncingStock.value) return t('checkout.stockSyncing')
     if (cartItems.value.length === 0) return t('checkout.errors.emptyCart')
+    if (checkoutBuyerError.value) return checkoutBuyerError.value
     if (!manualFormValidation.value.valid) {
       return manualFormValidation.value.firstError || t('checkout.errors.manualFormInvalid')
     }
@@ -878,11 +885,6 @@ export function useCheckout() {
     const selectedChannel = hasDirectItems.value ? selectedPaymentChannel.value : selectedChannelId.value
     if (!walletOnlyPayment.value && requiresOnlineChannel.value && !selectedChannel) return t('checkout.errors.selectPayment')
     if (requiresOnlineChannel.value && selectedChannelAmountHint.value) return selectedChannelAmountHint.value
-    if (userAuthStore.isAuthenticated) return ''
-    if (checkoutMode.value !== 'guest') return t('checkout.errors.loginOrGuest')
-    if (!guestEmail.value.trim() || !guestPassword.value.trim()) return t('checkout.errors.missingGuest')
-    if (!guestEmailValid.value) return t('error.email_invalid')
-    if (!guestPasswordValid.value) return t('checkout.errors.guestPasswordTooShort')
     if (guestCaptchaEnabled.value) {
       if ((captchaProvider.value === 'image' && (!guestCaptchaPayload.value.captcha_id || !guestCaptchaPayload.value.captcha_code))
         || (captchaProvider.value === 'turnstile' && !guestTurnstileToken.value)) {
@@ -894,9 +896,10 @@ export function useCheckout() {
 
   const canSubmit = computed(() => !reloading.value && !submitting.value && !submitBlockedReason.value)
 
-  const previewStatusText = computed(() => couponRefreshing.value
-    ? t('checkout.couponRefreshing')
-    : t('checkout.previewLoading'))
+  const previewStatusText = computed(() => {
+    if (couponRefreshing.value) return t('checkout.couponRefreshing')
+    return previewLoading.value ? t('checkout.previewLoading') : ''
+  })
 
   const checkoutAlert = computed<PageAlert | null>(() => {
     if (error.value) {
@@ -1000,24 +1003,29 @@ export function useCheckout() {
     }
   }
 
+  const resetPreview = () => {
+    previewRequestId.value++
+    orderPaymentChannelsRequestId.value++
+    preview.value = null
+    previewLoading.value = false
+    previewError.value = ''
+    directPreviewRetryable.value = false
+    couponRefreshing.value = false
+    orderPaymentChannels.value = []
+  }
+
   const loadPreview = async (orderPayload?: ReturnType<typeof buildOrderPayload>) => {
     if (!isCurrentSession()) return false
-    const requestId = ++previewRequestId.value
-    directPreviewRetryable.value = false
-    if (directCheckoutError.value || syncingStock.value || cartItems.value.length === 0
-      || (isGuestCheckout.value && (!guestEmail.value.trim() || !guestPassword.value.trim() || !guestEmailValid.value))
+    if (directCheckoutError.value || checkoutBuyerError.value || syncingStock.value || cartItems.value.length === 0
       || cartItems.value.some((item) => itemStockExceeded(item) || itemMinNotMet(item))) {
-      orderPaymentChannelsRequestId.value++
-      preview.value = null
-      previewLoading.value = false
-      orderPaymentChannels.value = []
-      previewError.value = ''
-      couponRefreshing.value = false
+      resetPreview()
       return false
     }
 
+    const requestId = ++previewRequestId.value
     const revision = checkoutRevision
     const isCurrentRequest = () => requestId === previewRequestId.value && isCurrentCheckout(revision)
+    directPreviewRetryable.value = false
     previewLoading.value = true
     previewError.value = ''
 
@@ -1212,13 +1220,18 @@ export function useCheckout() {
     { deep: true, flush: 'sync' }
   )
 
+  watch(checkoutMode, () => {
+    error.value = ''
+    resetPreview()
+  }, { flush: 'sync' })
+
   watch(walletOnlyPayment, (v) => {
     if (v) useBalance.value = true
   }, { immediate: true })
 
   watch(normalizedCouponCode, (value, previous) => {
     if (value === previous) return
-    couponRefreshing.value = true
+    couponRefreshing.value = !checkoutBuyerError.value
     error.value = ''
     previewError.value = ''
   })
@@ -1267,13 +1280,8 @@ export function useCheckout() {
     reloading.value = true
     debouncedLoadPreview.cancel()
     debouncedLoadOrderPaymentChannels.cancel()
-    preview.value = null
-    previewLoading.value = false
-    previewError.value = ''
-    directPreviewRetryable.value = false
+    resetPreview()
     couponCode.value = ''
-    couponRefreshing.value = false
-    orderPaymentChannels.value = []
     selectedChannelId.value = null
     walletBalance.value = '0'
     walletLoading.value = false

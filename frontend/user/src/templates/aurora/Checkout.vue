@@ -177,9 +177,10 @@
               <h2 class="text-sm font-bold text-foreground">{{ t('checkout.modeTitle') }}</h2>
               <div class="inline-flex rounded-full bg-secondary p-1 text-xs font-semibold">
                 <button
+                  v-if="canGuestCheckout"
                   type="button"
                   class="h-8 rounded-full px-3.5 transition-colors"
-                  :class="checkoutMode === 'guest' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'"
+                  :class="isGuestCheckout ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'"
                   @click="checkoutMode = 'guest'"
                 >
                   {{ t('checkout.guestPurchase') }}
@@ -187,7 +188,7 @@
                 <button
                   type="button"
                   class="h-8 rounded-full px-3.5 transition-colors"
-                  :class="checkoutMode === 'member' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'"
+                  :class="!isGuestCheckout ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'"
                   @click="checkoutMode = 'member'"
                 >
                   {{ t('checkout.memberPurchase') }}
@@ -195,7 +196,7 @@
               </div>
             </div>
 
-            <div v-if="checkoutMode === 'guest'" class="space-y-3">
+            <div v-if="isGuestCheckout" class="space-y-3">
               <div>
                 <label class="mb-1 block text-xs font-medium text-muted-foreground">{{ t('checkout.guestEmail') }}</label>
                 <Input v-model="guestEmail" type="email" :placeholder="t('checkout.guestEmailPlaceholder')" />
@@ -220,7 +221,7 @@
               </div>
             </div>
             <div v-else class="text-xs text-muted-foreground">
-              <RouterLink to="/auth/login?redirect=/checkout" class="font-semibold text-primary hover:underline">
+              <RouterLink :to="checkoutLoginTo" class="font-semibold text-primary hover:underline">
                 {{ t('checkout.goLogin') }}
               </RouterLink>
             </div>
@@ -268,8 +269,8 @@
               <span class="text-sm font-bold text-foreground">{{ t('checkout.previewTotal') }}</span>
               <span class="font-mono text-2xl font-extrabold text-primary">{{ formatPrice(previewTotal, previewCurrency) }}</span>
             </div>
-            <div v-if="previewLoading || couponRefreshing || previewStatusText" class="text-[11px] text-muted-foreground">
-              {{ previewStatusText || t('common.loading') }}
+            <div v-if="previewStatusText || canRetryDirectPreview" class="text-[11px] text-muted-foreground">
+              {{ previewStatusText }}
               <button v-if="canRetryDirectPreview" type="button" class="ml-2 font-semibold text-primary underline" @click="retryDirectPreview">
                 {{ t('errorBoundary.retry') }}
               </button>
@@ -372,11 +373,11 @@ const {
   invoiceTitleSuggestions, invoiceTitleSearching, invoiceTitleDropdownOpen, invoiceTitleActiveIndex,
   handleInvoiceTitleInput, handleInvoiceTitleFocus, handleInvoiceTitleBlur, handleInvoiceTitleKeydown, selectInvoiceTitleSuggestion,
   invoiceEmail, invoiceSyncEmail, canSyncInvoiceEmail, invoiceRemark, invoiceRatePercent, previewInvoiceFee,
-  checkoutMode, guestEmail, guestPassword,
+  checkoutMode, checkoutLoginTo, canGuestCheckout, isGuestCheckout, guestEmail, guestPassword,
   guestCaptchaEnabled, captchaProvider, guestCaptchaPayload, guestTurnstileToken, guestTurnstileSiteKey,
   guestImageCaptchaRef, guestTurnstileRef, handleGuestCaptchaConfigStale,
   previewCurrency, previewOriginal, previewCoupon, previewPromotion, previewWholesale, previewMemberDiscount, previewTotal,
-  previewLoading, couponRefreshing, previewStatusText, canRetryDirectPreview, retryDirectPreview, hasPositiveAmount, formatDiscountPrice, checkoutAlert,
+  previewStatusText, canRetryDirectPreview, retryDirectPreview, hasPositiveAmount, formatDiscountPrice, checkoutAlert,
   showBalanceOption, walletLoading, walletBalance, useBalance, walletOnlyPayment,
   expectedWalletPaidDisplay, expectedOnlinePayDisplay,
   requiresOnlineChannel, paymentChannels, selectedChannelId, isChannelDisabledForAmount, channelAmountLimitHint,

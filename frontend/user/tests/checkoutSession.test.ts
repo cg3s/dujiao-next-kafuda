@@ -334,7 +334,7 @@ test('storefront purchase flows use the correct product selection and browser se
     const app = renderer.createApp({ setup() {
       useAppStore().config = { wallet_only_payment: !online, site_currency: 'CNY', payment_channels: [channel] }
       buyNow = useBuyNowStore()
-      buyNow.setItem({ productId: 1, skuId: 7, slug: 'demo', title: { 'zh-CN': 'Test product' }, priceAmount: '100.00', quantity: 1, fulfillmentType: direct ? 'gpt_direct' : 'manual' })
+      buyNow.setItem({ productId: 1, skuId: 7, slug: 'demo', title: { 'zh-CN': 'Test product' }, priceAmount: '100.00', quantity: 1, fulfillmentType: direct ? 'gpt_direct' : 'manual', purchaseType: guest ? 'guest' : 'member' })
       checkout = useCheckout()
       return () => h('div')
     } })
@@ -368,6 +368,65 @@ test('storefront purchase flows use the correct product selection and browser se
       reloads: () => reloads,
     }
   }
+
+  await t.test('signed-out member checkout never sends guest previews, even with saved form values', async (scenario) => {
+    const { checkout, buyNow, requests, previewRequests, orderRequests, channel } = await mountCheckout(scenario, { guest: true })
+    buyNow.setItem({ ...buyNow.item!, fulfillmentType: 'hosted_recharge' })
+    checkout.guestEmail.value = ''
+    checkout.guestPassword.value = ''
+    checkout.selectedChannelId.value = null
+    checkout.checkoutMode.value = 'member'
+    await delay(350)
+    assert.deepEqual(requests, [])
+    assert.equal(checkout.canSubmit.value, false)
+    assert.deepEqual(checkout.checkoutAlert.value, { level: 'warning', message: i18n.global.t('checkout.errors.loginOrGuest') })
+    assert.equal(checkout.previewStatusText.value, '')
+    assert.deepEqual(checkout.checkoutLoginTo.value, { path: '/auth/login', query: { redirect: '/checkout?mode=buynow' } })
+    checkout.handleSelectChannel(channel)
+    await checkout.handleSubmit()
+    assert.equal(orderRequests.length, 0)
+
+    checkout.checkoutMode.value = 'guest'
+    assert.equal(checkout.checkoutAlert.value?.message, i18n.global.t('checkout.errors.missingGuest'))
+    checkout.guestEmail.value = 'buyer@example.test'
+    checkout.guestPassword.value = 'short'
+    await delay(350)
+    assert.equal(checkout.checkoutAlert.value?.message, i18n.global.t('checkout.errors.guestPasswordTooShort'))
+    assert.equal(requests.length, 0)
+    checkout.guestPassword.value = 'test-order-password'
+    checkout.checkoutMode.value = 'member'
+    checkout.couponCode.value = 'SAMPLE'
+    await delay(350)
+    assert.equal(requests.length, 0)
+    assert.equal(checkout.previewStatusText.value, '')
+    checkout.checkoutMode.value = 'guest'
+    for (let attempt = 0; !previewRequests.length && attempt < 100; attempt++) await delay(10)
+    assert.deepEqual(requests, ['/api/v1/guest/orders/preview'])
+    assert.equal(checkout.canSubmit.value, true)
+    assert.equal(checkout.checkoutAlert.value, null)
+  })
+
+  await t.test('switching to member checkout clears stale guest errors and ignores a late preview', async (scenario) => {
+    const { checkout, requests, channel, failRequestsTo } = await mountCheckout(scenario, {
+      guest: true, direct: true, initialPreviewFailure: 'temporary',
+    })
+    assert.equal(checkout.canRetryDirectPreview.value, true)
+    checkout.checkoutMode.value = 'member'
+    assert.equal(checkout.checkoutAlert.value?.level, 'warning')
+    assert.equal(checkout.canRetryDirectPreview.value, false)
+    checkout.checkoutMode.value = 'guest'
+    checkout.handleSelectChannel(channel)
+    failRequestsTo('/api/v1/guest/orders/preview')
+    const pending = checkout.handleSubmit()
+    assert.equal(checkout.previewLoading.value, true)
+    checkout.checkoutMode.value = 'member'
+    assert.equal(checkout.previewLoading.value, false)
+    await pending
+    await delay(350)
+    assert.deepEqual(requests, ['/api/v1/guest/orders/preview', '/api/v1/guest/orders/preview'])
+    assert.equal(checkout.checkoutAlert.value?.message, i18n.global.t('checkout.errors.loginOrGuest'))
+    assert.equal(checkout.canRetryDirectPreview.value, false)
+  })
 
   for (const failure of ['network', 'temporary'] as const) {
     await t.test(`Direct online checkout recovers after an initial ${failure} preview failure`, async (scenario) => {

@@ -177,9 +177,10 @@
               <h2 class="text-sm font-semibold text-foreground">{{ t('checkout.modeTitle') }}</h2>
               <div class="sp-pill-rail inline-flex items-center gap-1 text-xs font-medium">
                 <button
+                  v-if="canGuestCheckout"
                   type="button"
                   class="sp-pill-item h-8 px-3.5"
-                  :class="{ 'is-active font-semibold': checkoutMode === 'guest' }"
+                  :class="{ 'is-active font-semibold': isGuestCheckout }"
                   @click="checkoutMode = 'guest'"
                 >
                   {{ t('checkout.guestPurchase') }}
@@ -187,7 +188,7 @@
                 <button
                   type="button"
                   class="sp-pill-item h-8 px-3.5"
-                  :class="{ 'is-active font-semibold': checkoutMode === 'member' }"
+                  :class="{ 'is-active font-semibold': !isGuestCheckout }"
                   @click="checkoutMode = 'member'"
                 >
                   {{ t('checkout.memberPurchase') }}
@@ -195,7 +196,7 @@
               </div>
             </div>
 
-            <div v-if="checkoutMode === 'guest'" class="space-y-3">
+            <div v-if="isGuestCheckout" class="space-y-3">
               <div>
                 <label for="sp-guest-email" class="mb-1 block text-xs font-medium text-muted-foreground">{{ t('checkout.guestEmail') }}</label>
                 <Input id="sp-guest-email" v-model="guestEmail" type="email" aria-describedby="sp-guest-email-hint" class="h-11 rounded-[12px]" :placeholder="t('checkout.guestEmailPlaceholder')" />
@@ -227,7 +228,7 @@
               </div>
             </div>
             <div v-else class="text-xs text-muted-foreground">
-              <RouterLink to="/auth/login?redirect=/checkout" class="font-semibold text-foreground underline underline-offset-4">
+              <RouterLink :to="checkoutLoginTo" class="font-semibold text-foreground underline underline-offset-4">
                 {{ t('checkout.goLogin') }}
               </RouterLink>
             </div>
@@ -280,8 +281,8 @@
                 {{ formatPrice(previewTotal, previewCurrency) }}
               </span>
             </div>
-            <div v-if="previewLoading || couponRefreshing || previewStatusText" class="text-[11px] text-muted-foreground">
-              {{ previewStatusText || t('common.loading') }}
+            <div v-if="previewStatusText || canRetryDirectPreview" class="text-[11px] text-muted-foreground">
+              {{ previewStatusText }}
               <button
                 v-if="canRetryDirectPreview"
                 type="button"
@@ -394,11 +395,11 @@ const {
   invoiceTitleSuggestions, invoiceTitleSearching, invoiceTitleDropdownOpen, invoiceTitleActiveIndex,
   handleInvoiceTitleInput, handleInvoiceTitleFocus, handleInvoiceTitleBlur, handleInvoiceTitleKeydown, selectInvoiceTitleSuggestion,
   invoiceEmail, invoiceSyncEmail, canSyncInvoiceEmail, invoiceRemark, invoiceRatePercent, previewInvoiceFee,
-  checkoutMode, guestEmail, guestPassword,
+  checkoutMode, checkoutLoginTo, canGuestCheckout, isGuestCheckout, guestEmail, guestPassword,
   guestCaptchaEnabled, captchaProvider, guestCaptchaPayload, guestTurnstileToken, guestTurnstileSiteKey,
   guestImageCaptchaRef, guestTurnstileRef, handleGuestCaptchaConfigStale,
   previewCurrency, previewOriginal, previewCoupon, previewPromotion, previewWholesale, previewMemberDiscount, previewTotal,
-  previewLoading, couponRefreshing, previewStatusText, canRetryDirectPreview, retryDirectPreview, hasPositiveAmount, formatDiscountPrice, checkoutAlert,
+  previewStatusText, canRetryDirectPreview, retryDirectPreview, hasPositiveAmount, formatDiscountPrice, checkoutAlert,
   showBalanceOption, walletLoading, walletBalance, useBalance, walletOnlyPayment,
   expectedWalletPaidDisplay, expectedOnlinePayDisplay,
   requiresOnlineChannel, paymentChannels, selectedChannelId, isChannelDisabledForAmount, channelAmountLimitHint,
