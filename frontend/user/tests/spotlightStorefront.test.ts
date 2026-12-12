@@ -4,10 +4,16 @@ import test from 'node:test'
 import {
   SPOTLIGHT_MAX_PILL_ITEMS,
   buildSpotlightMonogram,
+  buildSpotlightProductRoute,
+  buildSpotlightSkuSlides,
   buildSpotlightSwitcherItems,
   classifySpotlightOrderBucket,
   extractSpotlightSubtitle,
+  formatSpotlightCardPrice,
+  parseSpotlightSpecDisplay,
   resolveSpotlightProductAccent,
+  resolveSpotlightRouteSlug,
+  resolveSpotlightSkuCardTheme,
   selectDefaultSpotlightProduct,
 } from '../src/templates/spotlight/utils/spotlightShowcase.ts'
 
@@ -93,8 +99,103 @@ test('spotlight template is registered and defines complete white-labeled keys i
     const source = readFileSync(new URL(`../src/i18n/locales/${locale}.json`, import.meta.url), 'utf8')
     const json = JSON.parse(source)
     assert.ok(json.spotlight?.nav?.allProducts, `${locale} missing spotlight.nav.allProducts`)
+    assert.ok(json.spotlight?.stage?.prevSpec, `${locale} missing spotlight.stage.prevSpec`)
+    assert.ok(json.spotlight?.stage?.nextSpec, `${locale} missing spotlight.stage.nextSpec`)
     assert.ok(json.spotlight?.card?.buyNow, `${locale} missing spotlight.card.buyNow`)
     assert.ok(json.spotlight?.orders?.lookupToggle, `${locale} missing spotlight.orders.lookupToggle`)
     assert.doesNotMatch(source, /gptibo|小怪兽/i, `${locale} must stay white-labeled`)
   }
+})
+
+test('spotlight SKU bank-card palettes give every subscription and credit spec a distinct metallic finish', () => {
+  const slides = buildSpotlightSkuSlides({
+    isDirectOrHosted: true,
+    directSpecs: [
+      { value: 'plus', label: 'Plus 1M', group: 'subscriptions' },
+      { value: 'pro_5x', label: 'Pro 5x 1M', group: 'subscriptions' },
+      { value: 'pro_20x', label: 'Pro 20x 1M', group: 'subscriptions' },
+      { value: 'pro_50x', label: 'Pro 50x 1M', group: 'subscriptions' },
+      { value: 'codex_250', label: 'Codex 250', group: 'credits' },
+      { value: 'codex_500', label: 'Codex 500', group: 'credits' },
+    ],
+    activeSkus: [],
+    productTitle: 'ChatGPT',
+    productSlug: 'chatgpt-plus',
+    fallbackSublabel: 'AI',
+    locale: 'zh-CN',
+    skuDisplayText: () => '',
+    isSkuPurchasable: () => true,
+  })
+
+  assert.equal(slides.length, 6)
+  assert.equal(slides[0]!.accent.id, 'obsidian-jade')
+  assert.equal(slides[1]!.accent.id, 'matte-navy')
+  assert.equal(slides[2]!.accent.id, 'midnight-violet')
+  assert.equal(slides[3]!.accent.id, 'sovereign-gold')
+  assert.equal(slides[4]!.accent.id, 'frosted-silver')
+  assert.equal(slides[5]!.accent.id, 'steel-teal')
+
+  // All 6 slides must have unique metallic background palettes
+  assert.equal(new Set(slides.map((s) => s.accent.id)).size, 6)
+
+  // Verify card centerpiece typography & period extraction
+  assert.equal(slides[0]!.specTitle, 'Plus')
+  assert.equal(slides[0]!.sublabel, 'Monthly')
+  assert.equal(slides[0]!.period, 'month')
+  assert.equal(slides[1]!.specTitle, 'Pro 5×')
+  assert.equal(slides[2]!.specTitle, 'Pro 20×')
+  assert.equal(slides[3]!.specTitle, 'Pro 50×')
+  assert.equal(slides[4]!.period, null)
+})
+
+test('parseSpotlightSpecDisplay and formatSpotlightCardPrice format prices and cycles crisply', () => {
+  const pro = parseSpotlightSpecDisplay('Pro 5x 1M', { locale: 'zh-CN' })
+  assert.deepEqual(pro, { specTitle: 'Pro 5×', sublabel: 'Monthly', period: 'month' })
+
+  assert.equal(formatSpotlightCardPrice('679.00', 'CNY', 'month', 'zh-CN'), '¥679 / 月')
+  assert.equal(formatSpotlightCardPrice('117.00', 'CNY', 'month', 'en-US'), '¥117 / mo')
+  assert.equal(formatSpotlightCardPrice('4.50', 'CNY', null, 'zh-CN'), '¥4.50')
+  assert.equal(formatSpotlightCardPrice('20.00', 'USD', 'month', 'en-US'), '$20 / mo')
+
+  const smsTheme = resolveSpotlightSkuCardTheme('codex-sms', 'Codex接码', 0, { productSlug: 'codex-sms' })
+  assert.equal(smsTheme.id, 'cobalt-sapphire')
+})
+
+test('spotlight clean product route helpers resolve params, normalize legacy query, and preserve other query keys', () => {
+  // /product/:slug param takes precedence over legacy ?product= query
+  assert.equal(resolveSpotlightRouteSlug('spotlight-product', 'chatgpt', 'codex-sms'), 'chatgpt')
+  assert.equal(resolveSpotlightRouteSlug('spotlight-product', ['codex-sms'], undefined), 'codex-sms')
+  // Legacy /?product=<slug> still resolves on home
+  assert.equal(resolveSpotlightRouteSlug('home', undefined, 'chatgpt'), 'chatgpt')
+  assert.equal(resolveSpotlightRouteSlug('home', undefined, undefined), '')
+  // Unrelated routes with :slug (e.g. /categories/:slug) must not be treated as product slugs
+  assert.equal(resolveSpotlightRouteSlug('category-products', 'value-added', undefined), '')
+  assert.equal(resolveSpotlightRouteSlug('products', undefined, 'chatgpt'), '')
+
+  // Clean URL builder drops legacy `product` query key while keeping template/aff params
+  assert.deepEqual(buildSpotlightProductRoute('chatgpt'), {
+    path: '/product/chatgpt',
+    query: {},
+  })
+  assert.deepEqual(
+    buildSpotlightProductRoute('codex-sms', { product: 'chatgpt', template: 'spotlight', aff: 'ref123', extra: undefined }),
+    {
+      path: '/product/codex-sms',
+      query: { template: 'spotlight', aff: 'ref123' },
+    },
+  )
+  assert.deepEqual(buildSpotlightProductRoute('chat gpt'), {
+    path: '/product/chat%20gpt',
+    query: {},
+  })
+  assert.deepEqual(buildSpotlightProductRoute('  ', { aff: 'ref123' }), {
+    path: '/',
+    query: { aff: 'ref123' },
+  })
+
+  // Ensure router registers /product/:slug alongside /products/:slug
+  const routerSource = readFileSync(new URL('../src/router/index.ts', import.meta.url), 'utf8')
+  assert.match(routerSource, /path:\s*'\/product\/:slug'/)
+  assert.match(routerSource, /name:\s*'spotlight-product'/)
+  assert.match(routerSource, /path:\s*'\/products\/:slug'/)
 })

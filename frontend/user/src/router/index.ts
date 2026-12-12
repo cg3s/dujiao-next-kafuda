@@ -3,7 +3,7 @@ import { useUserAuthStore } from '../stores/userAuth'
 import { useAppStore } from '../stores/app'
 import { useTelegramMiniAppStore } from '../stores/telegramMiniApp'
 import { captureAffiliateFromRoute } from '../utils/affiliate'
-import { templateView } from '../templates/registry'
+import { getActiveTemplate, templateView } from '../templates/registry'
 import { GOOGLE_REDIRECT_FRONTEND_CALLBACK_PATH } from '../utils/googleRedirect'
 import { waitForListScrollSignal } from '../utils/listScrollSignal'
 import { hasAdminAssistToken } from '../api/order'
@@ -106,6 +106,9 @@ const router = createRouter({
     history: createWebHistory(import.meta.env.BASE_URL),
     async scrollBehavior(to, from, savedPosition) {
         const isListRoute = ['home', 'products', 'category-products'].includes(String(to.name))
+        const isSpotlightShowcaseSwitch =
+            ['home', 'spotlight-product'].includes(String(to.name)) &&
+            ['home', 'spotlight-product'].includes(String(from.name))
         if (savedPosition) {
             // 后退/前进到列表页时，等数据加载完再恢复位置，避免页面未撑开就截断
             if (isListRoute) {
@@ -114,7 +117,7 @@ const router = createRouter({
             return savedPosition
         }
         // 列表页内翻页/搜索只改 query，滚动由 useProductList 决定（首页要停在商品区而不是横幅）
-        if (isListRoute && to.path === from.path) {
+        if ((isListRoute && to.path === from.path) || isSpotlightShowcaseSwitch) {
             return false
         }
         if (to.hash) {
@@ -147,6 +150,14 @@ const router = createRouter({
                     ? templateView('Home', homeViewLoader)()
                     : templateView('Products', productsViewLoader)()
             },
+        },
+        {
+            path: '/product/:slug',
+            name: 'spotlight-product',
+            component: () =>
+                getActiveTemplate() === 'spotlight'
+                    ? templateView('Home', homeViewLoader)()
+                    : templateView('ProductDetail', productDetailViewLoader)(),
         },
         {
             path: '/products/:slug',

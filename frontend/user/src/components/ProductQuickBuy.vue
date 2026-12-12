@@ -72,9 +72,10 @@
               >
                 <img
                   v-if="productImage"
+                  v-adaptive-icon
                   :src="productImage"
                   :alt="productTitle"
-                  class="w-full h-full object-cover"
+                  class="h-full w-full object-contain p-1.5"
                 />
                 <div v-else class="w-full h-full flex items-center justify-center bg-muted">
                   <ImageIcon class="w-7 h-7 text-muted-foreground" :stroke-width="1.5" />

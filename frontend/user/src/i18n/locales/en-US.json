@@ -2274,7 +2274,9 @@
       "invoice": "Invoice"
     },
     "stage": {
-      "switchImage": "View image {n}"
+      "switchImage": "View image {n}",
+      "prevSpec": "Previous plan",
+      "nextSpec": "Next plan"
     },
     "card": {
       "selectPlan": "Select plan",

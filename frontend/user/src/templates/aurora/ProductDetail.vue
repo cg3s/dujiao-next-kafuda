@@ -34,6 +34,7 @@
             <div class="flex aspect-square items-center justify-center overflow-hidden rounded-2xl bg-secondary/50 p-6">
               <img
                 v-if="currentImage"
+                v-adaptive-icon
                 :src="currentImage"
                 :alt="getLocalizedText(product.title)"
                 class="h-full w-full rounded-xl object-contain"
@@ -51,7 +52,7 @@
                 :class="currentImage === img ? 'border-primary' : 'border-transparent opacity-70 hover:opacity-100'"
                 @click="currentImage = img"
               >
-                <img :src="img" alt="" class="h-full w-full object-cover" />
+                <img v-adaptive-icon :src="img" alt="" class="h-full w-full object-contain" />
               </button>
             </div>
           </div>

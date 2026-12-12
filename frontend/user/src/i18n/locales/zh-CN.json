@@ -2274,7 +2274,9 @@
       "invoice": "开票服务"
     },
     "stage": {
-      "switchImage": "查看第 {n} 张图片"
+      "switchImage": "查看第 {n} 张图片",
+      "prevSpec": "上一个规格",
+      "nextSpec": "下一个规格"
     },
     "card": {
       "selectPlan": "选择套餐",

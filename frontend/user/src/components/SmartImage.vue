@@ -9,11 +9,13 @@ const props = withDefaults(
     imgClass?: string
     loading?: 'lazy' | 'eager'
     decoding?: 'async' | 'sync' | 'auto'
+    adaptiveIcon?: boolean
   }>(),
   {
     alt: '',
     loading: 'lazy',
     decoding: 'async',
+    adaptiveIcon: true,
   },
 )
 
@@ -29,6 +31,7 @@ const handleError = () => { errored.value = true }
 <template>
   <img
     v-if="src && !errored"
+    v-adaptive-icon="adaptiveIcon"
     :src="src"
     :alt="alt"
     :loading="loading"

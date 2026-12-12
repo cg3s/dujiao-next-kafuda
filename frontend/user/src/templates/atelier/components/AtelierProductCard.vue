@@ -17,11 +17,12 @@
       >
         <img
           v-if="hasImage"
+          v-adaptive-icon
           :src="displayImageSrc"
           :alt="title"
           loading="lazy"
           decoding="async"
-          class="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+          class="h-full w-full object-contain p-1 transition-transform duration-300 group-hover:scale-105"
           @error="handleImageError"
         />
         <span
@@ -134,11 +135,12 @@
       >
         <img
           v-if="hasImage"
+          v-adaptive-icon
           :src="displayImageSrc"
           :alt="title"
           loading="lazy"
           decoding="async"
-          class="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+          class="h-full w-full object-contain p-1 transition-transform duration-300 group-hover:scale-105"
           @error="handleImageError"
         />
         <span

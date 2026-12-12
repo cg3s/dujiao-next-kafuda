@@ -9,6 +9,7 @@
     >
       <img
         v-if="shownImage"
+        v-adaptive-icon
         :src="currentImage"
         :alt="productTitle"
         class="max-h-full max-w-full rounded-[10px] object-contain shadow-md"
@@ -36,10 +37,11 @@
       >
         <img
           v-if="!failedSet.has(image)"
+          v-adaptive-icon
           :src="image"
           alt=""
           loading="lazy"
-          class="h-full w-full object-cover"
+          class="h-full w-full object-contain"
           @error="markFailed(image)"
         />
         <span v-else class="font-mono text-[10px] font-semibold text-muted-foreground">

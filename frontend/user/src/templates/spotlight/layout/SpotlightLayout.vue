@@ -42,9 +42,10 @@
             >
               <img
                 v-if="item.image"
+                v-adaptive-icon
                 :src="item.image"
                 alt=""
-                class="h-4.5 w-4.5 shrink-0 rounded-[5px] object-cover"
+                class="h-4.5 w-4.5 shrink-0 rounded-[5px] object-contain"
               />
               <span
                 v-else

@@ -1,120 +1,174 @@
 <template>
   <div
-    class="relative flex flex-col items-center justify-center py-6 lg:py-10"
+    class="group/stage relative flex flex-col items-center justify-center py-6 lg:py-10"
     @touchstart.passive="onTouchStart"
     @touchend.passive="onTouchEnd"
   >
-    <!-- Soft Ambient Radial Halo -->
+    <!-- Soft Ambient Radial Halo (tinted to active SKU metallic palette) -->
     <div class="sp-stage-halo" :style="{ background: accent.halo }" aria-hidden="true" />
 
-    <!-- Animated Stage Artwork (Product Image Frame OR Synthesized Digital Pass Card) -->
-    <Transition name="sp-stage-fade" mode="out-in">
-      <div
-        v-if="shownImage"
-        :key="`img-${shownImage}`"
-        class="sp-image-stage relative z-10 flex aspect-[4/3] w-[min(352px,86vw)] items-center justify-center overflow-hidden p-5 sm:w-[396px]"
+    <!-- Card Deck Area with Subtle Prev/Next Controls -->
+    <div class="relative z-10 flex items-center justify-center">
+      <button
+        v-if="hasMultipleSlides"
+        type="button"
+        class="mr-3 hidden h-9 w-9 shrink-0 place-items-center rounded-full border border-border bg-card/85 text-muted-foreground shadow-[var(--sp-shadow-pill)] backdrop-blur-md transition-all hover:border-hairline-strong hover:text-foreground focus-visible:opacity-100 sm:grid sm:opacity-0 sm:group-hover/stage:opacity-100"
+        :aria-label="t('spotlight.stage.prevSpec')"
+        @click="emit('prev')"
       >
-        <img
-          :src="shownImage"
-          :alt="title"
-          class="max-h-full max-w-full rounded-[16px] object-contain"
-          @error="markFailed(shownImage)"
-        />
+        <ChevronLeft class="h-4 w-4" />
+      </button>
+
+      <!-- Bank-Card Ratio (1.586:1) Brushed Metallic SKU Card -->
+      <Transition name="sp-stage-fade" mode="out-in">
         <div
-          v-if="priceLabel"
-          class="absolute bottom-3.5 right-3.5 rounded-full border border-border/80 bg-card/88 px-3 py-1 font-mono text-xs font-semibold tabular-nums text-foreground backdrop-blur-md shadow-xs"
+          :key="`bank-${stageKey}`"
+          class="sp-pass-card relative flex aspect-[1.586/1] w-[min(352px,88vw)] flex-col justify-between overflow-hidden p-6 sm:w-[404px] sm:p-7"
+          :style="{
+            background: accent.cardGradient,
+            color: accent.cardInk,
+          }"
         >
-          {{ priceLabel }}
-        </div>
-      </div>
-
-      <div
-        v-else
-        :key="`card-${stageKey}`"
-        class="sp-pass-card relative z-10 flex aspect-[1.58/1] w-[min(340px,86vw)] flex-col justify-between overflow-hidden p-6 sm:w-[388px] sm:p-7"
-        :style="{
-          background: accent.cardGradient,
-          color: accent.cardInk,
-        }"
-      >
-        <!-- Subtle top specular edge -->
-        <div
-          class="pointer-events-none absolute inset-0 rounded-[22px]"
-          style="box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2)"
-          aria-hidden="true"
-        />
-
-        <!-- Architectural Monogram Watermark on Right Half -->
-        <div
-          class="pointer-events-none absolute -bottom-10 -right-5 select-none text-[168px] font-bold leading-none tracking-[-0.06em] opacity-[0.09]"
-          aria-hidden="true"
-        >
-          {{ monogram }}
-        </div>
-        <div
-          class="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full border border-current opacity-[0.09]"
-          aria-hidden="true"
-        />
-
-        <!-- Card Top Row -->
-        <div class="relative z-10 flex items-center justify-between gap-3">
+          <!-- Metallic Radial Sheen -->
           <div
-            class="grid h-10 w-10 place-items-center rounded-[12px] text-sm font-bold tracking-tight"
-            :style="{ background: accent.cardBadgeBg }"
-          >
-            {{ monogram }}
-          </div>
-          <span
-            v-if="badgeLabel"
-            class="rounded-full px-2.5 py-1 text-[11px] font-medium backdrop-blur-xs"
-            :style="{ background: accent.cardBadgeBg, color: accent.cardMuted }"
-          >
-            {{ badgeLabel }}
-          </span>
-        </div>
+            class="pointer-events-none absolute inset-0 rounded-[22px]"
+            :style="{ background: accent.cardSheen }"
+            aria-hidden="true"
+          />
 
-        <!-- Card Bottom Row -->
-        <div class="relative z-10 flex items-end justify-between gap-4">
-          <div class="min-w-0">
+          <!-- Fine Brushed Grain & Edge Depth -->
+          <div class="sp-pass-grain pointer-events-none absolute inset-0 rounded-[22px]" aria-hidden="true" />
+
+          <!-- Crisp Specular Rim -->
+          <div
+            class="pointer-events-none absolute inset-0 rounded-[22px]"
+            :style="{ boxShadow: cardRimShadow }"
+            aria-hidden="true"
+          />
+
+          <!-- Right-Half Bleeding Embossed Brand Watermark -->
+          <img
+            v-if="showImageWatermark"
+            :src="shownLogo"
+            alt=""
+            aria-hidden="true"
+            class="pointer-events-none absolute -right-12 -top-8 h-[252px] w-[252px] select-none object-contain sm:-right-11 sm:-top-10 sm:h-[292px] sm:w-[292px]"
+            :class="watermarkClass"
+          />
+          <template v-else>
             <div
-              v-if="categoryLabel"
-              class="truncate text-[11px] font-medium tracking-wide uppercase"
-              :style="{ color: accent.cardMuted }"
+              class="pointer-events-none absolute -bottom-10 -right-5 select-none text-[176px] font-bold leading-none tracking-[-0.06em] opacity-[0.09]"
+              aria-hidden="true"
             >
-              {{ categoryLabel }}
-            </div>
-            <div class="mt-0.5 line-clamp-1 text-[22px] font-semibold leading-tight tracking-[-0.03em] sm:text-[25px]">
-              {{ title }}
+              {{ monogram }}
             </div>
             <div
-              v-if="skuSubtitle"
-              class="mt-1 line-clamp-1 text-xs font-medium"
-              :style="{ color: accent.cardMuted }"
+              class="pointer-events-none absolute -right-14 -top-14 h-48 w-48 rounded-full border border-current opacity-[0.09]"
+              aria-hidden="true"
+            />
+            <div
+              class="pointer-events-none absolute -right-6 -top-6 h-32 w-32 rounded-full border border-current opacity-[0.07]"
+              aria-hidden="true"
+            />
+          </template>
+
+          <!-- Top Row: Brand Logo (Left) + Optional Region/Status Chip (Right) -->
+          <div class="relative z-10 flex items-start justify-between gap-3">
+            <div
+              v-if="shownLogo"
+              class="flex items-center justify-center"
+              :class="logoTone === 'opaque'
+                ? [
+                    'h-11 w-11 overflow-hidden rounded-[12px] shadow-sm ring-1',
+                    accent.isLightCard ? 'ring-black/10' : 'ring-white/20',
+                  ]
+                : 'h-11 w-11 sm:h-12 sm:w-12'"
             >
-              {{ skuSubtitle }}
+              <img
+                ref="logoImgRef"
+                :src="shownLogo"
+                :alt="brandLabel"
+                :class="logoTone === 'opaque' ? 'h-full w-full object-cover' : ['h-full w-full object-contain', logoClass]"
+                @load="handleLogoLoad"
+                @error="markLogoFailed(shownLogo)"
+              />
+            </div>
+
+            <div
+              v-else
+              class="grid h-11 w-11 place-items-center rounded-[12px] text-sm font-bold tracking-tight"
+              :style="{ background: accent.cardBadgeBg }"
+            >
+              {{ monogram }}
+            </div>
+
+            <span
+              v-if="regionLabel"
+              class="rounded-full px-2.5 py-1 text-[11px] font-medium backdrop-blur-xs"
+              :style="{ background: accent.cardBadgeBg, color: accent.cardMuted }"
+            >
+              {{ regionLabel }}
+            </span>
+          </div>
+
+          <!-- Bottom Row: Brand + Big Bold Spec + Period (Left) | Live Price (Right) -->
+          <div class="relative z-10 flex items-end justify-between gap-4">
+            <div class="min-w-0">
+              <div
+                v-if="showBrandAboveSpec"
+                class="truncate text-[14px] font-medium tracking-[-0.01em] opacity-90 sm:text-[15px]"
+              >
+                {{ brandLabel }}
+              </div>
+              <div
+                class="mt-0.5 line-clamp-1 font-bold leading-[1.06] tracking-[-0.035em]"
+                :class="specTitleSizeClass"
+              >
+                {{ specTitle }}
+              </div>
+              <div
+                v-if="sublabel"
+                class="mt-2 truncate text-[12.5px] font-medium sm:text-[13px]"
+                :style="{ color: accent.cardMuted }"
+              >
+                {{ sublabel }}
+              </div>
+            </div>
+
+            <div
+              v-if="priceLabel"
+              class="shrink-0 whitespace-nowrap font-mono text-[19px] font-bold leading-none tracking-[-0.025em] tabular-nums sm:text-[22px]"
+              :style="{ color: accent.cardPriceInk || accent.cardInk }"
+            >
+              {{ priceLabel }}
             </div>
           </div>
-
-          <div
-            v-if="priceLabel"
-            class="shrink-0 font-mono text-[19px] font-semibold leading-none tracking-[-0.02em] tabular-nums sm:text-[21px]"
-          >
-            {{ priceLabel }}
-          </div>
         </div>
-      </div>
-    </Transition>
+      </Transition>
 
-    <!-- Caption & Pagination Dots -->
+      <button
+        v-if="hasMultipleSlides"
+        type="button"
+        class="ml-3 hidden h-9 w-9 shrink-0 place-items-center rounded-full border border-border bg-card/85 text-muted-foreground shadow-[var(--sp-shadow-pill)] backdrop-blur-md transition-all hover:border-hairline-strong hover:text-foreground focus-visible:opacity-100 sm:grid sm:opacity-0 sm:group-hover/stage:opacity-100"
+        :aria-label="t('spotlight.stage.nextSpec')"
+        @click="emit('next')"
+      >
+        <ChevronRight class="h-4 w-4" />
+      </button>
+    </div>
+
+    <!-- Below Card: Product Name Caption & SKU Pagination Bar / Dots -->
     <div class="relative z-10 mt-7 flex flex-col items-center text-center">
-      <div class="max-w-[340px] truncate text-[17px] font-semibold tracking-[-0.02em] text-foreground">
-        {{ title }}
-      </div>
-      <div v-if="captionSubtitle" class="mt-1 max-w-[340px] truncate text-xs text-muted-foreground">
-        {{ captionSubtitle }}
+      <div class="max-w-[340px] truncate text-[18px] font-semibold tracking-[-0.025em] text-foreground sm:text-[20px]">
+        {{ productTitle }}
       </div>
 
-      <div v-if="dots && dots.length > 1" class="mt-4 flex items-center gap-1.5" role="tablist">
+      <div
+        v-if="dots && dots.length > 1"
+        class="mt-3.5 flex flex-wrap items-center justify-center gap-1.5"
+        role="tablist"
+        :aria-label="t('spotlight.card.selectPlan')"
+      >
         <button
           v-for="(dot, index) in dots"
           :key="dot.key"
@@ -122,14 +176,18 @@
           role="tab"
           :aria-selected="dot.active"
           :aria-label="dot.label"
+          :title="dot.label"
           class="group py-1.5 focus-visible:outline-none"
           @click="emit('selectDot', index)"
         >
           <span
-            class="block h-[5px] rounded-full transition-all duration-200"
-            :class="dot.active
-              ? 'w-5 bg-foreground/75'
-              : 'w-[5px] bg-foreground/20 group-hover:bg-foreground/45'"
+            class="block h-[6px] rounded-full transition-all duration-200"
+            :class="[
+              dot.active
+                ? 'w-6 bg-foreground/65'
+                : 'w-[6px] bg-foreground/20 group-hover:bg-foreground/45',
+              dot.available === false && !dot.active ? 'opacity-45' : '',
+            ]"
           />
         </button>
       </div>
@@ -138,24 +196,28 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { ChevronLeft, ChevronRight } from 'lucide-vue-next'
+import { detectImageIconTone, getCachedIconTone, type IconTone } from '../../../utils/adaptiveIcon'
 import { buildSpotlightMonogram, type SpotlightAccentTheme } from '../utils/spotlightShowcase'
 
 export interface SpotlightStageDot {
   key: string | number
   label: string
   active: boolean
+  available?: boolean
 }
 
 const props = defineProps<{
   stageKey: string | number
-  title: string
-  categoryLabel?: string
-  skuSubtitle?: string
-  captionSubtitle?: string
+  productTitle: string
+  brandName?: string
+  specTitle: string
+  sublabel?: string
+  regionLabel?: string
   priceLabel: string
-  badgeLabel?: string
-  currentImage?: string
+  logoSrc?: string
   accent: SpotlightAccentTheme
   dots?: SpotlightStageDot[]
 }>()
@@ -166,26 +228,86 @@ const emit = defineEmits<{
   next: []
 }>()
 
-const failedImages = reactive(new Set<string>())
+const { t } = useI18n()
+const failedLogos = reactive(new Set<string>())
+const detectedTone = ref<IconTone>('opaque')
+const logoImgRef = ref<HTMLImageElement | null>(null)
 
 watch(
-  () => props.stageKey,
-  () => {
-    failedImages.clear()
+  () => props.logoSrc,
+  (src) => {
+    const cached = getCachedIconTone(src)
+    if (cached) {
+      detectedTone.value = cached
+    } else if (logoImgRef.value?.complete && logoImgRef.value.naturalWidth > 0) {
+      detectedTone.value = detectImageIconTone(logoImgRef.value)
+    } else {
+      detectedTone.value = 'opaque'
+    }
   },
+  { immediate: true },
 )
 
-const markFailed = (src: string) => {
-  if (src) failedImages.add(src)
+const markLogoFailed = (src: string) => {
+  if (src) failedLogos.add(src)
 }
 
-const shownImage = computed(() => {
-  const src = String(props.currentImage || '').trim()
-  if (!src || failedImages.has(src)) return ''
+const shownLogo = computed(() => {
+  const src = String(props.logoSrc || '').trim()
+  if (!src || failedLogos.has(src)) return ''
   return src
 })
 
-const monogram = computed(() => buildSpotlightMonogram(props.title))
+const handleLogoLoad = (event: Event) => {
+  const img = event.target as HTMLImageElement | null
+  if (!img) return
+  detectedTone.value = detectImageIconTone(img)
+}
+
+const logoTone = computed<IconTone>(() => detectedTone.value)
+
+const logoClass = computed(() => {
+  if (logoTone.value === 'mono-dark' || logoTone.value === 'mono-light') {
+    return props.accent.isLightCard ? 'sp-bank-logo-dark' : 'sp-bank-logo-white'
+  }
+  return 'sp-bank-logo-color'
+})
+
+const showImageWatermark = computed(() => {
+  if (!shownLogo.value) return false
+  return logoTone.value === 'mono-dark' || logoTone.value === 'mono-light' || logoTone.value === 'transparent-color'
+})
+
+const watermarkClass = computed(() => {
+  if (logoTone.value === 'mono-dark' || logoTone.value === 'mono-light') {
+    return props.accent.isLightCard ? 'sp-bank-watermark-dark' : 'sp-bank-watermark-white'
+  }
+  return props.accent.isLightCard
+    ? 'sp-bank-watermark-color-on-light'
+    : 'sp-bank-watermark-color-on-dark'
+})
+
+const brandLabel = computed(() => String(props.brandName || props.productTitle || '').trim())
+const showBrandAboveSpec = computed(() => {
+  const brand = brandLabel.value.toLowerCase()
+  const spec = String(props.specTitle || '').trim().toLowerCase()
+  return Boolean(brand) && brand !== spec
+})
+
+const specTitleSizeClass = computed(() => {
+  const len = Array.from(String(props.specTitle || '').trim()).length
+  if (len > 14) return 'text-[22px] sm:text-[25px]'
+  if (len > 10) return 'text-[25px] sm:text-[29px]'
+  return 'text-[28px] sm:text-[34px]'
+})
+
+const cardRimShadow = computed(() => {
+  const edge = props.accent.isLightCard ? 'rgba(255, 255, 255, 0.7)' : 'rgba(255, 255, 255, 0.1)'
+  return `inset 0 1px 0 ${props.accent.cardRim}, inset 0 0 0 1px ${edge}`
+})
+
+const monogram = computed(() => buildSpotlightMonogram(props.productTitle))
+const hasMultipleSlides = computed(() => (props.dots?.length ?? 0) > 1)
 
 let touchStartX = 0
 const onTouchStart = (event: TouchEvent) => {
@@ -194,7 +316,7 @@ const onTouchStart = (event: TouchEvent) => {
 const onTouchEnd = (event: TouchEvent) => {
   const endX = event.changedTouches[0]?.clientX ?? 0
   const delta = touchStartX - endX
-  if (Math.abs(delta) < 48) return
+  if (Math.abs(delta) < 44) return
   if (delta > 0) emit('next')
   else emit('prev')
 }

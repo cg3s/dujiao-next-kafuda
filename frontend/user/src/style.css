@@ -793,3 +793,12 @@ body:not(.vault-tokens):not(.atelier-tokens) [data-slot='button'].bg-primary {
   --ui-radius-md: 9999px;
   border-radius: 9999px;
 }
+
+/* 透明底纯黑 / 纯白单色图标在亮暗主题切换时自动反相，彩色与实色底图不受影响 */
+.dark img.is-mono-dark {
+  filter: invert(1);
+}
+
+:root:not(.dark) img.is-mono-light {
+  filter: invert(1);
+}

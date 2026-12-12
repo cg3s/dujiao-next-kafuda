@@ -84,10 +84,11 @@
           >
             <img
               v-if="group.icon"
+              v-adaptive-icon
               :src="getImageUrl(group.icon)"
               alt=""
               loading="lazy"
-              class="h-4 w-4 shrink-0 rounded-full object-cover"
+              class="h-4 w-4 shrink-0 rounded-full object-contain"
             />
             <span class="max-w-[10rem] truncate">{{ getLocalizedText(group.name) }}</span>
           </button>
@@ -207,10 +208,11 @@
             <div class="flex min-w-0 items-center gap-2">
               <img
                 v-if="group.categoryIcon"
+                v-adaptive-icon
                 :src="getImageUrl(group.categoryIcon)"
                 alt=""
                 loading="lazy"
-                class="h-6 w-6 shrink-0 rounded-[7px] border object-cover"
+                class="h-6 w-6 shrink-0 rounded-[7px] border object-contain"
               />
               <span
                 v-else

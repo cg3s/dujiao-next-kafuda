@@ -7,9 +7,10 @@
     >
       <img
         v-if="productImage"
+        v-adaptive-icon
         :src="productImage"
         :alt="title"
-        class="h-24 w-24 rounded-2xl border border-border/60 bg-card object-cover shadow-sm transition-transform duration-200 hover:scale-105"
+        class="h-24 w-24 rounded-2xl border border-border/60 bg-card object-contain p-2 shadow-sm transition-transform duration-200 hover:scale-105"
         loading="lazy"
       />
       <div

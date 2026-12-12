@@ -41,19 +41,19 @@
       <div v-else class="space-y-12">
         <div class="grid grid-cols-1 items-center gap-8 lg:grid-cols-[minmax(0,1fr)_430px] lg:gap-16 xl:gap-24">
           <SpotlightStage
-            :stage-key="product.slug || product.id"
-            :title="productTitle"
-            :category-label="categoryName"
-            :sku-subtitle="activeSkuCaption"
-            :caption-subtitle="activeSkuCaption || categoryName"
-            :price-label="formatPrice(resolvedPrice.final, siteCurrency)"
-            :badge-label="getFulfillmentTypeLabel(product.fulfillment_type)"
-            :current-image="currentImage"
-            :accent="accent"
-            :dots="imageDots"
-            @select-dot="selectImageAt"
-            @prev="stepImage(-1)"
-            @next="stepImage(1)"
+            :stage-key="activeStageKey"
+            :product-title="productTitle"
+            :brand-name="activeBrandName"
+            :spec-title="activeSkuSlide.specTitle"
+            :sublabel="activeSkuSlide.sublabel"
+            :region-label="activeRegionLabel"
+            :price-label="stagePriceDisplay"
+            :logo-src="stageLogoSrc"
+            :accent="activeSlideAccent"
+            :dots="stageDots"
+            @select-dot="handleSelectSkuDot"
+            @prev="stepSkuSlide(-1)"
+            @next="stepSkuSlide(1)"
           />
 
           <SpotlightBuyCard
@@ -65,7 +65,7 @@
             :stock-status="product.stock_status"
             :site-currency="siteCurrency"
             :format-price="formatPrice"
-            :accent="accent"
+            :accent="activeSlideAccent"
             :is-direct="isDirect"
             :is-hosted-recharge="isHostedRecharge"
             :active-skus="activeSkus"
@@ -145,20 +145,29 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import DOMPurify from 'dompurify'
 import { ArrowLeft } from 'lucide-vue-next'
+import { useAppStore } from '../../stores/app'
 import { useProductDetail } from '../../composables/useProductDetail'
 import { resolveDetailPrice } from '../../utils/detailPrice'
+import { formatDirectCreditPlanLabel } from '../../utils/directPurchase'
+import { getImageUrl } from '../../utils/image'
 import EmptyState from '../../components/EmptyState.vue'
 import SpotlightStage, { type SpotlightStageDot } from './components/SpotlightStage.vue'
 import SpotlightBuyCard from './components/SpotlightBuyCard.vue'
-import { extractSpotlightSubtitle, resolveSpotlightProductAccent } from './utils/spotlightShowcase'
+import {
+  buildSpotlightSkuSlides,
+  extractSpotlightSubtitle,
+  formatSpotlightCardPrice,
+  resolveSpotlightProductAccent,
+} from './utils/spotlightShowcase'
 
 const { t } = useI18n()
 const route = useRoute()
+const appStore = useAppStore()
 const detailsSectionRef = ref<HTMLElement | null>(null)
 
 const applyQuerySkuSelection = () => {
@@ -200,7 +209,6 @@ const accent = computed(() =>
 
 const productTitle = computed(() => getLocalizedText(product.value?.title))
 const productSubtitle = computed(() => extractSpotlightSubtitle(getLocalizedText(product.value?.description)))
-const activeSkuCaption = computed(() => (selectedSku.value ? skuDisplayText(selectedSku.value) : ''))
 
 const resolvedPrice = computed(() => {
   const sku = selectedSku.value
@@ -232,26 +240,122 @@ const resolvedPrice = computed(() => {
   return { final: resolved.final, original: resolved.original, label: kindLabel }
 })
 
-const imageDots = computed<SpotlightStageDot[]>(() =>
-  images.value.map((src, index) => ({
-    key: src || index,
-    label: t('spotlight.stage.switchImage', { n: index + 1 }),
-    active: src === currentImage.value,
+const skuSlides = computed(() =>
+  buildSpotlightSkuSlides({
+    isDirectOrHosted: isDirect.value || isHostedRecharge.value,
+    directSpecs: directSkuSpecs.value,
+    activeSkus: activeSkus.value,
+    productTitle: productTitle.value,
+    productSlug: product.value?.slug,
+    fallbackSublabel:
+      categoryName.value ||
+      (product.value ? getFulfillmentTypeLabel(product.value.fulfillment_type) : ''),
+    defaultSkuFallback: t('productDetail.skuFallback'),
+    locale: appStore.locale,
+    skuDisplayText,
+    isSkuPurchasable,
+    formatCreditLabel: formatDirectCreditPlanLabel,
+  }),
+)
+
+const activeSkuSlideIndex = computed(() => {
+  const list = skuSlides.value
+  if (list.length === 0) return 0
+  if (isDirect.value || isHostedRecharge.value) {
+    const idx = list.findIndex((slide) => slide.planValue === activeSkuSpec.value)
+    return idx >= 0 ? idx : 0
+  }
+  const idx = list.findIndex((slide) => slide.skuId === selectedSkuId.value)
+  return idx >= 0 ? idx : 0
+})
+
+const activeSkuSlide = computed(() => {
+  const slide = skuSlides.value[activeSkuSlideIndex.value]
+  if (slide) return slide
+  return {
+    key: product.value?.slug || String(product.value?.id || 'default'),
+    specTitle: productTitle.value,
+    sublabel: categoryName.value,
+    period: null,
+    dotLabel: productTitle.value,
+    available: true,
+    accent: accent.value,
+  }
+})
+
+const activeSlideAccent = computed(() => activeSkuSlide.value.accent || accent.value)
+const activeStageKey = computed(() => `${product.value?.slug || product.value?.id || 'product'}::${activeSkuSlide.value.key}`)
+const activeBrandName = computed(() => {
+  if (activeSkuSlide.value.specTitle.toLowerCase() === productTitle.value.toLowerCase()) {
+    return categoryName.value || productTitle.value
+  }
+  return productTitle.value
+})
+
+const activeRegionLabel = computed(() => {
+  if (!isDirect.value && !isHostedRecharge.value) return ''
+  const selected = hostedRegionOptions.value.find((opt) => opt.selected)
+  return selected?.label || ''
+})
+
+const stagePriceDisplay = computed(() => {
+  if (!product.value) return ''
+  return (
+    formatSpotlightCardPrice(
+      resolvedPrice.value.final,
+      siteCurrency.value,
+      activeSkuSlide.value.period,
+      appStore.locale,
+    ) || formatPrice(resolvedPrice.value.final, siteCurrency.value)
+  )
+})
+
+const stageLogoSrc = computed(() => {
+  if (currentImage.value || images.value[0]) return currentImage.value || images.value[0] || ''
+  const catIcon = product.value?.category?.icon
+  return catIcon ? getImageUrl(catIcon) : ''
+})
+
+const stageDots = computed<SpotlightStageDot[]>(() =>
+  skuSlides.value.map((slide, index) => ({
+    key: slide.key,
+    label: slide.dotLabel,
+    active: index === activeSkuSlideIndex.value,
+    available: slide.available,
   })),
 )
 
-const selectImageAt = (index: number) => {
-  const next = images.value[index]
-  if (next) currentImage.value = next
+const handleSelectSkuDot = (index: number) => {
+  const slide = skuSlides.value[index]
+  if (!slide) return
+  if ((isDirect.value || isHostedRecharge.value) && slide.planValue) {
+    selectSkuSpec(slide.planValue)
+  } else if (slide.skuId && slide.skuId > 0) {
+    selectedSkuId.value = slide.skuId
+  }
 }
 
-const stepImage = (delta: number) => {
-  const total = images.value.length
-  if (total <= 1) return
-  const idx = images.value.indexOf(currentImage.value)
-  const base = idx >= 0 ? idx : 0
-  currentImage.value = images.value[(base + delta + total) % total] || ''
+const stepSkuSlide = (delta: number) => {
+  const list = skuSlides.value
+  if (list.length <= 1) return
+  const nextIdx = (activeSkuSlideIndex.value + delta + list.length) % list.length
+  handleSelectSkuDot(nextIdx)
 }
+
+const onKeydown = (event: KeyboardEvent) => {
+  const tag = (event.target as HTMLElement | null)?.tagName
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+  if (event.key === 'ArrowLeft') stepSkuSlide(-1)
+  else if (event.key === 'ArrowRight') stepSkuSlide(1)
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', onKeydown)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', onKeydown)
+})
 
 const wholesaleHints = computed(() =>
   selectedSkuWholesaleRules.value.slice(0, 3).map((tier: any) => formatWholesaleTier(tier)),

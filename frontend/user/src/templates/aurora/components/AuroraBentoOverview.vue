@@ -20,9 +20,10 @@
             <div class="flex items-center gap-2.5 min-w-0">
               <img
                 v-if="cat.icon"
+                v-adaptive-icon
                 :src="getImageUrl(cat.icon)"
                 :alt="cat.name"
-                class="h-8 w-8 shrink-0 rounded-lg border border-border bg-secondary object-cover"
+                class="h-8 w-8 shrink-0 rounded-lg border border-border bg-secondary object-contain p-1"
               />
               <span
                 v-else

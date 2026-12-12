@@ -93,6 +93,7 @@
           >
             <img
               v-if="productImage(item)"
+              v-adaptive-icon
               :src="productImage(item)"
               :alt="getLocalizedText(item.title)"
               loading="lazy"

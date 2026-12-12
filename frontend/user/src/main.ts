@@ -7,6 +7,7 @@ import router, { warmupCommonRoutes } from './router'
 import i18n, { detectLocale, setI18nLocale, warmupLocaleMessages } from './i18n'
 import { useTelegramMiniAppStore } from './stores/telegramMiniApp'
 import { initTemplateOverride } from './templates/registry'
+import { adaptiveIconDirective } from './utils/adaptiveIcon'
 
 // 预览用：?template=vault 持久化激活模板（站长正式切换走站点配置）
 initTemplateOverride()
@@ -27,6 +28,7 @@ app.use(pinia)
 app.use(head)
 app.use(router)
 app.use(i18n)
+app.directive('adaptive-icon', adaptiveIconDirective)
 
 // 非默认语言的语言包为懒加载 chunk，挂载前并行加载，避免首屏文案闪现兜底语言
 Promise.all([

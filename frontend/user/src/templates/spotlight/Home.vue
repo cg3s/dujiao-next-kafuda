@@ -24,9 +24,10 @@
           >
             <img
               v-if="item.image"
+              v-adaptive-icon
               :src="item.image"
               alt=""
-              class="h-5 w-5 rounded-[6px] object-cover"
+              class="h-5 w-5 rounded-[6px] object-contain"
             />
             <span
               v-else
@@ -50,7 +51,7 @@
 
       <!-- Initial Loading Skeleton -->
       <div
-        v-if="catalogLoading"
+        v-if="catalogLoading || (detailLoading && !activeProduct)"
         class="grid grid-cols-1 items-center gap-10 lg:grid-cols-[minmax(0,1fr)_430px] lg:gap-16 xl:gap-24"
         aria-hidden="true"
       >
@@ -63,7 +64,7 @@
 
       <!-- Empty Store State -->
       <div
-        v-else-if="catalogProducts.length === 0"
+        v-else-if="!activeProduct && catalogProducts.length === 0"
         class="sp-card mx-auto flex max-w-md flex-col items-center gap-3 px-8 py-14 text-center"
       >
         <PackageOpen class="h-10 w-10 text-muted-foreground/60" />
@@ -71,25 +72,34 @@
         <p class="text-sm text-muted-foreground">{{ t('spotlight.home.emptyDesc') }}</p>
       </div>
 
+      <!-- Direct /product/:slug Not Found -->
+      <EmptyState
+        v-else-if="!activeProduct"
+        icon="package"
+        :title="t('productDetail.notFound')"
+        :action-label="t('spotlight.nav.allProducts')"
+        action-to="/products"
+      />
+
       <!-- Split Showcase Stage + Instant Purchase Card -->
       <div
         v-else
         class="grid grid-cols-1 items-center gap-8 lg:grid-cols-[minmax(0,1fr)_430px] lg:gap-16 xl:gap-24"
       >
         <SpotlightStage
-          :stage-key="activeProduct?.slug || selectedSlug"
-          :title="activeTitle"
-          :category-label="categoryName"
-          :sku-subtitle="activeSkuCaption"
-          :caption-subtitle="activeStageCaption"
+          :stage-key="activeStageKey"
+          :product-title="activeTitle"
+          :brand-name="activeBrandName"
+          :spec-title="activeSkuSlide.specTitle"
+          :sublabel="activeSkuSlide.sublabel"
+          :region-label="activeRegionLabel"
           :price-label="stagePriceDisplay"
-          :badge-label="activeProduct ? getFulfillmentTypeLabel(activeProduct.fulfillment_type) : ''"
-          :current-image="stageCurrentImage"
-          :accent="activeAccent"
+          :logo-src="stageLogoSrc"
+          :accent="activeSlideAccent"
           :dots="stageDots"
-          @select-dot="handleSelectDot"
-          @prev="stepProduct(-1)"
-          @next="stepProduct(1)"
+          @select-dot="handleSelectSkuDot"
+          @prev="stepSkuSlide(-1)"
+          @next="stepSkuSlide(1)"
         />
 
         <SpotlightBuyCard
@@ -102,7 +112,7 @@
           :stock-status="activeProduct?.stock_status"
           :site-currency="siteCurrency"
           :format-price="formatPrice"
-          :accent="activeAccent"
+          :accent="activeSlideAccent"
           :is-direct="isDirect"
           :is-hosted-recharge="isHostedRecharge"
           :active-skus="activeSkus"
@@ -236,9 +246,11 @@ import { useAppStore } from '../../stores/app'
 import { useProductDetail } from '../../composables/useProductDetail'
 import { useAnnouncement, type HomeAnnouncement } from '../../composables/useAnnouncement'
 import { usePageSeo } from '../../composables/usePageSeo'
-import { getFirstImageUrl } from '../../utils/image'
+import { getFirstImageUrl, getImageUrl } from '../../utils/image'
+import { formatDirectCreditPlanLabel } from '../../utils/directPurchase'
 import { resolveDetailPrice } from '../../utils/detailPrice'
 import AnnouncementModal from '../../components/AnnouncementModal.vue'
+import EmptyState from '../../components/EmptyState.vue'
 import SpotlightStage, { type SpotlightStageDot } from './components/SpotlightStage.vue'
 import SpotlightBuyCard from './components/SpotlightBuyCard.vue'
 import SpotlightProducts from './Products.vue'
@@ -249,9 +261,13 @@ import {
 import {
   SPOTLIGHT_MAX_PILL_ITEMS,
   buildSpotlightMonogram,
+  buildSpotlightProductRoute,
+  buildSpotlightSkuSlides,
   buildSpotlightSwitcherItems,
   extractSpotlightSubtitle,
+  formatSpotlightCardPrice,
   resolveSpotlightProductAccent,
+  resolveSpotlightRouteSlug,
   selectDefaultSpotlightProduct,
 } from './utils/spotlightShowcase'
 
@@ -266,13 +282,10 @@ const isCatalogRoute = computed(() =>
   route.name === 'products' || route.name === 'category-products',
 )
 
-usePageSeo({
-  canonicalPath: () => '/',
-})
-
-const catalogLoading = ref(true)
+const catalogLoaded = ref(false)
+const catalogLoading = ref(!isCatalogRoute.value)
 const catalogProducts = ref<any[]>([])
-const selectedSlug = ref('')
+const selectedSlug = ref(resolveSpotlightRouteSlug(route.name, route.params.slug, route.query.product))
 const detailsModalOpen = ref(false)
 const activeAnnouncement = ref<HomeAnnouncement | null>(null)
 const announcementVisible = ref(false)
@@ -308,11 +321,12 @@ const switcher = computed(() =>
 const switcherHeaderItems = computed<SpotlightHeaderSwitcherItem[]>(() =>
   switcher.value.items.map((item: any) => {
     const title = getLocalizedText(item?.title) || item?.slug || ''
+    const image = getFirstImageUrl(item?.images) || (item?.category?.icon ? getImageUrl(item.category.icon) : '')
     return {
       id: item?.id ?? item?.slug,
       slug: String(item?.slug || ''),
       title,
-      image: getFirstImageUrl(item?.images),
+      image,
       monogram: buildSpotlightMonogram(title),
     }
   }),
@@ -324,19 +338,23 @@ const mobilePillGridClass = computed(() => {
   return 'grid-cols-3'
 })
 
-const selectedSummaryProduct = computed(() =>
-  catalogProducts.value.find((item: any) => String(item?.slug || '') === selectedSlug.value) || null,
-)
+const selectedSummaryProduct = computed(() => {
+  const slug = selectedSlug.value.toLowerCase()
+  if (!slug) return null
+  return catalogProducts.value.find((item: any) => String(item?.slug || '').trim().toLowerCase() === slug) || null
+})
 
 const activeProduct = computed(() => {
-  if (detailProduct.value && String(detailProduct.value.slug || '') === selectedSlug.value) {
+  const slug = selectedSlug.value.toLowerCase()
+  if (slug && detailProduct.value && String(detailProduct.value.slug || '').trim().toLowerCase() === slug) {
     return detailProduct.value
   }
   return selectedSummaryProduct.value
 })
 
 const activeSwitcherIndex = computed(() => {
-  const idx = switcher.value.items.findIndex((item: any) => String(item?.slug || '') === selectedSlug.value)
+  const slug = selectedSlug.value.toLowerCase()
+  const idx = switcher.value.items.findIndex((item: any) => String(item?.slug || '').trim().toLowerCase() === slug)
   return idx >= 0 ? idx : 0
 })
 
@@ -378,33 +396,104 @@ const resolvedPrice = computed(() => {
   return { final: resolved.final, original: resolved.original, label: kindLabel }
 })
 
+const skuSlides = computed(() =>
+  buildSpotlightSkuSlides({
+    isDirectOrHosted: isDirect.value || isHostedRecharge.value,
+    directSpecs: directSkuSpecs.value,
+    activeSkus: activeSkus.value,
+    productTitle: activeTitle.value,
+    productSlug: activeProduct.value?.slug,
+    fallbackSublabel:
+      categoryName.value ||
+      (activeProduct.value ? getFulfillmentTypeLabel(activeProduct.value.fulfillment_type) : ''),
+    defaultSkuFallback: t('productDetail.skuFallback'),
+    locale: appStore.locale,
+    skuDisplayText,
+    isSkuPurchasable,
+    formatCreditLabel: formatDirectCreditPlanLabel,
+  }),
+)
+
+const activeSkuSlideIndex = computed(() => {
+  const list = skuSlides.value
+  if (list.length === 0) return 0
+  if (isDirect.value || isHostedRecharge.value) {
+    const idx = list.findIndex((slide) => slide.planValue === activeSkuSpec.value)
+    return idx >= 0 ? idx : 0
+  }
+  const idx = list.findIndex((slide) => slide.skuId === selectedSkuId.value)
+  return idx >= 0 ? idx : 0
+})
+
+const activeSkuSlide = computed(() => {
+  const slide = skuSlides.value[activeSkuSlideIndex.value]
+  if (slide) return slide
+  return {
+    key: activeProduct.value?.slug || selectedSlug.value || 'default',
+    specTitle: activeTitle.value,
+    sublabel: categoryName.value,
+    period: null,
+    dotLabel: activeTitle.value,
+    available: true,
+    accent: activeAccent.value,
+  }
+})
+
+const activeSlideAccent = computed(() => activeSkuSlide.value.accent || activeAccent.value)
+const activeStageKey = computed(() => `${activeProduct.value?.slug || selectedSlug.value}::${activeSkuSlide.value.key}`)
+const activeBrandName = computed(() => {
+  if (activeSkuSlide.value.specTitle.toLowerCase() === activeTitle.value.toLowerCase()) {
+    return categoryName.value || activeTitle.value
+  }
+  return activeTitle.value
+})
+
+const activeRegionLabel = computed(() => {
+  if (!isDirect.value && !isHostedRecharge.value) return ''
+  const selected = hostedRegionOptions.value.find((opt) => opt.selected)
+  return selected?.label || ''
+})
+
 const stagePriceDisplay = computed(() => {
   if (!activeProduct.value) return ''
-  return formatPrice(resolvedPrice.value.final, siteCurrency.value)
+  return (
+    formatSpotlightCardPrice(
+      resolvedPrice.value.final,
+      siteCurrency.value,
+      activeSkuSlide.value.period,
+      appStore.locale,
+    ) || formatPrice(resolvedPrice.value.final, siteCurrency.value)
+  )
 })
 
-const activeSkuCaption = computed(() => {
-  if (!selectedSku.value) return ''
-  return skuDisplayText(selectedSku.value)
-})
-
-const activeStageCaption = computed(() => {
-  if (activeSkuCaption.value && activeSkus.value.length > 1) return activeSkuCaption.value
-  return categoryName.value
-})
-
-const stageCurrentImage = computed(() => {
-  if (detailProduct.value && String(detailProduct.value.slug || '') === selectedSlug.value) {
-    return currentImage.value || images.value[0] || ''
+const stageLogoSrc = computed(() => {
+  const slug = selectedSlug.value.toLowerCase()
+  if (slug && detailProduct.value && String(detailProduct.value.slug || '').trim().toLowerCase() === slug) {
+    if (currentImage.value || images.value[0]) return currentImage.value || images.value[0] || ''
   }
-  return getFirstImageUrl(selectedSummaryProduct.value?.images)
+  const fromSummary = getFirstImageUrl(selectedSummaryProduct.value?.images)
+  if (fromSummary) return fromSummary
+  const catIcon = activeProduct.value?.category?.icon
+  return catIcon ? getImageUrl(catIcon) : ''
+})
+
+usePageSeo({
+  title: () => (route.name === 'spotlight-product' ? activeTitle.value || undefined : undefined),
+  description: () => (route.name === 'spotlight-product' ? activeDescription.value || undefined : undefined),
+  image: () => (route.name === 'spotlight-product' ? stageLogoSrc.value || undefined : undefined),
+  canonicalPath: () =>
+    route.name === 'spotlight-product' && activeProduct.value?.slug
+      ? `/products/${activeProduct.value.slug}`
+      : '/',
+  type: () => (route.name === 'spotlight-product' ? 'product' : 'website'),
 })
 
 const stageDots = computed<SpotlightStageDot[]>(() =>
-  switcherHeaderItems.value.map((item) => ({
-    key: item.slug,
-    label: item.title,
-    active: item.slug === selectedSlug.value,
+  skuSlides.value.map((slide, index) => ({
+    key: slide.key,
+    label: slide.dotLabel,
+    active: index === activeSkuSlideIndex.value,
+    available: slide.available,
   })),
 )
 
@@ -426,28 +515,32 @@ const hasProductNotes = computed(() => Boolean(sanitizedContent.value || activeD
 
 const selectProduct = (slug: string) => {
   const normalized = String(slug || '').trim()
-  if (!normalized || normalized === selectedSlug.value) return
-  selectedSlug.value = normalized
+  if (!normalized) return
   detailsModalOpen.value = false
-  if (route.name === 'home') {
-    const nextQuery = { ...route.query, product: normalized }
-    void router.replace({ query: nextQuery })
+  selectedSlug.value = normalized
+  if (route.name === 'home' || route.name === 'spotlight-product') {
+    const target = buildSpotlightProductRoute(normalized, route.query)
+    if (route.path !== target.path || 'product' in route.query) {
+      void router.push(target)
+    }
   }
 }
 
-const handleSelectDot = (index: number) => {
-  const target = switcherHeaderItems.value[index]
-  if (target) selectProduct(target.slug)
+const handleSelectSkuDot = (index: number) => {
+  const slide = skuSlides.value[index]
+  if (!slide) return
+  if ((isDirect.value || isHostedRecharge.value) && slide.planValue) {
+    selectSkuSpec(slide.planValue)
+  } else if (slide.skuId && slide.skuId > 0) {
+    selectedSkuId.value = slide.skuId
+  }
 }
 
-const stepProduct = (delta: number) => {
-  const list = switcherHeaderItems.value
+const stepSkuSlide = (delta: number) => {
+  const list = skuSlides.value
   if (list.length <= 1) return
-  const currentIdx = list.findIndex((item) => item.slug === selectedSlug.value)
-  const baseIdx = currentIdx >= 0 ? currentIdx : 0
-  const nextIdx = (baseIdx + delta + list.length) % list.length
-  const target = list[nextIdx]
-  if (target) selectProduct(target.slug)
+  const nextIdx = (activeSkuSlideIndex.value + delta + list.length) % list.length
+  handleSelectSkuDot(nextIdx)
 }
 
 const syncHeaderShowcase = () => {
@@ -472,23 +565,79 @@ watch(
   { immediate: true },
 )
 
-watch(
-  () => route.query.product,
-  (val) => {
-    const slug = String(val || '').trim()
-    if (!slug || slug === selectedSlug.value) return
-    if (catalogProducts.value.some((item: any) => String(item?.slug || '') === slug)) {
-      selectedSlug.value = slug
+const loadShowcaseCatalog = async () => {
+  if (catalogLoaded.value) return
+  catalogLoading.value = true
+  try {
+    const res = await productAPI.list({ page: 1, page_size: 24 })
+    const raw = res.data?.data
+    const list = Array.isArray(raw) ? raw : (Array.isArray(raw?.items) ? raw.items : [])
+    catalogProducts.value = list
+    catalogLoaded.value = true
+    const routeSlug = resolveSpotlightRouteSlug(route.name, route.params.slug, route.query.product)
+    if (routeSlug) {
+      const matched = list.find(
+        (item: any) => String(item?.slug || '').trim().toLowerCase() === routeSlug.toLowerCase(),
+      )
+      const canonical = matched?.slug ? String(matched.slug) : routeSlug
+      selectedSlug.value = canonical
+      if (route.name === 'home' && 'product' in route.query) {
+        void router.replace(buildSpotlightProductRoute(canonical, route.query))
+      }
+    } else {
+      const picked = selectDefaultSpotlightProduct(list)
+      if (picked?.slug) {
+        selectedSlug.value = String(picked.slug)
+      }
     }
-  },
+  } catch (error) {
+    console.error('Failed to load spotlight showcase products:', error)
+    catalogProducts.value = []
+  } finally {
+    catalogLoading.value = false
+    syncHeaderShowcase()
+  }
+}
+
+const syncSelectedSlugFromRoute = () => {
+  if (isCatalogRoute.value) return
+  if (!catalogLoaded.value && !catalogLoading.value) {
+    void loadShowcaseCatalog()
+    return
+  }
+  const routeSlug = resolveSpotlightRouteSlug(route.name, route.params.slug, route.query.product)
+  if (routeSlug) {
+    const matched = catalogProducts.value.find(
+      (item: any) => String(item?.slug || '').trim().toLowerCase() === routeSlug.toLowerCase(),
+    )
+    const canonical = matched?.slug ? String(matched.slug) : routeSlug
+    if (canonical !== selectedSlug.value) {
+      selectedSlug.value = canonical
+    }
+    if (route.name === 'home' && 'product' in route.query) {
+      void router.replace(buildSpotlightProductRoute(canonical, route.query))
+    }
+    return
+  }
+  if (route.name === 'home' && catalogProducts.value.length > 0) {
+    const picked = selectDefaultSpotlightProduct(catalogProducts.value)
+    if (picked?.slug && String(picked.slug) !== selectedSlug.value) {
+      selectedSlug.value = String(picked.slug)
+    }
+  }
+}
+
+watch(
+  [() => route.name, () => route.params.slug, () => route.query.product],
+  syncSelectedSlugFromRoute,
 )
 
 const onKeydown = (event: KeyboardEvent) => {
   if (isCatalogRoute.value || detailsModalOpen.value) return
   const tag = (event.target as HTMLElement | null)?.tagName
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
-  if (event.key === 'ArrowLeft') stepProduct(-1)
-  else if (event.key === 'ArrowRight') stepProduct(1)
+  if (event.key === 'ArrowLeft') stepSkuSlide(-1)
+  else if (event.key === 'ArrowRight') stepSkuSlide(1)
 }
 
 const showAnnouncementIfNeeded = () => {
@@ -505,24 +654,7 @@ onMounted(async () => {
     catalogLoading.value = false
     return
   }
-  catalogLoading.value = true
-  try {
-    const res = await productAPI.list({ page: 1, page_size: 24 })
-    const raw = res.data?.data
-    const list = Array.isArray(raw) ? raw : (Array.isArray(raw?.items) ? raw.items : [])
-    catalogProducts.value = list
-    const preferred = String(route.query.product || '').trim()
-    const picked = selectDefaultSpotlightProduct(list, preferred)
-    if (picked?.slug) {
-      selectedSlug.value = String(picked.slug)
-    }
-  } catch (error) {
-    console.error('Failed to load spotlight showcase products:', error)
-    catalogProducts.value = []
-  } finally {
-    catalogLoading.value = false
-    syncHeaderShowcase()
-  }
+  await loadShowcaseCatalog()
   showAnnouncementIfNeeded()
 })
 

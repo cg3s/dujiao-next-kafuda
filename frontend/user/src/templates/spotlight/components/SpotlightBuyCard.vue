@@ -372,9 +372,13 @@ const selectControlId = computed(() => `sp-sku-select-${props.product?.id ?? 'de
 
 const cardAccentStyle = computed(() => {
   const isDark = theme.value === 'dark'
+  const accent = isDark ? props.accent.accentDark : props.accent.accent
+  const accentSoft = isDark ? props.accent.accentSoftDark : props.accent.accentSoft
   return {
-    '--sp-card-accent': isDark ? props.accent.accentDark : props.accent.accent,
-    '--sp-card-accent-soft': isDark ? props.accent.accentSoftDark : props.accent.accentSoft,
+    '--sp-card-accent': accent,
+    '--sp-card-accent-soft': accentSoft,
+    '--ui-accent': accent,
+    '--ui-accent-soft': accentSoft,
   }
 })
 
