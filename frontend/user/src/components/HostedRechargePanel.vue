@@ -11,21 +11,20 @@
           {{ t('hostedRecharge.summary.attempt', { count: status.attempt_no }) }}
         </Badge>
       </div>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        class="rounded-full"
-        :disabled="submitting"
-        @click="emit('refresh')"
-      >
-        <RefreshCw class="h-3.5 w-3.5" />
-        {{ t('hostedRecharge.progress.refresh') }}
-      </Button>
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span v-if="status && !(status.stage === 'succeeded' && status.completed_at)" class="text-xs text-muted-foreground">
+          {{ t('hostedRecharge.progress.updated', { time: formatDate(status.progress_updated_at || status.updated_at) }) }}
+        </span>
+        <Button type="button" variant="outline" size="sm" class="rounded-full"
+          :disabled="submitting" @click="emit('refresh')">
+          <RefreshCw class="h-3.5 w-3.5" />
+          {{ t('hostedRecharge.progress.refresh') }}
+        </Button>
+      </div>
     </div>
 
     <!-- 3-Step Progress Stepper (aligned with official Quefa redeem flow) -->
-    <ol v-if="status" class="grid grid-cols-1 gap-2 sm:grid-cols-3" aria-label="progress">
+    <ol v-if="status" class="grid grid-cols-1 gap-2 sm:grid-cols-3" :aria-label="t('hostedRecharge.progress.title')">
       <li
         v-for="step in stepperItems"
         :key="step.key"
@@ -52,8 +51,8 @@
     </ol>
 
     <!-- Status Hint, Granular Progress Stage & Paused Notice -->
-    <div v-if="status" class="space-y-2.5">
-      <p class="text-sm text-foreground leading-relaxed">{{ t(`hostedRecharge.stageHints.${status.stage}`) }}</p>
+    <div v-if="status" class="space-y-2.5 empty:hidden">
+      <p v-if="showStageHint" class="text-sm text-foreground leading-relaxed">{{ t(`hostedRecharge.stageHints.${status.stage}`) }}</p>
 
       <div
         v-if="status.paused"
@@ -82,9 +81,6 @@
         {{ status.progress_message }}
       </p>
 
-      <p class="text-xs text-muted-foreground">
-        {{ t('hostedRecharge.progress.updated', { time: formatDate(status.progress_updated_at || status.updated_at) }) }}
-      </p>
     </div>
 
     <p v-if="unavailable" class="rounded-xl bg-secondary/60 px-3.5 py-2.5 text-sm text-muted-foreground">
@@ -131,7 +127,7 @@
       v-if="status?.can_submit_redemption && !status.paused && !unavailable"
       class="rounded-xl border border-border bg-secondary/30 p-4 md:p-5 space-y-4"
     >
-      <div class="space-y-1">
+      <div :class="status.stage === 'resubmit_required' ? 'space-y-1' : 'sr-only'">
         <h3 class="text-sm font-semibold text-foreground">
           {{ t(status.stage === 'resubmit_required' ? 'hostedRecharge.submit.resubmitTitle' : 'hostedRecharge.submit.title') }}
         </h3>
@@ -316,6 +312,13 @@ const progressStageLabel = computed(() => {
   if (!stage) return ''
   const key = `hostedRecharge.progressStages.${stage}`
   return te(key) ? t(key) : ''
+})
+
+// The current step and the form already explain the action. Keep service messages and exceptions visible.
+const showStageHint = computed(() => {
+  const status = props.status
+  if (!status || ['succeeded', 'refunded', 'closed'].includes(status.stage)) return false
+  return !status.can_submit_redemption || !['waiting_submit', 'resubmit_required'].includes(status.stage)
 })
 
 const stepperItems = computed(() => {

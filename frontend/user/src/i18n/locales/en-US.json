@@ -1851,6 +1851,7 @@
     "cancelFailed": "Cancel failed, please try again",
     "createdAtLabel": "Order time",
     "amountTitle": "Amount details",
+    "breakdown": "Order breakdown",
     "amountOriginal": "Original amount",
     "amountDiscount": "Coupon amount",
     "amountTotal": "Total amount",

@@ -42,7 +42,9 @@
       </div>
 
       <div v-else-if="viewState === 'detail' && order" class="space-y-6">
-        <OrderDetailOverview :order="order" :downloading="fulfillmentDownloading" @download="handleDownloadFulfillment">
+        <OrderDetailOverview :key="order.order_no" :order="order" :downloading="fulfillmentDownloading"
+          :invoice-downloading="invoiceDownloading"
+          @download="handleDownloadFulfillment" @download-invoice="handleDownloadInvoice">
           <template #actions>
             <Button v-if="order.status === 'pending_payment'" as-child size="sm" class="rounded-full bg-foreground font-semibold text-background hover:bg-foreground/85">
               <router-link :to="`/pay?guest=1&order_no=${order.order_no}`">{{ t('orders.payNow') }}</router-link>
@@ -72,60 +74,6 @@
           </template>
         </OrderDetailOverview>
 
-        <div class="theme-float rounded-[22px] bg-card p-5 md:p-6">
-          <h2 class="mb-4 text-[17px] font-bold">{{ t('orderDetail.amountTitle') }}</h2>
-          <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
-            <div class="rounded-2xl bg-secondary/60 p-4">
-              <div class="text-xs text-muted-foreground">{{ t('orderDetail.amountOriginal') }}</div>
-              <div class="text-foreground tabular-nums mt-1">{{ formatMoney(order.original_amount,
-                order.currency) }}</div>
-            </div>
-            <div class="rounded-2xl bg-secondary/60 p-4">
-              <div class="text-xs text-muted-foreground">{{ t('orderDetail.amountDiscount') }}</div>
-              <div
-                class="tabular-nums mt-1"
-                :class="hasDiscountAmount(order.discount_amount) ? 'text-rose-600 dark:text-rose-300' : 'text-foreground'"
-              >
-                {{ formatDiscountMoney(order.discount_amount, order.currency) }}
-              </div>
-            </div>
-            <div class="rounded-2xl bg-secondary/60 p-4">
-              <div class="text-xs text-muted-foreground">{{ t('orderDetail.amountTotal') }}</div>
-              <div class="text-foreground tabular-nums mt-1">{{ formatMoney(order.total_amount,
-                order.currency) }}</div>
-            </div>
-            <div v-if="order.invoice_requested" class="rounded-2xl border border-primary/25 bg-primary/5 p-4">
-              <div class="text-xs text-primary">{{ t('invoice.surchargeLabel', { rate: order.invoice_fee_rate_percent || 0 }) }} · {{ t(`invoice.status.${order.invoice_status || 'pending'}`) }}</div>
-              <div class="text-primary tabular-nums mt-1 font-semibold">{{ formatMoney(order.invoice_fee_amount, order.currency) }}</div>
-              <div v-if="order.invoice_info?.title" class="mt-1 text-[11px] text-muted-foreground truncate">
-                {{ order.invoice_info.title }} <span v-if="order.invoice_info.email">({{ order.invoice_info.email }})</span>
-              </div>
-              <div v-if="order.invoice_status === 'issued' && order.invoice_info?.has_file" class="mt-2.5">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  class="h-7 gap-1.5 text-xs"
-                  :disabled="invoiceDownloading"
-                  @click="handleDownloadInvoice(order.order_no, order.invoice_info?.file_name)"
-                >
-                  <Download class="w-3.5 h-3.5" :stroke-width="2" />
-                  {{ invoiceDownloading ? t('invoice.downloading') : t('invoice.downloadFile') }}
-                </Button>
-              </div>
-            </div>
-            <div v-if="hasDiscountAmount(order.member_discount_amount)" class="border border-amber-200 bg-amber-50/50 dark:border-amber-800 dark:bg-amber-950/30 rounded-xl p-4">
-              <div class="text-xs text-amber-700 dark:text-amber-400">{{ t('orderDetail.amountMemberDiscount') }}</div>
-              <div class="text-amber-700 dark:text-amber-400 tabular-nums mt-1">{{ formatDiscountMoney(order.member_discount_amount,
-                order.currency) }}</div>
-            </div>
-            <div v-if="hasDiscountAmount(order.wholesale_discount_amount)" class="border border-emerald-200 bg-emerald-50/50 dark:border-emerald-800 dark:bg-emerald-950/30 rounded-xl p-4">
-              <div class="text-xs text-emerald-700 dark:text-emerald-400">{{ t('orderDetail.amountWholesaleDiscount') }}</div>
-              <div class="text-emerald-700 dark:text-emerald-400 tabular-nums mt-1">{{ formatDiscountMoney(order.wholesale_discount_amount,
-                order.currency) }}</div>
-            </div>
-          </div>
-        </div>
-
         <div v-if="showRefundRecordsCard" class="theme-float rounded-[22px] bg-card p-5 md:p-6">
           <h2 class="mb-4 text-[17px] font-bold">{{ t('orderDetail.refundRecordsTitle') }}</h2>
           <div v-if="refundRecords.length > 0" class="overflow-x-auto rounded-xl border">
@@ -151,35 +99,12 @@
           </div>
           <div v-else class="text-sm text-muted-foreground">{{ t('orderDetail.refundRecordsEmpty') }}</div>
         </div>
-
-        <div v-if="showTimeCard" class="theme-float rounded-[22px] bg-card p-5 md:p-6">
-          <h2 class="mb-4 text-[17px] font-bold">{{ t('orderDetail.timeTitle') }}</h2>
-          <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
-            <div class="rounded-2xl bg-secondary/60 p-4">
-              <div class="text-xs text-muted-foreground">{{ t('orderDetail.createdAtLabel') }}</div>
-              <div class="text-foreground mt-1">{{ formatDate(order.created_at) }}</div>
-            </div>
-            <div v-if="order.paid_at" class="rounded-2xl bg-secondary/60 p-4">
-              <div class="text-xs text-muted-foreground">{{ t('orderDetail.paidAtLabel') }}</div>
-              <div class="text-foreground mt-1">{{ formatDate(order.paid_at) }}</div>
-            </div>
-            <div v-if="order.expires_at" class="rounded-2xl bg-secondary/60 p-4">
-              <div class="text-xs text-muted-foreground">{{ t('orderDetail.expiresAtLabel') }}</div>
-              <div class="text-foreground mt-1">{{ formatDate(order.expires_at) }}</div>
-            </div>
-            <div v-if="order.canceled_at" class="rounded-2xl bg-secondary/60 p-4">
-              <div class="text-xs text-muted-foreground">{{ t('orderDetail.canceledAtLabel') }}</div>
-              <div class="text-foreground mt-1">{{ formatDate(order.canceled_at) }}</div>
-            </div>
-          </div>
-        </div>
       </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { Download } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import OrderDetailOverview from '../components/OrderDetailOverview.vue'
@@ -199,7 +124,6 @@ const {
   authError, auth, viewState, handleAuthSubmit, clearAuth,
   fulfillmentDownloading, handleDownloadFulfillment,
   invoiceDownloading, handleDownloadInvoice,
-  formatDate, formatMoney, formatDiscountMoney, hasDiscountAmount,
-  refundReasonText, showRefundRecordsCard, refundRecords, showTimeCard,
+  formatDate, formatMoney, refundReasonText, showRefundRecordsCard, refundRecords,
 } = useGuestOrderDetail()
 </script>

@@ -1661,6 +1661,7 @@
     "cancelFailed": "取消失败，请稍后重试",
     "createdAtLabel": "下单时间",
     "amountTitle": "金额明细",
+    "breakdown": "订单明细",
     "amountOriginal": "原始金额",
     "amountDiscount": "礼券金额",
     "amountTotal": "实付金额",

@@ -1,10 +1,67 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { orderPlanLabel, orderProductGroups } from '../src/utils/orderPresentation.ts'
+import { orderPlanLabel, orderProductGroups, orderReceipt, singleRechargeItem, type OrderDisplayData } from '../src/utils/orderPresentation.ts'
 
 const parent = { order_no: 'ORDER', status: 'completed', currency: 'CNY' }
 const voucher = { fulfillment_type: 'auto', quantity: 2, instructions: { 'en-US': 'Redeem your voucher' } }
 const delivery = { type: 'auto', status: 'delivered', payload: 'preview', payload_line_count: 125 }
+
+test('only one direct item without separate submission, currency or delivery details fits the header', () => {
+  const compact = (order: OrderDisplayData) => singleRechargeItem(order, orderProductGroups(order))
+  const item = { fulfillment_type: 'hosted_recharge', quantity: 1 }
+  const child = { ...parent, order_no: 'ORDER-01', items: [item] }
+  assert.equal(compact({ ...parent, items: [item], children: [child] }), item)
+  assert.equal(compact({ ...parent, items: [{ ...item, fulfillment_type: 'gpt_direct' }] })?.quantity, 1)
+  assert.equal(compact({ ...parent, items: [voucher], fulfillment: delivery }), undefined)
+  assert.equal(compact({ ...parent, items: [{ ...item, quantity: 2 }] }), undefined)
+  assert.equal(compact({ ...parent, items: [{ ...item, manual_form_submission: { color: 'blue' } }] }), undefined)
+  assert.equal(compact({ ...parent, items: [item, voucher] }), undefined)
+  assert.equal(compact({ ...parent, children: [child, { ...child, order_no: 'ORDER-02' }] }), undefined)
+  assert.equal(compact({ ...parent, children: [{ ...child, currency: 'USD' }] }), undefined)
+})
+
+test('a full online payment uses one total and hides the payment deadline after purchase', () => {
+  const receipt = orderReceipt({
+    ...parent, status: 'paid', created_at: 'created', paid_at: 'paid', expires_at: 'deadline',
+    original_amount: '117', total_amount: '117.00', discount_amount: '0.00',
+    wallet_paid_amount: '0.00', online_paid_amount: '117.0',
+  })
+  assert.equal(receipt.method, 'orderDetail.amountOnlinePaid')
+  assert.deepEqual(receipt.amounts, [])
+  assert.deepEqual(receipt.primaryTime, { label: 'orderDetail.paidAtLabel', value: 'paid' })
+  assert.deepEqual(receipt.otherTimes, [{ label: 'orderDetail.createdAtLabel', value: 'created' }])
+})
+
+test('breakdown keeps individual discounts and split payments without counting item allocations twice', () => {
+  const receipt = orderReceipt({
+    ...parent, original_amount: '128.00', total_amount: '117.00',
+    discount_amount: '5.00', promotion_discount_amount: '3.00', member_discount_amount: '2.00',
+    wallet_paid_amount: '40.00', online_paid_amount: '77.00',
+  }, { fulfillment_type: 'gpt_direct', quantity: 1, coupon_discount_amount: '5.00', wholesale_discount_amount: '1.00' })
+  assert.equal(receipt.method, '')
+  assert.deepEqual(receipt.amounts.map(row => [row.label, row.value, row.discount]), [
+    ['orderDetail.amountOriginal', '128.00', false],
+    ['checkout.previewCoupon', '5.00', true],
+    ['checkout.previewPromotion', '3.00', true],
+    ['orderDetail.amountMemberDiscount', '2.00', true],
+    ['orderDetail.amountWholesaleDiscount', '1.00', true],
+    ['orderDetail.amountWalletPaid', '40.00', false],
+    ['orderDetail.amountOnlinePaid', '77.00', false],
+  ])
+  assert.equal(orderReceipt({ ...parent, total_amount: '20', wallet_paid_amount: '20.00' }).method, 'orderDetail.amountWalletPaid')
+  assert.equal(orderReceipt({ ...parent, total_amount: '20', wallet_paid_amount: '10.00' }).amounts[0]?.value, '10.00')
+})
+
+test('only pending and expired unpaid orders display a payment deadline', () => {
+  const order = { ...parent, created_at: 'created', expires_at: 'deadline' }
+  for (const status of ['pending_payment', 'expired']) {
+    assert.equal(orderReceipt({ ...order, status }).primaryTime?.value, 'deadline')
+  }
+  const canceled = orderReceipt({ ...order, status: 'canceled', canceled_at: 'canceled' })
+  assert.equal(canceled.primaryTime?.value, 'canceled')
+  assert.deepEqual(canceled.otherTimes.map(row => row.value), ['created'])
+  assert.equal(orderReceipt(order).primaryTime?.value, 'created')
+})
 
 test('a single child shows its items once and keeps the actual delivery and download order number', () => {
   const child = { order_no: 'ORDER-01', status: 'completed', items: [voucher], fulfillment: delivery }

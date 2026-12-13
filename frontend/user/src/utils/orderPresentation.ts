@@ -1,5 +1,6 @@
 import { formatDirectSkuRegionLabel, getDirectSkuRegion, isHostedRechargeType, isSingleItemDirectType } from './directPurchase.ts'
 import { resolveLocalizedSpecName } from './sku.ts'
+import { amountToCents } from './money.ts'
 import {
   formatHostedPlanLabel,
   getHostedRechargeSkuPlan,
@@ -31,8 +32,23 @@ export interface OrderDisplayData {
   status: string
   currency?: string
   created_at?: string
+  paid_at?: string
+  expires_at?: string
+  canceled_at?: string
+  original_amount?: string
+  discount_amount?: string
+  promotion_discount_amount?: string
+  wholesale_discount_amount?: string
+  member_discount_amount?: string
   total_amount?: string
+  wallet_paid_amount?: string
+  online_paid_amount?: string
   refunded_amount?: string
+  invoice_requested?: boolean
+  invoice_fee_rate_percent?: string
+  invoice_fee_amount?: string
+  invoice_status?: string
+  invoice_info?: { title?: string; email?: string; has_file?: boolean; file_name?: string }
   items?: OrderDisplayItem[]
   children?: OrderDisplayData[]
   fulfillment?: {
@@ -65,7 +81,57 @@ export function orderProductGroups(order: OrderDisplayData) {
   })
 }
 
-// Use the purchased plan, never a live catalog lookup. Keep the full SKU in item details.
+// Only a single recharge can be represented completely by the order header.
+export function singleRechargeItem(order: OrderDisplayData, groups: ReturnType<typeof orderProductGroups>) {
+  const group = groups[0]
+  if (groups.length !== 1 || !group || group.items.length !== 1 || group.currency !== order.currency) return
+  const item = group.items[0]
+  if (!item || item.quantity !== 1 || !isSingleItemDirectType(item.fulfillment_type)) return
+  if (item.manual_form_submission && Object.keys(item.manual_form_submission).length) return
+  return item
+}
+
+// Use server-provided values. A sole payment covering the full total needs only its method label.
+export function orderReceipt(order: OrderDisplayData, item?: OrderDisplayItem) {
+  const total = amountToCents(order.total_amount)
+  const positive = (value?: string) => (amountToCents(value) ?? 0) > 0
+  const amounts: { label: string; value: string; discount: boolean }[] = []
+  const original = order.original_amount ?? item?.original_unit_price
+  if (original && amountToCents(original) !== total) {
+    amounts.push({ label: 'orderDetail.amountOriginal', value: original, discount: false })
+  }
+  const discounts = [
+    ['checkout.previewCoupon', order.discount_amount, item?.coupon_discount_amount],
+    ['checkout.previewPromotion', order.promotion_discount_amount, item?.promotion_discount_amount],
+    ['orderDetail.amountMemberDiscount', order.member_discount_amount, item?.member_discount_amount],
+    ['orderDetail.amountWholesaleDiscount', order.wholesale_discount_amount, item?.wholesale_discount_amount],
+  ] as const
+  for (const [label, aggregate, allocated] of discounts) {
+    const value = positive(aggregate) ? aggregate : allocated
+    if (value && positive(value)) amounts.push({ label, value, discount: true })
+  }
+  const payments = [
+    { label: 'orderDetail.amountWalletPaid', value: order.wallet_paid_amount },
+    { label: 'orderDetail.amountOnlinePaid', value: order.online_paid_amount },
+  ].filter(payment => positive(payment.value))
+  let method = ''
+  for (const { label, value } of payments) {
+    if (!value) continue
+    if (payments.length === 1 && amountToCents(value) === total) method = label
+    else amounts.push({ label, value, discount: false })
+  }
+
+  const times = []
+  if (order.canceled_at) times.push({ label: 'orderDetail.canceledAtLabel', value: order.canceled_at })
+  if (order.paid_at) times.push({ label: 'orderDetail.paidAtLabel', value: order.paid_at })
+  else if (order.expires_at && ['pending_payment', 'expired'].includes(order.status)) {
+    times.push({ label: 'orderDetail.expiresAtLabel', value: order.expires_at })
+  }
+  if (order.created_at) times.push({ label: 'orderDetail.createdAtLabel', value: order.created_at })
+  return { method, amounts, primaryTime: times[0], otherTimes: times.slice(1) }
+}
+
+// Use the purchased plan, never a live catalog lookup. Keep the full SKU in order details.
 export function orderPlanLabel(item: OrderDisplayItem, locale: string, oneMonth: string): string {
   const sku = item.sku_snapshot
   if (!sku || !isSingleItemDirectType(item.fulfillment_type)) return ''

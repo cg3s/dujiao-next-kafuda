@@ -17,20 +17,52 @@
       <Badge :variant="statusVariant(order.status)" size="sm">{{ statusLabel(order.status) }}</Badge>
     </div>
     <div class="mt-3 flex flex-wrap items-center justify-between gap-3 border-t pt-4">
-      <div class="min-w-0">
-        <div v-if="summaryItem" class="flex flex-wrap items-baseline gap-x-2 text-lg font-semibold tracking-tight">
-          <span>{{ getLocalizedText(summaryItem.title) }}</span>
-          <span v-if="plan">{{ plan }}</span>
+      <div v-if="summaryItem" class="flex min-w-0 items-center gap-3">
+        <div v-if="orderItemImage(summaryItem)" class="size-11 shrink-0 overflow-hidden rounded-xl bg-secondary sm:size-12">
+          <SmartImage :src="orderItemImage(summaryItem)" alt="" img-class="size-full object-contain" />
         </div>
-        <div v-if="!summaryItem || !showTimeCard" class="text-xs text-muted-foreground">
-          {{ t('orderDetail.createdAtLabel') }} {{ formatDate(order.created_at) }}
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-baseline gap-x-2 break-words text-lg font-semibold tracking-tight">
+            <span>{{ getLocalizedText(summaryItem.title) }}</span>
+            <span v-if="plan">{{ plan }}</span>
+          </div>
+          <div class="mt-1 flex flex-wrap gap-x-2 text-xs text-muted-foreground">
+            <span>{{ fulfillmentTypeLabelText(summaryItem.fulfillment_type) }}</span>
+            <span>× {{ summaryItem.quantity }}</span>
+          </div>
         </div>
       </div>
-      <div class="flex flex-wrap items-baseline gap-x-2">
-        <span class="text-xs text-muted-foreground">{{ t('orderDetail.amountTotal') }}</span>
-        <span class="text-lg font-bold tabular-nums">{{ formatMoney(order.total_amount, order.currency) }}</span>
+      <div class="space-y-1">
+        <div class="flex flex-wrap items-baseline gap-x-2">
+          <span class="text-xs text-muted-foreground">{{ t(amountLabel) }}</span>
+          <span class="text-lg font-bold tabular-nums">{{ formatMoney(order.total_amount, order.currency) }}</span>
+        </div>
+        <div v-if="hasDiscountAmount(order.refunded_amount)" class="text-xs font-medium text-amber-700 dark:text-amber-400">
+          {{ t('orderDetail.amountRefunded') }} {{ formatMoney(order.refunded_amount, order.currency) }}
+        </div>
       </div>
     </div>
+    <div v-if="receipt.method || receipt.primaryTime || detailRows.length" class="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-muted-foreground">
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span v-if="receipt.method">{{ t(receipt.method) }}</span>
+        <span v-if="receipt.primaryTime">
+          {{ t(receipt.primaryTime.label) }} <time :datetime="receipt.primaryTime.value">{{ formatDate(receipt.primaryTime.value) }}</time>
+        </span>
+      </div>
+      <button v-if="detailRows.length" type="button" :aria-controls="detailsId" :aria-expanded="expanded"
+        class="inline-flex min-h-8 items-center gap-1 rounded-lg font-medium text-foreground hover:underline"
+        @click="expanded = !expanded">
+        {{ t('orderDetail.breakdown') }}
+        <ChevronDown class="size-3.5 motion-safe:transition-transform" :class="{ 'rotate-180': expanded }" aria-hidden="true" />
+      </button>
+    </div>
+    <dl v-show="expanded && detailRows.length" :id="detailsId"
+      class="mt-3 grid gap-x-8 gap-y-2 border-t pt-4 text-sm sm:grid-cols-2">
+      <div v-for="row in detailRows" :key="row.label" class="flex min-w-0 flex-wrap justify-between gap-x-3 gap-y-1">
+        <dt class="text-muted-foreground">{{ t(row.label) }}</dt>
+        <dd class="min-w-0 break-words tabular-nums" :class="{ 'text-emerald-700 dark:text-emerald-400': row.discount }">{{ row.value }}</dd>
+      </div>
+    </dl>
     <div class="mt-4 flex flex-wrap justify-end gap-3 empty:hidden">
       <slot name="actions" />
     </div>
@@ -38,7 +70,7 @@
 
   <slot name="progress" />
 
-  <section class="theme-float rounded-[22px] bg-card p-5 md:p-6">
+  <section v-if="!summaryItem" class="theme-float rounded-[22px] bg-card p-5 md:p-6">
     <h2 class="mb-4 text-[17px] font-bold">
       {{ t(split ? 'orderDetail.childOrdersTitle' : 'orderDetail.productsTitle') }}
     </h2>
@@ -81,8 +113,8 @@
               </div>
             </div>
             <div class="space-y-1 pl-[4.25rem] text-sm text-muted-foreground sm:shrink-0 sm:pl-0 sm:text-right">
-              <div>{{ t('orderDetail.unitPriceLabel') }} {{ formatMoney(item.original_unit_price, group.currency) }}</div>
-              <div v-if="item.quantity !== 1 || hasItemDiscount(item)">
+              <div v-if="item.quantity !== 1 || hasItemDiscount(item)">{{ t('orderDetail.unitPriceLabel') }} {{ formatMoney(item.original_unit_price, group.currency) }}</div>
+              <div v-if="item.quantity !== 1 && hasItemDiscount(item)">
                 {{ t('orderDetail.totalPriceLabel') }} {{ formatMoney(item.original_total_price, group.currency) }}
               </div>
               <template v-for="(label, field) in discountLabels" :key="field">
@@ -142,25 +174,52 @@
       </div>
     </div>
   </section>
+
+  <section v-if="order.invoice_requested" class="theme-float flex flex-wrap items-center justify-between gap-3 rounded-[22px] bg-card p-5 md:p-6">
+    <div class="min-w-0 space-y-1 text-sm">
+      <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span>{{ t('invoice.surchargeLabel', { rate: order.invoice_fee_rate_percent || 0 }) }}</span>
+        <span class="font-semibold tabular-nums">{{ formatMoney(order.invoice_fee_amount, order.currency) }}</span>
+        <Badge variant="neutral" size="sm">{{ t(`invoice.status.${order.invoice_status || 'pending'}`) }}</Badge>
+      </div>
+      <div v-if="order.invoice_info?.title" class="break-words text-xs text-muted-foreground">
+        {{ order.invoice_info.title }} <span v-if="order.invoice_info.email">({{ order.invoice_info.email }})</span>
+      </div>
+    </div>
+    <Button v-if="!adminAssist && order.invoice_status === 'issued' && order.invoice_info?.has_file"
+      size="sm" variant="outline" :disabled="invoiceDownloading"
+      @click="emit('downloadInvoice', order.order_no, order.invoice_info.file_name)">
+      <Download class="size-3.5" />
+      {{ invoiceDownloading ? t('invoice.downloading') : t('invoice.downloadFile') }}
+    </Button>
+  </section>
 </template>
 
 <script setup lang="ts">
-import { computed, toRef } from 'vue'
-import { Check, Copy, Download, Info } from 'lucide-vue-next'
+import { computed, ref, toRef, useId } from 'vue'
+import { Check, ChevronDown, Copy, Download, Info } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import ResellerCopyButton from './reseller-console/ResellerCopyButton.vue'
 import SmartImage from './SmartImage.vue'
 import { useOrderDisplayHelpers } from '../composables/useOrderDisplayHelpers'
-import { orderPlanLabel, orderProductGroups, type OrderDisplayData } from '../utils/orderPresentation'
+import { orderPlanLabel, orderProductGroups, orderReceipt, singleRechargeItem, type OrderDisplayData } from '../utils/orderPresentation'
 
-const props = defineProps<{ order: OrderDisplayData; downloading: boolean }>()
-const emit = defineEmits<{ download: [orderNo: string] }>()
+const props = defineProps<{
+  order: OrderDisplayData
+  downloading: boolean
+  invoiceDownloading: boolean
+  adminAssist?: boolean
+}>()
+const emit = defineEmits<{
+  download: [orderNo: string]
+  downloadInvoice: [orderNo: string, fileName?: string]
+}>()
 const { t, locale } = useI18n()
 const {
   statusLabel, statusVariant, fulfillmentTypeLabelText, fulfillmentStatusLabelText,
-  formatDate, getLocalizedText, formatMoney, formatDiscountMoney, hasDiscountAmount, showTimeCard,
+  formatDate, getLocalizedText, formatMoney, formatDiscountMoney, hasDiscountAmount,
   orderItemImage, orderItemSkuText, manualSubmissionRows,
   hasItemDiscount, formatItemDiscountTotal, formatItemPaidAmount, resolvedChildStatus,
   fulfillmentDeliveryLines, instructionBlocks, isFulfillmentTruncated,
@@ -169,13 +228,32 @@ const {
 
 const groups = computed(() => orderProductGroups(props.order))
 const split = computed(() => groups.value.length > 1)
-const summaryItem = computed(() => {
-  const items = groups.value[0]?.items
-  return !split.value && items?.length === 1 ? items[0] : undefined
-})
+const summaryItem = computed(() => singleRechargeItem(props.order, groups.value))
 const plan = computed(() => summaryItem.value
   ? orderPlanLabel(summaryItem.value, locale.value, t('hostedRecharge.oneMonth'))
   : '')
+const amountLabel = computed(() => {
+  if (props.order.status === 'pending_payment') return 'payment.payableAmountLabel'
+  if (!props.order.paid_at && ['canceled', 'expired'].includes(props.order.status)) return 'checkout.totalLabel'
+  return 'orderDetail.amountTotal'
+})
+const detailsId = useId()
+const expanded = ref(false)
+const receipt = computed(() => orderReceipt(props.order, summaryItem.value))
+const detailRows = computed(() => {
+  const rows = []
+  const item = summaryItem.value
+  const sku = item?.sku_snapshot && orderItemSkuText(item)
+  if (sku && sku !== plan.value) rows.push({ label: 'orderDetail.itemSkuLabel', value: sku, discount: false })
+  for (const { label, value, discount } of receipt.value.amounts) {
+    const format = discount ? formatDiscountMoney : formatMoney
+    rows.push({ label, value: format(value, props.order.currency), discount })
+  }
+  for (const { label, value } of receipt.value.otherTimes) {
+    rows.push({ label, value: formatDate(value), discount: false })
+  }
+  return rows
+})
 const discountLabels = {
   coupon_discount_amount: 'orderDetail.couponDiscountLabel',
   promotion_discount_amount: 'orderDetail.promotionDiscountLabel',
