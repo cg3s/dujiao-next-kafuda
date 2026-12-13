@@ -180,8 +180,7 @@
         </div>
       </div>
 
-      <!-- Wholesale & Promotion Compact Hints -->
-      <div v-if="wholesaleHints.length || promotionHints.length" class="flex flex-wrap gap-1.5">
+      <div v-if="wholesaleHints.length" class="flex flex-wrap gap-1.5">
         <span
           v-for="(hint, idx) in wholesaleHints"
           :key="`ws-${idx}`"
@@ -189,14 +188,23 @@
         >
           {{ hint }}
         </span>
-        <span
-          v-for="(hint, idx) in promotionHints"
-          :key="`pm-${idx}`"
-          class="rounded-full bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-300"
-        >
-          {{ hint }}
-        </span>
       </div>
+
+      <RouterLink
+        v-if="promotion"
+        :to="promotion.to"
+        class="group flex items-center gap-3 rounded-[15px] border border-emerald-600/15 bg-[var(--sp-emerald-soft)] px-3 py-2.5 text-emerald-800 transition-colors hover:border-emerald-500/50 dark:text-emerald-300"
+      >
+        <TicketPercent class="size-5 shrink-0 -rotate-12" />
+        <div class="min-w-0 flex-1 border-l border-dashed border-current/25 pl-3">
+          <div class="truncate text-[13px] font-semibold">{{ promotion.name }}</div>
+          <div class="mt-0.5 text-xs leading-relaxed">{{ promotion.hint }}</div>
+        </div>
+        <span class="flex shrink-0 items-center gap-0.5 text-xs font-medium">
+          {{ promotion.count > 1 ? t('spotlight.promotions.more', { count: promotion.count }) : t('spotlight.promotions.details') }}
+          <ChevronRight class="size-3.5 transition-transform group-hover:translate-x-0.5" />
+        </span>
+      </RouterLink>
 
       <!-- Validation / Stock Warning -->
       <div
@@ -292,16 +300,19 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import type { RouteLocationRaw } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import {
   ArrowRight,
   Check,
   ChevronDown,
+  ChevronRight,
   FileText,
   Minus,
   Plus,
   Share2,
   ShoppingBag,
+  TicketPercent,
 } from 'lucide-vue-next'
 import HostedRechargeSkuPicker from '../../../components/HostedRechargeSkuPicker.vue'
 import type { DirectSkuSpecOption, HostedSkuChoice } from '../../../utils/directPurchase'
@@ -340,7 +351,7 @@ const props = defineProps<{
   totalDisplay: string
   resolvedPrice: { final: any; original?: any; label?: string }
   wholesaleHints?: string[]
-  promotionHints?: string[]
+  promotion?: { name: string; hint: string; count: number; to: RouteLocationRaw } | null
   purchaseWarning?: string
   requiresLogin: boolean
   canPurchase: boolean
@@ -421,7 +432,6 @@ const showAddToCart = computed(() => !props.isDirect && !props.isHostedRecharge 
 const showSecondaryRow = computed(() => showAddToCart.value || Boolean(props.hasDetails))
 
 const wholesaleHints = computed(() => props.wholesaleHints || [])
-const promotionHints = computed(() => props.promotionHints || [])
 
 const onSelectDropdownChange = (event: Event) => {
   const value = Number((event.target as HTMLSelectElement).value || 0)

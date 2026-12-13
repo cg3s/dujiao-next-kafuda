@@ -2276,6 +2276,32 @@
     }
   },
   "spotlight": {
+    "promotions": {
+      "title": "Special offers",
+      "shortTitle": "Offers",
+      "subtitle": "Choose a participating product. Eligible discounts apply automatically at checkout.",
+      "all": "All offers",
+      "filter": "Filter offers by product",
+      "details": "View",
+      "more": "View all ({count})",
+      "live": "Active offers ({count})",
+      "how": "How do offers work?",
+      "thresholdHelp": "The minimum is based on the original subtotal for a single product variant. If several tiers qualify, the highest qualifying threshold applies.",
+      "priceHelp": "No code needed. Offers can vary by plan. Check your order summary before you pay.",
+      "fixed": "off each",
+      "percent": "off each",
+      "special_price": "per item",
+      "minimum": "Spend {amount} on one variant",
+      "noMinimum": "No minimum spend",
+      "until": "Ends {date}",
+      "ongoing": "Active now",
+      "shop": "Shop now",
+      "empty": "No active offers",
+      "emptyHint": "New offers will appear here as they launch.",
+      "failed": "Couldn’t load offers",
+      "retryHint": "Check your connection and try again.",
+      "refresh": "Refresh offers"
+    },
     "nav": {
       "allProducts": "All Products",
       "myOrders": "My Orders",

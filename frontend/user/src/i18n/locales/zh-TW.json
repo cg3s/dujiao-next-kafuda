@@ -2276,6 +2276,32 @@
     }
   },
   "spotlight": {
+    "promotions": {
+      "title": "促銷活動",
+      "shortTitle": "優惠",
+      "subtitle": "選購活動商品，符合條件即可在結帳時自動享有優惠。",
+      "all": "全部活動",
+      "filter": "依商品篩選活動",
+      "details": "查看",
+      "more": "共 {count} 項",
+      "live": "{count} 項活動進行中",
+      "how": "優惠怎麼算？",
+      "thresholdHelp": "按同一商品、同一規格的原價小計判斷門檻。同時符合多項活動時，依達到的最高門檻計算。",
+      "priceHelp": "無需領券。不同方案可享的優惠可能不同，請在付款前確認結帳明細。",
+      "fixed": "每件現折",
+      "percent": "每件折扣",
+      "special_price": "活動單價",
+      "minimum": "同一規格滿 {amount} 可享",
+      "noMinimum": "不限金額",
+      "until": "截止至 {date}",
+      "ongoing": "活動進行中",
+      "shop": "去選購",
+      "empty": "目前沒有進行中的活動",
+      "emptyHint": "新活動上線後會顯示在這裡。",
+      "failed": "無法載入活動清單",
+      "retryHint": "請檢查網路連線後重試。",
+      "refresh": "重新整理"
+    },
     "nav": {
       "allProducts": "全部商品",
       "myOrders": "我的訂單",

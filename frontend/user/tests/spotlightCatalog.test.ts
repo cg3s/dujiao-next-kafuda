@@ -30,6 +30,26 @@ test('catalog deduplicates requests, follows pagination, and upgrades summaries 
   assert.equal(cache.resolveSpotlightSeedProduct('item-2').price, 2)
 })
 
+test('refreshing details clears omitted promotion fields and replaces stale SKU prices', async () => {
+  const offer = {
+    promotion_id: 8, promotion_name: 'Winter', promotion_type: 'fixed', promotion_price_amount: '90.00',
+    promotion_rules: [{ id: 8, type: 'fixed', value: '10.00' }],
+  }
+  const summary = { slug: 'item', title: 'Item', ...offer, skus: [{ id: 1, promotion_price_amount: '90.00' }] }
+  const fullPrice = { slug: 'item', skus: [{ id: 1, price_amount: '100.00' }] }
+  let detail: object = fullPrice
+  const cache = createSpotlightCatalog({
+    list: async () => ({ data: { data: [summary] } }),
+    detail: async () => ({ data: { data: detail } }),
+  }, { list })
+  await cache.ensureSpotlightCatalogLoaded()
+  await cache.loadSpotlightProductDetail('item')
+  assert.deepEqual(cache.spotlightCatalogState.products[0], { title: 'Item', ...fullPrice })
+  detail = { slug: 'item', ...offer }
+  await cache.loadSpotlightProductDetail('item')
+  assert.deepEqual(cache.spotlightCatalogState.products[0], { title: 'Item', ...offer, slug: 'item' })
+})
+
 test('idle prefetch skips empty, active, duplicate and warm slugs and stops after three', async () => {
   const requests: string[] = []
   const cache = createSpotlightCatalog({

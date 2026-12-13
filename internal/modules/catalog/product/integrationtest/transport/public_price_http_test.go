@@ -136,6 +136,79 @@ func TestPublicProductHTTPPromotionUsesDisplayPrice(t *testing.T) {
 	if !envelope.Data.PromotionPriceAmount.Decimal.Equal(expectedPromotion) {
 		t.Fatalf("expected promotion display price %s, got %s", expectedPromotion, envelope.Data.PromotionPriceAmount.String())
 	}
+
+	if len(envelope.Data.PromotionRules) != 1 || strings.Contains(recorder.Body.String(), `"ends_at"`) {
+		t.Fatalf("expected one open-ended rule without ends_at: %s", recorder.Body.String())
+	}
+
+	now := time.Now().UTC().Truncate(time.Second)
+	past, future := now.Add(-time.Hour), now.Add(time.Hour)
+	eastPast := past.In(time.FixedZone("UTC+8", 8*60*60))
+	westFuture := future.In(time.FixedZone("UTC-5", -5*60*60))
+	for _, tc := range []struct {
+		name       string
+		start, end time.Time
+		active     bool
+	}{
+		{"active UTC", past, future, true},
+		{"active mixed offsets", eastPast, westFuture, true},
+		{"not started", westFuture, future.Add(24 * time.Hour), false},
+		{"expired", past.Add(-24 * time.Hour), eastPast, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := db.Model(&promotion).Updates(map[string]any{"starts_at": tc.start, "ends_at": tc.end}).Error; err != nil {
+				t.Fatal(err)
+			}
+			// Use the same SKU and quantity as the checkout price calculation.
+			carrier := queries.product
+			carrier.PriceAmount = carrier.SKUs[0].PriceAmount
+			matched, price, err := promotions.ApplyPromotion(&carrier, 1)
+			if err != nil || (matched != nil) != tc.active {
+				t.Fatalf("checkout match = %+v, err = %v, want active = %v", matched, err, tc.active)
+			}
+			want := expectedDisplay
+			if tc.active {
+				want = expectedPromotion
+			}
+			if !price.Decimal.Equal(want) {
+				t.Fatalf("expected checkout price %s, got %s", want, price)
+			}
+			for _, path := range []string{"/products", "/products/display-price"} {
+				w := httptest.NewRecorder()
+				router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+				var response struct {
+					Data json.RawMessage `json:"data"`
+				}
+				if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil || w.Code != http.StatusOK {
+					t.Fatalf("%s: invalid response: %s, %v", path, w.Body.String(), err)
+				}
+				var item productpresenter.Product
+				if path == "/products" {
+					var list []productpresenter.Product
+					if err := json.Unmarshal(response.Data, &list); err != nil || len(list) != 1 {
+						t.Fatalf("%s: expected one product: %s, %v", path, response.Data, err)
+					}
+					item = list[0]
+				} else if err := json.Unmarshal(response.Data, &item); err != nil {
+					t.Fatal(err)
+				}
+				if len(item.SKUs) != 2 {
+					t.Fatalf("%s: expected both SKUs, got %d", path, len(item.SKUs))
+				}
+				if !tc.active {
+					if len(item.PromotionRules) != 0 || item.PromotionPriceAmount != nil || item.SKUs[0].PromotionPriceAmount != nil {
+						t.Fatalf("%s: exposed inactive promotion: %s", path, response.Data)
+					}
+					continue
+				}
+				if len(item.PromotionRules) != 1 || item.PromotionRules[0].EndsAt == nil || !item.PromotionRules[0].EndsAt.Equal(tc.end) ||
+					item.PromotionPriceAmount == nil || !item.PromotionPriceAmount.Decimal.Equal(price.Decimal) ||
+					item.SKUs[0].PromotionPriceAmount == nil || !item.SKUs[0].PromotionPriceAmount.Decimal.Equal(price.Decimal) {
+					t.Fatalf("%s: expected expiry %v and checkout price %s, got %s", path, tc.end, price, response.Data)
+				}
+			}
+		})
+	}
 }
 
 type publicDirectCatalogStore struct {

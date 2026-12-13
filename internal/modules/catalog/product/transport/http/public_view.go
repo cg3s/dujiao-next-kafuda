@@ -178,6 +178,7 @@ func (h *PublicHandler) decoratePublicProduct(product *productdomain.Product, pr
 					Type:      strings.TrimSpace(r.Type),
 					Value:     r.Value,
 					MinAmount: r.MinAmount,
+					EndsAt:    r.EndsAt,
 				})
 			}
 			item.PromotionRules = rules

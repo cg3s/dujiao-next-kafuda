@@ -44,6 +44,43 @@ func createTestPromotion(t *testing.T, repo *gormstore.Store, name string) *prom
 	return promo
 }
 
+func TestPromotionRepositoryActiveWindowsCompareInstants(t *testing.T) {
+	repo, _ := setupPromotionRepositoryTest(t)
+	now := time.Date(2026, 12, 13, 6, 0, 0, 123456000, time.UTC)
+	east := time.FixedZone("UTC+8", 8*60*60)
+	west := time.FixedZone("UTC-5", -5*60*60)
+	localStart, localEnd := now.In(east), now.In(west)
+	past, future := now.Add(-time.Hour).In(east), now.Add(time.Hour).In(west)
+	insert := func(name string, minAmount int64, start, end *time.Time) uint {
+		t.Helper()
+		p := &promotiondomain.Promotion{
+			Name: name, ScopeType: constants.ScopeTypeProduct, ScopeRefID: 1, IsActive: true,
+			Type: constants.PromotionTypeFixed, Value: money.FromDecimal(decimal.NewFromInt(1)),
+			MinAmount: money.FromDecimal(decimal.NewFromInt(minAmount)), StartsAt: start, EndsAt: end,
+		}
+		if err := repo.Create(p); err != nil {
+			t.Fatalf("create %s: %v", name, err)
+		}
+		return p.ID
+	}
+	atStart := insert("starts now", 200, &localStart, nil)
+	permanent := insert("unbounded", 0, nil, nil)
+	atEnd := insert("ends now", 100, nil, &localEnd)
+	insert("not started", 300, &future, nil)
+	insert("expired", 400, nil, &past)
+
+	for _, clock := range []time.Time{now, now.In(east), now.In(west)} {
+		got, err := repo.GetAllActiveByProduct(1, clock)
+		if err != nil || len(got) != 3 || got[0].ID != permanent || got[1].ID != atEnd || got[2].ID != atStart {
+			t.Fatalf("at %v: expected active rules in minimum amount order, got %+v, %v", clock, got, err)
+		}
+		latest, err := repo.GetActiveByProduct(1, clock)
+		if err != nil || latest == nil || latest.ID != atEnd {
+			t.Fatalf("at %v: expected latest active rule %d, got %+v, %v", clock, atEnd, latest, err)
+		}
+	}
+}
+
 // 按活动名称模糊检索：只返回名称包含关键字的活动
 func TestPromotionRepositoryListFilterByName(t *testing.T) {
 	repo, _ := setupPromotionRepositoryTest(t)

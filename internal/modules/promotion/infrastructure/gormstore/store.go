@@ -2,13 +2,14 @@ package gormstore
 
 import (
 	"errors"
-	"github.com/dujiao-next/internal/persistence/gormutil"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/dujiao-next/internal/constants"
 	promotioncontract "github.com/dujiao-next/internal/modules/promotion/contract"
 	promotiondomain "github.com/dujiao-next/internal/modules/promotion/domain"
+	"github.com/dujiao-next/internal/persistence/gormutil"
 
 	"gorm.io/gorm"
 )
@@ -43,29 +44,39 @@ func (r *Store) GetByID(id uint) (*promotiondomain.Promotion, error) {
 	return &promotion, nil
 }
 
-// GetActiveByProduct 获取商品有效活动价
+// GetActiveByProduct 获取商品当前有效且 ID 最大的活动价。
 func (r *Store) GetActiveByProduct(productID uint, now time.Time) (*promotiondomain.Promotion, error) {
-	var promotion promotiondomain.Promotion
-	query := r.db.Where("deleted_at IS NULL AND scope_type = ? AND scope_ref_id = ? AND is_active = ?", constants.ScopeTypeProduct, productID, true)
-	query = query.Where("(starts_at IS NULL OR starts_at <= ?)", now)
-	query = query.Where("(ends_at IS NULL OR ends_at >= ?)", now)
-	if err := query.Order("id desc").First(&promotion).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, nil
-		}
+	promotions, err := r.GetAllActiveByProduct(productID, now)
+	if err != nil {
 		return nil, err
 	}
-	return &promotion, nil
+	var latest *promotiondomain.Promotion
+	for i := range promotions {
+		if latest == nil || promotions[i].ID > latest.ID {
+			latest = &promotions[i]
+		}
+	}
+	return latest, nil
 }
 
 // GetAllActiveByProduct 获取商品所有有效活动价（按 MinAmount 升序）
 func (r *Store) GetAllActiveByProduct(productID uint, now time.Time) ([]promotiondomain.Promotion, error) {
 	var promotions []promotiondomain.Promotion
 	query := r.db.Where("deleted_at IS NULL AND scope_type = ? AND scope_ref_id = ? AND is_active = ?", constants.ScopeTypeProduct, productID, true)
-	query = query.Where("(starts_at IS NULL OR starts_at <= ?)", now)
-	query = query.Where("(ends_at IS NULL OR ends_at >= ?)", now)
+	sqlite := gormutil.DialectName(r.db) == "sqlite"
+	if !sqlite {
+		query = query.Where("(starts_at IS NULL OR starts_at <= ?)", now)
+		query = query.Where("(ends_at IS NULL OR ends_at >= ?)", now)
+	}
 	if err := query.Order("min_amount asc").Find(&promotions).Error; err != nil {
 		return nil, err
+	}
+	if sqlite {
+		// SQLite 按文本比较带不同时区偏移的日期会错判，用解析后的时刻比较，保留首尾边界。
+		promotions = slices.DeleteFunc(promotions, func(p promotiondomain.Promotion) bool {
+			return (p.StartsAt != nil && now.Before(*p.StartsAt)) ||
+				(p.EndsAt != nil && now.After(*p.EndsAt))
+		})
 	}
 	return promotions, nil
 }

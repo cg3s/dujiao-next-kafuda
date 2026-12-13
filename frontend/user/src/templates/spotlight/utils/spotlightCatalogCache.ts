@@ -80,7 +80,14 @@ export function createSpotlightCatalog(
         }
         details.set(key, { product, fetchedAt: Date.now() })
         const index = state.products.findIndex((row) => keyOf(row.slug) === key)
-        if (index >= 0) state.products[index] = { ...state.products[index], ...product }
+        if (index >= 0) {
+          const refreshed = { ...state.products[index], ...product }
+          // The public API omits inactive offers and empty SKU lists, including their prices.
+          for (const field of Object.keys(refreshed)) {
+            if ((field.startsWith('promotion_') || field === 'skus') && !(field in product)) delete refreshed[field]
+          }
+          state.products[index] = refreshed
+        }
         return product
       })
       .catch((error) => {

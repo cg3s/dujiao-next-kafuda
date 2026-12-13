@@ -158,6 +158,25 @@
             </span>
           </RouterLink>
 
+          <RouterLink
+            to="/promotions"
+            class="inline-flex h-9 w-9 items-center justify-center gap-1.5 rounded-full text-xs font-medium transition-colors hover:bg-secondary hover:text-foreground lg:w-auto lg:px-2.5"
+            :class="hasOffers ? 'text-foreground' : 'text-muted-foreground'"
+            active-class="!bg-secondary !text-foreground"
+            :aria-label="t('spotlight.promotions.title')"
+            :title="t('spotlight.promotions.title')"
+          >
+            <span class="relative">
+              <TicketPercent class="h-4 w-4" />
+              <span
+                v-if="hasOffers"
+                class="absolute -right-1 -top-1 h-1.5 w-1.5 rounded-full bg-[var(--sp-emerald)] ring-2 ring-background"
+                aria-hidden="true"
+              />
+            </span>
+            <span class="hidden lg:inline">{{ t('spotlight.promotions.shortTitle') }}</span>
+          </RouterLink>
+
           <!-- My Orders Pill -->
           <RouterLink
             :to="ordersRoute"
@@ -244,7 +263,7 @@
 
           <nav class="mt-4 flex-1 space-y-5">
             <!-- Section 1: Featured Products -->
-            <div v-if="drawerProductItems.length > 0" class="space-y-1">
+            <div class="space-y-1">
               <div class="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                 {{ t('spotlight.nav.groupProducts') }}
               </div>
@@ -287,6 +306,16 @@
               >
                 <LayoutGrid class="h-4 w-4 opacity-75" />
                 <span>{{ t('spotlight.nav.allProducts') }}</span>
+              </RouterLink>
+              <RouterLink
+                to="/promotions"
+                class="flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+                active-class="!bg-secondary !font-semibold !text-foreground"
+                @click="drawerOpen = false"
+              >
+                <TicketPercent class="h-4 w-4 opacity-75" />
+                <span>{{ t('spotlight.promotions.title') }}</span>
+                <span v-if="hasOffers" class="h-1.5 w-1.5 rounded-full bg-[var(--sp-emerald)]" aria-hidden="true" />
               </RouterLink>
             </div>
 
@@ -487,6 +516,7 @@ import {
   ShieldCheck,
   ShoppingBag,
   Sun,
+  TicketPercent,
   User,
   X,
 } from 'lucide-vue-next'
@@ -503,6 +533,7 @@ import { isSingleItemDirectType } from '../../../utils/directPurchase'
 import { getFirstImageUrl, getImageUrl } from '../../../utils/image'
 import { useTheme } from '../../../utils/theme'
 import SpotlightExplorePopover from '../components/SpotlightExplorePopover.vue'
+import { useSpotlightOffers } from '../utils/useSpotlightOffers'
 import {
   ensureSpotlightCatalogLoaded,
   resetSpotlightCatalogCache,
@@ -572,6 +603,9 @@ const orderedCatalogProducts = computed(() =>
     spotlightConfig.value.pinned_product_slugs,
   ),
 )
+
+const offers = useSpotlightOffers(() => orderedCatalogProducts.value)
+const hasOffers = computed(() => offers.value.length > 0)
 
 const mapProductPill = (item: any) => {
   const title = getLocalizedText(item?.title) || String(item?.slug || '')

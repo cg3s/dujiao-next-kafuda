@@ -126,6 +126,7 @@ type PromotionRule struct {
 	Type      string       `json:"type"`
 	Value     money.Amount `json:"value"`
 	MinAmount money.Amount `json:"min_amount"`
+	EndsAt    *time.Time   `json:"ends_at,omitempty"`
 }
 
 // MemberLevelPrice 是公开会员等级价格响应。

@@ -2276,6 +2276,32 @@
     }
   },
   "spotlight": {
+    "promotions": {
+      "title": "促销活动",
+      "shortTitle": "优惠",
+      "subtitle": "选购活动商品，满足条件后结算时自动优惠。",
+      "all": "全部活动",
+      "filter": "按商品筛选活动",
+      "details": "查看",
+      "more": "共 {count} 项",
+      "live": "{count} 项活动进行中",
+      "how": "优惠怎么算？",
+      "thresholdHelp": "按同一商品、同一规格的原价小计判断门槛。同时满足多档活动时，按达到的最高门槛计算。",
+      "priceHelp": "无需领券。不同套餐能享受的优惠可能不同，请在付款前核对结算明细。",
+      "fixed": "每件立减",
+      "percent": "每件优惠",
+      "special_price": "活动单价",
+      "minimum": "同一规格满 {amount} 可享",
+      "noMinimum": "不限金额",
+      "until": "截止至 {date}",
+      "ongoing": "活动进行中",
+      "shop": "去选购",
+      "empty": "暂无进行中的活动",
+      "emptyHint": "新活动上线后会在这里展示。",
+      "failed": "活动列表加载失败",
+      "retryHint": "请检查网络连接后重试。",
+      "refresh": "刷新活动"
+    },
     "nav": {
       "allProducts": "全部商品",
       "myOrders": "我的订单",

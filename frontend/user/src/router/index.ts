@@ -137,6 +137,11 @@ const router = createRouter({
             component: templateView('Home', homeViewLoader),
         },
         {
+            path: '/promotions',
+            name: 'promotions',
+            component: templateView('Promotions', productsViewLoader),
+        },
+        {
             path: '/products',
             name: 'products',
             component: () => {

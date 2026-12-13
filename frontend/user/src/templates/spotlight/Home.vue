@@ -136,7 +136,7 @@
             :resolved-price="resolvedPrice"
             :total-display="buyCardTotalDisplay"
             :wholesale-hints="wholesaleHints"
-            :promotion-hints="promotionHints"
+            :promotion="promotion"
             :purchase-warning="purchaseWarning"
             :requires-login="requiresLogin"
             :can-purchase="canPurchase"
@@ -261,6 +261,8 @@ import { usePageSeo } from '../../composables/usePageSeo'
 import { getFirstImageUrl, getImageUrl } from '../../utils/image'
 import { formatDirectCreditPlanLabel } from '../../utils/directPurchase'
 import { resolveDetailPrice } from '../../utils/detailPrice'
+import { featuredOffer } from './utils/spotlightPromotions'
+import { useSpotlightOffers } from './utils/useSpotlightOffers'
 import AnnouncementModal from '../../components/AnnouncementModal.vue'
 import EmptyState from '../../components/EmptyState.vue'
 import SpotlightStage from './components/SpotlightStage.vue'
@@ -337,7 +339,7 @@ const {
   getFulfillmentTypeLabel, getStockStatusLabel,
   hasPromotionPrice, getPromotionPriceAmount, getPromotionSaveAmount,
   hasSkuPromotionPrice, getSkuPromotionSaveAmount,
-  hasPromotionRules, getPromotionRules, formatPromotionRule, formatWholesaleTier, formatRelatedPostDate,
+  formatPromotionRule, formatWholesaleTier, formatRelatedPostDate,
   selectSkuById,
   loading: detailLoading, product: detailProduct, isDirect, isHostedRecharge, relatedPosts,
   currentImage, selectedSkuId, activeSkuSpec, quantity, purchaseWarning,
@@ -607,9 +609,19 @@ const wholesaleHints = computed(() =>
   selectedSkuWholesaleRules.value.slice(0, 3).map((tier: any) => formatWholesaleTier(tier)),
 )
 
-const promotionHints = computed(() => {
-  if (!activeProduct.value || !hasPromotionRules(activeProduct.value)) return []
-  return getPromotionRules(activeProduct.value).slice(0, 2).map((rule: any) => formatPromotionRule(rule))
+const offers = useSpotlightOffers(() => activeProduct.value ? [activeProduct.value] : [], () => {
+  if (activeProduct.value && !detailLoading.value) void loadProduct()
+})
+const promotion = computed(() => {
+  const offer = featuredOffer(offers.value, selectedSku.value?.price_amount ?? activeProduct.value?.price_amount, quantity.value)
+  if (!offer) return null
+  const { query } = buildSpotlightProductRoute(selectedSlug.value, route.query)
+  return {
+    name: offer.rule.name || t('spotlight.promotions.title'),
+    hint: formatPromotionRule({ ...offer.rule, value: String(offer.value / 100) }),
+    count: offers.value.length,
+    to: { path: '/promotions', query: { ...query, product: selectedSlug.value, sku: selectedSkuId.value || undefined } },
+  }
 })
 
 const sanitizedContent = computed(() => {
