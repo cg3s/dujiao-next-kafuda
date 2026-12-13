@@ -1692,6 +1692,7 @@
     "unitPriceLabel": "单价",
     "totalPriceLabel": "小计",
     "noItems": "暂无订单项",
+    "productsTitle": "商品明细",
     "childOrdersTitle": "子订单",
     "childOrderNo": "子订单号",
     "childOrderAmount": "子订单金额",

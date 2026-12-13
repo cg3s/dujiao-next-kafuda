@@ -96,10 +96,10 @@
 
     <!-- Success Receipt Card -->
     <div
-      v-if="status?.stage === 'succeeded'"
+      v-if="status?.stage === 'succeeded' && (!hideOrderNo || status.account_email_masked || status.completed_at)"
       class="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 dark:border-emerald-800/60 dark:bg-emerald-950/20 space-y-2.5"
     >
-      <div class="grid grid-cols-1 gap-2 sm:grid-cols-3 text-xs">
+      <div class="grid grid-cols-1 gap-2 sm:grid-flow-col sm:auto-cols-fr text-xs">
         <div v-if="status.account_email_masked">
           <div class="text-muted-foreground">{{ t('hostedRecharge.summary.targetAccount') }}</div>
           <div class="mt-0.5 font-semibold text-foreground break-all">{{ status.account_email_masked }}</div>
@@ -108,7 +108,7 @@
           <div class="text-muted-foreground">{{ t('hostedRecharge.summary.completedAt') }}</div>
           <div class="mt-0.5 font-semibold text-foreground">{{ formatDate(status.completed_at) }}</div>
         </div>
-        <div>
+        <div v-if="!hideOrderNo">
           <div class="text-muted-foreground">{{ t('hostedRecharge.summary.orderNo') }}</div>
           <div class="mt-0.5 flex items-center gap-1.5">
             <span class="font-mono font-semibold text-foreground">{{ orderNo }}</span>
@@ -258,6 +258,7 @@ const MAX_CREDENTIAL_BYTES = 256 * 1024
 
 const props = defineProps<{
   orderNo: string
+  hideOrderNo?: boolean
   status: HostedRechargeStatus | null
   unavailable: boolean
   formatDate: (value: string) => string

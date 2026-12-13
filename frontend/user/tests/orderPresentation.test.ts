@@ -1,0 +1,107 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { orderPlanLabel, orderProductGroups } from '../src/utils/orderPresentation.ts'
+
+const parent = { order_no: 'ORDER', status: 'completed', currency: 'CNY' }
+const voucher = { fulfillment_type: 'auto', quantity: 2, instructions: { 'en-US': 'Redeem your voucher' } }
+const delivery = { type: 'auto', status: 'delivered', payload: 'preview', payload_line_count: 125 }
+
+test('a single child shows its items once and keeps the actual delivery and download order number', () => {
+  const child = { order_no: 'ORDER-01', status: 'completed', items: [voucher], fulfillment: delivery }
+  const groups = orderProductGroups({ ...parent, items: [{ ...voucher }], children: [child] })
+  assert.equal(groups.length, 1)
+  const group = groups[0]!
+  assert.equal(group.child, undefined)
+  assert.deepEqual(group.items, [voucher])
+  assert.equal(group.currency, parent.currency)
+  assert.deepEqual(group.fulfillment, delivery)
+  assert.equal(group.deliveryOrderNo, child.order_no)
+})
+
+test('a single child can fall back to parent items and parent delivery independently', () => {
+  const child = { order_no: 'ORDER-01', status: 'completed', items: [] }
+  const order = { ...parent, items: [voucher], fulfillment: delivery }
+  const ownDelivery = { type: 'manual', status: 'delivered', delivery_data: { note: 'Complete' } }
+  const withDelivery = orderProductGroups({ ...order, children: [{ ...child, fulfillment: ownDelivery }] })[0]!
+  assert.deepEqual(withDelivery.items, [voucher])
+  assert.deepEqual(withDelivery.fulfillment, ownDelivery)
+  assert.equal(withDelivery.deliveryOrderNo, child.order_no)
+
+  const inherited = orderProductGroups({ ...order, children: [child] })[0]!
+  assert.deepEqual(inherited.items, [voucher])
+  assert.deepEqual(inherited.fulfillment, delivery)
+  assert.equal(inherited.deliveryOrderNo, parent.order_no)
+})
+
+test('an order without children keeps its own manual submission and delivery', () => {
+  const item = { fulfillment_type: 'manual', manual_form_submission: { option: 'blue' } }
+  const fulfillment = { type: 'manual', status: 'delivered', delivery_data: { entries: [{ key: 'Color', value: 'blue' }] } }
+  const [group] = orderProductGroups({ ...parent, items: [item], fulfillment })
+  assert.equal(group?.child, undefined)
+  assert.deepEqual(group?.items, [item])
+  assert.deepEqual(group?.fulfillment, fulfillment)
+  assert.equal(group?.deliveryOrderNo, parent.order_no)
+})
+
+test('split orders keep each child status, refund, currency and delivery without repeating aggregate items', () => {
+  const service = { fulfillment_type: 'manual' }
+  const children = [
+    { order_no: 'ORDER-01', status: 'completed', total_amount: '20.00', refunded_amount: '5.00', items: [voucher], fulfillment: delivery },
+    { order_no: 'ORDER-02', status: 'fulfilling', currency: 'USD', total_amount: '10.00', items: [service] },
+  ]
+  const groups = orderProductGroups({ ...parent, status: 'partially_refunded', items: [voucher, service], children })
+  assert.deepEqual(groups.map(group => group.items), [[voucher], [service]])
+  assert.deepEqual(groups.map(({ child }) => [child?.status, child?.total_amount, child?.refunded_amount]), [
+    ['completed', '20.00', '5.00'],
+    ['fulfilling', '10.00', undefined],
+  ])
+  assert.deepEqual(groups.map(group => group.currency), ['CNY', 'USD'])
+  assert.deepEqual(groups.map(group => group.deliveryOrderNo), ['ORDER-01', 'ORDER-02'])
+  assert.deepEqual(groups.map(group => group.fulfillment), [delivery, undefined])
+})
+
+test('direct purchases suppress raw delivery even when only the item or fulfillment identifies the recharge', () => {
+  for (const type of ['gpt_direct', 'kafuda_gpt_direct', 'hosted_recharge', 'quefa_hosted']) {
+    const child = { order_no: 'ORDER-01', status: 'completed', items: [{ fulfillment_type: type }], fulfillment: { ...delivery, type: 'manual' } }
+    assert.equal(orderProductGroups({ ...parent, children: [child] })[0]?.fulfillment, undefined)
+    assert.equal(orderProductGroups({ ...parent, fulfillment: { ...delivery, type } })[0]?.fulfillment, undefined)
+  }
+})
+
+test('monthly order labels use the purchased tier and the localized duration, omitting region and channel', () => {
+  const tiers = [['plus_1m', 'Plus'], ['pro_5x_1m', 'Pro 100'], ['pro_20x_1m', 'Pro 200'], ['pro_50x_1m', 'Pro 500']] as const
+  for (const [locale, month] of [['zh-CN', '1个月'], ['zh-TW', '1個月'], ['en-US', '1 month']] as const) {
+    for (const [plan, name] of tiers) {
+      const item = { fulfillment_type: 'hosted_recharge', sku_snapshot: { spec_values: { plan, [locale]: 'Legacy · CL · 2' } } }
+      assert.equal(orderPlanLabel(item, locale, month), name + ' ' + month)
+    }
+  }
+})
+
+test('localized custom labels override the default tier only in the configured language', () => {
+  const sku_snapshot = {
+    sku_code: 'chatgpt_pro_5x_pro20x_us_1m',
+    spec_values: { country: 'US', 'plan_label_zh-CN': '  专业版 · 月付  ', 'plan_label_en-US': '   ' },
+  }
+  const item = { fulfillment_type: 'quefa_hosted', sku_snapshot }
+  assert.equal(orderPlanLabel(item, 'zh-CN', '1个月'), '专业版 · 月付')
+  assert.equal(orderPlanLabel(item, 'en-US', '1 month'), 'Pro 100 1 month')
+  assert.equal(orderPlanLabel({ ...item, fulfillment_type: 'auto' }, 'zh-CN', '1个月'), '')
+})
+
+test('old localized names drop the region and channel suffix while Codex packs retain their quantity', () => {
+  const legacy = { fulfillment_type: 'gpt_direct', sku_snapshot: { spec_values: { 'zh-CN': 'Pro 100 一个月 · 智利 · 渠道二' } } }
+  assert.equal(orderPlanLabel(legacy, 'zh-CN', '1个月'), 'Pro 100 一个月')
+  const credits = { fulfillment_type: 'hosted_recharge', sku_snapshot: { spec_values: { plan: 'codex_250' } } }
+  assert.equal(orderPlanLabel(credits, 'en-US', '1 month'), 'Codex 250')
+  const codeOnly = { fulfillment_type: 'hosted_recharge', sku_snapshot: { sku_code: 'codex_500' } }
+  assert.equal(orderPlanLabel(codeOnly, 'en-US', '1 month'), 'Codex 500')
+  assert.equal(orderPlanLabel({ fulfillment_type: 'hosted_recharge' }, 'zh-CN', '1个月'), '')
+})
+
+test('a region can be hidden without dropping a meaningful period or credit amount', () => {
+  const item = { fulfillment_type: 'gpt_direct', sku_snapshot: { spec_values: { country: 'CL', 'zh-CN': 'Codex · 500 点 · 智利' } } }
+  assert.equal(orderPlanLabel(item, 'zh-CN', '1个月'), 'Codex · 500 点')
+  const monthly = { fulfillment_type: 'gpt_direct', sku_snapshot: { spec_values: { 'zh-CN': 'Plus · 1个月' } } }
+  assert.equal(orderPlanLabel(monthly, 'zh-CN', '1个月'), 'Plus · 1个月')
+})
