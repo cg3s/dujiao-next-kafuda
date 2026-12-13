@@ -1364,18 +1364,18 @@
     "skuLabel": "規格",
     "couponTitle": "優惠券",
     "couponPlaceholder": "輸入優惠券代碼（可選）",
-    "modeTitle": "購買方式",
+    "modeTitle": "訂單通知與查詢",
     "guestPurchase": "遊客購買",
     "memberPurchase": "登入會員購買",
     "goLogin": "前往登入",
-    "guestEmail": "接收信箱",
-    "guestPassword": "訂單密碼",
-    "guestEmailPlaceholder": "信箱（用於查詢訂單）",
-    "guestPasswordPlaceholder": "訂單密碼",
+    "guestEmail": "訂單通知信箱",
+    "guestPassword": "查單密碼",
+    "guestEmailPlaceholder": "請輸入常用信箱",
+    "guestPasswordPlaceholder": "新設查單密碼，至少 6 位",
     "guestInstructions": {
       "title": "填寫說明：",
-      "email": "信箱：請填寫一個可接收郵件的信箱，您在付款後我們可通過該信箱向您發送商品資訊並可通過該信箱聯絡您",
-      "password": "訂單密碼：請自行設置一個複雜密碼並妥善保管，該密碼用於您在購買之後，通過“遊客查單”菜單，查詢您所購買的商品"
+      "email": "我們會將訂單通知寄到這個信箱。",
+      "password": "請另外設定查單密碼並妥善保存。下單後，用此信箱和查單密碼在「遊客查單」查看訂單。"
     },
     "manualFormTitle": "交付資訊填寫",
     "manualFormTip": "人工交付資訊按商品收集：同一商品購買多個 SKU 時僅需填寫一次。",
@@ -1412,8 +1412,8 @@
     "submitting": "提交中...",
     "errors": {
       "emptyCart": "購物車為空",
-      "missingGuest": "請輸入信箱與訂單密碼",
-      "guestPasswordTooShort": "訂單密碼至少 6 位",
+      "missingGuest": "請填寫訂單通知信箱並設定查單密碼",
+      "guestPasswordTooShort": "查單密碼至少 6 位",
       "loginOrGuest": "請先登入或使用遊客購買",
       "submitFailed": "提交失敗，請稍後重試",
       "manualFormInvalid": "請先完善交付資訊再提交",
@@ -1515,10 +1515,10 @@
     "redirecting": "支付完成，正在跳轉訂單詳情...",
     "orderExpired": "訂單已過期，請重新下單後支付",
     "orderCanceled": "訂單已取消，無法繼續支付",
-    "guestAuthTitle": "補錄遊客憑據",
-    "guestAuthHint": "請輸入下單時的信箱與訂單密碼",
+    "guestAuthTitle": "驗證訂單資訊",
+    "guestAuthHint": "請輸入下單時填寫的信箱和當時設定的查單密碼。",
     "guestAuthSubmit": "保存並繼續",
-    "guestAuthRequired": "請填寫信箱與訂單密碼",
+    "guestAuthRequired": "請填寫下單時的信箱和查單密碼",
     "guestAuthInvalid": "資訊不匹配，請重新輸入",
     "status": {
       "initiated": "已建立",
@@ -1911,13 +1911,13 @@
   },
   "guestOrders": {
     "title": "遊客訂單查詢",
-    "subtitle": "輸入信箱與訂單密碼查看歷史訂單",
-    "emailPlaceholder": "信箱",
-    "passwordPlaceholder": "訂單密碼",
+    "subtitle": "使用下單時的信箱和查單密碼查看歷史訂單",
+    "emailPlaceholder": "下單時的信箱",
+    "passwordPlaceholder": "查單密碼",
     "orderNoPlaceholder": "訂單號（可選）",
     "savedHint": "已保存信箱：{email}",
     "clearSaved": "清除已保存資訊",
-    "tip": "請輸入下單時的信箱與訂單密碼",
+    "tip": "請輸入下單時填寫的信箱和當時設定的查單密碼。",
     "search": "查詢訂單",
     "searching": "查詢中...",
     "empty": "暫無訂單紀錄",
@@ -1928,7 +1928,7 @@
     "nextPage": "下一頁",
     "pageInfo": "第 {page} / {total} 頁",
     "errors": {
-      "missing": "請輸入信箱與訂單密碼",
+      "missing": "請填寫下單時的信箱和查單密碼",
       "notFound": "未找到匹配訂單，請檢查輸入資訊",
       "searchFailed": "查詢失敗，請檢查資訊"
     }
@@ -1938,9 +1938,9 @@
     "subtitle": "查看訂單狀態與交付資訊",
     "backSearch": "返回查詢",
     "notFound": "訂單不存在或資訊不匹配",
-    "authTitle": "補錄訂單憑據",
-    "authHint": "請填寫下單時的信箱與訂單密碼",
-    "authRequired": "請填寫信箱與訂單密碼",
+    "authTitle": "驗證訂單資訊",
+    "authHint": "請輸入下單時填寫的信箱和當時設定的查單密碼。",
+    "authRequired": "請填寫下單時的信箱和查單密碼",
     "authInvalid": "資訊不匹配，請重新輸入",
     "authSubmit": "保存並查詢",
     "authClear": "清除已保存資訊"
@@ -2171,8 +2171,8 @@
       "email": "收票信箱",
       "emailPlaceholder": "用於接收電子發票 PDF",
       "syncAccountEmail": "同目前帳號信箱",
-      "syncGuestEmail": "同下方接收信箱",
-      "syncGuestEmailPlaceholder": "將自動同步下方遊客接收信箱",
+      "syncGuestEmail": "使用訂單通知信箱",
+      "syncGuestEmailPlaceholder": "自動同步訂單通知信箱",
       "remark": "備註",
       "remarkPlaceholder": "其他開票要求（可選）"
     },
@@ -2276,6 +2276,14 @@
     }
   },
   "spotlight": {
+    "checkout": {
+      "signIn": "登入本站下單",
+      "guestNotice": "這裡僅用於接收訂單郵件和查單。請勿填寫任何帳號的登入密碼。",
+      "rechargeEmailHint": "可與儲值帳號的信箱不同。儲值帳號將在付款後另行確認。",
+      "lookupHint": "請妥善保管。用此信箱和查單密碼即可在「{orders}」查看進度。",
+      "memberHint": "請登入本站下單，之後可在「{orders}」查看訂單進度。",
+      "enterCoupon": "展開填寫"
+    },
     "promotions": {
       "title": "促銷活動",
       "shortTitle": "優惠",

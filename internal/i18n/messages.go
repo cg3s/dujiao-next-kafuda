@@ -278,8 +278,8 @@ var messages = map[string]map[string]string{
 		"error.order_cancel_not_allowed":                 "当前状态不允许取消订单",
 		"error.order_update_failed":                      "更新订单失败",
 		"error.guest_email_required":                     "游客邮箱不能为空",
-		"error.guest_password_required":                  "订单密码不能为空",
-		"error.guest_password_too_short":                 "订单密码至少 6 位",
+		"error.guest_password_required":                  "请填写查单密码",
+		"error.guest_password_too_short":                 "查单密码至少 6 位",
 		"error.guest_order_not_found":                    "未找到匹配的游客订单",
 		"error.guest_coupon_not_allowed":                 "游客订单暂不支持优惠券",
 		"error.product_not_available":                    "商品不可用或已下架",
@@ -422,7 +422,7 @@ var messages = map[string]map[string]string{
 		"email.order_status.body_partially_refunded":     "订单号：%s\n状态：%s\n退款金额：%s %s\n退款原因：%s\n\n订单已部分退款，如有疑问请联系管理员。\n\n%s 的网址：%s",
 		"email.order_status.body_delivered_simple":       "订单号：%s\n状态：%s\n金额：%s %s\n\n交付已完成，感谢您的购买。\n\n%s 的网址：%s",
 		"email.order_status.body_delivered":              "订单号：%s\n状态：%s\n金额：%s %s\n\n交付内容：\n%s\n\n感谢您的购买。\n\n%s 的网址：%s",
-		"email.order_status.guest_tip":                   "游客订单可使用下单邮箱与订单密码在网站查询订单详情。",
+		"email.order_status.guest_tip":                   "请使用下单时填写的邮箱和自行设置的查单密码，在本站查看订单详情。",
 		"email.order_status.fulfillment_attachment_tip":  "交付内容较多，已作为附件发送，请查看邮件附件获取完整交付内容。",
 
 		// 通用校验规则
@@ -735,8 +735,8 @@ var messages = map[string]map[string]string{
 		"error.order_cancel_not_allowed":                 "當前狀態不允許取消訂單",
 		"error.order_update_failed":                      "更新訂單失敗",
 		"error.guest_email_required":                     "遊客郵箱不能為空",
-		"error.guest_password_required":                  "訂單密碼不能為空",
-		"error.guest_password_too_short":                 "訂單密碼至少 6 位",
+		"error.guest_password_required":                  "請填寫查單密碼",
+		"error.guest_password_too_short":                 "查單密碼至少 6 位",
 		"error.guest_order_not_found":                    "未找到匹配的遊客訂單",
 		"error.guest_coupon_not_allowed":                 "遊客訂單暫不支持優惠券",
 		"error.product_not_available":                    "商品不可用或已下架",
@@ -879,7 +879,7 @@ var messages = map[string]map[string]string{
 		"email.order_status.body_partially_refunded":     "訂單號：%s\n狀態：%s\n退款金額：%s %s\n退款原因：%s\n\n訂單已部分退款，如有疑問請聯絡管理員。\n\n%s 的網址：%s",
 		"email.order_status.body_delivered_simple":       "訂單號：%s\n狀態：%s\n金額：%s %s\n\n交付已完成，感謝您的購買。\n\n%s 的網址：%s",
 		"email.order_status.body_delivered":              "訂單號：%s\n狀態：%s\n金額：%s %s\n\n交付內容：\n%s\n\n感謝您的購買。\n\n%s 的網址：%s",
-		"email.order_status.guest_tip":                   "遊客訂單可使用下單信箱與訂單密碼在網站查詢訂單詳情。",
+		"email.order_status.guest_tip":                   "請使用下單時填寫的信箱和自行設定的查單密碼，在本站查看訂單詳情。",
 		"email.order_status.fulfillment_attachment_tip":  "交付內容較多，已作為附件發送，請查看郵件附件獲取完整交付內容。",
 
 		// 通用校驗規則
@@ -1192,8 +1192,8 @@ var messages = map[string]map[string]string{
 		"error.order_cancel_not_allowed":                 "Order cannot be canceled in current status",
 		"error.order_update_failed":                      "Failed to update order",
 		"error.guest_email_required":                     "Guest email is required",
-		"error.guest_password_required":                  "Order password is required",
-		"error.guest_password_too_short":                 "Order password must be at least 6 characters",
+		"error.guest_password_required":                  "Enter your order lookup password",
+		"error.guest_password_too_short":                 "Your order lookup password must be at least 6 characters",
 		"error.guest_order_not_found":                    "Guest order not found",
 		"error.guest_coupon_not_allowed":                 "Guest orders do not support coupons yet",
 		"error.product_not_available":                    "Product is not available",
@@ -1336,7 +1336,7 @@ var messages = map[string]map[string]string{
 		"email.order_status.body_partially_refunded":     "Order No: %s\nStatus: %s\nRefund Amount: %s %s\nReason for refund: %s\n\nThe order has been partially refunded. Please contact admin if needed.\n\n%s's Site URL: %s",
 		"email.order_status.body_delivered_simple":       "Order No: %s\nStatus: %s\nAmount: %s %s\n\nDelivery completed. Thank you for your purchase.\n\n%s's Site URL: %s",
 		"email.order_status.body_delivered":              "Order No: %s\nStatus: %s\nAmount: %s %s\n\nDelivery content:\n%s\n\nThank you for your purchase.\n\n%s's Site URL: %s",
-		"email.order_status.guest_tip":                   "Guest orders can be queried on the site using the checkout email and order password.",
+		"email.order_status.guest_tip":                   "To view your order on our site, use the email and order lookup password you entered at checkout.",
 		"email.order_status.fulfillment_attachment_tip":  "The delivery content is included as an attachment. Please check the email attachment for the full content.",
 
 		// Validation rules

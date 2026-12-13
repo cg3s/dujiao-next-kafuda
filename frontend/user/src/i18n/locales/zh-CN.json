@@ -1174,18 +1174,18 @@
     "skuLabel": "规格",
     "couponTitle": "优惠券",
     "couponPlaceholder": "输入优惠券代码（可选）",
-    "modeTitle": "购买方式",
+    "modeTitle": "订单通知与查询",
     "guestPurchase": "游客购买",
     "memberPurchase": "登录会员购买",
     "goLogin": "前往登录",
-    "guestEmail": "接收邮箱",
-    "guestPassword": "订单密码",
-    "guestEmailPlaceholder": "邮箱（用于查询订单）",
-    "guestPasswordPlaceholder": "订单密码",
+    "guestEmail": "订单通知邮箱",
+    "guestPassword": "查单密码",
+    "guestEmailPlaceholder": "请输入常用邮箱",
+    "guestPasswordPlaceholder": "新设查单密码，至少 6 位",
     "guestInstructions": {
       "title": "填写说明：",
-      "email": "邮箱：请填写一个可接收邮件的邮箱，您在付款后我们可通过该邮箱向您发送商品信息并可通过该邮箱联系您",
-      "password": "订单密码：请自行设置一个复杂密码并妥善保管，该密码用于您在购买之后，通过“游客查单”菜单，查询您所购买的商品"
+      "email": "我们会将订单通知发送到这个邮箱。",
+      "password": "请单独设置查单密码并妥善保存。下单后，用此邮箱和查单密码在「游客查单」查看订单。"
     },
     "manualFormTitle": "交付信息填写",
     "manualFormTip": "人工交付信息按商品收集：同一商品购买多个 SKU 时仅需填写一次。",
@@ -1222,8 +1222,8 @@
     "submitting": "提交中...",
     "errors": {
       "emptyCart": "购物车为空",
-      "missingGuest": "请输入邮箱与订单密码",
-      "guestPasswordTooShort": "订单密码至少 6 位",
+      "missingGuest": "请填写订单通知邮箱并设置查单密码",
+      "guestPasswordTooShort": "查单密码至少 6 位",
       "loginOrGuest": "请先登录或使用游客购买",
       "submitFailed": "提交失败，请稍后重试",
       "manualFormInvalid": "请完善交付信息后再提交",
@@ -1325,10 +1325,10 @@
     "redirecting": "支付完成，正在跳转订单详情...",
     "orderExpired": "订单已过期，请重新下单后支付",
     "orderCanceled": "订单已取消，无法继续支付",
-    "guestAuthTitle": "补录游客凭据",
-    "guestAuthHint": "请输入下单时的邮箱与订单密码",
+    "guestAuthTitle": "验证订单信息",
+    "guestAuthHint": "请输入下单时填写的邮箱和当时设置的查单密码。",
     "guestAuthSubmit": "保存并继续",
-    "guestAuthRequired": "请填写邮箱与订单密码",
+    "guestAuthRequired": "请填写下单时的邮箱和查单密码",
     "guestAuthInvalid": "信息不匹配，请重新输入",
     "status": {
       "initiated": "已创建",
@@ -1721,13 +1721,13 @@
   },
   "guestOrders": {
     "title": "游客订单查询",
-    "subtitle": "输入邮箱与订单密码查看历史订单",
-    "emailPlaceholder": "邮箱",
-    "passwordPlaceholder": "订单密码",
+    "subtitle": "使用下单时的邮箱和查单密码查看历史订单",
+    "emailPlaceholder": "下单时的邮箱",
+    "passwordPlaceholder": "查单密码",
     "orderNoPlaceholder": "订单号（可选）",
     "savedHint": "已保存邮箱：{email}",
     "clearSaved": "清除已保存信息",
-    "tip": "请输入下单时的邮箱与订单密码",
+    "tip": "请输入下单时填写的邮箱和当时设置的查单密码。",
     "search": "查询订单",
     "searching": "查询中...",
     "empty": "暂无订单记录",
@@ -1738,7 +1738,7 @@
     "nextPage": "下一页",
     "pageInfo": "第 {page} / {total} 页",
     "errors": {
-      "missing": "请输入邮箱与订单密码",
+      "missing": "请填写下单时的邮箱和查单密码",
       "notFound": "未找到匹配订单，请检查输入信息",
       "searchFailed": "查询失败，请检查信息"
     }
@@ -1748,9 +1748,9 @@
     "subtitle": "查看订单状态与交付信息",
     "backSearch": "返回查询",
     "notFound": "订单不存在或信息不匹配",
-    "authTitle": "补录订单凭据",
-    "authHint": "请填写下单时的邮箱与订单密码",
-    "authRequired": "请填写邮箱与订单密码",
+    "authTitle": "验证订单信息",
+    "authHint": "请输入下单时填写的邮箱和当时设置的查单密码。",
+    "authRequired": "请填写下单时的邮箱和查单密码",
     "authInvalid": "信息不匹配，请重新输入",
     "authSubmit": "保存并查询",
     "authClear": "清除已保存信息"
@@ -2171,8 +2171,8 @@
       "email": "收票邮箱",
       "emailPlaceholder": "用于接收电子发票 PDF",
       "syncAccountEmail": "同当前账号邮箱",
-      "syncGuestEmail": "同下方接收邮箱",
-      "syncGuestEmailPlaceholder": "将自动同步下方游客接收邮箱",
+      "syncGuestEmail": "使用订单通知邮箱",
+      "syncGuestEmailPlaceholder": "自动同步订单通知邮箱",
       "remark": "备注",
       "remarkPlaceholder": "其他开票要求（可选）"
     },
@@ -2276,6 +2276,14 @@
     }
   },
   "spotlight": {
+    "checkout": {
+      "signIn": "登录本站下单",
+      "guestNotice": "这里仅用于接收订单邮件和查单。请勿填写任何账号的登录密码。",
+      "rechargeEmailHint": "可与充值账号的邮箱不同。充值账号在付款后单独确认。",
+      "lookupHint": "请妥善保存。用此邮箱和查单密码即可在「{orders}」查看进度。",
+      "memberHint": "请登录本站下单，之后可在「{orders}」查看订单进度。",
+      "enterCoupon": "展开填写"
+    },
     "promotions": {
       "title": "促销活动",
       "shortTitle": "优惠",

@@ -1364,18 +1364,18 @@
     "skuLabel": "SKU",
     "couponTitle": "Coupon",
     "couponPlaceholder": "Enter coupon code (optional)",
-    "modeTitle": "Purchase Mode",
+    "modeTitle": "Order updates and lookup",
     "guestPurchase": "Guest checkout",
     "memberPurchase": "Login to buy",
     "goLogin": "Go to Login",
-    "guestEmail": "Email",
-    "guestPassword": "Order Password",
-    "guestEmailPlaceholder": "Email (for order lookup)",
-    "guestPasswordPlaceholder": "Order password",
+    "guestEmail": "Email for order updates",
+    "guestPassword": "Order lookup password",
+    "guestEmailPlaceholder": "Enter your email address",
+    "guestPasswordPlaceholder": "Create a password (6+ characters)",
     "guestInstructions": {
       "title": "Fill Instructions:",
-      "email": "Email: Please provide an email address that can receive emails. After payment, we could send product information and contact you through this email.",
-      "password": "Order Password: Please set a complex password and keep it safe. This password is used for you to query your purchased products through the \"Guest Order Lookup\" menu after purchase."
+      "email": "We’ll send order updates to this email address.",
+      "password": "Create a separate password and keep it safe. Use it with this email address in Guest Lookup to track your order."
     },
     "manualFormTitle": "Required information",
     "manualFormTip": "Manual-delivery information is collected per product. If multiple SKUs of the same product are purchased, fill it once only.",
@@ -1412,8 +1412,8 @@
     "submitting": "Submitting...",
     "errors": {
       "emptyCart": "Your cart is empty",
-      "missingGuest": "Please enter email and order password",
-      "guestPasswordTooShort": "Order password must be at least 6 characters",
+      "missingGuest": "Enter your email and create an order lookup password.",
+      "guestPasswordTooShort": "Your order lookup password must be at least 6 characters.",
       "loginOrGuest": "Please login or use guest checkout",
       "submitFailed": "Submit failed, please try again",
       "manualFormInvalid": "Please complete required information before submitting",
@@ -1515,10 +1515,10 @@
     "redirecting": "Payment confirmed, redirecting to order detail...",
     "orderExpired": "Order expired, please place a new order",
     "orderCanceled": "Order canceled, payment is unavailable",
-    "guestAuthTitle": "Enter guest credentials",
-    "guestAuthHint": "Use the email and order password from checkout",
+    "guestAuthTitle": "Verify your order",
+    "guestAuthHint": "Use the email and order lookup password you entered at checkout.",
     "guestAuthSubmit": "Save and continue",
-    "guestAuthRequired": "Please enter email and order password",
+    "guestAuthRequired": "Enter your checkout email and order lookup password.",
     "guestAuthInvalid": "Credentials mismatch, please try again",
     "status": {
       "initiated": "Initiated",
@@ -1911,13 +1911,13 @@
   },
   "guestOrders": {
     "title": "Guest Order Lookup",
-    "subtitle": "Enter email and order password to view orders",
-    "emailPlaceholder": "Email",
-    "passwordPlaceholder": "Order password",
+    "subtitle": "Use your checkout email and order lookup password to view past orders.",
+    "emailPlaceholder": "Email used at checkout",
+    "passwordPlaceholder": "Order lookup password",
     "orderNoPlaceholder": "Order No (optional)",
     "savedHint": "Saved email: {email}",
     "clearSaved": "Clear saved info",
-    "tip": "Use the email and order password from checkout",
+    "tip": "Use the email and order lookup password you entered at checkout.",
     "search": "Search orders",
     "searching": "Searching...",
     "empty": "No order records",
@@ -1928,7 +1928,7 @@
     "nextPage": "Next",
     "pageInfo": "Page {page} / {total}",
     "errors": {
-      "missing": "Please enter email and order password",
+      "missing": "Enter your checkout email and order lookup password.",
       "notFound": "No matching order found, please verify inputs",
       "searchFailed": "Search failed, please check info"
     }
@@ -1938,9 +1938,9 @@
     "subtitle": "Check order status and fulfillment",
     "backSearch": "Back to lookup",
     "notFound": "Order not found or info mismatch",
-    "authTitle": "Enter order credentials",
-    "authHint": "Use the email and order password from checkout",
-    "authRequired": "Please enter email and order password",
+    "authTitle": "Verify your order",
+    "authHint": "Use the email and order lookup password you entered at checkout.",
+    "authRequired": "Enter your checkout email and order lookup password.",
     "authInvalid": "Credentials mismatch, please try again",
     "authSubmit": "Save and search",
     "authClear": "Clear saved info"
@@ -2171,8 +2171,8 @@
       "email": "Recipient Email",
       "emailPlaceholder": "Email to receive electronic invoice",
       "syncAccountEmail": "Same as account email",
-      "syncGuestEmail": "Same as guest email",
-      "syncGuestEmailPlaceholder": "Synced with guest email below",
+      "syncGuestEmail": "Use my order email",
+      "syncGuestEmailPlaceholder": "Same as your order email",
       "remark": "Remark",
       "remarkPlaceholder": "Optional notes"
     },
@@ -2276,6 +2276,14 @@
     }
   },
   "spotlight": {
+    "checkout": {
+      "signIn": "Sign in to order",
+      "guestNotice": "These details are only for order emails and tracking. Never enter a sign-in password here.",
+      "rechargeEmailHint": "This email can differ from the one on the account you’re topping up. You’ll confirm that account after payment.",
+      "lookupHint": "Keep this password safe. Use it with your email in {orders} to track your order.",
+      "memberHint": "Sign in to this store to place your order. You can track it in {orders}.",
+      "enterCoupon": "Enter code"
+    },
     "promotions": {
       "title": "Special offers",
       "shortTitle": "Offers",
@@ -2372,7 +2380,7 @@
       },
       "filterPlaceholder": "Filter loaded order numbers…",
       "emptyTitle": "No orders found yet",
-      "emptyDesc": "Use your checkout email and order password to check payment and delivery progress.",
+      "emptyDesc": "Use your checkout email and order lookup password to check payment and delivery progress.",
       "browseProducts": "Browse products"
     }
   }

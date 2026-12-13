@@ -22,7 +22,7 @@
       />
 
       <div v-else class="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_430px] lg:gap-8">
-        <!-- Left Column: Items, Manual Form, Coupon, Invoice, Guest/Member -->
+        <!-- Left Column: Items, Manual Form, Order Contact, Coupon, Invoice -->
         <div class="space-y-5">
           <!-- Order Items -->
           <section class="sp-card p-6">
@@ -79,11 +79,76 @@
             :manual-field-error="manualFieldError"
           />
 
-          <!-- Coupon -->
-          <section v-if="!isResellerTenant" class="sp-card p-6 space-y-2.5">
-            <label for="sp-coupon" class="text-sm font-semibold text-foreground">{{ t('checkout.couponTitle') }}</label>
-            <Input id="sp-coupon" v-model="couponCode" class="h-11 rounded-[12px]" :placeholder="t('checkout.couponPlaceholder')" />
+          <!-- Order notifications and guest lookup -->
+          <section v-if="!userAuthStore.isAuthenticated" class="sp-card space-y-4 p-5 sm:p-6">
+            <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              <h2 class="inline-flex items-center gap-2 text-sm font-semibold text-foreground">
+                <Mail class="size-4" aria-hidden="true" />
+                {{ t('checkout.modeTitle') }}
+              </h2>
+              <RouterLink :to="checkoutLoginTo" class="inline-flex min-h-8 items-center gap-1 text-xs font-medium text-[var(--sp-ink-2)] hover:text-foreground hover:underline">
+                {{ t('spotlight.checkout.signIn') }}
+                <ArrowRight class="size-3.5" aria-hidden="true" />
+              </RouterLink>
+            </div>
+            <template v-if="isGuestCheckout">
+              <p id="sp-guest-purpose" class="flex items-start gap-2 rounded-[14px] bg-[var(--sp-emerald-soft)] px-3.5 py-3 text-[13px] leading-relaxed text-foreground">
+                <ShieldCheck class="mt-0.5 size-4 shrink-0 text-[var(--sp-emerald)]" aria-hidden="true" />
+                {{ t('spotlight.checkout.guestNotice') }}
+              </p>
+              <div>
+                <label for="sp-guest-email" class="mb-1.5 block text-[13px] font-medium text-foreground">{{ t('checkout.guestEmail') }}</label>
+                <Input id="sp-guest-email" v-model="guestEmail" type="email" autocomplete="email" required
+                  aria-describedby="sp-guest-purpose sp-guest-email-hint" class="h-11 rounded-[12px] text-base sm:text-sm"
+                  :placeholder="t('checkout.guestEmailPlaceholder')" />
+                <p id="sp-guest-email-hint" class="mt-1.5 text-xs leading-relaxed text-[var(--sp-ink-2)]">
+                  {{ t(hasDirectItems ? 'spotlight.checkout.rechargeEmailHint' : 'checkout.guestInstructions.email') }}
+                </p>
+              </div>
+              <div>
+                <label for="sp-guest-password" class="mb-1.5 block text-[13px] font-medium text-foreground">{{ t('checkout.guestPassword') }}</label>
+                <Input id="sp-guest-password" v-model="guestPassword" type="password" autocomplete="new-password" required
+                  aria-describedby="sp-guest-purpose sp-guest-password-hint" class="h-11 rounded-[12px] text-base sm:text-sm"
+                  :placeholder="t('checkout.guestPasswordPlaceholder')" />
+                <p id="sp-guest-password-hint" class="mt-1.5 text-xs leading-relaxed text-[var(--sp-ink-2)]">
+                  {{ t('spotlight.checkout.lookupHint', { orders: t('spotlight.nav.myOrders') }) }}
+                </p>
+              </div>
+              <div v-if="guestCaptchaEnabled">
+                <ImageCaptcha
+                  v-if="captchaProvider === 'image'"
+                  ref="guestImageCaptchaRef"
+                  v-model="guestCaptchaPayload"
+                  @config-stale="handleGuestCaptchaConfigStale"
+                />
+                <TurnstileCaptcha
+                  v-else-if="captchaProvider === 'turnstile'"
+                  ref="guestTurnstileRef"
+                  v-model="guestTurnstileToken"
+                  :site-key="guestTurnstileSiteKey"
+                />
+              </div>
+            </template>
+            <p v-else class="text-[13px] text-[var(--sp-ink-2)]">
+              {{ t('spotlight.checkout.memberHint', { orders: t('spotlight.nav.myOrders') }) }}
+            </p>
           </section>
+
+          <!-- Keep the code in the checkout model when the disclosure is closed. -->
+          <details v-if="!isResellerTenant" class="sp-card group min-w-0">
+            <summary class="flex cursor-pointer list-none items-center gap-2 rounded-[inherit] px-5 py-4 text-sm font-semibold text-foreground sm:px-6 [&::-webkit-details-marker]:hidden">
+              <TicketPercent class="size-4 shrink-0" aria-hidden="true" />
+              <span class="shrink-0">{{ t('checkout.couponTitle') }}</span>
+              <span class="ml-auto truncate text-xs font-normal text-[var(--sp-ink-2)] group-open:hidden">
+                {{ couponCode.trim() || t('spotlight.checkout.enterCoupon') }}
+              </span>
+              <ChevronDown class="size-4 shrink-0 text-muted-foreground group-open:ml-auto group-open:rotate-180 motion-safe:transition-transform" aria-hidden="true" />
+            </summary>
+            <div class="px-5 pb-5 sm:px-6 sm:pb-6">
+              <Input id="sp-coupon" v-model="couponCode" autocomplete="off" :aria-label="t('checkout.couponTitle')"
+                class="h-11 rounded-[12px] text-base sm:text-sm" :placeholder="t('checkout.couponPlaceholder')" />
+            </div>
+          </details>
 
           <!-- Enterprise Invoice -->
           <section v-if="invoiceEnabled" class="sp-card p-6 space-y-3.5">
@@ -170,69 +235,6 @@
               </div>
             </div>
           </section>
-
-          <!-- Guest / Member Account Section -->
-          <section v-if="!userAuthStore.isAuthenticated" class="sp-card p-6 space-y-4">
-            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border/80 pb-3.5">
-              <h2 class="text-sm font-semibold text-foreground">{{ t('checkout.modeTitle') }}</h2>
-              <div class="sp-pill-rail inline-flex items-center gap-1 text-xs font-medium">
-                <button
-                  v-if="canGuestCheckout"
-                  type="button"
-                  class="sp-pill-item h-8 px-3.5"
-                  :class="{ 'is-active font-semibold': isGuestCheckout }"
-                  @click="checkoutMode = 'guest'"
-                >
-                  {{ t('checkout.guestPurchase') }}
-                </button>
-                <button
-                  type="button"
-                  class="sp-pill-item h-8 px-3.5"
-                  :class="{ 'is-active font-semibold': !isGuestCheckout }"
-                  @click="checkoutMode = 'member'"
-                >
-                  {{ t('checkout.memberPurchase') }}
-                </button>
-              </div>
-            </div>
-
-            <div v-if="isGuestCheckout" class="space-y-3">
-              <div>
-                <label for="sp-guest-email" class="mb-1 block text-xs font-medium text-muted-foreground">{{ t('checkout.guestEmail') }}</label>
-                <Input id="sp-guest-email" v-model="guestEmail" type="email" aria-describedby="sp-guest-email-hint" class="h-11 rounded-[12px]" :placeholder="t('checkout.guestEmailPlaceholder')" />
-              </div>
-              <div>
-                <label for="sp-guest-password" class="mb-1 block text-xs font-medium text-muted-foreground">{{ t('checkout.guestPassword') }}</label>
-                <Input id="sp-guest-password" v-model="guestPassword" type="password" aria-describedby="sp-guest-password-hint" class="h-11 rounded-[12px]" :placeholder="t('checkout.guestPasswordPlaceholder')" />
-              </div>
-              <div v-if="guestCaptchaEnabled">
-                <ImageCaptcha
-                  v-if="captchaProvider === 'image'"
-                  ref="guestImageCaptchaRef"
-                  v-model="guestCaptchaPayload"
-                  @config-stale="handleGuestCaptchaConfigStale"
-                />
-                <TurnstileCaptcha
-                  v-else-if="captchaProvider === 'turnstile'"
-                  ref="guestTurnstileRef"
-                  v-model="guestTurnstileToken"
-                  :site-key="guestTurnstileSiteKey"
-                />
-              </div>
-              <div class="rounded-[14px] bg-secondary/60 px-4 py-3 text-[13px] leading-relaxed text-muted-foreground">
-                <p class="font-semibold text-foreground">{{ t('checkout.guestInstructions.title') }}</p>
-                <ul class="mt-1.5 list-disc space-y-1 pl-5">
-                  <li id="sp-guest-email-hint">{{ t('checkout.guestInstructions.email') }}</li>
-                  <li id="sp-guest-password-hint">{{ t('checkout.guestInstructions.password') }}</li>
-                </ul>
-              </div>
-            </div>
-            <div v-else class="text-xs text-muted-foreground">
-              <RouterLink :to="checkoutLoginTo" class="font-semibold text-foreground underline underline-offset-4">
-                {{ t('checkout.goLogin') }}
-              </RouterLink>
-            </div>
-          </section>
         </div>
 
         <!-- Right Sticky Payment & Summary Card (430px) -->
@@ -256,19 +258,19 @@
             </div>
             <div v-if="hasPositiveAmount(previewCoupon)" class="flex justify-between text-emerald-600 dark:text-emerald-400">
               <span>{{ t('checkout.previewCoupon') }}</span>
-              <span class="font-mono tabular-nums">-{{ formatDiscountPrice(previewCoupon, previewCurrency) }}</span>
+              <span class="font-mono tabular-nums">{{ formatDiscountPrice(previewCoupon, previewCurrency) }}</span>
             </div>
             <div v-if="hasPositiveAmount(previewPromotion)" class="flex justify-between text-emerald-600 dark:text-emerald-400">
               <span>{{ t('checkout.previewPromotion') }}</span>
-              <span class="font-mono tabular-nums">-{{ formatDiscountPrice(previewPromotion, previewCurrency) }}</span>
+              <span class="font-mono tabular-nums">{{ formatDiscountPrice(previewPromotion, previewCurrency) }}</span>
             </div>
             <div v-if="hasPositiveAmount(previewWholesale)" class="flex justify-between text-emerald-600 dark:text-emerald-400">
               <span>{{ t('checkout.previewWholesale') }}</span>
-              <span class="font-mono tabular-nums">-{{ formatDiscountPrice(previewWholesale, previewCurrency) }}</span>
+              <span class="font-mono tabular-nums">{{ formatDiscountPrice(previewWholesale, previewCurrency) }}</span>
             </div>
             <div v-if="hasPositiveAmount(previewMemberDiscount)" class="flex justify-between text-emerald-600 dark:text-emerald-400">
               <span>{{ t('checkout.previewMemberDiscount') }}</span>
-              <span class="font-mono tabular-nums">-{{ formatDiscountPrice(previewMemberDiscount, previewCurrency) }}</span>
+              <span class="font-mono tabular-nums">{{ formatDiscountPrice(previewMemberDiscount, previewCurrency) }}</span>
             </div>
             <div v-if="invoiceEnabled && invoiceRequested && hasPositiveAmount(previewInvoiceFee)" class="flex justify-between text-foreground">
               <span>{{ t('invoice.surchargeLabel', { rate: invoiceRatePercent }) }}</span>
@@ -369,7 +371,7 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import { ArrowRight, Check } from 'lucide-vue-next'
+import { ArrowRight, Check, ChevronDown, Mail, ShieldCheck, TicketPercent } from 'lucide-vue-next'
 import { pageAlertToneClass, pageAlertVariant } from '../../utils/alerts'
 import ImageCaptcha from '../../components/captcha/ImageCaptcha.vue'
 import TurnstileCaptcha from '../../components/captcha/TurnstileCaptcha.vue'
@@ -395,7 +397,7 @@ const {
   invoiceTitleSuggestions, invoiceTitleSearching, invoiceTitleDropdownOpen, invoiceTitleActiveIndex,
   handleInvoiceTitleInput, handleInvoiceTitleFocus, handleInvoiceTitleBlur, handleInvoiceTitleKeydown, selectInvoiceTitleSuggestion,
   invoiceEmail, invoiceSyncEmail, canSyncInvoiceEmail, invoiceRemark, invoiceRatePercent, previewInvoiceFee,
-  checkoutMode, checkoutLoginTo, canGuestCheckout, isGuestCheckout, guestEmail, guestPassword,
+  checkoutLoginTo, hasDirectItems, isGuestCheckout, guestEmail, guestPassword,
   guestCaptchaEnabled, captchaProvider, guestCaptchaPayload, guestTurnstileToken, guestTurnstileSiteKey,
   guestImageCaptchaRef, guestTurnstileRef, handleGuestCaptchaConfigStale,
   previewCurrency, previewOriginal, previewCoupon, previewPromotion, previewWholesale, previewMemberDiscount, previewTotal,

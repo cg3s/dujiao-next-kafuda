@@ -193,9 +193,9 @@ func DefaultOrderEmailTemplateSetting() OrderEmailTemplateSetting {
 			},
 		},
 		GuestTip: OrderEmailGuestTip{
-			ZHCN: "游客订单可使用下单邮箱与订单密码在网站查询订单详情。",
-			ZHTW: "遊客訂單可使用下單信箱與訂單密碼在網站查詢訂單詳情。",
-			ENUS: "Guest orders can be queried on the site using the checkout email and order password.",
+			ZHCN: "请使用下单时填写的邮箱和自行设置的查单密码，在本站查看订单详情。",
+			ZHTW: "請使用下單時填寫的信箱和自行設定的查單密碼，在本站查看訂單詳情。",
+			ENUS: "To view your order on our site, use the email and order lookup password you entered at checkout.",
 		},
 		FulfillmentAttachmentTip: OrderEmailFulfillmentAttachmentTip{
 			ZHCN: "交付内容较多，已作为附件发送，请查看邮件附件获取完整交付内容。",
