@@ -17,7 +17,7 @@
           role="dialog"
           aria-modal="true"
           :aria-label="productTitle"
-          class="sp-detail-panel flex max-h-[86vh] w-full flex-col overflow-hidden rounded-t-[24px] border-t border-border bg-card shadow-2xl sm:h-full sm:max-h-none sm:w-[min(560px,92vw)] sm:rounded-none sm:border-l sm:border-t-0"
+          class="sp-detail-panel flex max-h-[86vh] w-full flex-col overflow-hidden border-t border-border bg-card shadow-2xl max-sm:rounded-b-none! sm:h-full sm:max-h-none sm:w-[min(560px,92vw)] sm:rounded-r-none! sm:border-l sm:border-t-0"
         >
           <!-- Mobile Grab Handle -->
           <div class="flex justify-center pt-2.5 sm:hidden" aria-hidden="true">
