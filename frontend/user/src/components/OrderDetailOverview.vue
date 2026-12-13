@@ -57,10 +57,10 @@
       </button>
     </div>
     <dl v-show="expanded && detailRows.length" :id="detailsId"
-      class="mt-3 grid gap-x-8 gap-y-2 border-t pt-4 text-sm sm:grid-cols-2">
-      <div v-for="row in detailRows" :key="row.label" class="flex min-w-0 flex-wrap justify-between gap-x-3 gap-y-1">
-        <dt class="text-muted-foreground">{{ t(row.label) }}</dt>
-        <dd class="min-w-0 break-words tabular-nums" :class="{ 'text-emerald-700 dark:text-emerald-400': row.discount }">{{ row.value }}</dd>
+      class="mt-3 grid grid-cols-[fit-content(40%)_minmax(0,1fr)] items-baseline gap-x-3 gap-y-2 border-t border-border/80 pt-3.5 text-[13px] leading-5 sm:flex sm:flex-wrap sm:gap-x-10">
+      <div v-for="row in detailRows" :key="row.label" class="contents sm:flex sm:min-w-0 sm:items-baseline sm:gap-x-2.5">
+        <dt class="text-muted-foreground sm:shrink-0">{{ t(row.label) }}</dt>
+        <dd class="min-w-0 font-medium tabular-nums wrap-anywhere" :class="{ 'text-emerald-700 dark:text-emerald-400': row.discount }">{{ row.value }}</dd>
       </div>
     </dl>
     <div class="mt-4 flex flex-wrap justify-end gap-3 empty:hidden">
