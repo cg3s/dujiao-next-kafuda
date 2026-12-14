@@ -86,6 +86,7 @@
           :key="`hosted-${hostedRechargeOrderNo}`"
           class="mb-[18px]"
           :order-no="hostedRechargeOrderNo"
+          :tier="hostedTier"
           :guest-auth="auth"
           :status="hostedRechargeStatus"
           :unavailable="hostedRechargeUnavailable"
@@ -146,7 +147,7 @@ const { t } = useI18n()
 
 const {
   directOrderNo, directStatus, directStatusUnavailable, refreshDirectStatus,
-  hostedRechargeOrderNo, hostedRechargeStatus, hostedRechargeUnavailable, refreshHostedRechargeStatus,
+  hostedTier, hostedRechargeOrderNo, hostedRechargeStatus, hostedRechargeUnavailable, refreshHostedRechargeStatus,
   order, authError, auth, viewState, handleAuthSubmit, clearAuth,
   fulfillmentDownloading, handleDownloadFulfillment,
   statusLabel, statusVariant, fulfillmentTypeLabelText, fulfillmentStatusLabelText,

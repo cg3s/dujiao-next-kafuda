@@ -334,6 +334,14 @@
       "account": "Confirm Account",
       "fulfillment": "Auto Recharge"
     },
+    "success": {
+      "subscription": "Your ChatGPT {tier} is ready!",
+      "credits": "Your Codex credits are ready!",
+      "title": "Recharge complete!",
+      "prompt": "What will you ask first?",
+      "coding": "What will you build next with Codex?",
+      "open": "Open ChatGPT"
+    },
     "submit": {
       "title": "Submit ChatGPT Recharge Credentials",
       "resubmitTitle": "Resubmit Credentials (Free Retry)",
@@ -1851,7 +1859,7 @@
     "cancelFailed": "Cancel failed, please try again",
     "createdAtLabel": "Order time",
     "amountTitle": "Amount details",
-    "breakdown": "Order breakdown",
+    "specification": "Product variant",
     "amountOriginal": "Original amount",
     "amountDiscount": "Coupon amount",
     "amountTotal": "Total amount",

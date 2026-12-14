@@ -1,4 +1,4 @@
-import { formatDirectSkuRegionLabel, getDirectSkuRegion, isHostedRechargeType, isSingleItemDirectType } from './directPurchase.ts'
+import { formatDirectSkuRegionLabel, getDirectSkuRegion, isDirectCreditSku, isHostedRechargeType, isSingleItemDirectType } from './directPurchase.ts'
 import { resolveLocalizedSpecName } from './sku.ts'
 import { amountToCents } from './money.ts'
 import {
@@ -122,16 +122,33 @@ export function orderReceipt(order: OrderDisplayData, item?: OrderDisplayItem) {
   }
 
   const times = []
-  if (order.canceled_at) times.push({ label: 'orderDetail.canceledAtLabel', value: order.canceled_at })
+  if (order.created_at) times.push({ label: 'orderDetail.createdAtLabel', value: order.created_at })
   if (order.paid_at) times.push({ label: 'orderDetail.paidAtLabel', value: order.paid_at })
   else if (order.expires_at && ['pending_payment', 'expired'].includes(order.status)) {
     times.push({ label: 'orderDetail.expiresAtLabel', value: order.expires_at })
   }
-  if (order.created_at) times.push({ label: 'orderDetail.createdAtLabel', value: order.created_at })
-  return { method, amounts, primaryTime: times[0], otherTimes: times.slice(1) }
+  if (order.canceled_at) times.push({ label: 'orderDetail.canceledAtLabel', value: order.canceled_at })
+  return { method, amounts, times }
 }
 
-// Use the purchased plan, never a live catalog lookup. Keep the full SKU in order details.
+export type HostedRechargeTier = 'Plus' | 'Pro' | 'Go' | 'credits' | ''
+
+// Identify the subscription from the purchased SKU, including older localized snapshots.
+export function hostedRechargeTier(item: OrderDisplayItem | undefined, locale: string): HostedRechargeTier {
+  if (!item?.sku_snapshot || !isHostedRechargeType(item.fulfillment_type)) return ''
+  const sku = item.sku_snapshot
+  const plan = getHostedRechargeSkuPlan(sku)
+  const name = resolveLocalizedSpecName(sku.spec_values, locale)
+  if (isDirectCreditSku(sku, `${plan} ${name}`)) return 'credits'
+  const tier = /^(plus|pro|go)(?:_|$)/.exec(plan)?.[1]
+    ?? /^(?:chatgpt\s+)?(plus|pro|go)\b/i.exec(name)?.[1]?.toLowerCase()
+  if (tier === 'plus') return 'Plus'
+  if (tier === 'pro') return 'Pro'
+  if (tier === 'go') return 'Go'
+  return ''
+}
+
+// Use the purchased plan, never a live catalog lookup.
 export function orderPlanLabel(item: OrderDisplayItem, locale: string, oneMonth: string): string {
   const sku = item.sku_snapshot
   if (!sku || !isSingleItemDirectType(item.fulfillment_type)) return ''
@@ -142,6 +159,9 @@ export function orderPlanLabel(item: OrderDisplayItem, locale: string, oneMonth:
   const localName = resolveLocalizedSpecName(spec, locale)
   const plan = getHostedRechargeSkuPlan(sku)
   if (plan !== UNKNOWN_HOSTED_PLAN) {
+    if (isHostedRechargeType(item.fulfillment_type) && plan === 'go_1m' && !localName) {
+      return `${formatHostedPlanLabel('go')} ${oneMonth}`
+    }
     const formatted = formatHostedPlanLabel(plan, oneMonth)
     if (isHostedRechargeType(item.fulfillment_type) && formatted !== formatHostedPlanLabel(plan)) return formatted
     if (!localName && (spec?.plan || /^codex_\d+$/.test(plan))) return formatted

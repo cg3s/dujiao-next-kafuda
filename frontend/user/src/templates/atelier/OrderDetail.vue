@@ -95,6 +95,7 @@
           :key="`hosted-${hostedRechargeOrderNo}`"
           class="mb-[18px]"
           :order-no="hostedRechargeOrderNo"
+          :tier="hostedTier"
           :status="hostedRechargeStatus"
           :unavailable="hostedRechargeUnavailable"
           :format-date="formatDate"
@@ -157,7 +158,7 @@ const { t } = useI18n()
 const {
   adminAssist,
   directOrderNo, directStatus, directStatusUnavailable, refreshDirectStatus,
-  hostedRechargeOrderNo, hostedRechargeStatus, hostedRechargeUnavailable, refreshHostedRechargeStatus,
+  hostedTier, hostedRechargeOrderNo, hostedRechargeStatus, hostedRechargeUnavailable, refreshHostedRechargeStatus,
   loading, order, debouncedLoadOrder, cancelOrder,
   statusLabel, statusVariant, fulfillmentTypeLabelText, fulfillmentStatusLabelText,
   formatDate, getLocalizedText, formatMoney, formatDiscountMoney, hasDiscountAmount, hasAmount,

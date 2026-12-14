@@ -65,6 +65,7 @@
               v-if="hostedRechargeOrderNo"
               :key="`hosted-${hostedRechargeOrderNo}`"
               :order-no="hostedRechargeOrderNo"
+              :tier="hostedTier"
               :guest-auth="auth"
               :status="hostedRechargeStatus"
               :unavailable="hostedRechargeUnavailable"
@@ -120,7 +121,7 @@ const { t } = useI18n()
 
 const {
   order, directOrderNo, directStatus, directStatusUnavailable, refreshDirectStatus,
-  hostedRechargeOrderNo, hostedRechargeStatus, hostedRechargeUnavailable, refreshHostedRechargeStatus,
+  hostedTier, hostedRechargeOrderNo, hostedRechargeStatus, hostedRechargeUnavailable, refreshHostedRechargeStatus,
   authError, auth, viewState, handleAuthSubmit, clearAuth,
   fulfillmentDownloading, handleDownloadFulfillment,
   invoiceDownloading, handleDownloadInvoice,

@@ -1661,7 +1661,7 @@
     "cancelFailed": "取消失败，请稍后重试",
     "createdAtLabel": "下单时间",
     "amountTitle": "金额明细",
-    "breakdown": "订单明细",
+    "specification": "商品规格",
     "amountOriginal": "原始金额",
     "amountDiscount": "礼券金额",
     "amountTotal": "实付金额",
@@ -1863,6 +1863,14 @@
       "payment": "订单付款",
       "account": "填写并确认账号",
       "fulfillment": "自动充值履约"
+    },
+    "success": {
+      "subscription": "你的 ChatGPT {tier} 已开通！",
+      "credits": "你的 Codex 点数已到账！",
+      "title": "充值成功，开始使用 ChatGPT 吧！",
+      "prompt": "想好要问的第一个问题了吗？",
+      "coding": "准备好用 Codex 实现下一个想法了吗？",
+      "open": "打开 ChatGPT"
     },
     "submit": {
       "title": "提交 ChatGPT 充值资料",

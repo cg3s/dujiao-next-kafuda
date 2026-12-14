@@ -16,11 +16,27 @@ import {
 } from '../src/utils/directPurchase.ts'
 import {
   hostedRechargeStatusOrderNo,
+  hostedRechargeSteps,
   isHostedRechargeOrder,
   isHostedRechargeOrderFulfillment,
   isTerminalHostedRechargeStage,
   parseHostedRechargeStatus,
 } from '../src/utils/hostedRechargeStatus.ts'
+
+test('connected recharge steps track confirmation, retries, fulfillment and terminal states', () => {
+  const steps = (stage: Parameters<typeof hostedRechargeSteps>[0]) => hostedRechargeSteps(stage).map(step => step.state)
+  assert.deepEqual(steps('waiting_payment'), ['active', 'pending', 'pending'])
+  assert.deepEqual(steps('waiting_procurement'), ['done', 'pending', 'pending'])
+  assert.deepEqual(steps('procurement_blocked'), ['done', 'pending', 'pending'])
+  assert.deepEqual(steps('waiting_submit'), ['done', 'active', 'pending'])
+  assert.deepEqual(steps('resubmit_required'), ['done', 'active', 'pending'])
+  assert.deepEqual(steps('recharging'), ['done', 'done', 'active'])
+  assert.deepEqual(steps('manual_review'), ['done', 'done', 'active'])
+  assert.deepEqual(steps('refunding'), ['done', 'done', 'active'])
+  assert.deepEqual(steps('succeeded'), ['done', 'done', 'done'])
+  assert.deepEqual(steps('closed'), ['pending', 'pending', 'pending'])
+  assert.deepEqual(steps('refunded'), ['done', 'done', 'pending'])
+})
 
 test('hosted recharge type helpers stay distinct from gpt_direct while sharing single-item checkout rules', () => {
   assert.equal(isHostedRechargeType(HOSTED_RECHARGE), true)
@@ -219,6 +235,9 @@ test('storefront translations are white-labeled and contain no quefa, tibo.ink, 
     assert.equal(json.hostedRecharge?.entry, undefined, `${locale} must not define hostedRecharge.entry`)
     assert.ok(json.hostedRecharge?.progress?.waiting_submit, `${locale} missing waiting_submit`)
     assert.ok(json.hostedRecharge?.stageHints?.resubmit_required, `${locale} missing resubmit_required`)
+    assert.match(json.hostedRecharge.success.subscription, /\{tier\}/)
+    for (const key of ['credits', 'title', 'prompt', 'coding', 'open']) assert.ok(json.hostedRecharge.success[key])
+    assert.ok(json.orderDetail.specification)
   }
 })
 

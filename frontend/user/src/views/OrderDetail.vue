@@ -80,6 +80,7 @@
               v-if="hostedRechargeOrderNo"
               :key="`hosted-${hostedRechargeOrderNo}`"
               :order-no="hostedRechargeOrderNo"
+              :tier="hostedTier"
               :status="hostedRechargeStatus"
               :unavailable="hostedRechargeUnavailable"
               :format-date="formatDate"
@@ -139,6 +140,6 @@ const {
   invoiceDownloading, handleDownloadInvoice,
   fulfillmentDownloading, handleDownloadFulfillment,
   directOrderNo, directStatus, directStatusUnavailable, refreshDirectStatus,
-  hostedRechargeOrderNo, hostedRechargeStatus, hostedRechargeUnavailable, refreshHostedRechargeStatus,
+  hostedTier, hostedRechargeOrderNo, hostedRechargeStatus, hostedRechargeUnavailable, refreshHostedRechargeStatus,
 } = useOrderDetail()
 </script>

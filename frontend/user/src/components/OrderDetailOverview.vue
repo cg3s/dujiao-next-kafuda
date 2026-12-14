@@ -1,10 +1,10 @@
 <template>
   <section class="theme-float rounded-[22px] bg-card p-5 md:p-6">
-    <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-      <div class="flex min-w-0 flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+    <div class="flex flex-wrap items-center justify-between gap-x-1.5 gap-y-2 sm:gap-x-4">
+      <div class="flex min-w-0 flex-wrap items-center gap-x-1 text-xs text-muted-foreground sm:gap-x-2">
         {{ t('orders.orderNo') }}
         <div class="flex min-w-0 items-center">
-          <span class="break-all font-mono text-sm font-medium text-foreground">{{ order.order_no }}</span>
+          <span class="break-all font-mono font-medium text-foreground sm:text-sm">{{ order.order_no }}</span>
           <ResellerCopyButton
             :key="order.order_no"
             :value="order.order_no"
@@ -17,15 +17,12 @@
       <Badge :variant="statusVariant(order.status)" size="sm">{{ statusLabel(order.status) }}</Badge>
     </div>
     <div class="mt-3 flex flex-wrap items-center justify-between gap-3 border-t pt-4">
-      <div v-if="summaryItem" class="flex min-w-0 items-center gap-3">
+      <div v-if="summaryItem" class="flex min-w-0 items-center gap-2 sm:gap-3">
         <div v-if="orderItemImage(summaryItem)" class="size-11 shrink-0 overflow-hidden rounded-xl bg-secondary sm:size-12">
           <SmartImage :src="orderItemImage(summaryItem)" alt="" img-class="size-full object-contain" />
         </div>
         <div class="min-w-0">
-          <div class="flex flex-wrap items-baseline gap-x-2 break-words text-lg font-semibold tracking-tight">
-            <span>{{ getLocalizedText(summaryItem.title) }}</span>
-            <span v-if="plan">{{ plan }}</span>
-          </div>
+          <div class="break-words font-semibold tracking-tight sm:text-lg">{{ productTitle }}</div>
           <div class="mt-1 flex flex-wrap gap-x-2 text-xs text-muted-foreground">
             <span>{{ fulfillmentTypeLabelText(summaryItem.fulfillment_type) }}</span>
             <span>× {{ summaryItem.quantity }}</span>
@@ -33,34 +30,23 @@
         </div>
       </div>
       <div class="space-y-1">
-        <div class="flex flex-wrap items-baseline gap-x-2">
+        <div class="flex flex-wrap items-baseline gap-x-2" :class="{ 'min-[360px]:max-sm:flex-col min-[360px]:max-sm:items-end': summaryItem }">
           <span class="text-xs text-muted-foreground">{{ t(amountLabel) }}</span>
-          <span class="text-lg font-bold tabular-nums">{{ formatMoney(order.total_amount, order.currency) }}</span>
+          <span class="font-bold tabular-nums sm:text-lg">{{ formatMoney(order.total_amount, order.currency) }}</span>
         </div>
         <div v-if="hasDiscountAmount(order.refunded_amount)" class="text-xs font-medium text-amber-700 dark:text-amber-400">
           {{ t('orderDetail.amountRefunded') }} {{ formatMoney(order.refunded_amount, order.currency) }}
         </div>
       </div>
     </div>
-    <div v-if="receipt.method || receipt.primaryTime || detailRows.length" class="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-muted-foreground">
-      <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span v-if="receipt.method">{{ t(receipt.method) }}</span>
-        <span v-if="receipt.primaryTime">
-          {{ t(receipt.primaryTime.label) }} <time :datetime="receipt.primaryTime.value">{{ formatDate(receipt.primaryTime.value) }}</time>
-        </span>
-      </div>
-      <button v-if="detailRows.length" type="button" :aria-controls="detailsId" :aria-expanded="expanded"
-        class="inline-flex min-h-8 items-center gap-1 rounded-lg font-medium text-foreground hover:underline"
-        @click="expanded = !expanded">
-        {{ t('orderDetail.breakdown') }}
-        <ChevronDown class="size-3.5 motion-safe:transition-transform" :class="{ 'rotate-180': expanded }" aria-hidden="true" />
-      </button>
-    </div>
-    <dl v-show="expanded && detailRows.length" :id="detailsId"
-      class="mt-3 grid grid-cols-[fit-content(40%)_minmax(0,1fr)] items-baseline gap-x-3 gap-y-2 border-t border-border/80 pt-3.5 text-[13px] leading-5 sm:flex sm:flex-wrap sm:gap-x-10">
-      <div v-for="row in detailRows" :key="row.label" class="contents sm:flex sm:min-w-0 sm:items-baseline sm:gap-x-2.5">
-        <dt class="text-muted-foreground sm:shrink-0">{{ t(row.label) }}</dt>
-        <dd class="min-w-0 font-medium tabular-nums wrap-anywhere" :class="{ 'text-emerald-700 dark:text-emerald-400': row.discount }">{{ row.value }}</dd>
+    <dl v-if="detailRows.length" class="mt-5 grid grid-cols-2 gap-y-4 text-[13px] leading-5 lg:grid-cols-4 lg:gap-x-5">
+      <div v-for="row in detailRows" :key="row.label"
+        class="min-w-0 max-lg:odd:pr-2 max-lg:even:border-l max-lg:even:pl-2 lg:not-nth-[4n+1]:border-l lg:not-nth-[4n+1]:pl-5">
+        <dt class="text-xs text-muted-foreground">{{ t(row.label) }}</dt>
+        <dd class="mt-1 font-medium tabular-nums wrap-anywhere" :class="{ 'text-emerald-700 dark:text-emerald-400': row.discount }">
+          <time v-if="row.datetime" class="block text-balance max-sm:text-xs" :datetime="row.datetime">{{ row.value }}</time>
+          <template v-else>{{ row.value }}</template>
+        </dd>
       </div>
     </dl>
     <div class="mt-4 flex flex-wrap justify-end gap-3 empty:hidden">
@@ -196,15 +182,15 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, toRef, useId } from 'vue'
-import { Check, ChevronDown, Copy, Download, Info } from 'lucide-vue-next'
+import { computed, toRef } from 'vue'
+import { Check, Copy, Download, Info } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import ResellerCopyButton from './reseller-console/ResellerCopyButton.vue'
 import SmartImage from './SmartImage.vue'
 import { useOrderDisplayHelpers } from '../composables/useOrderDisplayHelpers'
-import { orderPlanLabel, orderProductGroups, orderReceipt, singleRechargeItem, type OrderDisplayData } from '../utils/orderPresentation'
+import { orderPlanLabel, orderReceipt, type OrderDisplayData } from '../utils/orderPresentation'
 
 const props = defineProps<{
   order: OrderDisplayData
@@ -218,6 +204,7 @@ const emit = defineEmits<{
 }>()
 const { t, locale } = useI18n()
 const {
+  groups, summaryItem, hostedTier,
   statusLabel, statusVariant, fulfillmentTypeLabelText, fulfillmentStatusLabelText,
   formatDate, getLocalizedText, formatMoney, formatDiscountMoney, hasDiscountAmount,
   orderItemImage, orderItemSkuText, manualSubmissionRows,
@@ -226,31 +213,36 @@ const {
   fulfillmentCopied, handleCopyFulfillment,
 } = useOrderDisplayHelpers(toRef(props, 'order'))
 
-const groups = computed(() => orderProductGroups(props.order))
 const split = computed(() => groups.value.length > 1)
-const summaryItem = computed(() => singleRechargeItem(props.order, groups.value))
 const plan = computed(() => summaryItem.value
   ? orderPlanLabel(summaryItem.value, locale.value, t('hostedRecharge.oneMonth'))
   : '')
+const productTitle = computed(() => {
+  const title = getLocalizedText(summaryItem.value?.title)
+  if (hostedTier.value === 'credits') return title || plan.value
+  const suffix = hostedTier.value || plan.value
+  return suffix && !title.includes(suffix) ? [title, suffix].filter(Boolean).join(' ') : title
+})
 const amountLabel = computed(() => {
   if (props.order.status === 'pending_payment') return 'payment.payableAmountLabel'
   if (!props.order.paid_at && ['canceled', 'expired'].includes(props.order.status)) return 'checkout.totalLabel'
   return 'orderDetail.amountTotal'
 })
-const detailsId = useId()
-const expanded = ref(false)
-const receipt = computed(() => orderReceipt(props.order, summaryItem.value))
 const detailRows = computed(() => {
-  const rows = []
+  const rows: { label: string; value: string; discount?: boolean; datetime?: string }[] = []
   const item = summaryItem.value
-  const sku = item?.sku_snapshot && orderItemSkuText(item)
-  if (sku && sku !== plan.value) rows.push({ label: 'orderDetail.itemSkuLabel', value: sku, discount: false })
-  for (const { label, value, discount } of receipt.value.amounts) {
+  const receipt = orderReceipt(props.order, item)
+  if (item?.sku_snapshot) {
+    const sku = hostedTier.value && plan.value ? plan.value : orderItemSkuText(item)
+    if (sku && !productTitle.value.endsWith(sku)) rows.push({ label: 'orderDetail.specification', value: sku })
+  }
+  if (receipt.method) rows.push({ label: 'checkout.paymentMethod', value: t(receipt.method) })
+  for (const { label, value } of receipt.times) {
+    rows.push({ label, value: formatDate(value), datetime: value })
+  }
+  for (const { label, value, discount } of receipt.amounts) {
     const format = discount ? formatDiscountMoney : formatMoney
     rows.push({ label, value: format(value, props.order.currency), discount })
-  }
-  for (const { label, value } of receipt.value.otherTimes) {
-    rows.push({ label, value: formatDate(value), discount: false })
   }
   return rows
 })

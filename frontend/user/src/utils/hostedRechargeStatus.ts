@@ -17,6 +17,18 @@ export const HOSTED_RECHARGE_STAGES = [
 export type HostedRechargeStage = typeof HOSTED_RECHARGE_STAGES[number]
 export type TerminalHostedRechargeStage = Extract<HostedRechargeStage, 'succeeded' | 'closed' | 'refunded'>
 
+export function hostedRechargeSteps(stage: HostedRechargeStage) {
+  const paid = stage !== 'waiting_payment' && stage !== 'closed'
+  const confirming = stage === 'waiting_submit' || stage === 'resubmit_required'
+  const processing = stage === 'recharging' || stage === 'manual_review' || stage === 'refunding'
+  const succeeded = stage === 'succeeded'
+  return [
+    { key: 'payment', state: paid ? 'done' : stage === 'waiting_payment' ? 'active' : 'pending' },
+    { key: 'account', state: confirming ? 'active' : processing || succeeded || stage === 'refunded' ? 'done' : 'pending' },
+    { key: 'fulfillment', state: succeeded ? 'done' : processing ? 'active' : 'pending' },
+  ] as const
+}
+
 export interface HostedRechargeStatus {
   stage: HostedRechargeStage
   progress_stage?: string

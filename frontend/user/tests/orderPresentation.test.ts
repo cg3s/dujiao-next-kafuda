@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { orderPlanLabel, orderProductGroups, orderReceipt, singleRechargeItem, type OrderDisplayData } from '../src/utils/orderPresentation.ts'
+import { hostedRechargeTier, orderPlanLabel, orderProductGroups, orderReceipt, singleRechargeItem, type OrderDisplayData, type OrderDisplayItem } from '../src/utils/orderPresentation.ts'
 
 const parent = { order_no: 'ORDER', status: 'completed', currency: 'CNY' }
 const voucher = { fulfillment_type: 'auto', quantity: 2, instructions: { 'en-US': 'Redeem your voucher' } }
@@ -28,8 +28,10 @@ test('a full online payment uses one total and hides the payment deadline after 
   })
   assert.equal(receipt.method, 'orderDetail.amountOnlinePaid')
   assert.deepEqual(receipt.amounts, [])
-  assert.deepEqual(receipt.primaryTime, { label: 'orderDetail.paidAtLabel', value: 'paid' })
-  assert.deepEqual(receipt.otherTimes, [{ label: 'orderDetail.createdAtLabel', value: 'created' }])
+  assert.deepEqual(receipt.times, [
+    { label: 'orderDetail.createdAtLabel', value: 'created' },
+    { label: 'orderDetail.paidAtLabel', value: 'paid' },
+  ])
 })
 
 test('breakdown keeps individual discounts and split payments without counting item allocations twice', () => {
@@ -55,12 +57,25 @@ test('breakdown keeps individual discounts and split payments without counting i
 test('only pending and expired unpaid orders display a payment deadline', () => {
   const order = { ...parent, created_at: 'created', expires_at: 'deadline' }
   for (const status of ['pending_payment', 'expired']) {
-    assert.equal(orderReceipt({ ...order, status }).primaryTime?.value, 'deadline')
+    assert.deepEqual(orderReceipt({ ...order, status }).times.map(row => row.value), ['created', 'deadline'])
   }
   const canceled = orderReceipt({ ...order, status: 'canceled', canceled_at: 'canceled' })
-  assert.equal(canceled.primaryTime?.value, 'canceled')
-  assert.deepEqual(canceled.otherTimes.map(row => row.value), ['created'])
-  assert.equal(orderReceipt(order).primaryTime?.value, 'created')
+  assert.deepEqual(canceled.times.map(row => row.value), ['created', 'canceled'])
+  assert.deepEqual(orderReceipt(order).times.map(row => row.value), ['created'])
+})
+
+test('success titles identify the purchased subscription, credit packs and unknown plans separately', () => {
+  const tier = (sku_snapshot: OrderDisplayItem['sku_snapshot'], fulfillment_type = 'hosted_recharge') =>
+    hostedRechargeTier({ fulfillment_type, sku_snapshot }, 'zh-CN')
+  assert.equal(tier({ sku_code: 'chatgpt_plus_pro20x_ph_1m' }), 'Plus')
+  assert.equal(tier({ spec_values: { product_code: 'chatgpt_pro_20x_us_1m' } }, 'quefa_hosted'), 'Pro')
+  assert.equal(tier({ spec_values: { plan: 'go_1m' } }), 'Go')
+  assert.equal(tier({ spec_values: { 'zh-CN': 'Plus 20美元' } }), 'Plus')
+  assert.equal(tier({ spec_values: { product_code: 'codex_250' } }), 'credits')
+  assert.equal(tier({ spec_values: { plan: 'codex_500', 'zh-CN': 'Pro' } }), 'credits')
+  assert.equal(tier({ sku_code: 'chatgpt_plus_1m' }, 'gpt_direct'), '')
+  assert.equal(tier({ sku_code: 'other_plan' }), '')
+  assert.equal(tier(undefined), '')
 })
 
 test('a single child shows its items once and keeps the actual delivery and download order number', () => {
@@ -132,6 +147,8 @@ test('monthly order labels use the purchased tier and the localized duration, om
       const item = { fulfillment_type: 'hosted_recharge', sku_snapshot: { spec_values: { plan, [locale]: 'Legacy · CL · 2' } } }
       assert.equal(orderPlanLabel(item, locale, month), name + ' ' + month)
     }
+    const go = { fulfillment_type: 'hosted_recharge', sku_snapshot: { spec_values: { product_code: 'chatgpt_go_1m' } } }
+    assert.equal(orderPlanLabel(go, locale, month), 'Go ' + month)
   }
 })
 

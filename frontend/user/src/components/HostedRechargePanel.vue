@@ -1,18 +1,18 @@
 <template>
-  <section class="rounded-2xl border bg-card p-5 md:p-6 space-y-5" aria-live="polite">
+  <section class="theme-float space-y-5 rounded-[22px] bg-card p-5 md:p-6" aria-live="polite">
     <!-- Header & Refresh -->
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div class="flex flex-wrap items-center gap-2.5">
         <h2 class="text-lg font-bold tracking-tight">{{ t('hostedRecharge.progress.title') }}</h2>
-        <Badge v-if="status" :variant="stageBadgeVariant" size="sm" class="rounded-full">
+        <Badge v-if="status && !succeeded" :variant="stageBadgeVariant" size="sm" class="rounded-full">
           {{ t(`hostedRecharge.progress.${status.stage}`) }}
         </Badge>
-        <Badge v-if="status?.attempt_no && status.attempt_no > 0" variant="neutral" size="sm" class="rounded-full">
+        <Badge v-if="!succeeded && status?.attempt_no" variant="neutral" size="sm" class="rounded-full">
           {{ t('hostedRecharge.summary.attempt', { count: status.attempt_no }) }}
         </Badge>
       </div>
-      <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span v-if="status && !(status.stage === 'succeeded' && status.completed_at)" class="text-xs text-muted-foreground">
+      <div v-if="!succeeded" class="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span v-if="status" class="text-xs text-muted-foreground">
           {{ t('hostedRecharge.progress.updated', { time: formatDate(status.progress_updated_at || status.updated_at) }) }}
         </span>
         <Button type="button" variant="outline" size="sm" class="rounded-full"
@@ -23,35 +23,32 @@
       </div>
     </div>
 
-    <!-- 3-Step Progress Stepper (aligned with official Quefa redeem flow) -->
-    <ol v-if="status" class="grid grid-cols-1 gap-2 sm:grid-cols-3" :aria-label="t('hostedRecharge.progress.title')">
-      <li
-        v-for="step in stepperItems"
-        :key="step.key"
-        class="flex items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs font-medium transition-colors"
-        :class="step.state === 'done'
-          ? 'border-emerald-200 bg-emerald-50/70 text-emerald-800 dark:border-emerald-800/60 dark:bg-emerald-950/30 dark:text-emerald-200'
-          : step.state === 'active'
-            ? 'border-primary/60 bg-primary/10 text-primary'
-            : 'border-border bg-secondary/40 text-muted-foreground'"
-      >
-        <span
-          class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold"
+    <ol v-if="status" class="grid grid-cols-3 py-1" :aria-label="t('hostedRecharge.progress.title')">
+      <li v-for="(step, index) in stepperItems" :key="step.key"
+        class="relative flex min-w-0 flex-col items-center gap-2 text-center"
+        :aria-current="step.state === 'active' ? 'step' : undefined">
+        <span v-if="index" aria-hidden="true" class="absolute right-1/2 top-3.5 h-[3px] w-full -translate-y-1/2 rounded-full"
+          :class="step.state === 'pending' ? 'bg-border' : 'bg-green-600 dark:bg-emerald-400'" />
+        <span aria-hidden="true"
+          class="relative z-10 flex size-7 items-center justify-center rounded-full text-xs font-bold transition-colors"
           :class="step.state === 'done'
-            ? 'bg-emerald-600 text-white'
+            ? 'bg-green-600 text-white dark:bg-emerald-400 dark:text-emerald-950'
             : step.state === 'active'
-              ? 'bg-primary text-primary-foreground'
-              : 'bg-muted text-muted-foreground'"
-        >
-          <Check v-if="step.state === 'done'" class="h-3 w-3" />
-          <span v-else>{{ step.index }}</span>
+              ? 'bg-primary text-primary-foreground ring-4 ring-primary/10'
+              : 'bg-secondary text-muted-foreground ring-1 ring-inset ring-border'">
+          <Check v-if="step.state === 'done'" class="size-4" :stroke-width="3" />
+          <template v-else>{{ index + 1 }}</template>
         </span>
-        <span class="truncate">{{ step.label }}</span>
+        <span class="max-w-full text-balance text-xs font-medium leading-5 wrap-anywhere sm:text-sm"
+          :class="{ 'text-primary font-semibold': step.state === 'active', 'text-muted-foreground': step.state === 'pending' }">
+          {{ t(`hostedRecharge.steps.${step.key}`) }}
+          <span v-if="step.state === 'done'" class="sr-only">{{ t('order.status.completed') }}</span>
+        </span>
       </li>
     </ol>
 
     <!-- Status Hint, Granular Progress Stage & Paused Notice -->
-    <div v-if="status" class="space-y-2.5 empty:hidden">
+    <div v-if="status && !succeeded" class="space-y-2.5 empty:hidden">
       <p v-if="showStageHint" class="text-sm text-foreground leading-relaxed">{{ t(`hostedRecharge.stageHints.${status.stage}`) }}</p>
 
       <div
@@ -83,44 +80,42 @@
 
     </div>
 
-    <p v-if="unavailable" class="rounded-xl bg-secondary/60 px-3.5 py-2.5 text-sm text-muted-foreground">
+    <p v-if="unavailable && !succeeded" class="rounded-xl bg-secondary/60 px-3.5 py-2.5 text-sm text-muted-foreground">
       {{ t('hostedRecharge.progress.retrying') }}
     </p>
     <p v-else-if="!status" class="text-sm text-muted-foreground">
       {{ t('common.loading') }}
     </p>
 
-    <!-- Success Receipt Card -->
-    <div
-      v-if="status?.stage === 'succeeded' && (!hideOrderNo || status.account_email_masked || status.completed_at)"
-      class="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 dark:border-emerald-800/60 dark:bg-emerald-950/20 space-y-2.5"
-    >
-      <div class="grid grid-cols-1 gap-2 sm:grid-flow-col sm:auto-cols-fr text-xs">
-        <div v-if="status.account_email_masked">
-          <div class="text-muted-foreground">{{ t('hostedRecharge.summary.targetAccount') }}</div>
-          <div class="mt-0.5 font-semibold text-foreground break-all">{{ status.account_email_masked }}</div>
+    <template v-if="status && succeeded">
+      <HostedRechargeSuccess :tier="tier" />
+      <dl v-if="status.account_email_masked || status.completed_at || !hideOrderNo"
+        class="flex flex-col gap-2 border-t pt-4 text-xs sm:flex-row sm:flex-wrap sm:gap-x-5">
+        <div v-if="status.account_email_masked" class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <dt class="inline-flex items-center gap-1.5 text-muted-foreground">
+            <UserRound class="size-4" aria-hidden="true" />{{ t('hostedRecharge.summary.targetAccount') }}
+          </dt>
+          <dd class="font-medium wrap-anywhere">{{ status.account_email_masked }}</dd>
         </div>
-        <div v-if="status.completed_at">
-          <div class="text-muted-foreground">{{ t('hostedRecharge.summary.completedAt') }}</div>
-          <div class="mt-0.5 font-semibold text-foreground">{{ formatDate(status.completed_at) }}</div>
+        <div v-if="status.completed_at" class="flex flex-wrap items-center gap-x-2 gap-y-1 sm:not-first:border-l sm:not-first:pl-5">
+          <dt class="inline-flex items-center gap-1.5 text-muted-foreground">
+            <Clock3 class="size-4" aria-hidden="true" />{{ t('hostedRecharge.summary.completedAt') }}
+          </dt>
+          <dd class="font-medium tabular-nums"><time :datetime="status.completed_at">{{ formatDate(status.completed_at) }}</time></dd>
         </div>
-        <div v-if="!hideOrderNo">
-          <div class="text-muted-foreground">{{ t('hostedRecharge.summary.orderNo') }}</div>
-          <div class="mt-0.5 flex items-center gap-1.5">
-            <span class="font-mono font-semibold text-foreground">{{ orderNo }}</span>
-            <button
-              type="button"
-              class="inline-flex items-center gap-1 rounded-md border border-border bg-background px-1.5 py-0.5 text-[11px] font-medium text-foreground hover:bg-secondary"
-              @click="copyOrderNo"
-            >
-              <Check v-if="orderNoCopied" class="h-3 w-3 text-emerald-600" />
-              <Copy v-else class="h-3 w-3" />
+        <div v-if="!hideOrderNo" class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 sm:not-first:border-l sm:not-first:pl-5">
+          <dt class="text-muted-foreground">{{ t('hostedRecharge.summary.orderNo') }}</dt>
+          <dd class="flex min-w-0 items-center gap-1.5">
+            <span class="font-mono font-medium wrap-anywhere">{{ orderNo }}</span>
+            <button type="button" class="inline-flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] hover:bg-secondary" @click="copyOrderNo">
+              <Check v-if="orderNoCopied" class="size-3 text-emerald-600" />
+              <Copy v-else class="size-3" />
               {{ orderNoCopied ? t('hostedRecharge.summary.orderNoCopied') : t('hostedRecharge.summary.copyOrderNo') }}
             </button>
-          </div>
+          </dd>
         </div>
-      </div>
-    </div>
+      </dl>
+    </template>
 
     <!-- White-Label In-Page Credential Submission Form -->
     <div
@@ -241,19 +236,22 @@
 <script setup lang="ts">
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { AlertTriangle, Check, Copy, ExternalLink, Loader2, RefreshCw } from 'lucide-vue-next'
+import { AlertTriangle, Check, Clock3, Copy, ExternalLink, Loader2, RefreshCw, UserRound } from 'lucide-vue-next'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { adminAssistOrderAPI, guestOrderAPI, userOrderAPI } from '../api'
 import { ApiRequestError } from '../api/client'
 import { toast } from '../composables/useToast'
-import type { HostedRechargeStatus } from '../utils/hostedRechargeStatus'
+import { hostedRechargeSteps, type HostedRechargeStatus } from '../utils/hostedRechargeStatus'
+import type { HostedRechargeTier } from '../utils/orderPresentation'
+import HostedRechargeSuccess from './HostedRechargeSuccess.vue'
 
 const MAX_CREDENTIAL_BYTES = 256 * 1024
 
 const props = defineProps<{
   orderNo: string
+  tier: HostedRechargeTier
   hideOrderNo?: boolean
   status: HostedRechargeStatus | null
   unavailable: boolean
@@ -267,6 +265,7 @@ const emit = defineEmits<{
 }>()
 
 const { t, te } = useI18n()
+const succeeded = computed(() => props.status?.stage === 'succeeded')
 const submitting = ref(false)
 const sessionInput = ref('')
 const showSession = ref(false)
@@ -321,40 +320,10 @@ const showStageHint = computed(() => {
   return !status.can_submit_redemption || !['waiting_submit', 'resubmit_required'].includes(status.stage)
 })
 
-const stepperItems = computed(() => {
-  const stage = props.status?.stage
-  const paidDone = stage !== undefined && stage !== 'waiting_payment' && stage !== 'closed'
-  const accountDone = stage === 'recharging' || stage === 'succeeded' || stage === 'manual_review' || stage === 'refunding' || stage === 'refunded'
-  const accountActive = stage === 'waiting_submit' || stage === 'resubmit_required'
-  const fulfillmentDone = stage === 'succeeded'
-  const fulfillmentActive = stage === 'recharging' || stage === 'manual_review' || stage === 'refunding'
+const stepperItems = computed(() => props.status ? hostedRechargeSteps(props.status.stage) : [])
 
-  return [
-    {
-      key: 'payment',
-      index: 1,
-      label: t('hostedRecharge.steps.payment'),
-      state: paidDone ? 'done' : 'active',
-    },
-    {
-      key: 'account',
-      index: 2,
-      label: t('hostedRecharge.steps.account'),
-      state: accountDone ? 'done' : accountActive ? 'active' : 'pending',
-    },
-    {
-      key: 'fulfillment',
-      index: 3,
-      label: t('hostedRecharge.steps.fulfillment'),
-      state: fulfillmentDone ? 'done' : fulfillmentActive ? 'active' : 'pending',
-    },
-  ] as const
-})
-
-const stageBadgeVariant = computed<'success' | 'warning' | 'destructive' | 'info' | 'neutral'>(() => {
+const stageBadgeVariant = computed<'warning' | 'destructive' | 'info' | 'neutral'>(() => {
   switch (props.status?.stage) {
-    case 'succeeded':
-      return 'success'
     case 'resubmit_required':
     case 'procurement_blocked':
     case 'manual_review':

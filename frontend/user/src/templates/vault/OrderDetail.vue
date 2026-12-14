@@ -61,6 +61,7 @@
         :key="`hosted-${hostedRechargeOrderNo}`"
         class="mb-[18px]"
         :order-no="hostedRechargeOrderNo"
+        :tier="hostedTier"
         :status="hostedRechargeStatus"
         :unavailable="hostedRechargeUnavailable"
         :format-date="formatDate"
@@ -95,6 +96,6 @@ const {
   adminAssist, loading, order, orderOffline, orderLoadFailed, debouncedLoadOrder, cancelOrder, fulfillmentDownloading, handleDownloadFulfillment,
   statusLabel, statusVariant, formatDate, formatMoney,
   directOrderNo, directStatus, directStatusUnavailable, refreshDirectStatus,
-  hostedRechargeOrderNo, hostedRechargeStatus, hostedRechargeUnavailable, refreshHostedRechargeStatus,
+  hostedTier, hostedRechargeOrderNo, hostedRechargeStatus, hostedRechargeUnavailable, refreshHostedRechargeStatus,
 } = useOrderDetail()
 </script>

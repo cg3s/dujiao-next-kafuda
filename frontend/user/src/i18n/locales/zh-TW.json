@@ -334,6 +334,14 @@
       "account": "填寫並確認帳號",
       "fulfillment": "自動儲值履約"
     },
+    "success": {
+      "subscription": "你的 ChatGPT {tier} 已開通！",
+      "credits": "你的 Codex 點數已入帳！",
+      "title": "儲值成功，開始使用 ChatGPT 吧！",
+      "prompt": "想好要問的第一個問題了嗎？",
+      "coding": "準備好用 Codex 實現下一個想法了嗎？",
+      "open": "開啟 ChatGPT"
+    },
     "submit": {
       "title": "提交 ChatGPT 儲值資料",
       "resubmitTitle": "重新提交儲值資料（免費重試）",
@@ -1851,7 +1859,7 @@
     "cancelFailed": "取消失敗，請稍後重試",
     "createdAtLabel": "下單時間",
     "amountTitle": "金額明細",
-    "breakdown": "訂單明細",
+    "specification": "商品規格",
     "amountOriginal": "原始金額",
     "amountDiscount": "禮券金額",
     "amountTotal": "實付金額",
