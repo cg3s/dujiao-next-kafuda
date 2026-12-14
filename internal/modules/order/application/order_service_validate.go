@@ -33,10 +33,10 @@ func (s *OrderService) buildOrderResult(input orderCreateParams) (*orderBuildRes
 	if len(input.Items) == 0 {
 		return nil, ErrInvalidOrderItem
 	}
-	if input.IsGuest && input.GuestEmail == "" {
-		return nil, ErrGuestEmailRequired
-	}
-	if input.IsGuest {
+	if input.IsGuest && !input.SkipGuestCredentialCheck {
+		if input.GuestEmail == "" {
+			return nil, ErrGuestEmailRequired
+		}
 		if err := validateGuestPassword(input.GuestPassword); err != nil {
 			return nil, err
 		}

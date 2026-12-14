@@ -100,7 +100,7 @@ type CreateOrderRequest struct {
 	InvoiceInfo         jsonmap.JSON            `json:"invoice_info"`
 }
 
-// CreateGuestOrderRequest 游客订单预览请求体。
+// CreateGuestOrderRequest 游客创建订单请求体。
 type CreateGuestOrderRequest struct {
 	Email               string                            `json:"email" binding:"required"`
 	OrderPassword       string                            `json:"order_password" binding:"required"`
@@ -112,6 +112,19 @@ type CreateGuestOrderRequest struct {
 	InvoiceRequested    bool                              `json:"invoice_requested"`
 	InvoiceInfo         jsonmap.JSON                      `json:"invoice_info"`
 	CaptchaPayload      captchahttp.CaptchaPayloadRequest `json:"captcha_payload"`
+}
+
+// PreviewGuestOrderRequest 游客订单预览请求体（预览阶段不要求已填邮箱和查单密码）。
+type PreviewGuestOrderRequest struct {
+	Email               string                  `json:"email"`
+	OrderPassword       string                  `json:"order_password"`
+	Items               []OrderItemRequest      `json:"items" binding:"required"`
+	CouponCode          string                  `json:"coupon_code"`
+	AffiliateCode       string                  `json:"affiliate_code"`
+	AffiliateVisitorKey string                  `json:"affiliate_visitor_key"`
+	ManualFormData      map[string]jsonmap.JSON `json:"manual_form_data"`
+	InvoiceRequested    bool                    `json:"invoice_requested"`
+	InvoiceInfo         jsonmap.JSON            `json:"invoice_info"`
 }
 
 // CreateOrderItem 创建/预览订单项。
@@ -238,7 +251,7 @@ func (h *PreviewHandler) PreviewOrder(c *gin.Context) {
 
 // PreviewGuestOrder 游客订单金额预览
 func (h *PreviewHandler) PreviewGuestOrder(c *gin.Context) {
-	var req CreateGuestOrderRequest
+	var req PreviewGuestOrderRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		ginutil.RespondBindError(c, err)
 		return

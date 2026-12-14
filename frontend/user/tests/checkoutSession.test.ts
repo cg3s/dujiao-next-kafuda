@@ -287,8 +287,16 @@ test('storefront purchase flows use the correct product selection and browser se
   })
 
   const mountCheckout = async (scenario: TestContext, {
-    guest = false, direct = !guest, online = guest, initialPreviewFailure, coupon = '',
-  }: { guest?: boolean; direct?: boolean; online?: boolean; initialPreviewFailure?: 'network' | 'temporary' | 'validation'; coupon?: string } = {}) => {
+    guest = false, direct = !guest, online = guest, initialPreviewFailure, coupon = '', fillGuestCredentials = guest, previewData,
+  }: {
+    guest?: boolean
+    direct?: boolean
+    online?: boolean
+    initialPreviewFailure?: 'network' | 'temporary' | 'validation'
+    coupon?: string
+    fillGuestCredentials?: boolean
+    previewData?: Record<string, unknown>
+  } = {}) => {
     Object.assign(globalThis, { localStorage: memoryStorage(), sessionStorage: memoryStorage() })
     let reloads = 0
     Object.assign(browserWindow, { localStorage, sessionStorage, location: { reload: () => { reloads++ } } })
@@ -313,7 +321,7 @@ test('storefront purchase flows use the correct product selection and browser se
           if (initialPreviewFailure === 'temporary') return Response.json({ status_code: 500, msg: 'Test service unavailable' }, { status: 502 })
           if (initialPreviewFailure === 'validation') return Response.json({ status_code: 400, msg: 'Retired SKU is unavailable' })
         }
-        return response({ total_amount: '100.00', currency: 'CNY' })
+        return response(previewData ?? { total_amount: '100.00', currency: 'CNY' })
       }
       if (path === '/api/v1/wallet') return response({ balance: '300.00' })
       if (path === '/api/v1/order/payment-channels') return response([channel])
@@ -341,14 +349,14 @@ test('storefront purchase flows use the correct product selection and browser se
     app.use(createPinia()).use(router).use(i18n).use(createHead()).mount({})
     scenario.after(() => app.unmount())
     if (coupon) checkout.couponCode.value = coupon
-    if (guest) {
+    if (guest && fillGuestCredentials) {
       checkout.guestEmail.value = 'buyer@example.test'
       checkout.guestPassword.value = 'test-order-password'
     }
     if (initialPreviewFailure) {
       for (let attempt = 0; checkout.checkoutAlert.value?.level !== 'error' && attempt < 500; attempt++) await delay(10)
       assert.equal(checkout.checkoutAlert.value?.level, 'error')
-    } else {
+    } else if (!guest || fillGuestCredentials) {
       if (online) {
         for (let attempt = 0; checkout.paymentChannels.value.length === 0 && attempt < 500; attempt++) await delay(10)
         assert.equal(checkout.paymentChannels.value.length, 1)
@@ -390,18 +398,69 @@ test('storefront purchase flows use the correct product selection and browser se
     assert.equal(checkout.checkoutAlert.value?.message, i18n.global.t('checkout.errors.missingGuest'))
     checkout.guestEmail.value = 'buyer@example.test'
     checkout.guestPassword.value = 'short'
-    await delay(350)
+    for (let attempt = 0; !previewRequests.length && attempt < 100; attempt++) await delay(10)
     assert.equal(checkout.checkoutAlert.value?.message, i18n.global.t('checkout.errors.guestPasswordTooShort'))
-    assert.equal(requests.length, 0)
+    assert.equal(checkout.canSubmit.value, false)
+    assert.deepEqual(requests, ['/api/v1/guest/orders/preview'])
     checkout.guestPassword.value = 'test-order-password'
     checkout.checkoutMode.value = 'member'
     checkout.couponCode.value = 'SAMPLE'
     await delay(350)
-    assert.equal(requests.length, 0)
+    assert.equal(requests.length, 1)
     assert.equal(checkout.previewStatusText.value, '')
     checkout.checkoutMode.value = 'guest'
+    for (let attempt = 0; previewRequests.length < 2 && attempt < 100; attempt++) await delay(10)
+    assert.deepEqual(requests, ['/api/v1/guest/orders/preview', '/api/v1/guest/orders/preview'])
+    assert.equal(checkout.canSubmit.value, true)
+    assert.equal(checkout.checkoutAlert.value, null)
+  })
+
+  await t.test('guest checkout displays promotion prices before filling email and password', async (scenario) => {
+    const promoPreview = {
+      currency: 'CNY',
+      original_amount: '100.00',
+      promotion_discount_amount: '20.00',
+      discount_amount: '0.00',
+      wholesale_discount_amount: '0.00',
+      member_discount_amount: '0.00',
+      total_amount: '80.00',
+      items: [
+        {
+          product_id: 1,
+          sku_id: 7,
+          original_unit_price: '100.00',
+          unit_price: '80.00',
+          quantity: 1,
+          original_total_price: '100.00',
+          total_price: '80.00',
+          promotion_discount_amount: '20.00',
+          coupon_discount_amount: '0.00',
+        },
+      ],
+    }
+    const { checkout, buyNow, requests, previewRequests, channel } = await mountCheckout(scenario, {
+      guest: true,
+      fillGuestCredentials: false,
+      previewData: promoPreview,
+    })
     for (let attempt = 0; !previewRequests.length && attempt < 100; attempt++) await delay(10)
     assert.deepEqual(requests, ['/api/v1/guest/orders/preview'])
+    assert.equal(checkout.previewOriginal.value, '100.00')
+    assert.equal(checkout.previewPromotion.value, '20.00')
+    assert.equal(checkout.previewTotal.value, '80.00')
+    assert.equal(checkout.checkoutItemHasPriceDiscount(buyNow.item!), true)
+    assert.deepEqual(checkout.checkoutItemPriceParts(buyNow.item!), { integer: '80', decimal: '.00' })
+    assert.deepEqual(checkout.checkoutItemOriginalPriceParts(buyNow.item!), { integer: '100', decimal: '.00' })
+    assert.equal(checkout.canSubmit.value, false)
+    assert.deepEqual(checkout.checkoutAlert.value, { level: 'warning', message: i18n.global.t('checkout.errors.missingGuest') })
+
+    // Filling guest credentials enables submission without firing redundant preview requests.
+    checkout.guestEmail.value = 'buyer@example.test'
+    checkout.guestPassword.value = 'test-order-password'
+    checkout.handleSelectChannel(channel)
+    await delay(350)
+    assert.equal(previewRequests.length, 1)
+    assert.equal(checkout.previewTotal.value, '80.00')
     assert.equal(checkout.canSubmit.value, true)
     assert.equal(checkout.checkoutAlert.value, null)
   })

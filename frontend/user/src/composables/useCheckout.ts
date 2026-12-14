@@ -816,6 +816,7 @@ export function useCheckout() {
     !hasDirectItems.value || (!directCheckoutError.value && cartItems.value.every((item) => item.purchaseType === 'guest'))
   ))
   const isGuestCheckout = computed(() => canGuestCheckout.value && !userAuthStore.isAuthenticated && checkoutMode.value === 'guest')
+  const canPreviewBuyer = computed(() => userAuthStore.isAuthenticated || isGuestCheckout.value)
   const guestEmailValid = computed(() => {
     if (!isGuestCheckout.value) return true
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guestEmail.value.trim())
@@ -1016,7 +1017,7 @@ export function useCheckout() {
 
   const loadPreview = async (orderPayload?: ReturnType<typeof buildOrderPayload>) => {
     if (!isCurrentSession()) return false
-    if (directCheckoutError.value || checkoutBuyerError.value || syncingStock.value || cartItems.value.length === 0
+    if (directCheckoutError.value || !canPreviewBuyer.value || syncingStock.value || cartItems.value.length === 0
       || cartItems.value.some((item) => itemStockExceeded(item) || itemMinNotMet(item))) {
       resetPreview()
       return false
@@ -1036,11 +1037,7 @@ export function useCheckout() {
       if (userAuthStore.isAuthenticated) {
         response = await userOrderAPI.preview(payload)
       } else {
-        response = await guestOrderAPI.preview({
-          ...payload,
-          email: guestEmail.value.trim(),
-          order_password: guestPassword.value,
-        })
+        response = await guestOrderAPI.preview(payload)
       }
 
       if (!isCurrentRequest()) return false
@@ -1210,7 +1207,7 @@ export function useCheckout() {
 
   watch(
     () => [cartItems.value, manualFormFingerprint.value, normalizedCouponCode.value, checkoutMode.value,
-      guestEmail.value, guestPassword.value, userAuthStore.isAuthenticated, userAuthStore.token,
+      userAuthStore.isAuthenticated, userAuthStore.token,
       directCheckoutError.value, route.fullPath, invoiceRequested.value],
     () => {
       checkoutRevision++
@@ -1231,7 +1228,7 @@ export function useCheckout() {
 
   watch(normalizedCouponCode, (value, previous) => {
     if (value === previous) return
-    couponRefreshing.value = !checkoutBuyerError.value
+    couponRefreshing.value = canPreviewBuyer.value
     error.value = ''
     previewError.value = ''
   })

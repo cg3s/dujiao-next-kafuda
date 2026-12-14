@@ -327,6 +327,7 @@ type orderCreateParams struct {
 	InvoiceRequested         bool
 	InvoiceInfo              jsonmap.JSON
 	SkipManualFormCheck      bool
+	SkipGuestCredentialCheck bool
 	SkipRiskControl          bool
 	SkipIPRiskControl        bool
 }
@@ -408,21 +409,22 @@ func (s *OrderService) PreviewOrder(input CreateOrderInput) (*OrderPreview, erro
 // PreviewGuestOrder 游客订单金额预览
 func (s *OrderService) PreviewGuestOrder(input CreateGuestOrderInput) (*OrderPreview, error) {
 	params := orderCreateParams{
-		StorefrontRequest:   input.StorefrontRequest,
-		GuestEmail:          input.Email,
-		GuestPassword:       input.OrderPassword,
-		GuestLocale:         input.Locale,
-		Tenant:              input.Tenant,
-		Items:               input.Items,
-		CouponCode:          input.CouponCode,
-		AffiliateCode:       input.AffiliateCode,
-		AffiliateVisitorKey: input.AffiliateVisitorKey,
-		ClientIP:            input.ClientIP,
-		IsGuest:             true,
-		ManualFormData:      input.ManualFormData,
-		InvoiceRequested:    input.InvoiceRequested,
-		InvoiceInfo:         input.InvoiceInfo,
-		SkipManualFormCheck: true,
+		StorefrontRequest:        input.StorefrontRequest,
+		GuestEmail:               input.Email,
+		GuestPassword:            input.OrderPassword,
+		GuestLocale:              input.Locale,
+		Tenant:                   input.Tenant,
+		Items:                    input.Items,
+		CouponCode:               input.CouponCode,
+		AffiliateCode:            input.AffiliateCode,
+		AffiliateVisitorKey:      input.AffiliateVisitorKey,
+		ClientIP:                 input.ClientIP,
+		IsGuest:                  true,
+		ManualFormData:           input.ManualFormData,
+		InvoiceRequested:         input.InvoiceRequested,
+		InvoiceInfo:              input.InvoiceInfo,
+		SkipManualFormCheck:      true,
+		SkipGuestCredentialCheck: true,
 	}
 	if err := s.checkOrderRisk(&params, false); err != nil {
 		return nil, err
