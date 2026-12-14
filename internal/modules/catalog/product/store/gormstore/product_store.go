@@ -363,18 +363,25 @@ func (r *ProductStore) ConsumeManualStock(productID uint, quantity int) (int64, 
 	return gormutil.ConsumeManualStock(r.db, &productdomain.Product{}, productID, quantity)
 }
 
+type directPriceUpdate struct {
+	sale decimal.Decimal
+	// Only Kafuda supplies a replacement cost. Quefa uses the local cost as a price floor.
+	cost *decimal.Decimal
+}
+
 // RefreshQuefaPrices runs in the same transaction as the catalog snapshot.
 func RefreshQuefaPrices(tx *gorm.DB, prices map[string]quefa.CatalogPrice) error {
 	products, err := lockDirectProducts(tx, constants.FulfillmentTypeQuefaHosted)
 	if err != nil {
 		return err
 	}
-	return refreshDirectPrices(tx, products, func(product productdomain.Product, sku productdomain.ProductSKU) (decimal.Decimal, bool) {
+	return refreshDirectPrices(tx, products, func(product productdomain.Product, sku productdomain.ProductSKU) (directPriceUpdate, bool) {
 		quote, ok := prices[strings.ToLower(sku.QuefaProductCode())]
 		if !ok {
-			return decimal.Zero, false
+			return directPriceUpdate{}, false
 		}
-		return product.QuefaPricing.Price(quote.Supply, decimal.Max(quote.Minimum, sku.CostPriceAmount.Decimal), sku.DirectMarkupPercent), true
+		sale := product.QuefaPricing.Price(quote.Supply, decimal.Max(quote.Minimum, sku.CostPriceAmount.Decimal), sku.DirectMarkupPercent)
+		return directPriceUpdate{sale: sale}, true
 	})
 }
 
@@ -396,19 +403,15 @@ func PrepareKafudaPriceRefresh(tx *gorm.DB) (func([]kafuda.SKUOption) error, err
 		if count != int64(len(products)) {
 			return ErrKafudaPriceProductsChanged
 		}
-		costs := make(map[string]decimal.Decimal)
-		for _, option := range options {
-			if option.Available && option.EstimatedCostCNY != nil {
-				costs[kafuda.OptionKey(option.Plan, option.Country)] = decimal.NewFromFloat(*option.EstimatedCostCNY)
-			}
-		}
-		return refreshDirectPrices(tx, products, func(product productdomain.Product, sku productdomain.ProductSKU) (decimal.Decimal, bool) {
+		costs := kafuda.CatalogCostsCNY(options)
+		return refreshDirectPrices(tx, products, func(product productdomain.Product, sku productdomain.ProductSKU) (directPriceUpdate, bool) {
 			plan, country, valid := sku.DirectSelection()
 			cost, ok := costs[kafuda.OptionKey(plan, country)]
 			if !valid || !ok {
-				return decimal.Zero, false
+				return directPriceUpdate{}, false
 			}
-			return product.KafudaPricing.Price(cost, decimal.Zero, sku.DirectMarkupPercent), true
+			sale := product.KafudaPricing.Price(cost, decimal.Zero, sku.DirectMarkupPercent)
+			return directPriceUpdate{sale: sale, cost: &cost}, true
 		})
 	}, nil
 }
@@ -420,28 +423,57 @@ func lockDirectProducts(tx *gorm.DB, fulfillmentType string) ([]productdomain.Pr
 	return products, err
 }
 
-func refreshDirectPrices(tx *gorm.DB, products []productdomain.Product, priceFor func(productdomain.Product, productdomain.ProductSKU) (decimal.Decimal, bool)) error {
+func refreshDirectPrices(tx *gorm.DB, products []productdomain.Product, priceFor func(productdomain.Product, productdomain.ProductSKU) (directPriceUpdate, bool)) error {
 	skuStore := NewSKUStore(tx)
 	for _, product := range products {
 		skus, err := skuStore.ListByProduct(product.ID, false)
 		if err != nil {
 			return err
 		}
-		minPrice := decimal.Zero
+		minPrice, minCost := decimal.Zero, decimal.Zero
+		refreshCost := false
 		for _, sku := range skus {
-			price := sku.PriceAmount.Decimal
-			if next, ok := priceFor(product, sku); ok && !next.Equal(price) {
-				price = next
-				if err := tx.Model(&sku).Update("price_amount", money.FromDecimal(next)).Error; err != nil {
-					return err
+			price, cost := sku.PriceAmount.Decimal, sku.CostPriceAmount.Decimal
+			if next, ok := priceFor(product, sku); ok {
+				changes := map[string]any{}
+				if !next.sale.Equal(price) {
+					price = next.sale
+					changes["price_amount"] = money.FromDecimal(price)
+				}
+				// The sale rounds up to yuan, so the cost can change independently.
+				if next.cost != nil {
+					refreshCost = refreshCost || sku.IsActive
+					if !next.cost.Equal(cost) || !sku.DirectCostConfigured {
+						cost = *next.cost
+						changes["cost_price_amount"] = money.FromDecimal(cost)
+						changes["direct_cost_configured"] = true
+					}
+				}
+				if len(changes) > 0 {
+					if err := tx.Model(&sku).Updates(changes).Error; err != nil {
+						return err
+					}
 				}
 			}
-			if sku.IsActive && price.IsPositive() && (minPrice.IsZero() || price.LessThan(minPrice)) {
+			if !sku.IsActive {
+				continue
+			}
+			if price.IsPositive() && (minPrice.IsZero() || price.LessThan(minPrice)) {
 				minPrice = price
 			}
+			if cost.IsPositive() && (minCost.IsZero() || cost.LessThan(minCost)) {
+				minCost = cost
+			}
 		}
+		changes := map[string]any{}
 		if !minPrice.Equal(product.PriceAmount.Decimal) {
-			if err := tx.Model(&product).Update("price_amount", money.FromDecimal(minPrice)).Error; err != nil {
+			changes["price_amount"] = money.FromDecimal(minPrice)
+		}
+		if refreshCost && !minCost.Equal(product.CostPriceAmount.Decimal) {
+			changes["cost_price_amount"] = money.FromDecimal(minCost)
+		}
+		if len(changes) > 0 {
+			if err := tx.Model(&product).Updates(changes).Error; err != nil {
 				return err
 			}
 		}

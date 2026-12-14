@@ -493,6 +493,29 @@ describe('ProductEditModal Direct SKU edits', () => {
     }
   })
 
+  it('replaces a configured zero with the Kafuda cost and refreshes it even if the rounded sale stays the same', async () => {
+    api.getProduct.mockResolvedValue(productResponse(1, 'PH'))
+    api.getKafudaCatalog.mockResolvedValue(catalogResponse([{ ...catalogOptions[0]!, estimated_cost_cny: 100.25 }]))
+    api.syncKafudaCatalog.mockResolvedValue(catalogResponse([{ ...catalogOptions[0]!, estimated_cost_cny: 100.35 }]))
+    const context = mountModal()
+    context.productId = 1
+    context.open = true
+    await flushRequests()
+
+    const cost = () => host.querySelector<HTMLInputElement>('input[placeholder="admin.products.form.skuCostPricePlaceholder"]')!
+    const productCost = () => host.querySelector<HTMLInputElement>('input[placeholder="admin.products.form.costPriceAmountPlaceholder"]')!
+    expect(cost().value).toBe('100.25')
+    expect(productCost().value).toBe('100.25')
+    expect(cost().disabled).toBe(true)
+    expect(host.textContent).toContain('admin.products.form.costPriceAutoFromUpstream')
+    const sync = [...host.querySelectorAll('button')].find(button => button.textContent?.trim() === 'kafuda.sync')
+    sync!.click()
+    await flushRequests()
+    expect(cost().value).toBe('100.35')
+    expect(productCost().value).toBe('100.35')
+    expect(submitUpdate().skus[0]).toMatchObject({ id: 1, cost_price_amount: 100.35 })
+  })
+
   it('groups one plan across regions, defaults to cost order and previews capped prices', async () => {
     const product = productResponse(1, 'PH')
     product.data.data.skus[0]!.cost_price_amount = 100
@@ -536,7 +559,8 @@ describe('ProductEditModal Direct SKU edits', () => {
     expect(payload.skus).toHaveLength(2)
     expect(payload.direct_sku_manual_sort).toBe(true)
     expect(payload.kafuda_pricing).toEqual({ percent: 10, max_markup: 8 })
-    expect(payload.skus[0]).toMatchObject({ sku_code: 'KGPT_PH', sort_order: 5 })
+    expect(payload.cost_price_amount).toBe(120)
+    expect(payload.skus[0]).toMatchObject({ sku_code: 'KGPT_PH', sort_order: 5, cost_price_amount: 120 })
     expect(payload.skus[1]).toMatchObject({ sku_code: 'KGPT_US', cost_price_amount: 50.5 })
   })
 

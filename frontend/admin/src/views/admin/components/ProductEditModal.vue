@@ -650,6 +650,9 @@ const needsDirectCostConfirmation = (sku: SKUFormItem) => {
   return originalDirectSKUs.get(key)?.cost_price_amount === cost && directCostConfirmations.get(key) !== cost
 }
 
+const hasUpstreamCost = (sku: SKUFormItem) =>
+  editingIsMapped.value || (isDirect.value && directEstimatedCostCNY.value[directSKUKey(sku)] !== undefined)
+
 const confirmDirectCost = (sku: SKUFormItem) => {
   if (sku.cost_price_amount !== '') directCostConfirmations.set(directSKUKey(sku), sku.cost_price_amount)
 }
@@ -808,6 +811,15 @@ const populateForm = (product: AdminProduct) => {
 }
 
 const isDirect = computed(() => form.fulfillment_type === 'kafuda_gpt_direct')
+const productCostAmount = computed({
+  get() {
+    if (!isDirect.value || !form.skus.length) return form.cost_price_amount
+    const costs = form.skus.flatMap(sku =>
+      sku.is_active && sku.cost_price_amount !== '' ? [sku.cost_price_amount] : [])
+    return costs.length ? Math.min(...costs) : 0
+  },
+  set(value: number) { form.cost_price_amount = value },
+})
 const isQuefa = computed(() => form.fulfillment_type === 'quefa_hosted')
 
 let quefaCatalogRequest = 0
@@ -1117,7 +1129,7 @@ const loadDirectCatalog = async (sync: boolean) => {
       const key = directOptionKey(option)
       const defaultCode = defaultDirectSKUCode(option)
       available[key] = option.available
-      const presetCost = typeof option.estimated_cost_cny === 'number' && Number.isFinite(option.estimated_cost_cny) && option.estimated_cost_cny > 0
+      const presetCost = option.available && typeof option.estimated_cost_cny === 'number' && Number.isFinite(option.estimated_cost_cny) && option.estimated_cost_cny > 0
         ? roundCurrencyAmount(option.estimated_cost_cny)
         : undefined
       if (presetCost !== undefined) {
@@ -1139,14 +1151,11 @@ const loadDirectCatalog = async (sync: boolean) => {
           direct_catalog_revision: revision,
         })
       }
-      const resolvedCost = existing && existing.cost_price_amount !== ''
-        ? existing.cost_price_amount
-        : (presetCost ?? defaults.cost_price_amount)
       return {
         ...defaults,
         ...existing,
         sku_code: existing?.sku_code || defaultCode,
-        cost_price_amount: resolvedCost,
+        cost_price_amount: presetCost ?? existing?.cost_price_amount ?? defaults.cost_price_amount,
         spec_values: specValues,
         is_active: Boolean(existing?.is_active && option.available && existing.direct_catalog_revision === revision),
         direct_catalog_revision: revision,
@@ -1229,7 +1238,7 @@ const handleSubmit = async () => {
     if (normalizedSKUs.length > 0) {
       const priceSource = activeSKU || normalizedSKUs[0]!
       effectivePrice = Number(priceSource.price_amount)
-      effectiveCostPrice = Number(priceSource.cost_price_amount || 0)
+      effectiveCostPrice = isDirect.value ? productCostAmount.value : Number(priceSource.cost_price_amount || 0)
     }
     const normalizedMinPurchaseQuantity = Number(form.min_purchase_quantity)
     const normalizedMaxPurchaseQuantity = Number(form.max_purchase_quantity)
@@ -1766,11 +1775,11 @@ watch(
                     </div>
                     <div class="md:col-span-1">
                       <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.products.form.skuCostPrice') }}</label>
-                      <Input v-model.number="sku.cost_price_amount" type="number" step="0.01" min="0" :placeholder="t('admin.products.form.skuCostPricePlaceholder')" :disabled="editingIsMapped" />
+                      <Input v-model.number="sku.cost_price_amount" type="number" step="0.01" min="0" :placeholder="t('admin.products.form.skuCostPricePlaceholder')" :disabled="hasUpstreamCost(sku)" />
                       <p v-if="upstream" class="mt-1 text-xs text-muted-foreground">
                         {{ upstream.quote_required ? t('quefa.skuQuoteRequired') : t('quefa.upstreamSupplyPrice', { amount: upstream.supply_price, currency: upstream.currency }) }}
                       </p>
-                      <p v-if="editingIsMapped" class="mt-1 text-xs text-muted-foreground">{{ t('admin.products.form.costPriceAutoFromUpstream') }}</p>
+                      <p v-if="hasUpstreamCost(sku)" class="mt-1 text-xs text-muted-foreground">{{ t('admin.products.form.costPriceAutoFromUpstream') }}</p>
                       <template v-else-if="isDirect && sku.is_active">
                         <p v-if="sku.cost_price_amount === ''" class="mt-1 text-xs text-amber-600">{{ t('kafuda.costMissing') }}</p>
                         <div v-else-if="needsDirectCostConfirmation(sku)" class="mt-1 space-y-1">
@@ -1836,7 +1845,7 @@ watch(
           <div class="col-span-1">
             <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.products.form.costPriceAmount') }}</label>
             <Input
-              v-model.number="form.cost_price_amount"
+              v-model.number="productCostAmount"
               type="number"
               step="0.01"
               min="0"

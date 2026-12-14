@@ -423,6 +423,37 @@ func TestSyncSingleProductSKUSingleModeClearsSurvivingAffiliateRate(t *testing.T
 
 func stockPtr(value int) *int { return &value }
 
+func TestPriceKafudaInputsUsesCatalogCostEvenWithStaleFormValues(t *testing.T) {
+	cost := 100.25
+	options := []kafudacontract.SKUOption{
+		{Plan: "plus", Country: "PH", Available: true, EstimatedCostCNY: &cost},
+		{Plan: "plus", Country: "US", Available: false, EstimatedCostCNY: &cost},
+	}
+	markup := decimal.NewFromInt(10)
+	for _, row := range []struct {
+		name     string
+		provided bool
+		previous int64
+	}{{"new", false, 0}, {"configured zero", true, 0}, {"stale edit", true, 125}} {
+		t.Run(row.name, func(t *testing.T) {
+			inputs := []ProductSKUInput{
+				{SpecValuesJSON: map[string]interface{}{"plan": "plus", "country": "PH"},
+					CostPriceAmount: decimal.NewFromInt(row.previous), CostPriceProvided: row.provided, DirectMarkupPercent: &markup},
+				{SpecValuesJSON: map[string]interface{}{"plan": "plus", "country": "US"},
+					CostPriceAmount: decimal.NewFromInt(80), CostPriceProvided: true, PriceAmount: decimal.NewFromInt(90)},
+			}
+			priceKafudaInputs(nil, inputs, options)
+			if !inputs[0].CostPriceProvided || !inputs[0].CostPriceAmount.Equal(decimal.RequireFromString("100.25")) ||
+				!inputs[0].PriceAmount.Equal(decimal.NewFromInt(111)) {
+				t.Fatalf("unexpected collected SKU prices: %+v", inputs[0])
+			}
+			if !inputs[1].CostPriceAmount.Equal(decimal.NewFromInt(80)) || !inputs[1].PriceAmount.Equal(decimal.NewFromInt(90)) {
+				t.Fatalf("unavailable SKU changed: %+v", inputs[1])
+			}
+		})
+	}
+}
+
 func TestPrepareDirectSKUsDefaultsAndCustomEdits(t *testing.T) {
 	option := kafudacontract.SKUOption{
 		CatalogRevision: 2,

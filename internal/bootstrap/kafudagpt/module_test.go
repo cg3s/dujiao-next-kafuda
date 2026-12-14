@@ -81,7 +81,7 @@ func TestCatalogSyncUpdatesKafudaPricesAndKeepsLastGoodSnapshotOnFailure(t *test
 			t.Fatal(err)
 		}
 		sku := productdomain.ProductSKU{
-			ProductID: product.ID, SKUCode: "custom-code", IsActive: true, DirectCostConfigured: true,
+			ProductID: product.ID, SKUCode: "custom-code", IsActive: true, DirectCostConfigured: row.slug != "legacy",
 			DirectMarkupPercent: row.override, PriceAmount: money.FromDecimal(decimal.NewFromInt(300)),
 			SpecValuesJSON: jsonmap.JSON{"plan": "plus", "country": "PH"},
 		}
@@ -94,7 +94,7 @@ func TestCatalogSyncUpdatesKafudaPricesAndKeepsLastGoodSnapshotOnFailure(t *test
 	fx := &pricingFX{}
 	store := &pricedCatalogStore{Store: kafudastore.New(db), db: db}
 	catalog := kafudaapp.NewCatalogService(store, gateway, kafudadomain.DefaultProfile, time.Hour).WithPricingFX(fx)
-	assertPrices := func(want map[string]int64) {
+	assertPrices := func(want map[string]int64, cost string) {
 		t.Helper()
 		var products []productdomain.Product
 		if err := db.Preload("SKUs").Find(&products).Error; err != nil {
@@ -103,21 +103,34 @@ func TestCatalogSyncUpdatesKafudaPricesAndKeepsLastGoodSnapshotOnFailure(t *test
 		for _, product := range products {
 			expected := decimal.NewFromInt(want[product.Slug])
 			if len(product.SKUs) != 1 || !product.SKUs[0].PriceAmount.Equal(expected) || !product.PriceAmount.Equal(expected) {
-				t.Fatalf("product %s and its SKU should cost %s, got %+v", product.Slug, expected, product)
+				t.Fatalf("product %s and its SKU should sell for %s, got %+v", product.Slug, expected, product)
+			}
+			sku := product.SKUs[0]
+			expectedCost := decimal.RequireFromString(cost)
+			if !sku.DirectCostConfigured || !sku.CostPriceAmount.Equal(expectedCost) || !product.CostPriceAmount.Equal(expectedCost) {
+				t.Fatalf("%s: expected cost %s, got product %s, SKU %s, configured %v",
+					product.Slug, cost, product.CostPriceAmount, sku.CostPriceAmount, sku.DirectCostConfigured)
 			}
 		}
 	}
 	if _, err := catalog.Sync(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	assertPrices(map[string]int64{"legacy": 101, "default": 111, "custom": 126})
+	original := map[string]int64{"legacy": 101, "default": 111, "custom": 126}
+	assertPrices(original, "100.25")
+	// The new estimate changes the cost but not any of the rounded sales.
+	gateway.localMinor = 80280
+	if _, err := catalog.Sync(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	assertPrices(original, "100.35")
 	gateway.localMinor = 40000
 	second, err := catalog.Sync(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := map[string]int64{"legacy": 50, "default": 55, "custom": 63}
-	assertPrices(want)
+	assertPrices(want, "50")
 
 	assertSnapshot := func() {
 		t.Helper()
@@ -125,7 +138,7 @@ func TestCatalogSyncUpdatesKafudaPricesAndKeepsLastGoodSnapshotOnFailure(t *test
 		if err != nil || cached == nil || !cached.SyncedAt.Equal(second.SyncedAt) {
 			t.Fatalf("last good snapshot not retained: %+v, %v", cached, err)
 		}
-		assertPrices(want)
+		assertPrices(want, "50")
 	}
 
 	fx.err = errors.New("exchange rates unavailable")
@@ -144,6 +157,69 @@ func TestCatalogSyncUpdatesKafudaPricesAndKeepsLastGoodSnapshotOnFailure(t *test
 		t.Fatalf("expected price write error, got %v", err)
 	}
 	assertSnapshot()
+}
+
+func TestKafudaSyncUsesActiveCostsAndPreservesMissingQuotes(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool.SetMaxOpenConns(1)
+	t.Cleanup(func() { _ = pool.Close() })
+	if err := db.AutoMigrate(&productdomain.Product{}, &productdomain.ProductSKU{}, &kafudadomain.Catalog{}); err != nil {
+		t.Fatal(err)
+	}
+	product := productdomain.Product{
+		Slug: "mixed", TitleJSON: jsonmap.JSON{"en-US": "Mixed"}, FulfillmentType: constants.FulfillmentTypeKafudaGPT,
+	}
+	if err := db.Create(&product).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, country := range []string{"US", "PH", "JP", "DE"} {
+		sku := productdomain.ProductSKU{
+			ProductID: product.ID, SKUCode: country, IsActive: true,
+			SpecValuesJSON:  jsonmap.JSON{"plan": "plus", "country": country},
+			CostPriceAmount: money.FromDecimal(decimal.NewFromInt(130)), DirectCostConfigured: true,
+		}
+		if err := db.Create(&sku).Error; err != nil {
+			t.Fatal(err)
+		}
+		if country == "JP" {
+			if err := db.Model(&sku).Update("is_active", false).Error; err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	now := time.Now()
+	us, ph, jp := 120.25, 90.50, 70.0
+	snapshot := &kafudadomain.Catalog{
+		Profile: kafudadomain.DefaultProfile, Enabled: true, SyncedAt: now, ExpiresAt: now.Add(time.Hour),
+		Options: []kafudadomain.CatalogOption{
+			{Plan: "plus", Country: "US", Available: true, EstimatedCostCNY: &us},
+			{Plan: "plus", Country: "PH", Available: true, EstimatedCostCNY: &ph},
+			{Plan: "plus", Country: "JP", Available: true, EstimatedCostCNY: &jp},
+		},
+	}
+	store := &pricedCatalogStore{Store: kafudastore.New(db), db: db}
+	if err := store.SaveCatalog(t.Context(), snapshot); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Preload("SKUs").First(&product, product.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(product.SKUs) != 4 || !product.CostPriceAmount.Equal(decimal.NewFromFloat(ph)) {
+		t.Fatalf("expected four SKUs and lowest active cost %.2f, got %+v", ph, product)
+	}
+	want := map[string]float64{"US": us, "PH": ph, "JP": jp, "DE": 130}
+	for _, sku := range product.SKUs {
+		if !sku.CostPriceAmount.Equal(decimal.NewFromFloat(want[sku.SKUCode])) || sku.IsActive != (sku.SKUCode != "JP") {
+			t.Errorf("unexpected synced SKU: %+v", sku)
+		}
+	}
 }
 
 func TestNewBackfillsLegacyManualOrderStatuses(t *testing.T) {

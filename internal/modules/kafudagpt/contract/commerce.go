@@ -5,8 +5,11 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"math"
 	"strings"
 	"time"
+
+	"github.com/shopspring/decimal"
 )
 
 var (
@@ -28,6 +31,22 @@ type SKUOption struct {
 	EstimatedCostCNY    *float64 `json:"estimated_cost_cny,omitempty"`
 	// Available reflects supplier listing state. Purchasing also requires a fresh catalog.
 	Available bool `json:"available"`
+}
+
+// CatalogCostsCNY supplies the same unmarked cost to product edits and catalog refreshes.
+// A missing or unavailable quote must never clear a previously collected cost.
+func CatalogCostsCNY(options []SKUOption) map[string]decimal.Decimal {
+	costs := make(map[string]decimal.Decimal, len(options))
+	for _, option := range options {
+		estimate := option.EstimatedCostCNY
+		if !option.Available || estimate == nil || *estimate <= 0 || math.IsNaN(*estimate) || math.IsInf(*estimate, 0) {
+			continue
+		}
+		if cost := decimal.NewFromFloat(*estimate).Round(2); cost.IsPositive() {
+			costs[OptionKey(option.Plan, option.Country)] = cost
+		}
+	}
+	return costs
 }
 
 // FXRateProvider supplies exchange rates converting foreign currencies to CNY

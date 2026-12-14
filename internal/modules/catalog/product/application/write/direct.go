@@ -270,19 +270,13 @@ func prepareDirectSKUs(inputs []ProductSKUInput, existing map[uint]productdomain
 }
 
 func priceKafudaInputs(rule *productdomain.DirectPricing, inputs []ProductSKUInput, options []kafudacontract.SKUOption) {
-	costs := make(map[string]decimal.Decimal)
-	for _, option := range options {
-		if option.Available && option.EstimatedCostCNY != nil {
-			costs[kafudacontract.OptionKey(option.Plan, option.Country)] = decimal.NewFromFloat(*option.EstimatedCostCNY)
-		}
-	}
+	costs := kafudacontract.CatalogCostsCNY(options)
 	for i := range inputs {
 		input := &inputs[i]
 		key, _ := directOptionKeyFromSpec(input.SpecValuesJSON)
 		if cost, ok := costs[key]; ok {
-			if !input.CostPriceProvided {
-				input.CostPriceAmount, input.CostPriceProvided = cost, true
-			}
+			// The catalog locked for this write takes precedence over stale form values.
+			input.CostPriceAmount, input.CostPriceProvided = cost, true
 			input.PriceAmount = rule.Price(cost, decimal.Zero, input.DirectMarkupPercent)
 		}
 	}
