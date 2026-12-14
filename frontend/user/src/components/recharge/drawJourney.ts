@@ -1,6 +1,5 @@
 import walk from './walk.webp'
 import seek from './seek.webp'
-import finish from './finish.webp'
 import dragon from './dragon.webp'
 import { ease, journeyFrame, journeyLayout, journeyPosition, type Scene } from './journey'
 
@@ -9,7 +8,6 @@ import { ease, journeyFrame, journeyLayout, journeyPosition, type Scene } from '
 const sheets = {
   walk: { url: walk, columns: 10, rows: 8, x: 45, y: 150 },
   seek: { url: seek, columns: 12, rows: 12, x: 51, y: 147 },
-  finish: { url: finish, columns: 8, rows: 9, x: 51, y: 162 },
   dragon: { url: dragon, columns: 5, rows: 4, x: 39, y: 57 },
 }
 
@@ -89,23 +87,8 @@ function drawSearch(ctx: CanvasRenderingContext2D, drake: Journey['drake'], layo
   drawCloud(ctx, right, low, scale * size, dark)
 }
 
-function drawVictory(ctx: CanvasRenderingContext2D, pose: number, scale: number, label: string) {
-  const pop = ease(0.49, 0.57, pose) * (1 - ease(0.78, 0.92, pose))
-  if (!pop) return
-  ctx.translate(-98 * scale, -116 * scale)
-  ctx.rotate(-0.09)
-  ctx.scale(pop * scale, pop * scale)
-  ctx.fillStyle = '#182854'
-  ctx.fill(new Path2D('M-54 -20L-34 -16L34 -22L53 -18L42 -6L56 7L35 7L47 17L-35 21L-55 15L-39 0Z'))
-  ctx.fillStyle = '#ffe08a'
-  ctx.font = 'italic 900 32px Arial, sans-serif'
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  ctx.fillText(label, 0, 0, 84)
-}
-
 export function drawJourney(ctx: CanvasRenderingContext2D, journey: Journey, elapsed: number,
-  width: number, height: number, radius: number, dark: boolean, victory: string) {
+  width: number, height: number, radius: number, dark: boolean) {
   const { scene, actor, drake } = journey
   const layout = journeyLayout(width, radius)
   const { scale } = layout
@@ -115,7 +98,7 @@ export function drawJourney(ctx: CanvasRenderingContext2D, journey: Journey, ela
   ctx.save()
   ctx.translate(0, height - 5)
   const from = scene === 'walk' ? layout.start : width / 2
-  if (scene !== 'finish' && x > from) {
+  if (x > from) {
     const line = ctx.createLinearGradient(from, 0, from + width / 3, 0)
     line.addColorStop(0, dark ? '#22cd96' : '#11b77a')
     line.addColorStop(0.56, '#1bc5da')
@@ -124,18 +107,14 @@ export function drawJourney(ctx: CanvasRenderingContext2D, journey: Journey, ela
     ctx.fillRect(from, -1.5, x - from, 3)
   }
 
-  if (scene !== 'walk') {
-    const reveal = scene === 'seek' ? ease(0, 800, elapsed) : 1 - ease(0.11, 0.39, pose)
-    if (reveal > 0) {
-      ctx.globalAlpha = reveal
-      drawSearch(ctx, drake, layout, elapsed / 1000, pose, dark)
-    }
+  if (scene === 'seek') {
+    ctx.globalAlpha = ease(0, 800, elapsed)
+    drawSearch(ctx, drake, layout, elapsed / 1000, pose, dark)
   }
 
-  ctx.globalAlpha = scene === 'finish' ? 1 - ease(0.84, 1, pose) : ease(0, 160, elapsed)
+  ctx.globalAlpha = ease(0, 160, elapsed)
   ctx.translate(x, 0)
   actor(ctx, pose, scale)
-  if (scene === 'finish') drawVictory(ctx, pose, scale, victory)
   ctx.restore()
   return stopped
 }

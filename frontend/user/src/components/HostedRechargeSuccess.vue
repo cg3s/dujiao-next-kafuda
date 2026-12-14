@@ -11,10 +11,10 @@
         <p class="mt-1.5 text-pretty text-sm leading-relaxed text-zinc-600 dark:text-emerald-50/80 @lg:text-base">
           {{ t(tier === 'credits' ? 'hostedRecharge.success.coding' : 'hostedRecharge.success.prompt') }}
         </p>
-        <Button as-child class="group mt-5 h-11 rounded-full bg-zinc-950 px-5 font-semibold text-white hover:bg-zinc-800 dark:bg-white dark:text-zinc-950 dark:hover:bg-emerald-50 @lg:px-6 @lg:text-base">
+        <Button as-child class="mt-5 h-11 rounded-full bg-zinc-950 px-5 font-semibold text-white transition-none hover:bg-zinc-800 dark:bg-white dark:text-zinc-950 dark:hover:bg-emerald-50 @lg:px-6 @lg:text-base">
           <a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">
             {{ t('hostedRecharge.success.open') }}
-            <ArrowUpRight class="motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5 motion-safe:group-hover:-translate-y-0.5" aria-hidden="true" />
+            <ArrowUpRight aria-hidden="true" />
           </a>
         </Button>
       </div>

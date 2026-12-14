@@ -1,12 +1,12 @@
 <template>
-  <div ref="container" class="recharge-progress" :class="{ animated: scene && !finished, finished }">
-    <canvas v-if="scene && !finished" ref="canvas" class="journey" aria-hidden="true" />
+  <div ref="container" class="recharge-progress" :class="{ animated: showJourney }">
+    <canvas v-if="showJourney" ref="canvas" class="journey" aria-hidden="true" />
     <ol class="grid grid-cols-3" :aria-label="t('hostedRecharge.progress.title')">
       <li v-for="(step, index) in steps" :key="step.key"
         class="relative flex min-w-0 flex-col items-center gap-3 text-center"
         :aria-current="step.state === 'active' ? 'step' : undefined">
         <span v-if="index" aria-hidden="true" class="track"
-          :class="step.state === 'done' || (step.state === 'active' && (!scene || finished))
+          :class="step.state === 'done' || (step.state === 'active' && !showJourney)
             ? 'bg-emerald-500 dark:bg-emerald-400'
             : step.state === 'active' ? 'bg-primary/15' : 'bg-border'" />
         <span aria-hidden="true" class="node relative z-10 grid place-items-center rounded-full"
@@ -56,14 +56,15 @@ const visible = useElementVisibility(container)
 const documentState = useDocumentVisibility()
 const { width, height } = useElementSize(canvas)
 const artwork = shallowRef<Awaited<ReturnType<typeof loadJourney>>>()
-const finished = ref(false)
+const artworkFailed = ref(false)
+const showJourney = computed(() => scene.value !== null && !artworkFailed.value)
 let elapsed = 0
 
 // Polling can replace the status object every five seconds. Restart only for a new scene.
 watch(scene, async (next, _, onCleanup) => {
   artwork.value = undefined
   elapsed = 0
-  finished.value = false
+  artworkFailed.value = false
   if (!next) return
 
   let cancelled = false
@@ -73,7 +74,7 @@ watch(scene, async (next, _, onCleanup) => {
     if (!cancelled) artwork.value = loaded
   } catch {
     // A missing decorative asset must never hide the order steps.
-    if (!cancelled) finished.value = true
+    if (!cancelled) artworkFailed.value = true
   }
 }, { immediate: true })
 
@@ -85,11 +86,10 @@ watchEffect((onCleanup) => {
   if (!el || !art || !w || !h || !visible.value || documentState.value !== 'visible') return
   const ctx = el.getContext('2d')
   if (!ctx) {
-    finished.value = true
+    artworkFailed.value = true
     return
   }
   const dark = theme.value === 'dark'
-  const victory = t('hostedRecharge.victory')
   const radius = parseFloat(getComputedStyle(el).getPropertyValue('--diameter')) / 2
   const ratio = Math.min(window.devicePixelRatio || 1, 2)
   el.width = Math.round(w * ratio)
@@ -102,13 +102,7 @@ watchEffect((onCleanup) => {
     if (!previous || now - previous >= 1000 / 30) {
       if (previous) elapsed += Math.min(100, now - previous)
       previous = now
-      if (drawJourney(ctx, art, elapsed, w, h, radius, dark, victory)) {
-        if (art.scene === 'finish') {
-          finished.value = true
-          artwork.value = undefined
-        }
-        return
-      }
+      if (drawJourney(ctx, art, elapsed, w, h, radius, dark)) return
     }
     frame = requestAnimationFrame(paint)
   }
@@ -127,9 +121,6 @@ watchEffect((onCleanup) => {
 }
 .recharge-progress.animated { --space: 78px; }
 ol { padding-top: var(--space); }
-@media (prefers-reduced-motion: no-preference) {
-  .finished ol { transition: padding-top 0.35s ease-out; }
-}
 .node { width: var(--diameter); height: var(--diameter); }
 .track {
   position: absolute;

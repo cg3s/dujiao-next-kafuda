@@ -1,4 +1,4 @@
-export type Scene = 'walk' | 'seek' | 'finish'
+export type Scene = 'walk' | 'seek'
 
 // The clock controls poses only. It never changes the order's stage.
 export const ease = (start: number, end: number, time: number) => {
@@ -9,10 +9,6 @@ export const ease = (start: number, end: number, time: number) => {
 export function journeyFrame(scene: Scene, elapsed: number) {
   if (scene === 'walk') {
     const progress = Math.min(1, elapsed / 5200)
-    return { progress, pose: progress, stopped: progress === 1 }
-  }
-  if (scene === 'finish') {
-    const progress = Math.min(1, elapsed / 3400)
     return { progress, pose: progress, stopped: progress === 1 }
   }
 
@@ -37,9 +33,8 @@ export function journeyLayout(width: number, radius: number) {
 }
 
 export function journeyPosition(scene: Scene, layout: ReturnType<typeof journeyLayout>, progress: number) {
-  const { start, account, firstStop, lookout, finish } = layout
+  const { start, account, firstStop, lookout } = layout
   if (scene === 'walk') return start + (account - start) * progress
-  if (scene === 'finish') return lookout + (finish - lookout) * progress
   // Clear the middle icon before the first pause, also on narrow screens.
   return progress <= 0.46
     ? account + (firstStop - account) * progress / 0.46

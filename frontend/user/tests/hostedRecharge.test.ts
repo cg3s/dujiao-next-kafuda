@@ -27,12 +27,17 @@ import {
 } from '../src/utils/hostedRechargeStatus.ts'
 import { journeyFrame, journeyLayout, journeyPosition } from '../src/components/recharge/journey.ts'
 
-test('only a confirmed success can trigger the finale', () => {
+test('completed recharges switch immediately from searching to three static checks', () => {
+  assert.equal(hostedRechargeScene('recharging'), 'seek')
+  assert.equal(hostedRechargeScene('succeeded'), null)
+  assert.deepEqual(hostedRechargeSteps('succeeded').map(step => step.state), ['done', 'done', 'done'])
+})
+
+test('only pending account confirmation and active recharge stages animate', () => {
   for (const stage of ['waiting_procurement', 'waiting_submit', 'resubmit_required'] as const) {
     assert.equal(hostedRechargeScene(stage), 'walk')
   }
   assert.equal(hostedRechargeScene('recharging'), 'seek')
-  assert.equal(hostedRechargeScene('succeeded'), 'finish')
   for (const stage of ['waiting_payment', 'procurement_blocked', 'manual_review', 'refunding', 'closed', 'refunded'] as const) {
     assert.equal(hostedRechargeScene(stage), null)
   }
@@ -42,10 +47,9 @@ test('only a confirmed success can trigger the finale', () => {
   }
 })
 
-test('walking stops at the account node, searching loops and the finale plays once', () => {
+test('walking stops at the account node and searching loops while recharging', () => {
   const hour = 3_600_000
   assert.deepEqual(journeyFrame('walk', hour), { progress: 1, pose: 1, stopped: true })
-  assert.deepEqual(journeyFrame('finish', hour), { progress: 1, pose: 1, stopped: true })
   const waiting = journeyFrame('seek', hour)
   assert.equal(waiting.stopped, false)
   assert.equal(waiting.progress, 1)
@@ -57,7 +61,7 @@ test('the journey stays on the track and the first search pause clears the accou
     const layout = journeyLayout(width, radius)
     assert.ok(journeyPosition('seek', layout, 0.46) > width / 2 + radius)
     let previous = layout.start
-    for (const scene of ['walk', 'seek', 'finish'] as const) {
+    for (const scene of ['walk', 'seek'] as const) {
       assert.ok(Math.abs(journeyPosition(scene, layout, 0) - previous) < 1e-6)
       for (let time = 0; time <= 18000; time += 50) {
         const { progress } = journeyFrame(scene, time)
