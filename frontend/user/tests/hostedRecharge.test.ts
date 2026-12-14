@@ -15,12 +15,14 @@ import {
   resolveDirectSkuIdForSpec,
 } from '../src/utils/directPurchase.ts'
 import {
+  HOSTED_SESSION_MAX_BYTES,
   hostedRechargeStatusOrderNo,
   hostedRechargeSteps,
   isHostedRechargeOrder,
   isHostedRechargeOrderFulfillment,
   isTerminalHostedRechargeStage,
   parseHostedRechargeStatus,
+  validateHostedSessionJson,
 } from '../src/utils/hostedRechargeStatus.ts'
 
 test('connected recharge steps track confirmation, retries, fulfillment and terminal states', () => {
@@ -248,4 +250,46 @@ test('HostedRechargePanel never exposes upstream hosted portal links or fallback
   assert.doesNotMatch(source, /hostedRecharge\.entry/)
   assert.doesNotMatch(source, /can_open_fulfillment/)
   assert.doesNotMatch(source, /has_hosted_entry/)
+  // Both ChatGPT login and session links must open in a new tab to preserve the current page
+  assert.match(source, /href="https:\/\/chatgpt\.com"[\s\S]*?target="_blank"[\s\S]*?rel="noopener noreferrer"/)
+  assert.match(source, /href="https:\/\/chatgpt\.com\/api\/auth\/session"[\s\S]*?target="_blank"[\s\S]*?rel="noopener noreferrer"/)
+})
+
+test('validateHostedSessionJson enforces valid non-empty JSON objects and extracts account email', () => {
+  assert.deepEqual(validateHostedSessionJson('   '), {
+    valid: false,
+    status: 'empty',
+    errorKey: '',
+    email: '',
+  })
+
+  assert.equal(validateHostedSessionJson('not valid json').status, 'invalid_syntax')
+  assert.equal(validateHostedSessionJson('{"user": {"email": "a@b.com"').status, 'invalid_syntax')
+  assert.equal(validateHostedSessionJson('[{"a":1}]').status, 'not_object')
+  assert.equal(validateHostedSessionJson('"hello"').status, 'not_object')
+  assert.equal(validateHostedSessionJson('123').status, 'not_object')
+  assert.equal(validateHostedSessionJson('null').status, 'not_object')
+  assert.equal(validateHostedSessionJson('{}').status, 'empty_session')
+
+  const oversized = `{"token":"${'x'.repeat(HOSTED_SESSION_MAX_BYTES)}"}`
+  assert.equal(validateHostedSessionJson(oversized).status, 'too_large')
+
+  assert.deepEqual(
+    validateHostedSessionJson('{"user":{"email":" buyer@example.com "},"accessToken":"abc"}'),
+    {
+      valid: true,
+      status: 'valid',
+      errorKey: '',
+      email: 'buyer@example.com',
+    },
+  )
+  assert.deepEqual(
+    validateHostedSessionJson('{"accessToken":"abc"}'),
+    {
+      valid: true,
+      status: 'valid',
+      errorKey: '',
+      email: '',
+    },
+  )
 })

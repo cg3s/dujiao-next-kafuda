@@ -135,10 +135,23 @@
       </div>
 
       <!-- How-to box for ChatGPT Session JSON -->
-      <div class="rounded-lg border border-border/80 bg-background/80 p-3 text-xs text-muted-foreground space-y-1.5">
+      <div class="rounded-lg border border-border/80 bg-background/80 p-3 text-xs text-muted-foreground space-y-1.5 leading-relaxed">
         <div class="font-semibold text-foreground">{{ t('hostedRecharge.submit.howToTitle') }}</div>
         <p>
-          {{ t('hostedRecharge.submit.howToStep1') }}
+          {{ t('hostedRecharge.submit.howToStep1Prefix') }}
+          <a
+            href="https://chatgpt.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex items-center gap-1 font-mono font-semibold text-primary underline underline-offset-2"
+          >
+            https://chatgpt.com
+            <ExternalLink class="h-3 w-3" />
+          </a>
+          {{ t('hostedRecharge.submit.howToStep1Suffix') }}
+        </p>
+        <p>
+          {{ t('hostedRecharge.submit.howToStep2Prefix') }}
           <a
             href="https://chatgpt.com/api/auth/session"
             target="_blank"
@@ -148,8 +161,9 @@
             https://chatgpt.com/api/auth/session
             <ExternalLink class="h-3 w-3" />
           </a>
+          {{ t('hostedRecharge.submit.howToStep2Suffix') }}
         </p>
-        <p>{{ t('hostedRecharge.submit.howToStep2') }}</p>
+        <p>{{ t('hostedRecharge.submit.howToStep3') }}</p>
       </div>
 
       <form class="space-y-3" @submit.prevent="handleSubmitCredentials">
@@ -180,20 +194,46 @@
           data-sentry-mask="true"
           data-private="true"
           required
+          :aria-invalid="hasSessionInput && !sessionValidation.valid"
           :disabled="submitting"
           :placeholder="t('hostedRecharge.submit.sessionPlaceholder')"
-          class="resize-y font-mono text-xs"
-          :class="{ 'session-masked': !showSession }"
+          class="resize-y font-mono text-xs transition-colors"
+          :class="[
+            { 'session-masked': !showSession },
+            hasSessionInput && !sessionValidation.valid
+              ? 'border-destructive focus-visible:border-destructive focus-visible:ring-destructive/25'
+              : sessionValidation.valid
+                ? 'border-emerald-500/70 focus-visible:border-emerald-500'
+                : '',
+          ]"
         />
 
         <div
-          v-if="detectedEmail"
+          v-if="hasSessionInput && !sessionValidation.valid && sessionValidation.errorKey"
+          role="alert"
+          class="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+        >
+          <AlertCircle class="mt-0.5 h-4 w-4 shrink-0" />
+          <span>{{ t(sessionValidation.errorKey) }}</span>
+        </div>
+
+        <div
+          v-else-if="sessionValidation.valid"
           class="rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs dark:border-emerald-800/60 dark:bg-emerald-950/30 space-y-0.5"
         >
-          <div class="font-semibold text-emerald-800 dark:text-emerald-200">
-            {{ t('hostedRecharge.submit.detectedEmail', { email: detectedEmail }) }}
+          <div class="flex flex-wrap items-center gap-1.5 font-semibold text-emerald-800 dark:text-emerald-200">
+            <CheckCircle2 class="h-3.5 w-3.5 shrink-0" />
+            <span>
+              {{ detectedEmail ? t('hostedRecharge.submit.detectedEmail', { email: detectedEmail }) : t('hostedRecharge.submit.jsonValid') }}
+            </span>
+            <span
+              v-if="detectedEmail"
+              class="rounded-full bg-emerald-600/15 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300"
+            >
+              {{ t('hostedRecharge.submit.jsonValid') }}
+            </span>
           </div>
-          <div class="text-emerald-700/90 dark:text-emerald-300/80">
+          <div v-if="detectedEmail" class="text-emerald-700/90 dark:text-emerald-300/80">
             {{ t('hostedRecharge.submit.detectedEmailHint') }}
           </div>
         </div>
@@ -218,7 +258,7 @@
           <Button
             type="submit"
             class="rounded-full font-semibold"
-            :disabled="submitting || !sessionInput.trim() || !confirmedEmail"
+            :disabled="submitting || !sessionValidation.valid || !confirmedEmail"
           >
             <Loader2 v-if="submitting" class="h-4 w-4 animate-spin" />
             {{
@@ -236,18 +276,20 @@
 <script setup lang="ts">
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { AlertTriangle, Check, Clock3, Copy, ExternalLink, Loader2, RefreshCw, UserRound } from 'lucide-vue-next'
+import { AlertCircle, AlertTriangle, Check, CheckCircle2, Clock3, Copy, ExternalLink, Loader2, RefreshCw, UserRound } from 'lucide-vue-next'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { adminAssistOrderAPI, guestOrderAPI, userOrderAPI } from '../api'
 import { ApiRequestError } from '../api/client'
 import { toast } from '../composables/useToast'
-import { hostedRechargeSteps, type HostedRechargeStatus } from '../utils/hostedRechargeStatus'
+import {
+  hostedRechargeSteps,
+  validateHostedSessionJson,
+  type HostedRechargeStatus,
+} from '../utils/hostedRechargeStatus'
 import type { HostedRechargeTier } from '../utils/orderPresentation'
 import HostedRechargeSuccess from './HostedRechargeSuccess.vue'
-
-const MAX_CREDENTIAL_BYTES = 256 * 1024
 
 const props = defineProps<{
   orderNo: string
@@ -293,18 +335,11 @@ onScopeDispose(() => {
   confirmedEmail.value = false
 })
 
-// Local-only, in-memory email preview from ChatGPT Session JSON for buyer visual confirmation.
-const detectedEmail = computed(() => {
-  const raw = sessionInput.value.trim()
-  if (!raw || !raw.startsWith('{')) return ''
-  try {
-    const parsed = JSON.parse(raw) as Record<string, any>
-    const email = parsed?.user?.email || parsed?.email || ''
-    return typeof email === 'string' && email.includes('@') ? email.trim() : ''
-  } catch {
-    return ''
-  }
-})
+const hasSessionInput = computed(() => sessionInput.value.trim().length > 0)
+
+// Local-only JSON structure validation and email preview before submitting credentials.
+const sessionValidation = computed(() => validateHostedSessionJson(sessionInput.value))
+const detectedEmail = computed(() => sessionValidation.value.email)
 
 const progressStageLabel = computed(() => {
   const stage = props.status?.progress_stage?.trim()
@@ -341,8 +376,11 @@ const stageBadgeVariant = computed<'warning' | 'destructive' | 'info' | 'neutral
 const handleSubmitCredentials = async () => {
   const raw = sessionInput.value.trim()
   if (!props.status?.can_submit_redemption || !raw || !confirmedEmail.value || submitting.value) return
-  if (new TextEncoder().encode(raw).length > MAX_CREDENTIAL_BYTES) {
-    toast.error(t('hostedRecharge.submit.tooLarge'))
+  const check = validateHostedSessionJson(raw)
+  if (!check.valid) {
+    if (check.errorKey) {
+      toast.error(t(check.errorKey))
+    }
     return
   }
 

@@ -86,6 +86,59 @@ export function hostedRechargeStatusOrderNo(order: HostedRechargeOrderCandidate 
   return hostedRechargeParentOrderNo(order)
 }
 
+export const HOSTED_SESSION_MAX_BYTES = 256 * 1024
+
+export type HostedSessionValidationStatus =
+  | 'empty'
+  | 'too_large'
+  | 'invalid_syntax'
+  | 'not_object'
+  | 'empty_session'
+  | 'valid'
+
+export interface HostedSessionValidationResult {
+  valid: boolean
+  status: HostedSessionValidationStatus
+  errorKey: string
+  email: string
+}
+
+/**
+ * Validates raw text pasted into the ChatGPT Session JSON textarea before submission.
+ * Checks byte size, strict JSON syntax, non-null plain object root, and non-empty object
+ * (catching `{}` returned when the user is not yet signed in to chatgpt.com).
+ */
+export function validateHostedSessionJson(rawInput: string | null | undefined): HostedSessionValidationResult {
+  const raw = String(rawInput ?? '').trim()
+  if (!raw) {
+    return { valid: false, status: 'empty', errorKey: '', email: '' }
+  }
+  if (new TextEncoder().encode(raw).length > HOSTED_SESSION_MAX_BYTES) {
+    return { valid: false, status: 'too_large', errorKey: 'hostedRecharge.submit.tooLarge', email: '' }
+  }
+
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return { valid: false, status: 'invalid_syntax', errorKey: 'hostedRecharge.submit.invalidJsonSyntax', email: '' }
+  }
+
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    return { valid: false, status: 'not_object', errorKey: 'hostedRecharge.submit.invalidJsonObject', email: '' }
+  }
+
+  const record = parsed as Record<string, any>
+  if (Object.keys(record).length === 0) {
+    return { valid: false, status: 'empty_session', errorKey: 'hostedRecharge.submit.emptySessionObject', email: '' }
+  }
+
+  const rawEmail = record?.user?.email || record?.email || ''
+  const email = typeof rawEmail === 'string' && rawEmail.includes('@') ? rawEmail.trim() : ''
+
+  return { valid: true, status: 'valid', errorKey: '', email }
+}
+
 export function isTerminalHostedRechargeStage(stage?: string): stage is TerminalHostedRechargeStage {
   return stage === 'succeeded' || stage === 'closed' || stage === 'refunded'
 }
