@@ -248,6 +248,7 @@ func (r *Store) GetByIDAndUser(id uint, userID uint) (*orderdomain.Order, error)
 	}
 	return &order, nil
 }
+
 // GetByOrderNo 按订单号查找父订单（不限归属用户，供管理员协助访问交付页使用）
 func (r *Store) GetByOrderNo(orderNo string) (*orderdomain.Order, error) {
 	var order orderdomain.Order
@@ -491,6 +492,15 @@ func (r *Store) ListAdmin(filter ordercontract.ListFilter) ([]orderdomain.Order,
 	}
 	if filter.Status != "" {
 		query = query.Where("status = ?", filter.Status)
+	}
+	if filter.InvoiceStatus != "" {
+		query = query.Where("invoice_requested = ?", true)
+		if filter.InvoiceStatus == constants.OrderInvoiceStatusPending {
+			// 与订单详情一致，已申请但状态为空的历史订单按待开票处理。
+			query = query.Where("invoice_status IN ?", []string{constants.OrderInvoiceStatusPending, ""})
+		} else {
+			query = query.Where("invoice_status = ?", filter.InvoiceStatus)
+		}
 	}
 	if filter.OrderNo != "" {
 		query = query.Where("order_no = ?", filter.OrderNo)

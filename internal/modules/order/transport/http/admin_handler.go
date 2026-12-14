@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dujiao-next/internal/constants"
 	paymentdomain "github.com/dujiao-next/internal/modules/payment/domain"
 
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
@@ -135,6 +136,7 @@ type OrderListFilter struct {
 	UserID         uint
 	UserKeyword    string
 	Status         string
+	InvoiceStatus  string
 	OrderNo        string
 	GuestEmail     string
 	ProductKeyword string
@@ -448,6 +450,14 @@ func (h *AdminHandler) AdminListOrders(c *gin.Context) {
 		return
 	}
 
+	invoiceStatus := ""
+	if values := c.QueryArray("invoice_status"); len(values) > 0 {
+		invoiceStatus = strings.TrimSpace(values[0])
+		if len(values) != 1 || (invoiceStatus != constants.OrderInvoiceStatusPending && invoiceStatus != constants.OrderInvoiceStatusIssued) {
+			ginutil.RespondError(c, response.CodeBadRequest, "error.order_invoice_status_invalid", nil)
+			return
+		}
+	}
 	status := strings.TrimSpace(c.Query("status"))
 	userIDRaw := c.Query("user_id")
 	userKeyword := strings.TrimSpace(c.Query("user_keyword"))
@@ -472,6 +482,7 @@ func (h *AdminHandler) AdminListOrders(c *gin.Context) {
 		UserID:         userID,
 		UserKeyword:    userKeyword,
 		Status:         status,
+		InvoiceStatus:  invoiceStatus,
 		OrderNo:        orderNo,
 		GuestEmail:     guestEmail,
 		ProductKeyword: productKeyword,

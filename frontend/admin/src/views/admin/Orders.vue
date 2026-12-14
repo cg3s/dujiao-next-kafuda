@@ -6,7 +6,7 @@ import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
 import type { AdminOrder, AdminOrderItem } from '@/api/types'
 import IdCell from '@/components/IdCell.vue'
-import { Copy } from 'lucide-vue-next'
+import { Copy, ReceiptText } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -44,6 +44,7 @@ const filters = reactive({
   createdFrom: '',
   createdTo: '',
   status: '',
+  invoiceStatus: '',
   userId: '',
   userKeyword: '',
   productKeyword: '',
@@ -85,13 +86,16 @@ const toQueryText = (value: unknown) => {
   return String(value).trim()
 }
 
-const fetchOrders = async (page = 1, options: ListFetchOptions = {}) => {
+let latestRequest = 0
+const fetchOrders = async (page = 1, options: ListFetchOptions = {}): Promise<void> => {
+  const request = ++latestRequest
   if (!options.preserveRows) loading.value = true
   try {
     const response = await adminAPI.getOrders({
       page,
       page_size: pagination.value.page_size,
       status: normalizeFilterValue(filters.status) || undefined,
+      invoice_status: normalizeFilterValue(filters.invoiceStatus) || undefined,
       direct_review: filters.directReview ? 'true' : undefined,
       user_id: filters.userId || undefined,
       user_keyword: filters.userKeyword || undefined,
@@ -102,18 +106,22 @@ const fetchOrders = async (page = 1, options: ListFetchOptions = {}) => {
       created_to: toRFC3339(filters.createdTo),
       ...parseSortValue(normalizeFilterValue(filters.sortBy)),
     })
+    if (request !== latestRequest) return
+    // 开票后当前页可能已不存在，回到仍有订单的最后一页。
+    const lastPage = Math.max(1, response.data.pagination?.total_page ?? page)
+    if (page > lastPage) return fetchOrders(lastPage, options)
     orders.value = response.data.data || []
     pagination.value = response.data.pagination || pagination.value
     orders.value.forEach((order) => {
       statusEdits[order.id] = order.status
     })
   } catch (error) {
-    if (!options.preserveRows) {
+    if (request === latestRequest && !options.preserveRows) {
       orders.value = []
       pagination.value = { page: 1, page_size: pagination.value.page_size, total: 0, total_page: 0 }
     }
   } finally {
-    if (!options.preserveRows) loading.value = false
+    if (request === latestRequest) loading.value = false
   }
 }
 
@@ -319,6 +327,18 @@ watch(
             </SelectContent>
           </Select>
         </div>
+        <div class="w-full md:w-44">
+          <Select v-model="filters.invoiceStatus" @update:modelValue="handleSearch">
+            <SelectTrigger class="h-9 w-full" :aria-label="t('admin.orders.invoice.sectionTitle')">
+              <SelectValue :placeholder="t('admin.orders.filterInvoiceAll')" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__all__">{{ t('admin.orders.filterInvoiceAll') }}</SelectItem>
+              <SelectItem value="pending">{{ t('admin.orders.filterInvoicePending') }}</SelectItem>
+              <SelectItem value="issued">{{ t('admin.orders.invoice.status.issued') }}</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
         <div class="w-full md:w-48">
           <Select v-model="filters.sortBy" @update:modelValue="handleSearch">
             <SelectTrigger class="h-9 w-full">
@@ -403,10 +423,16 @@ watch(
             </TableCell>
             <TableCell class="px-4 py-3 text-xs text-muted-foreground hidden xl:table-cell">{{ order.client_ip || '-' }}</TableCell>
             <TableCell class="px-4 py-3 font-mono text-xs text-foreground">{{ formatMoney(order.total_amount, order.currency) }}</TableCell>
-            <TableCell class="px-4 py-3">
+            <TableCell class="whitespace-nowrap px-4 py-3">
               <span class="inline-flex rounded-full border px-2 py-0.5 text-xs" :class="statusClass(order.status)">
                 {{ statusLabel(order.status) }}
               </span>
+              <div v-if="order.invoice_requested" class="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
+                <ReceiptText class="size-3.5" aria-hidden="true" />
+                {{ !order.invoice_status || order.invoice_status === 'pending'
+                  ? t('admin.orders.filterInvoicePending')
+                  : t(`admin.orders.invoice.status.${order.invoice_status}`) }}
+              </div>
             </TableCell>
             <TableCell class="px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">{{ formatDate(order.created_at) }}</TableCell>
             <TableCell class="px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">{{ formatDate(order.updated_at) }}</TableCell>

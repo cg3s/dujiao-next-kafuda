@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dujiao-next/internal/app/container"
 	orderwiring "github.com/dujiao-next/internal/bootstrap/order"
 	"github.com/dujiao-next/internal/constants"
 	categorydomain "github.com/dujiao-next/internal/modules/catalog/category/domain"
@@ -50,6 +51,67 @@ type invoiceTestQueue struct{}
 func (invoiceTestQueue) Enabled() bool                                  { return true }
 func (invoiceTestQueue) EnqueueTimeoutCancel(uint, time.Duration) error { return nil }
 func (invoiceTestQueue) EnqueueStatusEmail(uint, string) error          { return nil }
+
+func TestAdminOrderInvoiceStatusFilter(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(fmt.Sprintf("file:invoice_filter_%d?mode=memory&cache=shared", time.Now().UnixNano())), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AutoMigrate(&orderdomain.Order{}, &orderdomain.OrderItem{}, &fulfillmentdomain.Fulfillment{}); err != nil {
+		t.Fatal(err)
+	}
+	orders := []orderdomain.Order{
+		{OrderNo: "unrequested", Status: "completed"},
+		{OrderNo: "waiting", Status: "completed", InvoiceRequested: true, InvoiceStatus: "pending"},
+		{OrderNo: "legacy", Status: "paid", InvoiceRequested: true},
+		{OrderNo: "issued", Status: "completed", InvoiceRequested: true, InvoiceStatus: "issued"},
+		{OrderNo: "voided", Status: "completed", InvoiceRequested: true, InvoiceStatus: "voided"},
+	}
+	if err := db.Create(&orders).Error; err != nil {
+		t.Fatal(err)
+	}
+	child := orderdomain.Order{OrderNo: "child", ParentID: &orders[0].ID, Status: "completed", InvoiceRequested: true, InvoiceStatus: "pending"}
+	if err := db.Create(&child).Error; err != nil {
+		t.Fatal(err)
+	}
+	store := ordergormstore.New(db, "test-guest-credential-secret-with-32-bytes")
+	service := orderapp.NewOrderService(orderapp.OrderServiceOptions{OrderStore: store})
+	handlers := orderwiring.New(&container.Container{OrderStore: store, OrderService: service})
+	router := gin.New()
+	orderhttp.RegisterAdminRoutes(router.Group("/admin"), handlers.Admin)
+
+	check := func(query string, code, total int, want string) {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/admin/orders?page_size=1&"+query, nil))
+		var result struct {
+			Code       int                            `json:"status_code"`
+			Data       []orderhttp.AdminOrderListItem `json:"data"`
+			Pagination struct {
+				Total int `json:"total"`
+			} `json:"pagination"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &result); err != nil || result.Code != code || result.Pagination.Total != total {
+			t.Fatalf("query %q: %v, %s", query, err, rec.Body.String())
+		}
+		if want == "" && len(result.Data) != 0 || want != "" && (len(result.Data) != 1 || result.Data[0].OrderNo != want) {
+			t.Fatalf("query %q: want order %q, got %s", query, want, rec.Body.String())
+		}
+	}
+	check("", 0, 5, "voided")
+	check("invoice_status=pending", 0, 2, "legacy")
+	check("invoice_status=pending&page=2", 0, 2, "waiting")
+	check("invoice_status=pending&status=completed", 0, 1, "waiting")
+	check("invoice_status=issued", 0, 1, "issued")
+	check("invoice_status=issued&status=paid", 0, 0, "")
+	check("invoice_status=invalid", 400, 0, "")
+	check("invoice_status=pending&invoice_status=issued", 400, 0, "")
+	if _, err := service.UpdateOrderInvoiceStatus(orders[1].ID, constants.OrderInvoiceStatusIssued); err != nil {
+		t.Fatal(err)
+	}
+	check("invoice_status=pending", 0, 1, "legacy")
+	check("invoice_status=issued&order_no=waiting", 0, 1, "waiting")
+}
 
 func TestOrderInvoiceSurchargeStatusAndRefundProtection(t *testing.T) {
 	dsn := fmt.Sprintf("file:order_invoice_%d?mode=memory&cache=shared", time.Now().UnixNano())

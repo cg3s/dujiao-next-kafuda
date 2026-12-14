@@ -145,6 +145,7 @@ func (a orderAdminQueryAdapter) ListOrdersForAdmin(filter ordertransport.OrderLi
 		UserID:         filter.UserID,
 		UserKeyword:    filter.UserKeyword,
 		Status:         filter.Status,
+		InvoiceStatus:  filter.InvoiceStatus,
 		OrderNo:        filter.OrderNo,
 		GuestEmail:     filter.GuestEmail,
 		ProductKeyword: filter.ProductKeyword,

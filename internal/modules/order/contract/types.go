@@ -9,6 +9,7 @@ type ListFilter struct {
 	UserID         uint
 	UserKeyword    string
 	Status         string
+	InvoiceStatus  string
 	OrderNo        string
 	GuestEmail     string
 	ProductKeyword string
