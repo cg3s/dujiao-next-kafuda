@@ -17,6 +17,24 @@ export const HOSTED_RECHARGE_STAGES = [
 export type HostedRechargeStage = typeof HOSTED_RECHARGE_STAGES[number]
 export type TerminalHostedRechargeStage = Extract<HostedRechargeStage, 'succeeded' | 'closed' | 'refunded'>
 
+// Only the service can advance the story. In particular, an active fulfillment
+// step may also mean manual review or a refund, neither of which is a win.
+export function hostedRechargeScene(stage: HostedRechargeStage, paused = false, unavailable = false) {
+  if (paused || unavailable) return null
+  switch (stage) {
+    case 'waiting_procurement':
+    case 'waiting_submit':
+    case 'resubmit_required':
+      return 'walk'
+    case 'recharging':
+      return 'seek'
+    case 'succeeded':
+      return 'finish'
+    default:
+      return null
+  }
+}
+
 export function hostedRechargeSteps(stage: HostedRechargeStage) {
   const paid = stage !== 'waiting_payment' && stage !== 'closed'
   const confirming = stage === 'waiting_submit' || stage === 'resubmit_required'

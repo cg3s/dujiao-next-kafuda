@@ -16,6 +16,7 @@ import {
 } from '../src/utils/directPurchase.ts'
 import {
   HOSTED_SESSION_MAX_BYTES,
+  hostedRechargeScene,
   hostedRechargeStatusOrderNo,
   hostedRechargeSteps,
   isHostedRechargeOrder,
@@ -24,6 +25,49 @@ import {
   parseHostedRechargeStatus,
   validateHostedSessionJson,
 } from '../src/utils/hostedRechargeStatus.ts'
+import { journeyFrame, journeyLayout, journeyPosition } from '../src/components/recharge/journey.ts'
+
+test('only a confirmed success can trigger the finale', () => {
+  for (const stage of ['waiting_procurement', 'waiting_submit', 'resubmit_required'] as const) {
+    assert.equal(hostedRechargeScene(stage), 'walk')
+  }
+  assert.equal(hostedRechargeScene('recharging'), 'seek')
+  assert.equal(hostedRechargeScene('succeeded'), 'finish')
+  for (const stage of ['waiting_payment', 'procurement_blocked', 'manual_review', 'refunding', 'closed', 'refunded'] as const) {
+    assert.equal(hostedRechargeScene(stage), null)
+  }
+  for (const stage of ['waiting_submit', 'recharging', 'succeeded'] as const) {
+    assert.equal(hostedRechargeScene(stage, true), null)
+    assert.equal(hostedRechargeScene(stage, false, true), null)
+  }
+})
+
+test('walking stops at the account node, searching loops and the finale plays once', () => {
+  const hour = 3_600_000
+  assert.deepEqual(journeyFrame('walk', hour), { progress: 1, pose: 1, stopped: true })
+  assert.deepEqual(journeyFrame('finish', hour), { progress: 1, pose: 1, stopped: true })
+  const waiting = journeyFrame('seek', hour)
+  assert.equal(waiting.stopped, false)
+  assert.equal(waiting.progress, 1)
+  assert.notEqual(waiting.pose, journeyFrame('seek', hour + 1000).pose)
+})
+
+test('the journey stays on the track and the first search pause clears the account icon', () => {
+  for (const [width, radius] of [[234, 18], [320, 21], [568, 21], [571, 28], [980, 28]] as const) {
+    const layout = journeyLayout(width, radius)
+    assert.ok(journeyPosition('seek', layout, 0.46) > width / 2 + radius)
+    let previous = layout.start
+    for (const scene of ['walk', 'seek', 'finish'] as const) {
+      assert.ok(Math.abs(journeyPosition(scene, layout, 0) - previous) < 1e-6)
+      for (let time = 0; time <= 18000; time += 50) {
+        const { progress } = journeyFrame(scene, time)
+        const x = journeyPosition(scene, layout, progress)
+        assert.ok(x >= previous && x <= layout.finish)
+        previous = x
+      }
+    }
+  }
+})
 
 test('connected recharge steps track confirmation, retries, fulfillment and terminal states', () => {
   const steps = (stage: Parameters<typeof hostedRechargeSteps>[0]) => hostedRechargeSteps(stage).map(step => step.state)

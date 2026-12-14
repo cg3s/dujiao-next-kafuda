@@ -12,40 +12,24 @@
         </Badge>
       </div>
       <div v-if="!succeeded" class="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span v-if="status" class="text-xs text-muted-foreground">
+        <span v-if="status" class="max-sm:sr-only text-xs text-muted-foreground">
           {{ t('hostedRecharge.progress.updated', { time: formatDate(status.progress_updated_at || status.updated_at) }) }}
         </span>
-        <Button type="button" variant="outline" size="sm" class="rounded-full"
+        <Button type="button" variant="outline" size="sm" class="rounded-full max-sm:px-2"
           :disabled="submitting" @click="emit('refresh')">
           <RefreshCw class="h-3.5 w-3.5" />
-          {{ t('hostedRecharge.progress.refresh') }}
+          <span class="max-[370px]:sr-only">{{ t('hostedRecharge.progress.refresh') }}</span>
         </Button>
       </div>
     </div>
 
-    <ol v-if="status" class="grid grid-cols-3 py-1" :aria-label="t('hostedRecharge.progress.title')">
-      <li v-for="(step, index) in stepperItems" :key="step.key"
-        class="relative flex min-w-0 flex-col items-center gap-2 text-center"
-        :aria-current="step.state === 'active' ? 'step' : undefined">
-        <span v-if="index" aria-hidden="true" class="absolute right-1/2 top-3.5 h-[3px] w-full -translate-y-1/2 rounded-full"
-          :class="step.state === 'pending' ? 'bg-border' : 'bg-green-600 dark:bg-emerald-400'" />
-        <span aria-hidden="true"
-          class="relative z-10 flex size-7 items-center justify-center rounded-full text-xs font-bold transition-colors"
-          :class="step.state === 'done'
-            ? 'bg-green-600 text-white dark:bg-emerald-400 dark:text-emerald-950'
-            : step.state === 'active'
-              ? 'bg-primary text-primary-foreground ring-4 ring-primary/10'
-              : 'bg-secondary text-muted-foreground ring-1 ring-inset ring-border'">
-          <Check v-if="step.state === 'done'" class="size-4" :stroke-width="3" />
-          <template v-else>{{ index + 1 }}</template>
-        </span>
-        <span class="max-w-full text-balance text-xs font-medium leading-5 wrap-anywhere sm:text-sm"
-          :class="{ 'text-primary font-semibold': step.state === 'active', 'text-muted-foreground': step.state === 'pending' }">
-          {{ t(`hostedRecharge.steps.${step.key}`) }}
-          <span v-if="step.state === 'done'" class="sr-only">{{ t('order.status.completed') }}</span>
-        </span>
-      </li>
-    </ol>
+    <HostedRechargeProgress
+      v-if="status"
+      :key="orderNo"
+      :stage="status.stage"
+      :paused="status.paused"
+      :unavailable="unavailable"
+    />
 
     <!-- Status Hint, Granular Progress Stage & Paused Notice -->
     <div v-if="status && !succeeded" class="space-y-2.5 empty:hidden">
@@ -284,11 +268,11 @@ import { adminAssistOrderAPI, guestOrderAPI, userOrderAPI } from '../api'
 import { ApiRequestError } from '../api/client'
 import { toast } from '../composables/useToast'
 import {
-  hostedRechargeSteps,
   validateHostedSessionJson,
   type HostedRechargeStatus,
 } from '../utils/hostedRechargeStatus'
 import type { HostedRechargeTier } from '../utils/orderPresentation'
+import HostedRechargeProgress from './HostedRechargeProgress.vue'
 import HostedRechargeSuccess from './HostedRechargeSuccess.vue'
 
 const props = defineProps<{
@@ -354,8 +338,6 @@ const showStageHint = computed(() => {
   if (!status || ['succeeded', 'refunded', 'closed'].includes(status.stage)) return false
   return !status.can_submit_redemption || !['waiting_submit', 'resubmit_required'].includes(status.stage)
 })
-
-const stepperItems = computed(() => props.status ? hostedRechargeSteps(props.status.stage) : [])
 
 const stageBadgeVariant = computed<'warning' | 'destructive' | 'info' | 'neutral'>(() => {
   switch (props.status?.stage) {
