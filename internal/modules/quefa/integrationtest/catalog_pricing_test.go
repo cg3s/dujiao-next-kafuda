@@ -68,17 +68,68 @@ func TestCatalogSyncRepricesBoundSKUsAtomically(t *testing.T) {
 	if err := db.Where("product_id = ?", p.ID).Find(&rows).Error; err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]int64{"local": 110, "cap": 3350, "floor": 140, "cost": 150, "override": 121, "missing": 300}
+	want := map[string]struct{ sale, cost int64 }{
+		"local": {110, 100}, "cap": {3350, 3200}, "floor": {140, 100},
+		"cost": {110, 100}, "override": {121, 100}, "missing": {300, 0},
+	}
 	if len(rows) != len(want) {
 		t.Fatalf("got %d SKUs", len(rows))
 	}
 	for _, sku := range rows {
-		if !sku.PriceAmount.Equal(decimal.NewFromInt(want[sku.SKUCode])) {
-			t.Errorf("%s: got %s", sku.SKUCode, sku.PriceAmount)
+		expected := want[sku.SKUCode]
+		if !sku.PriceAmount.Equal(decimal.NewFromInt(expected.sale)) || !sku.CostPriceAmount.Equal(decimal.NewFromInt(expected.cost)) {
+			t.Errorf("%s: got sale %s, cost %s", sku.SKUCode, sku.PriceAmount, sku.CostPriceAmount)
 		}
 	}
 	var fresh product.Product
-	if err := db.First(&fresh, p.ID).Error; err != nil || !fresh.PriceAmount.Equal(decimal.NewFromInt(110)) {
-		t.Fatalf("parent minimum = %s, err = %v", fresh.PriceAmount, err)
+	if err := db.First(&fresh, p.ID).Error; err != nil || !fresh.PriceAmount.Equal(decimal.NewFromInt(110)) || !fresh.CostPriceAmount.Equal(decimal.NewFromInt(100)) {
+		t.Fatalf("parent sale %s, cost %s, err = %v", fresh.PriceAmount, fresh.CostPriceAmount, err)
+	}
+}
+
+func TestCatalogSyncRefreshesQuefaCostsWithoutChangingRoundedSale(t *testing.T) {
+	db := openIntegrationDB(t)
+	if err := db.AutoMigrate(&product.Product{}, &product.ProductSKU{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, slug := range []string{"listed", "unlisted"} {
+		p := product.Product{Slug: slug, IsActive: slug == "listed", TitleJSON: jsonmap.JSON{}, FulfillmentType: constants.FulfillmentTypeQuefaHosted,
+			QuefaPricing: &product.DirectPricing{Percent: decimal.RequireFromString("8.3"), MaxMarkup: decimal.NewFromInt(500)}}
+		if err := db.Create(&p).Error; err != nil {
+			t.Fatal(err)
+		}
+		sku := product.ProductSKU{ProductID: p.ID, SKUCode: "PRO", PriceAmount: money.FromDecimal(decimal.NewFromInt(691)), IsActive: true}
+		if err := db.Create(&sku).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	store := quefastore.NewWithCatalogSync(db, productstore.RefreshQuefaPrices)
+	now := time.Now()
+	snapshot := quefadomain.Catalog{Profile: "default", SyncedAt: &now}
+	for _, step := range []struct{ catalog, cost string }{
+		{`[{"product_code":"pro","supply_price":"638","currency":"CNY","available":true}]`, "638"},
+		{`[{"product_code":"pro","supply_price":"638.01","currency":"CNY","available":true}]`, "638.01"},
+		{`[{"product_code":"pro","supply_price":"10","currency":"USD","available":true}]`, "638.01"},
+		{`[{"product_code":"pro","supply_price":"0","currency":"CNY","available":true}]`, "638.01"},
+		{`[{"product_code":"pro","supply_price":"10","currency":"CNY","available":true,"quote_required":true}]`, "638.01"},
+		{`[{"product_code":"pro","supply_price":"10","currency":"CNY","available":false}]`, "638.01"},
+		{`[]`, "638.01"},
+	} {
+		snapshot.ParsedJSON = step.catalog
+		if err := store.WithinTransaction(context.Background(), func(tx quefa.Transaction) error { return tx.SaveCatalog(&snapshot) }); err != nil {
+			t.Fatal(err)
+		}
+		var products []product.Product
+		if err := db.Preload("SKUs").Find(&products).Error; err != nil || len(products) != 2 {
+			t.Fatalf("products = %d, err = %v", len(products), err)
+		}
+		cost := decimal.RequireFromString(step.cost)
+		for _, p := range products {
+			if len(p.SKUs) != 1 || !p.SKUs[0].CostPriceAmount.Equal(cost) || !p.CostPriceAmount.Equal(cost) ||
+				!p.SKUs[0].PriceAmount.Equal(decimal.NewFromInt(691)) || !p.PriceAmount.Equal(decimal.NewFromInt(691)) ||
+				p.IsActive != (p.Slug == "listed") || !p.SKUs[0].IsActive {
+				t.Fatalf("%s: unexpected product after %s: %+v", p.Slug, step.catalog, p)
+			}
+		}
 	}
 }

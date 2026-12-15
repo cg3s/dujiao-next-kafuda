@@ -114,7 +114,7 @@ func (s *WriteService) Create(input CreateProductInput) (*productdomain.Product,
 		if normalizeErr != nil {
 			return nil, normalizeErr
 		}
-		costPriceAmount = minActiveCostPrice(normalizedSKUs)
+		costPriceAmount = minActiveCostPrice(normalizedSKUs, fulfillmentType)
 	}
 	if isDirect || isQuefa {
 		minPurchaseQuantity, maxPurchaseQuantity = 1, 1
@@ -185,7 +185,7 @@ func (s *WriteService) Create(input CreateProductInput) (*productdomain.Product,
 				return err
 			}
 			product.PriceAmount = money.FromDecimal(priceAmount)
-			product.CostPriceAmount = money.FromDecimal(minActiveCostPrice(normalizedSKUs))
+			product.CostPriceAmount = money.FromDecimal(minActiveCostPrice(normalizedSKUs, fulfillmentType))
 		}
 		if isDirect && catalogForUpdate != nil {
 			// Merge the administrator's original selections against the catalog locked for this write.
@@ -203,7 +203,7 @@ func (s *WriteService) Create(input CreateProductInput) (*productdomain.Product,
 				return err
 			}
 			product.PriceAmount = money.FromDecimal(priceAmount)
-			product.CostPriceAmount = money.FromDecimal(minActiveCostPrice(normalizedSKUs))
+			product.CostPriceAmount = money.FromDecimal(minActiveCostPrice(normalizedSKUs, fulfillmentType))
 			product.ManualStockTotal = manualStockTotal
 			product.IsActive = isActive && priceAmount.IsPositive()
 		}

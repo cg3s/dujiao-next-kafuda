@@ -284,11 +284,12 @@ func (s *WriteService) normalizeProductSKUInputs(inputs []ProductSKUInput, fulfi
 }
 
 // minActiveCostPrice 从已标准化的 SKU 列表中取最低活跃 SKU 的成本价
-func minActiveCostPrice(skus []normalizedProductSKU) decimal.Decimal {
+func minActiveCostPrice(skus []normalizedProductSKU, fulfillmentType string) decimal.Decimal {
 	first := true
 	min := decimal.Zero
 	for _, s := range skus {
-		if !s.IsActive {
+		// A legacy Quefa SKU without a fixed quote can still have an unknown (zero) cost.
+		if !s.IsActive || (fulfillmentType == constants.FulfillmentTypeQuefaHosted && s.CostPriceAmount.IsZero()) {
 			continue
 		}
 		d := s.CostPriceAmount.Decimal

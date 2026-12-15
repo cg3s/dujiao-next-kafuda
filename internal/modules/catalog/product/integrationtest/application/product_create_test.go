@@ -41,22 +41,24 @@ func TestQuefaRuleUsesLockedCatalogOnCreateAndEdit(t *testing.T) {
 	}
 	input := productwrite.CreateProductInput{CategoryID: category.ID, Slug: "plus", TitleJSON: jsonmap.JSON{"zh-CN": "Plus"}, FulfillmentType: constants.FulfillmentTypeQuefaHosted,
 		QuefaPricing: &productdomain.DirectPricing{Percent: decimal.NewFromInt(10), MaxMarkup: decimal.NewFromInt(150)},
-		SKUs:         []productwrite.ProductSKUInput{{SKUCode: "plus", PriceAmount: decimal.NewFromInt(9)}}}
+		SKUs:         []productwrite.ProductSKUInput{{SKUCode: "plus", PriceAmount: decimal.NewFromInt(9), CostPriceAmount: decimal.NewFromInt(3000), CostPriceProvided: true}}}
 	created, err := svc.Write.Create(input)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !created.PriceAmount.Equal(decimal.NewFromInt(2150)) || created.QuefaPricing == nil {
+	if !created.PriceAmount.Equal(decimal.NewFromInt(2150)) || created.QuefaPricing == nil ||
+		len(created.SKUs) != 1 || !created.SKUs[0].CostPriceAmount.Equal(decimal.NewFromInt(2000)) || !created.CostPriceAmount.Equal(decimal.NewFromInt(2000)) {
 		t.Fatalf("unexpected created pricing: %+v", created)
 	}
 	id := strconv.FormatUint(uint64(created.ID), 10)
 	input.QuefaPricing = nil // Older editors omit the rule and may send an outdated price.
+	input.SKUs[0].CostPriceAmount = decimal.Zero
 	updated, err := svc.Write.Update(id, input)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !updated.PriceAmount.Equal(decimal.NewFromInt(2150)) {
-		t.Fatalf("stale price restored: %s", updated.PriceAmount)
+	if !updated.PriceAmount.Equal(decimal.NewFromInt(2150)) || !updated.CostPriceAmount.Equal(decimal.NewFromInt(2000)) {
+		t.Fatalf("stale sale or cost restored: %s / %s", updated.PriceAmount, updated.CostPriceAmount)
 	}
 	input.QuefaPricing = created.QuefaPricing
 	override := decimal.RequireFromString("20.01")
@@ -68,6 +70,25 @@ func TestQuefaRuleUsesLockedCatalogOnCreateAndEdit(t *testing.T) {
 	}
 	if !updated.PriceAmount.Equal(decimal.NewFromInt(2401)) {
 		t.Fatalf("SKU markup ignored: %s", updated.PriceAmount)
+	}
+	input.SKUs[0].ID = created.SKUs[0].ID
+	input.SKUs[0].CostPriceAmount = decimal.NewFromInt(2000)
+	for _, catalog := range []string{
+		`[{"product_code":"plus","currency":"CNY","available":true,"supply_price":"100.25"}]`,
+		`[]`, // A missing quote must keep the last saved values even when the form is stale.
+	} {
+		if err := db.Model(&snapshot).Update("parsed_json", catalog).Error; err != nil {
+			t.Fatal(err)
+		}
+		updated, err = svc.Write.Update(id, input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantCost := decimal.RequireFromString("100.25")
+		if len(updated.SKUs) != 1 || !updated.SKUs[0].CostPriceAmount.Equal(wantCost) || !updated.CostPriceAmount.Equal(wantCost) ||
+			!updated.PriceAmount.Equal(decimal.NewFromInt(121)) {
+			t.Fatalf("unexpected pricing after %s: %+v", catalog, updated)
+		}
 	}
 }
 

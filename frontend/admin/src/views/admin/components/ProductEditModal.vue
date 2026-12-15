@@ -651,7 +651,7 @@ const needsDirectCostConfirmation = (sku: SKUFormItem) => {
 }
 
 const hasUpstreamCost = (sku: SKUFormItem) =>
-  editingIsMapped.value || (isDirect.value && directEstimatedCostCNY.value[directSKUKey(sku)] !== undefined)
+  editingIsMapped.value || isQuefa.value || (isDirect.value && directEstimatedCostCNY.value[directSKUKey(sku)] !== undefined)
 
 const confirmDirectCost = (sku: SKUFormItem) => {
   if (sku.cost_price_amount !== '') directCostConfirmations.set(directSKUKey(sku), sku.cost_price_amount)
@@ -811,16 +811,16 @@ const populateForm = (product: AdminProduct) => {
 }
 
 const isDirect = computed(() => form.fulfillment_type === 'kafuda_gpt_direct')
+const isQuefa = computed(() => form.fulfillment_type === 'quefa_hosted')
 const productCostAmount = computed({
   get() {
-    if (!isDirect.value || !form.skus.length) return form.cost_price_amount
+    if ((!isDirect.value && !isQuefa.value) || !form.skus.length) return form.cost_price_amount
     const costs = form.skus.flatMap(sku =>
-      sku.is_active && sku.cost_price_amount !== '' ? [sku.cost_price_amount] : [])
+      sku.is_active && sku.cost_price_amount !== '' && (!isQuefa.value || sku.cost_price_amount > 0) ? [sku.cost_price_amount] : [])
     return costs.length ? Math.min(...costs) : 0
   },
   set(value: number) { form.cost_price_amount = value },
 })
-const isQuefa = computed(() => form.fulfillment_type === 'quefa_hosted')
 
 let quefaCatalogRequest = 0
 const quefaCatalogBusy = ref(false)
@@ -887,7 +887,7 @@ const salePriceForDisplay = (sku: SKUFormItem) => {
     const item = quefaProductsByCode.value.get(key)
     if (item && quefaAvailability.value[key]) {
       supply = Number(item.supply_price)
-      floor = Math.max(Number(item.min_sale_price || 0), Number(sku.cost_price_amount))
+      floor = Number(item.min_sale_price || 0)
     }
     defaultPercent = form.quefaPercent
     cap = form.quefaMaxMarkup
@@ -927,10 +927,11 @@ const loadQuefaCatalog = async (sync: boolean) => {
     const merged: SKUFormItem[] = products.map((item) => {
       const productCode = String(item.product_code || '').trim()
       const key = productCode.toLowerCase()
-      const supply = Number(item.supply_price || 0)
+      const supply = roundCurrencyAmount(Number(item.supply_price || 0))
       const quoteRequired = Boolean(item.quote_required)
       const sellable = Boolean(item.available && !quoteRequired && item.currency.toUpperCase() === 'CNY' && Number.isFinite(supply) && supply > 0 &&
-        (!item.delivery_modes?.length || item.delivery_modes.includes('auto_recharge')))
+        (!item.collection_modes?.length || item.collection_modes.some(mode => ['platform_collect', 'agent_collect'].includes(mode.toLowerCase()))) &&
+        (!item.delivery_modes?.length || item.delivery_modes.some(mode => mode.toLowerCase() === 'auto_recharge')))
       availableMap[key] = sellable
       productsByCode.set(key, item)
       const existing = old.get(key)
@@ -941,6 +942,7 @@ const loadQuefaCatalog = async (sync: boolean) => {
         ...defaults,
         ...existing,
         sku_code: existing?.sku_code || productCode,
+        cost_price_amount: sellable ? supply : existing?.cost_price_amount ?? '',
         spec_values: specValues,
         manual_stock_total: 0,
         is_active: Boolean(existing?.is_active && sellable),
@@ -1012,9 +1014,7 @@ const skuRegionLabel = (sku: SKUFormItem) => {
 }
 
 const skuSortCost = (sku: SKUFormItem) => {
-  if (isQuefa.value && Number(sku.cost_price_amount) === 0) {
-    return Number(quefaProductsByCode.value.get(quefaSKUKey(sku))?.supply_price) || Number.POSITIVE_INFINITY
-  }
+  if (isQuefa.value && sku.cost_price_amount === 0) return Number.POSITIVE_INFINITY
   return sku.cost_price_amount === '' ? Number.POSITIVE_INFINITY : Number(sku.cost_price_amount)
 }
 
@@ -1238,7 +1238,7 @@ const handleSubmit = async () => {
     if (normalizedSKUs.length > 0) {
       const priceSource = activeSKU || normalizedSKUs[0]!
       effectivePrice = Number(priceSource.price_amount)
-      effectiveCostPrice = isDirect.value ? productCostAmount.value : Number(priceSource.cost_price_amount || 0)
+      effectiveCostPrice = isDirect.value || isQuefa.value ? productCostAmount.value : Number(priceSource.cost_price_amount || 0)
     }
     const normalizedMinPurchaseQuantity = Number(form.min_purchase_quantity)
     const normalizedMaxPurchaseQuantity = Number(form.max_purchase_quantity)
@@ -1779,16 +1779,14 @@ watch(
                       <p v-if="upstream" class="mt-1 text-xs text-muted-foreground">
                         {{ upstream.quote_required ? t('quefa.skuQuoteRequired') : t('quefa.upstreamSupplyPrice', { amount: upstream.supply_price, currency: upstream.currency }) }}
                       </p>
-                      <p v-if="hasUpstreamCost(sku)" class="mt-1 text-xs text-muted-foreground">{{ t('admin.products.form.costPriceAutoFromUpstream') }}</p>
+                      <p v-if="isQuefa && !quefaAvailability[quefaSKUKey(sku)] && quefaCatalogStale !== null" class="mt-1 text-xs text-muted-foreground">{{ t('quefa.skuCostUnavailable') }}</p>
+                      <p v-else-if="hasUpstreamCost(sku)" class="mt-1 text-xs text-muted-foreground">{{ t('admin.products.form.costPriceAutoFromUpstream') }}</p>
                       <template v-else-if="isDirect && sku.is_active">
                         <p v-if="sku.cost_price_amount === ''" class="mt-1 text-xs text-amber-600">{{ t('kafuda.costMissing') }}</p>
                         <div v-else-if="needsDirectCostConfirmation(sku)" class="mt-1 space-y-1">
                           <p class="text-xs text-amber-600">{{ t('kafuda.costUnconfirmed') }}</p>
                           <Button type="button" size="sm" variant="outline" @click="confirmDirectCost(sku)">{{ t('kafuda.confirmCost') }}</Button>
                         </div>
-                      </template>
-                      <template v-else-if="isQuefa && sku.is_active">
-                        <p v-if="sku.cost_price_amount === ''" class="mt-1 text-xs text-amber-600">{{ t('kafuda.costMissing') }}</p>
                       </template>
                     </div>
                     <div v-if="form.fulfillment_type === 'manual'" class="md:col-span-1">
@@ -1850,7 +1848,7 @@ watch(
               step="0.01"
               min="0"
               :placeholder="t('admin.products.form.costPriceAmountPlaceholder')"
-              :disabled="form.skus.length > 0 || editingIsMapped"
+              :disabled="form.skus.length > 0 || editingIsMapped || isQuefa"
             />
             <p v-if="form.skus.length > 0" class="mt-1 text-xs text-muted-foreground">
               {{ t('admin.products.form.costPriceAmountSkuTip') }}

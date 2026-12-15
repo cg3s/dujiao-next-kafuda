@@ -655,6 +655,43 @@ describe('ProductEditModal Direct SKU edits', () => {
 })
 
 describe('ProductEditModal Quefa Hosted SKU auto-sync', () => {
+  it('refreshes a zero Quefa cost in an unlisted product and keeps the last valid cost when quotes stop', async () => {
+    const product = productResponse(7, 'PH').data.data
+    const code = 'chatgpt_pro_5x_cdk_1m'
+    api.getProduct.mockResolvedValue({ data: { data: {
+      ...product, is_active: false, fulfillment_type: 'quefa_hosted', quefa_pricing: { percent: '8.3', max_markup: '500' },
+      skus: [{ ...product.skus[0], sku_code: 'custom-pro', spec_values: { product_code: code }, price_amount: 691 }],
+    } } })
+    const catalog = (supply: string, currency = 'CNY') => ({ data: { data: { products: [
+      { product_code: code, title: 'Pro', currency, supply_price: supply, available: true },
+    ] } } })
+    api.getQuefaCatalog.mockResolvedValue(catalog('638'))
+    api.syncQuefaCatalog.mockResolvedValueOnce(catalog('638.01')).mockResolvedValueOnce(catalog('25', 'USD'))
+    const context = mountModal()
+    context.productId = 7
+    context.open = true
+    await flushRequests()
+
+    const cost = () => host.querySelector<HTMLInputElement>('input[placeholder="admin.products.form.skuCostPricePlaceholder"]')!
+    const productCost = () => host.querySelector<HTMLInputElement>('input[placeholder="admin.products.form.costPriceAmountPlaceholder"]')!
+    const sync = () => [...host.querySelectorAll('button')].find(button => button.textContent?.trim() === 'quefa.syncCatalog')!.click()
+    expect(cost().disabled).toBe(true)
+    expect(cost().value).toBe('638')
+    expect(productCost().disabled).toBe(true)
+    expect(productCost().value).toBe('638')
+    sync()
+    await flushRequests()
+    expect(cost().value).toBe('638.01')
+    expect(productCost().value).toBe('638.01')
+    expect(host.querySelector<HTMLInputElement>('input[aria-label="admin.products.form.skuPrice"]')?.value).toBe('691')
+    sync()
+    await flushRequests()
+    expect(cost().value).toBe('638.01')
+    expect(cost().disabled).toBe(true)
+    expect(host.textContent).toContain('quefa.skuCostUnavailable')
+    expect(submitUpdate().skus[0]).toMatchObject({ sku_code: 'custom-pro', cost_price_amount: 638.01, is_active: false })
+  })
+
   it('loads a saved automatic rule, previews its cap, and saves a SKU markup override', async () => {
     const product = productResponse(9, 'PH').data.data
     api.getProduct.mockResolvedValue({ data: { data: {
@@ -765,7 +802,9 @@ describe('ProductEditModal Quefa Hosted SKU auto-sync', () => {
     const priceInputs = [...host.querySelectorAll<HTMLInputElement>('input[aria-label="admin.products.form.skuPrice"]')]
     const costInputs = [...host.querySelectorAll<HTMLInputElement>('input[placeholder="admin.products.form.skuCostPricePlaceholder"]')]
     expect(priceInputs[0]?.value).toBe('115')
-    expect(costInputs[0]?.value).toBe('112')
+    expect(costInputs[0]?.value).toBe('110')
+    expect(costInputs[0]?.disabled).toBe(true)
+    expect(costInputs[1]?.disabled).toBe(true)
     expect(priceInputs[0]?.parentElement?.textContent).toContain('115.00 CNY')
     expect(costInputs[0]?.parentElement?.textContent).toContain('110.00 CNY')
     expect(priceInputs[1]?.value).toBe('0')
@@ -776,23 +815,24 @@ describe('ProductEditModal Quefa Hosted SKU auto-sync', () => {
     expect(tabs[1]!.getAttribute('aria-selected')).toBe('true')
     const proCodeInputs = [...host.querySelectorAll<HTMLInputElement>('input[placeholder="admin.products.form.skuCodePlaceholder"]')]
     expect(proCodeInputs.map((el) => el.value)).toEqual(['chatgpt_pro_cdk_1m'])
-    expect(host.querySelector<HTMLInputElement>('input[placeholder="admin.products.form.skuCostPricePlaceholder"]')?.value).toBe('0')
+    expect(host.querySelector<HTMLInputElement>('input[placeholder="admin.products.form.skuCostPricePlaceholder"]')?.value).toBe('1000')
 
     expect(host.querySelector<HTMLInputElement>('input[aria-label="admin.products.form.skuPrice"]')?.value).toBe('1050')
 
     const payload = submitUpdate()
     expect(payload.skus).toHaveLength(3)
+    expect(payload.cost_price_amount).toBe(110)
     expect(payload.skus[0]).toMatchObject({
       id: 91,
       sku_code: 'local-plus',
       spec_values: expect.objectContaining({ product_code: 'chatgpt_plus_cdk_1m', country: 'PH' }),
-      cost_price_amount: 112,
+      cost_price_amount: 110,
       is_active: true,
     })
     expect(payload.skus[1]).toMatchObject({
       sku_code: 'chatgpt_pro_cdk_1m',
       spec_values: expect.objectContaining({ product_code: 'chatgpt_pro_cdk_1m', country: 'PH' }),
-      cost_price_amount: 0,
+      cost_price_amount: 1000,
       is_active: false,
     })
     expect(payload.skus[2]).toMatchObject({

@@ -364,9 +364,7 @@ func (r *ProductStore) ConsumeManualStock(productID uint, quantity int) (int64, 
 }
 
 type directPriceUpdate struct {
-	sale decimal.Decimal
-	// Only Kafuda supplies a replacement cost. Quefa uses the local cost as a price floor.
-	cost *decimal.Decimal
+	sale, cost decimal.Decimal
 }
 
 // RefreshQuefaPrices runs in the same transaction as the catalog snapshot.
@@ -377,11 +375,11 @@ func RefreshQuefaPrices(tx *gorm.DB, prices map[string]quefa.CatalogPrice) error
 	}
 	return refreshDirectPrices(tx, products, func(product productdomain.Product, sku productdomain.ProductSKU) (directPriceUpdate, bool) {
 		quote, ok := prices[strings.ToLower(sku.QuefaProductCode())]
-		if !ok {
+		if !ok || !quote.Supply.IsPositive() {
 			return directPriceUpdate{}, false
 		}
-		sale := product.QuefaPricing.Price(quote.Supply, decimal.Max(quote.Minimum, sku.CostPriceAmount.Decimal), sku.DirectMarkupPercent)
-		return directPriceUpdate{sale: sale}, true
+		sale := product.QuefaPricing.Price(quote.Supply, quote.Minimum, sku.DirectMarkupPercent)
+		return directPriceUpdate{sale: sale, cost: quote.Supply}, true
 	})
 }
 
@@ -411,7 +409,7 @@ func PrepareKafudaPriceRefresh(tx *gorm.DB) (func([]kafuda.SKUOption) error, err
 				return directPriceUpdate{}, false
 			}
 			sale := product.KafudaPricing.Price(cost, decimal.Zero, sku.DirectMarkupPercent)
-			return directPriceUpdate{sale: sale, cost: &cost}, true
+			return directPriceUpdate{sale: sale, cost: cost}, true
 		})
 	}, nil
 }
@@ -441,13 +439,13 @@ func refreshDirectPrices(tx *gorm.DB, products []productdomain.Product, priceFor
 					changes["price_amount"] = money.FromDecimal(price)
 				}
 				// The sale rounds up to yuan, so the cost can change independently.
-				if next.cost != nil {
-					refreshCost = refreshCost || sku.IsActive
-					if !next.cost.Equal(cost) || !sku.DirectCostConfigured {
-						cost = *next.cost
-						changes["cost_price_amount"] = money.FromDecimal(cost)
-						changes["direct_cost_configured"] = true
-					}
+				refreshCost = refreshCost || sku.IsActive
+				if !next.cost.Equal(cost) {
+					cost = next.cost
+					changes["cost_price_amount"] = money.FromDecimal(cost)
+				}
+				if product.FulfillmentType == constants.FulfillmentTypeKafudaGPT && !sku.DirectCostConfigured {
+					changes["direct_cost_configured"] = true
 				}
 				if len(changes) > 0 {
 					if err := tx.Model(&sku).Updates(changes).Error; err != nil {

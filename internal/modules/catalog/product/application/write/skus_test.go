@@ -423,6 +423,23 @@ func TestSyncSingleProductSKUSingleModeClearsSurvivingAffiliateRate(t *testing.T
 
 func stockPtr(value int) *int { return &value }
 
+func TestMinActiveCostPriceSkipsUnknownCostsOnlyForQuefa(t *testing.T) {
+	rows := []normalizedProductSKU{
+		{IsActive: true, CostPriceAmount: money.FromDecimal(decimal.Zero)},
+		{IsActive: false, CostPriceAmount: money.FromDecimal(decimal.NewFromInt(45))},
+		{IsActive: true, CostPriceAmount: money.FromDecimal(decimal.NewFromInt(200))},
+		{IsActive: true, CostPriceAmount: money.FromDecimal(decimal.NewFromInt(100))},
+	}
+	if got := minActiveCostPrice(rows, constants.FulfillmentTypeQuefaHosted); !got.Equal(decimal.NewFromInt(100)) {
+		t.Fatalf("Quefa minimum cost = %s", got)
+	}
+	for _, kind := range []string{constants.FulfillmentTypeManual, constants.FulfillmentTypeKafudaGPT} {
+		if got := minActiveCostPrice(rows, kind); !got.IsZero() {
+			t.Fatalf("%s minimum cost = %s", kind, got)
+		}
+	}
+}
+
 func TestPriceKafudaInputsUsesCatalogCostEvenWithStaleFormValues(t *testing.T) {
 	cost := 100.25
 	options := []kafudacontract.SKUOption{

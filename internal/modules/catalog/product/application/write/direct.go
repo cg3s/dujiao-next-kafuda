@@ -318,14 +318,15 @@ func priceQuefaInputs(rule *productdomain.DirectPricing, inputs []ProductSKUInpu
 		if !input.DirectMarkupPercentSet {
 			input.DirectMarkupPercent = old.DirectMarkupPercent
 		}
-		if !input.CostPriceProvided && input.CostPriceAmount.IsZero() {
-			input.CostPriceAmount = old.CostPriceAmount.Decimal
-		}
-		if quote, ok := prices[key]; ok {
-			input.PriceAmount = rule.Price(quote.Supply, decimal.Max(quote.Minimum, input.CostPriceAmount), input.DirectMarkupPercent)
+		// A form opened before the last sync may still carry an outdated cost.
+		if quote, ok := prices[key]; ok && quote.Supply.IsPositive() {
+			input.CostPriceAmount = quote.Supply
+			input.PriceAmount = rule.Price(quote.Supply, quote.Minimum, input.DirectMarkupPercent)
 		} else if old.ID != 0 && strings.EqualFold(old.QuefaProductCode(), key) {
+			input.CostPriceAmount = old.CostPriceAmount.Decimal
 			input.PriceAmount = old.PriceAmount.Decimal
 		} else {
+			input.CostPriceAmount = decimal.Zero
 			input.PriceAmount = decimal.Zero
 		}
 	}

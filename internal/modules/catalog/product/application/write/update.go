@@ -273,7 +273,7 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 		}
 		product.PriceAmount = money.FromDecimal(priceAmount)
 		if len(normalizedSKUs) > 0 {
-			product.CostPriceAmount = money.FromDecimal(minActiveCostPrice(normalizedSKUs))
+			product.CostPriceAmount = money.FromDecimal(minActiveCostPrice(normalizedSKUs, fulfillmentType))
 		} else {
 			product.CostPriceAmount = money.FromDecimal(input.CostPriceAmount.Round(2))
 		}
