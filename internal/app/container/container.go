@@ -6,6 +6,7 @@ import (
 	kafudawiring "github.com/dujiao-next/internal/bootstrap/kafudagpt"
 	quefawiring "github.com/dujiao-next/internal/bootstrap/quefa"
 	smsverifywiring "github.com/dujiao-next/internal/bootstrap/smsverify"
+	vcardwiring "github.com/dujiao-next/internal/bootstrap/vcard"
 	"github.com/dujiao-next/internal/config"
 	adproxyapp "github.com/dujiao-next/internal/modules/adproxy/application"
 	affiliateapp "github.com/dujiao-next/internal/modules/affiliate/application"
@@ -95,6 +96,7 @@ type Container struct {
 	Quefa         *quefawiring.Module
 	SmsVerify     *smsverifywiring.Module
 	Enterprise    *enterprisewiring.Module
+	VCard         *vcardwiring.Module
 	DirectPlugins map[string]any
 	Config        *config.Config
 	QueueClient   *queue.Client

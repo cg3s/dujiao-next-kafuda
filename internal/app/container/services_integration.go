@@ -6,6 +6,7 @@ import (
 	enterprisewiring "github.com/dujiao-next/internal/bootstrap/enterprise"
 	smsverifywiring "github.com/dujiao-next/internal/bootstrap/smsverify"
 	telegrambroadcast "github.com/dujiao-next/internal/bootstrap/telegrambroadcast"
+	vcardwiring "github.com/dujiao-next/internal/bootstrap/vcard"
 	"github.com/dujiao-next/internal/logger"
 	apicredentialapp "github.com/dujiao-next/internal/modules/apicredential/application"
 	auditlogapp "github.com/dujiao-next/internal/modules/auditlog/application"
@@ -172,6 +173,7 @@ func (c *Container) initIntegrationServices() {
 	)
 	c.wireQuefaLifecycle()
 	c.SmsVerify = smsverifywiring.New(gormdb.DB, c.Config.App.SecretKey, c.WalletService, c.QueueClient)
+	c.VCard = vcardwiring.New(gormdb.DB)
 	c.Enterprise = enterprisewiring.New(enterprisewiring.Dependencies{
 		DB:                 gormdb.DB,
 		SecretKey:          c.Config.App.SecretKey,

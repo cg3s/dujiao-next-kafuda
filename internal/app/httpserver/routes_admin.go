@@ -41,6 +41,7 @@ import (
 	smsverifytransport "github.com/dujiao-next/internal/modules/smsverify/transport/http"
 	broadcasthttp "github.com/dujiao-next/internal/modules/telegram/broadcast/transport/http"
 	uploadtransport "github.com/dujiao-next/internal/modules/upload/transport/http"
+	vcardhttp "github.com/dujiao-next/internal/modules/vcard/transport/http"
 	wallettransport "github.com/dujiao-next/internal/modules/wallet/transport/http"
 	"github.com/dujiao-next/internal/platform/http/response"
 	systemtransport "github.com/dujiao-next/internal/platform/http/system"
@@ -224,6 +225,9 @@ func registerAdminRoutes(
 	}
 
 	// 企业会员认证与专享权益管理
+	if c.VCard != nil {
+		vcardhttp.RegisterAdminRoutes(authorized, c.VCard.Handler)
+	}
 	if c.Enterprise != nil && c.Enterprise.AdminHandler != nil {
 		enterprisehttp.RegisterAdminRoutes(authorized, c.Enterprise.AdminHandler)
 	}

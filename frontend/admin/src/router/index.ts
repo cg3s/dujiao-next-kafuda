@@ -91,6 +91,42 @@ const routes = [
         meta: { permission: 'GET:/admin/payments' },
       },
       {
+        path: 'vcards/settings',
+        name: 'vcards-settings',
+        component: () => import('@/views/admin/VirtualCards.vue'),
+        meta: { permission: 'GET:/admin/vcards/settings', vcard: 'settings' },
+      },
+      {
+        path: 'vcards/products',
+        name: 'vcards-products',
+        component: () => import('@/views/admin/VirtualCards.vue'),
+        meta: { permission: 'GET:/admin/vcards/products', vcard: 'products' },
+      },
+      {
+        path: 'vcards/cards',
+        name: 'vcards-cards',
+        component: () => import('@/views/admin/VirtualCards.vue'),
+        meta: { permission: 'GET:/admin/vcards/cards', vcard: 'cards' },
+      },
+      {
+        path: 'vcards/accounts',
+        name: 'vcards-accounts',
+        component: () => import('@/views/admin/VirtualCards.vue'),
+        meta: { permission: 'GET:/admin/vcards/accounts', vcard: 'accounts' },
+      },
+      {
+        path: 'vcards/operations',
+        name: 'vcards-operations',
+        component: () => import('@/views/admin/VirtualCards.vue'),
+        meta: { permission: 'GET:/admin/vcards/operations', vcard: 'operations' },
+      },
+      {
+        path: 'vcards/audit',
+        name: 'vcards-audit',
+        component: () => import('@/views/admin/VirtualCards.vue'),
+        meta: { permission: 'GET:/admin/vcards/audit', vcard: 'audit' },
+      },
+      {
         path: 'wallet-recharges',
         name: 'wallet-recharges',
         component: () => import('@/views/admin/WalletRecharges.vue'),
