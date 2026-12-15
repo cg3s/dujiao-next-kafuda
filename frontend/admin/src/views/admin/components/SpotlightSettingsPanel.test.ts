@@ -10,6 +10,10 @@ it('keeps translated tutorial titles and explicit false options and omits a clea
     modelValue: {
       header_max_products: 3, show_all_products_entry: false, hide_empty_categories: false,
       buy_card_promise: { 'en-US': 'Example' },
+      product_tag_styles: [
+        { tag: ' 限新购 ', product_slug: ' item ', style: 'restriction', description: { 'zh-CN': '仅限新用户' } },
+        { tag: '   ', style: 'neutral' },
+      ],
       product_tutorial_links: [
         { product_slug: 'item', tutorial_slug: 'guide', title: { 'zh-CN': '教程', 'en-US': 'Guide' } },
         { category_slug: 'empty' },
@@ -25,6 +29,7 @@ it('keeps translated tutorial titles and explicit false options and omits a clea
       field.dispatchEvent(new Event('input', { bubbles: true }))
     }
     input('#sp-promise', '')
+    input('#sp-tag-description-0', 'New users only')
     input('#sp-header-max', '10')
     input('#sp-pinned-slugs', 'one, two，three')
     await nextTick()
@@ -32,6 +37,10 @@ it('keeps translated tutorial titles and explicit false options and omits a clea
     expect(payload).toMatchObject({
       header_max_products: 6, show_all_products_entry: false, hide_empty_categories: false,
       pinned_product_slugs: ['one', 'two', 'three'],
+      product_tag_styles: [{
+        tag: '限新购', product_slug: 'item', style: 'restriction',
+        description: { 'zh-CN': '仅限新用户', 'zh-TW': '', 'en-US': 'New users only' },
+      }],
       product_tutorial_links: [{ product_slug: 'item', tutorial_slug: 'guide', title: { 'zh-CN': '教程', 'en-US': 'Guide' } }],
     })
     expect(payload).not.toHaveProperty('buy_card_promise')

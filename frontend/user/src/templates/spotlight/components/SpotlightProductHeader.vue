@@ -1,0 +1,237 @@
+<script setup lang="ts">
+import { computed, ref, useId, watch } from 'vue'
+import { refAutoReset } from '@vueuse/core'
+import { Check, ChevronDown, Info, Share2, Tag, Zap } from 'lucide-vue-next'
+import { useI18n } from 'vue-i18n'
+import type { SpotlightProductTag } from '../utils/spotlightProductTags'
+
+const props = defineProps<{
+  title: string
+  subtitle?: string
+  fulfillmentLabel?: string
+  stockLabel?: string
+  soldOut: boolean
+  tags: SpotlightProductTag[]
+  copyAffiliateLink?: () => Promise<boolean>
+  affiliateRate: number | null
+}>()
+
+const { t } = useI18n()
+const noteId = useId()
+const expanded = ref('')
+const activeTag = computed(() => props.tags.find((tag) => tag.name === expanded.value && tag.description))
+const shareLabel = computed(() => {
+  const action = t('productDetail.copyAffiliateLink')
+  if (props.affiliateRate === null) return action
+  const rate = props.affiliateRate
+    ? t('productDetail.affiliateRateHint', { rate: props.affiliateRate })
+    : t('productDetail.affiliateRateNone')
+  return `${action} · ${rate}`
+})
+const copied = refAutoReset(false, 2000)
+const copying = ref(false)
+
+watch([() => props.affiliateRate, () => props.copyAffiliateLink], () => { copied.value = false })
+
+async function copyLink() {
+  if (!props.copyAffiliateLink || copying.value) return
+  copying.value = true
+  try {
+    copied.value = await props.copyAffiliateLink()
+  } finally {
+    copying.value = false
+  }
+}
+</script>
+
+<template>
+  <div @keydown.esc="expanded = ''">
+    <div v-if="tags.length || copyAffiliateLink" class="product-flags mb-2.5 flex flex-wrap items-center gap-1.5 sm:mb-3 sm:gap-2">
+      <component
+        :is="tag.description ? 'button' : 'span'"
+        v-for="tag in tags"
+        :key="tag.name"
+        :type="tag.description ? 'button' : undefined"
+        class="product-tag"
+        :class="tag.style"
+        :aria-expanded="tag.description ? expanded === tag.name : undefined"
+        :aria-controls="tag.description ? noteId : undefined"
+        @click="tag.description && (expanded = expanded === tag.name ? '' : tag.name)"
+      >
+        <Tag v-if="tag.style === 'restriction'" class="tag-icon" aria-hidden="true" :stroke-width="2.5" />
+        <Zap v-else-if="tag.style === 'benefit'" class="tag-icon" fill="currentColor" aria-hidden="true" />
+        {{ tag.label }}
+        <ChevronDown v-if="tag.description" class="chevron" aria-hidden="true" :stroke-width="3" />
+      </component>
+      <button
+        v-if="copyAffiliateLink"
+        type="button"
+        class="affiliate ml-auto"
+        :class="{ copied, 'no-commission': affiliateRate === 0 }"
+        :aria-label="copied ? t('spotlight.productHeader.copied') : shareLabel"
+        :aria-busy="copying"
+        @click="copyLink"
+      >
+        <template v-if="copied">
+          <Check aria-hidden="true" :stroke-width="3" />
+          {{ t('spotlight.productHeader.copied') }}
+        </template>
+        <template v-else>
+          <Share2 aria-hidden="true" />
+          <template v-if="affiliateRate">
+            <span class="commission">{{ t('spotlight.productHeader.commission') }}</span>
+            <span class="commission-short">{{ t('spotlight.productHeader.commissionShort') }}</span>
+            <strong>{{ affiliateRate }}%</strong>
+          </template>
+          <span v-else-if="affiliateRate === 0">{{ t('spotlight.productHeader.noCommission') }}</span>
+          <span v-else>{{ t('productDetail.copyAffiliateLink') }}</span>
+          <span class="copy-hint" aria-hidden="true">{{ t('spotlight.productHeader.copyHint') }}</span>
+        </template>
+      </button>
+      <span class="sr-only" role="status">{{ copied ? t('spotlight.productHeader.copied') : '' }}</span>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+      <h1 :title="title" class="truncate text-[26px] font-semibold leading-[1.12] tracking-[-0.035em] text-foreground sm:text-[34px]">
+        {{ title }}
+      </h1>
+      <span v-if="fulfillmentLabel" class="mt-1 inline-flex items-center gap-1.5 rounded-full bg-[var(--sp-bg-subtle)] px-2 py-1 text-xs font-medium leading-tight text-[var(--sp-ink-2)]">
+        <span class="size-1.5 rounded-full bg-[var(--sp-emerald)]" />
+        {{ fulfillmentLabel }}
+      </span>
+      <span
+        v-if="stockLabel"
+        class="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium"
+        :class="soldOut ? 'bg-destructive/10 text-destructive' : 'bg-amber-500/12 text-amber-700 dark:text-amber-300'"
+      >
+        {{ stockLabel }}
+      </span>
+    </div>
+    <p v-if="subtitle" :title="subtitle" class="mt-1.5 truncate text-[14px] leading-relaxed text-[var(--sp-ink-2)]">
+      {{ subtitle }}
+    </p>
+    <div v-show="activeTag" :id="noteId" class="tag-note mt-3 flex items-start gap-2 rounded-xl border p-2.5 text-[13px] leading-5 [overflow-wrap:anywhere]" :class="activeTag?.style">
+      <Info class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+      {{ activeTag?.description }}
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.product-flags {
+  container-type: inline-size;
+}
+.product-tag, .affiliate {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 5px 10px;
+  min-height: 30px;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.product-tag { border-radius: 9px; }
+button::before { content: ''; position: absolute; inset: -3px 0; }
+button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+button.product-tag { padding-right: 7px; cursor: pointer; }
+button.product-tag:hover { filter: brightness(1.07); }
+.tag-icon, .affiliate svg { width: 15px; height: 15px; flex: none; }
+.chevron { width: 14px; height: 14px; flex: none; transition: transform 160ms ease; }
+[aria-expanded="true"] .chevron { transform: rotate(180deg); }
+
+.product-tag.restriction {
+  background: linear-gradient(120deg, #d54811, #c53c09);
+  color: white;
+  box-shadow: 0 2px 5px #c03d0926;
+}
+.tag-note.restriction { background: #fff5ec; color: #963807; border-color: #ffdfc5; }
+.benefit, .affiliate.copied { color: #057353; background: #e6f7f0; border: 1px solid #bbebd8; }
+.neutral, .affiliate.no-commission:not(.copied) {
+  color: var(--sp-ink-2);
+  background: var(--sp-bg-subtle);
+  border: 1px solid var(--sp-line);
+}
+.affiliate {
+  border-radius: 999px;
+  border: 1px solid #dedffc;
+  background: #f1f1ff;
+  color: #5046ba;
+  font-size: 12.5px;
+  min-width: min(118px, 100%);
+  cursor: pointer;
+  transition: background-color 150ms ease;
+}
+.affiliate strong { font-size: 14px; font-weight: 750; line-height: 1; }
+.commission-short { display: none; }
+.copy-hint {
+  position: absolute;
+  z-index: 10;
+  right: 0;
+  bottom: calc(100% + 10px);
+  border-radius: 8px;
+  padding: 9px 12px;
+  color: white;
+  background: #252532;
+  box-shadow: 0 5px 16px #0002;
+  font-size: 12px;
+  font-weight: 500;
+  width: max-content;
+  max-width: 100cqw;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 130ms;
+}
+.copy-hint::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  right: 24px;
+  border: 5px solid transparent;
+  border-top-color: #252532;
+}
+@media (hover: hover) {
+  .affiliate:hover .copy-hint { opacity: 1; transition-delay: 250ms; }
+  .affiliate:not(.copied):not(.no-commission):hover { background: #e6e5ff; border-color: #c5c4f6; }
+  .dark .affiliate:not(.copied):not(.no-commission):hover { background: #373355; border-color: #605990; }
+}
+.affiliate:focus-visible .copy-hint { opacity: 1; }
+
+.dark .product-tag.restriction {
+  background: linear-gradient(115deg, #ff9960, #ff8050);
+  color: #361605;
+  box-shadow: none;
+}
+.dark .tag-note.restriction { background: #32251f; color: #ffc59e; border-color: #5e3924; }
+.dark .affiliate { background: #292641; color: #c6c1ff; border-color: #47406c; }
+.dark .benefit, .dark .affiliate.copied { color: #72e7b9; background: #13362e; border-color: #275446; }
+
+@container (max-width: 338px) {
+  .product-tag, .affiliate { padding: 4px 7px; font-size: 12px; min-height: 28px; gap: 4px; }
+  .affiliate { min-width: min(105px, 100%); }
+  .affiliate svg { width: 14px; height: 14px; }
+  .affiliate strong { font-size: 13px; }
+  button.product-tag { padding-right: 6px; }
+}
+@container (max-width: 290px) {
+  .commission { display: none; }
+  .commission-short { display: inline; }
+  .tag-icon { width: 13px; height: 13px; }
+  .product-tag, .affiliate { gap: 3px; padding-inline: 6px; }
+  .affiliate { min-width: min(92px, 100%); font-size: 11.5px; }
+}
+@container (max-width: 272px) {
+  .restriction .tag-icon { display: none; }
+  .product-tag, button.product-tag { padding-inline: 4px; font-size: 11.5px; }
+  .affiliate { min-width: min(86px, 100%); padding-inline: 4px; }
+  .affiliate svg { width: 12px; height: 12px; }
+  .affiliate strong { font-size: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .affiliate, .chevron, .copy-hint { transition: none; }
+}
+</style>

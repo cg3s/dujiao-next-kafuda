@@ -2511,6 +2511,15 @@
     }
   },
   "spotlight": {
+    "productHeader": {
+      "newOnly": "限新购",
+      "instant": "秒级开通",
+      "commission": "推广返利",
+      "commissionShort": "推广返",
+      "noCommission": "暂无返利",
+      "copyHint": "点击复制专属推广链接",
+      "copied": "链接已复制"
+    },
     "checkout": {
       "signIn": "登录本站下单",
       "guestNotice": "这里仅用于接收订单邮件和查单。请勿填写任何账号的登录密码。",

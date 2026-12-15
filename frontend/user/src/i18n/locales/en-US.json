@@ -2511,6 +2511,15 @@
     }
   },
   "spotlight": {
+    "productHeader": {
+      "newOnly": "New purchases only",
+      "instant": "Instant activation",
+      "commission": "Earn",
+      "commissionShort": "Earn",
+      "noCommission": "No commission",
+      "copyHint": "Copy your affiliate link",
+      "copied": "Link copied"
+    },
     "checkout": {
       "signIn": "Sign in to order",
       "guestNotice": "These details are only for order emails and tracking. Never enter a sign-in password here.",

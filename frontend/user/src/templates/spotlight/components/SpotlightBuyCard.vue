@@ -14,47 +14,17 @@
     </div>
 
     <div v-else-if="product" class="space-y-3.5 sm:space-y-5">
-      <!-- Title & Single-Source Minimal Status Row -->
-      <div>
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="flex flex-wrap items-center gap-1.5">
-            <span
-              v-if="fulfillmentLabel"
-              class="inline-flex items-center gap-1.5 rounded-full bg-secondary px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground"
-            >
-              <span class="h-1.5 w-1.5 rounded-full bg-[var(--sp-emerald)]" />
-              <span>{{ fulfillmentLabel }}</span>
-            </span>
-            <span
-              v-if="visibility.showStockPill && stockLabel"
-              class="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium"
-              :class="stockStatus === 'out_of_stock'
-                ? 'bg-destructive/10 text-destructive'
-                : 'bg-amber-500/12 text-amber-700 dark:text-amber-300'"
-            >
-              {{ stockLabel }}
-            </span>
-          </div>
-
-          <button
-            v-if="canShareAffiliateLink"
-            type="button"
-            class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-            :title="affiliateRateHint || t('productDetail.copyAffiliateLink')"
-            @click="emit('copyAffiliate')"
-          >
-            <Share2 class="h-3 w-3" />
-            <span>{{ affiliateRateHint || t('productDetail.copyAffiliateLink') }}</span>
-          </button>
-        </div>
-
-        <h1 :title="title" class="mt-2.5 truncate text-[26px] font-semibold leading-[1.12] tracking-[-0.035em] text-foreground sm:text-[34px]">
-          {{ title }}
-        </h1>
-        <p v-if="subtitle" :title="subtitle" class="mt-1.5 truncate text-[14px] leading-relaxed text-muted-foreground">
-          {{ subtitle }}
-        </p>
-      </div>
+      <SpotlightProductHeader
+        :key="product.slug"
+        :tags="tags"
+        :title="title"
+        :subtitle="subtitle"
+        :fulfillment-label="fulfillmentLabel"
+        :stock-label="visibility.showStockPill ? stockLabel : undefined"
+        :sold-out="stockStatus === 'out_of_stock'"
+        :copy-affiliate-link="copyAffiliateLink"
+        :affiliate-rate="affiliateRate"
+      />
 
       <!-- Direct / Hosted Recharge Grouped SKU Picker (single region/channel collapses inline) -->
       <HostedRechargeSkuPicker
@@ -310,11 +280,12 @@ import {
   FileText,
   Minus,
   Plus,
-  Share2,
   ShoppingBag,
   TicketPercent,
 } from 'lucide-vue-next'
 import HostedRechargeSkuPicker from '../../../components/HostedRechargeSkuPicker.vue'
+import SpotlightProductHeader from './SpotlightProductHeader.vue'
+import type { SpotlightProductTag } from '../utils/spotlightProductTags'
 import type { DirectSkuSpecOption, HostedSkuChoice } from '../../../utils/directPurchase'
 import { normalizeSkuId } from '../../../utils/sku'
 import { useTheme } from '../../../utils/theme'
@@ -328,6 +299,7 @@ const props = defineProps<{
   loading?: boolean
   product: any
   title: string
+  tags: SpotlightProductTag[]
   subtitle?: string
   fulfillmentLabel?: string
   stockLabel?: string
@@ -356,8 +328,8 @@ const props = defineProps<{
   requiresLogin: boolean
   canPurchase: boolean
   cannotPurchaseReason?: string
-  canShareAffiliateLink?: boolean
-  affiliateRateHint?: string
+  copyAffiliateLink?: () => Promise<boolean>
+  affiliateRate: number | null
   promiseText?: string
   hasDetails?: boolean
   hasTutorial?: boolean
@@ -373,7 +345,6 @@ const emit = defineEmits<{
   addToCart: []
   goLogin: []
   openDetails: []
-  copyAffiliate: []
 }>()
 
 const { t } = useI18n()

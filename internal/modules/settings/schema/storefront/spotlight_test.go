@@ -6,6 +6,36 @@ import (
 	"testing"
 )
 
+func TestSpotlightTagStyles(t *testing.T) {
+	rules := []interface{}{
+		nil, "bad", map[string]interface{}{"tag": " "},
+		map[string]interface{}{"tag": "限新购", "product_slug": "../unsafe"},
+		map[string]interface{}{"tag": " 限新购 ", "style": "restriction", "description": map[string]interface{}{
+			"zh-CN": " 限首次购买 ", "en-US": strings.Repeat("a", 161), "fr": "abc",
+		}},
+		map[string]interface{}{"tag": "限新购", "style": "benefit"},
+		map[string]interface{}{"tag": "限新购", "product_slug": " chatgpt ", "style": "unknown"},
+	}
+	for i := 0; i < 32; i++ {
+		rules = append(rules, map[string]interface{}{"tag": fmt.Sprint(i), "style": "benefit"})
+	}
+	cfg := NormalizeSpotlightConfig(map[string]interface{}{"product_tag_styles": rules})
+	got := NormalizeSpotlightConfig(cfg)["product_tag_styles"].([]interface{})
+	if len(got) != 30 {
+		t.Fatalf("got %d tag styles", len(got))
+	}
+	first := got[0].(map[string]interface{})
+	desc := first["description"].(map[string]interface{})
+	if first["tag"] != "限新购" || first["style"] != "restriction" || first["product_slug"] != "" ||
+		len(desc) != 3 || desc["zh-CN"] != "限首次购买" || desc["zh-TW"] != "" || desc["en-US"] != strings.Repeat("a", 160) {
+		t.Fatalf("unexpected global tag style: %#v", first)
+	}
+	second := got[1].(map[string]interface{})
+	if second["product_slug"] != "chatgpt" || second["style"] != "neutral" || got[2].(map[string]interface{})["style"] != "benefit" {
+		t.Fatalf("unexpected scoped or fallback styles: %#v", got[:3])
+	}
+}
+
 func TestNormalizeSpotlightConfigDefaults(t *testing.T) {
 	got := NormalizeSpotlightConfig(nil)
 

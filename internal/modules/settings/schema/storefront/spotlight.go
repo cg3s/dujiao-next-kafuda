@@ -15,6 +15,7 @@ const (
 	spotlightMaxHeaderMaxProducts     = 6
 	spotlightMaxPinnedSlugs           = 12
 	spotlightMaxTutorialLinks         = 30
+	spotlightMaxTagStyles             = 30
 )
 
 var spotlightSlugPattern = regexp.MustCompile(`^[\pL\pN][\pL\pN._-]{0,119}$`)
@@ -75,6 +76,40 @@ func normalizeSpotlightLocalizedShort(raw interface{}, maxRunes int) map[string]
 		out[lang] = normalizeAuroraTextLimit(rec[lang], maxRunes)
 	}
 	return out
+}
+
+func normalizeSpotlightTagStyles(raw interface{}) []interface{} {
+	items, _ := raw.([]interface{})
+	styles := make([]interface{}, 0)
+	seen := make(map[[2]string]bool)
+	for _, rawItem := range items {
+		item, _ := rawItem.(map[string]interface{})
+		tag := normalizeAuroraTextLimit(item["tag"], 64)
+		slug := normalizeSpotlightSlug(item["product_slug"])
+		// 无效的商品范围不能退化成全站规则。
+		if tag == "" || (slug == "" && item["product_slug"] != nil && item["product_slug"] != "") {
+			continue
+		}
+		key := [2]string{slug, tag}
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		style, _ := item["style"].(string)
+		if style != "restriction" && style != "benefit" {
+			style = "neutral"
+		}
+		styles = append(styles, map[string]interface{}{
+			"tag":          tag,
+			"product_slug": slug,
+			"style":        style,
+			"description":  normalizeSpotlightLocalizedShort(item["description"], 160),
+		})
+		if len(styles) >= spotlightMaxTagStyles {
+			break
+		}
+	}
+	return styles
 }
 
 // NormalizeSpotlightConfig 归一化 Spotlight 聚焦展台模板配置，所有字段均提供安全默认值。
@@ -143,6 +178,7 @@ func NormalizeSpotlightConfig(raw interface{}) map[string]interface{} {
 		"hide_empty_categories":   parseSpotlightBoolDefault(cfg["hide_empty_categories"], true),
 		"details_display_mode":    detailsMode,
 		"product_tutorial_links":  tutorialLinks,
+		"product_tag_styles":      normalizeSpotlightTagStyles(cfg["product_tag_styles"]),
 	}
 
 	if rawPromise, exists := cfg["buy_card_promise"]; exists && rawPromise != nil {

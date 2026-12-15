@@ -90,7 +90,7 @@ export function useProductDetail(options: {
   const isHostedRecharge = computed(() => isHostedRechargeType(product.value?.fulfillment_type))
   const isDirect = computed(() => isSingleItemDirectType(product.value?.fulfillment_type))
   const selectedSkuId = ref(0)
-  const { canShareAffiliateLink, copyAffiliateLink, affiliateRateHint } = useAffiliateProductLink(
+  const affiliate = useAffiliateProductLink(
     computed(() => String(product.value?.slug || '')),
     { productId: () => Number(product.value?.id || 0), skuId: () => selectedSkuId.value },
   )
@@ -1052,7 +1052,7 @@ export function useProductDetail(options: {
     // 动作
     addToCart, buyNow, goLogin, loadProduct,
     // 推广返利：复制带推广码的单品链接
-    canShareAffiliateLink, copyAffiliateLink, affiliateRateHint,
+    ...affiliate,
     // 移动端购买条
     mobileBarShowMemberPrice, mobileBarMemberPriceDisplay,
     mobileBarShowSkuPromotionPrice, mobileBarSkuPromotionPriceDisplay,

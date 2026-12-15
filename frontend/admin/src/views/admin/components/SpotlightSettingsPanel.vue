@@ -22,6 +22,13 @@ const createLocalized = (raw?: unknown): LocalizedField => {
   return out
 }
 
+interface ProductTagStyle {
+  tag: string
+  product_slug: string
+  style: 'neutral' | 'restriction' | 'benefit'
+  description: LocalizedField
+}
+
 interface TutorialLinkItem {
   product_slug: string
   category_slug: string
@@ -45,6 +52,7 @@ const state = reactive({
   hide_empty_categories: true,
   details_display_mode: 'drawer' as 'drawer' | 'inline',
   buy_card_promise: createLocalized(),
+  product_tag_styles: [] as ProductTagStyle[],
   product_tutorial_links: [] as TutorialLinkItem[],
 })
 
@@ -60,6 +68,14 @@ const hydrate = (raw: Record<string, unknown> | undefined) => {
   state.hide_empty_categories = cfg.hide_empty_categories !== false
   state.details_display_mode = cfg.details_display_mode === 'inline' ? 'inline' : 'drawer'
   state.buy_card_promise = createLocalized(cfg.buy_card_promise)
+  state.product_tag_styles = Array.isArray(cfg.product_tag_styles)
+    ? cfg.product_tag_styles.map((item) => ({
+        tag: typeof item?.tag === 'string' ? item.tag : '',
+        product_slug: typeof item?.product_slug === 'string' ? item.product_slug : '',
+        style: item?.style === 'restriction' || item?.style === 'benefit' ? item.style : 'neutral',
+        description: createLocalized(item?.description),
+      }))
+    : []
   state.product_tutorial_links = Array.isArray(cfg.product_tutorial_links)
     ? cfg.product_tutorial_links.map((item: any) => ({
         product_slug: typeof item?.product_slug === 'string' ? item.product_slug : '',
@@ -76,6 +92,10 @@ watch(
   (val) => hydrate(val),
   { immediate: true },
 )
+
+const addTagStyle = () => {
+  state.product_tag_styles.push({ tag: '', product_slug: '', style: 'neutral', description: createLocalized() })
+}
 
 const addTutorialLink = () => {
   state.product_tutorial_links.push({
@@ -107,6 +127,14 @@ const buildSpotlightPayload = (): Record<string, unknown> => {
     show_all_products_entry: state.show_all_products_entry,
     hide_empty_categories: state.hide_empty_categories,
     details_display_mode: state.details_display_mode === 'inline' ? 'inline' : 'drawer',
+    product_tag_styles: state.product_tag_styles
+      .filter((item) => item.tag.trim())
+      .map((item) => ({
+        tag: item.tag.trim(),
+        product_slug: item.product_slug.trim(),
+        style: item.style,
+        description: { ...item.description },
+      })),
     product_tutorial_links: state.product_tutorial_links
       .map((item) => ({
         product_slug: item.product_slug.trim(),
@@ -210,6 +238,54 @@ defineExpose({ buildSpotlightPayload })
             <option value="drawer">{{ t('admin.settings.spotlight.detailsModeDrawer') }}</option>
             <option value="inline">{{ t('admin.settings.spotlight.detailsModeInline') }}</option>
           </select>
+        </div>
+      </div>
+
+      <div class="space-y-3 border-t border-border pt-5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="min-w-0 flex-1 basis-60">
+            <h3 class="text-sm font-semibold">{{ t('admin.settings.spotlight.tagStyles') }}</h3>
+            <p class="mt-1 text-xs text-muted-foreground">{{ t('admin.settings.spotlight.tagStylesHint') }}</p>
+          </div>
+          <Button type="button" variant="outline" size="sm" :disabled="state.product_tag_styles.length >= 30" @click="addTagStyle">
+            {{ t('admin.settings.spotlight.addTagStyle') }}
+          </Button>
+        </div>
+        <div
+          v-for="(item, idx) in state.product_tag_styles"
+          :key="`sp-tag-${idx}`"
+          class="grid gap-3 rounded-lg border border-border p-4 sm:grid-cols-2 xl:grid-cols-5"
+        >
+          <div class="space-y-1">
+            <Label :for="`sp-tag-name-${idx}`" class="text-xs">{{ t('admin.settings.spotlight.tagName') }}</Label>
+            <Input :id="`sp-tag-name-${idx}`" v-model="item.tag" maxlength="64" />
+          </div>
+          <div class="space-y-1">
+            <Label :for="`sp-tag-product-${idx}`" class="text-xs">{{ t('admin.settings.spotlight.productSlug') }}</Label>
+            <Input :id="`sp-tag-product-${idx}`" v-model="item.product_slug" maxlength="120" />
+          </div>
+          <div class="space-y-1">
+            <Label :for="`sp-tag-style-${idx}`" class="text-xs">{{ t('admin.settings.spotlight.tagStyle') }}</Label>
+            <select
+              :id="`sp-tag-style-${idx}`"
+              v-model="item.style"
+              class="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs focus-visible:border-ring"
+            >
+              <option value="neutral">{{ t('admin.settings.spotlight.tagNeutral') }}</option>
+              <option value="restriction">{{ t('admin.settings.spotlight.tagRestriction') }}</option>
+              <option value="benefit">{{ t('admin.settings.spotlight.tagBenefit') }}</option>
+            </select>
+          </div>
+          <div class="flex items-end gap-2 xl:col-span-2">
+            <div class="flex-1 space-y-1">
+              <Label :for="`sp-tag-description-${idx}`" class="text-xs">{{ t('admin.settings.spotlight.tagDescription') }}</Label>
+              <Input :id="`sp-tag-description-${idx}`" v-model="item.description[currentLang]" maxlength="160" />
+            </div>
+            <Button
+              type="button" variant="ghost" size="sm" class="text-destructive"
+              :aria-label="t('admin.settings.spotlight.removeTagStyle')" @click="state.product_tag_styles.splice(idx, 1)"
+            >×</Button>
+          </div>
         </div>
       </div>
 

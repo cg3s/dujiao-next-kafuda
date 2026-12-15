@@ -2511,6 +2511,15 @@
     }
   },
   "spotlight": {
+    "productHeader": {
+      "newOnly": "僅限新購",
+      "instant": "秒級開通",
+      "commission": "推廣返利",
+      "commissionShort": "推廣返",
+      "noCommission": "暫無返利",
+      "copyHint": "點擊複製專屬推廣連結",
+      "copied": "連結已複製"
+    },
     "checkout": {
       "signIn": "登入本站下單",
       "guestNotice": "這裡僅用於接收訂單郵件和查單。請勿填寫任何帳號的登入密碼。",

@@ -92,12 +92,19 @@ export function useAffiliateProductLink(
     { immediate: true },
   )
 
-  const affiliateRateHint = computed(() => {
-    if (!canShareAffiliateLink.value || !rates.value) return ''
+  const affiliateRate = computed(() => {
+    if (!canShareAffiliateLink.value || !rates.value) return null
     const skuId = options.skuId()
-    const matched = skuId > 0 ? rates.value.skus.find((item) => item.sku_id === skuId) : undefined
-    const rate = Number((matched || rates.value).rate_percent)
-    if (!Number.isFinite(rate)) return ''
+    const matched = skuId > 0 ? rates.value.skus?.find((item) => item.sku_id === skuId) : undefined
+    const raw = (matched || rates.value).rate_percent
+    if (raw == null || !String(raw).trim()) return null
+    const rate = Number(raw)
+    return Number.isFinite(rate) && rate >= 0 ? rate : null
+  })
+
+  const affiliateRateHint = computed(() => {
+    const rate = affiliateRate.value
+    if (rate === null) return ''
     return rate > 0
       ? t('productDetail.affiliateRateHint', { rate })
       : t('productDetail.affiliateRateNone')
@@ -113,15 +120,21 @@ export function useAffiliateProductLink(
     return new URL(resolved.href, window.location.origin).toString()
   })
 
-  const copyAffiliateLink = async () => {
-    if (!affiliateProductLink.value) return
+  const tryCopyAffiliateLink = async () => {
+    const link = affiliateProductLink.value
+    if (!link) return false
     try {
-      await copyText(affiliateProductLink.value)
-      toast.success(t('productDetail.copyAffiliateLinkSuccess'))
+      await copyText(link)
+      return link === affiliateProductLink.value
     } catch {
       toast.error(t('productDetail.copyAffiliateLinkFailed'))
+      return false
     }
   }
 
-  return { canShareAffiliateLink, copyAffiliateLink, affiliateRateHint }
+  const copyAffiliateLink = async () => {
+    if (await tryCopyAffiliateLink()) toast.success(t('productDetail.copyAffiliateLinkSuccess'))
+  }
+
+  return { canShareAffiliateLink, copyAffiliateLink, tryCopyAffiliateLink, affiliateRate, affiliateRateHint }
 }

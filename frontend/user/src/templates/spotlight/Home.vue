@@ -114,6 +114,7 @@
             :product="activeProduct"
             :title="activeTitle"
             :subtitle="activeSubtitle"
+            :tags="activeTags"
             :fulfillment-label="activeProduct ? getFulfillmentTypeLabel(activeProduct.fulfillment_type) : ''"
             :stock-label="activeProduct ? getStockStatusLabel(activeProduct) : ''"
             :stock-status="activeProduct?.stock_status"
@@ -141,8 +142,8 @@
             :requires-login="requiresLogin"
             :can-purchase="canPurchase"
             :cannot-purchase-reason="cannotPurchaseReason"
-            :can-share-affiliate-link="canShareAffiliateLink"
-            :affiliate-rate-hint="affiliateRateHint"
+            :copy-affiliate-link="canShareAffiliateLink ? tryCopyAffiliateLink : undefined"
+            :affiliate-rate="affiliateRate"
             :promise-text="buyCardPromiseText"
             :has-details="hasAnyDrawerContent"
             :has-tutorial="Boolean(activeTutorialLink)"
@@ -155,7 +156,6 @@
             @add-to-cart="addToCart"
             @go-login="goLogin"
             @open-details="openDetailDrawer()"
-            @copy-affiliate="copyAffiliateLink"
           />
         </div>
 
@@ -263,6 +263,7 @@ import { formatDirectCreditPlanLabel } from '../../utils/directPurchase'
 import { resolveDetailPrice } from '../../utils/detailPrice'
 import { featuredOffer } from './utils/spotlightPromotions'
 import { useSpotlightOffers } from './utils/useSpotlightOffers'
+import { resolveSpotlightTags } from './utils/spotlightProductTags'
 import AnnouncementModal from '../../components/AnnouncementModal.vue'
 import EmptyState from '../../components/EmptyState.vue'
 import SpotlightStage from './components/SpotlightStage.vue'
@@ -353,7 +354,7 @@ const {
   requiresLogin, canPurchase, cannotPurchaseReason,
   categoryName, images,
   addToCart, buyNow, goLogin, loadProduct,
-  canShareAffiliateLink, copyAffiliateLink, affiliateRateHint,
+  canShareAffiliateLink, tryCopyAffiliateLink, affiliateRate,
 } = useProductDetail({
   slug: selectedSlug,
   manageSeo: false,
@@ -433,6 +434,14 @@ const activeAccent = computed(() =>
 const activeTitle = computed(() => getLocalizedText(activeProduct.value?.title))
 const activeDescription = computed(() => getLocalizedText(activeProduct.value?.description))
 const activeSubtitle = computed(() => extractSpotlightSubtitle(activeDescription.value, 48))
+const activeTags = computed(() => resolveSpotlightTags(
+  activeProduct.value?.tags,
+  activeProduct.value?.slug,
+  spotlightConfig.value.product_tag_styles,
+  getLocalizedText,
+  { newOnly: t('spotlight.productHeader.newOnly'), instant: t('spotlight.productHeader.instant') },
+  activeDescription.value,
+))
 
 const resolvedPrice = computed(() => {
   const sku = selectedSku.value
