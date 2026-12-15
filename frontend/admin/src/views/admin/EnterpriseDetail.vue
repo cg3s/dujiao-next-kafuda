@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import {
@@ -53,7 +53,22 @@ const supportedLocales = ['zh-CN', 'zh-TW', 'en-US'] as const
 const canViewVerifications = computed(() => authStore.hasPermission('GET:/admin/enterprise-verifications'))
 const canRevokeVerifications = computed(() => authStore.hasPermission('POST:/admin/enterprise-verifications/:id/revoke'))
 
-const activeTab = ref<'domains' | 'prices' | 'coupons' | 'audit'>('domains')
+type DetailTab = 'domains' | 'prices' | 'coupons' | 'audit'
+const parseTabQuery = (raw: unknown): DetailTab => {
+  if (raw === 'domains' || raw === 'prices' || raw === 'coupons' || raw === 'audit') {
+    return raw
+  }
+  return 'domains'
+}
+const activeTab = ref<DetailTab>(parseTabQuery(route.query.tab))
+watch(
+  () => route.query.tab,
+  (nextTab) => {
+    if (nextTab) {
+      activeTab.value = parseTabQuery(nextTab)
+    }
+  },
+)
 const loading = ref(true)
 const enterprise = ref<AdminEnterprise | null>(null)
 const domains = ref<AdminEnterpriseDomain[]>([])

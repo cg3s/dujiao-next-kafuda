@@ -2,10 +2,11 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { Building2, Globe, Inbox, Plus, RefreshCw, Settings2, ShieldCheck, Ticket, Trash2, Edit3, ArrowRight } from 'lucide-vue-next'
+import { Building2, Globe, Inbox, Plus, RefreshCw, Settings2, ShieldCheck, Ticket, Trash2, Edit3, ArrowRight, X } from 'lucide-vue-next'
 import { adminAPI } from '@/api/admin'
 import type {
   AdminEnterprise,
+  AdminEnterpriseDomain,
   AdminEnterpriseDomainRequest,
   AdminEnterpriseOverview,
   AdminEnterpriseSettings,
@@ -57,6 +58,7 @@ const showFormModal = ref(false)
 const submitting = ref(false)
 const formError = ref('')
 const editingId = ref<number | null>(null)
+const editingDomains = ref<AdminEnterpriseDomain[]>([])
 const form = reactive({
   slug: '',
   name: {} as Record<string, string>,
@@ -70,6 +72,8 @@ const form = reactive({
   unbind_cooldown_days: 30,
   sort_order: 0,
   is_active: true,
+  domains_text: '',
+  domain_match_mode: 'exact' as 'exact' | 'include_subdomains',
 })
 
 // Global Security & Blacklist Settings Modal
@@ -100,6 +104,7 @@ const bindingDomain = ref('')
 
 const resetForm = () => {
   editingId.value = null
+  editingDomains.value = []
   formError.value = ''
   form.slug = ''
   form.name = {}
@@ -113,6 +118,8 @@ const resetForm = () => {
   form.unbind_cooldown_days = 30
   form.sort_order = 0
   form.is_active = true
+  form.domains_text = ''
+  form.domain_match_mode = 'exact'
 }
 
 const fetchOverview = async () => {
@@ -172,6 +179,7 @@ const openCreateModal = () => {
 const openEditModal = (ent: AdminEnterprise) => {
   resetForm()
   editingId.value = ent.id
+  editingDomains.value = [...(ent.domains || [])]
   form.slug = ent.slug || ''
   form.name = { ...(ent.name || {}) }
   form.badge_text = { ...(ent.badge_text || {}) }
@@ -185,6 +193,24 @@ const openEditModal = (ent: AdminEnterprise) => {
   form.sort_order = Number(ent.sort_order) || 0
   form.is_active = Boolean(ent.is_active)
   showFormModal.value = true
+}
+
+const handleRemoveEditingDomain = async (dom: AdminEnterpriseDomain) => {
+  if (!editingId.value) return
+  const ok = await confirmAction({
+    description: t('admin.enterprises.domains.deleteConfirm', { domain: dom.domain }),
+    confirmText: t('admin.common.delete'),
+    variant: 'destructive',
+  })
+  if (!ok) return
+  try {
+    await adminAPI.deleteEnterpriseDomain(editingId.value, dom.id)
+    editingDomains.value = editingDomains.value.filter((item) => item.id !== dom.id)
+    notifySuccess(t('admin.enterprises.deleteSuccess'))
+    await Promise.all([fetchOverview(), fetchEnterprises({ preserveRows: true })])
+  } catch (err: any) {
+    notifyError(err?.message || t('admin.enterprises.deleteFailed'))
+  }
 }
 
 const handleSubmitEnterprise = async () => {
@@ -214,13 +240,47 @@ const handleSubmitEnterprise = async () => {
       sort_order: Number(form.sort_order) || 0,
       is_active: form.is_active,
     }
-    if (editingId.value) {
-      await adminAPI.updateEnterprise(editingId.value, payload)
-      notifySuccess(t('admin.enterprises.saveSuccess'))
+    let targetId = editingId.value || 0
+    const isEdit = Boolean(editingId.value)
+    if (isEdit) {
+      await adminAPI.updateEnterprise(targetId, payload)
     } else {
-      await adminAPI.createEnterprise(payload)
-      notifySuccess(t('admin.enterprises.createSuccess'))
+      const res = await adminAPI.createEnterprise(payload)
+      targetId = Number(res.data?.data?.id || 0)
     }
+
+    let boundCount = 0
+    const failedReasons: string[] = []
+    if (targetId && form.domains_text.trim()) {
+      try {
+        const batchRes = await adminAPI.batchAddEnterpriseDomains(targetId, {
+          raw_text: form.domains_text,
+          match_mode: form.domain_match_mode,
+        })
+        const batchData = batchRes.data?.data as
+          | { created?: AdminEnterpriseDomain[]; failed?: Array<{ raw?: string; domain?: string; reason?: string }> }
+          | undefined
+        boundCount = batchData?.created?.length || 0
+        if (Array.isArray(batchData?.failed)) {
+          batchData.failed.forEach((f) => {
+            failedReasons.push(`${f.raw || f.domain || ''}: ${f.reason || ''}`.trim())
+          })
+        }
+      } catch (domainErr: any) {
+        failedReasons.push(domainErr?.message || t('admin.enterprises.saveFailed'))
+      }
+    }
+
+    const baseMsg = isEdit ? t('admin.enterprises.saveSuccess') : t('admin.enterprises.createSuccess')
+    if (boundCount > 0) {
+      notifySuccess(`${baseMsg}，${t('admin.enterprises.form.domainsBoundSuccess', { count: boundCount })}`)
+    } else {
+      notifySuccess(baseMsg)
+    }
+    if (failedReasons.length > 0) {
+      notifyError(t('admin.enterprises.form.domainsPartialFailed', { reasons: failedReasons.join('；') }))
+    }
+
     showFormModal.value = false
     await Promise.all([fetchOverview(), fetchEnterprises({ preserveRows: true })])
   } catch (err: any) {
@@ -247,8 +307,19 @@ const handleDeleteEnterprise = async (ent: AdminEnterprise) => {
   }
 }
 
-const goToDetail = (ent: AdminEnterprise) => {
+const goToDetail = (ent: AdminEnterprise, tab?: 'domains' | 'prices' | 'coupons' | 'audit') => {
+  if (tab) {
+    router.push({ path: `/enterprises/${ent.id}`, query: { tab } })
+    return
+  }
   router.push(`/enterprises/${ent.id}`)
+}
+
+const goToEditingDetailDomains = () => {
+  if (!editingId.value) return
+  const target = editingId.value
+  showFormModal.value = false
+  router.push({ path: `/enterprises/${target}`, query: { tab: 'domains' } })
 }
 
 // --- Settings Modal ---
@@ -519,7 +590,7 @@ onMounted(async () => {
               </div>
             </TableCell>
             <TableCell>
-              <div class="flex flex-wrap gap-1 max-w-xs">
+              <div class="flex flex-wrap items-center gap-1 max-w-xs">
                 <span
                   v-for="dom in (ent.domains || []).slice(0, 3)"
                   :key="dom.id"
@@ -531,7 +602,14 @@ onMounted(async () => {
                 <span v-if="(ent.domains || []).length > 3" class="text-xs text-muted-foreground self-center">
                   +{{ (ent.domains || []).length - 3 }}
                 </span>
-                <span v-if="!(ent.domains || []).length" class="text-xs text-muted-foreground">-</span>
+                <button
+                  type="button"
+                  class="inline-flex items-center gap-0.5 rounded-md border border-dashed border-primary/50 px-1.5 py-0.5 text-[11px] font-medium text-primary transition-colors hover:bg-primary/10"
+                  @click="goToDetail(ent, 'domains')"
+                >
+                  <Plus class="h-3 w-3" />
+                  <span>{{ t('admin.enterprises.domains.bindAction') }}</span>
+                </button>
               </div>
             </TableCell>
             <TableCell>
@@ -628,6 +706,71 @@ onMounted(async () => {
             <div class="grid gap-2 sm:grid-cols-3">
               <div v-for="loc in supportedLocales" :key="loc">
                 <Input v-model="form.badge_text[loc]" :placeholder="loc" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Corporate Email Domains Binding -->
+          <div class="space-y-3 rounded-lg border border-border bg-muted/20 p-3.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 text-xs font-medium text-foreground">
+                <Globe class="h-3.5 w-3.5 text-primary" />
+                <span>{{ editingId ? t('admin.enterprises.form.domainsAddMore') : t('admin.enterprises.form.domainsLabel') }}</span>
+              </div>
+              <button
+                v-if="editingId"
+                type="button"
+                class="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                @click="goToEditingDetailDomains"
+              >
+                <span>{{ t('admin.enterprises.form.domainsManageDetail') }}</span>
+                <ArrowRight class="h-3 w-3" />
+              </button>
+            </div>
+
+            <div v-if="editingId && editingDomains.length > 0" class="space-y-1.5">
+              <div class="text-[11px] text-muted-foreground">{{ t('admin.enterprises.form.domainsBoundCurrent') }}</div>
+              <div class="flex flex-wrap gap-1.5">
+                <span
+                  v-for="dom in editingDomains"
+                  :key="dom.id"
+                  class="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-mono"
+                  :class="dom.is_active ? 'border-border bg-background text-foreground' : 'border-dashed text-muted-foreground line-through'"
+                >
+                  <span>@{{ dom.domain }}<span v-if="dom.match_mode === 'include_subdomains'" class="ml-0.5 text-primary">*</span></span>
+                  <button
+                    type="button"
+                    class="rounded p-0.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+                    :aria-label="t('admin.common.delete')"
+                    @click="handleRemoveEditingDomain(dom)"
+                  >
+                    <X class="h-3 w-3" />
+                  </button>
+                </span>
+              </div>
+            </div>
+
+            <div class="grid gap-2.5 sm:grid-cols-12">
+              <div class="sm:col-span-7">
+                <Textarea
+                  v-model="form.domains_text"
+                  rows="3"
+                  class="font-mono text-xs bg-background"
+                  :placeholder="t('admin.enterprises.form.domainsPlaceholder')"
+                />
+              </div>
+              <div class="sm:col-span-5 space-y-1.5">
+                <label class="block text-[11px] font-medium text-muted-foreground">{{ t('admin.enterprises.domains.columnMode') }}</label>
+                <Select v-model="form.domain_match_mode">
+                  <SelectTrigger class="bg-background">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="exact">{{ t('admin.enterprises.domains.matchExact') }}</SelectItem>
+                    <SelectItem value="include_subdomains">{{ t('admin.enterprises.domains.matchSubdomains') }}</SelectItem>
+                  </SelectContent>
+                </Select>
+                <p class="text-[11px] leading-relaxed text-muted-foreground">{{ t('admin.enterprises.form.domainsHint') }}</p>
               </div>
             </div>
           </div>
