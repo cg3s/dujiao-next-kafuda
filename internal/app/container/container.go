@@ -2,6 +2,7 @@ package container
 
 import (
 	"github.com/dujiao-next/internal/authz"
+	enterprisewiring "github.com/dujiao-next/internal/bootstrap/enterprise"
 	kafudawiring "github.com/dujiao-next/internal/bootstrap/kafudagpt"
 	quefawiring "github.com/dujiao-next/internal/bootstrap/quefa"
 	smsverifywiring "github.com/dujiao-next/internal/bootstrap/smsverify"
@@ -93,6 +94,7 @@ type Container struct {
 	KafudaGPT     *kafudawiring.Module
 	Quefa         *quefawiring.Module
 	SmsVerify     *smsverifywiring.Module
+	Enterprise    *enterprisewiring.Module
 	DirectPlugins map[string]any
 	Config        *config.Config
 	QueueClient   *queue.Client

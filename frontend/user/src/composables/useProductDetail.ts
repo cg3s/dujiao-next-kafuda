@@ -126,6 +126,7 @@ export function useProductDetail(options: {
 
   const ensureMemberLevels = () => {
     void userProfileStore.loadMyProductPrices()
+    void userProfileStore.loadEnterpriseStatus()
     if (userMemberLevelId.value > 0 && userProfileStore.memberLevels.length === 0) {
       void userProfileStore.loadMemberLevels()
     }
@@ -135,6 +136,7 @@ export function useProductDetail(options: {
     const price = resolveMemberPriceAmount(
       product.value, skuId, basePrice, userMemberLevelId.value, currentMemberDiscountRate.value,
       userAuthStore.isAuthenticated ? userProfileStore.myProductPrices : [],
+      userAuthStore.isAuthenticated ? userProfileStore.enterprisePricingContext : null,
     )
     return price === null ? null : Number(price)
   }

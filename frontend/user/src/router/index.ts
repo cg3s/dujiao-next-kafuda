@@ -200,6 +200,13 @@ const router = createRouter({
             meta: { requiresUserAuth: true }
         },
         {
+            path: '/me/enterprise',
+            name: 'personal-center-enterprise',
+            component: templateView('PersonalCenter', () => import('../views/PersonalCenter.vue')),
+            props: { section: 'enterprise' },
+            meta: { requiresUserAuth: true }
+        },
+        {
             path: '/me/profile',
             name: 'personal-center-profile',
             component: templateView('PersonalCenter', () => import('../views/PersonalCenter.vue')),

@@ -15,31 +15,33 @@ import (
 
 // OrderSummary 订单列表响应（精简字段）
 type OrderSummary struct {
-	OrderNo                 string          `json:"order_no"`
-	Status                  string          `json:"status"`
-	Currency                string          `json:"currency"`
-	DiscountAmount          money.Amount    `json:"discount_amount"`
-	MemberDiscountAmount    money.Amount    `json:"member_discount_amount"`
-	PromotionDiscountAmount money.Amount    `json:"promotion_discount_amount"`
-	WholesaleDiscountAmount money.Amount    `json:"wholesale_discount_amount"`
-	TotalAmount             money.Amount    `json:"total_amount"`
-	CreatedAt               time.Time       `json:"created_at"`
-	Items                   []OrderItemResp `json:"items,omitempty"`
-	Children                []OrderSummary  `json:"children,omitempty"`
+	OrderNo                  string          `json:"order_no"`
+	Status                   string          `json:"status"`
+	Currency                 string          `json:"currency"`
+	DiscountAmount           money.Amount    `json:"discount_amount"`
+	MemberDiscountAmount     money.Amount    `json:"member_discount_amount"`
+	EnterpriseDiscountAmount money.Amount    `json:"enterprise_discount_amount"`
+	PromotionDiscountAmount  money.Amount    `json:"promotion_discount_amount"`
+	WholesaleDiscountAmount  money.Amount    `json:"wholesale_discount_amount"`
+	TotalAmount              money.Amount    `json:"total_amount"`
+	CreatedAt                time.Time       `json:"created_at"`
+	Items                    []OrderItemResp `json:"items,omitempty"`
+	Children                 []OrderSummary  `json:"children,omitempty"`
 }
 
 // NewOrderSummary 从 orderdomain.Order 构造 OrderSummary
 func NewOrderSummary(o *orderdomain.Order) OrderSummary {
 	s := OrderSummary{
-		OrderNo:                 o.OrderNo,
-		Status:                  o.Status,
-		Currency:                o.Currency,
-		DiscountAmount:          o.DiscountAmount,
-		MemberDiscountAmount:    o.MemberDiscountAmount,
-		PromotionDiscountAmount: o.PromotionDiscountAmount,
-		WholesaleDiscountAmount: o.WholesaleDiscountAmount,
-		TotalAmount:             o.TotalAmount,
-		CreatedAt:               o.CreatedAt,
+		OrderNo:                  o.OrderNo,
+		Status:                   o.Status,
+		Currency:                 o.Currency,
+		DiscountAmount:           o.DiscountAmount,
+		MemberDiscountAmount:     o.MemberDiscountAmount,
+		EnterpriseDiscountAmount: o.EnterpriseDiscountAmount,
+		PromotionDiscountAmount:  o.PromotionDiscountAmount,
+		WholesaleDiscountAmount:  o.WholesaleDiscountAmount,
+		TotalAmount:              o.TotalAmount,
+		CreatedAt:                o.CreatedAt,
 	}
 	for _, item := range o.Items {
 		resp := newOrderItemResp(&item)
@@ -72,6 +74,7 @@ type OrderDetail struct {
 	OriginalAmount           money.Amount      `json:"original_amount"`
 	DiscountAmount           money.Amount      `json:"discount_amount"`
 	MemberDiscountAmount     money.Amount      `json:"member_discount_amount"`
+	EnterpriseDiscountAmount money.Amount      `json:"enterprise_discount_amount"`
 	PromotionDiscountAmount  money.Amount      `json:"promotion_discount_amount"`
 	WholesaleDiscountAmount  money.Amount      `json:"wholesale_discount_amount"`
 	InvoiceRequested         bool              `json:"invoice_requested"`
@@ -107,29 +110,30 @@ type OrderRefundResp struct {
 // 内部自动处理 upstream 类型伪装和成本价清除。
 func NewOrderDetail(o *orderdomain.Order) OrderDetail {
 	d := OrderDetail{
-		OrderNo:                 o.OrderNo,
-		GuestEmail:              o.GuestEmail,
-		GuestLocale:             o.GuestLocale,
-		Status:                  o.Status,
-		Currency:                o.Currency,
-		OriginalAmount:          o.OriginalAmount,
-		DiscountAmount:          o.DiscountAmount,
-		MemberDiscountAmount:    o.MemberDiscountAmount,
-		PromotionDiscountAmount: o.PromotionDiscountAmount,
-		WholesaleDiscountAmount: o.WholesaleDiscountAmount,
-		InvoiceRequested:        o.InvoiceRequested,
-		InvoiceFeeRatePercent:   o.InvoiceFeeRatePercent,
-		InvoiceFeeAmount:        o.InvoiceFeeAmount,
-		InvoiceInfo:             orderdomain.MaskInvoiceInfo(o.InvoiceInfoJSON),
-		InvoiceStatus:           o.InvoiceStatus,
-		TotalAmount:             o.TotalAmount,
-		WalletPaidAmount:        o.WalletPaidAmount,
-		OnlinePaidAmount:        o.OnlinePaidAmount,
-		RefundedAmount:          o.RefundedAmount,
-		ExpiresAt:               o.ExpiresAt,
-		PaidAt:                  o.PaidAt,
-		CanceledAt:              o.CanceledAt,
-		CreatedAt:               o.CreatedAt,
+		OrderNo:                  o.OrderNo,
+		GuestEmail:               o.GuestEmail,
+		GuestLocale:              o.GuestLocale,
+		Status:                   o.Status,
+		Currency:                 o.Currency,
+		OriginalAmount:           o.OriginalAmount,
+		DiscountAmount:           o.DiscountAmount,
+		MemberDiscountAmount:     o.MemberDiscountAmount,
+		EnterpriseDiscountAmount: o.EnterpriseDiscountAmount,
+		PromotionDiscountAmount:  o.PromotionDiscountAmount,
+		WholesaleDiscountAmount:  o.WholesaleDiscountAmount,
+		InvoiceRequested:         o.InvoiceRequested,
+		InvoiceFeeRatePercent:    o.InvoiceFeeRatePercent,
+		InvoiceFeeAmount:         o.InvoiceFeeAmount,
+		InvoiceInfo:              orderdomain.MaskInvoiceInfo(o.InvoiceInfoJSON),
+		InvoiceStatus:            o.InvoiceStatus,
+		TotalAmount:              o.TotalAmount,
+		WalletPaidAmount:         o.WalletPaidAmount,
+		OnlinePaidAmount:         o.OnlinePaidAmount,
+		RefundedAmount:           o.RefundedAmount,
+		ExpiresAt:                o.ExpiresAt,
+		PaidAt:                   o.PaidAt,
+		CanceledAt:               o.CanceledAt,
+		CreatedAt:                o.CreatedAt,
 	}
 	paid := o.PaidAt != nil
 	for _, item := range o.Items {
@@ -177,6 +181,7 @@ type OrderItemResp struct {
 	TotalPrice               money.Amount      `json:"total_price"`
 	CouponDiscountAmount     money.Amount      `json:"coupon_discount_amount"`
 	MemberDiscountAmount     money.Amount      `json:"member_discount_amount"`
+	EnterpriseDiscountAmount money.Amount      `json:"enterprise_discount_amount"`
 	PromotionDiscountAmount  money.Amount      `json:"promotion_discount_amount"`
 	WholesaleDiscountAmount  money.Amount      `json:"wholesale_discount_amount"`
 	FulfillmentType          string            `json:"fulfillment_type"`
@@ -204,6 +209,7 @@ func newOrderItemResp(item *orderdomain.OrderItem) OrderItemResp {
 		TotalPrice:               item.TotalPrice,
 		CouponDiscountAmount:     item.CouponDiscount,
 		MemberDiscountAmount:     item.MemberDiscount,
+		EnterpriseDiscountAmount: item.EnterpriseDiscount,
 		PromotionDiscountAmount:  item.PromotionDiscount,
 		WholesaleDiscountAmount:  item.WholesaleDiscount,
 		FulfillmentType:          constants.BuyerFulfillmentType(ft),

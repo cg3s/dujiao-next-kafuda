@@ -1,0 +1,32 @@
+package contract
+
+import "errors"
+
+var (
+	ErrFeatureDisabled         = errors.New("enterprise verification feature is disabled")
+	ErrEnterpriseNotFound      = errors.New("enterprise not found")
+	ErrEnterpriseSlugExists    = errors.New("enterprise slug already exists")
+	ErrEnterpriseInvalid       = errors.New("invalid enterprise payload")
+	ErrDomainInvalid           = errors.New("invalid corporate email domain")
+	ErrDomainPublicBlocked     = errors.New("public email domains are not allowed")
+	ErrDomainAlreadyBound      = errors.New("domain already bound to an enterprise")
+	ErrDomainNotFound          = errors.New("enterprise domain not found")
+	ErrDomainNotSupported      = errors.New("corporate email domain is not supported")
+	ErrWorkEmailInvalid        = errors.New("invalid corporate work email")
+	ErrWorkEmailAlreadyBound   = errors.New("corporate email is already bound to another account")
+	ErrAlreadyVerified         = errors.New("account is already verified with an enterprise")
+	ErrNotVerified             = errors.New("account has no active enterprise verification")
+	ErrUnbindCooldownActive    = errors.New("enterprise unbind cooldown is active")
+	ErrVerifyCodeTooFrequent   = errors.New("verify code sent too frequently")
+	ErrVerifyCodeRateLimited   = errors.New("hourly verify code limit exceeded")
+	ErrVerifyCodeInvalid       = errors.New("invalid verify code")
+	ErrVerifyCodeExpired       = errors.New("verify code expired")
+	ErrVerifyCodeAttemptsLimit = errors.New("verify code max attempts exceeded")
+	ErrPriceRuleInvalid        = errors.New("invalid enterprise price rule")
+	ErrPriceNotFound           = errors.New("enterprise price rule not found")
+	ErrCouponRuleInvalid       = errors.New("invalid enterprise coupon rule")
+	ErrCouponRuleNotFound      = errors.New("enterprise coupon rule not found")
+	ErrVerificationNotFound    = errors.New("enterprise verification not found")
+	ErrProductNotFound         = errors.New("product not found")
+	ErrGrantAlreadyExists      = errors.New("enterprise coupon grant already exists")
+)

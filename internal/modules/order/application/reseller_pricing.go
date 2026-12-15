@@ -133,11 +133,13 @@ func (r *ResellerPricingResolver) ApplyToOrderBuildResult(tenant resellercontrac
 	}
 	result.DiscountAmount = decimal.Zero
 	result.MemberDiscountAmount = decimal.Zero
+	result.EnterpriseDiscountAmount = decimal.Zero
 	result.PromotionDiscountAmount = decimal.Zero
 	result.WholesaleDiscountAmount = decimal.Zero
 	result.AppliedCoupon = nil
 	result.OrderPromotionID = nil
 	result.MemberLevelID = nil
+	result.EnterpriseID = nil
 
 	if err := r.applySelfDealingRisk(ctx, profile); err != nil {
 		return nil, err

@@ -85,6 +85,12 @@
           <section v-if="!isResellerTenant" class="au-card p-5 space-y-2.5">
             <label for="au-coupon" class="text-sm font-bold text-foreground">{{ t('checkout.couponTitle') }}</label>
             <Input id="au-coupon" v-model="couponCode" :placeholder="t('checkout.couponPlaceholder')" />
+            <CheckoutPersonalCoupons
+              :coupons="availablePersonalCoupons"
+              :selected-code="couponCode"
+              :currency="previewCurrency"
+              @select="selectPersonalCoupon"
+            />
           </section>
 
           <!-- Invoice -->
@@ -261,6 +267,10 @@
               <span>{{ t('checkout.previewMemberDiscount') }}</span>
               <span class="font-mono">-{{ formatDiscountPrice(previewMemberDiscount, previewCurrency) }}</span>
             </div>
+            <div v-if="hasPositiveAmount(previewEnterpriseDiscount)" class="flex justify-between text-emerald-600 dark:text-emerald-400">
+              <span>{{ t('checkout.previewEnterpriseDiscount') }}</span>
+              <span class="font-mono">{{ formatDiscountPrice(previewEnterpriseDiscount, previewCurrency) }}</span>
+            </div>
             <div v-if="invoiceEnabled && invoiceRequested && hasPositiveAmount(previewInvoiceFee)" class="flex justify-between text-primary">
               <span>{{ t('invoice.surchargeLabel', { rate: invoiceRatePercent }) }}</span>
               <span class="font-mono">+{{ formatPrice(previewInvoiceFee, previewCurrency) }}</span>
@@ -353,6 +363,7 @@ import { pageAlertToneClass, pageAlertVariant } from '../../utils/alerts'
 import ImageCaptcha from '../../components/captcha/ImageCaptcha.vue'
 import TurnstileCaptcha from '../../components/captcha/TurnstileCaptcha.vue'
 import CheckoutManualForm from '../../components/checkout/CheckoutManualForm.vue'
+import CheckoutPersonalCoupons from '../../components/checkout/CheckoutPersonalCoupons.vue'
 import EmptyState from '../../components/EmptyState.vue'
 import SmartImage from '../../components/SmartImage.vue'
 import { Input } from '@/components/ui/input'
@@ -368,7 +379,7 @@ const {
   itemStockExceeded, itemStockHint,
   checkoutItemCurrency, checkoutItemPriceParts, checkoutItemOriginalPriceParts, checkoutItemHasPriceDiscount,
   manualFormProducts, manualFormData, submitAttempted, getManualFieldLabel, getManualFieldPlaceholder, manualFieldError,
-  couponCode, isResellerTenant,
+  couponCode, availablePersonalCoupons, selectPersonalCoupon, isResellerTenant,
   invoiceEnabled, invoiceRequested, invoiceTitle, invoiceTaxNo,
   invoiceTitleSuggestions, invoiceTitleSearching, invoiceTitleDropdownOpen, invoiceTitleActiveIndex,
   handleInvoiceTitleInput, handleInvoiceTitleFocus, handleInvoiceTitleBlur, handleInvoiceTitleKeydown, selectInvoiceTitleSuggestion,
@@ -376,7 +387,7 @@ const {
   checkoutMode, checkoutLoginTo, canGuestCheckout, isGuestCheckout, guestEmail, guestPassword,
   guestCaptchaEnabled, captchaProvider, guestCaptchaPayload, guestTurnstileToken, guestTurnstileSiteKey,
   guestImageCaptchaRef, guestTurnstileRef, handleGuestCaptchaConfigStale,
-  previewCurrency, previewOriginal, previewCoupon, previewPromotion, previewWholesale, previewMemberDiscount, previewTotal,
+  previewCurrency, previewOriginal, previewCoupon, previewPromotion, previewWholesale, previewMemberDiscount, previewEnterpriseDiscount, previewTotal,
   previewStatusText, canRetryDirectPreview, retryDirectPreview, hasPositiveAmount, formatDiscountPrice, checkoutAlert,
   showBalanceOption, walletLoading, walletBalance, useBalance, walletOnlyPayment,
   expectedWalletPaidDisplay, expectedOnlinePayDisplay,

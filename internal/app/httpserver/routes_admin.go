@@ -20,6 +20,7 @@ import (
 	contenttransport "github.com/dujiao-next/internal/modules/content/transport/http"
 	coupontransport "github.com/dujiao-next/internal/modules/coupon/transport/http"
 	dashboardtransport "github.com/dujiao-next/internal/modules/dashboard/transport/http"
+	enterprisehttp "github.com/dujiao-next/internal/modules/enterprise/transport/http"
 	fulfillmenttransport "github.com/dujiao-next/internal/modules/fulfillment/transport/http"
 	giftcardtransport "github.com/dujiao-next/internal/modules/giftcard/transport/http"
 	adminapitokentransport "github.com/dujiao-next/internal/modules/identity/adminapitoken/transport/http"
@@ -220,5 +221,10 @@ func registerAdminRoutes(
 	// 接码服务管理
 	if c.SmsVerify != nil && c.SmsVerify.Handler != nil {
 		smsverifytransport.RegisterAdminRoutes(authorized, c.SmsVerify.Handler)
+	}
+
+	// 企业会员认证与专享权益管理
+	if c.Enterprise != nil && c.Enterprise.AdminHandler != nil {
+		enterprisehttp.RegisterAdminRoutes(authorized, c.Enterprise.AdminHandler)
 	}
 }

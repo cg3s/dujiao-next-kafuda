@@ -17,6 +17,7 @@ var (
 	ErrPaymentRoleMemberOnly = errors.New("coupon payment role member only")
 	ErrMemberLevelNotAllowed = errors.New("coupon member level not allowed")
 	ErrWholesaleDisabled     = errors.New("coupon wholesale disabled")
+	ErrOwnerMismatch         = errors.New("coupon owner mismatch")
 	ErrUpdateFailed          = errors.New("coupon update failed")
 	ErrDeleteFailed          = errors.New("coupon delete failed")
 )

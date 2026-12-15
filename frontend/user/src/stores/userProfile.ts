@@ -1,9 +1,10 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import { memberLevelAPI, userOrderAPI, userProfileAPI } from '../api'
+import { enterpriseAPI, memberLevelAPI, userOrderAPI, userProfileAPI } from '../api'
 import type {
     ChangeEmailPayload,
     ChangeUserPasswordPayload,
+    EnterpriseStatusData,
     GoogleBindingData,
     PublicMemberLevel,
     SendChangeEmailCodePayload,
@@ -11,8 +12,10 @@ import type {
     TelegramBindingData,
     UpdateUserProfilePayload,
     UserLoginLogItem,
+    UserPersonalCouponData,
     UserProfileData,
 } from '../api'
+import type { EnterprisePricingContext } from '../utils/productPricing'
 import { useAppStore } from './app'
 import { useUserAuthStore } from './userAuth'
 
@@ -156,6 +159,82 @@ export const useUserProfileStore = defineStore('user-profile', () => {
         const promise = doLoad()
         myProductPricesInflight = { userId, promise }
         return promise
+    }
+
+    const enterpriseStatus = ref<EnterpriseStatusData | null>(null)
+    const loadingEnterprise = ref(false)
+    let enterpriseLoadedFor = 0
+    let enterpriseInflight: { userId: number; promise: Promise<void> } | null = null
+
+    const enterprisePricingContext = computed<EnterprisePricingContext | null>(() => {
+        const st = enterpriseStatus.value
+        if (!userAuthStore.isAuthenticated || useAppStore().isResellerTenant) return null
+        if (!st || !st.verified || !st.enterprise) return null
+        return {
+            enterpriseId: st.enterprise.id,
+            discountRate: Number(st.enterprise.discount_rate || 100),
+            priceStackMode: st.enterprise.price_stack_mode || 'best_of',
+            exclusivePrices: Array.isArray(st.exclusive_prices) ? st.exclusive_prices : [],
+        }
+    })
+
+    const loadEnterpriseStatus = async (force = false) => {
+        const userId = Number(userAuthStore.user?.id || 0)
+        if (!userAuthStore.isAuthenticated || userId <= 0 || useAppStore().isResellerTenant) {
+            enterpriseStatus.value = null
+            enterpriseLoadedFor = 0
+            enterpriseInflight = null
+            return
+        }
+        if (!force && enterpriseLoadedFor === userId) return
+        if (!force && enterpriseInflight && enterpriseInflight.userId === userId) {
+            return enterpriseInflight.promise
+        }
+        if (enterpriseLoadedFor !== userId) {
+            enterpriseStatus.value = null
+            enterpriseInflight = null
+        }
+        const doLoad = async () => {
+            loadingEnterprise.value = true
+            try {
+                const response = await enterpriseAPI.me()
+                const currentUserId = Number(userAuthStore.user?.id || 0)
+                if (currentUserId !== userId) return
+                enterpriseLoadedFor = userId
+                enterpriseStatus.value = (response.data?.data as EnterpriseStatusData) || null
+            } catch {
+                enterpriseStatus.value = null
+                enterpriseLoadedFor = 0
+            } finally {
+                loadingEnterprise.value = false
+                if (enterpriseInflight?.userId === userId) {
+                    enterpriseInflight = null
+                }
+            }
+        }
+        const promise = doLoad()
+        enterpriseInflight = { userId, promise }
+        return promise
+    }
+
+    const myCoupons = ref<UserPersonalCouponData[]>([])
+    const loadingMyCoupons = ref(false)
+
+    const loadMyCoupons = async (status = '') => {
+        const userId = Number(userAuthStore.user?.id || 0)
+        if (!userAuthStore.isAuthenticated || userId <= 0 || useAppStore().isResellerTenant) {
+            myCoupons.value = []
+            return
+        }
+        loadingMyCoupons.value = true
+        try {
+            const response = await enterpriseAPI.myCoupons({ status: status || undefined, page: 1, page_size: 50 })
+            myCoupons.value = Array.isArray(response.data?.data) ? response.data.data : []
+        } catch {
+            myCoupons.value = []
+        } finally {
+            loadingMyCoupons.value = false
+        }
     }
 
     let memberLevelsInflight: Promise<void> | null = null
@@ -459,6 +538,13 @@ export const useUserProfileStore = defineStore('user-profile', () => {
         loadMemberLevels,
         myProductPrices,
         loadMyProductPrices,
+        enterpriseStatus,
+        loadingEnterprise,
+        enterprisePricingContext,
+        loadEnterpriseStatus,
+        myCoupons,
+        loadingMyCoupons,
+        loadMyCoupons,
         loadRecentLoginLogs,
         loadTelegramBinding,
         bindTelegram,

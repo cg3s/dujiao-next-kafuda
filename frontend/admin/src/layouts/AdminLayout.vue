@@ -49,6 +49,7 @@ import {
   ImageIcon,
   Zap,
   MessageSquare,
+  Building2,
 } from 'lucide-vue-next'
 import { Menu } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
@@ -258,6 +259,12 @@ const navGroups = computed<NavGroup[]>(() => {
           to: '/user-prices',
           icon: BadgeDollarSign,
           permission: 'GET:/admin/member-user-prices',
+        },
+        {
+          label: t('admin.navItems.enterprises'),
+          to: '/enterprises',
+          icon: Building2,
+          permission: 'GET:/admin/enterprises',
         },
       ],
     },

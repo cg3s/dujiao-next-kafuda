@@ -22,6 +22,7 @@ export interface OrderDisplayItem {
   promotion_discount_amount?: string
   wholesale_discount_amount?: string
   member_discount_amount?: string
+  enterprise_discount_amount?: string
   manual_form_submission?: unknown
   manual_form_schema_snapshot?: unknown
   instructions?: Record<string, string>
@@ -40,6 +41,7 @@ export interface OrderDisplayData {
   promotion_discount_amount?: string
   wholesale_discount_amount?: string
   member_discount_amount?: string
+  enterprise_discount_amount?: string
   total_amount?: string
   wallet_paid_amount?: string
   online_paid_amount?: string
@@ -111,6 +113,7 @@ export function orderReceipt(order: OrderDisplayData, item?: OrderDisplayItem) {
     ['checkout.previewCoupon', order.discount_amount, item?.coupon_discount_amount],
     ['checkout.previewPromotion', order.promotion_discount_amount, item?.promotion_discount_amount],
     ['orderDetail.amountMemberDiscount', order.member_discount_amount, item?.member_discount_amount],
+    ['orderDetail.amountEnterpriseDiscount', order.enterprise_discount_amount, item?.enterprise_discount_amount],
     ['orderDetail.amountWholesaleDiscount', order.wholesale_discount_amount, item?.wholesale_discount_amount],
   ] as const
   for (const [label, aggregate, allocated] of discounts) {

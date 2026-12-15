@@ -313,6 +313,7 @@ const (
 // 适用范围常量
 const (
 	ScopeTypeProduct = "product"
+	ScopeTypeAll     = "all"
 )
 
 // 用户状态常量
@@ -373,6 +374,7 @@ const (
 	VerifyPurposeTelegramBind   = "telegram_bind"
 	VerifyPurposeChangeEmailOld = "change_email_old"
 	VerifyPurposeChangeEmailNew = "change_email_new"
+	VerifyPurposeEnterpriseBind = "enterprise_bind"
 )
 
 // 验证码提供方常量
@@ -417,31 +419,33 @@ const (
 
 // 队列常量
 const (
-	QueueDefault                    = "default"
-	TaskOrderStatusEmail            = "order:status_email"
-	TaskWalletRechargeRefundEmail   = "wallet:recharge_refund_email"
-	TaskOrderAutoFulfill            = "order:auto_fulfill"
-	TaskOrderTimeoutCancel          = "order:timeout_cancel"
-	TaskWalletRechargeExpire        = "wallet_recharge:timeout_expire"
-	TaskNotificationDispatch        = "notification:dispatch"
-	TaskAffiliateConfirmCommissions = "affiliate:confirm_commissions"
-	TaskAffiliateOrderPaid          = "affiliate:order_paid"
-	TaskResellerConfirmLedger       = "reseller:confirm_ledger"
-	TaskProcurementSubmit           = "procurement:submit"
-	TaskProcurementPollStatus       = "procurement:poll_status"
-	TaskProcurementSyncAccepted     = "procurement:sync_accepted"
-	TaskKafudaRecoverChecks         = "kafuda_gpt:recover_checks"
-	TaskKafudaRefreshCatalog        = "kafuda_gpt:refresh_catalog"
-	TaskQuefaSyncOrder              = "quefa:sync_order"
-	TaskQuefaPollOrders             = "quefa:poll_orders"
-	TaskQuefaRefreshCatalog         = "quefa:refresh_catalog"
-	TaskSmsVerifyPollOrder          = "smsverify:poll_order"
-	TaskUpstreamSyncProducts        = "upstream:sync_products"
-	TaskUpstreamSyncStock           = "upstream:sync_stock"
-	TaskReconciliationRun           = "reconciliation:run"
-	TaskDownstreamCallback          = "downstream:callback"
-	TaskBotNotify                   = "bot:notify"
-	TaskTelegramBroadcast           = "telegram:broadcast"
+	QueueDefault                      = "default"
+	TaskOrderStatusEmail              = "order:status_email"
+	TaskWalletRechargeRefundEmail     = "wallet:recharge_refund_email"
+	TaskOrderAutoFulfill              = "order:auto_fulfill"
+	TaskOrderTimeoutCancel            = "order:timeout_cancel"
+	TaskWalletRechargeExpire          = "wallet_recharge:timeout_expire"
+	TaskNotificationDispatch          = "notification:dispatch"
+	TaskAffiliateConfirmCommissions   = "affiliate:confirm_commissions"
+	TaskAffiliateOrderPaid            = "affiliate:order_paid"
+	TaskResellerConfirmLedger         = "reseller:confirm_ledger"
+	TaskProcurementSubmit             = "procurement:submit"
+	TaskProcurementPollStatus         = "procurement:poll_status"
+	TaskProcurementSyncAccepted       = "procurement:sync_accepted"
+	TaskKafudaRecoverChecks           = "kafuda_gpt:recover_checks"
+	TaskKafudaRefreshCatalog          = "kafuda_gpt:refresh_catalog"
+	TaskQuefaSyncOrder                = "quefa:sync_order"
+	TaskQuefaPollOrders               = "quefa:poll_orders"
+	TaskQuefaRefreshCatalog           = "quefa:refresh_catalog"
+	TaskSmsVerifyPollOrder            = "smsverify:poll_order"
+	TaskUpstreamSyncProducts          = "upstream:sync_products"
+	TaskUpstreamSyncStock             = "upstream:sync_stock"
+	TaskReconciliationRun             = "reconciliation:run"
+	TaskDownstreamCallback            = "downstream:callback"
+	TaskBotNotify                     = "bot:notify"
+	TaskTelegramBroadcast             = "telegram:broadcast"
+	TaskEnterpriseGrantMonthlyCoupons = "enterprise:grant_monthly_coupons"
+	TaskEnterpriseExpireVerifications = "enterprise:expire_verifications"
 )
 
 // Telegram Bot 群发常量

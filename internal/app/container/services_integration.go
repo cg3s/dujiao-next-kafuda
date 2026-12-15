@@ -3,6 +3,7 @@ package container
 import (
 	"context"
 	catalogmappingbootstrap "github.com/dujiao-next/internal/bootstrap/catalogmapping"
+	enterprisewiring "github.com/dujiao-next/internal/bootstrap/enterprise"
 	smsverifywiring "github.com/dujiao-next/internal/bootstrap/smsverify"
 	telegrambroadcast "github.com/dujiao-next/internal/bootstrap/telegrambroadcast"
 	"github.com/dujiao-next/internal/logger"
@@ -171,6 +172,21 @@ func (c *Container) initIntegrationServices() {
 	)
 	c.wireQuefaLifecycle()
 	c.SmsVerify = smsverifywiring.New(gormdb.DB, c.Config.App.SecretKey, c.WalletService, c.QueueClient)
+	c.Enterprise = enterprisewiring.New(enterprisewiring.Dependencies{
+		DB:                 gormdb.DB,
+		SecretKey:          c.Config.App.SecretKey,
+		SettingService:     c.SettingService,
+		VerifyCodeStore:    c.EmailVerificationStore,
+		EmailSender:        c.EmailSender,
+		EmailBrandResolver: c.EmailBrandResolver,
+		UserStore:          c.UserStore,
+		CouponStore:        c.CouponRepo,
+		ProductStore:       c.ProductRepo,
+		ProductSKUStore:    c.ProductSKURepo,
+	})
+	if c.OrderService != nil && c.Enterprise != nil {
+		c.OrderService.SetEnterprisePricing(c.Enterprise.Prices)
+	}
 }
 
 func (c *Container) wireQuefaLifecycle() {

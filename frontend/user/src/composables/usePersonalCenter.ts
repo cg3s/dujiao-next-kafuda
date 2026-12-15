@@ -1,7 +1,7 @@
 import { computed, onMounted, ref, type Component } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { Banknote, Home, ShoppingBag, Wallet, Gift, ShieldCheck, UserCircle, Megaphone, Key } from 'lucide-vue-next'
+import { Banknote, Building2, Home, ShoppingBag, Wallet, Gift, ShieldCheck, UserCircle, Megaphone, Key } from 'lucide-vue-next'
 import { orderStatusLabel, orderStatusVariant } from '../utils/status'
 import type { PageAlert } from '../utils/alerts'
 import { useAppStore } from '../stores/app'
@@ -11,7 +11,7 @@ import { useLocalized } from './useProduct'
 import { formatSkuSpecValues } from '../utils/sku'
 import { filterVisiblePersonalSections } from '../utils/tenantFeature'
 
-export type PersonalSection = 'overview' | 'profile' | 'security' | 'orders' | 'wallet' | 'giftCard' | 'affiliate' | 'reseller' | 'api'
+export type PersonalSection = 'overview' | 'enterprise' | 'profile' | 'security' | 'orders' | 'wallet' | 'giftCard' | 'affiliate' | 'reseller' | 'api'
 
 export interface PersonalSectionItem {
   key: PersonalSection
@@ -30,6 +30,7 @@ export function usePersonalCenter(sectionGetter: () => PersonalSection) {
 
   const sectionItems: PersonalSectionItem[] = [
     { key: 'overview', label: 'personalCenter.tabs.overview', icon: Home },
+    { key: 'enterprise', label: 'personalCenter.tabs.enterprise', icon: Building2 },
     { key: 'orders', label: 'personalCenter.tabs.orders', icon: ShoppingBag },
     { key: 'wallet', label: 'personalCenter.tabs.wallet', icon: Wallet },
     { key: 'affiliate', label: 'personalCenter.tabs.affiliate', icon: Megaphone },
@@ -42,6 +43,7 @@ export function usePersonalCenter(sectionGetter: () => PersonalSection) {
 
   const sectionRouteMap: Record<PersonalSection, string> = {
     overview: '/me',
+    enterprise: '/me/enterprise',
     profile: '/me/profile',
     security: '/me/security',
     orders: '/me/orders',
@@ -184,6 +186,7 @@ export function usePersonalCenter(sectionGetter: () => PersonalSection) {
       // 个人中心每次进入都强制刷新，后台改了折扣率/专属价不用整页刷新才能看到
       userProfileStore.loadMemberLevels(true),
       userProfileStore.loadMyProductPrices(true),
+      userProfileStore.loadEnterpriseStatus(true),
     ])
     if (!profileOk) {
       globalAlert.value = {

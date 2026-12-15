@@ -696,6 +696,7 @@ func mapOrderPreview(preview *orderapp.OrderPreview) *ordertransport.OrderPrevie
 			OriginalTotalPrice: item.OriginalTotalPrice,
 			TotalPrice:         item.TotalPrice,
 			MemberDiscount:     item.MemberDiscount,
+			EnterpriseDiscount: item.EnterpriseDiscount,
 			CouponDiscount:     item.CouponDiscount,
 			PromotionDiscount:  item.PromotionDiscount,
 			WholesaleDiscount:  item.WholesaleDiscount,
@@ -703,17 +704,18 @@ func mapOrderPreview(preview *orderapp.OrderPreview) *ordertransport.OrderPrevie
 		})
 	}
 	return &ordertransport.OrderPreview{
-		Currency:                preview.Currency,
-		OriginalAmount:          preview.OriginalAmount,
-		MemberDiscountAmount:    preview.MemberDiscountAmount,
-		DiscountAmount:          preview.DiscountAmount,
-		PromotionDiscountAmount: preview.PromotionDiscountAmount,
-		WholesaleDiscountAmount: preview.WholesaleDiscountAmount,
-		InvoiceRequested:        preview.InvoiceRequested,
-		InvoiceFeeRatePercent:   preview.InvoiceFeeRatePercent,
-		InvoiceFeeAmount:        preview.InvoiceFeeAmount,
-		TotalAmount:             preview.TotalAmount,
-		Items:                   items,
+		Currency:                 preview.Currency,
+		OriginalAmount:           preview.OriginalAmount,
+		MemberDiscountAmount:     preview.MemberDiscountAmount,
+		EnterpriseDiscountAmount: preview.EnterpriseDiscountAmount,
+		DiscountAmount:           preview.DiscountAmount,
+		PromotionDiscountAmount:  preview.PromotionDiscountAmount,
+		WholesaleDiscountAmount:  preview.WholesaleDiscountAmount,
+		InvoiceRequested:         preview.InvoiceRequested,
+		InvoiceFeeRatePercent:    preview.InvoiceFeeRatePercent,
+		InvoiceFeeAmount:         preview.InvoiceFeeAmount,
+		TotalAmount:              preview.TotalAmount,
+		Items:                    items,
 	}
 }
 

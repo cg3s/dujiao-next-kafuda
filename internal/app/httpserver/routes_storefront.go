@@ -13,6 +13,7 @@ import (
 	categoryhttp "github.com/dujiao-next/internal/modules/catalog/category/transport/http"
 	producthttp "github.com/dujiao-next/internal/modules/catalog/product/transport/http"
 	contenttransport "github.com/dujiao-next/internal/modules/content/transport/http"
+	enterprisehttp "github.com/dujiao-next/internal/modules/enterprise/transport/http"
 	giftcardtransport "github.com/dujiao-next/internal/modules/giftcard/transport/http"
 	userauthtransport "github.com/dujiao-next/internal/modules/identity/userauth/transport/http"
 	memberleveltransport "github.com/dujiao-next/internal/modules/memberlevel/transport/http"
@@ -195,6 +196,20 @@ func registerStorefrontRoutes(
 			smsLimit := middleware.RateLimitRule{Prefix: loginRule.Prefix + ":sms:create", WindowSeconds: 60, MaxRequests: 10}
 			smsverifytransport.RegisterUserRoutes(user, c.SmsVerify.Handler,
 				middleware.RateLimitMiddleware(redisClient, smsLimit, middleware.KeyByUserID),
+			)
+		}
+
+		// 企业会员邮箱认证与个人优惠券（强制登录 + 限流）
+		if c.Enterprise != nil && c.Enterprise.UserHandler != nil {
+			entVerifyLimit := middleware.RateLimitRule{
+				Prefix:        loginRule.Prefix + ":enterprise:verify",
+				WindowSeconds: 300,
+				MaxRequests:   15,
+				BlockSeconds:  300,
+				MessageKey:    "error.rate_limited",
+			}
+			enterprisehttp.RegisterUserRoutes(user, c.Enterprise.UserHandler,
+				middleware.RateLimitMiddleware(redisClient, entVerifyLimit, middleware.KeyByUserIDAndIP),
 			)
 		}
 	}

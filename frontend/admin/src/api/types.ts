@@ -1309,3 +1309,145 @@ export interface AdminResellerOperationsFinance {
     frozen_balance_accounts: number
   }>
 }
+
+export interface AdminEnterpriseDomain {
+  id: number
+  enterprise_id: number
+  domain: string
+  match_mode: 'exact' | 'include_subdomains'
+  is_active: boolean
+  note: string
+  created_at: string
+  updated_at: string
+}
+
+export interface AdminEnterpriseStats {
+  enterprise_id: number
+  domain_count: number
+  verified_member_count: number
+  price_rule_count: number
+  coupon_rule_count: number
+  current_month_grants: number
+  current_month_redeemed: number
+}
+
+export interface AdminEnterprise {
+  id: number
+  slug: string
+  name: LocalizedText
+  badge_text?: LocalizedText
+  logo_url?: string
+  description?: LocalizedText
+  discount_rate: string | number
+  price_stack_mode: 'best_of' | 'stack_after_promo'
+  auto_approve: boolean
+  reverify_interval_days: number
+  unbind_cooldown_days: number
+  sort_order: number
+  is_active: boolean
+  created_at: string
+  updated_at: string
+  domains?: AdminEnterpriseDomain[]
+  stats?: AdminEnterpriseStats
+}
+
+export interface AdminEnterpriseOverview {
+  active_enterprise_count: number
+  active_domain_count: number
+  current_month_grants: number
+  pending_domain_requests: number
+}
+
+export interface AdminEnterpriseSettings {
+  enabled: boolean
+  default_unbind_cooldown_days: number
+  send_interval_seconds: number
+  hourly_send_limit: number
+  code_expire_minutes: number
+  max_verify_attempts: number
+  track_unlisted_domains: boolean
+  show_storefront_guide: boolean
+  extra_blocked_domains: string[]
+  builtin_blocked_domains?: string[]
+}
+
+export interface AdminEnterpriseProductPrice {
+  id: number
+  enterprise_id: number
+  product_id: number
+  sku_id: number
+  price_amount: string | number
+  discount_rate: string | number
+  starts_at?: string | null
+  ends_at?: string | null
+  is_active: boolean
+  product_slug?: string
+  product_title?: LocalizedText
+  product_price_amount?: string | number
+  product_active?: boolean
+  sku_code?: string
+  sku_spec_values?: Record<string, unknown>
+  sku_price_amount?: string | number
+}
+
+export interface AdminEnterpriseCouponRule {
+  id: number
+  enterprise_id: number
+  name: LocalizedText
+  type: 'fixed' | 'percent'
+  value: string | number
+  min_amount: string | number
+  max_discount: string | number
+  disabled_wholesale_price: boolean
+  per_item_discount: boolean
+  scope_type: 'all' | 'product'
+  scope_ref_ids?: string
+  scope_sku_ids?: string
+  monthly_quantity: number
+  grant_day: number
+  validity_mode: 'month_end' | 'fixed_days'
+  validity_days: number
+  grant_on_first_verify: boolean
+  is_active: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface AdminEnterpriseVerification {
+  id: number
+  user_id: number
+  enterprise_id: number
+  enterprise_name?: LocalizedText
+  domain_id: number
+  matched_domain: string
+  work_email_masked: string
+  status: 'verified' | 'expired' | 'unbound' | 'revoked'
+  verified_at?: string | null
+  expires_at?: string | null
+  last_unbound_at?: string | null
+  revoke_reason?: string
+  created_at: string
+  updated_at: string
+}
+
+export interface AdminEnterpriseCouponGrant {
+  id: number
+  rule_id: number
+  enterprise_id: number
+  enterprise_name?: LocalizedText
+  rule_name?: LocalizedText
+  user_id: number
+  grant_month: string
+  seq: number
+  coupon_id: number
+  coupon_code: string
+  granted_at: string
+}
+
+export interface AdminEnterpriseDomainRequest {
+  id: number
+  domain: string
+  request_count: number
+  last_requested_at: string
+  created_at: string
+}

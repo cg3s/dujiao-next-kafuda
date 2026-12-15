@@ -163,4 +163,49 @@ func (r *Store) DecrementUsedCount(id uint, delta int) error {
 		UpdateColumn("used_count", gorm.Expr("used_count - ?", delta)).Error
 }
 
+// ListByOwnerUserID 分页查询归属某个登录用户的个人专属优惠券（支持 available/used/expired 过滤）。
+func (r *Store) ListByOwnerUserID(userID uint, status string, page, pageSize int) ([]coupondomain.Coupon, int64, error) {
+	if userID == 0 {
+		return []coupondomain.Coupon{}, 0, nil
+	}
+	now := time.Now()
+	query := r.db.Model(&coupondomain.Coupon{}).
+		Where("deleted_at IS NULL AND owner_user_id = ?", userID)
+	switch status {
+	case "available":
+		query = query.Where("is_active = ?", true).
+			Where("(usage_limit = 0 OR used_count < usage_limit)").
+			Where("(starts_at IS NULL OR starts_at <= ?)", now).
+			Where("(ends_at IS NULL OR ends_at >= ?)", now)
+	case "used":
+		query = query.Where("usage_limit > 0 AND used_count >= usage_limit")
+	case "expired":
+		query = query.Where("(usage_limit = 0 OR used_count < usage_limit)").
+			Where("(is_active = ? OR (ends_at IS NOT NULL AND ends_at < ?))", false, now)
+	}
+
+	var total int64
+	if err := query.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	query = gormutil.ApplyPagination(query, page, pageSize)
+	var coupons []coupondomain.Coupon
+	if err := query.Order("id desc").Find(&coupons).Error; err != nil {
+		return nil, 0, err
+	}
+	return coupons, total, nil
+}
+
+// CountRedeemedByIDs 统计给定优惠券 ID 集合中已核销（used_count > 0）的数量。
+func (r *Store) CountRedeemedByIDs(ids []uint) (int64, error) {
+	if len(ids) == 0 {
+		return 0, nil
+	}
+	var count int64
+	err := r.db.Model(&coupondomain.Coupon{}).
+		Where("deleted_at IS NULL AND id IN ? AND used_count > 0", ids).
+		Count(&count).Error
+	return count, err
+}
+
 var _ couponcontract.Repository = (*Store)(nil)

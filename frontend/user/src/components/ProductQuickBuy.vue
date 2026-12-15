@@ -438,6 +438,7 @@ const currentMemberDiscountRate = computed(() => {
 
 const ensureMemberLevels = () => {
   void userProfileStore.loadMyProductPrices()
+  void userProfileStore.loadEnterpriseStatus()
   if (userMemberLevelId.value > 0 && userProfileStore.memberLevels.length === 0) {
     void userProfileStore.loadMemberLevels()
   }
@@ -447,6 +448,7 @@ const getMemberPriceForSku = (skuId: number, basePrice: any): number | null => {
   const price = resolveMemberPriceAmount(
     props.product, skuId, basePrice, userMemberLevelId.value, currentMemberDiscountRate.value,
     userAuthStore.isAuthenticated ? userProfileStore.myProductPrices : [],
+    userAuthStore.isAuthenticated ? userProfileStore.enterprisePricingContext : null,
   )
   return price === null ? null : Number(price)
 }

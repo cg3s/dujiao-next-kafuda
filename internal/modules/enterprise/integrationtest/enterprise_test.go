@@ -1,0 +1,445 @@
+package integrationtest
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/glebarez/sqlite"
+	"github.com/shopspring/decimal"
+	"gorm.io/gorm"
+
+	enterprisewiring "github.com/dujiao-next/internal/bootstrap/enterprise"
+	"github.com/dujiao-next/internal/constants"
+	"github.com/dujiao-next/internal/crypto"
+	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
+	productgormstore "github.com/dujiao-next/internal/modules/catalog/product/store/gormstore"
+	couponapp "github.com/dujiao-next/internal/modules/coupon/application"
+	couponcontract "github.com/dujiao-next/internal/modules/coupon/contract"
+	coupondomain "github.com/dujiao-next/internal/modules/coupon/domain"
+	coupongormstore "github.com/dujiao-next/internal/modules/coupon/infrastructure/gormstore"
+	enterpriseapp "github.com/dujiao-next/internal/modules/enterprise/application"
+	enterprisecontract "github.com/dujiao-next/internal/modules/enterprise/contract"
+	enterprisedomain "github.com/dujiao-next/internal/modules/enterprise/domain"
+	enterprisegormstore "github.com/dujiao-next/internal/modules/enterprise/infrastructure/gormstore"
+	emailverificationdomain "github.com/dujiao-next/internal/modules/identity/emailverification/domain"
+	emailverificationstore "github.com/dujiao-next/internal/modules/identity/emailverification/infrastructure/gormstore"
+	userdomain "github.com/dujiao-next/internal/modules/identity/user/domain"
+	userstore "github.com/dujiao-next/internal/modules/identity/user/infrastructure/gormstore"
+	settingsapp "github.com/dujiao-next/internal/modules/settings/application"
+	settingsstore "github.com/dujiao-next/internal/modules/settings/infrastructure/gormstore"
+	"github.com/dujiao-next/internal/shared/jsonmap"
+	"github.com/dujiao-next/internal/shared/mailbrand"
+	"github.com/dujiao-next/internal/shared/money"
+)
+
+type captureEmailSender struct {
+	lastTo      string
+	lastCode    string
+	lastPurpose string
+	lastLocale  string
+	sentCount   int
+}
+
+func (s *captureEmailSender) SendVerifyCode(toEmail, code, purpose, locale string, _ mailbrand.Brand) error {
+	s.lastTo = toEmail
+	s.lastCode = code
+	s.lastPurpose = purpose
+	s.lastLocale = locale
+	s.sentCount++
+	return nil
+}
+
+type noopBrandResolver struct{}
+
+func (noopBrandResolver) ResolveEmailBrand(_ context.Context) (mailbrand.Brand, error) {
+	return mailbrand.Brand{SiteName: "TestShop", SiteURL: "https://shop.test"}, nil
+}
+
+type testEnv struct {
+	db          *gorm.DB
+	mod         *enterprisewiring.Module
+	verifySvc   *enterpriseapp.VerificationService
+	couponSvc   *couponapp.Service
+	couponStore *coupongormstore.Store
+	emailSender *captureEmailSender
+	product     *productdomain.Product
+	sku         *productdomain.ProductSKU
+	userA       *userdomain.User
+	userB       *userdomain.User
+}
+
+func setupEnterpriseTestEnv(t *testing.T) *testEnv {
+	t.Helper()
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	models := append([]any{
+		&userdomain.User{},
+		&emailverificationdomain.Code{},
+		&coupondomain.Coupon{},
+		&coupondomain.CouponUsage{},
+		&productdomain.Product{},
+		&productdomain.ProductSKU{},
+		&settingsstore.SettingRecord{},
+	}, enterprisegormstore.AutoMigrateModels()...)
+	if err := db.AutoMigrate(models...); err != nil {
+		t.Fatalf("automigrate: %v", err)
+	}
+
+	uStore := userstore.New(db)
+	userA := &userdomain.User{Email: "personal-a@gmail.com", PasswordHash: "x", Locale: "zh-CN", Status: constants.UserStatusActive}
+	userB := &userdomain.User{Email: "personal-b@gmail.com", PasswordHash: "x", Locale: "en-US", Status: constants.UserStatusActive}
+	if err := db.Create(userA).Error; err != nil {
+		t.Fatalf("create userA: %v", err)
+	}
+	if err := db.Create(userB).Error; err != nil {
+		t.Fatalf("create userB: %v", err)
+	}
+
+	prod := &productdomain.Product{
+		Slug:            "chatgpt-plus",
+		TitleJSON:       jsonmap.JSON{"zh-CN": "ChatGPT Plus", "en-US": "ChatGPT Plus"},
+		PriceAmount:     money.FromDecimal(decimal.NewFromInt(100)),
+		FulfillmentType: constants.FulfillmentTypeManual,
+		PurchaseType:    constants.ProductPurchaseMember,
+		IsActive:        true,
+	}
+	if err := db.Create(prod).Error; err != nil {
+		t.Fatalf("create product: %v", err)
+	}
+	sku := &productdomain.ProductSKU{
+		ProductID:   prod.ID,
+		SKUCode:     "PLUS-1M",
+		PriceAmount: money.FromDecimal(decimal.NewFromInt(100)),
+		IsActive:    true,
+	}
+	if err := db.Create(sku).Error; err != nil {
+		t.Fatalf("create sku: %v", err)
+	}
+
+	settingSvc := settingsapp.NewService(settingsstore.New(db))
+	vCodeStore := emailverificationstore.New(db)
+	cStore := coupongormstore.New(db)
+	cUsageStore := coupongormstore.NewUsageStore(db)
+	pStore := productgormstore.NewProductStore(db)
+	skuStore := productgormstore.NewSKUStore(db)
+
+	mod := enterprisewiring.New(enterprisewiring.Dependencies{
+		DB:              db,
+		SecretKey:       "test-secret-key-for-enterprise",
+		SettingService:  settingSvc,
+		VerifyCodeStore: vCodeStore,
+		UserStore:       uStore,
+		CouponStore:     cStore,
+		ProductStore:    pStore,
+		ProductSKUStore: skuStore,
+	})
+
+	sender := &captureEmailSender{}
+	// Wire a VerificationService backed by our capturing email sender & the real store/ports.
+	entStore := enterprisegormstore.New(db)
+	key := crypto.DeriveKey("enterprise-work-email:test-secret-key-for-enterprise")
+	verifySvc := enterpriseapp.NewVerificationService(
+		entStore,
+		testSettingsAdapter{svc: mod.Enterprises},
+		testVerifyCodeAdapter{db: db, store: vCodeStore},
+		sender,
+		noopBrandResolver{},
+		testUserLocaleAdapter{store: uStore},
+		mod.Prices,
+		mod.Coupons,
+		key,
+	)
+
+	return &testEnv{
+		db:          db,
+		mod:         mod,
+		verifySvc:   verifySvc,
+		couponSvc:   couponapp.NewService(cStore, cUsageStore),
+		couponStore: cStore,
+		emailSender: sender,
+		product:     prod,
+		sku:         sku,
+		userA:       userA,
+		userB:       userB,
+	}
+}
+
+type testSettingsAdapter struct {
+	svc *enterpriseapp.EnterpriseService
+}
+
+func (a testSettingsAdapter) GetEnterpriseSettings() (enterprisedomain.Settings, error) {
+	return a.svc.GetSettings().Settings, nil
+}
+func (a testSettingsAdapter) SaveEnterpriseSettings(s enterprisedomain.Settings) error {
+	_, err := a.svc.UpdateSettings(s)
+	return err
+}
+
+type testVerifyCodeAdapter struct {
+	db    *gorm.DB
+	store *emailverificationstore.Store
+}
+
+func (a testVerifyCodeAdapter) Create(rec *enterprisecontract.VerifyCodeRecord) error {
+	m := &emailverificationdomain.Code{
+		Email: rec.Email, UserID: rec.UserID, Purpose: rec.Purpose, Code: rec.Code,
+		ExpiresAt: rec.ExpiresAt, SentAt: rec.SentAt,
+	}
+	if err := a.store.Create(m); err != nil {
+		return err
+	}
+	rec.ID = m.ID
+	return nil
+}
+func (a testVerifyCodeAdapter) GetLatest(email, purpose string) (*enterprisecontract.VerifyCodeRecord, error) {
+	m, err := a.store.GetLatest(email, purpose)
+	if err != nil || m == nil {
+		return nil, err
+	}
+	return &enterprisecontract.VerifyCodeRecord{
+		ID: m.ID, Email: m.Email, UserID: m.UserID, Purpose: m.Purpose, Code: m.Code,
+		ExpiresAt: m.ExpiresAt, VerifiedAt: m.VerifiedAt, AttemptCount: m.AttemptCount, SentAt: m.SentAt,
+	}, nil
+}
+func (a testVerifyCodeAdapter) CountRecentByUser(userID uint, purpose string, since time.Time) (int64, error) {
+	var cnt int64
+	err := a.db.Model(&emailverificationdomain.Code{}).
+		Where("user_id = ? AND purpose = ? AND deleted_at IS NULL AND sent_at >= ?", userID, purpose, since).
+		Count(&cnt).Error
+	return cnt, err
+}
+func (a testVerifyCodeAdapter) ReserveAttempt(id uint, maxAttempts int) (bool, error) {
+	return a.store.ReserveAttempt(id, maxAttempts)
+}
+func (a testVerifyCodeAdapter) MarkVerified(id uint, verifiedAt time.Time) (bool, error) {
+	return a.store.MarkVerified(id, verifiedAt)
+}
+func (a testVerifyCodeAdapter) Delete(id uint) error { return a.store.Delete(id) }
+
+type testUserLocaleAdapter struct {
+	store *userstore.Store
+}
+
+func (a testUserLocaleAdapter) GetUserLocale(userID uint) (string, bool, error) {
+	u, err := a.store.GetByID(userID)
+	if err != nil || u == nil {
+		return "", false, err
+	}
+	return u.Locale, true, nil
+}
+
+func TestEnterpriseDomainBlacklistAndAnonymousRequestTracking(t *testing.T) {
+	env := setupEnterpriseTestEnv(t)
+
+	ent, err := env.mod.Enterprises.CreateEnterprise(enterpriseapp.EnterpriseInput{
+		Slug:         "acme",
+		NameJSON:     jsonmap.JSON{"zh-CN": "Acme 科技", "en-US": "Acme Corp"},
+		DiscountRate: decimal.NewFromInt(90),
+	})
+	if err != nil {
+		t.Fatalf("create enterprise: %v", err)
+	}
+
+	// Built-in public domains must be rejected.
+	if _, err := env.mod.Enterprises.AddDomain(ent.ID, enterpriseapp.DomainInput{Domain: "gmail.com"}); !errors.Is(err, enterprisecontract.ErrDomainPublicBlocked) {
+		t.Fatalf("expected ErrDomainPublicBlocked for gmail.com, got %v", err)
+	}
+	if _, err := env.mod.Enterprises.AddDomain(ent.ID, enterpriseapp.DomainInput{Domain: "sub.qq.com"}); !errors.Is(err, enterprisecontract.ErrDomainPublicBlocked) {
+		t.Fatalf("expected ErrDomainPublicBlocked for sub.qq.com, got %v", err)
+	}
+
+	// Batch import handles mixed valid, public, invalid, and duplicate domains cleanly.
+	batchRes, err := env.mod.Enterprises.BatchAddDomains(ent.ID, []string{"@acme.com, sub.acme.org\ngmail.com; bad_domain"}, enterprisedomain.DomainMatchModeIncludeSubdomains, "HQ")
+	if err != nil {
+		t.Fatalf("batch add domains: %v", err)
+	}
+	if len(batchRes.Created) != 2 || len(batchRes.Failed) != 2 {
+		t.Fatalf("unexpected batch result: created=%d failed=%d", len(batchRes.Created), len(batchRes.Failed))
+	}
+
+	// Unlisted corporate domain increments anonymous counter without storing any user info.
+	_, err = env.verifySvc.SendVerifyCode(context.Background(), env.userA.ID, "alice@unlisted-corp.io", "zh-CN")
+	if !errors.Is(err, enterprisecontract.ErrDomainNotSupported) {
+		t.Fatalf("expected ErrDomainNotSupported, got %v", err)
+	}
+	_, err = env.verifySvc.SendVerifyCode(context.Background(), env.userB.ID, "bob@unlisted-corp.io", "en-US")
+	if !errors.Is(err, enterprisecontract.ErrDomainNotSupported) {
+		t.Fatalf("expected ErrDomainNotSupported, got %v", err)
+	}
+	reqs, total, err := env.mod.Enterprises.ListDomainRequests(1, 20)
+	if err != nil || total != 1 || reqs[0].Domain != "unlisted-corp.io" || reqs[0].RequestCount != 2 {
+		t.Fatalf("expected 1 unlisted domain with count 2, got total=%d items=%+v err=%v", total, reqs, err)
+	}
+}
+
+func TestEnterpriseOTPAutoVerifyAliasProtectionPricingAndMonthlyCouponIdempotency(t *testing.T) {
+	env := setupEnterpriseTestEnv(t)
+
+	zeroCooldown := 0
+	ent, err := env.mod.Enterprises.CreateEnterprise(enterpriseapp.EnterpriseInput{
+		Slug:               "bytedance",
+		NameJSON:           jsonmap.JSON{"zh-CN": "字节跳动", "en-US": "ByteDance"},
+		BadgeTextJSON:      jsonmap.JSON{"zh-CN": "字节专享", "en-US": "ByteDance VIP"},
+		DiscountRate:       decimal.NewFromInt(90),
+		PriceStackMode:     enterprisedomain.PriceStackModeBestOf,
+		UnbindCooldownDays: &zeroCooldown,
+	})
+	if err != nil {
+		t.Fatalf("create enterprise: %v", err)
+	}
+	if _, err := env.mod.Enterprises.AddDomain(ent.ID, enterpriseapp.DomainInput{
+		Domain:    "bytedance.com",
+		MatchMode: enterprisedomain.DomainMatchModeIncludeSubdomains,
+	}); err != nil {
+		t.Fatalf("add domain: %v", err)
+	}
+
+	// Add SKU-level fixed special price (78 CNY vs 100 CNY base).
+	if err := env.mod.Prices.BatchUpsertPrices(ent.ID, []enterpriseapp.PriceUpsertInput{
+		{
+			ProductID:   env.product.ID,
+			SKUID:       env.sku.ID,
+			PriceAmount: decimal.NewFromInt(78),
+		},
+	}); err != nil {
+		t.Fatalf("upsert enterprise price: %v", err)
+	}
+
+	// Add monthly personal coupon rule (20 CNY off, ScopeTypeAll, 1/month, grant on first verify).
+	rule, err := env.mod.Coupons.CreateRule(ent.ID, enterpriseapp.CouponRuleInput{
+		NameJSON:        jsonmap.JSON{"zh-CN": "企业月度立减券", "en-US": "Monthly Perk"},
+		Type:            constants.CouponTypeFixed,
+		Value:           decimal.NewFromInt(20),
+		MinAmount:       decimal.NewFromInt(50),
+		ScopeType:       constants.ScopeTypeAll,
+		MonthlyQuantity: 1,
+		GrantDay:        1,
+		ValidityMode:    enterprisedomain.CouponValidityModeMonthEnd,
+	})
+	if err != nil {
+		t.Fatalf("create coupon rule: %v", err)
+	}
+
+	// Step 1: User A sends OTP to subdomain work email.
+	sendRes, err := env.verifySvc.SendVerifyCode(context.Background(), env.userA.ID, "alice@cn.bytedance.com", "zh-CN")
+	if err != nil {
+		t.Fatalf("send verify code: %v", err)
+	}
+	if sendRes.WorkEmailMasked != "al***e@cn.bytedance.com" || env.emailSender.lastPurpose != constants.VerifyPurposeEnterpriseBind {
+		t.Fatalf("unexpected send result: %+v sender=%+v", sendRes, env.emailSender)
+	}
+
+	// Wrong OTP increments attempts and fails.
+	if _, err := env.verifySvc.ConfirmVerification(context.Background(), env.userA.ID, "alice@cn.bytedance.com", "000000"); !errors.Is(err, enterprisecontract.ErrVerifyCodeInvalid) {
+		t.Fatalf("expected ErrVerifyCodeInvalid, got %v", err)
+	}
+
+	// Correct OTP auto-approves User A and mints 1 monthly personal coupon immediately.
+	statusA, err := env.verifySvc.ConfirmVerification(context.Background(), env.userA.ID, "alice@cn.bytedance.com", env.emailSender.lastCode)
+	if err != nil {
+		t.Fatalf("confirm verification: %v", err)
+	}
+	if !statusA.Verified || statusA.Enterprise == nil || statusA.Enterprise.ID != ent.ID {
+		t.Fatalf("expected verified status for userA, got %+v", statusA)
+	}
+	// Privacy guard: JSON marshaling of verification record must never expose encrypted email or hashes.
+	storedVerif, err := env.mod.Store.GetVerificationByUserID(env.userA.ID)
+	if err != nil || storedVerif == nil || storedVerif.WorkEmailEncrypted == "" {
+		t.Fatalf("expected encrypted work email persisted, got %+v err=%v", storedVerif, err)
+	}
+	rawJSON, err := json.Marshal(storedVerif)
+	if err != nil {
+		t.Fatalf("marshal verification: %v", err)
+	}
+	jsonStr := string(rawJSON)
+	if strings.Contains(jsonStr, storedVerif.WorkEmailEncrypted) ||
+		strings.Contains(jsonStr, storedVerif.CanonicalWorkEmailHash) ||
+		strings.Contains(jsonStr, "alice@cn.bytedance.com") {
+		t.Fatalf("privacy leak in JSON payload: %s", jsonStr)
+	}
+	// Verify login email was NOT modified.
+	reloadedUserA, _ := userstore.New(env.db).GetByID(env.userA.ID)
+	if reloadedUserA.Email != "personal-a@gmail.com" {
+		t.Fatalf("login email must stay untouched, got %s", reloadedUserA.Email)
+	}
+
+	// Verify User B cannot bind same corporate email via "+alias" while User A is verified!
+	if _, err := env.verifySvc.SendVerifyCode(context.Background(), env.userB.ID, "alice+alt@cn.bytedance.com", "en-US"); !errors.Is(err, enterprisecontract.ErrWorkEmailAlreadyBound) {
+		t.Fatalf("expected ErrWorkEmailAlreadyBound for +alias abuse, got %v", err)
+	}
+
+	// Verify enterprise PricingBook resolution for User A (SKU fixed 78 beats promo 85, replaces prior).
+	bookA, err := env.mod.Prices.LoadUserEnterpriseBook(env.userA.ID)
+	if err != nil || !bookA.Active() {
+		t.Fatalf("expected active enterprise pricing book, got %+v err=%v", bookA, err)
+	}
+	unitPrice, hit, replaced := bookA.Resolve(env.product.ID, env.sku.ID, decimal.NewFromInt(100), decimal.NewFromInt(85))
+	if !hit || !replaced || !unitPrice.Equal(decimal.NewFromInt(78)) {
+		t.Fatalf("expected 78 hit replaced=true, got price=%s hit=%v replaced=%v", unitPrice, hit, replaced)
+	}
+	// User B has no verification -> nil pricing book (zero leakage!).
+	bookB, err := env.mod.Prices.LoadUserEnterpriseBook(env.userB.ID)
+	if err != nil || bookB != nil {
+		t.Fatalf("expected nil pricing book for unverified userB, got %+v err=%v", bookB, err)
+	}
+
+	// Verify personal coupon was granted to User A and strictly enforces ownership!
+	myCouponsA, totalA, err := env.mod.Coupons.ListMyPersonalCoupons(env.userA.ID, "available", 1, 20)
+	if err != nil || totalA != 1 || len(myCouponsA) != 1 {
+		t.Fatalf("expected 1 personal coupon for userA, got total=%d err=%v", totalA, err)
+	}
+	if myCouponsA[0].RuleName["zh-CN"] != "企业月度立减券" || myCouponsA[0].EnterpriseName["zh-CN"] != "字节跳动" {
+		t.Fatalf("expected enriched rule/enterprise names, got rule=%+v ent=%+v", myCouponsA[0].RuleName, myCouponsA[0].EnterpriseName)
+	}
+	personalCode := myCouponsA[0].Code
+
+	// User B trying to redeem User A's personal coupon -> ErrOwnerMismatch!
+	orderItems := []couponcontract.EligibilityItem{
+		{ProductID: env.product.ID, SKUID: env.sku.ID, Quantity: 1, TotalPrice: money.FromDecimal(decimal.NewFromInt(78))},
+	}
+	if _, _, err := env.couponSvc.ApplyCoupon(money.FromDecimal(decimal.NewFromInt(78)), personalCode, env.userB.ID, orderItems, false, 0); !errors.Is(err, couponcontract.ErrOwnerMismatch) {
+		t.Fatalf("expected ErrOwnerMismatch for userB, got %v", err)
+	}
+	// Guest trying to redeem personal coupon -> ErrOwnerMismatch!
+	if _, _, err := env.couponSvc.ApplyCoupon(money.FromDecimal(decimal.NewFromInt(78)), personalCode, 0, orderItems, true, 0); !errors.Is(err, couponcontract.ErrOwnerMismatch) {
+		t.Fatalf("expected ErrOwnerMismatch for guest, got %v", err)
+	}
+	// User A redeeming own ScopeTypeAll personal coupon -> succeeds with 20 off!
+	discount, _, err := env.couponSvc.ApplyCoupon(money.FromDecimal(decimal.NewFromInt(78)), personalCode, env.userA.ID, orderItems, false, 0)
+	if err != nil || !discount.Decimal.Equal(decimal.NewFromInt(20)) {
+		t.Fatalf("expected 20 discount for owner userA, got discount=%s err=%v", discount.String(), err)
+	}
+
+	// Dual-unique-index anti-abuse test: User A unbinds (cooldown=0) and User B binds the SAME corporate email in the SAME month.
+	// User B must NOT receive a second monthly coupon for the same corporate email in the same month!
+	if _, err := env.verifySvc.Unbind(env.userA.ID); err != nil {
+		t.Fatalf("unbind userA: %v", err)
+	}
+	// Clear sent_at throttle for fast test re-send on new email/user.
+	env.db.Model(&emailverificationdomain.Code{}).Where("1 = 1").Update("sent_at", time.Now().Add(-5*time.Minute))
+	if _, err := env.verifySvc.SendVerifyCode(context.Background(), env.userB.ID, "alice+second@cn.bytedance.com", "en-US"); err != nil {
+		t.Fatalf("send code for userB after userA unbind: %v", err)
+	}
+	if _, err := env.verifySvc.ConfirmVerification(context.Background(), env.userB.ID, "alice+second@cn.bytedance.com", env.emailSender.lastCode); err != nil {
+		t.Fatalf("confirm userB: %v", err)
+	}
+	// Even running AdminGrantCurrentMonth again must skip!
+	backfill, err := env.mod.Coupons.AdminGrantCurrentMonth(ent.ID, rule.ID, time.Now())
+	if err != nil {
+		t.Fatalf("admin backfill: %v", err)
+	}
+	if backfill.GrantedCount != 0 || backfill.SkippedCount != 1 {
+		t.Fatalf("expected 0 granted, 1 skipped due to canonical email hash idempotency, got %+v", backfill)
+	}
+	couponsB, totalB, err := env.mod.Coupons.ListMyPersonalCoupons(env.userB.ID, "", 1, 20)
+	if err != nil || totalB != 0 || len(couponsB) != 0 {
+		t.Fatalf("expected 0 duplicate monthly coupons for userB, got total=%d", totalB)
+	}
+}

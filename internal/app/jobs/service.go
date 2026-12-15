@@ -187,6 +187,20 @@ func registerPeriodicTasks(scheduler *asynq.Scheduler, consumer *jobconsumer.Con
 			logger.Infow("scheduler_register_procurement_sync_accepted_ok", "entry_id", entryID)
 		}
 	}
+	if consumer.Enterprise != nil {
+		grantTask := queue.NewEnterpriseGrantMonthlyCouponsTask()
+		if entryID, err := scheduler.Register("@every 1h", grantTask, asynq.Queue(queue.DefaultQueue), asynq.Unique(50*time.Minute)); err != nil {
+			logger.Warnw("scheduler_register_enterprise_grant_monthly_coupons_failed", "error", err)
+		} else {
+			logger.Infow("scheduler_register_enterprise_grant_monthly_coupons_ok", "entry_id", entryID)
+		}
+		expireTask := queue.NewEnterpriseExpireVerificationsTask()
+		if entryID, err := scheduler.Register("@every 6h", expireTask, asynq.Queue(queue.DefaultQueue), asynq.Unique(5*time.Hour)); err != nil {
+			logger.Warnw("scheduler_register_enterprise_expire_verifications_failed", "error", err)
+		} else {
+			logger.Infow("scheduler_register_enterprise_expire_verifications_ok", "entry_id", entryID)
+		}
+	}
 }
 
 func kafudaRecoveryConfigured(consumer *jobconsumer.Consumer) bool {

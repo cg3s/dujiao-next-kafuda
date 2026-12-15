@@ -70,9 +70,69 @@ export const resolveMemberLevelPriceCents = (
   return memberCents < baseCents ? memberCents : null
 }
 
+export interface EnterprisePricingRule {
+  product_id: number
+  sku_id: number
+  price_amount?: string | number
+  discount_rate?: string | number
+}
+
+export interface EnterprisePricingContext {
+  enterpriseId: number
+  discountRate: number
+  priceStackMode: 'best_of' | 'stack_after_promo'
+  exclusivePrices?: EnterprisePricingRule[]
+}
+
+const resolveSkuBaseCents = (product: any, skuId: number, fallbackCents: number): number => {
+  const skus = Array.isArray(product?.skus) ? product.skus : []
+  const sku = skuId > 0 ? skus.find((s: any) => Number(s?.id || 0) === skuId) : null
+  const raw = amountToCents(sku?.price_amount ?? product?.price_amount)
+  return raw !== null && raw > 0 ? raw : fallbackCents
+}
+
 /**
- * 详情页/快速购买弹窗展示的最终会员价：专属价与会员等级价取更低者，
- * 与后端下单口径一致（专属于必须严格低于 base，会员价同样要低于 base）。
+ * 企业会员专享价（SKU 覆盖 > 商品覆盖 > 企业全局折扣率），口径与后端 PricingBook.Resolve 完全一致。
+ */
+export const resolveEnterprisePriceCents = (
+  product: any,
+  skuId: any,
+  currentCents: number,
+  enterpriseCtx?: EnterprisePricingContext | null,
+): number | null => {
+  if (!enterpriseCtx || !enterpriseCtx.enterpriseId || currentCents <= 0) return null
+  const productId = Number(product?.id || 0)
+  if (productId <= 0) return null
+  const normalizedSkuId = normalizeSkuId(skuId)
+  const skuBaseCents = resolveSkuBaseCents(product, normalizedSkuId, currentCents)
+  if (skuBaseCents <= 0) return null
+
+  const rules = Array.isArray(enterpriseCtx.exclusivePrices) ? enterpriseCtx.exclusivePrices : []
+  const productRules = rules.filter((r) => Number(r?.product_id || 0) === productId)
+  const rule = (normalizedSkuId > 0
+    ? productRules.find((r) => Number(r?.sku_id || 0) === normalizedSkuId)
+    : undefined)
+    ?? productRules.find((r) => Number(r?.sku_id || 0) === 0)
+
+  const fixedCents = rule ? amountToCents(rule.price_amount) : null
+  if (fixedCents !== null && fixedCents > 0) {
+    return fixedCents < currentCents && fixedCents < skuBaseCents ? fixedCents : null
+  }
+
+  const ruleRate = rule ? Number(rule.discount_rate || 0) : 0
+  const effectiveRate = Number.isFinite(ruleRate) && ruleRate > 0 && ruleRate < 100
+    ? ruleRate
+    : Number(enterpriseCtx.discountRate || 100)
+  if (!Number.isFinite(effectiveRate) || effectiveRate <= 0 || effectiveRate >= 100) return null
+
+  const baseForPercent = enterpriseCtx.priceStackMode === 'stack_after_promo' ? currentCents : skuBaseCents
+  const candidate = Math.round((baseForPercent * effectiveRate) / 100)
+  return candidate > 0 && candidate < currentCents ? candidate : null
+}
+
+/**
+ * 详情页/快速购买弹窗展示的最终会员价：会员等级价、企业专享价与用户专属价取最优，
+ * 与后端下单口径一致（必须严格低于 base 才生效）。
  */
 export const resolveMemberPriceAmount = (
   product: any,
@@ -81,24 +141,29 @@ export const resolveMemberPriceAmount = (
   memberLevelId: any,
   discountRate?: any,
   userPrices?: any[],
+  enterpriseCtx?: EnterprisePricingContext | null,
 ): string | null => {
   const baseCents = amountToCents(basePrice)
   if (baseCents === null || baseCents <= 0) return null
 
   const memberCents = resolveMemberLevelPriceCents(product, skuId, baseCents, memberLevelId, discountRate)
-  const exclusiveCents = resolveUserPriceCents(product, skuId, userPrices)
+  let currentCents = memberCents !== null && memberCents < baseCents ? memberCents : baseCents
 
-  // 专属价还要和传进来的 basePrice（详情页可能是活动价或批发价）比：
-  // 后端下单先算活动价/批发价/会员价，只有专属价更低时才覆盖，否则收的是那个更低的价格。
-  if (exclusiveCents !== null && exclusiveCents < baseCents && (memberCents === null || exclusiveCents < memberCents)) {
-    return centsToAmount(exclusiveCents)
+  const enterpriseCents = resolveEnterprisePriceCents(product, skuId, currentCents, enterpriseCtx)
+  if (enterpriseCents !== null && enterpriseCents < currentCents) {
+    currentCents = enterpriseCents
   }
-  if (memberCents !== null) return centsToAmount(memberCents)
-  return null
+
+  const exclusiveCents = resolveUserPriceCents(product, skuId, userPrices)
+  if (exclusiveCents !== null && exclusiveCents < currentCents) {
+    currentCents = exclusiveCents
+  }
+
+  return currentCents < baseCents ? centsToAmount(currentCents) : null
 }
 
 /**
- * 商品列表卡片的展示价：取各生效 SKU 中最低的「专属价 / 会员价」，且必须低于
+ * 商品列表卡片的展示价：取各生效 SKU 中最低的「专属价 / 企业价 / 会员价」，且必须低于
  * 当前展示价（有活动价时是活动价，否则是原价）才返回；否则返回 null 表示不展示。
  * 口径与详情页、后端下单一致。
  *
@@ -110,6 +175,7 @@ export const resolveCardDisplayPrice = (
   memberLevelId: any,
   discountRate: any,
   userPrices?: any[],
+  enterpriseCtx?: EnterprisePricingContext | null,
 ): string | null => {
   const direct = isSingleItemDirectType(product?.fulfillment_type)
   const skus = (Array.isArray(product?.skus) ? product.skus : []).filter((s: any) =>
@@ -129,13 +195,13 @@ export const resolveCardDisplayPrice = (
     const promoCents = amountToCents(sku.promo)
     const effective = promoCents !== null && promoCents > 0 && promoCents < baseCents ? sku.promo : amount
     const resolved = amountToCents(
-      resolveMemberPriceAmount(product, sku.id, effective, memberLevelId, discountRate, userPrices),
+      resolveMemberPriceAmount(product, sku.id, effective, memberLevelId, discountRate, userPrices, enterpriseCtx),
     )
     if (resolved !== null && resolved < baseCents && (best === null || resolved < best)) best = resolved
   }
   if (best === null) return null
 
-  // 有活动价时门槛是活动价：专属价/会员价没比活动价更低就不展示。
+  // 有活动价时门槛是活动价：专属价/企业价/会员价没比活动价更低就不展示。
   const originalCents = amountToCents(product?.price_amount)
   const promotionCents = amountToCents(product?.promotion_price_amount)
   const currentCents = promotionCents !== null && originalCents !== null && promotionCents < originalCents

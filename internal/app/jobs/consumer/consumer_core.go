@@ -89,6 +89,10 @@ func (c *Consumer) Register(mux *asynq.ServeMux) {
 	if c.SmsVerify != nil {
 		mux.HandleFunc(queue.TaskSmsVerifyPollOrder, withPanicRecovery(queue.TaskSmsVerifyPollOrder, c.handleSmsVerifyPollOrder))
 	}
+	if c.Enterprise != nil {
+		mux.HandleFunc(queue.TaskEnterpriseGrantMonthlyCoupons, withPanicRecovery(queue.TaskEnterpriseGrantMonthlyCoupons, c.handleEnterpriseGrantMonthlyCoupons))
+		mux.HandleFunc(queue.TaskEnterpriseExpireVerifications, withPanicRecovery(queue.TaskEnterpriseExpireVerifications, c.handleEnterpriseExpireVerifications))
+	}
 	mux.HandleFunc(queue.TaskDownstreamCallback, withPanicRecovery(queue.TaskDownstreamCallback, c.handleDownstreamCallback))
 	mux.HandleFunc(queue.TaskReconciliationRun, withPanicRecovery(queue.TaskReconciliationRun, c.handleReconciliationRun))
 	mux.HandleFunc(queue.TaskBotNotify, withPanicRecovery(queue.TaskBotNotify, c.handleBotNotify))

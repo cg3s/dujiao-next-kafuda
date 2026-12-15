@@ -34,3 +34,14 @@ export const userProfileAPI = {
         userApi.post(GOOGLE_REDIRECT_API_PATHS.bindExchange, {}, { credentials: 'include' }),
     unbindGoogle: () => userApi.delete('/me/google/unbind'),
 }
+
+export const enterpriseAPI = {
+    me: () => userApi.get('/enterprise/me'),
+    sendVerifyCode: (workEmail: string) =>
+        userApi.post('/enterprise/verify/send-code', { work_email: workEmail }),
+    confirmVerify: (workEmail: string, code: string) =>
+        userApi.post('/enterprise/verify/confirm', { work_email: workEmail, code }),
+    unbind: () => userApi.post('/enterprise/unbind', {}),
+    myCoupons: (params?: { status?: string; page?: number; page_size?: number }) =>
+        userApi.get('/coupons/mine', { params }),
+}

@@ -22,9 +22,12 @@ type Coupon struct {
 	PerItemDiscount        bool              `gorm:"not null;default:false" json:"per_item_discount"`           // 固定金额券是否按商品数量抵扣
 	PaymentRoles           jsonslice.Strings `gorm:"type:json" json:"payment_roles"`                            // 付款角色限制（留空不限制）
 	MemberLevels           jsonslice.Uints   `gorm:"type:json" json:"member_levels"`                            // 会员等级限制（留空不限制）
-	ScopeType              string            `gorm:"not null" json:"scope_type"`                                // 适用范围（product）
+	ScopeType              string            `gorm:"not null" json:"scope_type"`                                // 适用范围（product/all）
 	ScopeRefIDs            string            `gorm:"type:text" json:"scope_ref_ids"`                            // 适用商品ID集合（JSON数组）
 	ScopeSKUIDs            string            `gorm:"column:scope_sku_ids;type:text" json:"scope_sku_ids"`       // 适用规格ID集合（JSON数组，留空表示商品下全部规格）
+	OwnerUserID            uint              `gorm:"index;not null;default:0" json:"owner_user_id"`             // 个人专属归属用户ID（0表示公用券）
+	SourceType             string            `gorm:"type:varchar(32);not null;default:''" json:"source_type"`   // 来源类型（如 enterprise_monthly）
+	SourceEnterpriseID     uint              `gorm:"index;not null;default:0" json:"source_enterprise_id"`      // 来源企业ID
 	StartsAt               *time.Time        `gorm:"index" json:"starts_at"`                                    // 生效时间
 	EndsAt                 *time.Time        `gorm:"index" json:"ends_at"`                                      // 失效时间
 	IsActive               bool              `gorm:"not null;default:true" json:"is_active"`                    // 是否启用

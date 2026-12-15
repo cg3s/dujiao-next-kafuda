@@ -291,6 +291,7 @@
             </div>
           </template>
 
+          <EnterprisePanel v-else-if="currentSection === 'enterprise'" />
           <ProfilePanel v-else-if="currentSection === 'profile'" />
           <SecurityPanel v-else-if="currentSection === 'security'" />
           <OrdersPanel v-else-if="currentSection === 'orders'" />
@@ -321,6 +322,7 @@ import StatCard from '../components/shared/StatCard.vue'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import EnterprisePanel from './personal/EnterprisePanel.vue'
 import ProfilePanel from './personal/ProfilePanel.vue'
 import SecurityPanel from './personal/SecurityPanel.vue'
 import OrdersPanel from './personal/OrdersPanel.vue'

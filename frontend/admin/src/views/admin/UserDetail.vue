@@ -3,7 +3,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { adminAPI, type AdminWalletAccount, type AdminWalletTransaction } from '@/api/admin'
-import type { AdminUser, AdminOrder, AdminPayment, AdminMemberLevel, AdminUserOAuthIdentity } from '@/api/types'
+import type { AdminUser, AdminOrder, AdminPayment, AdminMemberLevel, AdminUserOAuthIdentity, AdminEnterpriseVerification } from '@/api/types'
 import IdCell from '@/components/IdCell.vue'
 import { BadgeCheck, Copy, BadgeAlert } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
@@ -109,6 +109,35 @@ const fetchSiteCurrency = async () => {
 
 const memberLevels = ref<AdminMemberLevel[]>([])
 const memberLevelUpdating = ref(false)
+const enterpriseVerification = ref<AdminEnterpriseVerification | null>(null)
+const enterpriseRevoking = ref(false)
+
+const fetchEnterpriseVerification = async () => {
+  if (!Number.isFinite(userId.value) || userId.value <= 0) return
+  try {
+    const res = await adminAPI.getUserEnterpriseVerification(userId.value)
+    enterpriseVerification.value = (res.data?.data as AdminEnterpriseVerification | null) || null
+  } catch {
+    enterpriseVerification.value = null
+  }
+}
+
+const handleRevokeEnterprise = async () => {
+  if (!enterpriseVerification.value) return
+  const confirmed = await confirmAction({
+    description: t('admin.enterprises.audit.revokeConfirm', { email: enterpriseVerification.value.work_email_masked }),
+    confirmText: t('admin.enterprises.audit.revoke'),
+    variant: 'destructive',
+  })
+  if (!confirmed) return
+  enterpriseRevoking.value = true
+  try {
+    await adminAPI.revokeEnterpriseVerification(enterpriseVerification.value.id, 'Revoked from user detail')
+    await fetchEnterpriseVerification()
+  } finally {
+    enterpriseRevoking.value = false
+  }
+}
 
 const fetchMemberLevels = async () => {
   try {
@@ -465,6 +494,7 @@ onMounted(() => {
   fetchUser()
   fetchOrders()
   fetchMemberLevels()
+  fetchEnterpriseVerification()
 })
 
 watch(
@@ -474,6 +504,7 @@ watch(
     fetchOrders(1)
     fetchPayments(1)
     fetchCoupons(1)
+    fetchEnterpriseVerification()
     void loadWalletData(1)
   }
 )
@@ -590,6 +621,42 @@ watch(
                 </SelectItem>
               </SelectContent>
             </Select>
+          </div>
+        </CardContent>
+      </Card>
+      <Card class="rounded-lg border-border bg-background shadow-none md:col-span-3">
+        <CardContent class="space-y-2 p-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-3">
+              <div class="text-xs text-muted-foreground">{{ t('admin.enterprises.userDetailCard.title') }}</div>
+              <template v-if="enterpriseVerification">
+                <span
+                  class="inline-flex rounded-full border px-2.5 py-0.5 text-xs"
+                  :class="enterpriseVerification.status === 'verified' ? 'theme-badge-success' : 'theme-badge-warning'"
+                >
+                  {{ t(`admin.enterprises.verificationStatus.${enterpriseVerification.status}`) }}
+                </span>
+                <span class="text-sm font-medium text-foreground">
+                  {{ getLocalizedText(enterpriseVerification.enterprise_name) || `#${enterpriseVerification.enterprise_id}` }}
+                </span>
+                <span class="font-mono text-xs text-muted-foreground">
+                  {{ enterpriseVerification.work_email_masked }}
+                </span>
+                <span v-if="enterpriseVerification.verified_at" class="text-xs text-muted-foreground">
+                  {{ t('admin.enterprises.audit.verifiedAt') }}: {{ formatDate(enterpriseVerification.verified_at) }}
+                </span>
+              </template>
+              <span v-else class="text-xs text-muted-foreground">{{ t('admin.enterprises.userDetailCard.unverified') }}</span>
+            </div>
+            <Button
+              v-if="enterpriseVerification && enterpriseVerification.status === 'verified'"
+              size="sm"
+              variant="destructive"
+              :disabled="enterpriseRevoking"
+              @click="handleRevokeEnterprise"
+            >
+              {{ t('admin.enterprises.audit.revoke') }}
+            </Button>
           </div>
         </CardContent>
       </Card>

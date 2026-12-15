@@ -932,4 +932,48 @@ export const adminAPI = {
   getSmsVerifyCatalog: () => api.get('/admin/sms-verify/catalog'),
   getSmsVerifyOrders: (params?: Record<string, unknown>) => api.get('/admin/sms-verify/orders', { params }),
   refundSmsVerifyOrder: (id: number, data?: { remark?: string }) => api.post(`/admin/sms-verify/orders/${id}/refund`, data || {}),
+
+  // 企业会员认证与专享权益
+  getEnterpriseOverview: () => api.get('/admin/enterprise-overview'),
+  getEnterpriseSettings: () => api.get('/admin/enterprise-settings'),
+  updateEnterpriseSettings: (data: Record<string, unknown>) => api.put('/admin/enterprise-settings', data),
+  getEnterprises: (params?: Record<string, unknown>) => api.get('/admin/enterprises', { params }),
+  getEnterprise: (id: number) => api.get(`/admin/enterprises/${id}`),
+  createEnterprise: (data: Record<string, unknown>) => api.post('/admin/enterprises', data),
+  updateEnterprise: (id: number, data: Record<string, unknown>) => api.put(`/admin/enterprises/${id}`, data),
+  deleteEnterprise: (id: number) => api.delete(`/admin/enterprises/${id}`),
+  getEnterpriseDomains: (id: number) => api.get(`/admin/enterprises/${id}/domains`),
+  addEnterpriseDomain: (id: number, data: Record<string, unknown>) => api.post(`/admin/enterprises/${id}/domains`, data),
+  batchAddEnterpriseDomains: (id: number, data: { domains?: string[]; raw_text?: string; match_mode?: string; note?: string }) =>
+    api.post(`/admin/enterprises/${id}/domains/batch`, data),
+  updateEnterpriseDomain: (id: number, domainId: number, data: Record<string, unknown>) =>
+    api.put(`/admin/enterprises/${id}/domains/${domainId}`, data),
+  deleteEnterpriseDomain: (id: number, domainId: number) =>
+    api.delete(`/admin/enterprises/${id}/domains/${domainId}`),
+  getEnterprisePrices: (id: number) => api.get(`/admin/enterprises/${id}/prices`),
+  batchUpsertEnterprisePrices: (id: number, data: { prices: Array<Record<string, unknown>> }) =>
+    api.post(`/admin/enterprises/${id}/prices/batch`, data),
+  deleteEnterprisePrice: (id: number, priceId: number) =>
+    api.delete(`/admin/enterprises/${id}/prices/${priceId}`),
+  getEnterpriseCouponRules: (id: number) => api.get(`/admin/enterprises/${id}/coupon-rules`),
+  createEnterpriseCouponRule: (id: number, data: Record<string, unknown>) =>
+    api.post(`/admin/enterprises/${id}/coupon-rules`, data),
+  updateEnterpriseCouponRule: (id: number, ruleId: number, data: Record<string, unknown>) =>
+    api.put(`/admin/enterprises/${id}/coupon-rules/${ruleId}`, data),
+  deleteEnterpriseCouponRule: (id: number, ruleId: number) =>
+    api.delete(`/admin/enterprises/${id}/coupon-rules/${ruleId}`),
+  grantEnterpriseCouponsNow: (id: number, ruleId = 0) =>
+    api.post(`/admin/enterprises/${id}/coupon-rules/grant-now`, { rule_id: ruleId }),
+  getEnterpriseVerifications: (params?: Record<string, unknown>) =>
+    api.get('/admin/enterprise-verifications', { params }),
+  revokeEnterpriseVerification: (id: number, reason = '') =>
+    api.post(`/admin/enterprise-verifications/${id}/revoke`, { reason }),
+  getUserEnterpriseVerification: (userId: number) =>
+    api.get(`/admin/users/${userId}/enterprise`),
+  getEnterpriseCouponGrants: (params?: Record<string, unknown>) =>
+    api.get('/admin/enterprise-coupon-grants', { params }),
+  getEnterpriseDomainRequests: (params?: Record<string, unknown>) =>
+    api.get('/admin/enterprise-domain-requests', { params }),
+  deleteEnterpriseDomainRequest: (domain: string) =>
+    api.delete(`/admin/enterprise-domain-requests/${encodeURIComponent(domain)}`),
 }

@@ -140,6 +140,12 @@
           <section v-if="!isResellerTenant" class="atelier-card rounded-[16px] bg-card p-5 md:p-6">
             <h2 class="text-base font-bold tracking-[-0.015em]">{{ t('checkout.couponTitle') }}</h2>
             <Input v-model="couponCode" type="text" class="mt-3.5 h-11 rounded-[12px]" :placeholder="t('checkout.couponPlaceholder')" />
+            <CheckoutPersonalCoupons
+              :coupons="availablePersonalCoupons"
+              :selected-code="couponCode"
+              :currency="previewCurrency"
+              @select="selectPersonalCoupon"
+            />
           </section>
         </div>
 
@@ -173,6 +179,10 @@
             <div v-if="Number(previewMemberDiscount) > 0" class="flex items-center justify-between">
               <dt>{{ t('checkout.previewMemberDiscount') }}</dt>
               <dd class="tabular-nums text-warning">-{{ formatPrice(previewMemberDiscount, previewCurrency) }}</dd>
+            </div>
+            <div v-if="Number(previewEnterpriseDiscount) > 0" class="flex items-center justify-between">
+              <dt>{{ t('checkout.previewEnterpriseDiscount') }}</dt>
+              <dd class="tabular-nums text-success">-{{ formatPrice(previewEnterpriseDiscount, previewCurrency) }}</dd>
             </div>
           </dl>
 
@@ -304,6 +314,7 @@ import CheckoutManualForm from '../../components/checkout/CheckoutManualForm.vue
 import EmptyState from '../../components/EmptyState.vue'
 import SmartImage from '../../components/SmartImage.vue'
 import AtelierCheckoutSteps from './components/AtelierCheckoutSteps.vue'
+import CheckoutPersonalCoupons from '../../components/checkout/CheckoutPersonalCoupons.vue'
 import { splitPrice } from './utils/price'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
@@ -319,11 +330,11 @@ const {
   itemStockExceeded, itemStockHint,
   checkoutItemCurrency, checkoutItemPriceParts, checkoutItemOriginalPriceParts, checkoutItemHasPriceDiscount,
   manualFormProducts, manualFormData, submitAttempted, getManualFieldLabel, getManualFieldPlaceholder, manualFieldError,
-  couponCode, isResellerTenant,
+  couponCode, availablePersonalCoupons, selectPersonalCoupon, isResellerTenant,
   checkoutMode, guestEmail, guestPassword, guestEmailValid,
   guestCaptchaEnabled, captchaProvider, guestCaptchaPayload, guestTurnstileToken, guestTurnstileSiteKey,
   guestImageCaptchaRef, guestTurnstileRef, handleGuestCaptchaConfigStale,
-  previewCurrency, previewOriginal, previewCoupon, previewPromotion, previewWholesale, previewMemberDiscount, previewTotal,
+  previewCurrency, previewOriginal, previewCoupon, previewPromotion, previewWholesale, previewMemberDiscount, previewEnterpriseDiscount, previewTotal,
   previewLoading, couponRefreshing, previewStatusText, canRetryDirectPreview, retryDirectPreview, hasPositiveAmount, formatDiscountPrice, checkoutAlert,
   showBalanceOption, walletLoading, walletBalance, useBalance, walletOnlyPayment,
   expectedWalletPaidDisplay, expectedOnlinePayDisplay, expectedOnlinePayCents,

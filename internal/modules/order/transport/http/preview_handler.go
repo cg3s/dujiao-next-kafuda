@@ -167,17 +167,18 @@ type CreateGuestOrderInput struct {
 
 // OrderPreview 订单金额预览。
 type OrderPreview struct {
-	Currency                string             `json:"currency"`
-	OriginalAmount          money.Amount       `json:"original_amount"`
-	MemberDiscountAmount    money.Amount       `json:"member_discount_amount"`
-	DiscountAmount          money.Amount       `json:"discount_amount"`
-	PromotionDiscountAmount money.Amount       `json:"promotion_discount_amount"`
-	WholesaleDiscountAmount money.Amount       `json:"wholesale_discount_amount"`
-	InvoiceRequested        bool               `json:"invoice_requested"`
-	InvoiceFeeRatePercent   money.Amount       `json:"invoice_fee_rate_percent"`
-	InvoiceFeeAmount        money.Amount       `json:"invoice_fee_amount"`
-	TotalAmount             money.Amount       `json:"total_amount"`
-	Items                   []OrderPreviewItem `json:"items"`
+	Currency                 string             `json:"currency"`
+	OriginalAmount           money.Amount       `json:"original_amount"`
+	MemberDiscountAmount     money.Amount       `json:"member_discount_amount"`
+	EnterpriseDiscountAmount money.Amount       `json:"enterprise_discount_amount"`
+	DiscountAmount           money.Amount       `json:"discount_amount"`
+	PromotionDiscountAmount  money.Amount       `json:"promotion_discount_amount"`
+	WholesaleDiscountAmount  money.Amount       `json:"wholesale_discount_amount"`
+	InvoiceRequested         bool               `json:"invoice_requested"`
+	InvoiceFeeRatePercent    money.Amount       `json:"invoice_fee_rate_percent"`
+	InvoiceFeeAmount         money.Amount       `json:"invoice_fee_amount"`
+	TotalAmount              money.Amount       `json:"total_amount"`
+	Items                    []OrderPreviewItem `json:"items"`
 }
 
 // OrderPreviewItem 订单项金额预览。
@@ -193,6 +194,7 @@ type OrderPreviewItem struct {
 	OriginalTotalPrice money.Amount      `json:"original_total_price"`
 	TotalPrice         money.Amount      `json:"total_price"`
 	MemberDiscount     money.Amount      `json:"member_discount_amount"`
+	EnterpriseDiscount money.Amount      `json:"enterprise_discount_amount"`
 	CouponDiscount     money.Amount      `json:"coupon_discount_amount"`
 	PromotionDiscount  money.Amount      `json:"promotion_discount_amount"`
 	WholesaleDiscount  money.Amount      `json:"wholesale_discount_amount"`
@@ -397,6 +399,7 @@ var userOrderCommonErrorRules = []mappedError{
 	{target: couponcontract.ErrPaymentRoleMemberOnly, code: response.CodeBadRequest, key: "error.coupon_payment_role_member_only"},
 	{target: couponcontract.ErrMemberLevelNotAllowed, code: response.CodeBadRequest, key: "error.coupon_member_level_not_allowed"},
 	{target: couponcontract.ErrWholesaleDisabled, code: response.CodeBadRequest, key: "error.coupon_wholesale_disabled"},
+	{target: couponcontract.ErrOwnerMismatch, code: response.CodeBadRequest, key: "error.coupon_owner_mismatch"},
 	{target: promotioncontract.ErrInvalid, code: response.CodeBadRequest, key: "error.promotion_invalid"},
 	{target: manualform.ErrSchemaInvalid, code: response.CodeBadRequest, key: "error.manual_form_schema_invalid"},
 	{target: manualform.ErrRequiredMissing, code: response.CodeBadRequest, key: "error.manual_form_required_missing"},
@@ -437,6 +440,7 @@ var guestOrderCommonErrorRules = []mappedError{
 	{target: ErrResellerCouponNotAllowed, code: response.CodeBadRequest, key: "error.reseller_coupon_not_allowed"},
 	{target: resellermodule.ErrPricingModeInvalid, code: response.CodeBadRequest, key: "error.reseller_price_invalid"},
 	{target: couponcontract.ErrWholesaleDisabled, code: response.CodeBadRequest, key: "error.coupon_wholesale_disabled"},
+	{target: couponcontract.ErrOwnerMismatch, code: response.CodeBadRequest, key: "error.coupon_owner_mismatch"},
 	{target: manualform.ErrSchemaInvalid, code: response.CodeBadRequest, key: "error.manual_form_schema_invalid"},
 	{target: manualform.ErrRequiredMissing, code: response.CodeBadRequest, key: "error.manual_form_required_missing"},
 	{target: manualform.ErrFieldInvalid, code: response.CodeBadRequest, key: "error.manual_form_field_invalid"},
@@ -462,5 +466,6 @@ var guestOrderPreviewExtraErrorRules = []mappedError{
 	{target: couponcontract.ErrPaymentRoleMemberOnly, code: response.CodeBadRequest, key: "error.coupon_payment_role_member_only"},
 	{target: couponcontract.ErrMemberLevelNotAllowed, code: response.CodeBadRequest, key: "error.coupon_member_level_not_allowed"},
 	{target: couponcontract.ErrWholesaleDisabled, code: response.CodeBadRequest, key: "error.coupon_wholesale_disabled"},
+	{target: couponcontract.ErrOwnerMismatch, code: response.CodeBadRequest, key: "error.coupon_owner_mismatch"},
 	{target: promotioncontract.ErrInvalid, code: response.CodeBadRequest, key: "error.promotion_invalid"},
 }

@@ -54,6 +54,10 @@ const (
 	TaskBotNotify = constants.TaskBotNotify
 	// TaskTelegramBroadcast Telegram 群发任务
 	TaskTelegramBroadcast = constants.TaskTelegramBroadcast
+	// TaskEnterpriseGrantMonthlyCoupons 企业会员月度专属优惠券定时发放任务
+	TaskEnterpriseGrantMonthlyCoupons = constants.TaskEnterpriseGrantMonthlyCoupons
+	// TaskEnterpriseExpireVerifications 企业会员认证周期到期巡检任务
+	TaskEnterpriseExpireVerifications = constants.TaskEnterpriseExpireVerifications
 )
 
 // WalletRechargeRefundEmailPayload 钱包充值退款邮件载荷，退款流水用于定位本次退款金额与备注。
@@ -339,4 +343,14 @@ func NewTelegramBroadcastTask(payload TelegramBroadcastPayload) (*asynq.Task, er
 		return nil, err
 	}
 	return asynq.NewTask(TaskTelegramBroadcast, body), nil
+}
+
+// NewEnterpriseGrantMonthlyCouponsTask 创建企业月度优惠券发放任务。
+func NewEnterpriseGrantMonthlyCouponsTask() *asynq.Task {
+	return asynq.NewTask(TaskEnterpriseGrantMonthlyCoupons, nil)
+}
+
+// NewEnterpriseExpireVerificationsTask 创建企业认证到期巡检任务。
+func NewEnterpriseExpireVerificationsTask() *asynq.Task {
+	return asynq.NewTask(TaskEnterpriseExpireVerifications, nil)
 }

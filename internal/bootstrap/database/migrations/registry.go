@@ -17,6 +17,7 @@ import (
 	contentdomain "github.com/dujiao-next/internal/modules/content/domain"
 	coupondomain "github.com/dujiao-next/internal/modules/coupon/domain"
 	downstreamcallbackdomain "github.com/dujiao-next/internal/modules/downstreamcallback/domain"
+	enterprisegormstore "github.com/dujiao-next/internal/modules/enterprise/infrastructure/gormstore"
 	fulfillmentdomain "github.com/dujiao-next/internal/modules/fulfillment/domain"
 	giftcarddomain "github.com/dujiao-next/internal/modules/giftcard/domain"
 	admindomain "github.com/dujiao-next/internal/modules/identity/admin/domain"
@@ -126,6 +127,9 @@ func AutoMigrate() error {
 		}
 	}
 	if err := resellerstore.Migrate(db); err != nil {
+		return err
+	}
+	if err := db.AutoMigrate(enterprisegormstore.AutoMigrateModels()...); err != nil {
 		return err
 	}
 	if err := migrateCartSKUUniqueIndex(); err != nil {

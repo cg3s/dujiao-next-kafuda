@@ -206,7 +206,8 @@
 
         <!-- 其余面板：复用现有组件（shadcn 风，嵌于 vault 作用域内） -->
         <div v-else class="min-w-0">
-          <ProfilePanel v-if="currentSection === 'profile'" />
+          <EnterprisePanel v-if="currentSection === 'enterprise'" />
+          <ProfilePanel v-else-if="currentSection === 'profile'" />
           <SecurityPanel v-else-if="currentSection === 'security'" />
           <OrdersPanel v-else-if="currentSection === 'orders'" />
           <WalletPanel v-else-if="currentSection === 'wallet'" />
@@ -231,6 +232,7 @@ import { Crown, ShoppingBag, ShieldCheck, Percent, BadgePercent } from 'lucide-v
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { getImageUrl } from '../../utils/image'
+import EnterprisePanel from '../../views/personal/EnterprisePanel.vue'
 import ProfilePanel from '../../views/personal/ProfilePanel.vue'
 import SecurityPanel from '../../views/personal/SecurityPanel.vue'
 import OrdersPanel from '../../views/personal/OrdersPanel.vue'

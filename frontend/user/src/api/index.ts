@@ -51,12 +51,18 @@ export type {
     CreatePaymentPayload,
     PaymentCreateResult,
     CaptchaPayload,
+    EnterpriseProfileData,
+    EnterpriseExclusivePriceData,
+    EnterpriseMonthlyRulePreview,
+    EnterpriseStatusData,
+    EnterpriseSendCodeResult,
+    UserPersonalCouponData,
 } from './types'
 
 // Re-export domain APIs
 export { productAPI, postAPI, bannerAPI, categoryAPI, memberLevelAPI, tutorialAPI, smsVerifyAPI } from './product'
 export { userAuthAPI, captchaAPI, configAPI } from './auth'
-export { userProfileAPI } from './user'
+export { userProfileAPI, enterpriseAPI } from './user'
 export { userOrderAPI, guestOrderAPI, paymentAPI, adminAssistOrderAPI, hasAdminAssistToken } from './order'
 export { walletAPI, giftCardAPI } from './wallet'
 export { affiliateAPI } from './affiliate'

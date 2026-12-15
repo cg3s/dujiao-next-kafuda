@@ -18,6 +18,7 @@ import (
 	couponapp "github.com/dujiao-next/internal/modules/coupon/application"
 	couponcontract "github.com/dujiao-next/internal/modules/coupon/contract"
 	coupondomain "github.com/dujiao-next/internal/modules/coupon/domain"
+	enterprisecontract "github.com/dujiao-next/internal/modules/enterprise/contract"
 	memberlevelapp "github.com/dujiao-next/internal/modules/memberlevel/application"
 	promotionapp "github.com/dujiao-next/internal/modules/promotion/application"
 	promotiondomain "github.com/dujiao-next/internal/modules/promotion/domain"
@@ -58,6 +59,7 @@ func (s *OrderService) buildOrderResult(input orderCreateParams) (*orderBuildRes
 	var orderItems []orderdomain.OrderItem
 	originalAmount := decimal.Zero
 	memberDiscountAmount := decimal.Zero
+	enterpriseDiscountAmount := decimal.Zero
 	promotionDiscountAmount := decimal.Zero
 	wholesaleDiscountAmount := decimal.Zero
 	currency := resolveSiteCurrency(s.settingService)
@@ -98,6 +100,21 @@ func (s *OrderService) buildOrderResult(input orderCreateParams) (*orderBuildRes
 		userPriceBook, err = s.memberLevelService.LoadUserPriceBook(input.UserID)
 		if err != nil {
 			return nil, err
+		}
+	}
+
+	// 循环前一次性读出用户企业专享价快照（在开启写事务前完成，避免 SQLite MaxOpenConns=1 死锁）。
+	var enterpriseBook *enterprisecontract.PricingBook
+	var enterpriseIDSnapshot *uint
+	if !resellerOrder && input.UserID > 0 && s.enterprisePricing != nil {
+		var err error
+		enterpriseBook, err = s.enterprisePricing.LoadUserEnterpriseBook(input.UserID)
+		if err != nil {
+			return nil, err
+		}
+		if enterpriseBook.Active() {
+			eid := enterpriseBook.EnterpriseID
+			enterpriseIDSnapshot = &eid
 		}
 	}
 
@@ -220,14 +237,37 @@ func (s *OrderService) buildOrderResult(input orderCreateParams) (*orderBuildRes
 			}
 		}
 
+		// 3.5. 企业会员专属定价：支持 best_of（取优不叠加）与 stack_after_promo（在商品级优惠后折上折）。
+		itemEnterpriseDiscount := decimal.Zero
+		if enterpriseBook.Active() {
+			entUnitPrice, entHit, replacedPrior := enterpriseBook.Resolve(product.ID, sku.ID, basePrice, unitPriceAmount)
+			if entHit && entUnitPrice.LessThan(unitPriceAmount) {
+				if replacedPrior {
+					promotion = nil
+					promotionDiscount = decimal.Zero
+					wholesaleDiscount = decimal.Zero
+					itemMemberDiscount = decimal.Zero
+					itemEnterpriseDiscount = basePrice.Sub(entUnitPrice).
+						Mul(decimal.NewFromInt(int64(item.Quantity))).
+						Round(2)
+				} else {
+					itemEnterpriseDiscount = unitPriceAmount.Sub(entUnitPrice).
+						Mul(decimal.NewFromInt(int64(item.Quantity))).
+						Round(2)
+				}
+				unitPriceAmount = entUnitPrice
+			}
+		}
+
 		// 4. 用户专属一口价：只有比上面算出的最终单价更低时才生效。
-		// 一口价不与活动价、批发价、会员等级价叠加，命中后把本行的三项商品级优惠清零，
+		// 一口价不与活动价、批发价、会员等级价、企业价叠加，命中后把本行的商品级优惠清零，
 		// 差额统一记入会员优惠，保持 原价 - 优惠 = 实付 的账目口径。
 		if userPriceHit && userUnitPrice.LessThan(unitPriceAmount) {
 			unitPriceAmount = userUnitPrice
 			promotion = nil
 			promotionDiscount = decimal.Zero
 			wholesaleDiscount = decimal.Zero
+			itemEnterpriseDiscount = decimal.Zero
 			itemMemberDiscount = basePrice.Sub(userUnitPrice).
 				Mul(decimal.NewFromInt(int64(item.Quantity))).
 				Round(2)
@@ -236,6 +276,7 @@ func (s *OrderService) buildOrderResult(input orderCreateParams) (*orderBuildRes
 		promotionDiscountAmount = promotionDiscountAmount.Add(promotionDiscount).Round(2)
 		wholesaleDiscountAmount = wholesaleDiscountAmount.Add(wholesaleDiscount).Round(2)
 		memberDiscountAmount = memberDiscountAmount.Add(itemMemberDiscount).Round(2)
+		enterpriseDiscountAmount = enterpriseDiscountAmount.Add(itemEnterpriseDiscount).Round(2)
 
 		// 5. 兼容活动规则命中但未形成实际优惠的情况
 		if promotion != nil && promotionDiscount.IsZero() && !basePrice.GreaterThan(promoUnitPriceAmount) {
@@ -320,6 +361,7 @@ func (s *OrderService) buildOrderResult(input orderCreateParams) (*orderBuildRes
 			OriginalTotalPrice:           money.FromDecimal(baseTotal),
 			TotalPrice:                   money.FromDecimal(total),
 			MemberDiscount:               money.FromDecimal(itemMemberDiscount),
+			EnterpriseDiscount:           money.FromDecimal(itemEnterpriseDiscount),
 			CouponDiscount:               money.FromDecimal(decimal.Zero),
 			PromotionDiscount:            money.FromDecimal(promotionDiscount),
 			WholesaleDiscount:            money.FromDecimal(wholesaleDiscount),
@@ -346,16 +388,17 @@ func (s *OrderService) buildOrderResult(input orderCreateParams) (*orderBuildRes
 		}
 		orderItems = append(orderItems, orderItem)
 		plans = append(plans, childOrderPlan{
-			DirectTerms:       directTerms,
-			QuefaTerms:        quefaTerms,
-			Product:           product,
-			SKU:               sku,
-			Item:              orderItem,
-			TotalAmount:       total,
-			MemberDiscount:    itemMemberDiscount,
-			PromotionDiscount: promotionDiscount,
-			WholesaleDiscount: wholesaleDiscount,
-			Currency:          productCurrency,
+			DirectTerms:        directTerms,
+			QuefaTerms:         quefaTerms,
+			Product:            product,
+			SKU:                sku,
+			Item:               orderItem,
+			TotalAmount:        total,
+			MemberDiscount:     itemMemberDiscount,
+			EnterpriseDiscount: itemEnterpriseDiscount,
+			PromotionDiscount:  promotionDiscount,
+			WholesaleDiscount:  wholesaleDiscount,
+			Currency:           productCurrency,
 		})
 	}
 	if currency == "" {
@@ -411,6 +454,7 @@ func (s *OrderService) buildOrderResult(input orderCreateParams) (*orderBuildRes
 	for i := range plans {
 		plan := &plans[i]
 		plan.Item.MemberDiscount = money.FromDecimal(plan.MemberDiscount)
+		plan.Item.EnterpriseDiscount = money.FromDecimal(plan.EnterpriseDiscount)
 		plan.Item.CouponDiscount = money.FromDecimal(plan.CouponDiscount)
 		plan.Item.PromotionDiscount = money.FromDecimal(plan.PromotionDiscount)
 		plan.Item.WholesaleDiscount = money.FromDecimal(plan.WholesaleDiscount)
@@ -429,18 +473,20 @@ func (s *OrderService) buildOrderResult(input orderCreateParams) (*orderBuildRes
 	}
 
 	return &orderBuildResult{
-		Plans:                   plans,
-		OrderItems:              orderItems,
-		OriginalAmount:          originalAmount,
-		MemberDiscountAmount:    memberDiscountAmount,
-		PromotionDiscountAmount: promotionDiscountAmount,
-		WholesaleDiscountAmount: wholesaleDiscountAmount,
-		DiscountAmount:          discountAmount,
-		TotalAmount:             totalAmount,
-		Currency:                currency,
-		OrderPromotionID:        orderPromotionID,
-		MemberLevelID:           memberLevelIDSnapshot,
-		AppliedCoupon:           appliedCoupon,
+		Plans:                    plans,
+		OrderItems:               orderItems,
+		OriginalAmount:           originalAmount,
+		MemberDiscountAmount:     memberDiscountAmount,
+		EnterpriseDiscountAmount: enterpriseDiscountAmount,
+		PromotionDiscountAmount:  promotionDiscountAmount,
+		WholesaleDiscountAmount:  wholesaleDiscountAmount,
+		DiscountAmount:           discountAmount,
+		TotalAmount:              totalAmount,
+		Currency:                 currency,
+		OrderPromotionID:         orderPromotionID,
+		MemberLevelID:            memberLevelIDSnapshot,
+		EnterpriseID:             enterpriseIDSnapshot,
+		AppliedCoupon:            appliedCoupon,
 	}, nil
 }
 
@@ -605,28 +651,35 @@ func applyCouponDiscountToItems(plans []childOrderPlan, coupon *coupondomain.Cou
 		return nil
 	}
 	scopeType := strings.ToLower(strings.TrimSpace(coupon.ScopeType))
-	if scopeType != constants.ScopeTypeProduct {
+	if scopeType != constants.ScopeTypeProduct && scopeType != constants.ScopeTypeAll {
 		return couponcontract.ErrScopeInvalid
 	}
-	ids, err := coupondomain.DecodeScopeIDs(coupon.ScopeRefIDs)
-	if err != nil {
-		return couponcontract.ErrScopeInvalid
-	}
-	skuIDs, err := coupondomain.DecodeScopeIDs(coupon.ScopeSKUIDs)
-	if err != nil {
-		return couponcontract.ErrScopeInvalid
+	var ids map[uint]struct{}
+	var skuIDs map[uint]struct{}
+	if scopeType == constants.ScopeTypeProduct {
+		var err error
+		ids, err = coupondomain.DecodeScopeIDs(coupon.ScopeRefIDs)
+		if err != nil {
+			return couponcontract.ErrScopeInvalid
+		}
+		skuIDs, err = coupondomain.DecodeScopeIDs(coupon.ScopeSKUIDs)
+		if err != nil {
+			return couponcontract.ErrScopeInvalid
+		}
 	}
 	eligibleIndexes := make([]int, 0, len(plans))
 	eligibleTotal := decimal.Zero
 	scopeMatched := 0
 	wholesaleExcluded := 0
 	for i := range plans {
-		if _, ok := ids[plans[i].Item.ProductID]; !ok {
-			continue
-		}
-		if len(skuIDs) > 0 {
-			if _, ok := skuIDs[plans[i].Item.SKUID]; !ok {
+		if scopeType == constants.ScopeTypeProduct {
+			if _, ok := ids[plans[i].Item.ProductID]; !ok {
 				continue
+			}
+			if len(skuIDs) > 0 {
+				if _, ok := skuIDs[plans[i].Item.SKUID]; !ok {
+					continue
+				}
 			}
 		}
 		scopeMatched++

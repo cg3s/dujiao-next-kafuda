@@ -135,7 +135,7 @@
           </section>
 
           <!-- Keep the code in the checkout model when the disclosure is closed. -->
-          <details v-if="!isResellerTenant" class="sp-card group min-w-0">
+          <details v-if="!isResellerTenant" :open="availablePersonalCoupons.length > 0 || Boolean(couponCode.trim())" class="sp-card group min-w-0">
             <summary class="flex cursor-pointer list-none items-center gap-2 rounded-[inherit] px-5 py-4 text-sm font-semibold text-foreground sm:px-6 [&::-webkit-details-marker]:hidden">
               <TicketPercent class="size-4 shrink-0" aria-hidden="true" />
               <span class="shrink-0">{{ t('checkout.couponTitle') }}</span>
@@ -147,6 +147,12 @@
             <div class="px-5 pb-5 sm:px-6 sm:pb-6">
               <Input id="sp-coupon" v-model="couponCode" autocomplete="off" :aria-label="t('checkout.couponTitle')"
                 class="h-11 rounded-[12px] text-base sm:text-sm" :placeholder="t('checkout.couponPlaceholder')" />
+              <CheckoutPersonalCoupons
+                :coupons="availablePersonalCoupons"
+                :selected-code="couponCode"
+                :currency="previewCurrency"
+                @select="selectPersonalCoupon"
+              />
             </div>
           </details>
 
@@ -272,6 +278,10 @@
               <span>{{ t('checkout.previewMemberDiscount') }}</span>
               <span class="font-mono tabular-nums">{{ formatDiscountPrice(previewMemberDiscount, previewCurrency) }}</span>
             </div>
+            <div v-if="hasPositiveAmount(previewEnterpriseDiscount)" class="flex justify-between text-emerald-600 dark:text-emerald-400">
+              <span>{{ t('checkout.previewEnterpriseDiscount') }}</span>
+              <span class="font-mono tabular-nums">{{ formatDiscountPrice(previewEnterpriseDiscount, previewCurrency) }}</span>
+            </div>
             <div v-if="invoiceEnabled && invoiceRequested && hasPositiveAmount(previewInvoiceFee)" class="flex justify-between text-foreground">
               <span>{{ t('invoice.surchargeLabel', { rate: invoiceRatePercent }) }}</span>
               <span class="font-mono tabular-nums">+{{ formatPrice(previewInvoiceFee, previewCurrency) }}</span>
@@ -378,6 +388,7 @@ import TurnstileCaptcha from '../../components/captcha/TurnstileCaptcha.vue'
 import CheckoutManualForm from '../../components/checkout/CheckoutManualForm.vue'
 import CheckoutSteps from '../../components/checkout/CheckoutSteps.vue'
 import EmptyState from '../../components/EmptyState.vue'
+import CheckoutPersonalCoupons from '../../components/checkout/CheckoutPersonalCoupons.vue'
 import SmartImage from '../../components/SmartImage.vue'
 import { Input } from '@/components/ui/input'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -392,7 +403,7 @@ const {
   itemStockExceeded, itemStockHint,
   checkoutItemCurrency, checkoutItemPriceParts, checkoutItemOriginalPriceParts, checkoutItemHasPriceDiscount,
   manualFormProducts, manualFormData, submitAttempted, getManualFieldLabel, getManualFieldPlaceholder, manualFieldError,
-  couponCode, isResellerTenant,
+  couponCode, availablePersonalCoupons, selectPersonalCoupon, isResellerTenant,
   invoiceEnabled, invoiceRequested, invoiceTitle, invoiceTaxNo,
   invoiceTitleSuggestions, invoiceTitleSearching, invoiceTitleDropdownOpen, invoiceTitleActiveIndex,
   handleInvoiceTitleInput, handleInvoiceTitleFocus, handleInvoiceTitleBlur, handleInvoiceTitleKeydown, selectInvoiceTitleSuggestion,
@@ -400,7 +411,7 @@ const {
   checkoutLoginTo, hasDirectItems, isGuestCheckout, guestEmail, guestPassword,
   guestCaptchaEnabled, captchaProvider, guestCaptchaPayload, guestTurnstileToken, guestTurnstileSiteKey,
   guestImageCaptchaRef, guestTurnstileRef, handleGuestCaptchaConfigStale,
-  previewCurrency, previewOriginal, previewCoupon, previewPromotion, previewWholesale, previewMemberDiscount, previewTotal,
+  previewCurrency, previewOriginal, previewCoupon, previewPromotion, previewWholesale, previewMemberDiscount, previewEnterpriseDiscount, previewTotal,
   previewStatusText, canRetryDirectPreview, retryDirectPreview, hasPositiveAmount, formatDiscountPrice, checkoutAlert,
   showBalanceOption, walletLoading, walletBalance, useBalance, walletOnlyPayment,
   expectedWalletPaidDisplay, expectedOnlinePayDisplay,

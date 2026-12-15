@@ -13,7 +13,7 @@ import {
 } from '../utils/directPurchase'
 import { useAppStore } from '../stores/app'
 import { useUserAuthStore } from '../stores/userAuth'
-import { guestOrderAPI, userOrderAPI, walletAPI, type CaptchaPayload } from '../api'
+import { enterpriseAPI, guestOrderAPI, userOrderAPI, walletAPI, type CaptchaPayload, type UserPersonalCouponData } from '../api'
 import { ApiRequestError } from '../api/client'
 import { debounceAsync } from '../utils/debounce'
 import { type PageAlert } from '../utils/alerts'
@@ -82,6 +82,30 @@ export function useCheckout() {
   const totalItems = computed(() => cartItems.value.reduce((sum, item) => sum + item.quantity, 0))
   const couponCode = ref('')
   const normalizedCouponCode = computed(() => couponCode.value.trim())
+  const availablePersonalCoupons = ref<UserPersonalCouponData[]>([])
+
+  const loadAvailablePersonalCoupons = async () => {
+    if (!userAuthStore.isAuthenticated || appStore.isResellerTenant) {
+      availablePersonalCoupons.value = []
+      return
+    }
+    try {
+      const res = await enterpriseAPI.myCoupons({ status: 'available', page: 1, page_size: 20 })
+      availablePersonalCoupons.value = Array.isArray(res.data?.data) ? res.data.data : []
+    } catch {
+      availablePersonalCoupons.value = []
+    }
+  }
+
+  const selectPersonalCoupon = (code: string) => {
+    const clean = code.trim()
+    if (!clean) return
+    if (couponCode.value.trim().toUpperCase() === clean.toUpperCase()) {
+      couponCode.value = ''
+      return
+    }
+    couponCode.value = clean
+  }
 
   // Invoice state (opt-in when site invoice_config.enabled === true)
   const invoiceConfig = computed(() => {
@@ -482,6 +506,7 @@ export function useCheckout() {
   const previewPromotion = computed(() => preview.value?.promotion_discount_amount ?? '0')
   const previewWholesale = computed(() => preview.value?.wholesale_discount_amount ?? '0')
   const previewMemberDiscount = computed(() => preview.value?.member_discount_amount ?? '0')
+  const previewEnterpriseDiscount = computed(() => preview.value?.enterprise_discount_amount ?? '0')
   const previewTotal = computed(() => preview.value?.total_amount ?? totalAmount.value)
   const checkoutItemCurrency = computed(() => previewCurrency.value)
 
@@ -1309,6 +1334,7 @@ export function useCheckout() {
     if (!isCurrentSession() || submitting.value) return
     debouncedLoadPreview()
     loadWalletBalance()
+    void loadAvailablePersonalCoupons()
   })
 
   onUnmounted(() => {
@@ -1531,6 +1557,8 @@ export function useCheckout() {
     manualFieldError,
     // coupon
     couponCode,
+    availablePersonalCoupons,
+    selectPersonalCoupon,
     isResellerTenant,
     // invoice
     invoiceEnabled,
@@ -1574,6 +1602,7 @@ export function useCheckout() {
     previewPromotion,
     previewWholesale,
     previewMemberDiscount,
+    previewEnterpriseDiscount,
     previewTotal,
     previewLoading,
     couponRefreshing,

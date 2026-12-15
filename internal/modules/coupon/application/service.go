@@ -60,6 +60,11 @@ func (s *Service) ApplyCoupon(subtotal money.Amount, code string, userID uint, i
 	if coupon.UsageLimit > 0 && coupon.UsedCount >= coupon.UsageLimit {
 		return money.Amount{}, coupon, couponcontract.ErrUsageLimit
 	}
+	if coupon.OwnerUserID > 0 {
+		if isGuest || userID == 0 || userID != coupon.OwnerUserID {
+			return money.Amount{}, coupon, couponcontract.ErrOwnerMismatch
+		}
+	}
 	if roleErr := resolveCouponPaymentRoleError(coupon, isGuest); roleErr != nil {
 		return money.Amount{}, coupon, roleErr
 	}
@@ -166,21 +171,27 @@ func matchesCouponMemberLevel(coupon *coupondomain.Coupon, memberLevelID uint) b
 }
 
 func (s *Service) resolveCouponEligibility(coupon *coupondomain.Coupon, items []couponcontract.EligibilityItem) (couponEligibility, error) {
-	if strings.ToLower(strings.TrimSpace(coupon.ScopeType)) != constants.ScopeTypeProduct {
+	scopeType := strings.ToLower(strings.TrimSpace(coupon.ScopeType))
+	if scopeType != constants.ScopeTypeProduct && scopeType != constants.ScopeTypeAll {
 		return couponEligibility{}, couponcontract.ErrScopeInvalid
 	}
 
-	ids, err := coupondomain.DecodeScopeIDs(coupon.ScopeRefIDs)
-	if err != nil {
-		return couponEligibility{}, couponcontract.ErrScopeInvalid
-	}
-	if len(ids) == 0 {
-		return couponEligibility{}, couponcontract.ErrScopeInvalid
-	}
-	// 规格限制为空时只按商品判断；非空时订单项的规格也必须在范围内。
-	skuIDs, err := coupondomain.DecodeScopeIDs(coupon.ScopeSKUIDs)
-	if err != nil {
-		return couponEligibility{}, couponcontract.ErrScopeInvalid
+	var ids map[uint]struct{}
+	var skuIDs map[uint]struct{}
+	if scopeType == constants.ScopeTypeProduct {
+		var err error
+		ids, err = coupondomain.DecodeScopeIDs(coupon.ScopeRefIDs)
+		if err != nil {
+			return couponEligibility{}, couponcontract.ErrScopeInvalid
+		}
+		if len(ids) == 0 {
+			return couponEligibility{}, couponcontract.ErrScopeInvalid
+		}
+		// 规格限制为空时只按商品判断；非空时订单项的规格也必须在范围内。
+		skuIDs, err = coupondomain.DecodeScopeIDs(coupon.ScopeSKUIDs)
+		if err != nil {
+			return couponEligibility{}, couponcontract.ErrScopeInvalid
+		}
 	}
 
 	eligible := decimal.Zero
@@ -188,12 +199,14 @@ func (s *Service) resolveCouponEligibility(coupon *coupondomain.Coupon, items []
 	scopeMatched := 0
 	wholesaleExcluded := 0
 	for _, item := range items {
-		if _, ok := ids[item.ProductID]; !ok {
-			continue
-		}
-		if len(skuIDs) > 0 {
-			if _, ok := skuIDs[item.SKUID]; !ok {
+		if scopeType == constants.ScopeTypeProduct {
+			if _, ok := ids[item.ProductID]; !ok {
 				continue
+			}
+			if len(skuIDs) > 0 {
+				if _, ok := skuIDs[item.SKUID]; !ok {
+					continue
+				}
 			}
 		}
 		scopeMatched++

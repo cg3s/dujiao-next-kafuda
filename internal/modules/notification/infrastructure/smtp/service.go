@@ -406,6 +406,9 @@ func buildVerifyCodeContent(code, purpose, locale string, brands ...mailbrand.Br
 		case constants.VerifyPurposeChangeEmailOld, constants.VerifyPurposeChangeEmailNew:
 			subject = "更換郵箱驗證碼"
 			purposeText = "更換郵箱"
+		case constants.VerifyPurposeEnterpriseBind:
+			subject = "企業郵箱認證驗證碼"
+			purposeText = "企業會員郵箱認證"
 		}
 		body := fmt.Sprintf("您的驗證碼是：%s\n\n該驗證碼用於 %s，請勿洩露。", code, purposeText)
 		return applyVerifyCodeBrand(normalized, subject, body, brand)
@@ -425,6 +428,9 @@ func buildVerifyCodeContent(code, purpose, locale string, brands ...mailbrand.Br
 		case constants.VerifyPurposeChangeEmailOld, constants.VerifyPurposeChangeEmailNew:
 			subject = "Change Email Code"
 			purposeText = "change email"
+		case constants.VerifyPurposeEnterpriseBind:
+			subject = "Enterprise Verification Code"
+			purposeText = "enterprise member email verification"
 		}
 		body := fmt.Sprintf("Your verification code is: %s\n\nThis code is for %s. Do not share it.", code, purposeText)
 		return applyVerifyCodeBrand(normalized, subject, body, brand)
@@ -444,6 +450,9 @@ func buildVerifyCodeContent(code, purpose, locale string, brands ...mailbrand.Br
 		case constants.VerifyPurposeChangeEmailOld, constants.VerifyPurposeChangeEmailNew:
 			subject = "更换邮箱验证码"
 			purposeText = "更换邮箱"
+		case constants.VerifyPurposeEnterpriseBind:
+			subject = "企业邮箱认证验证码"
+			purposeText = "企业会员邮箱认证"
 		}
 		body := fmt.Sprintf("您的验证码是：%s\n\n该验证码用于 %s，请勿泄露。", code, purposeText)
 		return applyVerifyCodeBrand(normalized, subject, body, brand)

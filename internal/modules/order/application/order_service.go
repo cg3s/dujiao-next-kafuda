@@ -11,6 +11,7 @@ import (
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
 	couponcontract "github.com/dujiao-next/internal/modules/coupon/contract"
 	coupondomain "github.com/dujiao-next/internal/modules/coupon/domain"
+	enterprisecontract "github.com/dujiao-next/internal/modules/enterprise/contract"
 	usercontract "github.com/dujiao-next/internal/modules/identity/user/contract"
 	kafudacontract "github.com/dujiao-next/internal/modules/kafudagpt/contract"
 	memberlevelapp "github.com/dujiao-next/internal/modules/memberlevel/application"
@@ -52,6 +53,7 @@ type OrderService struct {
 	walletService           *walletapp.Service
 	affiliateSvc            AffiliateOrderLifecycle
 	memberLevelService      OrderMemberLevelService
+	enterprisePricing       enterprisecontract.PricingResolver
 	resellerPricingResolver *ResellerPricingResolver
 	resellerAccounting      resellerAccountingTransactions
 	riskControlSvc          orderriskcontract.Controller
@@ -116,6 +118,7 @@ type OrderServiceOptions struct {
 	WalletService           *walletapp.Service
 	AffiliateService        AffiliateOrderLifecycle
 	MemberLevelService      OrderMemberLevelService
+	EnterprisePricing       enterprisecontract.PricingResolver
 	ResellerPricingResolver *ResellerPricingResolver
 	ResellerAccounting      resellerAccountingTransactions
 	RiskControlService      orderriskcontract.Controller
@@ -130,6 +133,14 @@ func (s *OrderService) SetProductMappingService(svc upstreamStockEnsurer) {
 		return
 	}
 	s.productMappingService = svc
+}
+
+// SetEnterprisePricing 注入企业会员专属定价解析器。
+func (s *OrderService) SetEnterprisePricing(resolver enterprisecontract.PricingResolver) {
+	if s == nil {
+		return
+	}
+	s.enterprisePricing = resolver
 }
 
 // NewOrderService 创建订单服务
@@ -150,6 +161,7 @@ func NewOrderService(opts OrderServiceOptions) *OrderService {
 		walletService:           opts.WalletService,
 		affiliateSvc:            opts.AffiliateService,
 		memberLevelService:      opts.MemberLevelService,
+		enterprisePricing:       opts.EnterprisePricing,
 		resellerPricingResolver: opts.ResellerPricingResolver,
 		resellerAccounting:      opts.ResellerAccounting,
 		riskControlSvc:          opts.RiskControlService,
@@ -204,17 +216,18 @@ type CreateOrderItem struct {
 
 // childOrderPlan 子订单计划数据
 type childOrderPlan struct {
-	DirectTerms       *kafudacontract.PurchaseTerms
-	QuefaTerms        *quefacontract.PurchaseTerms
-	Product           *productdomain.Product
-	SKU               *productdomain.ProductSKU
-	Item              orderdomain.OrderItem
-	TotalAmount       decimal.Decimal
-	MemberDiscount    decimal.Decimal
-	PromotionDiscount decimal.Decimal
-	WholesaleDiscount decimal.Decimal
-	CouponDiscount    decimal.Decimal
-	Currency          string
+	DirectTerms        *kafudacontract.PurchaseTerms
+	QuefaTerms         *quefacontract.PurchaseTerms
+	Product            *productdomain.Product
+	SKU                *productdomain.ProductSKU
+	Item               orderdomain.OrderItem
+	TotalAmount        decimal.Decimal
+	MemberDiscount     decimal.Decimal
+	EnterpriseDiscount decimal.Decimal
+	PromotionDiscount  decimal.Decimal
+	WholesaleDiscount  decimal.Decimal
+	CouponDiscount     decimal.Decimal
+	Currency           string
 }
 
 var allowedTransitions = map[string]map[string]bool{
@@ -334,17 +347,18 @@ type orderCreateParams struct {
 
 // OrderPreview 订单金额预览
 type OrderPreview struct {
-	Currency                string             `json:"currency"`
-	OriginalAmount          money.Amount       `json:"original_amount"`
-	MemberDiscountAmount    money.Amount       `json:"member_discount_amount"`
-	DiscountAmount          money.Amount       `json:"discount_amount"`
-	PromotionDiscountAmount money.Amount       `json:"promotion_discount_amount"`
-	WholesaleDiscountAmount money.Amount       `json:"wholesale_discount_amount"`
-	InvoiceRequested        bool               `json:"invoice_requested"`
-	InvoiceFeeRatePercent   money.Amount       `json:"invoice_fee_rate_percent"`
-	InvoiceFeeAmount        money.Amount       `json:"invoice_fee_amount"`
-	TotalAmount             money.Amount       `json:"total_amount"`
-	Items                   []OrderPreviewItem `json:"items"`
+	Currency                 string             `json:"currency"`
+	OriginalAmount           money.Amount       `json:"original_amount"`
+	MemberDiscountAmount     money.Amount       `json:"member_discount_amount"`
+	EnterpriseDiscountAmount money.Amount       `json:"enterprise_discount_amount"`
+	DiscountAmount           money.Amount       `json:"discount_amount"`
+	PromotionDiscountAmount  money.Amount       `json:"promotion_discount_amount"`
+	WholesaleDiscountAmount  money.Amount       `json:"wholesale_discount_amount"`
+	InvoiceRequested         bool               `json:"invoice_requested"`
+	InvoiceFeeRatePercent    money.Amount       `json:"invoice_fee_rate_percent"`
+	InvoiceFeeAmount         money.Amount       `json:"invoice_fee_amount"`
+	TotalAmount              money.Amount       `json:"total_amount"`
+	Items                    []OrderPreviewItem `json:"items"`
 }
 
 // OrderPreviewItem 订单项金额预览
@@ -360,6 +374,7 @@ type OrderPreviewItem struct {
 	OriginalTotalPrice money.Amount      `json:"original_total_price"`
 	TotalPrice         money.Amount      `json:"total_price"`
 	MemberDiscount     money.Amount      `json:"member_discount_amount"`
+	EnterpriseDiscount money.Amount      `json:"enterprise_discount_amount"`
 	CouponDiscount     money.Amount      `json:"coupon_discount_amount"`
 	PromotionDiscount  money.Amount      `json:"promotion_discount_amount"`
 	WholesaleDiscount  money.Amount      `json:"wholesale_discount_amount"`
@@ -367,18 +382,20 @@ type OrderPreviewItem struct {
 }
 
 type orderBuildResult struct {
-	Plans                   []childOrderPlan
-	OrderItems              []orderdomain.OrderItem
-	OriginalAmount          decimal.Decimal
-	MemberDiscountAmount    decimal.Decimal
-	PromotionDiscountAmount decimal.Decimal
-	WholesaleDiscountAmount decimal.Decimal
-	DiscountAmount          decimal.Decimal
-	TotalAmount             decimal.Decimal
-	Currency                string
-	OrderPromotionID        *uint
-	MemberLevelID           *uint
-	AppliedCoupon           *coupondomain.Coupon
+	Plans                    []childOrderPlan
+	OrderItems               []orderdomain.OrderItem
+	OriginalAmount           decimal.Decimal
+	MemberDiscountAmount     decimal.Decimal
+	EnterpriseDiscountAmount decimal.Decimal
+	PromotionDiscountAmount  decimal.Decimal
+	WholesaleDiscountAmount  decimal.Decimal
+	DiscountAmount           decimal.Decimal
+	TotalAmount              decimal.Decimal
+	Currency                 string
+	OrderPromotionID         *uint
+	MemberLevelID            *uint
+	EnterpriseID             *uint
+	AppliedCoupon            *coupondomain.Coupon
 }
 
 // PreviewOrder 用户订单金额预览
@@ -464,6 +481,7 @@ func (s *OrderService) previewOrder(input orderCreateParams) (*OrderPreview, err
 			OriginalTotalPrice: item.OriginalTotalPrice,
 			TotalPrice:         item.TotalPrice,
 			MemberDiscount:     item.MemberDiscount,
+			EnterpriseDiscount: item.EnterpriseDiscount,
 			CouponDiscount:     item.CouponDiscount,
 			PromotionDiscount:  item.PromotionDiscount,
 			WholesaleDiscount:  item.WholesaleDiscount,
@@ -471,17 +489,18 @@ func (s *OrderService) previewOrder(input orderCreateParams) (*OrderPreview, err
 		})
 	}
 	return &OrderPreview{
-		Currency:                result.Currency,
-		OriginalAmount:          money.FromDecimal(result.OriginalAmount),
-		MemberDiscountAmount:    money.FromDecimal(result.MemberDiscountAmount),
-		DiscountAmount:          money.FromDecimal(result.DiscountAmount),
-		PromotionDiscountAmount: money.FromDecimal(result.PromotionDiscountAmount),
-		WholesaleDiscountAmount: money.FromDecimal(result.WholesaleDiscountAmount),
-		InvoiceRequested:        invoice.Requested,
-		InvoiceFeeRatePercent:   money.FromDecimal(invoice.RatePercent),
-		InvoiceFeeAmount:        money.FromDecimal(invoice.FeeAmount),
-		TotalAmount:             money.FromDecimal(finalTotal),
-		Items:                   items,
+		Currency:                 result.Currency,
+		OriginalAmount:           money.FromDecimal(result.OriginalAmount),
+		MemberDiscountAmount:     money.FromDecimal(result.MemberDiscountAmount),
+		EnterpriseDiscountAmount: money.FromDecimal(result.EnterpriseDiscountAmount),
+		DiscountAmount:           money.FromDecimal(result.DiscountAmount),
+		PromotionDiscountAmount:  money.FromDecimal(result.PromotionDiscountAmount),
+		WholesaleDiscountAmount:  money.FromDecimal(result.WholesaleDiscountAmount),
+		InvoiceRequested:         invoice.Requested,
+		InvoiceFeeRatePercent:    money.FromDecimal(invoice.RatePercent),
+		InvoiceFeeAmount:         money.FromDecimal(invoice.FeeAmount),
+		TotalAmount:              money.FromDecimal(finalTotal),
+		Items:                    items,
 	}, nil
 }
 
@@ -572,37 +591,39 @@ func (s *OrderService) createOrder(input orderCreateParams) (*orderdomain.Order,
 	now := time.Now()
 	expiresAt := now.Add(time.Duration(expireMinutes) * time.Minute)
 	order := &orderdomain.Order{
-		OrderNo:                 generateOrderNo(),
-		UserID:                  input.UserID,
-		GuestEmail:              input.GuestEmail,
-		GuestPassword:           input.GuestPassword,
-		GuestLocale:             input.GuestLocale,
-		Status:                  constants.OrderStatusPendingPayment,
-		Currency:                result.Currency,
-		OriginalAmount:          money.FromDecimal(result.OriginalAmount),
-		MemberDiscountAmount:    money.FromDecimal(result.MemberDiscountAmount),
-		DiscountAmount:          money.FromDecimal(result.DiscountAmount),
-		PromotionDiscountAmount: money.FromDecimal(result.PromotionDiscountAmount),
-		WholesaleDiscountAmount: money.FromDecimal(result.WholesaleDiscountAmount),
-		InvoiceRequested:        invoice.Requested,
-		InvoiceFeeRatePercent:   money.FromDecimal(invoice.RatePercent),
-		InvoiceFeeAmount:        money.FromDecimal(invoice.FeeAmount),
-		InvoiceInfoJSON:         invoice.InfoJSON,
-		InvoiceStatus:           invoice.Status,
-		TotalAmount:             money.FromDecimal(result.TotalAmount),
-		WalletPaidAmount:        money.FromDecimal(decimal.Zero),
-		OnlinePaidAmount:        money.FromDecimal(result.TotalAmount),
-		RefundedAmount:          money.FromDecimal(decimal.Zero),
-		MemberLevelID:           result.MemberLevelID,
-		CouponID:                nil,
-		PromotionID:             result.OrderPromotionID,
-		AffiliateProfileID:      affiliateProfileID,
-		AffiliateCode:           affiliateCode,
-		ExpiresAt:               &expiresAt,
-		ClientIP:                strings.TrimSpace(input.ClientIP),
-		RiskIP:                  input.RiskIP,
-		CreatedAt:               now,
-		UpdatedAt:               now,
+		OrderNo:                  generateOrderNo(),
+		UserID:                   input.UserID,
+		GuestEmail:               input.GuestEmail,
+		GuestPassword:            input.GuestPassword,
+		GuestLocale:              input.GuestLocale,
+		Status:                   constants.OrderStatusPendingPayment,
+		Currency:                 result.Currency,
+		OriginalAmount:           money.FromDecimal(result.OriginalAmount),
+		MemberDiscountAmount:     money.FromDecimal(result.MemberDiscountAmount),
+		EnterpriseDiscountAmount: money.FromDecimal(result.EnterpriseDiscountAmount),
+		DiscountAmount:           money.FromDecimal(result.DiscountAmount),
+		PromotionDiscountAmount:  money.FromDecimal(result.PromotionDiscountAmount),
+		WholesaleDiscountAmount:  money.FromDecimal(result.WholesaleDiscountAmount),
+		InvoiceRequested:         invoice.Requested,
+		InvoiceFeeRatePercent:    money.FromDecimal(invoice.RatePercent),
+		InvoiceFeeAmount:         money.FromDecimal(invoice.FeeAmount),
+		InvoiceInfoJSON:          invoice.InfoJSON,
+		InvoiceStatus:            invoice.Status,
+		TotalAmount:              money.FromDecimal(result.TotalAmount),
+		WalletPaidAmount:         money.FromDecimal(decimal.Zero),
+		OnlinePaidAmount:         money.FromDecimal(result.TotalAmount),
+		RefundedAmount:           money.FromDecimal(decimal.Zero),
+		MemberLevelID:            result.MemberLevelID,
+		EnterpriseID:             result.EnterpriseID,
+		CouponID:                 nil,
+		PromotionID:              result.OrderPromotionID,
+		AffiliateProfileID:       affiliateProfileID,
+		AffiliateCode:            affiliateCode,
+		ExpiresAt:                &expiresAt,
+		ClientIP:                 strings.TrimSpace(input.ClientIP),
+		RiskIP:                   input.RiskIP,
+		CreatedAt:                now,
+		UpdatedAt:                now,
 	}
 	if pricingCtx != nil {
 		resellerID := pricingCtx.ResellerID
@@ -670,32 +691,34 @@ func (s *OrderService) createOrder(input orderCreateParams) (*orderdomain.Order,
 				childProfit = pricingCtx.Items[idx].ProfitAmount
 			}
 			childOrder := &orderdomain.Order{
-				OrderNo:                 buildChildOrderNo(order.OrderNo, idx+1),
-				ParentID:                &order.ID,
-				UserID:                  order.UserID,
-				GuestEmail:              order.GuestEmail,
-				GuestPassword:           input.GuestPassword,
-				GuestLocale:             order.GuestLocale,
-				Status:                  constants.OrderStatusPendingPayment,
-				Currency:                plan.Currency,
-				OriginalAmount:          money.FromDecimal(plan.TotalAmount),
-				MemberDiscountAmount:    money.FromDecimal(plan.MemberDiscount),
-				DiscountAmount:          money.FromDecimal(plan.CouponDiscount),
-				PromotionDiscountAmount: money.FromDecimal(plan.PromotionDiscount),
-				WholesaleDiscountAmount: money.FromDecimal(plan.WholesaleDiscount),
-				TotalAmount:             money.FromDecimal(normalizeOrderAmount(plan.TotalAmount.Sub(plan.CouponDiscount))),
-				WalletPaidAmount:        money.FromDecimal(decimal.Zero),
-				OnlinePaidAmount:        money.FromDecimal(normalizeOrderAmount(plan.TotalAmount.Sub(plan.CouponDiscount))),
-				RefundedAmount:          money.FromDecimal(decimal.Zero),
-				CouponID:                nil,
-				PromotionID:             plan.Item.PromotionID,
-				AffiliateProfileID:      affiliateProfileID,
-				AffiliateCode:           affiliateCode,
-				ExpiresAt:               &expiresAt,
-				ClientIP:                order.ClientIP,
-				RiskIP:                  order.RiskIP,
-				CreatedAt:               now,
-				UpdatedAt:               now,
+				OrderNo:                  buildChildOrderNo(order.OrderNo, idx+1),
+				ParentID:                 &order.ID,
+				UserID:                   order.UserID,
+				GuestEmail:               order.GuestEmail,
+				GuestPassword:            input.GuestPassword,
+				GuestLocale:              order.GuestLocale,
+				Status:                   constants.OrderStatusPendingPayment,
+				Currency:                 plan.Currency,
+				OriginalAmount:           money.FromDecimal(plan.TotalAmount),
+				MemberDiscountAmount:     money.FromDecimal(plan.MemberDiscount),
+				EnterpriseDiscountAmount: money.FromDecimal(plan.EnterpriseDiscount),
+				DiscountAmount:           money.FromDecimal(plan.CouponDiscount),
+				PromotionDiscountAmount:  money.FromDecimal(plan.PromotionDiscount),
+				WholesaleDiscountAmount:  money.FromDecimal(plan.WholesaleDiscount),
+				TotalAmount:              money.FromDecimal(normalizeOrderAmount(plan.TotalAmount.Sub(plan.CouponDiscount))),
+				WalletPaidAmount:         money.FromDecimal(decimal.Zero),
+				OnlinePaidAmount:         money.FromDecimal(normalizeOrderAmount(plan.TotalAmount.Sub(plan.CouponDiscount))),
+				RefundedAmount:           money.FromDecimal(decimal.Zero),
+				EnterpriseID:             result.EnterpriseID,
+				CouponID:                 nil,
+				PromotionID:              plan.Item.PromotionID,
+				AffiliateProfileID:       affiliateProfileID,
+				AffiliateCode:            affiliateCode,
+				ExpiresAt:                &expiresAt,
+				ClientIP:                 order.ClientIP,
+				RiskIP:                   order.RiskIP,
+				CreatedAt:                now,
+				UpdatedAt:                now,
 			}
 			if pricingCtx != nil {
 				resellerID := pricingCtx.ResellerID

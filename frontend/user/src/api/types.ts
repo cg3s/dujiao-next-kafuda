@@ -509,3 +509,97 @@ export interface CaptchaPayload {
     captcha_code?: string
     turnstile_token?: string
 }
+
+export interface EnterpriseProfileData {
+    id: number
+    slug: string
+    name: Record<string, string>
+    badge_text?: Record<string, string>
+    logo_url?: string
+    description?: Record<string, string>
+    discount_rate: string | number
+    price_stack_mode: 'best_of' | 'stack_after_promo'
+    reverify_interval_days: number
+    unbind_cooldown_days: number
+}
+
+export interface EnterpriseExclusivePriceData {
+    id: number
+    enterprise_id: number
+    product_id: number
+    sku_id: number
+    price_amount: string | number
+    discount_rate: string | number
+    starts_at?: string | null
+    ends_at?: string | null
+    is_active: boolean
+    product_slug?: string
+    product_title?: Record<string, string>
+    product_price_amount?: string | number
+    product_active?: boolean
+    sku_code?: string
+    sku_spec_values?: Record<string, unknown>
+    sku_price_amount?: string | number
+}
+
+export interface EnterpriseMonthlyRulePreview {
+    id: number
+    name: Record<string, string>
+    type: 'fixed' | 'percent'
+    value: string | number
+    min_amount: string | number
+    max_discount: string | number
+    scope_type: 'all' | 'product'
+    monthly_quantity: number
+    grant_day: number
+    validity_mode: 'month_end' | 'fixed_days'
+    validity_days: number
+}
+
+export interface EnterpriseStatusData {
+    feature_enabled: boolean
+    show_storefront_guide: boolean
+    status: 'unverified' | 'verified' | 'expired' | 'unbound' | 'revoked'
+    verified: boolean
+    work_email_masked?: string
+    matched_domain?: string
+    verified_at?: string | null
+    expires_at?: string | null
+    last_unbound_at?: string | null
+    cooldown_until?: string | null
+    revoke_reason?: string
+    enterprise?: EnterpriseProfileData | null
+    exclusive_prices: EnterpriseExclusivePriceData[]
+    monthly_coupon_rules: EnterpriseMonthlyRulePreview[]
+}
+
+export interface EnterpriseSendCodeResult {
+    work_email_masked: string
+    expire_seconds: number
+    cooldown_seconds: number
+}
+
+export interface UserPersonalCouponData {
+    id: number
+    code: string
+    type: 'fixed' | 'percent'
+    value: string | number
+    min_amount: string | number
+    max_discount: string | number
+    disabled_wholesale_price: boolean
+    per_item_discount: boolean
+    scope_type: 'all' | 'product'
+    scope_ref_ids?: string
+    scope_sku_ids?: string
+    source_type?: string
+    source_enterprise_id?: number
+    enterprise_name?: Record<string, string>
+    rule_name?: Record<string, string>
+    starts_at?: string | null
+    ends_at?: string | null
+    used_count: number
+    usage_limit: number
+    is_active: boolean
+    status: 'available' | 'used' | 'expired' | 'not_started'
+    created_at: string
+}

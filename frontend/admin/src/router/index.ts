@@ -191,6 +191,18 @@ const routes = [
         meta: { permission: 'GET:/admin/member-user-prices' },
       },
       {
+        path: 'enterprises',
+        name: 'enterprises',
+        component: () => import('@/views/admin/Enterprises.vue'),
+        meta: { permission: 'GET:/admin/enterprises' },
+      },
+      {
+        path: 'enterprises/:id',
+        name: 'enterprise-detail',
+        component: () => import('@/views/admin/EnterpriseDetail.vue'),
+        meta: { permission: 'GET:/admin/enterprises/:id' },
+      },
+      {
         path: 'settings',
         name: 'settings',
         component: () => import('@/views/admin/Settings.vue'),
