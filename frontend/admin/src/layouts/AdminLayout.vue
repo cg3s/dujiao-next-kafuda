@@ -54,10 +54,12 @@ import { Menu } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { RefreshCw } from 'lucide-vue-next'
 import SystemUpdateDialog from '@/components/SystemUpdateDialog.vue'
+import SidebarBrand from './SidebarBrand.vue'
 import { useAdminAuthStore } from '@/stores/auth'
+import { useSiteBrandStore } from '@/stores/siteBrand'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
 import { applySiteIcon } from '@/utils/favicon'
@@ -109,6 +111,7 @@ const readExpandedGroups = () => {
 const { t, locale } = useI18n()
 const route = useRoute()
 const authStore = useAdminAuthStore()
+const site = useSiteBrandStore()
 const isDark = ref(false)
 const appVersion = ref('')
 const siteUrl = ref('')
@@ -754,9 +757,11 @@ onMounted(() => {
   }
   window.addEventListener('resize', handleResize)
 
-  // Fetch app version and site URL
+  const brandBeforeLoad = site.brand
   adminAPI.getPublicConfig().then((res) => {
     const payload = res.data?.data
+    // A settings save may have completed while the initial request was in flight.
+    if (site.brand === brandBeforeLoad) site.brand = payload?.brand ?? null
     applySiteIcon(payload?.brand?.site_icon)
     const ver = payload?.app_version
     if (typeof ver === 'string') {
@@ -782,13 +787,7 @@ onBeforeUnmount(() => {
         class="hidden md:flex border-r border-border bg-card flex-col sticky top-0 h-screen overflow-y-auto transition-all duration-300"
         :class="sidebarCollapsed ? 'w-16' : 'w-64'"
       >
-        <div class="py-6" :class="sidebarCollapsed ? 'px-2' : 'px-6'">
-          <div v-if="!sidebarCollapsed" class="text-xl font-semibold tracking-tight">
-            {{ t('admin.brand') }}
-          </div>
-          <div v-if="!sidebarCollapsed" class="text-xs text-muted-foreground mt-1">{{ t('admin.layout.controlRoom') }}</div>
-          <div v-if="sidebarCollapsed" class="text-lg font-semibold tracking-tight text-center">D&J</div>
-        </div>
+        <SidebarBrand :collapsed="sidebarCollapsed" />
         <div v-if="!sidebarCollapsed" class="px-3 pb-2">
           <Input
             v-model="navSearch"
@@ -901,12 +900,9 @@ onBeforeUnmount(() => {
       <Sheet v-model:open="mobileNavOpen">
         <SheetContent side="left" class="w-72 p-0 flex flex-col">
           <SheetTitle class="sr-only">{{ t('admin.layout.navigation') }}</SheetTitle>
-          <div class="px-6 py-6">
-            <div class="text-xl font-semibold tracking-tight">
-              {{ t('admin.brand') }}
-            </div>
-            <div class="text-xs text-muted-foreground mt-1">{{ t('admin.layout.controlRoom') }}</div>
-          </div>
+          <SheetDescription as-child class="text-foreground">
+            <SidebarBrand class="pr-12" />
+          </SheetDescription>
           <div class="px-3 pb-2">
             <Input
               v-model="navSearch"
@@ -969,7 +965,7 @@ onBeforeUnmount(() => {
       <div class="flex-1 flex flex-col min-w-0">
         <header class="flex items-center justify-between border-b border-border bg-background px-4 md:px-8 py-3 md:py-4 gap-2">
           <div class="flex items-center gap-3">
-            <Button size="icon-sm" variant="ghost" class="md:hidden" @click="mobileNavOpen = true">
+            <Button size="icon-sm" variant="ghost" class="md:hidden" :aria-label="t('admin.layout.navigation')" @click="mobileNavOpen = true">
               <Menu class="h-5 w-5" />
             </Button>
             <Button

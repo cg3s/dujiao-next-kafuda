@@ -891,7 +891,8 @@ const messages = {
     admin: {
       brand: 'Dujiao-Next Admin',
       layout: {
-        controlRoom: 'Dujiao-Next Admin 控制台',
+        controlRoom: '{name} 控制台',
+        collapsedBrand: 'D&J',
         workspace: 'Dujiao-Next Admin 后台',
         navigation: '导航菜单',
         collapseSidebar: '收起侧边栏',
@@ -3853,7 +3854,7 @@ const messages = {
           siteLogoTip: '用于主站导航栏、页脚及支持站点 Logo 的主题展示，与浏览器图标独立',
           siteDescription: '网站介绍',
           siteDescriptionPlaceholder: '例如：专业的在线工作室，为您提供优质的产品和服务。',
-          siteDescriptionTip: '显示在前台页脚的网站介绍文案，留空则使用默认文案',
+          siteDescriptionTip: '显示在前台页脚和后台菜单顶部，留空则使用默认文案',
           currency: '全站币种',
           currencyTip: '全站仅允许一种币种，商品价格自动继承该币种',
         },
@@ -6284,7 +6285,8 @@ const messages = {
     admin: {
       brand: 'Dujiao-Next Admin',
       layout: {
-        controlRoom: 'Dujiao-Next Admin 控制台',
+        controlRoom: '{name} 控制台',
+        collapsedBrand: 'D&J',
         workspace: 'Dujiao-Next Admin 後台',
         navigation: '導航選單',
         collapseSidebar: '收起側邊欄',
@@ -9246,7 +9248,7 @@ const messages = {
           siteLogoTip: '用於主站導覽列、頁尾及支援網站 Logo 的主題展示，與瀏覽器圖示獨立',
           siteDescription: '網站介紹',
           siteDescriptionPlaceholder: '例如：專業的線上工作室，為您提供優質的產品和服務。',
-          siteDescriptionTip: '顯示在前台頁尾的網站介紹文案，留空則使用預設文案',
+          siteDescriptionTip: '顯示在前台頁尾和後台選單頂部，留空則使用預設文案',
           currency: '全站幣種',
           currencyTip: '全站僅允許一種幣種，商品價格會自動繼承該幣種',
         },
@@ -11677,7 +11679,8 @@ const messages = {
     admin: {
       brand: 'Dujiao-Next Admin',
       layout: {
-        controlRoom: 'Dujiao-Next Admin Control Panel',
+        controlRoom: '{name} Control Panel',
+        collapsedBrand: 'D&J',
         workspace: 'Dujiao-Next Admin Workspace',
         navigation: 'Navigation',
         collapseSidebar: 'Collapse sidebar',
@@ -14639,7 +14642,7 @@ const messages = {
           siteLogoTip: 'Used by storefront branding areas such as the navbar/footer; separate from the browser favicon',
           siteDescription: 'Site description',
           siteDescriptionPlaceholder: 'e.g. Professional online studio providing quality products and services.',
-          siteDescriptionTip: 'Displayed in the front-end footer. Leave empty to use the default text',
+          siteDescriptionTip: 'Appears in the storefront footer and at the top of the admin menu. Leave blank to use the default text.',
           currency: 'Site currency',
           currencyTip: 'Only one currency is allowed across the site, and product prices inherit it automatically',
         },

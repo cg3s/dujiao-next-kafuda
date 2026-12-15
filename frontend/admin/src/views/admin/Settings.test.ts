@@ -1,5 +1,7 @@
 import { createApp, nextTick, type App } from 'vue'
+import { createPinia } from 'pinia'
 import { afterEach, expect, it, vi } from 'vitest'
+import { useSiteBrandStore } from '@/stores/siteBrand'
 import Settings from './Settings.vue'
 
 const api = vi.hoisted(() => {
@@ -44,7 +46,7 @@ const mountSettings = async (contact: Record<string, string>) => {
   api.getSettings.mockImplementation(({ key }) => ({ data: { data: key === 'site_config' ? { brand, contact } : null } }))
   api.getMedia.mockResolvedValue({ data: { data: { items: [{ id: 1, name: 'group.png', path: '/uploads/group.png' }] } } })
   document.body.append(host)
-  app = createApp(Settings)
+  app = createApp(Settings).use(createPinia())
   app.mount(host)
   await flush()
 }
@@ -68,6 +70,34 @@ const fillWechat = async (value: string) => {
   await nextTick()
 }
 const sitePayload = () => api.updateSettings.mock.calls.find(([payload]) => payload.key === 'site_config')?.[0].value
+
+it('only shares the saved site name and description with the menu', async () => {
+  await mountSettings({})
+  const site = useSiteBrandStore()
+  site.brand = { site_name: 'Original', site_description: { 'zh-CN': '旧介绍' } }
+  const edit = async (field: string, value: string) => {
+    const input = host.querySelector<HTMLInputElement>(`input[placeholder="admin.settings.brand.${field}Placeholder"]`)!
+    input.value = value
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await nextTick()
+  }
+  await edit('siteName', 'New name')
+  await edit('siteDescription', '新介绍')
+  expect(site.name).toBe('Original')
+  api.updateSettings.mockImplementation(async ({ key }) => {
+    if (key === 'site_config') throw new Error('save failed')
+  })
+  await click('admin.settings.actions.save')
+  api.updateSettings.mockReset()
+  expect(site.name).toBe('Original')
+  expect(site.description).toBe('旧介绍')
+
+  await click('admin.settings.actions.save')
+  expect(site.name).toBe('New name')
+  expect(site.description).toBe('新介绍')
+  await edit('siteDescription', '未保存')
+  expect(site.description).toBe('新介绍')
+})
 
 it('loads, replaces and clears WeChat contacts independently of site branding and other contacts', async () => {
   const links = { telegram: 'https://t.me/example', whatsapp: 'https://wa.me/123' }

@@ -4,6 +4,7 @@ import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { QrCode } from 'lucide-vue-next'
 import { adminAPI } from '@/api/admin'
+import { useSiteBrandStore } from '@/stores/siteBrand'
 import RichEditor from '@/components/RichEditor.vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -28,6 +29,7 @@ import AuroraSettingsPanel from './components/AuroraSettingsPanel.vue'
 import SpotlightSettingsPanel from './components/SpotlightSettingsPanel.vue'
 
 const { t } = useI18n()
+const site = useSiteBrandStore()
 const loading = ref(false)
 const smtpTabRef = ref<InstanceType<typeof SettingsSMTPTab>>()
 const captchaTabRef = ref<InstanceType<typeof SettingsCaptchaTab>>()
@@ -665,7 +667,7 @@ const saveSiteSettings = async (contact: typeof form.contact) => {
   const payload = {
     key: 'site_config',
     value: {
-      brand: form.brand,
+      brand: { ...form.brand, site_description: { ...form.brand.site_description } },
       currency: String(form.currency || 'CNY').trim().toUpperCase(),
       contact,
       seo: form.seo,
@@ -685,8 +687,10 @@ const saveSiteSettings = async (contact: typeof form.contact) => {
       },
     },
   }
-  await adminAPI.updateSettings(payload)
-  applySiteIcon(form.brand.site_icon)
+  const res = await adminAPI.updateSettings(payload)
+  const savedBrand = res?.data?.data?.brand ?? payload.value.brand
+  site.brand = savedBrand
+  applySiteIcon(savedBrand.site_icon)
 }
 
 const invoiceLookupData = reactive({
