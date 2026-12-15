@@ -10,6 +10,25 @@ import (
 
 func registerLive(router gin.IRoutes, svc *app.Service) {
 	const root = "/avanfinity/live/"
+	router.PUT(root+"webhook", command(svc, func(ctx *gin.Context, id uint, in app.HookInput) (any, error) {
+		return true, svc.Live.ConfigureHook(ctx.Request.Context(), id, in)
+	}))
+	router.POST(root+"webhook/retry", command(svc, func(ctx *gin.Context, id uint, in app.RetryInput) (any, error) {
+		return true, svc.Live.Retry(ctx.Request.Context(), id, in)
+	}))
+	router.GET(root+"webhook/events", func(ctx *gin.Context) {
+		actor, ok := operator(ctx, svc)
+		if !ok {
+			return
+		}
+		version, err := strconv.ParseUint(ctx.Query("version"), 10, 64)
+		if err != nil {
+			reply(ctx, nil, d.ErrInvalid)
+			return
+		}
+		result, err := svc.Live.Events(ctx.Request.Context(), actor, version)
+		reply(ctx, result, err)
+	})
 	router.GET(root+"config", func(ctx *gin.Context) {
 		id, ok := operator(ctx, svc)
 		if !ok {

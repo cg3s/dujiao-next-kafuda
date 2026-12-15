@@ -10,6 +10,23 @@ export interface LiveConnection {
   app_id_suffix: string
   sales_enabled: false
   live_writes_enabled: false
+  webhook: { path: string; enabled: boolean; configured: boolean; readable: boolean }
+}
+
+export type HookChange = { action: 'enable' | 'disable' | 'clear' }
+  | { action: 'save' | 'replace'; webhook_secret: string }
+
+export interface HookHistory {
+  events: Array<{
+    event_id: string
+    topic: string
+    order_id: string
+    revision: number | null
+    state: 'test' | 'unlinked' | 'pending' | 'working' | 'retry' | 'synced' | 'stale' | 'review'
+    attempts: number
+    received_at: string
+  }>
+  orders: Array<{ order: LiveOrder; synced_at: string }>
 }
 
 export interface LiveOrder {
@@ -56,6 +73,12 @@ export const merchant = {
     return value
   },
   access: (version: number, enabled: boolean) => api.put(root + 'config', { version, enabled }),
+  hook: (version: number, change: HookChange) => api.put(root + 'webhook', { version, ...change }),
+  async history(version: number): Promise<HookHistory> {
+    const { data } = await api.get(root + 'webhook/events', { params: { version } })
+    return data.data
+  },
+  retry: (version: number, event_id: string) => api.post(root + 'webhook/retry', { version, event_id }),
   save: (version: number, replace: boolean, app_id: string, app_secret: string) =>
     api.put(root + 'credentials', { version, action: replace ? 'replace' : 'save', app_id, app_secret }),
   clear: (version: number) => api.put(root + 'credentials', { version, action: 'clear' }),

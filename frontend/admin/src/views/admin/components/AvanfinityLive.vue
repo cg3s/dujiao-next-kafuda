@@ -11,6 +11,7 @@ import { confirmAction } from '@/utils/confirm'
 import { notifySuccess } from '@/utils/notify'
 import { formatDate } from '@/utils/format'
 import AvanfinityResults from './AvanfinityResults.vue'
+import AvanfinityWebhook from './AvanfinityWebhook.vue'
 
 const { t } = useI18n()
 const label = (key: string) => t('avanfinity.live.' + key)
@@ -153,6 +154,8 @@ onMounted(() => load())
       </div>
     </section>
 
+    <AvanfinityWebhook v-if="connection?.webhook && !editing" :key="connection.version" :connection="connection" :busy="busy"
+      @change="change => load(() => merchant.hook(connection!.version, change))" />
     <section v-if="available" class="min-w-0 space-y-4 rounded-xl border bg-card p-4 shadow-sm md:p-5">
       <div class="flex flex-wrap gap-2">
         <template v-for="resource in resources" :key="resource">

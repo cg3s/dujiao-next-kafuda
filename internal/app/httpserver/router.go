@@ -16,6 +16,7 @@ import (
 	adminauthzwiring "github.com/dujiao-next/internal/bootstrap/adminauthz"
 	adminuserwiring "github.com/dujiao-next/internal/bootstrap/adminuser"
 	affiliatebootstrap "github.com/dujiao-next/internal/bootstrap/affiliate"
+	avanfinitywiring "github.com/dujiao-next/internal/bootstrap/avanfinity"
 	catalogproductbootstrap "github.com/dujiao-next/internal/bootstrap/catalogproduct"
 	channelwiring "github.com/dujiao-next/internal/bootstrap/channelapi"
 	channeluserwiring "github.com/dujiao-next/internal/bootstrap/channeluser"
@@ -289,6 +290,9 @@ func SetupRouter(cfg *config.Config, c *container.Container) *gin.Engine {
 	registerChannelRoutes(apiV1, c, channelHandler, channelMemberLevelHandler, channelGiftCardHandler, channelAffiliateHandler, channelTelegramBotHandler, channelWalletHandler, redisClient, channelAPIRule)
 	quefaWebhookHandler := quefawiring.NewWebhookHandler(c.Quefa)
 	registerPaymentCallbackRoutes(apiV1, paymentCallbackHandler, paymentWebhookHandler, paymentEpayRedirectHandler, quefaWebhookHandler, redisClient, callbackRule)
+	avanfinityRule := callbackRule
+	avanfinityRule.Prefix += ":avanfinity"
+	avanfinitywiring.RegisterWebhook(apiV1.Group("", middleware.RateLimitMiddleware(redisClient, avanfinityRule, middleware.KeyByIP)), c.DirectPlugins[constants.FulfillmentTypeAvanfinity])
 	registerAdminRoutes(r, apiV1, cfg, c, adminLoginHandler, admin2FAHandler, adminUser2FAHandler, adminUserHandler, adminAuthzHandler, adminFulfillmentHandler, adminOrderHandler, adminOrderRefundHandler, adminContentHandler, adminDashboardHandler, adminMemberLevelHandler, adminApiCredentialHandler, adminAuditLogHandler, adminCardSecretHandler, adminCatalogCategoryHandler, adminCatalogProductHandler, adminCatalogProductMappingHandler, adminCouponHandler, adminGiftCardHandler, adminPromotionHandler, adminNotificationHandler, adminProcurementHandler, adminResellerManagementHandler, adminResellerProfileDetailHandler, adminResellerSiteConfigHandler, adminResellerProductSettingHandler, adminResellerOperationsHandler, adminResellerFinanceHandler, adminSettingsHandler, adminWalletHandler, adminPaymentHandler, adminPaymentChannelHandler, redisClient, adminLoginRule)
 
 	// 健康检查

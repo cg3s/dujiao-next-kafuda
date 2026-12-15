@@ -27,7 +27,7 @@ func (s *Store) SaveConnection(ctx context.Context, cfg d.LiveConfig) error {
 		result = db.Clauses(clause.OnConflict{DoNothing: true}).Create(&cfg)
 	} else {
 		result = db.Model(&d.LiveConfig{}).Where("id = ? AND version = ?", 1, cfg.Version-1).
-			Select("Version", "Enabled", "Encrypted", "UpdatedBy", "UpdatedAt").Updates(&cfg)
+			Select("Version", "Enabled", "Encrypted", "WebhookEnabled", "WebhookEncrypted", "UpdatedBy", "UpdatedAt").Updates(&cfg)
 	}
 	if result.Error != nil {
 		return result.Error

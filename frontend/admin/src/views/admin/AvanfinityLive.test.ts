@@ -8,7 +8,7 @@ import AvanfinityLive from './components/AvanfinityLive.vue'
 const api = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }))
 vi.mock('@/api/client', () => ({ api }))
 vi.mock('@/stores/auth', () => ({ useAdminAuthStore: () => ({ hasPermission: () => true }) }))
-vi.mock('@/utils/notify', () => ({ notifySuccess: vi.fn() }))
+vi.mock('@/utils/notify', () => ({ notifySuccess: vi.fn(), notifyError: vi.fn() }))
 vi.mock('@/utils/confirm', () => ({ confirmAction: () => Promise.resolve(true) }))
 
 const root = '/admin/avanfinity/live/'
@@ -121,12 +121,62 @@ describe('Avanfinity read-only integration', () => {
     expect(api.put).not.toHaveBeenCalled()
   })
 
+  it('copies the public URL, separates credentials and enables only signed callbacks', async () => {
+    const webhook = { path: '/api/v1/webhooks/avanfinity/default', configured: false, enabled: false, readable: false }
+    const cfg = { ...fixture(), version: 2, configured: true, readable: true, enabled: true, webhook }
+    api.get.mockImplementation(async (path: string) => {
+      if (path === root + 'config') return response({ ...cfg, webhook: { ...webhook } })
+      if (path === root + 'webhook/events') return response({ orders: [], events: [{
+        event_id: 'evt_00000001_00000002_00000003_00000004', topic: 'webhook.test', state: 'test',
+        received_at: '2026-12-15T11:00:00Z', order_id: '',
+      }] })
+      throw new Error('unexpected route')
+    })
+    api.put.mockImplementation(async (path: string, body) => {
+      expect(path).toBe(root + 'webhook')
+      cfg.version++
+      if (body.action === 'save') Object.assign(webhook, { configured: true, readable: true })
+      if (body.action === 'enable') webhook.enabled = true
+    })
+    const copy = vi.fn().mockResolvedValue(undefined)
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: copy }, configurable: true })
+    try {
+      await render()
+      btn('hook.copy')!.click()
+      await flush()
+      expect(copy).toHaveBeenCalledWith(window.location.origin + '/api/v1/webhooks/avanfinity/default')
+      expect(switches()[2]!.disabled).toBe(true)
+      const field = host.querySelector<HTMLInputElement>('input[type=password]')!
+      input(field, 'sk_' + 'b'.repeat(64))
+      await flush()
+      expect(btn('hook.save')!.disabled).toBe(true)
+      const value = 'whsec_' + 'a'.repeat(64)
+      input(field, value)
+      await flush()
+      btn('hook.save')!.click()
+      await flush()
+      expect(api.put).toHaveBeenCalledWith(root + 'webhook', { action: 'save', version: 2, webhook_secret: value })
+      expect(host.innerHTML).not.toContain(value)
+      switches()[2]!.click()
+      await flush()
+      expect(api.put).toHaveBeenLastCalledWith(root + 'webhook', { action: 'enable', version: 3 })
+      expect(switches()[1]!.disabled).toBe(true)
+      expect(host.textContent).toContain(label('hook.states.test'))
+    } finally {
+      if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard)
+      else Reflect.deleteProperty(navigator, 'clipboard')
+    }
+  })
+
   it('keeps all locales aligned', () => {
     const base = avanfinityMessages['zh-CN'].live
     for (const locale of Object.values(avanfinityMessages)) {
       expect(Object.keys(locale.live)).toEqual(Object.keys(base))
       expect(Object.keys(locale.live.states)).toEqual(Object.keys(base.states))
       expect(Object.keys(locale.live.amounts)).toEqual(Object.keys(base.amounts))
+      expect(Object.keys(locale.live.hook)).toEqual(Object.keys(base.hook))
+      expect(Object.keys(locale.live.hook.states)).toEqual(Object.keys(base.hook.states))
     }
   })
 })

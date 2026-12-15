@@ -18,12 +18,14 @@ var (
 // LiveConfig is independent of the simulator. No sales or upstream payment
 // flags are persisted while the supplier requires full account credentials.
 type LiveConfig struct {
-	ID        uint `gorm:"primaryKey;autoIncrement:false"`
-	Version   uint64
-	Enabled   bool
-	Encrypted string `json:"-"`
-	UpdatedBy uint
-	UpdatedAt time.Time
+	ID               uint `gorm:"primaryKey;autoIncrement:false"`
+	Version          uint64
+	Enabled          bool
+	Encrypted        string `json:"-"`
+	WebhookEnabled   bool   `gorm:"not null;default:false"`
+	WebhookEncrypted string `json:"-"`
+	UpdatedBy        uint
+	UpdatedAt        time.Time
 }
 
 func (LiveConfig) TableName() string { return "avanfinity_live_settings" }

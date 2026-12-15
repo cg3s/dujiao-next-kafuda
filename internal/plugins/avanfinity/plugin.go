@@ -38,6 +38,9 @@ func (Plugin) RBACRules() []directfulfillment.RBACRule {
 		{Role: "integration", Object: "/admin/avanfinity/config", Action: "PUT"},
 		{Role: "integration", Object: "/admin/avanfinity/live/config", Action: "PUT"},
 		{Role: "integration", Object: "/admin/avanfinity/live/credentials", Action: "PUT"},
+		{Role: "integration", Object: "/admin/avanfinity/live/webhook", Action: "PUT"},
+		{Role: "integration", Object: "/admin/avanfinity/live/webhook/events", Action: "GET"},
+		{Role: "integration", Object: "/admin/avanfinity/live/webhook/retry", Action: "POST"},
 	}
 	for _, path := range []string{"config", "plans", "products", "quotes", "balance", "orders", "orders/:id"} {
 		rules = append(rules, directfulfillment.RBACRule{Role: "integration", Object: "/admin/avanfinity/live/" + path, Action: "GET"})

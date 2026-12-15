@@ -172,10 +172,11 @@ func validUUID(value string) bool {
 }
 
 func validOrder(o d.SupplierOrder) bool {
+	updated, _ := d.OrderTime(o.Updated)
 	return validUUID(o.ID) && planKey.MatchString(o.Plan) && o.Revision != nil && *o.Revision >= 0 &&
 		code.MatchString(o.Status) && code.MatchString(o.Operation) && code.MatchString(o.Payment.Status) &&
 		code.MatchString(o.Processing.Status) && o.Payment.TargetConfirmed != nil && o.Processing.Active != nil &&
-		timestamp(o.Updated)
+		!updated.IsZero()
 }
 
 func (r *reader) Orders(ctx context.Context, page int) (d.OrderPage, error) {

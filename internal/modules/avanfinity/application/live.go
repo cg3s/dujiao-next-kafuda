@@ -17,32 +17,36 @@ var (
 )
 
 type ReadOnly struct {
-	store   c.LiveStore
-	key     []byte
-	factory c.ReaderFactory
+	store      c.LiveStore
+	key        []byte
+	webhookKey []byte
+	wake       chan struct{}
+	factory    c.ReaderFactory
 }
 
 func NewReadOnly(store c.LiveStore, appKey string, factory c.ReaderFactory) *ReadOnly {
-	r := &ReadOnly{store: store, factory: factory}
+	r := &ReadOnly{store: store, factory: factory, wake: make(chan struct{}, 1)}
 	switch strings.TrimSpace(appKey) {
 	case "", "change-me-32-byte-secret-key!!", "your-secret-key-change-in-production-please":
 		// Leave the simulator and other plugins operational on unconfigured sites.
 	default:
 		r.key = crypto.DeriveKey("avanfinity/merchant/v1:" + appKey)
+		r.webhookKey = crypto.DeriveKey("avanfinity/webhook/v1:" + appKey)
 	}
 	return r
 }
 
 type LiveStatus struct {
-	Mode       string `json:"mode"`
-	Version    uint64 `json:"version"`
-	Enabled    bool   `json:"enabled"`
-	Configured bool   `json:"configured"`
-	KeyReady   bool   `json:"key_ready"`
-	Readable   bool   `json:"readable"`
-	Suffix     string `json:"app_id_suffix"`
-	Sales      bool   `json:"sales_enabled"`
-	Writes     bool   `json:"live_writes_enabled"`
+	Mode       string     `json:"mode"`
+	Version    uint64     `json:"version"`
+	Enabled    bool       `json:"enabled"`
+	Configured bool       `json:"configured"`
+	KeyReady   bool       `json:"key_ready"`
+	Readable   bool       `json:"readable"`
+	Suffix     string     `json:"app_id_suffix"`
+	Sales      bool       `json:"sales_enabled"`
+	Writes     bool       `json:"live_writes_enabled"`
+	Webhook    HookStatus `json:"webhook"`
 }
 
 func (r *ReadOnly) credentials(cfg d.LiveConfig) (string, string, error) {
@@ -66,6 +70,7 @@ func (r *ReadOnly) Status(ctx context.Context, actor uint) (LiveStatus, error) {
 		return LiveStatus{}, err
 	}
 	view := LiveStatus{Mode: "read_only", Version: cfg.Version, Configured: cfg.Encrypted != "", Enabled: cfg.Enabled, KeyReady: len(r.key) > 0}
+	view.Webhook = r.hookStatus(cfg)
 	if id, _, err := r.credentials(cfg); err == nil {
 		view.Readable = true
 		view.Suffix = id[len(id)-6:]
@@ -128,6 +133,8 @@ func (r *ReadOnly) SaveMerchant(ctx context.Context, actor uint, in MerchantInpu
 		return d.ErrInvalid
 	}
 	cfg.Enabled = false
+	cfg.WebhookEnabled = false
+	cfg.WebhookEncrypted = ""
 	cfg.UpdatedBy = actor
 	return r.store.SaveConnection(ctx, cfg)
 }
@@ -146,6 +153,9 @@ func (r *ReadOnly) SetAccess(ctx context.Context, actor uint, in AccessInput) er
 		}
 	}
 	cfg.Enabled = *in.Enabled
+	if !cfg.Enabled {
+		cfg.WebhookEnabled = false
+	}
 	cfg.UpdatedBy = actor
 	return r.store.SaveConnection(ctx, cfg)
 }

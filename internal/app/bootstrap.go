@@ -7,7 +7,9 @@ import (
 	"github.com/dujiao-next/internal/app/httpserver"
 	"github.com/dujiao-next/internal/app/jobs"
 	jobconsumer "github.com/dujiao-next/internal/app/jobs/consumer"
+	avanfinitywiring "github.com/dujiao-next/internal/bootstrap/avanfinity"
 	"github.com/dujiao-next/internal/config"
+	"github.com/dujiao-next/internal/constants"
 )
 
 // BuildRunner 构建服务运行器
@@ -29,6 +31,9 @@ func BuildRunner(cfg *config.Config, mode string) (*Runner, error) {
 		addr := cfg.Server.Host + ":" + cfg.Server.Port
 		httpService := NewHTTPService(addr, engine)
 		services = append(services, httpService)
+		if worker := avanfinitywiring.NewWebhookWorker(dependencies.DirectPlugins[constants.FulfillmentTypeAvanfinity]); worker != nil {
+			services = append(services, worker)
+		}
 	}
 
 	// 初始化 Worker 服务

@@ -10,7 +10,9 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-func Models() []any { return []any{&d.Config{}, &d.Product{}, &d.Order{}, &d.LiveConfig{}} }
+func Models() []any {
+	return []any{&d.Config{}, &d.Product{}, &d.Order{}, &d.LiveConfig{}, &d.WebhookEvent{}, &d.SyncedOrder{}}
+}
 
 type Store struct{ db *gorm.DB }
 
