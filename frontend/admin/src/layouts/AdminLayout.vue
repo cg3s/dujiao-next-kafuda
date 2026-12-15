@@ -490,6 +490,12 @@ const navGroups = computed<NavGroup[]>(() => {
           permission: 'GET:/admin/kafuda-gpt/config',
         },
         {
+          label: t('avanfinity.entry'),
+          to: '/avanfinity',
+          icon: Zap,
+          permission: 'GET:/admin/avanfinity/catalog',
+        },
+        {
           label: t('admin.navItems.quefaDirect'),
           to: '/quefa-hosted',
           icon: Zap,

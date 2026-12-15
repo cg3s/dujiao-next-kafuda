@@ -193,6 +193,12 @@ const router = createRouter({
             component: templateView('Payment', paymentViewLoader),
         },
         {
+            path: '/me/avanfinity-preview/:checkoutKey',
+            name: 'avanfinity-preview',
+            component: () => import('../views/AvanfinityPreview.vue'),
+            props: true,
+        },
+        {
             // Authenticated with the admin session only. Never redirect to member login.
             path: '/me/assist/:userId(\\d+)',
             name: 'admin-user-view',

@@ -4,6 +4,7 @@ import { useDebounceFn } from '@vueuse/core'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
+import { useAdminAuthStore } from '@/stores/auth'
 import type { AdminProduct, AdminCategory, AdminProductSKU } from '@/api/types'
 import IdCell from '@/components/IdCell.vue'
 import { getFirstImageUrl } from '@/utils/image'
@@ -23,6 +24,7 @@ import { buildAdminCategoryPath, createAdminCategoryMap, createAdminCategoryChil
 import { formatWholesaleTierScopeLabel, wholesaleTierScopeValue } from '@/utils/wholesalePricing'
 
 const { t, locale } = useI18n()
+const auth = useAdminAuthStore()
 const loading = ref(false)
 const searchQuery = ref('')
 const stockStatus = ref('all')
@@ -520,7 +522,12 @@ watch(
   <div class="space-y-6">
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <h1 class="text-2xl font-semibold">{{ t('admin.products.title') }}</h1>
-      <Button class="w-full sm:w-auto" @click="openCreateModal">{{ t('admin.products.create') }}</Button>
+      <div class="flex flex-wrap gap-2">
+        <Button v-if="auth.hasPermission('GET:/admin/avanfinity/catalog')" variant="outline" as-child>
+          <router-link to="/avanfinity">{{ t('avanfinity.entry') }}</router-link>
+        </Button>
+        <Button class="grow sm:grow-0" @click="openCreateModal">{{ t('admin.products.create') }}</Button>
+      </div>
     </div>
 
     <div class="rounded-xl border border-border bg-card p-4 shadow-sm">

@@ -3,7 +3,7 @@
     <!-- 首次访问还不知道站点用哪套模板时先不渲染外壳，等配置返回（见 shellReady） -->
     <template v-if="shellReady">
       <!-- Keep the current shopper's navbar, cart and account controls out of the support view. -->
-      <ErrorBoundary v-if="isAdminUserView">
+      <ErrorBoundary v-if="isAdminPreview">
         <RouterView :key="route.path" />
       </ErrorBoundary>
       <!-- vault 模板：自带顶栏/页脚的外壳包裹页面（控制台仍走下方分支） -->
@@ -99,9 +99,9 @@ const appStore = useAppStore()
 const route = useRoute()
 const router = useRouter()
 // A cached template can mount before the initial route's async component loads.
-const isAdminUserView = computed(() => {
+const isAdminPreview = computed(() => {
   const page = route.matched.length ? route : router.resolve(router.options.history.location)
-  return page.name === 'admin-user-view'
+  return page.name === 'admin-user-view' || page.name === 'avanfinity-preview'
 })
 const isResellerConsole = computed(() => route.meta.resellerConsole === true)
 // getActiveTemplate 读取 appStore.config（响应式），config 加载后会重新计算

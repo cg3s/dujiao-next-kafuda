@@ -382,6 +382,12 @@ const routes = [
         meta: { permission: 'GET:/admin/kafuda-gpt/config' },
       },
       {
+        path: 'avanfinity',
+        name: 'avanfinity',
+        component: () => import('@/views/admin/AvanfinityDirect.vue'),
+        meta: { permission: 'GET:/admin/avanfinity/catalog' },
+      },
+      {
         path: 'quefa-hosted',
         name: 'quefa-hosted',
         component: () => import('@/views/admin/QuefaDirect.vue'),
