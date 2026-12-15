@@ -200,6 +200,12 @@ const router = createRouter({
             meta: { requiresUserAuth: true }
         },
         {
+            path: '/vcards',
+            name: 'virtual-cards',
+            component: () => import('../views/VirtualCards.vue'),
+            meta: { requiresUserAuth: true }
+        },
+        {
             path: '/me/enterprise',
             name: 'personal-center-enterprise',
             component: templateView('PersonalCenter', () => import('../views/PersonalCenter.vue')),

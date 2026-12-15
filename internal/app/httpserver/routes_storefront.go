@@ -24,6 +24,7 @@ import (
 	resellertransport "github.com/dujiao-next/internal/modules/reseller/transport/http/user"
 	publicconfigtransport "github.com/dujiao-next/internal/modules/settings/transport/http/public"
 	smsverifytransport "github.com/dujiao-next/internal/modules/smsverify/transport/http"
+	vcardhttp "github.com/dujiao-next/internal/modules/vcard/transport/http"
 	wallettransport "github.com/dujiao-next/internal/modules/wallet/transport/http"
 
 	"github.com/gin-gonic/gin"
@@ -199,6 +200,10 @@ func registerStorefrontRoutes(
 			)
 		}
 
+		if c.VCard != nil {
+			rule := middleware.RateLimitRule{Prefix: loginRule.Prefix + ":vcard", WindowSeconds: 60, MaxRequests: 12, BlockSeconds: 60, MessageKey: "error.rate_limited"}
+			vcardhttp.RegisterUserRoutes(user.Group("", middleware.RequireMainTenant("error.forbidden")), c.VCard.Handler, middleware.RateLimitMiddleware(redisClient, rule, middleware.KeyByUserID))
+		}
 		// 企业会员邮箱认证与个人优惠券（强制登录 + 限流）
 		if c.Enterprise != nil && c.Enterprise.UserHandler != nil {
 			entVerifyLimit := middleware.RateLimitRule{

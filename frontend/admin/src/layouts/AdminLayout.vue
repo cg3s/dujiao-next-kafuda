@@ -195,6 +195,19 @@ const navGroups = computed<NavGroup[]>(() => {
       ],
     },
     {
+      id: 'vcards',
+      label: t('vcard.title'),
+      icon: WalletCards,
+      items: [
+        { label: t('vcard.settings'), to: '/vcards/settings', icon: CreditCard, permission: 'GET:/admin/vcards/settings' },
+        { label: t('vcard.products'), to: '/vcards/products', icon: WalletCards, permission: 'GET:/admin/vcards/products' },
+        { label: t('vcard.cards'), to: '/vcards/cards', icon: CreditCard, permission: 'GET:/admin/vcards/cards' },
+        { label: t('vcard.accounts'), to: '/vcards/accounts', icon: UserRound, permission: 'GET:/admin/vcards/accounts' },
+        { label: t('vcard.operations'), to: '/vcards/operations', icon: ReceiptText, permission: 'GET:/admin/vcards/operations' },
+        { label: t('vcard.audit'), to: '/vcards/audit', icon: ShieldCheck, permission: 'GET:/admin/vcards/audit' },
+      ],
+    },
+    {
       id: 'payments',
       label: t('admin.navGroups.paymentManagement'),
       icon: CreditCard,

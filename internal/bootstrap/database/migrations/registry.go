@@ -40,6 +40,7 @@ import (
 	siteconnectiondomain "github.com/dujiao-next/internal/modules/siteconnection/domain"
 	smsverifydomain "github.com/dujiao-next/internal/modules/smsverify/domain"
 	broadcastdomain "github.com/dujiao-next/internal/modules/telegram/broadcast/domain"
+	vcardstore "github.com/dujiao-next/internal/modules/vcard/infrastructure/gormstore"
 	walletdomain "github.com/dujiao-next/internal/modules/wallet/domain"
 	"github.com/dujiao-next/internal/plugin/directfulfillment"
 	_ "github.com/dujiao-next/internal/plugins/kafudagpt"
@@ -127,6 +128,9 @@ func AutoMigrate() error {
 		}
 	}
 	if err := resellerstore.Migrate(db); err != nil {
+		return err
+	}
+	if err := db.AutoMigrate(vcardstore.Models()...); err != nil {
 		return err
 	}
 	if err := db.AutoMigrate(enterprisegormstore.AutoMigrateModels()...); err != nil {

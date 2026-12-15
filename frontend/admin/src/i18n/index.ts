@@ -1,7 +1,9 @@
 import { createI18n } from 'vue-i18n'
+import { vcardMessages } from './vcard'
 
 const messages = {
   'zh-CN': {
+    vcard: vcardMessages['zh-CN'],
     quefa: {
       type: 'Quefa 托管直充',
       title: 'Quefa 托管直充配置',
@@ -5597,6 +5599,7 @@ const messages = {
     },
   },
   'zh-TW': {
+    vcard: vcardMessages['zh-TW'],
     quefa: {
       type: 'Quefa 託管直充',
       title: 'Quefa 託管直充設定',
@@ -11192,6 +11195,7 @@ const messages = {
     },
   },
   'en-US': {
+    vcard: vcardMessages['en-US'],
     quefa: {
       type: 'Quefa Hosted Recharge',
       title: 'Quefa Hosted Recharge Configuration',
