@@ -8,13 +8,15 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useAdminAuthStore } from '@/stores/auth'
 import { adminAPI, type CaptchaPayload } from '@/api/admin'
-import { applySiteIcon } from '@/utils/favicon'
+import { useSiteBrandStore } from '@/stores/siteBrand'
 import ImageCaptcha from '@/components/captcha/ImageCaptcha.vue'
 import TurnstileCaptcha from '@/components/captcha/TurnstileCaptcha.vue'
 
 const { t } = useI18n()
 const router = useRouter()
 const authStore = useAdminAuthStore()
+const site = useSiteBrandStore()
+let disposed = false
 
 type Step = 'password' | 'totp'
 const step = ref<Step>('password')
@@ -162,8 +164,9 @@ const loadCaptchaConfig = async () => {
   loadingCaptcha.value = true
   try {
     const res = await adminAPI.getPublicConfig()
-    const payload = res.data?.data as any
-    applySiteIcon(payload?.brand?.site_icon)
+    if (disposed) return
+    const payload = res.data?.data
+    site.applyConfig(payload)
     captchaConfig.value = payload?.captcha || null
   } catch {
     captchaConfig.value = null
@@ -177,6 +180,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  disposed = true
   stopCountdown()
 })
 </script>

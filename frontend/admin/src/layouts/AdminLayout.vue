@@ -62,7 +62,6 @@ import { useAdminAuthStore } from '@/stores/auth'
 import { useSiteBrandStore } from '@/stores/siteBrand'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
-import { applySiteIcon } from '@/utils/favicon'
 import { adminUrl } from '@/utils/adminBase'
 
 interface NavGroupItem {
@@ -741,11 +740,6 @@ onMounted(() => {
     applyTheme(prefersDark ? 'dark' : 'light')
   }
 
-  const savedLocale = localStorage.getItem('admin_locale')
-  if (savedLocale) {
-    applyLocale(savedLocale)
-  }
-
   // Initialize sidebar collapse state
   const savedCollapsed = localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY)
   if (savedCollapsed !== null) {
@@ -761,8 +755,7 @@ onMounted(() => {
   adminAPI.getPublicConfig().then((res) => {
     const payload = res.data?.data
     // A settings save may have completed while the initial request was in flight.
-    if (site.brand === brandBeforeLoad) site.brand = payload?.brand ?? null
-    applySiteIcon(payload?.brand?.site_icon)
+    if (site.brand === brandBeforeLoad) site.applyConfig(payload)
     const ver = payload?.app_version
     if (typeof ver === 'string') {
       appVersion.value = ver

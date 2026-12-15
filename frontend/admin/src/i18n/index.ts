@@ -892,6 +892,7 @@ const messages = {
       brand: 'Dujiao-Next Admin',
       layout: {
         controlRoom: '{name} 控制台',
+        documentTitle: '{title}-Admin',
         collapsedBrand: 'D&J',
         workspace: 'Dujiao-Next Admin 后台',
         navigation: '导航菜单',
@@ -6286,6 +6287,7 @@ const messages = {
       brand: 'Dujiao-Next Admin',
       layout: {
         controlRoom: '{name} 控制台',
+        documentTitle: '{title}-Admin',
         collapsedBrand: 'D&J',
         workspace: 'Dujiao-Next Admin 後台',
         navigation: '導航選單',
@@ -11680,6 +11682,7 @@ const messages = {
       brand: 'Dujiao-Next Admin',
       layout: {
         controlRoom: '{name} Control Panel',
+        documentTitle: '{title}-Admin',
         collapsedBrand: 'D&J',
         workspace: 'Dujiao-Next Admin Workspace',
         navigation: 'Navigation',

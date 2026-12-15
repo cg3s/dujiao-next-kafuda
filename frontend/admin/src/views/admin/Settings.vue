@@ -15,7 +15,6 @@ import { Textarea } from '@/components/ui/textarea'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { notifyError, notifySuccess } from '@/utils/notify'
-import { applySiteIcon } from '@/utils/favicon'
 import { getImageUrl } from '@/utils/image'
 import { orderEmailSceneKeys } from '@/utils/orderEmailTemplates'
 import MediaPicker from '@/components/admin/MediaPicker.vue'
@@ -670,7 +669,7 @@ const saveSiteSettings = async (contact: typeof form.contact) => {
       brand: { ...form.brand, site_description: { ...form.brand.site_description } },
       currency: String(form.currency || 'CNY').trim().toUpperCase(),
       contact,
-      seo: form.seo,
+      seo: { ...form.seo, title: { ...form.seo.title } },
       about: form.about,
       legal: form.legal,
       scripts: form.scripts,
@@ -688,9 +687,11 @@ const saveSiteSettings = async (contact: typeof form.contact) => {
     },
   }
   const res = await adminAPI.updateSettings(payload)
-  const savedBrand = res?.data?.data?.brand ?? payload.value.brand
-  site.brand = savedBrand
-  applySiteIcon(savedBrand.site_icon)
+  const saved = res?.data?.data
+  site.applyConfig({
+    brand: saved?.brand ?? payload.value.brand,
+    seo: saved?.seo ?? payload.value.seo,
+  })
 }
 
 const invoiceLookupData = reactive({
