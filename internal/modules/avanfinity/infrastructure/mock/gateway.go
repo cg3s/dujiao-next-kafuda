@@ -39,6 +39,17 @@ func ValidScenario(s string) bool {
 	return false
 }
 
+// Reconcile models a later, independently verified entitlement on the same
+// order. It is available only after observing an ambiguous fixture.
+func Reconcile(request, plan, scenario string) d.Evidence {
+	if scenario != "partial" && scenario != "unconfirmed" {
+		return d.Evidence{}
+	}
+	e := Lookup(request, plan, "success", true)
+	e.Revision = 3
+	return e
+}
+
 // Lookup uses a stable synthetic UUID, so losing the acceptance response or
 // restarting the server never changes the identity of a simulated charge.
 func Lookup(request, plan, scenario string, final bool) d.Evidence {

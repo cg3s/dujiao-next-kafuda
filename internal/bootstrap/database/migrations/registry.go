@@ -43,6 +43,7 @@ import (
 	vcardstore "github.com/dujiao-next/internal/modules/vcard/infrastructure/gormstore"
 	walletdomain "github.com/dujiao-next/internal/modules/wallet/domain"
 	"github.com/dujiao-next/internal/plugin/directfulfillment"
+	_ "github.com/dujiao-next/internal/plugins/avanfinity"
 	_ "github.com/dujiao-next/internal/plugins/kafudagpt"
 )
 

@@ -24,6 +24,7 @@ import (
 	paymentprovider "github.com/dujiao-next/internal/modules/payment/infrastructure/gateway/provider"
 	"github.com/dujiao-next/internal/platform/database/gormdb"
 	"github.com/dujiao-next/internal/plugin/directfulfillment"
+	_ "github.com/dujiao-next/internal/plugins/avanfinity"
 	_ "github.com/dujiao-next/internal/plugins/kafudagpt"
 	_ "github.com/dujiao-next/internal/plugins/quefa"
 	"github.com/dujiao-next/internal/queue"

@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/dujiao-next/internal/plugin/directfulfillment"
+	_ "github.com/dujiao-next/internal/plugins/avanfinity"
 	_ "github.com/dujiao-next/internal/plugins/kafudagpt"
 )
 
