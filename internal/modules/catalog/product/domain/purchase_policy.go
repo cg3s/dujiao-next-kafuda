@@ -72,6 +72,43 @@ func NormalizeStockDisplayMode(raw string) string {
 	}
 }
 
+// NormalizeRoutePath 校验并归一化站内功能直达路径（仅允许单斜杠开头的相对路由，如 /sms、/vcards）。
+// 空字符串表示普通商品；非法外链、协议相对路径、控制字符或保留后端前缀返回 false。
+func NormalizeRoutePath(raw string) (string, bool) {
+	value := strings.TrimSpace(raw)
+	if value == "" {
+		return "", true
+	}
+	if len(value) > 255 || !strings.HasPrefix(value, "/") || strings.HasPrefix(value, "//") {
+		return "", false
+	}
+	for _, r := range value {
+		if r <= 0x20 || r == 0x7f || r == '\\' {
+			return "", false
+		}
+	}
+	pathPart := value
+	suffix := ""
+	if idx := strings.IndexAny(value, "?#"); idx >= 0 {
+		pathPart = value[:idx]
+		suffix = value[idx:]
+	}
+	if strings.Contains(pathPart, "..") || strings.Contains(pathPart, "//") {
+		return "", false
+	}
+	pathPart = strings.TrimRight(pathPart, "/")
+	if pathPart == "" {
+		return "", false
+	}
+	lowerPath := strings.ToLower(pathPart)
+	for _, blocked := range []string{"/api", "/uploads", "/health"} {
+		if lowerPath == blocked || strings.HasPrefix(lowerPath, blocked+"/") {
+			return "", false
+		}
+	}
+	return pathPart + suffix, true
+}
+
 // ValidateCategoryAssignment 禁止把商品直接分配给拥有子分类的父分类。
 func ValidateCategoryAssignment(categoryRepo CategoryAssignmentRepository, categoryID uint, currentCategoryID uint, invalidError error) error {
 	if categoryID == 0 || categoryRepo == nil {

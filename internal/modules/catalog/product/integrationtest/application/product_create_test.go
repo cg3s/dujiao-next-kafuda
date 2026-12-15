@@ -816,3 +816,80 @@ func TestProductServiceCreateAffiliateRateDefaults(t *testing.T) {
 		t.Fatalf("explicit rate should be stored, got %+v", got.AffiliateRatePercent)
 	}
 }
+
+func TestCreateAndUpdateProductRoutePath(t *testing.T) {
+	svc, db := newProductServiceForTest(t)
+	category := categorydomain.Category{
+		Slug:     "value-added",
+		NameJSON: jsonmap.JSON{"zh-CN": "增值服务"},
+	}
+	if err := db.Create(&category).Error; err != nil {
+		t.Fatalf("create category failed: %v", err)
+	}
+
+	// Reject external URL as route_path
+	if _, err := svc.Write.Create(productwrite.CreateProductInput{
+		CategoryID:      category.ID,
+		Slug:            "bad-route",
+		TitleJSON:       map[string]interface{}{"zh-CN": "Bad"},
+		PriceAmount:     decimal.Zero,
+		PurchaseType:    constants.ProductPurchaseMember,
+		FulfillmentType: constants.FulfillmentTypeManual,
+		RoutePath:       "https://evil.example/sms",
+		RoutePathSet:    true,
+	}); !errors.Is(err, productcontract.ErrProductRoutePathInvalid) {
+		t.Fatalf("expected ErrProductRoutePathInvalid, got %v", err)
+	}
+
+	// Allow creating a 0-priced /sms entry product and normalize trailing slash
+	created, err := svc.Write.Create(productwrite.CreateProductInput{
+		CategoryID:      category.ID,
+		Slug:            "codex-sms",
+		TitleJSON:       map[string]interface{}{"zh-CN": "Codex接码"},
+		PriceAmount:     decimal.Zero,
+		PurchaseType:    constants.ProductPurchaseMember,
+		FulfillmentType: constants.FulfillmentTypeManual,
+		RoutePath:       "/sms/",
+		RoutePathSet:    true,
+	})
+	if err != nil {
+		t.Fatalf("create route_path product failed: %v", err)
+	}
+	if created.RoutePath != "/sms" {
+		t.Fatalf("created route_path = %q, want /sms", created.RoutePath)
+	}
+
+	// Update omitting RoutePathSet preserves existing /sms route_path
+	preserved, err := svc.Write.Update(strconv.FormatUint(uint64(created.ID), 10), productwrite.CreateProductInput{
+		CategoryID:      category.ID,
+		Slug:            "codex-sms",
+		TitleJSON:       map[string]interface{}{"zh-CN": "Codex接码"},
+		PriceAmount:     decimal.Zero,
+		PurchaseType:    constants.ProductPurchaseMember,
+		FulfillmentType: constants.FulfillmentTypeManual,
+	})
+	if err != nil {
+		t.Fatalf("update preserving route_path failed: %v", err)
+	}
+	if preserved.RoutePath != "/sms" {
+		t.Fatalf("preserved route_path = %q, want /sms", preserved.RoutePath)
+	}
+
+	// Update with RoutePathSet=true and empty string clears route_path
+	cleared, err := svc.Write.Update(strconv.FormatUint(uint64(created.ID), 10), productwrite.CreateProductInput{
+		CategoryID:      category.ID,
+		Slug:            "codex-sms",
+		TitleJSON:       map[string]interface{}{"zh-CN": "Codex接码"},
+		PriceAmount:     decimal.NewFromFloat(4.5),
+		PurchaseType:    constants.ProductPurchaseMember,
+		FulfillmentType: constants.FulfillmentTypeManual,
+		RoutePath:       "",
+		RoutePathSet:    true,
+	})
+	if err != nil {
+		t.Fatalf("update clearing route_path failed: %v", err)
+	}
+	if cleared.RoutePath != "" {
+		t.Fatalf("cleared route_path = %q, want empty", cleared.RoutePath)
+	}
+}

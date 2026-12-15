@@ -1,6 +1,6 @@
 <template>
   <RouterLink
-    :to="`/products/${product.slug}`"
+    :to="productTarget"
     class="group flex items-center gap-3 rounded-lg border bg-card p-2.5 transition hover:border-hairline-strong hover:shadow-[var(--shadow-sm)] sm:gap-3.5 sm:p-3"
     :class="{ 'opacity-[0.74]': soldOut }"
   >
@@ -73,6 +73,7 @@ import { computed, ref, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { AlarmClock, ChevronRight, Lock, Package, Pencil, ShoppingCart, UserPlus, XCircle, Zap } from 'lucide-vue-next'
 import { getFirstImageUrl, getImageUrl } from '../../../utils/image'
+import { resolveProductNavigationTarget } from '../../../utils/productRoute'
 import { useLocalized, useProductLabels } from '../../../composables/useProduct'
 
 const props = withDefaults(defineProps<{ product: any; index?: number }>(), { index: 0 })
@@ -96,6 +97,7 @@ const covers = [
 const coverClass = computed(() => covers[(props.index ?? 0) % covers.length])
 
 const title = computed(() => getLocalizedText(props.product?.title))
+const productTarget = computed(() => resolveProductNavigationTarget(props.product))
 const categoryName = computed(() => getLocalizedText(props.product?.category?.name))
 const soldOut = computed(() => isSoldOut(props.product))
 const promo = computed(() => hasPromotionPrice(props.product))

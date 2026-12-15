@@ -20,7 +20,7 @@ import (
 // Update 更新商品
 func (s *WriteService) Update(id string, input CreateProductInput) (*productdomain.Product, error) {
 	priceAmount := input.PriceAmount.Round(2)
-	if len(input.SKUs) == 0 && priceAmount.LessThanOrEqual(decimal.Zero) && !constants.IsDirectRechargeFulfillment(strings.TrimSpace(input.FulfillmentType)) {
+	if priceAmount.IsNegative() {
 		return nil, productcontract.ErrProductPriceInvalid
 	}
 	product, err := s.products.GetByID(id)
@@ -30,6 +30,18 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 	if product == nil {
 		return nil, productcontract.ErrNotFound
 	}
+	effectiveRoutePath := product.RoutePath
+	if input.RoutePathSet || strings.TrimSpace(input.RoutePath) != "" {
+		normalizedRoutePath, ok := productdomain.NormalizeRoutePath(input.RoutePath)
+		if !ok {
+			return nil, productcontract.ErrProductRoutePathInvalid
+		}
+		effectiveRoutePath = normalizedRoutePath
+	}
+	if len(input.SKUs) == 0 && priceAmount.LessThanOrEqual(decimal.Zero) && !constants.IsDirectRechargeFulfillment(strings.TrimSpace(input.FulfillmentType)) && effectiveRoutePath == "" {
+		return nil, productcontract.ErrProductPriceInvalid
+	}
+	product.RoutePath = effectiveRoutePath
 	originalFulfillmentType := product.FulfillmentType
 	if err := productdomain.ValidateCategoryAssignment(s.categories, input.CategoryID, product.CategoryID, productcontract.ErrProductCategoryInvalid); err != nil {
 		return nil, err

@@ -205,6 +205,7 @@ import { categoryAPI, postAPI, productAPI } from '../../api'
 import { useAppStore } from '../../stores/app'
 import { useLocalized } from '../../composables/useProduct'
 import { isSingleItemDirectType } from '../../utils/directPurchase'
+import { getProductRoutePath } from '../../utils/productRoute'
 import ProductQuickBuy from '../../components/ProductQuickBuy.vue'
 import AuroraPricingMatrix from './components/AuroraPricingMatrix.vue'
 import AuroraBentoOverview from './components/AuroraBentoOverview.vue'
@@ -309,6 +310,11 @@ const submitSearch = () => {
 
 const handleBuyProduct = ({ product, skuId }: { product: any; skuId?: number }) => {
   if (!product) return
+  const directRoute = getProductRoutePath(product)
+  if (directRoute) {
+    void router.push(directRoute)
+    return
+  }
   if (isSingleItemDirectType(product.fulfillment_type)) {
     void router.push(skuId ? { path: `/products/${product.slug}`, query: { sku: String(skuId) } } : { path: `/products/${product.slug}` })
     return

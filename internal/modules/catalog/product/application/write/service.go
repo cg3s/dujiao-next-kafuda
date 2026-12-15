@@ -131,6 +131,8 @@ type CreateProductInput struct {
 	MaxPurchaseQuantity *int
 	StockDisplayMode    string
 	FulfillmentType     string
+	RoutePath           string
+	RoutePathSet        bool
 	ManualStockTotal    *int
 	SKUs                []ProductSKUInput
 	PaymentChannelIDs   []uint

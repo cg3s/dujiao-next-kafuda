@@ -2,7 +2,7 @@
   <article class="au-pcard flex h-full flex-col overflow-hidden">
     <!-- Top Visual Stage -->
     <RouterLink
-      :to="`/products/${product.slug}`"
+      :to="productTarget"
       class="relative flex h-36 items-center justify-center overflow-hidden bg-secondary/55 p-4 transition-colors hover:bg-secondary/80"
     >
       <img
@@ -49,7 +49,7 @@
 
       <!-- Title -->
       <RouterLink
-        :to="`/products/${product.slug}`"
+        :to="productTarget"
         class="mt-2 line-clamp-2 text-[15px] font-bold leading-snug text-foreground hover:text-primary transition-colors"
       >
         {{ title }}
@@ -111,6 +111,7 @@ import { useAppStore } from '../../../stores/app'
 import { useLocalized, useProductLabels } from '../../../composables/useProduct'
 import { getFirstImageUrl, getImageUrl } from '../../../utils/image'
 import { isSingleItemDirectType } from '../../../utils/directPurchase'
+import { resolveProductNavigationTarget } from '../../../utils/productRoute'
 import { getInlineSkuPreviews, getProductStartingPrice } from '../utils/pricingMatrix'
 import { parseProductHighlights } from '../utils/productHighlights'
 
@@ -128,6 +129,7 @@ const { getLocalizedText, siteCurrency, formatPrice } = useLocalized()
 const { getStockStatusLabel, isSoldOut } = useProductLabels()
 
 const title = computed(() => getLocalizedText(props.product?.title))
+const productTarget = computed(() => resolveProductNavigationTarget(props.product))
 const highlights = computed(() => parseProductHighlights(getLocalizedText(props.product?.description), 6))
 const displayFeatures = computed(() => {
   if (highlights.value.features.length > 0) {

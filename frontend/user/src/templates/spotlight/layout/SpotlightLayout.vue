@@ -36,10 +36,10 @@
               :key="item.slug"
               type="button"
               class="sp-pill-item inline-flex h-9 shrink-0 items-center gap-2 px-3.5 text-[13px] font-medium"
-              :class="{ 'is-active font-semibold': isProductPillActive(item.slug) }"
-              :aria-pressed="isProductPillActive(item.slug)"
-              @mouseenter="prefetchSpotlightProductDetail(item.slug)"
-              @focus="prefetchSpotlightProductDetail(item.slug)"
+              :class="{ 'is-active font-semibold': isProductPillActive(item.slug, item.routePath) }"
+              :aria-pressed="isProductPillActive(item.slug, item.routePath)"
+              @mouseenter="!item.routePath && prefetchSpotlightProductDetail(item.slug)"
+              @focus="!item.routePath && prefetchSpotlightProductDetail(item.slug)"
               @click="handleHeaderSelectProduct(item.slug)"
             >
               <img
@@ -272,7 +272,7 @@
                 :key="item.slug"
                 type="button"
                 class="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-sm transition-colors hover:bg-secondary"
-                :class="isProductPillActive(item.slug)
+                :class="isProductPillActive(item.slug, item.routePath)
                   ? 'bg-secondary font-semibold text-foreground'
                   : 'font-medium text-muted-foreground hover:text-foreground'"
                 @click="handleHeaderSelectProduct(item.slug)"
@@ -550,6 +550,11 @@ import {
   buildSpotlightProductRoute,
   orderSpotlightProducts,
 } from '../utils/spotlightShowcase'
+import {
+  getProductRoutePath,
+  isProductEntryVisible,
+  isProductRoutePathActive,
+} from '../../../utils/productRoute'
 import '../styles/spotlight.css'
 
 const { t } = useI18n()
@@ -599,7 +604,7 @@ const showAllProductsPill = computed(() => spotlightConfig.value.show_all_produc
 
 const orderedCatalogProducts = computed(() =>
   orderSpotlightProducts(
-    spotlightCatalogState.products,
+    spotlightCatalogState.products.filter((item: any) => isProductEntryVisible(item, smsEnabled.value)),
     spotlightConfig.value.pinned_product_slugs,
   ),
 )
@@ -611,13 +616,15 @@ const mapProductPill = (item: any) => {
   const title = getLocalizedText(item?.title) || String(item?.slug || '')
   const image =
     getFirstImageUrl(item?.images) || (item?.category?.icon ? getImageUrl(item.category.icon) : '')
+  const routePath = getProductRoutePath(item)
   const { price } = spotlightStartingPrice(item)
   return {
     slug: String(item?.slug || ''),
+    routePath,
     title,
     image,
     monogram: buildSpotlightMonogram(title),
-    priceLabel: formatPrice(price, siteCurrency.value),
+    priceLabel: routePath && Number(price) <= 0 ? '' : formatPrice(price, siteCurrency.value),
   }
 }
 
@@ -643,7 +650,10 @@ const activeProductSlug = computed(() => {
   return ''
 })
 
-const isProductPillActive = (slug: string) => {
+const isProductPillActive = (slug: string, routePath?: string) => {
+  if (routePath) {
+    return isProductRoutePathActive(routePath, route.path)
+  }
   if (!isShowcaseRoute.value) return false
   return Boolean(slug) && slug.toLowerCase() === activeProductSlug.value.toLowerCase()
 }
@@ -655,6 +665,14 @@ const isCatalogOrExploreActive = computed(() =>
 const handleHeaderSelectProduct = (slug: string) => {
   exploreOpen.value = false
   drawerOpen.value = false
+  const matched = orderedCatalogProducts.value.find(
+    (item: any) => String(item?.slug || '').trim().toLowerCase() === String(slug || '').trim().toLowerCase(),
+  )
+  const directRoute = getProductRoutePath(matched)
+  if (directRoute) {
+    void router.push(directRoute)
+    return
+  }
   if (headerShowcase.active && headerShowcase.onSelect) {
     headerShowcase.onSelect(slug)
     return

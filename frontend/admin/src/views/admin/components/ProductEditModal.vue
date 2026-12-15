@@ -284,6 +284,7 @@ const form = reactive({
   max_purchase_quantity: '' as number | '',
   stock_display_mode: 'exact',
   fulfillment_type: 'manual',
+  route_path: '',
   manual_stock_total: 0,
   skus: [] as SKUFormItem[],
   category_id: null as number | null,
@@ -738,6 +739,7 @@ const resetForm = () => {
     max_purchase_quantity: '',
     stock_display_mode: 'exact',
     fulfillment_type: 'manual',
+    route_path: '',
     manual_stock_total: 0,
     skus: [],
     category_id: null,
@@ -793,6 +795,7 @@ const populateForm = (product: AdminProduct) => {
     max_purchase_quantity: Number(product.max_purchase_quantity || 0) > 0 ? Math.floor(Number(product.max_purchase_quantity || 0)) : '',
     stock_display_mode: product.stock_display_mode || 'exact',
     fulfillment_type: product.fulfillment_type || 'manual',
+    route_path: String(product.route_path || '').trim(),
     manual_stock_total: resolveManualStockMetrics(product).total,
     skus: resolveEditableSKURows(product),
     category_id: Number(product.category_id || 0) || null,
@@ -1251,6 +1254,10 @@ const handleSubmit = async () => {
     if (minPurchaseQuantityValue > 0 && maxPurchaseQuantityValue > 0 && minPurchaseQuantityValue > maxPurchaseQuantityValue) {
       throw new Error(t('admin.products.form.purchaseLimitInvalid'))
     }
+    const normalizedRoutePath = String(form.route_path || '').trim()
+    if (normalizedRoutePath && (!normalizedRoutePath.startsWith('/') || normalizedRoutePath.startsWith('//'))) {
+      throw new Error(t('admin.products.form.routePathInvalid'))
+    }
     const effectiveManualStockTotal = normalizedSKUs.length
       ? (() => {
           const activeRows = normalizedSKUs.filter((item) => item.is_active)
@@ -1290,6 +1297,7 @@ const handleSubmit = async () => {
       max_purchase_quantity: maxPurchaseQuantityValue,
       stock_display_mode: form.stock_display_mode,
       fulfillment_type: form.fulfillment_type,
+      route_path: normalizedRoutePath,
       manual_stock_total: productStockUnchanged ? undefined : effectiveManualStockTotal,
       skus: editingDirect && skuPayload.length === 0 ? undefined : skuPayload,
       payment_channel_ids: form.payment_channel_ids.length > 0 ? form.payment_channel_ids : [],
@@ -1502,6 +1510,47 @@ watch(
             </Select>
             <p v-if="editingIsMapped" class="mt-1 text-xs text-indigo-600">{{ t('admin.products.mappedFulfillmentLocked') }}</p>
             <p v-else-if="isDirectTypeChangeWarning" class="mt-1 text-xs text-amber-600">{{ t('quefa.directTypeChangeNotice') }}</p>
+          </div>
+
+          <div v-if="!editingIsMapped && !isDirect && !isQuefa" class="col-span-1 md:col-span-2 rounded-lg border border-border bg-muted/20 p-3.5 space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <label class="text-xs font-medium text-foreground">{{ t('admin.products.form.routePath') }}</label>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  data-route-preset="/sms"
+                  class="rounded-md border border-border bg-background px-2 py-0.5 font-mono text-[11px] text-foreground transition-colors hover:border-primary"
+                  @click="form.route_path = '/sms'"
+                >
+                  {{ t('admin.products.form.routePathPresetSms') }}
+                </button>
+                <button
+                  type="button"
+                  data-route-preset="/vcards"
+                  class="rounded-md border border-border bg-background px-2 py-0.5 font-mono text-[11px] text-foreground transition-colors hover:border-primary"
+                  @click="form.route_path = '/vcards'"
+                >
+                  {{ t('admin.products.form.routePathPresetVcards') }}
+                </button>
+                <button
+                  v-if="form.route_path"
+                  type="button"
+                  data-route-preset-clear
+                  class="rounded-md border border-border bg-background px-2 py-0.5 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+                  @click="form.route_path = ''"
+                >
+                  {{ t('admin.products.form.routePathClear') }}
+                </button>
+              </div>
+            </div>
+            <Input
+              v-model="form.route_path"
+              data-product-route-path-input
+              autocomplete="off"
+              class="font-mono text-xs"
+              :placeholder="t('admin.products.form.routePathPlaceholder')"
+            />
+            <p class="text-xs text-muted-foreground">{{ t('admin.products.form.routePathTip') }}</p>
           </div>
 
           <div v-if="!isDirect && !isQuefa" class="col-span-1">

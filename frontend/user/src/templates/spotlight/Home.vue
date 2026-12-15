@@ -301,6 +301,7 @@ import {
   spotlightLineTotal,
   type SpotlightDetailPanelTab,
 } from './utils/spotlightShowcase'
+import { getProductRoutePath, isProductEntryVisible } from '../../utils/productRoute'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -728,6 +729,14 @@ watch(
 const selectProduct = (slug: string) => {
   const normalized = String(slug || '').trim()
   if (!normalized) return
+  const matched = orderedCatalogProducts.value.find(
+    (item: any) => String(item?.slug || '').trim().toLowerCase() === normalized.toLowerCase(),
+  )
+  const directRoute = getProductRoutePath(matched)
+  if (directRoute) {
+    void router.push(directRoute)
+    return
+  }
   if (route.name === 'home' || route.name === 'product-detail') {
     const target = buildSpotlightProductRoute(normalized, route.query)
     if (route.path !== target.path || 'product' in route.query || 'panel' in route.query) {
@@ -778,6 +787,11 @@ const applyDefaultOrRouteSelection = () => {
     const matched = list.find(
       (item: any) => String(item?.slug || '').trim().toLowerCase() === routeSlug.toLowerCase(),
     )
+    const directRoute = getProductRoutePath(matched)
+    if (directRoute) {
+      void router.replace(directRoute)
+      return
+    }
     const canonical = matched?.slug ? String(matched.slug) : routeSlug
     if (canonical !== selectedSlug.value) {
       selectedSlug.value = canonical
@@ -790,8 +804,16 @@ const applyDefaultOrRouteSelection = () => {
     return
   }
   if (route.name === 'home' && list.length > 0) {
+    const showcaseCandidates = list.filter(
+      (item: any) =>
+        isProductEntryVisible(item, Boolean(appStore.config?.sms_verify_enabled)) &&
+        !getProductRoutePath(item),
+    )
     const configuredDefault = String(spotlightConfig.value.default_product_slug || '').trim()
-    const picked = selectDefaultSpotlightProduct(list, configuredDefault)
+    const picked = selectDefaultSpotlightProduct(
+      showcaseCandidates.length > 0 ? showcaseCandidates : list,
+      configuredDefault,
+    )
     if (picked?.slug && String(picked.slug) !== selectedSlug.value) {
       selectedSlug.value = String(picked.slug)
     }

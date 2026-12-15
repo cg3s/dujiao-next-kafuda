@@ -98,6 +98,7 @@ func (v *publicProductView) toProductResp() productpresenter.Product {
 		StockRangeMax:        productDisplay.RangeMax,
 		StockQuantityHidden:  productDisplay.QuantityHidden,
 		FulfillmentType:      constants.BuyerFulfillmentType(v.Product.FulfillmentType),
+		RoutePath:            v.Product.RoutePath,
 		DirectSKUManualSort:  v.Product.DirectSKUManualSort && constants.IsDirectRechargeFulfillment(v.Product.FulfillmentType),
 		ManualFormSchema:     v.Product.ManualFormSchemaJSON,
 		ManualStockAvailable: domaincatalog.MaskStockInt(mode, v.ManualStockAvailable),

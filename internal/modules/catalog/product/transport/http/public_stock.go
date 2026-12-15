@@ -27,6 +27,14 @@ func (h *PublicHandler) decorateProductStock(product *productdomain.Product, ite
 	item.StockStatus = stockStatus
 	item.IsSoldOut = false
 
+	// 站内功能直达入口商品（如 /sms、/vcards）不依赖本地库存计数，避免被误标为已售罄。
+	if strings.TrimSpace(product.RoutePath) != "" {
+		item.ManualStockAvailable = constants.ManualStockUnlimited
+		item.StockStatus = constants.ProductStockStatusUnlimited
+		item.IsSoldOut = false
+		return
+	}
+
 	fulfillmentType := strings.TrimSpace(product.FulfillmentType)
 	if fulfillmentType == "" {
 		fulfillmentType = constants.FulfillmentTypeManual

@@ -345,3 +345,42 @@ func TestPublicDirectProductAvailability(t *testing.T) {
 		})
 	}
 }
+
+func TestPublicProductRoutePathExposesPathAndNeverMarksSoldOut(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	product := productdomain.Product{
+		ID:               8,
+		Slug:             "codex-sms",
+		TitleJSON:        jsonmap.JSON{"zh-CN": "Codex接码"},
+		PriceAmount:      money.FromDecimal(decimal.Zero),
+		FulfillmentType:  constants.FulfillmentTypeManual,
+		RoutePath:        "/sms",
+		ManualStockTotal: 0,
+		PurchaseType:     constants.ProductPurchaseMember,
+		StockDisplayMode: constants.ProductStockDisplayExact,
+		IsActive:         true,
+	}
+	handler := producthttp.NewPublicHandler(staticPublicProductQueries{product: product}, nil, nil, nil, nil, nil, emptyRelatedPostReader{}, nil)
+	router := gin.New()
+	producthttp.RegisterPublicRoutes(router, handler)
+
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/products", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	var envelope struct {
+		Status int                        `json:"status_code"`
+		Data   []productpresenter.Product `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &envelope); err != nil || len(envelope.Data) != 1 {
+		t.Fatalf("decode list failed: err=%v data=%+v", err, envelope.Data)
+	}
+	got := envelope.Data[0]
+	if got.RoutePath != "/sms" {
+		t.Fatalf("route_path = %q, want /sms", got.RoutePath)
+	}
+	if got.IsSoldOut || got.StockStatus != constants.ProductStockStatusUnlimited {
+		t.Fatalf("route_path entry product must never be sold out, got is_sold_out=%v stock_status=%q", got.IsSoldOut, got.StockStatus)
+	}
+}

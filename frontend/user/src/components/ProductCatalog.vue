@@ -202,6 +202,7 @@ import { getImageUrl } from '../utils/image'
 import { useLocalized } from '../composables/useProduct'
 import { useProductList } from '../composables/useProductList'
 import { useProductListGroups } from '../composables/useProductListGroups'
+import { getProductRoutePath } from '../utils/productRoute'
 import ProductCard, { rowColsClass } from './ProductCard.vue'
 import ProductQuickBuy from './ProductQuickBuy.vue'
 import PaginationNav from './PaginationNav.vue'
@@ -293,11 +294,24 @@ watch(activeGroup, (group) => {
 const quickBuyProduct = ref<any>(null)
 const quickBuyVisible = ref(false)
 const openQuickBuy = (product: any) => {
+  const directRoute = getProductRoutePath(product)
+  if (directRoute) {
+    void router.push(directRoute)
+    return
+  }
   quickBuyProduct.value = product
   quickBuyVisible.value = true
 }
 
 const goToProduct = (slug: string) => {
+  const matched = products.value.find(
+    (item: any) => String(item?.slug || '').trim().toLowerCase() === String(slug || '').trim().toLowerCase(),
+  )
+  const directRoute = getProductRoutePath(matched)
+  if (directRoute) {
+    void router.push(directRoute)
+    return
+  }
   router.push(`/products/${slug}`)
 }
 

@@ -11,6 +11,7 @@ var (
 	ErrProductPurchaseInvalid       = errors.New("product purchase invalid")
 	ErrProductPurchaseLimitInvalid  = errors.New("product purchase limit invalid")
 	ErrProductStockDisplayInvalid   = errors.New("product stock display invalid")
+	ErrProductRoutePathInvalid      = errors.New("product route path invalid")
 	ErrFulfillmentInvalid           = errors.New("fulfillment invalid")
 	ErrManualStockInvalid           = errors.New("manual stock invalid")
 	ErrProductSKUInvalid            = errors.New("product sku invalid")

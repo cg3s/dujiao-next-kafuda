@@ -98,12 +98,12 @@
           v-for="(item, idx) in filteredProducts"
           :key="item.id"
           class="sp-card group flex flex-col overflow-hidden p-5 transition-transform duration-200 hover:-translate-y-0.5"
-          @mouseenter="prefetchSpotlightProductDetail(item.slug)"
-          @focusin="prefetchSpotlightProductDetail(item.slug)"
+          @mouseenter="!getProductRoutePath(item) && prefetchSpotlightProductDetail(item.slug)"
+          @focusin="!getProductRoutePath(item) && prefetchSpotlightProductDetail(item.slug)"
         >
           <!-- Miniature Metallic Bank-Card Visual Preview -->
           <RouterLink
-            :to="buildSpotlightProductRoute(item.slug, route.query)"
+            :to="resolveCardTarget(item)"
             class="relative mb-4 flex aspect-[1.68/1] w-full flex-col justify-between overflow-hidden rounded-[18px] p-4.5 shadow-sm transition-transform duration-300 group-hover:scale-[1.015]"
             :style="{
               background: productCardTheme(item, idx).cardGradient,
@@ -184,7 +184,7 @@
               </span>
             </div>
 
-            <RouterLink :to="buildSpotlightProductRoute(item.slug, route.query)" class="mt-2 block">
+            <RouterLink :to="resolveCardTarget(item)" class="mt-2 block">
               <h2 class="line-clamp-1 text-[17px] font-semibold tracking-[-0.02em] text-foreground transition-opacity group-hover:opacity-80">
                 {{ getLocalizedText(item.title) }}
               </h2>
@@ -199,15 +199,15 @@
           <div class="mt-5 flex items-center justify-between gap-3 border-t border-border/80 pt-4">
             <div class="font-mono tabular-nums">
               <span class="text-lg font-semibold tracking-[-0.02em] text-foreground">
-                {{ formatPrice(spotlightStartingPrice(item).price, siteCurrency) }}
+                {{ displayCardPrice(item) }}
               </span>
-              <span v-if="planCountOf(item) > 1" class="ml-1 font-sans text-[11px] text-muted-foreground">
+              <span v-if="showStartingFrom(item)" class="ml-1 font-sans text-[11px] text-muted-foreground">
                 {{ t('spotlight.products.startingFrom') }}
               </span>
             </div>
 
             <RouterLink
-              :to="buildSpotlightProductRoute(item.slug, route.query)"
+              :to="resolveCardTarget(item)"
               class="sp-btn-primary inline-flex h-9 items-center gap-1 px-4 text-xs font-semibold"
             >
               <span>{{ t('spotlight.products.selectButton') }}</span>
@@ -225,8 +225,14 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ArrowRight, ChevronRight, PackageOpen, Search, X } from 'lucide-vue-next'
+import { smsVerifyAPI } from '../../api'
 import { useAppStore } from '../../stores/app'
 import { useLocalized, useProductLabels } from '../../composables/useProduct'
+import {
+  getProductRoutePath,
+  isProductEntryVisible,
+  isProductSmsRoute,
+} from '../../utils/productRoute'
 import {
   detectImageIconProfile,
   getCachedIconProfile,
@@ -264,13 +270,64 @@ const spotlightConfig = computed<Record<string, any>>(
   () => (appStore.config?.spotlight_config as Record<string, any> | undefined) || {},
 )
 
+const smsEnabled = computed(() => Boolean(appStore.config?.sms_verify_enabled))
+const liveSmsMinPrice = ref('')
+const liveSmsCurrency = ref('')
+
 const loading = computed(() => !spotlightCatalogState.loaded && spotlightCatalogState.loading)
 const allProducts = computed(() =>
   orderSpotlightProducts(
-    spotlightCatalogState.products,
+    spotlightCatalogState.products.filter((item: any) => isProductEntryVisible(item, smsEnabled.value)),
     spotlightConfig.value.pinned_product_slugs,
   ),
 )
+
+const resolveCardTarget = (item: any) => {
+  const directRoute = getProductRoutePath(item)
+  if (directRoute) return directRoute
+  return buildSpotlightProductRoute(item.slug, route.query)
+}
+
+const displayCardPrice = (item: any) => {
+  if (isProductSmsRoute(item) && liveSmsMinPrice.value) {
+    return formatPrice(liveSmsMinPrice.value, liveSmsCurrency.value || siteCurrency.value)
+  }
+  const { price } = spotlightStartingPrice(item)
+  if (getProductRoutePath(item) && Number(price) <= 0) {
+    return ''
+  }
+  return formatPrice(price, siteCurrency.value)
+}
+
+const showStartingFrom = (item: any) => {
+  if (isProductSmsRoute(item) && liveSmsMinPrice.value) return true
+  return planCountOf(item) > 1
+}
+
+const loadLiveSmsPriceIfNeeded = async () => {
+  if (!smsEnabled.value || liveSmsMinPrice.value) return
+  if (!allProducts.value.some((item: any) => isProductSmsRoute(item))) return
+  try {
+    const res = await smsVerifyAPI.listServices()
+    const payload = res.data?.data
+    const items = Array.isArray(payload?.items) ? payload.items : []
+    let minVal = Number.POSITIVE_INFINITY
+    let minStr = ''
+    for (const svc of items) {
+      const n = Number(svc?.min_price)
+      if (Number.isFinite(n) && n > 0 && n < minVal) {
+        minVal = n
+        minStr = String(svc.min_price)
+      }
+    }
+    if (minStr) {
+      liveSmsMinPrice.value = minStr
+      liveSmsCurrency.value = String(payload?.currency || siteCurrency.value || 'CNY')
+    }
+  } catch {
+    // Non-blocking fallback to configured product price
+  }
+}
 const categories = computed(() => spotlightCatalogState.categories)
 
 const activeCategorySlug = computed(() => String(route.params.slug || '').trim().toLowerCase())
@@ -420,5 +477,6 @@ const miniWatermarkClass = (src: string, theme: SpotlightAccentTheme) => {
 
 onMounted(async () => {
   await ensureSpotlightCatalogLoaded()
+  void loadLiveSmsPriceIfNeeded()
 })
 </script>

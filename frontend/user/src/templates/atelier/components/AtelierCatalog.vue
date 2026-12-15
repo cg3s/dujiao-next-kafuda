@@ -313,6 +313,7 @@ import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ChevronRight, LayoutGrid, List, Search, X } from 'lucide-vue-next'
 import { getImageUrl, placeholderHue } from '../../../utils/image'
+import { getProductRoutePath } from '../../../utils/productRoute'
 import { useLocalized } from '../../../composables/useProduct'
 import { useProductList } from '../../../composables/useProductList'
 import { useProductListGroups } from '../../../composables/useProductListGroups'
@@ -410,11 +411,24 @@ watch(selectedName, (name) => emit('categoryName', name))
 const quickBuyProduct = ref<any>(null)
 const quickBuyVisible = ref(false)
 const openQuickBuy = (product: any) => {
+  const directRoute = getProductRoutePath(product)
+  if (directRoute) {
+    void router.push(directRoute)
+    return
+  }
   quickBuyProduct.value = product
   quickBuyVisible.value = true
 }
 
 const goToProduct = (slug: string) => {
+  const matched = products.value.find(
+    (item: any) => String(item?.slug || '').trim().toLowerCase() === String(slug || '').trim().toLowerCase(),
+  )
+  const directRoute = getProductRoutePath(matched)
+  if (directRoute) {
+    void router.push(directRoute)
+    return
+  }
   router.push(`/products/${slug}`)
 }
 

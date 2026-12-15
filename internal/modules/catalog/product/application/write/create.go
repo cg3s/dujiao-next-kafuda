@@ -48,6 +48,10 @@ func (s *WriteService) Create(input CreateProductInput) (*productdomain.Product,
 	if fulfillmentType == "" {
 		return nil, productcontract.ErrFulfillmentInvalid
 	}
+	routePath, routePathOK := productdomain.NormalizeRoutePath(input.RoutePath)
+	if !routePathOK {
+		return nil, productcontract.ErrProductRoutePathInvalid
+	}
 	isDirect := fulfillmentType == constants.FulfillmentTypeKafudaGPT
 	isQuefa := fulfillmentType == constants.FulfillmentTypeQuefaHosted
 	requestedSKUs := input.SKUs
@@ -68,7 +72,7 @@ func (s *WriteService) Create(input CreateProductInput) (*productdomain.Product,
 	}
 
 	priceAmount := input.PriceAmount.Round(2)
-	if len(input.SKUs) == 0 && priceAmount.LessThanOrEqual(decimal.Zero) && !isQuefa {
+	if priceAmount.IsNegative() || (len(input.SKUs) == 0 && priceAmount.LessThanOrEqual(decimal.Zero) && !isQuefa && routePath == "") {
 		return nil, productcontract.ErrProductPriceInvalid
 	}
 	if isQuefa && len(input.SKUs) == 0 {
@@ -145,6 +149,7 @@ func (s *WriteService) Create(input CreateProductInput) (*productdomain.Product,
 		MaxPurchaseQuantity:  maxPurchaseQuantity,
 		StockDisplayMode:     stockDisplayMode,
 		FulfillmentType:      fulfillmentType,
+		RoutePath:            routePath,
 		ManualStockTotal:     manualStockTotal,
 		ManualStockLocked:    0,
 		ManualStockSold:      0,

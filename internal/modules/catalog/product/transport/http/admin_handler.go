@@ -239,6 +239,7 @@ type CreateProductRequest struct {
 	MaxPurchaseQuantity *int                         `json:"max_purchase_quantity"`
 	StockDisplayMode    string                       `json:"stock_display_mode"`
 	FulfillmentType     string                       `json:"fulfillment_type"`
+	RoutePath           *string                      `json:"route_path"`
 	ManualStockTotal    *int                         `json:"manual_stock_total"`
 	SKUs                []ProductSKURequest          `json:"skus"`
 	PaymentChannelIDs   []uint                       `json:"payment_channel_ids"`
@@ -361,6 +362,11 @@ func toCreateProductInput(req *CreateProductRequest) (productwrite.CreateProduct
 	if err != nil {
 		return productwrite.CreateProductInput{}, err
 	}
+	routePath := ""
+	routePathSet := req.RoutePath != nil
+	if req.RoutePath != nil {
+		routePath = *req.RoutePath
+	}
 	return productwrite.CreateProductInput{
 		QuefaPricing:            req.QuefaPricing,
 		KafudaPricing:           req.KafudaPricing,
@@ -383,6 +389,8 @@ func toCreateProductInput(req *CreateProductRequest) (productwrite.CreateProduct
 		MaxPurchaseQuantity:     req.MaxPurchaseQuantity,
 		StockDisplayMode:        req.StockDisplayMode,
 		FulfillmentType:         req.FulfillmentType,
+		RoutePath:               routePath,
+		RoutePathSet:            routePathSet,
 		ManualStockTotal:        req.ManualStockTotal,
 		SKUs:                    skus,
 		PaymentChannelIDs:       req.PaymentChannelIDs,
@@ -415,6 +423,10 @@ func (h *AdminProductHandler) CreateProduct(c *gin.Context) {
 		}
 		if errors.Is(err, productcontract.ErrProductPriceInvalid) {
 			ginutil.RespondError(c, response.CodeBadRequest, "error.product_price_invalid", nil)
+			return
+		}
+		if errors.Is(err, productcontract.ErrProductRoutePathInvalid) {
+			ginutil.RespondError(c, response.CodeBadRequest, "error.product_route_path_invalid", nil)
 			return
 		}
 		if errors.Is(err, productcontract.ErrProductPurchaseInvalid) {
@@ -496,6 +508,10 @@ func (h *AdminProductHandler) UpdateProduct(c *gin.Context) {
 		}
 		if errors.Is(err, productcontract.ErrProductPriceInvalid) {
 			ginutil.RespondError(c, response.CodeBadRequest, "error.product_price_invalid", nil)
+			return
+		}
+		if errors.Is(err, productcontract.ErrProductRoutePathInvalid) {
+			ginutil.RespondError(c, response.CodeBadRequest, "error.product_route_path_invalid", nil)
 			return
 		}
 		if errors.Is(err, productcontract.ErrProductPurchaseInvalid) {

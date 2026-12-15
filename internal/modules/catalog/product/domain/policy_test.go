@@ -98,6 +98,46 @@ func TestProductConfigurationNormalizersKeepDefaultsAndRejectUnknownValues(t *te
 	}
 }
 
+func TestNormalizeRoutePath(t *testing.T) {
+	validCases := []struct {
+		in   string
+		want string
+	}{
+		{"", ""},
+		{"   ", ""},
+		{"/sms", "/sms"},
+		{" /sms/ ", "/sms"},
+		{"/vcards", "/vcards"},
+		{"/sms?service=openai", "/sms?service=openai"},
+		{"/me/enterprise", "/me/enterprise"},
+	}
+	for _, tc := range validCases {
+		got, ok := NormalizeRoutePath(tc.in)
+		if !ok || got != tc.want {
+			t.Fatalf("NormalizeRoutePath(%q) = (%q, %v), want (%q, true)", tc.in, got, ok, tc.want)
+		}
+	}
+
+	invalidCases := []string{
+		"/",
+		"sms",
+		"//evil.com/sms",
+		"https://evil.com/sms",
+		"javascript:alert(1)",
+		"/sms/../admin",
+		"/api/v1/public/config",
+		"/uploads/foo.png",
+		"/health",
+		"/sms with space",
+		"/sms\\bad",
+	}
+	for _, in := range invalidCases {
+		if got, ok := NormalizeRoutePath(in); ok {
+			t.Fatalf("NormalizeRoutePath(%q) unexpectedly accepted as %q", in, got)
+		}
+	}
+}
+
 type categoryAssignmentRepositoryStub struct {
 	category *categorydomain.Category
 	children int64

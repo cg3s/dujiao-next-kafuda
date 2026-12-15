@@ -117,6 +117,7 @@ import { Search } from 'lucide-vue-next'
 import { categoryAPI, productAPI } from '../../api'
 import { useLocalized } from '../../composables/useProduct'
 import { isSingleItemDirectType } from '../../utils/directPurchase'
+import { getProductRoutePath } from '../../utils/productRoute'
 import ProductQuickBuy from '../../components/ProductQuickBuy.vue'
 import AuroraProductCard from './components/AuroraProductCard.vue'
 
@@ -199,6 +200,11 @@ const resetFilters = () => {
 
 const handleBuyProduct = ({ product, skuId }: { product: any; skuId?: number }) => {
   if (!product) return
+  const directRoute = getProductRoutePath(product)
+  if (directRoute) {
+    void router.push(directRoute)
+    return
+  }
   if (isSingleItemDirectType(product.fulfillment_type)) {
     void router.push(skuId ? { path: `/products/${product.slug}`, query: { sku: String(skuId) } } : { path: `/products/${product.slug}` })
     return

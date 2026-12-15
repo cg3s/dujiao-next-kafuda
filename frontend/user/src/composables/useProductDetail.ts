@@ -10,6 +10,7 @@ import { useBuyNowStore } from '../stores/buyNow'
 import { useUserAuthStore } from '../stores/userAuth'
 import { useUserProfileStore } from '../stores/userProfile'
 import { debounceAsync } from '../utils/debounce'
+import { getProductRoutePath } from '../utils/productRoute'
 import {
   buildDirectSkuSpecs,
   buildHostedRechargeSkuPlans,
@@ -858,6 +859,11 @@ export function useProductDetail(options: {
         ? await options.fetchDetail(slug)
         : (await productAPI.detail(slug)).data.data || null
       if (seq !== loadProductSeq) return
+      const directRoute = getProductRoutePath(nextProduct)
+      if (directRoute && route.name === 'product-detail') {
+        void router.replace(directRoute)
+        return
+      }
       const slugChanged = nextProduct?.slug !== product.value?.slug
       if (slugChanged) {
         selectedSkuId.value = 0
