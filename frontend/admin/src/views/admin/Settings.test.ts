@@ -94,6 +94,7 @@ it('only shares the saved site name and description with the menu', async () => 
 
   await click('admin.settings.actions.save')
   expect(site.name).toBe('New name')
+  expect(site.logo).toBe('/uploads/logo.png')
   expect(site.description).toBe('新介绍')
   await edit('siteDescription', '未保存')
   expect(site.description).toBe('新介绍')

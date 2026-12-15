@@ -32,6 +32,7 @@ afterEach(() => {
 
 it('shares localized branding between the expanded, collapsed and mobile menus', async () => {
   getPublicConfig.mockResolvedValue({ data: { data: { brand: {
+    site_logo: '/uploads/brand.png', site_icon: '/uploads/favicon.png',
     site_name: ' Example ', site_description: { 'zh-CN': '网站介绍', 'zh-TW': '網站介紹', 'en-US': 'About the site' },
   } } } })
   const app = mountLayout()
@@ -39,6 +40,9 @@ it('shares localized branding between the expanded, collapsed and mobile menus',
     await nextTick()
     await nextTick()
     const sidebar = host.querySelector('aside')!
+    const logo = () => sidebar.querySelector<HTMLImageElement>('[title="Example"] img')
+    expect(logo()?.getAttribute('src')).toBe('/uploads/brand.png')
+    expect(logo()?.alt).toBe('')
     expect(sidebar.querySelector('[title="Example"]')?.textContent).toBe('Example')
     expect(sidebar.textContent).toContain('网站介绍')
     i18n.global.locale.value = 'zh-TW'
@@ -49,13 +53,28 @@ it('shares localized branding between the expanded, collapsed and mobile menus',
     expect(sidebar.textContent).toContain('About the site')
     sidebar.querySelector<HTMLButtonElement>('button[title]')!.click()
     await nextTick()
+    expect(logo()?.alt).toBe('Example')
+    expect(sidebar.querySelector('[title="Example"]')?.textContent).toBe('')
+    logo()!.dispatchEvent(new Event('error'))
+    await nextTick()
+    expect(logo()).toBeNull()
     expect(sidebar.querySelector('[title="Example"]')?.textContent).toBe('E')
+    const site = useSiteBrandStore()
+    site.brand = { ...site.brand, site_logo: 'https://cdn.example.test/new-logo.png' }
+    await nextTick()
+    expect(logo()?.src).toBe('https://cdn.example.test/new-logo.png')
     host.querySelector<HTMLButtonElement>('header button[aria-label="Navigation"]')!.click()
     await new Promise(resolve => setTimeout(resolve, 0))
     const mobile = document.querySelector('[role="dialog"]')!
+    expect(mobile.querySelector<HTMLImageElement>('[title="Example"] img')?.src).toBe('https://cdn.example.test/new-logo.png')
     expect(mobile.textContent).toContain('Example')
     expect(mobile.textContent).toContain('About the site')
     expect(document.getElementById(mobile.getAttribute('aria-describedby')!)?.textContent).toContain('About the site')
+    site.brand = { ...site.brand, site_logo: '' }
+    await nextTick()
+    expect(logo()).toBeNull()
+    expect(sidebar.querySelector('[title="Example"]')?.textContent).toBe('E')
+    expect(mobile.querySelector('[title="Example"] img')).toBeNull()
     expect(getPublicConfig).toHaveBeenCalledTimes(1)
   } finally {
     app.unmount()
