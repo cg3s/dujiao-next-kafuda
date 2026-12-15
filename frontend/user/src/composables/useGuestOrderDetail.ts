@@ -12,6 +12,7 @@ import {
 import { clearGuestOrderAuth, loadGuestOrderAuth, saveGuestOrderAuth } from '../utils/guestOrderAuth'
 import { resolveGuestOrderDetailViewState } from '../utils/guestOrderDetailState'
 import { useOrderDisplayHelpers } from './useOrderDisplayHelpers'
+import { useOrderInvoiceDownload } from './useOrderInvoiceDownload'
 
 /**
  * 游客订单详情逻辑（classic + vault 共用）。
@@ -29,7 +30,6 @@ export function useGuestOrderDetail() {
     order_password: '',
   })
   const fulfillmentDownloading = ref(false)
-  const invoiceDownloading = ref(false)
   const directStatus = ref<DirectOrderStatus | null>(null)
   const directStatusRefresh = ref(0)
   const directStatusUnavailable = ref(false)
@@ -60,26 +60,6 @@ export function useGuestOrderDetail() {
       URL.revokeObjectURL(url)
     } catch {} finally {
       fulfillmentDownloading.value = false
-    }
-  }
-
-  const handleDownloadInvoice = async (orderNo: string, fileName?: string) => {
-    if (invoiceDownloading.value) return
-    invoiceDownloading.value = true
-    try {
-      const res = await guestOrderAPI.downloadInvoice(orderNo, {
-        email: auth.value.email,
-        order_password: auth.value.order_password,
-      })
-      const blob = res.data instanceof Blob ? res.data : new Blob([res.data])
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = fileName || `invoice-${orderNo}.pdf`
-      a.click()
-      URL.revokeObjectURL(url)
-    } catch {} finally {
-      invoiceDownloading.value = false
     }
   }
 
@@ -161,6 +141,9 @@ export function useGuestOrderDetail() {
   }
 
   let disposed = false
+  const { invoiceDownloading, handleDownloadInvoice } = useOrderInvoiceDownload(currentOrder, {
+    isCurrent: () => !disposed && !showAuthForm.value, guestAuth: auth,
+  })
 
   watch([directOrderNo, directStatusRefresh], ([number], _prev, onCleanup) => {
     directStatus.value = null

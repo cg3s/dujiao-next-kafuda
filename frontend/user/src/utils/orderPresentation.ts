@@ -48,7 +48,7 @@ export interface OrderDisplayData {
   invoice_fee_rate_percent?: string
   invoice_fee_amount?: string
   invoice_status?: string
-  invoice_info?: { title?: string; email?: string; has_file?: boolean; file_name?: string }
+  invoice_info?: { title?: string; email?: string; has_file?: boolean; file_name?: string; admin_order_id?: number }
   items?: OrderDisplayItem[]
   children?: OrderDisplayData[]
   fulfillment?: {
@@ -59,6 +59,13 @@ export interface OrderDisplayData {
     delivery_data?: unknown
     logistics?: unknown
   }
+}
+
+export function invoiceDownloadState(order: OrderDisplayData, adminAssist = false) {
+  if (!order.invoice_requested || order.invoice_status !== 'issued') return 'hidden'
+  if (!order.invoice_info?.has_file) return 'missing'
+  if (adminAssist && !order.invoice_info.admin_order_id) return 'hidden'
+  return 'ready'
 }
 
 // Parent items normally mirror the children. Keep the original delivery owner for downloads.

@@ -72,6 +72,8 @@
               <Badge :variant="statusVariant(order.status)" size="sm">
                 {{ statusLabel(order.status) }}
               </Badge>
+              <OrderInvoiceDownload :order="order" :downloading="invoiceDownloading" :admin-assist="adminAssist"
+                @download="handleDownloadInvoice" />
               <Button
                 v-if="!adminAssist && order.status === 'pending_payment'"
                 as-child
@@ -144,6 +146,7 @@
 import { useI18n } from 'vue-i18n'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import OrderInvoiceDownload from '../../components/OrderInvoiceDownload.vue'
 import EmptyState from '../../components/EmptyState.vue'
 import BreadcrumbNav from '../../components/BreadcrumbNav.vue'
 import AtelierOrderBody from './components/AtelierOrderBody.vue'
@@ -156,6 +159,7 @@ import HostedRechargePanel from '../../components/HostedRechargePanel.vue'
 const { t } = useI18n()
 
 const {
+  invoiceDownloading, handleDownloadInvoice,
   adminAssist,
   directOrderNo, directStatus, directStatusUnavailable, refreshDirectStatus,
   hostedTier, hostedRechargeOrderNo, hostedRechargeStatus, hostedRechargeUnavailable, refreshHostedRechargeStatus,

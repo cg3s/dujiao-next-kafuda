@@ -138,6 +138,8 @@ export const hasAdminAssistToken = (): boolean =>
 export const adminAssistOrderAPI = {
     detail: (orderNo: string, options?: any) =>
         api.get(`/admin/order-delivery/${encodeURIComponent(orderNo)}`, withAdminAuth(options)),
+    downloadInvoice: (orderId: number) =>
+        api.get(`/admin/orders/${orderId}/invoice-file`, withAdminAuth({ blob: true })),
     directStatus: (orderNo: string) =>
         api.get(`/admin/order-delivery/${encodeURIComponent(orderNo)}/direct-status`, withAdminAuth({ silentBusinessError: true })),
     authorizeDirect: (orderNo: string, session: string) =>

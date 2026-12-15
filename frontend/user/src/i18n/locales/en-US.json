@@ -2173,6 +2173,8 @@
     "surchargeLabel": "Invoice Surcharge ({rate}%)",
     "downloadFile": "Download E-Invoice",
     "downloading": "Downloading...",
+    "fileMissing": "Invoice issued. The file has not been uploaded yet.",
+    "downloadFailed": "Could not download the invoice. Refresh the order and try again.",
     "status": {
       "pending": "Pending",
       "issued": "Issued",

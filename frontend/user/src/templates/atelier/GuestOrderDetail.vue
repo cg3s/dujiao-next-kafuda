@@ -59,6 +59,8 @@
               <Badge :variant="statusVariant(order.status)" size="sm">
                 {{ statusLabel(order.status) }}
               </Badge>
+              <OrderInvoiceDownload :order="order" :downloading="invoiceDownloading"
+                @download="handleDownloadInvoice" />
               <Button
                 v-if="order.status === 'pending_payment'"
                 as-child
@@ -135,6 +137,7 @@ import { ChevronLeft } from 'lucide-vue-next'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import OrderInvoiceDownload from '../../components/OrderInvoiceDownload.vue'
 import { Input } from '@/components/ui/input'
 import AtelierOrderBody from './components/AtelierOrderBody.vue'
 import { useGuestOrderDetail } from '../../composables/useGuestOrderDetail'
@@ -146,6 +149,7 @@ import HostedRechargePanel from '../../components/HostedRechargePanel.vue'
 const { t } = useI18n()
 
 const {
+  invoiceDownloading, handleDownloadInvoice,
   directOrderNo, directStatus, directStatusUnavailable, refreshDirectStatus,
   hostedTier, hostedRechargeOrderNo, hostedRechargeStatus, hostedRechargeUnavailable, refreshHostedRechargeStatus,
   order, authError, auth, viewState, handleAuthSubmit, clearAuth,

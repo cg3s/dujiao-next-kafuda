@@ -48,6 +48,8 @@
         </div>
         <div class="flex flex-wrap items-center gap-2.5">
           <Badge :variant="statusVariant(order.status)" class="rounded-full">{{ statusLabel(order.status) }}</Badge>
+          <OrderInvoiceDownload :order="order" :downloading="invoiceDownloading"
+            @download="handleDownloadInvoice" />
           <Button v-if="order.status === 'pending_payment'" as-child size="sm" class="rounded-full">
             <RouterLink :to="`/pay?guest=1&order_no=${order.order_no}`">{{ t('orders.payNow') }}</RouterLink>
           </Button>
@@ -92,6 +94,7 @@ import { useI18n } from 'vue-i18n'
 import { AlertCircle } from 'lucide-vue-next'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import OrderInvoiceDownload from '../../components/OrderInvoiceDownload.vue'
 import { Input } from '@/components/ui/input'
 import DirectOrderAuthorization from '../../components/DirectOrderAuthorization.vue'
 import DirectOrderStatus from '../../components/DirectOrderStatus.vue'
@@ -102,6 +105,7 @@ import { useGuestOrderDetail } from '../../composables/useGuestOrderDetail'
 const { t } = useI18n()
 
 const {
+  invoiceDownloading, handleDownloadInvoice,
   order, directOrderNo, directStatus, directStatusUnavailable, refreshDirectStatus,
   hostedTier, hostedRechargeOrderNo, hostedRechargeStatus, hostedRechargeUnavailable, refreshHostedRechargeStatus,
   authError, auth, viewState, handleAuthSubmit, clearAuth,

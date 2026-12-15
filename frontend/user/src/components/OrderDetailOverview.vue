@@ -14,7 +14,11 @@
           />
         </div>
       </div>
-      <Badge :variant="statusVariant(order.status)" size="sm">{{ statusLabel(order.status) }}</Badge>
+      <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
+        <OrderInvoiceDownload :order="order" :downloading="invoiceDownloading" :admin-assist="adminAssist"
+          @download="emit('downloadInvoice')" />
+        <Badge :variant="statusVariant(order.status)" size="sm">{{ statusLabel(order.status) }}</Badge>
+      </div>
     </div>
     <div class="mt-3 flex flex-wrap items-center justify-between gap-3 border-t pt-4">
       <div v-if="summaryItem" class="flex min-w-0 items-center gap-2 sm:gap-3">
@@ -172,12 +176,6 @@
         {{ order.invoice_info.title }} <span v-if="order.invoice_info.email">({{ order.invoice_info.email }})</span>
       </div>
     </div>
-    <Button v-if="!adminAssist && order.invoice_status === 'issued' && order.invoice_info?.has_file"
-      size="sm" variant="outline" :disabled="invoiceDownloading"
-      @click="emit('downloadInvoice', order.order_no, order.invoice_info.file_name)">
-      <Download class="size-3.5" />
-      {{ invoiceDownloading ? t('invoice.downloading') : t('invoice.downloadFile') }}
-    </Button>
   </section>
 </template>
 
@@ -188,6 +186,7 @@ import { useI18n } from 'vue-i18n'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import ResellerCopyButton from './reseller-console/ResellerCopyButton.vue'
+import OrderInvoiceDownload from './OrderInvoiceDownload.vue'
 import SmartImage from './SmartImage.vue'
 import { useOrderDisplayHelpers } from '../composables/useOrderDisplayHelpers'
 import { orderPlanLabel, orderReceipt, type OrderDisplayData } from '../utils/orderPresentation'
@@ -200,7 +199,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   download: [orderNo: string]
-  downloadInvoice: [orderNo: string, fileName?: string]
+  downloadInvoice: []
 }>()
 const { t, locale } = useI18n()
 const {

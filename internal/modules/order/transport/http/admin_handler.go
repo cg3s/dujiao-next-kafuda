@@ -1160,6 +1160,10 @@ func (h *AdminHandler) AdminGetOrderDelivery(c *gin.Context) {
 		return
 	}
 	orderDetail := orderpresenter.NewOrderDetailTruncated(order)
+	// Only the assist view needs the ID for the existing RBAC-protected admin download.
+	if orderDetail.InvoiceRequested && orderDetail.InvoiceStatus == constants.OrderInvoiceStatusIssued && orderDetail.InvoiceInfo["has_file"] == true {
+		orderDetail.InvoiceInfo["admin_order_id"] = order.ID
+	}
 	enrichOrderWithAllowedChannels(h.deliveryAssist.Payments, order, &orderDetail)
 	enrichOrderWithRefundRecords(h.deliveryAssist.Refunds, order, &orderDetail)
 	response.Success(c, orderDetail)

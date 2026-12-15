@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url'
 import { createHead } from '@unhead/vue/server'
 import { createPinia } from 'pinia'
 import { createServer } from 'vite'
-import { createRenderer, h, nextTick } from 'vue'
+import { createRenderer, createSSRApp, h, nextTick, ref } from 'vue'
+import { renderToString } from 'vue/server-renderer'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import type { useCheckout as CheckoutFactory } from '../src/composables/useCheckout.ts'
 
@@ -24,7 +25,7 @@ const renderer = createRenderer({
   parentNode: () => null, nextSibling: () => null,
 })
 
-test('checkout invoice email syncs with guest or account email and respects manual override', { timeout: 20_000 }, async (t) => {
+test('checkout invoice details and order invoice downloads', { timeout: 20_000 }, async (t) => {
   const browserGlobals = ['window', 'document', 'navigator', 'localStorage', 'sessionStorage'] as const
   const originalGlobals = browserGlobals.map((name) => Object.getOwnPropertyDescriptor(globalThis, name))
   t.after(() => {
@@ -59,6 +60,83 @@ test('checkout invoice email syncs with guest or account email and respects manu
 
   const { useCheckout } = await vite.ssrLoadModule('/src/composables/useCheckout.ts')
   const { default: i18n } = await vite.ssrLoadModule('/src/i18n/index.ts')
+
+  const issued = {
+    order_no: 'ORDER-1', status: 'completed', invoice_requested: true, invoice_status: 'issued',
+    invoice_info: { has_file: true, file_name: '电子发票.pdf' },
+  }
+  await t.test('the order header offers one download only for issued invoices with a file', async () => {
+    const { default: Overview } = await vite.ssrLoadModule('/src/components/OrderDetailOverview.vue')
+    const render = (order: object, adminAssist = false, invoiceDownloading = false) =>
+      renderToString(createSSRApp(Overview, { order, adminAssist, downloading: false, invoiceDownloading })
+        .use(createPinia()).use(i18n).use(createHead()))
+    const html = await render(issued)
+    assert.equal(html.match(/下载电子发票/g)?.length, 1)
+    assert.match(html.split('</section>')[0]!, /下载电子发票/)
+    assert.match(await render(issued, false, true), /disabled[^>]*>.*下载中/s)
+    for (const invoice_status of ['pending', 'voided']) {
+      assert.doesNotMatch(await render({ ...issued, invoice_status }), /下载电子发票/)
+    }
+    assert.doesNotMatch(await render({ ...issued, invoice_requested: false }), /下载电子发票/)
+    const missing = await render({ ...issued, invoice_info: {} })
+    assert.match(missing, /发票文件暂未上传/)
+    assert.doesNotMatch(missing, /下载电子发票/)
+    assert.doesNotMatch(await render(issued, true), /下载电子发票/)
+    assert.match(await render({ ...issued, invoice_info: { has_file: true, admin_order_id: 7 } }, true), /下载电子发票/)
+  })
+
+  await t.test('downloads through the viewer’s own authorization and rejects error responses', async (scenario) => {
+    const { useOrderInvoiceDownload } = await vite.ssrLoadModule('/src/composables/useOrderInvoiceDownload.ts')
+    const { toast } = await vite.ssrLoadModule('/src/composables/useToast.ts')
+    const errors = scenario.mock.method(toast, 'error', () => {})
+    const files: string[] = []
+    Object.assign(browserDocument, { createElement: () => ({ download: '', click() { files.push(this.download) } }) })
+    const requests: { path: string; auth: string | null }[] = []
+    let fail = false
+    scenario.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+      requests.push({ path: String(url), auth: new Headers(init.headers).get('Authorization') })
+      return fail ? Response.json({ status_code: 404 }) : new Response('%PDF-test', { headers: { 'Content-Type': 'application/pdf' } })
+    })
+    storage.setItem('user_token', 'test-user')
+    storage.setItem('admin_token', 'test-admin')
+    const adminAssist = ref(false)
+    const order = ref({ ...issued, invoice_info: { ...issued.invoice_info, admin_order_id: 7 } })
+    const guestAuth = ref({ email: 'guest@example.test', order_password: 'test-password' })
+    let active = true
+    let member!: ReturnType<typeof useOrderInvoiceDownload>
+    let guest!: ReturnType<typeof useOrderInvoiceDownload>
+    const app = renderer.createApp({ setup() {
+      member = useOrderInvoiceDownload(order, { isCurrent: () => active, adminAssist })
+      guest = useOrderInvoiceDownload(order, { isCurrent: () => active, guestAuth })
+      return () => h('div')
+    } })
+    app.use(i18n).mount({})
+    try {
+      await Promise.all([member.handleDownloadInvoice(), member.handleDownloadInvoice()])
+      await guest.handleDownloadInvoice()
+      adminAssist.value = true
+      await member.handleDownloadInvoice()
+      assert.deepEqual(files, Array(3).fill('电子发票.pdf'))
+      assert.deepEqual(requests[0], { path: '/api/v1/orders/ORDER-1/invoice-file', auth: 'Bearer test-user' })
+      assert.equal(requests[1]?.path, '/api/v1/guest/orders/ORDER-1/invoice-file')
+      assert.match(requests[1]?.auth ?? '', /^Guest /)
+      assert.deepEqual(requests[2], { path: '/api/v1/admin/orders/7/invoice-file', auth: 'Bearer test-admin' })
+      fail = true
+      await guest.handleDownloadInvoice()
+      assert.equal(errors.mock.callCount(), 1)
+      assert.equal(guest.invoiceDownloading.value, false)
+      fail = false
+      const pending = member.handleDownloadInvoice()
+      active = false
+      await pending
+      assert.equal(files.length, 3)
+    } finally {
+      app.unmount()
+      storage.removeItem('user_token')
+      storage.removeItem('admin_token')
+      Reflect.deleteProperty(browserDocument, 'createElement')
+    }
+  })
 
   const mountCheckout = async () => {
     const router = createRouter({
@@ -185,6 +263,8 @@ test('all three storefront locale files define invoice sync and download labels'
     const data = JSON.parse(raw)
     assert.ok(data.invoice?.downloadFile, `${locale}: missing invoice.downloadFile`)
     assert.ok(data.invoice?.downloading, `${locale}: missing invoice.downloading`)
+    assert.ok(data.invoice?.fileMissing, `${locale}: missing invoice.fileMissing`)
+    assert.ok(data.invoice?.downloadFailed, `${locale}: missing invoice.downloadFailed`)
     assert.ok(data.invoice?.fields?.syncAccountEmail, `${locale}: missing invoice.fields.syncAccountEmail`)
     assert.ok(data.invoice?.fields?.syncGuestEmail, `${locale}: missing invoice.fields.syncGuestEmail`)
     assert.ok(data.invoice?.fields?.syncGuestEmailPlaceholder, `${locale}: missing invoice.fields.syncGuestEmailPlaceholder`)

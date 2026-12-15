@@ -2173,6 +2173,8 @@
     "surchargeLabel": "開票附加費 ({rate}%)",
     "downloadFile": "下載電子發票",
     "downloading": "下載中...",
+    "fileMissing": "已開票，發票檔案暫未上傳",
+    "downloadFailed": "發票下載失敗，請重新整理訂單後再試。",
     "status": {
       "pending": "待開票",
       "issued": "已開票",

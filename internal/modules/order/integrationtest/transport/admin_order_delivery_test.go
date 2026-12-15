@@ -159,6 +159,32 @@ func TestAdminOrderDeliveryAssistEndpoints(t *testing.T) {
 		}
 	}
 
+	// The assist view links to the protected invoice endpoint only for issued files.
+	memberOrder.InvoiceRequested = true
+	memberOrder.InvoiceInfoJSON = map[string]interface{}{"file_storage_key": "private-key", "file_name": "invoice.pdf"}
+	for _, status := range []string{constants.OrderInvoiceStatusIssued, constants.OrderInvoiceStatusPending, constants.OrderInvoiceStatusVoided} {
+		memberOrder.InvoiceStatus = status
+		w := req(http.MethodGet, "/api/v1/admin/order-delivery/"+memberOrder.OrderNo, "")
+		var body struct {
+			Data struct {
+				InvoiceInfo struct {
+					AdminOrderID uint `json:"admin_order_id"`
+					HasFile      bool `json:"has_file"`
+				} `json:"invoice_info"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || !body.Data.InvoiceInfo.HasFile || strings.Contains(w.Body.String(), "private-key") {
+			t.Fatalf("unexpected assist invoice response: %s", w.Body.String())
+		}
+		var wantID uint
+		if status == constants.OrderInvoiceStatusIssued {
+			wantID = memberOrder.ID
+		}
+		if body.Data.InvoiceInfo.AdminOrderID != wantID {
+			t.Fatalf("invoice %s: got admin order ID %d, want %d", status, body.Data.InvoiceInfo.AdminOrderID, wantID)
+		}
+	}
+
 	// 2. Missing order returns 404 business code.
 	if w := req(http.MethodGet, "/api/v1/admin/order-delivery/NO-SUCH-ORDER", ""); !strings.Contains(w.Body.String(), `"status_code":404`) {
 		t.Fatalf("expected 404 for unknown order, got code=%d body=%s", w.Code, w.Body.String())
