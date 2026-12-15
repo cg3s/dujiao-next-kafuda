@@ -10,6 +10,7 @@ import (
 const (
 	DefaultProfile = "default"
 
+	ProviderSMSMan      = "smsman"
 	ProviderSMSActivate = "smsactivate"
 	ProviderMock        = "mock"
 
@@ -28,6 +29,8 @@ type Setting struct {
 	Provider             string       `gorm:"type:varchar(40);not null;default:'smsactivate'" json:"provider"`
 	APIBaseURL           string       `gorm:"type:varchar(500);not null;default:''" json:"api_base_url"`
 	APIKeyEncrypted      string       `gorm:"type:text;not null;default:''" json:"-"`
+	UpstreamCurrency     string       `gorm:"type:varchar(16);not null;default:'USD'" json:"upstream_currency"`
+	ExchangeRate         money.Amount `gorm:"type:decimal(14,6);not null;default:7.300000" json:"exchange_rate"`
 	Currency             string       `gorm:"type:varchar(16);not null;default:'CNY'" json:"currency"`
 	MarkupPercent        money.Amount `gorm:"type:decimal(10,2);not null;default:30" json:"markup_percent"`
 	MinPrice             money.Amount `gorm:"type:decimal(20,2);not null;default:1.00" json:"min_price"`

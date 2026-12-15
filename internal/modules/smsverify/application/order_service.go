@@ -209,6 +209,10 @@ func (s *OrderService) PollOrder(ctx context.Context, orderID uint) (*domain.Act
 			return order, err
 		}
 		if won {
+			// Best-effort upstream completion callback outside any DB transaction.
+			if order.UpstreamActivationID != "" {
+				_ = gw.CompleteActivation(ctx, order.UpstreamActivationID)
+			}
 			if fresh, err := s.store.GetOrderByID(order.ID); err == nil && fresh != nil {
 				return fresh, nil
 			}
@@ -256,15 +260,34 @@ func (s *OrderService) CancelOrder(ctx context.Context, userID uint, orderNo str
 		// Check one final time in case code just arrived before cancelling.
 		if st, code, checkErr := gw.CheckStatus(ctx, order.UpstreamActivationID); checkErr == nil && st == contract.ProviderStatusReceived && strings.TrimSpace(code) != "" {
 			now := s.now()
-			_, _ = s.store.TransitionOrderStatus(order.ID, []string{domain.OrderStatusWaitingCode}, map[string]interface{}{
+			won, _ := s.store.TransitionOrderStatus(order.ID, []string{domain.OrderStatusWaitingCode}, map[string]interface{}{
 				"status":      domain.OrderStatusReceived,
 				"sms_code":    strings.TrimSpace(code),
 				"received_at": &now,
 				"updated_at":  now,
 			})
+			if won {
+				_ = gw.CompleteActivation(ctx, order.UpstreamActivationID)
+			}
 			return s.store.GetOrderByID(order.ID)
 		}
-		_ = gw.CancelActivation(ctx, order.UpstreamActivationID)
+		if cancelErr := gw.CancelActivation(ctx, order.UpstreamActivationID); cancelErr != nil {
+			// Re-check once in case SMS arrived concurrently with the cancel request.
+			if st, code, checkErr := gw.CheckStatus(ctx, order.UpstreamActivationID); checkErr == nil && st == contract.ProviderStatusReceived && strings.TrimSpace(code) != "" {
+				now := s.now()
+				won, _ := s.store.TransitionOrderStatus(order.ID, []string{domain.OrderStatusWaitingCode}, map[string]interface{}{
+					"status":      domain.OrderStatusReceived,
+					"sms_code":    strings.TrimSpace(code),
+					"received_at": &now,
+					"updated_at":  now,
+				})
+				if won {
+					_ = gw.CompleteActivation(ctx, order.UpstreamActivationID)
+				}
+				return s.store.GetOrderByID(order.ID)
+			}
+			return nil, contract.ErrCancelRejected
+		}
 	}
 
 	if err := s.refundOrderAtomic(order, []string{domain.OrderStatusWaitingCode}, "user_cancelled"); err != nil {

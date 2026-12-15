@@ -19,7 +19,7 @@ import (
 
 const (
 	defaultSMSActivateURL = "https://api.sms-activate.ae/stubs/handler_api.php"
-	maxResponseBytes      = 4 << 20
+	maxResponseBytes      = 32 << 20
 )
 
 var commonServiceNames = map[string]string{
@@ -62,17 +62,19 @@ var commonCountryNames = map[string]string{
 	"86":  "Italy",
 }
 
-// NewGateway creates a ProviderGateway from provider name, base URL, and API key.
-func NewGateway(providerName, baseURL, apiKey string) (contract.ProviderGateway, error) {
-	switch strings.ToLower(strings.TrimSpace(providerName)) {
+// NewGateway creates a ProviderGateway from runtime gateway options.
+func NewGateway(opts contract.GatewayOptions) (contract.ProviderGateway, error) {
+	switch strings.ToLower(strings.TrimSpace(opts.Provider)) {
 	case domain.ProviderMock:
 		return NewMockGateway(), nil
+	case domain.ProviderSMSMan:
+		return newSMSManClient(opts.BaseURL, opts.APIKey, opts.UpstreamCurrency)
 	case "", domain.ProviderSMSActivate:
-		key := strings.TrimSpace(apiKey)
+		key := strings.TrimSpace(opts.APIKey)
 		if key == "" {
 			return nil, contract.ErrProviderUnconfigured
 		}
-		endpoint := strings.TrimSpace(baseURL)
+		endpoint := strings.TrimSpace(opts.BaseURL)
 		if endpoint == "" {
 			endpoint = defaultSMSActivateURL
 		}
@@ -81,10 +83,11 @@ func NewGateway(providerName, baseURL, apiKey string) (contract.ProviderGateway,
 			return nil, contract.ErrInvalidConfig
 		}
 		return &SMSActivateClient{
-			baseURL: endpoint,
-			apiKey:  key,
+			baseURL:          endpoint,
+			apiKey:           key,
+			upstreamCurrency: strings.ToUpper(strings.TrimSpace(opts.UpstreamCurrency)),
 			httpClient: &http.Client{
-				Timeout: 15 * time.Second,
+				Timeout: 30 * time.Second,
 			},
 		}, nil
 	default:
@@ -94,9 +97,10 @@ func NewGateway(providerName, baseURL, apiKey string) (contract.ProviderGateway,
 
 // SMSActivateClient implements ProviderGateway for SMS-Activate compatible REST endpoints.
 type SMSActivateClient struct {
-	baseURL    string
-	apiKey     string
-	httpClient *http.Client
+	baseURL          string
+	apiKey           string
+	upstreamCurrency string
+	httpClient       *http.Client
 }
 
 func (c *SMSActivateClient) doRequest(ctx context.Context, params url.Values) (string, error) {
@@ -228,10 +232,28 @@ func (c *SMSActivateClient) CheckStatus(ctx context.Context, activationID string
 }
 
 func (c *SMSActivateClient) CancelActivation(ctx context.Context, activationID string) error {
-	_, err := c.doRequest(ctx, url.Values{
+	body, err := c.doRequest(ctx, url.Values{
 		"action": {"setStatus"},
 		"id":     {activationID},
 		"status": {"8"},
+	})
+	if err != nil {
+		return fmt.Errorf("%w: %v", contract.ErrCancelRejected, err)
+	}
+	upper := strings.ToUpper(strings.TrimSpace(body))
+	switch {
+	case upper == "ACCESS_CANCEL" || upper == "ALREADY_CANCEL" || upper == "STATUS_CANCEL" || strings.HasPrefix(upper, "ACCESS_CANCEL:"):
+		return nil
+	default:
+		return fmt.Errorf("%w: %s", contract.ErrCancelRejected, body)
+	}
+}
+
+func (c *SMSActivateClient) CompleteActivation(ctx context.Context, activationID string) error {
+	_, err := c.doRequest(ctx, url.Values{
+		"action": {"setStatus"},
+		"id":     {activationID},
+		"status": {"6"},
 	})
 	return err
 }
@@ -249,13 +271,16 @@ func (m *MockGateway) TestConnection(context.Context) (string, error) {
 
 func (m *MockGateway) FetchCatalog(context.Context) ([]contract.ProviderCatalogEntry, error) {
 	return []contract.ProviderCatalogEntry{
-		{ServiceCode: "dr", ServiceName: "OpenAI / ChatGPT", CountryCode: "187", CountryName: "United States", Cost: decimal.RequireFromString("2.50"), Stock: 120},
-		{ServiceCode: "dr", ServiceName: "OpenAI / ChatGPT", CountryCode: "16", CountryName: "United Kingdom", Cost: decimal.RequireFromString("1.90"), Stock: 85},
-		{ServiceCode: "dr", ServiceName: "OpenAI / ChatGPT", CountryCode: "182", CountryName: "Japan", Cost: decimal.RequireFromString("3.10"), Stock: 42},
-		{ServiceCode: "tg", ServiceName: "Telegram", CountryCode: "187", CountryName: "United States", Cost: decimal.RequireFromString("3.00"), Stock: 64},
-		{ServiceCode: "tg", ServiceName: "Telegram", CountryCode: "6", CountryName: "Indonesia", Cost: decimal.RequireFromString("1.20"), Stock: 210},
-		{ServiceCode: "go", ServiceName: "Google / Gmail", CountryCode: "187", CountryName: "United States", Cost: decimal.RequireFromString("1.80"), Stock: 150},
-		{ServiceCode: "acl", ServiceName: "Claude", CountryCode: "187", CountryName: "United States", Cost: decimal.RequireFromString("2.80"), Stock: 75},
+		{ServiceCode: "dr", ServiceName: "OpenAI / ChatGPT", CountryCode: "187", CountryName: "United States", Cost: decimal.RequireFromString("0.55"), Stock: 120},
+		{ServiceCode: "dr", ServiceName: "OpenAI / ChatGPT", CountryCode: "16", CountryName: "United Kingdom", Cost: decimal.RequireFromString("0.45"), Stock: 85},
+		{ServiceCode: "dr", ServiceName: "OpenAI / ChatGPT", CountryCode: "182", CountryName: "Japan", Cost: decimal.RequireFromString("0.65"), Stock: 42},
+		{ServiceCode: "go", ServiceName: "Google / Gmail", CountryCode: "187", CountryName: "United States", Cost: decimal.RequireFromString("0.35"), Stock: 150},
+		{ServiceCode: "go", ServiceName: "Google / Gmail", CountryCode: "6", CountryName: "Indonesia", Cost: decimal.RequireFromString("0.18"), Stock: 220},
+		{ServiceCode: "acl", ServiceName: "Claude", CountryCode: "187", CountryName: "United States", Cost: decimal.RequireFromString("0.60"), Stock: 75},
+		{ServiceCode: "tg", ServiceName: "Telegram", CountryCode: "187", CountryName: "United States", Cost: decimal.RequireFromString("0.50"), Stock: 64},
+		{ServiceCode: "tg", ServiceName: "Telegram", CountryCode: "6", CountryName: "Indonesia", Cost: decimal.RequireFromString("0.22"), Stock: 210},
+		{ServiceCode: "wa", ServiceName: "WhatsApp", CountryCode: "6", CountryName: "Indonesia", Cost: decimal.RequireFromString("0.25"), Stock: 190},
+		{ServiceCode: "ds", ServiceName: "Discord", CountryCode: "187", CountryName: "United States", Cost: decimal.RequireFromString("0.30"), Stock: 95},
 	}, nil
 }
 
@@ -270,5 +295,9 @@ func (m *MockGateway) CheckStatus(_ context.Context, _ string) (string, string, 
 }
 
 func (m *MockGateway) CancelActivation(_ context.Context, _ string) error {
+	return nil
+}
+
+func (m *MockGateway) CompleteActivation(_ context.Context, _ string) error {
 	return nil
 }

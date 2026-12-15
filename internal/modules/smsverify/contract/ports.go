@@ -18,6 +18,7 @@ var (
 	ErrAcquireFailed        = errors.New("sms verify acquire number failed")
 	ErrOrderNotFound        = errors.New("sms verify order not found")
 	ErrCancelTooEarly       = errors.New("sms verify cancel too early")
+	ErrCancelRejected       = errors.New("sms verify cancel rejected by upstream")
 	ErrOrderStatusInvalid   = errors.New("sms verify order status invalid")
 	ErrInvalidConfig        = errors.New("sms verify invalid config")
 )
@@ -45,10 +46,19 @@ type ProviderGateway interface {
 	AcquireNumber(ctx context.Context, serviceCode, countryCode string) (activationID, phoneNumber string, err error)
 	CheckStatus(ctx context.Context, activationID string) (status string, smsCode string, err error)
 	CancelActivation(ctx context.Context, activationID string) error
+	CompleteActivation(ctx context.Context, activationID string) error
 }
 
-// GatewayFactory constructs a ProviderGateway for the given runtime credentials.
-type GatewayFactory func(provider, baseURL, apiKey string) (ProviderGateway, error)
+// GatewayOptions carries runtime credentials and upstream currency settings for building a gateway.
+type GatewayOptions struct {
+	Provider         string
+	BaseURL          string
+	APIKey           string
+	UpstreamCurrency string
+}
+
+// GatewayFactory constructs a ProviderGateway for the given runtime options.
+type GatewayFactory func(opts GatewayOptions) (ProviderGateway, error)
 
 // WalletPort provides idempotent balance debit & refund operations.
 type WalletPort interface {
@@ -63,22 +73,45 @@ type PollQueue interface {
 
 // CatalogCountryOffer represents a priced country option for a service.
 type CatalogCountryOffer struct {
-	CountryCode string `json:"country_code"`
-	CountryName string `json:"country_name"`
-	CostAmount  string `json:"cost_amount,omitempty"`
-	SaleAmount  string `json:"sale_amount"`
-	Currency    string `json:"currency"`
-	Stock       int    `json:"stock"`
+	CountryCode      string `json:"country_code"`
+	CountryName      string `json:"country_name"`
+	CostAmount       string `json:"cost_amount,omitempty"`
+	UpstreamCurrency string `json:"upstream_currency,omitempty"`
+	SaleAmount       string `json:"sale_amount"`
+	Currency         string `json:"currency"`
+	Stock            int    `json:"stock"`
 }
 
 // CatalogServiceItem aggregates a service and its available countries.
 type CatalogServiceItem struct {
 	ServiceCode string                `json:"service_code"`
 	ServiceName string                `json:"service_name"`
+	FeaturedKey string                `json:"featured_key,omitempty"`
 	MinPrice    string                `json:"min_price"`
 	Currency    string                `json:"currency"`
 	TotalStock  int                   `json:"total_stock"`
 	Countries   []CatalogCountryOffer `json:"countries,omitempty"`
+}
+
+// AdminAvailableService summarizes an upstream service for admin checkbox selection.
+type AdminAvailableService struct {
+	ServiceCode      string `json:"service_code"`
+	ServiceName      string `json:"service_name"`
+	FeaturedKey      string `json:"featured_key,omitempty"`
+	MinCost          string `json:"min_cost"`
+	UpstreamCurrency string `json:"upstream_currency"`
+	MinSale          string `json:"min_sale"`
+	Currency         string `json:"currency"`
+	TotalStock       int    `json:"total_stock"`
+	CountryCount     int    `json:"country_count"`
+	Selected         bool   `json:"selected"`
+}
+
+// AdminAvailableCountry summarizes an upstream country for admin allowlist selection.
+type AdminAvailableCountry struct {
+	CountryCode string `json:"country_code"`
+	CountryName string `json:"country_name"`
+	TotalStock  int    `json:"total_stock"`
 }
 
 // OrderListFilter filters admin or user SMS activation orders.

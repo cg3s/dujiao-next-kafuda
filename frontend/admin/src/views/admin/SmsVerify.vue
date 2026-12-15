@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { Search, Sparkles } from 'lucide-vue-next'
 import { adminAPI } from '@/api/admin'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -10,6 +12,37 @@ import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { notifyError, notifySuccess } from '@/utils/notify'
+
+interface AvailableServiceOption {
+  service_code: string
+  service_name: string
+  featured_key?: string
+  min_cost: string
+  upstream_currency: string
+  min_sale: string
+  currency: string
+  total_stock: number
+  country_count: number
+  selected: boolean
+}
+
+interface AvailableCountryOption {
+  country_code: string
+  country_name: string
+  total_stock: number
+}
+
+interface FeaturedPresetDef {
+  key: 'openai' | 'google' | 'claude'
+  title: string
+  subtitle: string
+}
+
+const FEATURED_PRESETS: FeaturedPresetDef[] = [
+  { key: 'openai', title: 'OpenAI / ChatGPT', subtitle: 'ChatGPT · Codex · OpenAI API' },
+  { key: 'google', title: 'Google / Gmail', subtitle: 'Google · Gmail · YouTube' },
+  { key: 'claude', title: 'Claude / Anthropic', subtitle: 'Claude · Anthropic Console' },
+]
 
 const { t } = useI18n()
 
@@ -23,20 +56,27 @@ const refundingId = ref<number | null>(null)
 
 const form = reactive({
   enabled: false,
-  provider: 'smsactivate',
+  provider: 'smsman',
   api_base_url: '',
   api_key: '',
   has_api_key: false,
+  upstream_currency: 'USD',
+  exchange_rate: '7.30',
   currency: 'CNY',
   markup_percent: '30.00',
   min_price: '1.00',
   cancel_min_seconds: 120,
   expire_seconds: 900,
-  service_allowlist_text: '',
   country_allowlist_text: '',
 })
 
+const selectedServiceCodes = ref<string[]>(['openai', 'google', 'claude'])
+const serviceSearch = ref('')
+const onlySelectedFilter = ref(false)
+
 const catalogItems = ref<any[]>([])
+const availableServices = ref<AvailableServiceOption[]>([])
+const availableCountries = ref<AvailableCountryOption[]>([])
 const catalogSyncedAt = ref<string>('')
 const orders = ref<any[]>([])
 const ordersTotal = ref(0)
@@ -45,8 +85,161 @@ const orderStatusFilter = ref('all')
 const splitCSV = (raw: string): string[] =>
   raw
     .split(/[\s,，]+/)
-    .map((v) => v.trim())
+    .map((v) => v.trim().toLowerCase())
     .filter(Boolean)
+
+const defaultEndpointPlaceholder = computed(() => {
+  if (form.provider === 'smsman') return 'https://api.sms-man.com/control'
+  if (form.provider === 'smsactivate') return 'https://api.sms-activate.ae/stubs/handler_api.php'
+  return ''
+})
+
+const pricingPreview = computed(() => {
+  const rate = Number(form.exchange_rate)
+  const markup = Number(form.markup_percent)
+  const minPrice = Number(form.min_price)
+  const safeRate = Number.isFinite(rate) && rate > 0 ? rate : 1
+  const safeMarkup = Number.isFinite(markup) && markup >= 0 ? markup : 0
+  const safeMin = Number.isFinite(minPrice) && minPrice >= 0 ? minPrice : 0
+  const computedSale = Math.max(0.5 * safeRate * (1 + safeMarkup / 100), safeMin)
+  return t('admin.smsVerify.pricingPreview', {
+    upstream: form.upstream_currency || 'USD',
+    rate: safeRate.toFixed(2),
+    markup: safeMarkup.toFixed(0),
+    sale: computedSale.toFixed(2),
+    min: safeMin.toFixed(2),
+    currency: (form.currency || 'CNY').toUpperCase(),
+  })
+})
+
+const handleUpstreamCurrencyChange = (nextCurrency: unknown) => {
+  const curr = String(nextCurrency || 'USD').toUpperCase()
+  form.upstream_currency = curr
+  const settle = (form.currency || 'CNY').trim().toUpperCase()
+  if (curr === settle) {
+    form.exchange_rate = '1.00'
+  } else if (curr === 'USD' && settle === 'CNY') {
+    form.exchange_rate = '7.30'
+  } else if (curr === 'EUR' && settle === 'CNY') {
+    form.exchange_rate = '7.90'
+  } else if (curr === 'RUB' && settle === 'CNY') {
+    form.exchange_rate = '0.08'
+  }
+}
+
+const featuredServiceMap = computed(() => {
+  const map = new Map<string, AvailableServiceOption[]>()
+  for (const svc of availableServices.value) {
+    if (svc.featured_key) {
+      const list = map.get(svc.featured_key) || []
+      list.push(svc)
+      map.set(svc.featured_key, list)
+    }
+  }
+  return map
+})
+
+const featuredCards = computed(() =>
+  FEATURED_PRESETS.map((preset) => {
+    const matched = featuredServiceMap.value.get(preset.key) || []
+    const primary = matched[0] || null
+    const codes = matched.length > 0 ? matched.map((m) => m.service_code.toLowerCase()) : [preset.key]
+    const totalStock = matched.reduce((sum, item) => sum + Number(item.total_stock || 0), 0)
+    const isSelected =
+      selectedServiceCodes.value.includes(preset.key) ||
+      codes.some((code) => selectedServiceCodes.value.includes(code))
+    return {
+      ...preset,
+      matched,
+      primary,
+      codes,
+      totalStock,
+      isSelected,
+    }
+  }),
+)
+
+const isServiceChecked = (svc: AvailableServiceOption): boolean => {
+  const code = svc.service_code.toLowerCase()
+  if (selectedServiceCodes.value.includes(code)) return true
+  if (svc.featured_key && selectedServiceCodes.value.includes(svc.featured_key)) return true
+  return false
+}
+
+const toggleFeaturedCard = (key: 'openai' | 'google' | 'claude') => {
+  const card = featuredCards.value.find((c) => c.key === key)
+  if (!card) return
+  const next = new Set(selectedServiceCodes.value.map((c) => c.toLowerCase()))
+  if (card.isSelected) {
+    next.delete(key)
+    card.codes.forEach((code) => next.delete(code))
+  } else {
+    if (card.matched.length > 0) {
+      card.codes.forEach((code) => next.add(code))
+      next.delete(key)
+    } else {
+      next.add(key)
+    }
+  }
+  selectedServiceCodes.value = Array.from(next)
+}
+
+const toggleServiceCode = (svc: AvailableServiceOption) => {
+  const code = svc.service_code.toLowerCase()
+  const next = new Set(selectedServiceCodes.value.map((c) => c.toLowerCase()))
+  if (isServiceChecked(svc)) {
+    next.delete(code)
+    if (svc.featured_key) {
+      next.delete(svc.featured_key)
+    }
+  } else {
+    next.add(code)
+  }
+  selectedServiceCodes.value = Array.from(next)
+}
+
+const selectFeaturedOnly = () => {
+  const next = new Set<string>()
+  for (const card of featuredCards.value) {
+    if (card.matched.length > 0) {
+      card.codes.forEach((c) => next.add(c))
+    } else {
+      next.add(card.key)
+    }
+  }
+  selectedServiceCodes.value = Array.from(next)
+}
+
+const allowAllServices = () => {
+  selectedServiceCodes.value = []
+}
+
+const otherAvailableServices = computed(() => {
+  const keyword = serviceSearch.value.trim().toLowerCase()
+  return availableServices.value.filter((svc) => {
+    if (svc.featured_key) return false
+    if (onlySelectedFilter.value && !isServiceChecked(svc)) return false
+    if (!keyword) return true
+    return (
+      svc.service_name.toLowerCase().includes(keyword) ||
+      svc.service_code.toLowerCase().includes(keyword)
+    )
+  })
+})
+
+const selectedCountrySet = computed(() => new Set(splitCSV(form.country_allowlist_text)))
+
+const toggleCountryChip = (code: string) => {
+  const normalized = code.trim().toLowerCase()
+  if (!normalized) return
+  const set = new Set(splitCSV(form.country_allowlist_text))
+  if (set.has(normalized)) {
+    set.delete(normalized)
+  } else {
+    set.add(normalized)
+  }
+  form.country_allowlist_text = Array.from(set).join(', ')
+}
 
 const loadConfig = async () => {
   loading.value = true
@@ -54,16 +247,20 @@ const loadConfig = async () => {
     const res = await adminAPI.getSmsVerifyConfig()
     const d = (res.data?.data || {}) as Record<string, any>
     form.enabled = d.enabled === true
-    form.provider = String(d.provider || 'smsactivate')
+    form.provider = String(d.provider || 'smsman')
     form.api_base_url = String(d.api_base_url || '')
     form.api_key = ''
     form.has_api_key = d.has_api_key === true
-    form.currency = String(d.currency || 'CNY')
+    form.upstream_currency = String(d.upstream_currency || 'USD').toUpperCase()
+    form.exchange_rate = String(d.exchange_rate ?? '7.30')
+    form.currency = String(d.currency || 'CNY').toUpperCase()
     form.markup_percent = String(d.markup_percent ?? '30.00')
     form.min_price = String(d.min_price ?? '1.00')
     form.cancel_min_seconds = Number(d.cancel_min_seconds || 120)
     form.expire_seconds = Number(d.expire_seconds || 900)
-    form.service_allowlist_text = Array.isArray(d.service_allowlist) ? d.service_allowlist.join(', ') : ''
+    selectedServiceCodes.value = Array.isArray(d.service_allowlist)
+      ? d.service_allowlist.map((v: unknown) => String(v).trim().toLowerCase()).filter(Boolean)
+      : []
     form.country_allowlist_text = Array.isArray(d.country_allowlist) ? d.country_allowlist.join(', ') : ''
   } catch (err: any) {
     notifyError(err?.message || t('admin.common.operationFailed'))
@@ -77,9 +274,13 @@ const loadCatalog = async () => {
     const res = await adminAPI.getSmsVerifyCatalog()
     const d = (res.data?.data || {}) as Record<string, any>
     catalogItems.value = Array.isArray(d.items) ? d.items : []
+    availableServices.value = Array.isArray(d.available_services) ? d.available_services : []
+    availableCountries.value = Array.isArray(d.available_countries) ? d.available_countries : []
     catalogSyncedAt.value = d.synced_at ? String(d.synced_at) : ''
   } catch {
     catalogItems.value = []
+    availableServices.value = []
+    availableCountries.value = []
   }
 }
 
@@ -108,12 +309,14 @@ const saveConfig = async () => {
       enabled: form.enabled,
       provider: form.provider,
       api_base_url: form.api_base_url.trim(),
+      upstream_currency: form.upstream_currency.trim().toUpperCase() || 'USD',
+      exchange_rate: String(form.exchange_rate || '7.30').trim(),
       currency: form.currency.trim().toUpperCase() || 'CNY',
-      markup_percent: String(form.markup_percent || '30'),
-      min_price: String(form.min_price || '1.00'),
+      markup_percent: String(form.markup_percent || '30').trim(),
+      min_price: String(form.min_price || '1.00').trim(),
       cancel_min_seconds: Number(form.cancel_min_seconds || 120),
       expire_seconds: Number(form.expire_seconds || 900),
-      service_allowlist: splitCSV(form.service_allowlist_text),
+      service_allowlist: selectedServiceCodes.value,
       country_allowlist: splitCSV(form.country_allowlist_text),
     }
     if (form.api_key.trim() !== '') {
@@ -124,6 +327,7 @@ const saveConfig = async () => {
     form.api_key = ''
     form.has_api_key = d.has_api_key === true
     notifySuccess(t('admin.smsVerify.configSaved'))
+    await loadCatalog()
   } catch (err: any) {
     notifyError(err?.message || t('admin.common.operationFailed'))
   } finally {
@@ -135,8 +339,10 @@ const testConnection = async () => {
   testing.value = true
   try {
     const res = await adminAPI.testSmsVerifyConnection()
-    const balance = res.data?.data?.balance ?? '-'
-    notifySuccess(t('admin.smsVerify.testSuccess', { balance }))
+    const d = (res.data?.data || {}) as Record<string, any>
+    const balance = d.balance ?? '-'
+    const currency = d.upstream_currency || form.upstream_currency || 'USD'
+    notifySuccess(t('admin.smsVerify.testSuccess', { balance, currency }))
   } catch (err: any) {
     notifyError(err?.message || t('admin.smsVerify.testFailed'))
   } finally {
@@ -148,8 +354,10 @@ const syncCatalog = async () => {
   syncing.value = true
   try {
     const res = await adminAPI.syncSmsVerifyCatalog()
-    const count = res.data?.data?.count ?? 0
-    notifySuccess(t('admin.smsVerify.syncSuccess', { count }))
+    const d = (res.data?.data || {}) as Record<string, any>
+    const count = Number(d.count ?? 0)
+    const total = Array.isArray(d.available_services) ? d.available_services.length : count
+    notifySuccess(t('admin.smsVerify.syncSuccess', { count, total }))
     await loadCatalog()
   } catch (err: any) {
     notifyError(err?.message || t('admin.common.operationFailed'))
@@ -205,7 +413,8 @@ onMounted(() => {
         <TabsTrigger value="orders">{{ t('admin.smsVerify.tabs.orders') }} ({{ ordersTotal }})</TabsTrigger>
       </TabsList>
 
-      <TabsContent value="config" class="space-y-4">
+      <TabsContent value="config" class="space-y-5">
+        <!-- Provider & Pricing Card -->
         <div class="rounded-xl border border-border bg-card p-6 space-y-5">
           <div class="flex items-center gap-3 rounded-lg border border-border bg-muted/20 px-4 py-3">
             <Switch id="sms-enabled" v-model="form.enabled" />
@@ -215,24 +424,45 @@ onMounted(() => {
             </div>
           </div>
 
-          <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
             <div class="space-y-1.5">
               <Label class="text-xs text-muted-foreground">{{ t('admin.smsVerify.provider') }}</Label>
               <Select v-model="form.provider">
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="smsactivate">SMS-Activate Compatible HTTP API</SelectItem>
-                  <SelectItem value="mock">Mock / Demo Provider</SelectItem>
+                  <SelectItem value="smsman">{{ t('admin.smsVerify.providerSmsMan') }}</SelectItem>
+                  <SelectItem value="smsactivate">{{ t('admin.smsVerify.providerSmsActivate') }}</SelectItem>
+                  <SelectItem value="mock">{{ t('admin.smsVerify.providerMock') }}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
             <div class="space-y-1.5">
               <Label class="text-xs text-muted-foreground">{{ t('admin.smsVerify.apiBaseUrl') }}</Label>
-              <Input v-model="form.api_base_url" placeholder="https://api.sms-activate.ae/stubs/handler_api.php" />
+              <Input v-model="form.api_base_url" :placeholder="defaultEndpointPlaceholder" />
             </div>
             <div class="space-y-1.5">
               <Label class="text-xs text-muted-foreground">{{ t('admin.smsVerify.apiKey') }}</Label>
-              <Input v-model="form.api_key" type="password" :placeholder="form.has_api_key ? t('admin.smsVerify.apiKeyKeep') : t('admin.smsVerify.apiKeyPlaceholder')" />
+              <Input
+                v-model="form.api_key"
+                type="password"
+                :placeholder="form.has_api_key ? t('admin.smsVerify.apiKeyKeep') : t('admin.smsVerify.apiKeyPlaceholder')"
+              />
+            </div>
+            <div class="space-y-1.5">
+              <Label class="text-xs text-muted-foreground">{{ t('admin.smsVerify.upstreamCurrency') }}</Label>
+              <Select :model-value="form.upstream_currency" @update:model-value="handleUpstreamCurrencyChange">
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="USD">USD ($)</SelectItem>
+                  <SelectItem value="RUB">RUB (₽)</SelectItem>
+                  <SelectItem value="EUR">EUR (€)</SelectItem>
+                  <SelectItem value="CNY">CNY (¥)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div class="space-y-1.5">
+              <Label class="text-xs text-muted-foreground">{{ t('admin.smsVerify.exchangeRate') }}</Label>
+              <Input v-model="form.exchange_rate" placeholder="7.30" class="font-mono" />
             </div>
             <div class="space-y-1.5">
               <Label class="text-xs text-muted-foreground">{{ t('admin.smsVerify.currency') }}</Label>
@@ -240,27 +470,184 @@ onMounted(() => {
             </div>
             <div class="space-y-1.5">
               <Label class="text-xs text-muted-foreground">{{ t('admin.smsVerify.markupPercent') }}</Label>
-              <Input v-model="form.markup_percent" placeholder="30.00" />
+              <Input v-model="form.markup_percent" placeholder="30.00" class="font-mono" />
             </div>
             <div class="space-y-1.5">
               <Label class="text-xs text-muted-foreground">{{ t('admin.smsVerify.minPrice') }}</Label>
-              <Input v-model="form.min_price" placeholder="1.00" />
+              <Input v-model="form.min_price" placeholder="1.00" class="font-mono" />
             </div>
-            <div class="space-y-1.5">
-              <Label class="text-xs text-muted-foreground">{{ t('admin.smsVerify.cancelMinSeconds') }}</Label>
-              <Input v-model.number="form.cancel_min_seconds" type="number" min="30" max="600" />
+            <div class="grid grid-cols-2 gap-3">
+              <div class="space-y-1.5">
+                <Label class="text-xs text-muted-foreground">{{ t('admin.smsVerify.cancelMinSeconds') }}</Label>
+                <Input v-model.number="form.cancel_min_seconds" type="number" min="30" max="600" />
+              </div>
+              <div class="space-y-1.5">
+                <Label class="text-xs text-muted-foreground">{{ t('admin.smsVerify.expireSeconds') }}</Label>
+                <Input v-model.number="form.expire_seconds" type="number" min="180" max="3600" />
+              </div>
             </div>
-            <div class="space-y-1.5">
-              <Label class="text-xs text-muted-foreground">{{ t('admin.smsVerify.expireSeconds') }}</Label>
-              <Input v-model.number="form.expire_seconds" type="number" min="180" max="3600" />
+          </div>
+
+          <div class="rounded-lg border border-primary/20 bg-primary/5 px-4 py-2.5 text-xs font-mono text-foreground">
+            {{ pricingPreview }}
+          </div>
+        </div>
+
+        <!-- Visual Service Checkbox Selector Card -->
+        <div class="rounded-xl border border-border bg-card p-6 space-y-5">
+          <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <div class="flex items-center gap-2">
+                <h2 class="text-base font-semibold">{{ t('admin.smsVerify.servicePickerTitle') }}</h2>
+                <span class="rounded-full border border-border bg-muted/50 px-2.5 py-0.5 text-xs font-medium text-foreground">
+                  {{
+                    selectedServiceCodes.length > 0
+                      ? t('admin.smsVerify.servicePickerSelectedCount', { count: selectedServiceCodes.length })
+                      : t('admin.smsVerify.servicePickerAllOpen')
+                  }}
+                </span>
+              </div>
+              <p class="mt-1 text-xs text-muted-foreground">{{ t('admin.smsVerify.servicePickerSubtitle') }}</p>
             </div>
-            <div class="space-y-1.5">
-              <Label class="text-xs text-muted-foreground">{{ t('admin.smsVerify.serviceAllowlist') }}</Label>
-              <Input v-model="form.service_allowlist_text" placeholder="dr, tg, go, acl" />
+            <div class="flex flex-wrap items-center gap-2">
+              <Button type="button" size="sm" variant="secondary" @click="selectFeaturedOnly">
+                <Sparkles class="mr-1.5 h-3.5 w-3.5 text-primary" />
+                {{ t('admin.smsVerify.servicePickerPresetFeatured') }}
+              </Button>
+              <Button type="button" size="sm" variant="outline" @click="allowAllServices">
+                {{ t('admin.smsVerify.servicePickerAllowAll') }}
+              </Button>
             </div>
-            <div class="space-y-1.5">
-              <Label class="text-xs text-muted-foreground">{{ t('admin.smsVerify.countryAllowlist') }}</Label>
-              <Input v-model="form.country_allowlist_text" placeholder="187, 16, 182" />
+          </div>
+
+          <!-- Featured Core Services: OpenAI, Google, Claude -->
+          <div class="space-y-2.5">
+            <div class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              {{ t('admin.smsVerify.servicePickerFeaturedTitle') }}
+            </div>
+            <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
+              <div
+                v-for="card in featuredCards"
+                :key="card.key"
+                role="button"
+                tabindex="0"
+                class="flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition-colors"
+                :class="card.isSelected ? 'border-primary bg-primary/5' : 'border-border bg-background hover:border-primary/40'"
+                @click="toggleFeaturedCard(card.key)"
+                @keydown.enter.prevent="toggleFeaturedCard(card.key)"
+                @keydown.space.prevent="toggleFeaturedCard(card.key)"
+              >
+                <Checkbox
+                  :model-value="card.isSelected"
+                  class="mt-0.5"
+                  @click.stop
+                  @update:model-value="() => toggleFeaturedCard(card.key)"
+                />
+                <div class="min-w-0 flex-1 space-y-1">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="truncate text-sm font-semibold text-foreground">{{ card.title }}</span>
+                    <span class="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">
+                      {{ t('admin.smsVerify.featuredBadge') }}
+                    </span>
+                  </div>
+                  <div class="text-xs text-muted-foreground">{{ card.subtitle }}</div>
+                  <div v-if="card.primary" class="flex flex-wrap items-center gap-x-3 gap-y-0.5 pt-1 text-[11px] font-mono">
+                    <span class="text-foreground">{{ card.primary.min_sale }} {{ card.primary.currency }}+</span>
+                    <span class="text-muted-foreground">({{ card.primary.min_cost }} {{ card.primary.upstream_currency }})</span>
+                    <span class="text-muted-foreground">{{ t('admin.smsVerify.stockLabel', { count: card.totalStock }) }}</span>
+                  </div>
+                  <div v-else class="pt-1 text-[11px] text-muted-foreground">
+                    {{ t('admin.smsVerify.servicePickerPresetPending') }}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Other Upstream Services (Checkboxes) -->
+          <div class="space-y-3 border-t border-border pt-4">
+            <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                {{ t('admin.smsVerify.servicePickerOtherTitle') }}
+                <span v-if="availableServices.length > 0" class="ml-1 font-mono">({{ otherAvailableServices.length }})</span>
+              </div>
+              <div v-if="availableServices.length > 0" class="flex flex-wrap items-center gap-3">
+                <div class="relative w-full sm:w-64">
+                  <Search class="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
+                  <Input
+                    v-model="serviceSearch"
+                    class="h-8 pl-8 text-xs"
+                    :placeholder="t('admin.smsVerify.servicePickerSearch')"
+                  />
+                </div>
+                <label class="flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer select-none">
+                  <Checkbox v-model="onlySelectedFilter" />
+                  <span>{{ t('admin.smsVerify.servicePickerOnlySelected') }}</span>
+                </label>
+              </div>
+            </div>
+
+            <div
+              v-if="availableServices.length === 0"
+              class="rounded-lg border border-dashed border-border bg-muted/20 px-4 py-6 text-center text-xs text-muted-foreground"
+            >
+              {{ t('admin.smsVerify.servicePickerNeedSync') }}
+            </div>
+            <div
+              v-else-if="otherAvailableServices.length === 0"
+              class="rounded-lg border border-dashed border-border px-4 py-6 text-center text-xs text-muted-foreground"
+            >
+              {{ t('admin.smsVerify.servicePickerNoMatch') }}
+            </div>
+            <div
+              v-else
+              class="grid max-h-[360px] grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3"
+            >
+              <div
+                v-for="svc in otherAvailableServices"
+                :key="svc.service_code"
+                role="button"
+                tabindex="0"
+                class="flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2.5 transition-colors"
+                :class="isServiceChecked(svc) ? 'border-primary bg-primary/5' : 'border-border bg-background hover:border-primary/40'"
+                @click="toggleServiceCode(svc)"
+                @keydown.enter.prevent="toggleServiceCode(svc)"
+                @keydown.space.prevent="toggleServiceCode(svc)"
+              >
+                <Checkbox
+                  :model-value="isServiceChecked(svc)"
+                  @click.stop
+                  @update:model-value="() => toggleServiceCode(svc)"
+                />
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="truncate text-xs font-medium text-foreground">{{ svc.service_name }}</span>
+                    <span class="shrink-0 font-mono text-[11px] font-semibold text-primary">{{ svc.min_sale }} {{ svc.currency }}</span>
+                  </div>
+                  <div class="flex items-center justify-between gap-2 text-[11px] text-muted-foreground font-mono">
+                    <span class="truncate">ID: {{ svc.service_code }}</span>
+                    <span class="shrink-0">{{ t('admin.smsVerify.stockLabel', { count: svc.total_stock }) }}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Country Allowlist + Quick Chips -->
+          <div class="space-y-2 border-t border-border pt-4">
+            <Label class="text-xs text-muted-foreground">{{ t('admin.smsVerify.countryAllowlist') }}</Label>
+            <Input v-model="form.country_allowlist_text" placeholder="1, 2, 6, 16, 187" class="font-mono text-xs" />
+            <div v-if="availableCountries.length > 0" class="flex flex-wrap gap-1.5 pt-1">
+              <button
+                v-for="country in availableCountries.slice(0, 20)"
+                :key="country.country_code"
+                type="button"
+                class="rounded-full border px-2.5 py-0.5 text-[11px] transition-colors"
+                :class="selectedCountrySet.has(country.country_code.toLowerCase()) ? 'border-primary bg-primary/10 font-medium text-primary' : 'border-border bg-muted/30 text-muted-foreground hover:border-primary/40'"
+                @click="toggleCountryChip(country.country_code)"
+              >
+                {{ country.country_name }} ({{ country.country_code }})
+              </button>
             </div>
           </div>
         </div>
@@ -280,15 +667,30 @@ onMounted(() => {
               <TableRow>
                 <TableHead>{{ t('admin.smsVerify.colService') }}</TableHead>
                 <TableHead>{{ t('admin.smsVerify.colCountries') }}</TableHead>
+                <TableHead>{{ t('admin.smsVerify.colMinCost') }}</TableHead>
                 <TableHead>{{ t('admin.smsVerify.colMinPrice') }}</TableHead>
                 <TableHead>{{ t('admin.smsVerify.colStock') }}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               <TableRow v-for="svc in catalogItems" :key="svc.service_code">
-                <TableCell class="font-medium">{{ svc.service_name }} <span class="text-xs text-muted-foreground">({{ svc.service_code }})</span></TableCell>
+                <TableCell class="font-medium">
+                  <span class="inline-flex items-center gap-1.5">
+                    <span>{{ svc.service_name }}</span>
+                    <span v-if="svc.featured_key" class="rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
+                      {{ t('admin.smsVerify.featuredBadge') }}
+                    </span>
+                    <span class="text-xs font-mono text-muted-foreground">({{ svc.service_code }})</span>
+                  </span>
+                </TableCell>
                 <TableCell>{{ svc.countries?.length || 0 }}</TableCell>
-                <TableCell class="font-mono">{{ svc.min_price }} {{ svc.currency }}</TableCell>
+                <TableCell class="font-mono text-xs text-muted-foreground">
+                  <template v-if="svc.countries?.[0]?.cost_amount">
+                    {{ svc.countries[0].cost_amount }} {{ svc.countries[0].upstream_currency || form.upstream_currency }}
+                  </template>
+                  <template v-else>-</template>
+                </TableCell>
+                <TableCell class="font-mono font-semibold text-primary">{{ svc.min_price }} {{ svc.currency }}</TableCell>
                 <TableCell class="font-mono">{{ svc.total_stock }}</TableCell>
               </TableRow>
             </TableBody>

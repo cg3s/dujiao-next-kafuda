@@ -19,6 +19,8 @@ type AdminConfigView struct {
 	Provider         string   `json:"provider"`
 	APIBaseURL       string   `json:"api_base_url"`
 	HasAPIKey        bool     `json:"has_api_key"`
+	UpstreamCurrency string   `json:"upstream_currency"`
+	ExchangeRate     string   `json:"exchange_rate"`
 	Currency         string   `json:"currency"`
 	MarkupPercent    string   `json:"markup_percent"`
 	MinPrice         string   `json:"min_price"`
@@ -36,6 +38,8 @@ type UpdateConfigInput struct {
 	APIBaseURL       string   `json:"api_base_url"`
 	APIKey           string   `json:"api_key"`
 	ClearAPIKey      bool     `json:"clear_api_key"`
+	UpstreamCurrency string   `json:"upstream_currency"`
+	ExchangeRate     string   `json:"exchange_rate"`
 	Currency         string   `json:"currency"`
 	MarkupPercent    string   `json:"markup_percent"`
 	MinPrice         string   `json:"min_price"`
@@ -60,18 +64,32 @@ func NewConfigService(store contract.Store, appSecretKey string, factory contrac
 	}
 }
 
+func defaultExchangeRateFor(upstreamCurrency, settlementCurrency string) decimal.Decimal {
+	up := strings.ToUpper(strings.TrimSpace(upstreamCurrency))
+	st := strings.ToUpper(strings.TrimSpace(settlementCurrency))
+	if up == "" || st == "" || up == st {
+		return decimal.NewFromInt(1)
+	}
+	if up == "USD" && st == "CNY" {
+		return decimal.RequireFromString("7.30")
+	}
+	return decimal.NewFromInt(1)
+}
+
 func defaultSetting() *domain.Setting {
 	return &domain.Setting{
 		Profile:              domain.DefaultProfile,
 		Enabled:              false,
-		Provider:             domain.ProviderSMSActivate,
+		Provider:             domain.ProviderSMSMan,
 		APIBaseURL:           "",
+		UpstreamCurrency:     "USD",
+		ExchangeRate:         money.FromDecimal(decimal.RequireFromString("7.30")),
 		Currency:             "CNY",
 		MarkupPercent:        money.FromDecimal(decimal.NewFromInt(30)),
 		MinPrice:             money.FromDecimal(decimal.NewFromInt(1)),
 		CancelMinSeconds:     120,
 		ExpireSeconds:        900,
-		ServiceAllowlistJSON: jsonmap.JSON{"codes": []interface{}{}},
+		ServiceAllowlistJSON: jsonmap.JSON{"codes": []interface{}{"openai", "google", "claude"}},
 		CountryAllowlistJSON: jsonmap.JSON{"codes": []interface{}{}},
 	}
 }
@@ -96,8 +114,14 @@ func (s *ConfigService) LoadSetting() (*domain.Setting, error) {
 	if strings.TrimSpace(rec.Currency) == "" {
 		rec.Currency = "CNY"
 	}
+	if strings.TrimSpace(rec.UpstreamCurrency) == "" {
+		rec.UpstreamCurrency = "USD"
+	}
+	if rec.ExchangeRate.Decimal.LessThanOrEqual(decimal.Zero) {
+		rec.ExchangeRate = money.FromDecimal(defaultExchangeRateFor(rec.UpstreamCurrency, rec.Currency))
+	}
 	if strings.TrimSpace(rec.Provider) == "" {
-		rec.Provider = domain.ProviderSMSActivate
+		rec.Provider = domain.ProviderSMSMan
 	}
 	return rec, nil
 }
@@ -163,6 +187,8 @@ func toAdminConfigView(rec *domain.Setting) AdminConfigView {
 		Provider:         rec.Provider,
 		APIBaseURL:       rec.APIBaseURL,
 		HasAPIKey:        strings.TrimSpace(rec.APIKeyEncrypted) != "",
+		UpstreamCurrency: rec.UpstreamCurrency,
+		ExchangeRate:     rec.ExchangeRate.Decimal.Round(4).StringFixed(4),
 		Currency:         rec.Currency,
 		MarkupPercent:    rec.MarkupPercent.Decimal.Round(2).StringFixed(2),
 		MinPrice:         rec.MinPrice.Decimal.Round(2).StringFixed(2),
@@ -189,9 +215,9 @@ func (s *ConfigService) UpdateConfig(input UpdateConfigInput) (AdminConfigView, 
 	}
 	providerName := strings.ToLower(strings.TrimSpace(input.Provider))
 	if providerName == "" {
-		providerName = domain.ProviderSMSActivate
+		providerName = domain.ProviderSMSMan
 	}
-	if providerName != domain.ProviderSMSActivate && providerName != domain.ProviderMock {
+	if providerName != domain.ProviderSMSMan && providerName != domain.ProviderSMSActivate && providerName != domain.ProviderMock {
 		return AdminConfigView{}, contract.ErrInvalidConfig
 	}
 
@@ -216,6 +242,26 @@ func (s *ConfigService) UpdateConfig(input UpdateConfigInput) (AdminConfigView, 
 	currency := strings.ToUpper(strings.TrimSpace(input.Currency))
 	if len(currency) != 3 {
 		currency = "CNY"
+	}
+
+	upstreamCurrency := strings.ToUpper(strings.TrimSpace(input.UpstreamCurrency))
+	if len(upstreamCurrency) != 3 {
+		if len(strings.TrimSpace(rec.UpstreamCurrency)) == 3 {
+			upstreamCurrency = strings.ToUpper(strings.TrimSpace(rec.UpstreamCurrency))
+		} else {
+			upstreamCurrency = "USD"
+		}
+	}
+
+	exchangeRate := rec.ExchangeRate.Decimal
+	if strings.TrimSpace(input.ExchangeRate) != "" {
+		parsed, err := decimal.NewFromString(strings.TrimSpace(input.ExchangeRate))
+		if err != nil || parsed.LessThanOrEqual(decimal.Zero) || parsed.GreaterThan(decimal.NewFromInt(10000)) {
+			return AdminConfigView{}, contract.ErrInvalidConfig
+		}
+		exchangeRate = parsed.Round(6)
+	} else if exchangeRate.LessThanOrEqual(decimal.Zero) {
+		exchangeRate = defaultExchangeRateFor(upstreamCurrency, currency)
 	}
 
 	cancelMin := input.CancelMinSeconds
@@ -256,6 +302,8 @@ func (s *ConfigService) UpdateConfig(input UpdateConfigInput) (AdminConfigView, 
 	rec.Provider = providerName
 	rec.APIBaseURL = strings.TrimSpace(input.APIBaseURL)
 	rec.APIKeyEncrypted = encryptedKey
+	rec.UpstreamCurrency = upstreamCurrency
+	rec.ExchangeRate = money.FromDecimal(exchangeRate)
 	rec.Currency = currency
 	rec.MarkupPercent = money.FromDecimal(markup)
 	rec.MinPrice = money.FromDecimal(minPrice)
@@ -286,17 +334,30 @@ func (s *ConfigService) BuildGateway() (contract.ProviderGateway, *domain.Settin
 		}
 		apiKey = decrypted
 	}
-	gw, err := s.gatewayFactory(rec.Provider, rec.APIBaseURL, apiKey)
+	gw, err := s.gatewayFactory(contract.GatewayOptions{
+		Provider:         rec.Provider,
+		BaseURL:          rec.APIBaseURL,
+		APIKey:           apiKey,
+		UpstreamCurrency: rec.UpstreamCurrency,
+	})
 	if err != nil {
 		return nil, rec, err
 	}
 	return gw, rec, nil
 }
 
-func (s *ConfigService) TestConnection(ctx context.Context) (string, error) {
-	gw, _, err := s.BuildGateway()
+func (s *ConfigService) TestConnection(ctx context.Context) (string, string, error) {
+	gw, rec, err := s.BuildGateway()
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	return gw.TestConnection(ctx)
+	balance, err := gw.TestConnection(ctx)
+	if err != nil {
+		return "", "", err
+	}
+	upstreamCurrency := "USD"
+	if rec != nil && strings.TrimSpace(rec.UpstreamCurrency) != "" {
+		upstreamCurrency = rec.UpstreamCurrency
+	}
+	return balance, upstreamCurrency, nil
 }

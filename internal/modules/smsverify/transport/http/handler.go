@@ -41,6 +41,8 @@ func respondSmsError(c *gin.Context, err error) {
 		ginutil.RespondError(c, response.CodeNotFound, "error.sms_verify_order_not_found", nil)
 	case errors.Is(err, contract.ErrCancelTooEarly):
 		ginutil.RespondError(c, response.CodeBadRequest, "error.sms_verify_cancel_too_early", nil)
+	case errors.Is(err, contract.ErrCancelRejected):
+		ginutil.RespondError(c, response.CodeBadRequest, "error.sms_verify_cancel_rejected", nil)
 	case errors.Is(err, contract.ErrOrderStatusInvalid):
 		ginutil.RespondError(c, response.CodeBadRequest, "error.sms_verify_order_status_invalid", nil)
 	case errors.Is(err, contract.ErrInvalidConfig):
@@ -199,7 +201,7 @@ func (h *Handler) AdminGetConfig(c *gin.Context) {
 	response.Success(c, view)
 }
 
-// AdminUpdateConfig updates encrypted SMS verification config.
+// AdminUpdateConfig updates encrypted SMS verification config and immediately recomputes cached catalog.
 func (h *Handler) AdminUpdateConfig(c *gin.Context) {
 	var req smsapp.UpdateConfigInput
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -211,37 +213,49 @@ func (h *Handler) AdminUpdateConfig(c *gin.Context) {
 		respondSmsError(c, err)
 		return
 	}
+	_, _ = h.catalog.RecomputeFromCache()
 	response.Success(c, view)
 }
 
-// AdminTestConnection verifies upstream provider credentials and returns upstream balance.
+// AdminTestConnection verifies upstream provider credentials and returns upstream balance and currency.
 func (h *Handler) AdminTestConnection(c *gin.Context) {
-	balance, err := h.config.TestConnection(c.Request.Context())
+	balance, upstreamCurrency, err := h.config.TestConnection(c.Request.Context())
 	if err != nil {
 		respondSmsError(c, err)
 		return
 	}
-	response.Success(c, gin.H{"ok": true, "balance": balance})
+	response.Success(c, gin.H{"ok": true, "balance": balance, "upstream_currency": upstreamCurrency})
 }
 
 // AdminSyncCatalog syncs upstream catalog into local cache.
 func (h *Handler) AdminSyncCatalog(c *gin.Context) {
-	items, err := h.catalog.SyncCatalog(c.Request.Context())
+	snapshot, err := h.catalog.SyncCatalog(c.Request.Context())
 	if err != nil {
 		respondSmsError(c, err)
 		return
 	}
-	response.Success(c, gin.H{"count": len(items), "items": items})
+	response.Success(c, gin.H{
+		"count":               len(snapshot.Items),
+		"items":               snapshot.Items,
+		"available_services":  snapshot.AvailableServices,
+		"available_countries": snapshot.AvailableCountries,
+		"synced_at":           snapshot.SyncedAt,
+	})
 }
 
-// AdminGetCatalog reads the cached catalog snapshot.
+// AdminGetCatalog reads the cached catalog snapshot and full upstream service/country options.
 func (h *Handler) AdminGetCatalog(c *gin.Context) {
-	items, syncedAt, err := h.catalog.GetAdminCatalog()
+	snapshot, err := h.catalog.GetAdminCatalogSnapshot()
 	if err != nil {
 		respondSmsError(c, err)
 		return
 	}
-	response.Success(c, gin.H{"items": items, "synced_at": syncedAt})
+	response.Success(c, gin.H{
+		"items":               snapshot.Items,
+		"available_services":  snapshot.AvailableServices,
+		"available_countries": snapshot.AvailableCountries,
+		"synced_at":           snapshot.SyncedAt,
+	})
 }
 
 // AdminListOrders lists all SMS activation orders.
