@@ -104,6 +104,62 @@ func (r *Store) List(filter usercontract.ListFilter) ([]userdomain.User, int64, 
 	if filter.Status != "" {
 		query = query.Where("status = ?", filter.Status)
 	}
+	if filter.EnterpriseID > 0 {
+		now := time.Now()
+		query = query.Where(
+			"EXISTS ("+
+				"SELECT 1 FROM user_enterprise_verifications uev "+
+				"JOIN enterprises e ON e.id = uev.enterprise_id "+
+				"WHERE uev.user_id = users.id "+
+				"AND uev.enterprise_id = ? "+
+				"AND uev.status = 'verified' "+
+				"AND (uev.expires_at IS NULL OR uev.expires_at > ?) "+
+				"AND e.deleted_at IS NULL"+
+				")",
+			filter.EnterpriseID, now,
+		)
+	} else {
+		switch strings.ToLower(strings.TrimSpace(filter.EnterpriseFilter)) {
+		case "verified":
+			now := time.Now()
+			query = query.Where(
+				"EXISTS ("+
+					"SELECT 1 FROM user_enterprise_verifications uev "+
+					"JOIN enterprises e ON e.id = uev.enterprise_id "+
+					"WHERE uev.user_id = users.id "+
+					"AND uev.status = 'verified' "+
+					"AND (uev.expires_at IS NULL OR uev.expires_at > ?) "+
+					"AND e.deleted_at IS NULL"+
+					")",
+				now,
+			)
+		case "expired":
+			now := time.Now()
+			query = query.Where(
+				"EXISTS ("+
+					"SELECT 1 FROM user_enterprise_verifications uev "+
+					"JOIN enterprises e ON e.id = uev.enterprise_id "+
+					"WHERE uev.user_id = users.id "+
+					"AND (uev.status = 'expired' OR (uev.status = 'verified' AND uev.expires_at IS NOT NULL AND uev.expires_at <= ?)) "+
+					"AND e.deleted_at IS NULL"+
+					")",
+				now,
+			)
+		case "unverified":
+			now := time.Now()
+			query = query.Where(
+				"NOT EXISTS ("+
+					"SELECT 1 FROM user_enterprise_verifications uev "+
+					"JOIN enterprises e ON e.id = uev.enterprise_id "+
+					"WHERE uev.user_id = users.id "+
+					"AND uev.status = 'verified' "+
+					"AND (uev.expires_at IS NULL OR uev.expires_at > ?) "+
+					"AND e.deleted_at IS NULL"+
+					")",
+				now,
+			)
+		}
+	}
 	if filter.CreatedFrom != nil {
 		query = query.Where("created_at >= ?", *filter.CreatedFrom)
 	}

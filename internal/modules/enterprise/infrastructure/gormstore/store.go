@@ -96,6 +96,21 @@ func (s *Store) GetEnterpriseByID(id uint) (*enterprisedomain.Enterprise, error)
 	return &item, nil
 }
 
+func (s *Store) ListEnterprisesByIDs(ids []uint) (map[uint]enterprisedomain.Enterprise, error) {
+	out := make(map[uint]enterprisedomain.Enterprise, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	var items []enterprisedomain.Enterprise
+	if err := s.db.Where("id IN ? AND deleted_at IS NULL", ids).Find(&items).Error; err != nil {
+		return nil, err
+	}
+	for _, item := range items {
+		out[item.ID] = item
+	}
+	return out, nil
+}
+
 func (s *Store) GetEnterpriseBySlug(slug string) (*enterprisedomain.Enterprise, error) {
 	var item enterprisedomain.Enterprise
 	err := s.db.Where("slug = ? AND deleted_at IS NULL", strings.ToLower(strings.TrimSpace(slug))).First(&item).Error
@@ -653,6 +668,17 @@ func (s *Store) GetVerificationByUserID(userID uint) (*enterprisedomain.UserEnte
 		return nil, nil
 	}
 	return &item, err
+}
+
+func (s *Store) ListVerificationsByUserIDs(userIDs []uint) ([]enterprisedomain.UserEnterpriseVerification, error) {
+	if len(userIDs) == 0 {
+		return []enterprisedomain.UserEnterpriseVerification{}, nil
+	}
+	var items []enterprisedomain.UserEnterpriseVerification
+	if err := s.db.Where("user_id IN ?", userIDs).Find(&items).Error; err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 func (s *Store) GetVerificationByID(id uint) (*enterprisedomain.UserEnterpriseVerification, error) {

@@ -181,6 +181,7 @@ func (EnterpriseDomainRequest) TableName() string { return "enterprise_domain_re
 // Settings defines global enterprise-verification security and behavior settings.
 type Settings struct {
 	Enabled                   bool     `json:"enabled"`
+	AutoVerifyOnRegister      bool     `json:"auto_verify_on_register"`
 	DefaultUnbindCooldownDays int      `json:"default_unbind_cooldown_days"`
 	SendIntervalSeconds       int      `json:"send_interval_seconds"`
 	HourlySendLimit           int      `json:"hourly_send_limit"`
@@ -195,6 +196,7 @@ type Settings struct {
 func DefaultSettings() Settings {
 	return Settings{
 		Enabled:                   true,
+		AutoVerifyOnRegister:      true,
 		DefaultUnbindCooldownDays: 30,
 		SendIntervalSeconds:       60,
 		HourlySendLimit:           5,

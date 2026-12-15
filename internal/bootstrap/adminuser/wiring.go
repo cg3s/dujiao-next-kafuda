@@ -6,7 +6,7 @@ import (
 )
 
 func NewHandler(c *container.Container) *adminusertransport.AdminHandler {
-	return adminusertransport.NewAdminHandler(
+	handler := adminusertransport.NewAdminHandler(
 		adminUserDirectoryAdapter{users: c.UserStore},
 		adminUserEmailAdapter{},
 		adminUserWalletAdapter{wallets: c.WalletService},
@@ -17,4 +17,8 @@ func NewHandler(c *container.Container) *adminusertransport.AdminHandler {
 		adminUserProductAdapter{products: c.ProductRepo},
 		adminUserAuthStateAdapter{},
 	)
+	if c.Enterprise != nil && c.Enterprise.Verifications != nil {
+		handler.SetEnterpriseDirectory(adminUserEnterpriseAdapter{verifications: c.Enterprise.Verifications})
+	}
+	return handler
 }

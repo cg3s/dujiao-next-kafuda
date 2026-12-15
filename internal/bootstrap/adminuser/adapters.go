@@ -16,6 +16,7 @@ import (
 
 	"github.com/dujiao-next/internal/cache"
 	couponcontract "github.com/dujiao-next/internal/modules/coupon/contract"
+	enterpriseapp "github.com/dujiao-next/internal/modules/enterprise/application"
 	externalidentitycontract "github.com/dujiao-next/internal/modules/identity/externalidentity/contract"
 	externalidentitydomain "github.com/dujiao-next/internal/modules/identity/externalidentity/domain"
 	adminusertransport "github.com/dujiao-next/internal/modules/identity/user/transport/http/admin"
@@ -31,17 +32,19 @@ type adminUserDirectoryAdapter struct {
 
 func (a adminUserDirectoryAdapter) List(filter adminusertransport.UserListFilter) ([]userdomain.User, int64, error) {
 	return a.users.List(usercontract.ListFilter{
-		Page:          filter.Page,
-		PageSize:      filter.PageSize,
-		UserID:        filter.UserID,
-		Keyword:       filter.Keyword,
-		Status:        filter.Status,
-		CreatedFrom:   filter.CreatedFrom,
-		CreatedTo:     filter.CreatedTo,
-		LastLoginFrom: filter.LastLoginFrom,
-		LastLoginTo:   filter.LastLoginTo,
-		SortBy:        filter.SortBy,
-		SortOrder:     filter.SortOrder,
+		Page:             filter.Page,
+		PageSize:         filter.PageSize,
+		UserID:           filter.UserID,
+		Keyword:          filter.Keyword,
+		Status:           filter.Status,
+		EnterpriseFilter: filter.EnterpriseFilter,
+		EnterpriseID:     filter.EnterpriseID,
+		CreatedFrom:      filter.CreatedFrom,
+		CreatedTo:        filter.CreatedTo,
+		LastLoginFrom:    filter.LastLoginFrom,
+		LastLoginTo:      filter.LastLoginTo,
+		SortBy:           filter.SortBy,
+		SortOrder:        filter.SortOrder,
 	})
 }
 
@@ -135,6 +138,36 @@ func (adminUserAuthStateAdapter) SetUserAuthState(ctx context.Context, user *use
 
 func (adminUserAuthStateAdapter) DelUserAuthState(ctx context.Context, userID uint) error {
 	return cache.DelUserAuthState(ctx, userID)
+}
+
+type adminUserEnterpriseAdapter struct {
+	verifications *enterpriseapp.VerificationService
+}
+
+func (a adminUserEnterpriseAdapter) GetSummariesByUserIDs(userIDs []uint) (map[uint]adminusertransport.AdminUserEnterpriseBadge, error) {
+	if a.verifications == nil || len(userIDs) == 0 {
+		return map[uint]adminusertransport.AdminUserEnterpriseBadge{}, nil
+	}
+	raw, err := a.verifications.AdminGetUserEnterpriseSummaries(userIDs)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[uint]adminusertransport.AdminUserEnterpriseBadge, len(raw))
+	for uid, item := range raw {
+		out[uid] = adminusertransport.AdminUserEnterpriseBadge{
+			EnterpriseID:    item.EnterpriseID,
+			EnterpriseSlug:  item.EnterpriseSlug,
+			EnterpriseName:  item.EnterpriseName,
+			BadgeText:       item.BadgeText,
+			LogoURL:         item.LogoURL,
+			Status:          item.Status,
+			WorkEmailMasked: item.WorkEmailMasked,
+			MatchedDomain:   item.MatchedDomain,
+			VerifiedAt:      item.VerifiedAt,
+			ExpiresAt:       item.ExpiresAt,
+		}
+	}
+	return out, nil
 }
 
 func mapAdminUserTransportError(err error) error {

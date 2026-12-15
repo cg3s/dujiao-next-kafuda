@@ -187,6 +187,9 @@ func (c *Container) initIntegrationServices() {
 	if c.OrderService != nil && c.Enterprise != nil {
 		c.OrderService.SetEnterprisePricing(c.Enterprise.Prices)
 	}
+	if c.UserAuthService != nil && c.Enterprise != nil && c.Enterprise.Verifications != nil {
+		c.UserAuthService.SetEnterpriseAutoVerifier(c.Enterprise.Verifications)
+	}
 }
 
 func (c *Container) wireQuefaLifecycle() {

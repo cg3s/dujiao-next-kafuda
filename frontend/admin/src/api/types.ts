@@ -596,6 +596,19 @@ export interface AdminOrderRefund {
 }
 
 // --- User ---
+export interface AdminUserEnterpriseBadge {
+  enterprise_id: number
+  enterprise_slug: string
+  enterprise_name?: LocalizedText
+  badge_text?: LocalizedText
+  logo_url?: string
+  status: 'verified' | 'expired' | 'unbound' | 'revoked' | string
+  work_email_masked?: string
+  matched_domain?: string
+  verified_at?: string
+  expires_at?: string | null
+}
+
 export interface AdminUser {
   id: number
   email: string
@@ -604,6 +617,7 @@ export interface AdminUser {
   locale: string
   status: string
   member_level_id?: number
+  enterprise?: AdminUserEnterpriseBadge | null
   total_recharged?: number | string
   total_spent?: number | string
   wallet_balance?: number | string
@@ -1360,6 +1374,7 @@ export interface AdminEnterpriseOverview {
 
 export interface AdminEnterpriseSettings {
   enabled: boolean
+  auto_verify_on_register: boolean
   default_unbind_cooldown_days: number
   send_interval_seconds: number
   hourly_send_limit: number

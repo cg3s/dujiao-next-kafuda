@@ -322,6 +322,7 @@ export const useUserProfileStore = defineStore('user-profile', () => {
             const data = response.data.data
             profile.value = data
             userAuthStore.syncUserProfile(data)
+            void loadEnterpriseStatus(true)
             return true
         } catch (error) {
             securityError.value = normalizeErrorMessage(error, '更换邮箱失败')

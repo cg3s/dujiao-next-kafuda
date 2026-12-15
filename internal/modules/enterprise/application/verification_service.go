@@ -117,6 +117,20 @@ type AdminVerificationView struct {
 	EnterpriseName jsonmap.JSON `json:"enterprise_name,omitempty"`
 }
 
+// AdminUserEnterpriseSummary is the compact privacy-safe badge attached to admin user list rows.
+type AdminUserEnterpriseSummary struct {
+	EnterpriseID    uint         `json:"enterprise_id"`
+	EnterpriseSlug  string       `json:"enterprise_slug"`
+	EnterpriseName  jsonmap.JSON `json:"enterprise_name,omitempty"`
+	BadgeText       jsonmap.JSON `json:"badge_text,omitempty"`
+	LogoURL         string       `json:"logo_url,omitempty"`
+	Status          string       `json:"status"` // verified / expired / unbound / revoked
+	WorkEmailMasked string       `json:"work_email_masked,omitempty"`
+	MatchedDomain   string       `json:"matched_domain,omitempty"`
+	VerifiedAt      *time.Time   `json:"verified_at,omitempty"`
+	ExpiresAt       *time.Time   `json:"expires_at,omitempty"`
+}
+
 func (s *VerificationService) loadSettings() enterprisedomain.Settings {
 	defaults := enterprisedomain.DefaultSettings()
 	if s.settings == nil {
@@ -381,11 +395,27 @@ func (s *VerificationService) ConfirmVerification(_ context.Context, userID uint
 		return nil, enterprisecontract.ErrVerifyCodeInvalid
 	}
 
+	if err := s.persistApprovedVerification(userID, normalizedEmail, emailHash, dom, ent, existing, now); err != nil {
+		return nil, err
+	}
+
+	return s.GetMyStatus(userID)
+}
+
+func (s *VerificationService) persistApprovedVerification(
+	userID uint,
+	normalizedEmail string,
+	emailHash string,
+	dom *enterprisedomain.EnterpriseDomain,
+	ent *enterprisedomain.Enterprise,
+	existing *enterprisedomain.UserEnterpriseVerification,
+	now time.Time,
+) error {
 	encryptedEmail := ""
 	if len(s.encryptKey) > 0 {
 		enc, encErr := crypto.Encrypt(s.encryptKey, normalizedEmail)
 		if encErr != nil {
-			return nil, encErr
+			return encErr
 		}
 		encryptedEmail = enc
 	}
@@ -415,15 +445,80 @@ func (s *VerificationService) ConfirmVerification(_ context.Context, userID uint
 	record.RevokeReason = ""
 
 	if err := s.store.SaveVerification(record); err != nil {
-		return nil, err
+		return err
 	}
 
 	// Best-effort idempotent grant of eligible monthly coupons on first verification.
 	if s.couponGrants != nil {
 		_, _ = s.couponGrants.GrantForUserCurrentMonth(record, ent, now)
 	}
+	return nil
+}
 
-	return s.GetMyStatus(userID)
+// TryAutoVerifyByVerifiedEmail automatically approves a user's enterprise membership when they
+// register or bind/change their account email via an OTP-verified corporate email address.
+// Callers MUST ONLY invoke this after real email-ownership OTP verification has succeeded,
+// and strictly outside any DB write transaction (SQLite MaxOpenConns=1 safety).
+func (s *VerificationService) TryAutoVerifyByVerifiedEmail(userID uint, rawVerifiedEmail string) (bool, error) {
+	if userID == 0 {
+		return false, nil
+	}
+	settings := s.loadSettings()
+	if !settings.Enabled || !settings.AutoVerifyOnRegister {
+		return false, nil
+	}
+
+	normalizedEmail, domain, ok := enterprisedomain.NormalizeWorkEmail(rawVerifiedEmail)
+	if !ok {
+		return false, nil
+	}
+	if enterprisedomain.IsPublicEmailDomain(domain, settings.ExtraBlockedDomains) {
+		return false, nil
+	}
+
+	dom, ent, err := s.store.FindMatchingActiveDomain(domain)
+	if err != nil {
+		return false, err
+	}
+	if dom == nil || ent == nil || !ent.IsActive || !ent.AutoApprove {
+		return false, nil
+	}
+
+	now := time.Now()
+	existing, err := s.store.GetVerificationByUserID(userID)
+	if err != nil {
+		return false, err
+	}
+	if existing != nil {
+		// Never silently overwrite an active enterprise membership or bypass an admin revocation.
+		if existing.Status == enterprisedomain.VerificationStatusVerified {
+			if existing.ExpiresAt == nil || existing.ExpiresAt.After(now) {
+				return false, nil
+			}
+		}
+		if existing.Status == enterprisedomain.VerificationStatusRevoked {
+			return false, nil
+		}
+		if until := s.resolveCooldownUntil(existing, settings); until != nil && now.Before(*until) {
+			return false, nil
+		}
+	}
+
+	canonical := enterprisedomain.CanonicalWorkEmail(normalizedEmail)
+	emailHash := enterprisedomain.HashWorkEmail(canonical)
+
+	bound, err := s.store.GetActiveVerificationByEmailHash(emailHash)
+	if err != nil {
+		return false, err
+	}
+	if bound != nil && bound.UserID != userID {
+		return false, nil
+	}
+
+	if err := s.persistApprovedVerification(userID, normalizedEmail, emailHash, dom, ent, existing, now); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // GetMyStatus returns strictly the authenticated user's own enterprise status, exclusive prices,
@@ -581,6 +676,60 @@ func (s *VerificationService) AdminGetUserVerification(userID uint) (*AdminVerif
 		view.EnterpriseName = ent.NameJSON
 	}
 	return view, nil
+}
+
+// AdminGetUserEnterpriseSummaries batch-loads privacy-safe enterprise badges for admin user listings.
+func (s *VerificationService) AdminGetUserEnterpriseSummaries(userIDs []uint) (map[uint]AdminUserEnterpriseSummary, error) {
+	out := make(map[uint]AdminUserEnterpriseSummary)
+	if len(userIDs) == 0 {
+		return out, nil
+	}
+	records, err := s.store.ListVerificationsByUserIDs(userIDs)
+	if err != nil {
+		return nil, err
+	}
+	if len(records) == 0 {
+		return out, nil
+	}
+
+	entIDSet := make(map[uint]struct{}, len(records))
+	for _, r := range records {
+		if r.EnterpriseID > 0 {
+			entIDSet[r.EnterpriseID] = struct{}{}
+		}
+	}
+	entIDs := make([]uint, 0, len(entIDSet))
+	for id := range entIDSet {
+		entIDs = append(entIDs, id)
+	}
+	enterprises, err := s.store.ListEnterprisesByIDs(entIDs)
+	if err != nil {
+		return nil, err
+	}
+
+	now := time.Now()
+	for _, r := range records {
+		effectiveStatus := r.Status
+		if effectiveStatus == enterprisedomain.VerificationStatusVerified && r.ExpiresAt != nil && !r.ExpiresAt.After(now) {
+			effectiveStatus = enterprisedomain.VerificationStatusExpired
+		}
+		summary := AdminUserEnterpriseSummary{
+			EnterpriseID:    r.EnterpriseID,
+			Status:          effectiveStatus,
+			WorkEmailMasked: r.WorkEmailMasked,
+			MatchedDomain:   r.MatchedDomain,
+			VerifiedAt:      r.VerifiedAt,
+			ExpiresAt:       r.ExpiresAt,
+		}
+		if ent, ok := enterprises[r.EnterpriseID]; ok {
+			summary.EnterpriseSlug = ent.Slug
+			summary.EnterpriseName = ent.NameJSON
+			summary.BadgeText = ent.BadgeTextJSON
+			summary.LogoURL = ent.LogoURL
+		}
+		out[r.UserID] = summary
+	}
+	return out, nil
 }
 
 // AdminRevokeVerification revokes a user's enterprise verification and clears ActiveEmailHash.

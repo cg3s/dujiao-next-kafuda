@@ -20,6 +20,9 @@ const api = vi.hoisted(() => ({
   getEnterpriseSettings: vi.fn(),
   getEnterpriseDomainRequests: vi.fn(),
   getProducts: vi.fn(),
+  getUsers: vi.fn(),
+  getSettings: vi.fn(),
+  getMemberLevels: vi.fn(),
 }))
 
 const notify = vi.hoisted(() => ({
@@ -62,6 +65,7 @@ vi.mock('@/stores/auth', () => ({
 
 import EnterpriseDetail from './EnterpriseDetail.vue'
 import Enterprises from './Enterprises.vue'
+import Users from './Users.vue'
 
 const flush = async () => {
   await Promise.resolve()
@@ -253,5 +257,87 @@ describe('Enterprise domain binding UI & i18n compilation', () => {
 
     const manageBtn = [...host.querySelectorAll('button')].find((btn) => btn.textContent?.includes('域名与权益'))
     expect(manageBtn).toBeDefined()
+  })
+
+  it('renders enterprise badges in admin Users list for verified and expired members', async () => {
+    api.getSettings.mockResolvedValue({ data: { data: { currency: 'CNY' } } })
+    api.getMemberLevels.mockResolvedValue({ data: { data: [] } })
+    api.getEnterprises.mockResolvedValue({
+      data: {
+        data: [
+          { id: 1, slug: 'tencent', name: { 'zh-CN': '腾讯' } },
+          { id: 2, slug: 'bytedance', name: { 'zh-CN': '字节跳动' } },
+        ],
+      },
+    })
+    api.getUsers.mockResolvedValue({
+      data: {
+        data: [
+          {
+            id: 101,
+            email: 'pony@tencent.com',
+            display_name: 'Pony',
+            locale: 'zh-CN',
+            status: 'active',
+            wallet_balance: '0.00',
+            created_at: '2026-12-15T00:00:00Z',
+            updated_at: '2026-12-15T00:00:00Z',
+            enterprise: {
+              enterprise_id: 1,
+              enterprise_slug: 'tencent',
+              enterprise_name: { 'zh-CN': '腾讯' },
+              status: 'verified',
+              work_email_masked: 'po***y@tencent.com',
+            },
+          },
+          {
+            id: 102,
+            email: 'bob@bytedance.com',
+            display_name: 'Bob',
+            locale: 'zh-CN',
+            status: 'active',
+            wallet_balance: '0.00',
+            created_at: '2026-12-15T00:00:00Z',
+            updated_at: '2026-12-15T00:00:00Z',
+            enterprise: {
+              enterprise_id: 2,
+              enterprise_slug: 'bytedance',
+              enterprise_name: { 'zh-CN': '字节跳动' },
+              status: 'expired',
+              work_email_masked: 'bo***b@bytedance.com',
+            },
+          },
+          {
+            id: 103,
+            email: 'plain@gmail.com',
+            display_name: 'Plain',
+            locale: 'zh-CN',
+            status: 'active',
+            wallet_balance: '0.00',
+            created_at: '2026-12-15T00:00:00Z',
+            updated_at: '2026-12-15T00:00:00Z',
+          },
+        ],
+        pagination: { page: 1, page_size: 20, total: 3, total_page: 1 },
+      },
+    })
+
+    const app = createApp(Users)
+    app.use(i18n)
+    app.component('router-link', {
+      props: ['to'],
+      template: '<a :href="String(to)"><slot /></a>',
+    })
+    app.mount(host)
+    unmount = () => app.unmount()
+    await flush()
+
+    expect(host.textContent).toContain('企业身份')
+    expect(host.textContent).toContain('腾讯')
+    expect(host.textContent).toContain('字节跳动')
+    expect(host.textContent).toContain('(已过期)')
+    const entLink = host.querySelector('a[href="/enterprises/1"]')
+    expect(entLink).not.toBeNull()
+    expect(entLink?.getAttribute('title')).toContain('po***y@tencent.com')
   })
 })

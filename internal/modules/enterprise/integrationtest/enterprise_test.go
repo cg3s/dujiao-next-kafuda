@@ -13,6 +13,7 @@ import (
 	"gorm.io/gorm"
 
 	enterprisewiring "github.com/dujiao-next/internal/bootstrap/enterprise"
+	"github.com/dujiao-next/internal/config"
 	"github.com/dujiao-next/internal/constants"
 	"github.com/dujiao-next/internal/crypto"
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
@@ -27,8 +28,13 @@ import (
 	enterprisegormstore "github.com/dujiao-next/internal/modules/enterprise/infrastructure/gormstore"
 	emailverificationdomain "github.com/dujiao-next/internal/modules/identity/emailverification/domain"
 	emailverificationstore "github.com/dujiao-next/internal/modules/identity/emailverification/infrastructure/gormstore"
+	externalidentitydomain "github.com/dujiao-next/internal/modules/identity/externalidentity/domain"
+	externalidentitystore "github.com/dujiao-next/internal/modules/identity/externalidentity/infrastructure/gormstore"
+	usercontract "github.com/dujiao-next/internal/modules/identity/user/contract"
 	userdomain "github.com/dujiao-next/internal/modules/identity/user/domain"
 	userstore "github.com/dujiao-next/internal/modules/identity/user/infrastructure/gormstore"
+	userauthapp "github.com/dujiao-next/internal/modules/identity/userauth/application"
+	userauthgormstore "github.com/dujiao-next/internal/modules/identity/userauth/infrastructure/gormstore"
 	settingsapp "github.com/dujiao-next/internal/modules/settings/application"
 	settingsstore "github.com/dujiao-next/internal/modules/settings/infrastructure/gormstore"
 	"github.com/dujiao-next/internal/shared/jsonmap"
@@ -65,6 +71,9 @@ type testEnv struct {
 	verifySvc   *enterpriseapp.VerificationService
 	couponSvc   *couponapp.Service
 	couponStore *coupongormstore.Store
+	userStore   *userstore.Store
+	vCodeStore  *emailverificationstore.Store
+	settingSvc  *settingsapp.Service
 	emailSender *captureEmailSender
 	product     *productdomain.Product
 	sku         *productdomain.ProductSKU
@@ -80,6 +89,7 @@ func setupEnterpriseTestEnv(t *testing.T) *testEnv {
 	}
 	models := append([]any{
 		&userdomain.User{},
+		&externalidentitydomain.Identity{},
 		&emailverificationdomain.Code{},
 		&coupondomain.Coupon{},
 		&coupondomain.CouponUsage{},
@@ -162,6 +172,9 @@ func setupEnterpriseTestEnv(t *testing.T) *testEnv {
 		verifySvc:   verifySvc,
 		couponSvc:   couponapp.NewService(cStore, cUsageStore),
 		couponStore: cStore,
+		userStore:   uStore,
+		vCodeStore:  vCodeStore,
+		settingSvc:  settingSvc,
 		emailSender: sender,
 		product:     prod,
 		sku:         sku,
@@ -441,5 +454,191 @@ func TestEnterpriseOTPAutoVerifyAliasProtectionPricingAndMonthlyCouponIdempotenc
 	couponsB, totalB, err := env.mod.Coupons.ListMyPersonalCoupons(env.userB.ID, "", 1, 20)
 	if err != nil || totalB != 0 || len(couponsB) != 0 {
 		t.Fatalf("expected 0 duplicate monthly coupons for userB, got total=%d", totalB)
+	}
+}
+
+func TestEnterpriseAutoVerifyOnVerifiedRegisterAndEmailChange(t *testing.T) {
+	env := setupEnterpriseTestEnv(t)
+
+	ent, err := env.mod.Enterprises.CreateEnterprise(enterpriseapp.EnterpriseInput{
+		Slug:          "tencent",
+		NameJSON:      jsonmap.JSON{"zh-CN": "腾讯", "en-US": "Tencent"},
+		BadgeTextJSON: jsonmap.JSON{"zh-CN": "腾讯专享", "en-US": "Tencent VIP"},
+		DiscountRate:  decimal.NewFromInt(90),
+	})
+	if err != nil {
+		t.Fatalf("create enterprise: %v", err)
+	}
+	if _, err := env.mod.Enterprises.AddDomain(ent.ID, enterpriseapp.DomainInput{
+		Domain:    "tencent.com",
+		MatchMode: enterprisedomain.DomainMatchModeIncludeSubdomains,
+	}); err != nil {
+		t.Fatalf("add domain: %v", err)
+	}
+	if _, err := env.mod.Coupons.CreateRule(ent.ID, enterpriseapp.CouponRuleInput{
+		NameJSON:        jsonmap.JSON{"zh-CN": "腾讯月度券"},
+		Type:            constants.CouponTypeFixed,
+		Value:           decimal.NewFromInt(15),
+		ScopeType:       constants.ScopeTypeAll,
+		MonthlyQuantity: 1,
+		GrantDay:        1,
+		ValidityMode:    enterprisedomain.CouponValidityModeMonthEnd,
+	}); err != nil {
+		t.Fatalf("create coupon rule: %v", err)
+	}
+
+	cfg := &config.Config{
+		UserJWT: config.JWTConfig{SecretKey: "test-user-jwt-secret", ExpireHours: 24},
+		Security: config.SecurityConfig{
+			PasswordPolicy: config.PasswordPolicyConfig{MinLength: 8},
+		},
+	}
+	authSvc := userauthapp.NewService(
+		cfg,
+		env.userStore,
+		externalidentitystore.New(env.db),
+		env.vCodeStore,
+		env.settingSvc,
+		env.emailSender,
+		nil,
+	)
+	authSvc.SetAuthUnitOfWork(userauthgormstore.New(env.db))
+	authSvc.SetEnterpriseAutoVerifier(env.verifySvc)
+
+	// 1. Register with emailVerificationEnabled == false MUST NOT auto-verify enterprise identity!
+	unverifiedRegUser, _, _, err := authSvc.Register("spoof@tencent.com", "StrongPass123!", "", "", true, false)
+	if err != nil {
+		t.Fatalf("register without email verification: %v", err)
+	}
+	spoofStatus, err := env.verifySvc.GetMyStatus(unverifiedRegUser.ID)
+	if err != nil {
+		t.Fatalf("get spoof status: %v", err)
+	}
+	if spoofStatus.Verified {
+		t.Fatalf("SECURITY VIOLATION: user registered without email OTP must NOT be auto-verified")
+	}
+
+	// 2. Register with emailVerificationEnabled == true (real OTP) MUST auto-verify and mint first-verify coupon!
+	now := time.Now()
+	if err := env.vCodeStore.Create(&emailverificationdomain.Code{
+		Email:     "pony@tencent.com",
+		Purpose:   constants.VerifyPurposeRegister,
+		Code:      "654321",
+		ExpiresAt: now.Add(10 * time.Minute),
+		SentAt:    now,
+	}); err != nil {
+		t.Fatalf("seed register otp: %v", err)
+	}
+	verifiedRegUser, _, _, err := authSvc.Register("pony@tencent.com", "StrongPass123!", "654321", "", true, true)
+	if err != nil {
+		t.Fatalf("register with email verification: %v", err)
+	}
+	ponyStatus, err := env.verifySvc.GetMyStatus(verifiedRegUser.ID)
+	if err != nil {
+		t.Fatalf("get pony status: %v", err)
+	}
+	if !ponyStatus.Verified || ponyStatus.Enterprise == nil || ponyStatus.Enterprise.ID != ent.ID {
+		t.Fatalf("expected auto-verified enterprise status after OTP registration, got %+v", ponyStatus)
+	}
+	ponyCoupons, ponyTotal, err := env.mod.Coupons.ListMyPersonalCoupons(verifiedRegUser.ID, "", 1, 20)
+	if err != nil || ponyTotal != 1 || len(ponyCoupons) != 1 {
+		t.Fatalf("expected 1 first-verify monthly coupon granted on OTP registration, got total=%d err=%v", ponyTotal, err)
+	}
+
+	// 3. ChangeEmail to a corporate email with real OTP MUST auto-verify userA as well!
+	if err := env.vCodeStore.Create(&emailverificationdomain.Code{
+		Email:     env.userA.Email,
+		Purpose:   constants.VerifyPurposeChangeEmailOld,
+		Code:      "111222",
+		ExpiresAt: now.Add(10 * time.Minute),
+		SentAt:    now,
+	}); err != nil {
+		t.Fatalf("seed old email otp: %v", err)
+	}
+	if err := env.vCodeStore.Create(&emailverificationdomain.Code{
+		Email:     "allen@sz.tencent.com",
+		Purpose:   constants.VerifyPurposeChangeEmailNew,
+		Code:      "333444",
+		ExpiresAt: now.Add(10 * time.Minute),
+		SentAt:    now,
+	}); err != nil {
+		t.Fatalf("seed new email otp: %v", err)
+	}
+	if _, err := authSvc.ChangeEmail(env.userA.ID, "allen@sz.tencent.com", "111222", "333444"); err != nil {
+		t.Fatalf("change email: %v", err)
+	}
+	statusA, err := env.verifySvc.GetMyStatus(env.userA.ID)
+	if err != nil || !statusA.Verified || statusA.Enterprise == nil || statusA.Enterprise.ID != ent.ID {
+		t.Fatalf("expected auto-verified enterprise status after OTP email change, got %+v err=%v", statusA, err)
+	}
+
+	// 4. Disabling auto_verify_on_register prevents auto-verification on subsequent verified emails.
+	settings := env.mod.Enterprises.GetSettings().Settings
+	settings.AutoVerifyOnRegister = false
+	if _, err := env.mod.Enterprises.UpdateSettings(settings); err != nil {
+		t.Fatalf("disable auto_verify_on_register: %v", err)
+	}
+	if ok, err := env.verifySvc.TryAutoVerifyByVerifiedEmail(env.userB.ID, "bob@tencent.com"); err != nil || ok {
+		t.Fatalf("expected auto-verify skipped when auto_verify_on_register=false, got ok=%v err=%v", ok, err)
+	}
+
+	// 5. Re-enable and check email-hash collision guard: userB cannot claim pony's already-bound email.
+	settings.AutoVerifyOnRegister = true
+	if _, err := env.mod.Enterprises.UpdateSettings(settings); err != nil {
+		t.Fatalf("re-enable auto_verify_on_register: %v", err)
+	}
+	if ok, err := env.verifySvc.TryAutoVerifyByVerifiedEmail(env.userB.ID, "pony+alias@tencent.com"); err != nil || ok {
+		t.Fatalf("expected duplicate email hash rejected silently, got ok=%v err=%v", ok, err)
+	}
+
+	// 6. Admin user list batch summaries + enterprise_filter / enterprise_id queries.
+	past := time.Now().Add(-2 * time.Hour)
+	expiredRecord := &enterprisedomain.UserEnterpriseVerification{
+		UserID:                 env.userB.ID,
+		EnterpriseID:           ent.ID,
+		MatchedDomain:          "tencent.com",
+		WorkEmailMasked:        "bo***b@tencent.com",
+		CanonicalWorkEmailHash: enterprisedomain.HashWorkEmail("bob@tencent.com"),
+		Status:                 enterprisedomain.VerificationStatusVerified,
+		VerifiedAt:             &past,
+		ExpiresAt:              &past,
+	}
+	if err := env.mod.Store.SaveVerification(expiredRecord); err != nil {
+		t.Fatalf("save expired verification: %v", err)
+	}
+
+	summaries, err := env.verifySvc.AdminGetUserEnterpriseSummaries([]uint{verifiedRegUser.ID, env.userA.ID, env.userB.ID, unverifiedRegUser.ID})
+	if err != nil {
+		t.Fatalf("batch summaries: %v", err)
+	}
+	if summaries[verifiedRegUser.ID].Status != enterprisedomain.VerificationStatusVerified || summaries[verifiedRegUser.ID].EnterpriseSlug != "tencent" {
+		t.Fatalf("unexpected verified summary: %+v", summaries[verifiedRegUser.ID])
+	}
+	if summaries[env.userB.ID].Status != enterprisedomain.VerificationStatusExpired {
+		t.Fatalf("expected expired status computed dynamically for userB, got %+v", summaries[env.userB.ID])
+	}
+	if _, exists := summaries[unverifiedRegUser.ID]; exists {
+		t.Fatalf("unexpected summary for unverified user: %+v", summaries[unverifiedRegUser.ID])
+	}
+
+	// Filter: verified -> verifiedRegUser + userA (2 users)
+	verifiedUsers, verifiedTotal, err := env.userStore.List(usercontract.ListFilter{Page: 1, PageSize: 20, EnterpriseFilter: "verified"})
+	if err != nil || verifiedTotal != 2 || len(verifiedUsers) != 2 {
+		t.Fatalf("expected 2 verified users, got total=%d len=%d err=%v", verifiedTotal, len(verifiedUsers), err)
+	}
+	// Filter: enterprise_id -> same 2 active verified users
+	byEntUsers, byEntTotal, err := env.userStore.List(usercontract.ListFilter{Page: 1, PageSize: 20, EnterpriseID: ent.ID})
+	if err != nil || byEntTotal != 2 || len(byEntUsers) != 2 {
+		t.Fatalf("expected 2 users for enterprise_id=%d, got total=%d len=%d err=%v", ent.ID, byEntTotal, len(byEntUsers), err)
+	}
+	// Filter: expired -> userB (1 user)
+	expiredUsers, expiredTotal, err := env.userStore.List(usercontract.ListFilter{Page: 1, PageSize: 20, EnterpriseFilter: "expired"})
+	if err != nil || expiredTotal != 1 || len(expiredUsers) != 1 || expiredUsers[0].ID != env.userB.ID {
+		t.Fatalf("expected 1 expired user (userB), got total=%d users=%+v err=%v", expiredTotal, expiredUsers, err)
+	}
+	// Filter: unverified -> unverifiedRegUser + userB (2 users without active verified membership)
+	unverifiedUsers, unverifiedTotal, err := env.userStore.List(usercontract.ListFilter{Page: 1, PageSize: 20, EnterpriseFilter: "unverified"})
+	if err != nil || unverifiedTotal != 2 || len(unverifiedUsers) != 2 {
+		t.Fatalf("expected 2 unverified users, got total=%d len=%d err=%v", unverifiedTotal, len(unverifiedUsers), err)
 	}
 }

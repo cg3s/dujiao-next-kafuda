@@ -300,6 +300,7 @@ type Store interface {
 	UpdateEnterprise(e *enterprisedomain.Enterprise) error
 	DeleteEnterprise(id uint) error
 	GetEnterpriseByID(id uint) (*enterprisedomain.Enterprise, error)
+	ListEnterprisesByIDs(ids []uint) (map[uint]enterprisedomain.Enterprise, error)
 	GetEnterpriseBySlug(slug string) (*enterprisedomain.Enterprise, error)
 	ListEnterprises(filter EnterpriseListFilter) ([]enterprisedomain.Enterprise, int64, error)
 	GetEnterpriseStats(enterpriseIDs []uint, grantMonth string) (map[uint]EnterpriseStats, error)
@@ -341,6 +342,7 @@ type Store interface {
 
 	// User Verifications
 	GetVerificationByUserID(userID uint) (*enterprisedomain.UserEnterpriseVerification, error)
+	ListVerificationsByUserIDs(userIDs []uint) ([]enterprisedomain.UserEnterpriseVerification, error)
 	GetVerificationByID(id uint) (*enterprisedomain.UserEnterpriseVerification, error)
 	GetActiveVerificationByEmailHash(emailHash string) (*enterprisedomain.UserEnterpriseVerification, error)
 	SaveVerification(v *enterprisedomain.UserEnterpriseVerification) error

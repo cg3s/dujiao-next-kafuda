@@ -38,28 +38,40 @@ import (
 
 // Service 用户认证服务
 type Service struct {
-	cfg                   *config.Config
-	userRepo              usercontract.Store
-	userOAuthIdentityRepo externalidentitycontract.Store
-	codeRepo              emailverificationcontract.Store
-	settingService        *settingsapp.Service
-	emailService          VerificationEmailSender
-	emailBrandResolver    mailbrand.Resolver
-	telegramAuthService   *telegramauthapp.Service
-	googleAuthService     *googleauthapp.Service
-	googleRedirectStore   GoogleRedirectStore
-	memberLevelSvc        MemberLevelAssigner
-	authUnitOfWork        AuthUnitOfWork
-	inviteCodes           InviteCodeChecker
+	cfg                    *config.Config
+	userRepo               usercontract.Store
+	userOAuthIdentityRepo  externalidentitycontract.Store
+	codeRepo               emailverificationcontract.Store
+	settingService         *settingsapp.Service
+	emailService           VerificationEmailSender
+	emailBrandResolver     mailbrand.Resolver
+	telegramAuthService    *telegramauthapp.Service
+	googleAuthService      *googleauthapp.Service
+	googleRedirectStore    GoogleRedirectStore
+	memberLevelSvc         MemberLevelAssigner
+	enterpriseAutoVerifier EnterpriseAutoVerifier
+	authUnitOfWork         AuthUnitOfWork
+	inviteCodes            InviteCodeChecker
 }
 
 type MemberLevelAssigner interface {
 	AssignDefaultLevel(userID uint) error
 }
 
+// EnterpriseAutoVerifier attempts best-effort corporate membership activation after a user
+// completes OTP-verified email registration or email binding/change.
+type EnterpriseAutoVerifier interface {
+	TryAutoVerifyByVerifiedEmail(userID uint, verifiedEmail string) (bool, error)
+}
+
 // SetMemberLevelService 设置会员等级服务
 func (s *Service) SetMemberLevelService(svc MemberLevelAssigner) {
 	s.memberLevelSvc = svc
+}
+
+// SetEnterpriseAutoVerifier injects the optional corporate email auto-verification hook.
+func (s *Service) SetEnterpriseAutoVerifier(verifier EnterpriseAutoVerifier) {
+	s.enterpriseAutoVerifier = verifier
 }
 
 // SetGoogleAuthService injects the runtime-configurable Google credential verifier.
@@ -341,6 +353,11 @@ func (s *Service) Register(email, password, code, inviteCode string, agreementAc
 
 	if err := s.createUserInTransaction(context.Background(), user, policy); err != nil {
 		return nil, "", time.Time{}, err
+	}
+
+	// Only auto-verify corporate membership when registration genuinely verified email ownership via OTP.
+	if emailVerificationEnabled && s.enterpriseAutoVerifier != nil {
+		_, _ = s.enterpriseAutoVerifier.TryAutoVerifyByVerifiedEmail(user.ID, user.Email)
 	}
 
 	token, expiresAt, err := s.GenerateUserJWT(user, 0)

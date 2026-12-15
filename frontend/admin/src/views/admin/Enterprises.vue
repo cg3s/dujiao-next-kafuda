@@ -82,6 +82,7 @@ const settingsLoading = ref(false)
 const settingsSaving = ref(false)
 const settingsForm = reactive<AdminEnterpriseSettings>({
   enabled: true,
+  auto_verify_on_register: true,
   default_unbind_cooldown_days: 30,
   send_interval_seconds: 60,
   hourly_send_limit: 5,
@@ -350,6 +351,7 @@ const handleSaveSettings = async () => {
       .filter(Boolean)
     await adminAPI.updateEnterpriseSettings({
       enabled: settingsForm.enabled,
+      auto_verify_on_register: settingsForm.auto_verify_on_register,
       default_unbind_cooldown_days: Number(settingsForm.default_unbind_cooldown_days) || 0,
       send_interval_seconds: Number(settingsForm.send_interval_seconds) || 60,
       hourly_send_limit: Number(settingsForm.hourly_send_limit) || 5,
@@ -861,6 +863,10 @@ onMounted(async () => {
             <label class="flex items-center gap-2 text-sm">
               <Switch v-model="settingsForm.enabled" />
               <span>{{ t('admin.enterprises.settings.enabled') }}</span>
+            </label>
+            <label class="flex items-center gap-2 text-sm">
+              <Switch v-model="settingsForm.auto_verify_on_register" />
+              <span>{{ t('admin.enterprises.settings.autoVerifyOnRegister') }}</span>
             </label>
             <label class="flex items-center gap-2 text-sm">
               <Switch v-model="settingsForm.track_unlisted_domains" />

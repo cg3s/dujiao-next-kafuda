@@ -239,6 +239,9 @@ func (s *Service) ChangeEmail(userID uint, newEmail, oldCode, newCode string) (*
 	if err := s.userRepo.Update(user); err != nil {
 		return nil, err
 	}
+	if s.enterpriseAutoVerifier != nil {
+		_, _ = s.enterpriseAutoVerifier.TryAutoVerifyByVerifiedEmail(user.ID, user.Email)
+	}
 	return user, nil
 }
 

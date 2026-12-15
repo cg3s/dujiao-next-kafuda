@@ -3,7 +3,8 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useDebounceFn } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
-import type { AdminUser, AdminMemberLevel } from '@/api/types'
+import type { AdminEnterprise, AdminMemberLevel, AdminUser } from '@/api/types'
+import { useAdminAuthStore } from '@/stores/auth'
 import IdCell from '@/components/IdCell.vue'
 import { userStatusClass, userStatusLabel } from '@/utils/status'
 import { formatDate, formatMoney, getLocalizedText, toRFC3339 } from '@/utils/format'
@@ -20,9 +21,11 @@ import { useListRefresh, type ListFetchOptions } from '@/composables/useListRefr
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { confirmAction } from '@/utils/confirm'
 import { useFormValidation, rules } from '@/composables/useFormValidation'
-import { ArrowDown, ArrowUp, ChevronsUpDown } from 'lucide-vue-next'
+import { ArrowDown, ArrowUp, Building2, ChevronsUpDown } from 'lucide-vue-next'
 
 const { t } = useI18n()
+const authStore = useAdminAuthStore()
+const canViewEnterprises = computed(() => authStore.hasPermission('GET:/admin/enterprises'))
 const loading = ref(true)
 const { refreshing, refreshList } = useListRefresh()
 const users = ref<AdminUser[]>([])
@@ -37,6 +40,7 @@ const filters = reactive({
   userId: '',
   keyword: '',
   status: '__all__',
+  enterpriseFilter: '__all__',
   createdFrom: '',
   createdTo: '',
   lastLoginFrom: '',
@@ -89,12 +93,27 @@ const { errors: formErrors, validate, clearErrors } = useFormValidation({
 const fetchUsers = async (page = 1, options: ListFetchOptions = {}) => {
   if (!options.preserveRows) loading.value = true
   try {
+    let enterpriseFilterParam: string | undefined
+    let enterpriseIdParam: number | undefined
+    if (filters.enterpriseFilter === '__verified__') {
+      enterpriseFilterParam = 'verified'
+    } else if (filters.enterpriseFilter === '__expired__') {
+      enterpriseFilterParam = 'expired'
+    } else if (filters.enterpriseFilter === '__unverified__') {
+      enterpriseFilterParam = 'unverified'
+    } else if (filters.enterpriseFilter.startsWith('ent:')) {
+      const parsed = Number(filters.enterpriseFilter.slice(4))
+      if (parsed > 0) enterpriseIdParam = parsed
+    }
+
     const response = await adminAPI.getUsers({
       page,
       page_size: pagination.value.page_size,
       user_id: filters.userId || undefined,
       keyword: filters.keyword || undefined,
       status: normalizeFilterValue(filters.status) || undefined,
+      enterprise_filter: enterpriseFilterParam,
+      enterprise_id: enterpriseIdParam,
       created_from: toRFC3339(filters.createdFrom),
       created_to: toRFC3339(filters.createdTo),
       last_login_from: toRFC3339(filters.lastLoginFrom),
@@ -124,6 +143,32 @@ const fetchSiteCurrency = async () => {
 }
 
 const memberLevelsMap = ref<Map<number, AdminMemberLevel>>(new Map())
+const enterpriseOptions = ref<AdminEnterprise[]>([])
+
+const fetchEnterpriseOptions = async () => {
+  if (!canViewEnterprises.value) return
+  try {
+    const response = await adminAPI.getEnterprises({ page: 1, page_size: 100 })
+    enterpriseOptions.value = response.data?.data || []
+  } catch {
+    enterpriseOptions.value = []
+  }
+}
+
+const getEnterpriseLabel = (user: AdminUser) => {
+  const ent = user.enterprise
+  if (!ent) return ''
+  return getLocalizedText(ent.enterprise_name) || ent.enterprise_slug || `#${ent.enterprise_id}`
+}
+
+const getEnterpriseTooltip = (user: AdminUser) => {
+  const ent = user.enterprise
+  if (!ent) return ''
+  const parts: string[] = []
+  if (ent.work_email_masked) parts.push(ent.work_email_masked)
+  if (ent.expires_at) parts.push(formatDate(ent.expires_at))
+  return parts.join(' · ')
+}
 
 const fetchMemberLevels = async () => {
   try {
@@ -159,6 +204,7 @@ const resetFilters = () => {
   filters.userId = ''
   filters.keyword = ''
   filters.status = '__all__'
+  filters.enterpriseFilter = '__all__'
   filters.createdFrom = ''
   filters.createdTo = ''
   filters.lastLoginFrom = ''
@@ -275,6 +321,7 @@ onMounted(() => {
   fetchSiteCurrency()
   fetchUsers()
   fetchMemberLevels()
+  fetchEnterpriseOptions()
 })
 </script>
 
@@ -303,6 +350,26 @@ onMounted(() => {
             <SelectItem value="disabled">{{ t('admin.users.status.disabled') }}</SelectItem>
           </SelectContent>
         </Select>
+        </div>
+        <div class="w-full md:w-48">
+          <Select v-model="filters.enterpriseFilter" @update:modelValue="handleSearch">
+            <SelectTrigger class="h-9 w-full">
+              <SelectValue :placeholder="t('admin.users.filterEnterpriseAll')" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__all__">{{ t('admin.users.filterEnterpriseAll') }}</SelectItem>
+              <SelectItem value="__verified__">{{ t('admin.users.filterEnterpriseVerified') }}</SelectItem>
+              <SelectItem value="__expired__">{{ t('admin.users.filterEnterpriseExpired') }}</SelectItem>
+              <SelectItem value="__unverified__">{{ t('admin.users.filterEnterpriseUnverified') }}</SelectItem>
+              <SelectItem
+                v-for="ent in enterpriseOptions"
+                :key="ent.id"
+                :value="`ent:${ent.id}`"
+              >
+                {{ getLocalizedText(ent.name) || ent.slug }}
+              </SelectItem>
+            </SelectContent>
+          </Select>
         </div>
         <div class="flex w-full flex-col gap-2 md:w-auto md:flex-row md:flex-wrap md:items-center">
           <span class="text-xs text-muted-foreground whitespace-nowrap">{{ t('admin.users.filterCreatedRange') }}</span>
@@ -349,7 +416,7 @@ onMounted(() => {
     </div>
 
     <div class="rounded-xl border border-border bg-card overflow-x-auto">
-      <Table class="min-w-[1020px]">
+      <Table class="min-w-[1140px]">
         <TableHeader class="border-b border-border bg-muted/40 text-xs uppercase text-muted-foreground">
           <TableRow>
             <TableHead class="px-6 py-3">
@@ -376,6 +443,7 @@ onMounted(() => {
               </button>
             </TableHead>
             <TableHead class="px-6 py-3 min-w-[140px]">{{ t('admin.users.table.memberLevel') }}</TableHead>
+            <TableHead class="px-6 py-3 min-w-[150px]">{{ t('admin.users.table.enterprise') }}</TableHead>
             <TableHead
               class="px-6 py-3"
               :aria-sort="sort.by === 'created_at' ? (sort.order === 'asc' ? 'ascending' : 'descending') : 'none'"
@@ -412,12 +480,12 @@ onMounted(() => {
         </TableHeader>
         <TableBody class="divide-y divide-border">
           <TableRow v-if="loading">
-            <TableCell :colspan="12" class="p-0">
-              <TableSkeleton :columns="10" :rows="5" />
+            <TableCell :colspan="13" class="p-0">
+              <TableSkeleton :columns="11" :rows="5" />
             </TableCell>
           </TableRow>
           <TableRow v-else-if="users.length === 0">
-            <TableCell colspan="12" class="px-6 py-8 text-center text-muted-foreground">{{ t('admin.users.empty') }}</TableCell>
+            <TableCell colspan="13" class="px-6 py-8 text-center text-muted-foreground">{{ t('admin.users.empty') }}</TableCell>
           </TableRow>
           <TableRow v-for="user in users" :key="user.id" class="hover:bg-muted/30">
             <TableCell class="px-6 py-4">
@@ -436,6 +504,32 @@ onMounted(() => {
             <TableCell class="px-6 py-4 text-xs text-muted-foreground">{{ formatLocale(user.locale) }}</TableCell>
             <TableCell class="px-6 py-4 text-xs font-mono text-foreground">{{ formatMoney(user.wallet_balance, siteCurrency) }}</TableCell>
             <TableCell class="min-w-[140px] px-6 py-4 text-xs text-foreground break-words">{{ getMemberLevelLabel(user) }}</TableCell>
+            <TableCell class="min-w-[150px] px-6 py-4 text-xs">
+              <template v-if="user.enterprise && (user.enterprise.status === 'verified' || user.enterprise.status === 'expired')">
+                <router-link
+                  v-if="canViewEnterprises && user.enterprise.enterprise_id"
+                  :to="`/enterprises/${user.enterprise.enterprise_id}`"
+                  :title="getEnterpriseTooltip(user)"
+                  class="inline-flex max-w-[180px] items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium transition-opacity hover:opacity-80"
+                  :class="user.enterprise.status === 'verified' ? 'theme-badge-success' : 'theme-badge-warning'"
+                >
+                  <Building2 class="h-3 w-3 shrink-0" />
+                  <span class="truncate">{{ getEnterpriseLabel(user) }}</span>
+                  <span v-if="user.enterprise.status === 'expired'" class="shrink-0 opacity-80">({{ t('admin.users.enterpriseExpiredSuffix') }})</span>
+                </router-link>
+                <span
+                  v-else
+                  :title="getEnterpriseTooltip(user)"
+                  class="inline-flex max-w-[180px] items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium"
+                  :class="user.enterprise.status === 'verified' ? 'theme-badge-success' : 'theme-badge-warning'"
+                >
+                  <Building2 class="h-3 w-3 shrink-0" />
+                  <span class="truncate">{{ getEnterpriseLabel(user) }}</span>
+                  <span v-if="user.enterprise.status === 'expired'" class="shrink-0 opacity-80">({{ t('admin.users.enterpriseExpiredSuffix') }})</span>
+                </span>
+              </template>
+              <span v-else class="text-muted-foreground">-</span>
+            </TableCell>
             <TableCell class="px-6 py-4 text-xs text-muted-foreground">{{ formatDate(user.created_at) }}</TableCell>
             <TableCell class="px-6 py-4 text-xs text-muted-foreground">{{ formatDate(user.last_login_at) }}</TableCell>
             <TableCell class="min-w-[120px] px-6 py-4 text-xs text-muted-foreground truncate max-w-[200px]" :title="(user.admin_note as string) || ''">{{ (user.admin_note as string) || '-' }}</TableCell>

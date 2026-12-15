@@ -39,17 +39,19 @@ var (
 
 // UserListFilter 管理端用户列表过滤条件。
 type UserListFilter struct {
-	Page          int
-	PageSize      int
-	UserID        uint
-	Keyword       string
-	Status        string
-	CreatedFrom   *time.Time
-	CreatedTo     *time.Time
-	LastLoginFrom *time.Time
-	LastLoginTo   *time.Time
-	SortBy        string
-	SortOrder     string
+	Page             int
+	PageSize         int
+	UserID           uint
+	Keyword          string
+	Status           string
+	EnterpriseFilter string
+	EnterpriseID     uint
+	CreatedFrom      *time.Time
+	CreatedTo        *time.Time
+	LastLoginFrom    *time.Time
+	LastLoginTo      *time.Time
+	SortBy           string
+	SortOrder        string
 }
 
 // UserDirectory 用户读写端口。
@@ -104,6 +106,25 @@ type AuthStateCache interface {
 	DelUserAuthState(ctx context.Context, userID uint) error
 }
 
+// AdminUserEnterpriseBadge 管理端用户列表中的企业身份脱敏摘要。
+type AdminUserEnterpriseBadge struct {
+	EnterpriseID    uint         `json:"enterprise_id"`
+	EnterpriseSlug  string       `json:"enterprise_slug"`
+	EnterpriseName  jsonmap.JSON `json:"enterprise_name,omitempty"`
+	BadgeText       jsonmap.JSON `json:"badge_text,omitempty"`
+	LogoURL         string       `json:"logo_url,omitempty"`
+	Status          string       `json:"status"`
+	WorkEmailMasked string       `json:"work_email_masked,omitempty"`
+	MatchedDomain   string       `json:"matched_domain,omitempty"`
+	VerifiedAt      *time.Time   `json:"verified_at,omitempty"`
+	ExpiresAt       *time.Time   `json:"expires_at,omitempty"`
+}
+
+// EnterpriseSummaryDirectory 批量查询用户企业身份摘要的只读端口。
+type EnterpriseSummaryDirectory interface {
+	GetSummariesByUserIDs(userIDs []uint) (map[uint]AdminUserEnterpriseBadge, error)
+}
+
 // AdminHandler 处理后台用户管理 HTTP 请求。
 type AdminHandler struct {
 	users         UserDirectory
@@ -115,6 +136,12 @@ type AdminHandler struct {
 	coupons       CouponDirectory
 	products      ProductDirectory
 	authState     AuthStateCache
+	enterprises   EnterpriseSummaryDirectory
+}
+
+// SetEnterpriseDirectory 注入可选的企业身份摘要查询端口。
+func (h *AdminHandler) SetEnterpriseDirectory(dir EnterpriseSummaryDirectory) {
+	h.enterprises = dir
 }
 
 func NewAdminHandler(
@@ -204,7 +231,8 @@ type UserCouponUsageItem struct {
 // AdminUserListItem 管理端用户列表项。
 type AdminUserListItem struct {
 	userdomain.User
-	WalletBalance money.Amount `json:"wallet_balance"`
+	WalletBalance money.Amount              `json:"wallet_balance"`
+	Enterprise    *AdminUserEnterpriseBadge `json:"enterprise,omitempty"`
 }
 
 // AdminUserOAuthIdentityItem 管理端用户第三方身份项。
@@ -236,6 +264,12 @@ func (h *AdminHandler) GetAdminUsers(c *gin.Context) {
 	}
 	keyword := strings.TrimSpace(c.Query("keyword"))
 	status := strings.TrimSpace(c.Query("status"))
+	enterpriseFilter := strings.ToLower(strings.TrimSpace(c.Query("enterprise_filter")))
+	enterpriseID, err := ginutil.ParseQueryUint(c.Query("enterprise_id"), true)
+	if err != nil {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", err)
+		return
+	}
 
 	createdFrom, createdTo, err := ginutil.ParseQueryTimeRange(c, "created_from", "created_to")
 	if err != nil {
@@ -249,17 +283,19 @@ func (h *AdminHandler) GetAdminUsers(c *gin.Context) {
 	}
 
 	users, total, err := h.users.List(UserListFilter{
-		Page:          page,
-		PageSize:      pageSize,
-		UserID:        userID,
-		Keyword:       keyword,
-		Status:        status,
-		CreatedFrom:   createdFrom,
-		CreatedTo:     createdTo,
-		LastLoginFrom: lastLoginFrom,
-		LastLoginTo:   lastLoginTo,
-		SortBy:        strings.TrimSpace(c.Query("sort_by")),
-		SortOrder:     strings.TrimSpace(c.Query("sort_order")),
+		Page:             page,
+		PageSize:         pageSize,
+		UserID:           userID,
+		Keyword:          keyword,
+		Status:           status,
+		EnterpriseFilter: enterpriseFilter,
+		EnterpriseID:     enterpriseID,
+		CreatedFrom:      createdFrom,
+		CreatedTo:        createdTo,
+		LastLoginFrom:    lastLoginFrom,
+		LastLoginTo:      lastLoginTo,
+		SortBy:           strings.TrimSpace(c.Query("sort_by")),
+		SortOrder:        strings.TrimSpace(c.Query("sort_order")),
 	})
 	if err != nil {
 		ginutil.RespondError(c, response.CodeInternal, "error.user_fetch_failed", err)
@@ -275,15 +311,29 @@ func (h *AdminHandler) GetAdminUsers(c *gin.Context) {
 		ginutil.RespondError(c, response.CodeInternal, "error.user_fetch_failed", err)
 		return
 	}
+	var enterpriseMap map[uint]AdminUserEnterpriseBadge
+	if h.enterprises != nil && len(userIDs) > 0 {
+		enterpriseMap, err = h.enterprises.GetSummariesByUserIDs(userIDs)
+		if err != nil {
+			ginutil.RespondError(c, response.CodeInternal, "error.user_fetch_failed", err)
+			return
+		}
+	}
 	items := make([]AdminUserListItem, 0, len(users))
 	for _, user := range users {
 		balance, ok := balanceMap[user.ID]
 		if !ok {
 			balance = money.FromDecimal(decimal.Zero)
 		}
+		var badge *AdminUserEnterpriseBadge
+		if summary, found := enterpriseMap[user.ID]; found && (summary.Status == "verified" || summary.Status == "expired") {
+			copied := summary
+			badge = &copied
+		}
 		items = append(items, AdminUserListItem{
 			User:          user,
 			WalletBalance: balance,
+			Enterprise:    badge,
 		})
 	}
 
