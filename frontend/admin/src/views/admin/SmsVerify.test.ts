@@ -144,6 +144,16 @@ describe('SmsVerify admin SMS-Man config & checkbox selector', () => {
     expect(host.textContent).toContain('Telegram')
     expect(host.textContent).toContain('0.50 USD')
 
+    // Verify endpoint and API key inputs disable browser credential autofill
+    const endpointInput = host.querySelector('[data-sms-endpoint-input]') as HTMLInputElement | null
+    const apiKeyInput = host.querySelector('[data-sms-apikey-input]') as HTMLInputElement | null
+    expect(endpointInput?.getAttribute('autocomplete')).toBe('off')
+    expect(endpointInput?.getAttribute('data-lpignore')).toBe('true')
+    expect(apiKeyInput?.type).toBe('text')
+    expect(apiKeyInput?.getAttribute('autocomplete')).toBe('off')
+    expect(apiKeyInput?.getAttribute('data-1p-ignore')).toBe('true')
+    expect(apiKeyInput?.getAttribute('data-lpignore')).toBe('true')
+
     // Click Telegram card to tick it
     const tgCard = [...host.querySelectorAll('[data-service-option]')].find((el) => el.textContent?.includes('Telegram')) as HTMLElement | undefined
     expect(tgCard).toBeDefined()
@@ -161,6 +171,11 @@ describe('SmsVerify admin SMS-Man config & checkbox selector', () => {
       expect.stringContaining('Algeria(137)'),
       expect.stringContaining('Brazil(150)'),
       expect.stringContaining('United States/USA(5)'),
+    ])
+    expect(countryOptions.map((el) => el.querySelector('[data-country-iso]')?.getAttribute('data-country-iso'))).toEqual([
+      'DZ',
+      'BR',
+      'US',
     ])
     ;(countryOptions[2] as HTMLElement).click()
     await nextTick()

@@ -43,11 +43,27 @@
           :class="activeOrder.status === 'received' ? 'border-emerald-500/40 bg-emerald-500/5' : (activeOrder.status === 'refunded' ? 'border-border bg-secondary/30' : 'border-primary/40 bg-primary/5')"
         >
           <div class="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <div class="text-xs text-muted-foreground font-mono">{{ activeOrder.order_no }}</div>
-              <h2 class="text-base font-bold text-foreground">
-                {{ activeOrder.service_name }} · {{ activeOrder.country_name }}
-              </h2>
+            <div class="flex items-center gap-3">
+              <SmsServiceIcon
+                :service-name="activeOrder.service_name"
+                :service-code="activeOrder.service_code"
+                size="md"
+              />
+              <div>
+                <div class="text-xs text-muted-foreground font-mono">{{ activeOrder.order_no }}</div>
+                <h2 class="flex flex-wrap items-center gap-2 text-base font-bold text-foreground">
+                  <span>{{ activeOrder.service_name }}</span>
+                  <span class="text-muted-foreground">·</span>
+                  <span class="inline-flex items-center gap-1.5">
+                    <SmsCountryFlag
+                      :country-name="activeOrder.country_name"
+                      :country-code="activeOrder.country_code"
+                      size="sm"
+                    />
+                    <span>{{ activeOrder.country_name }}</span>
+                  </span>
+                </h2>
+              </div>
             </div>
             <span
               class="rounded-full px-3 py-1 text-xs font-bold"
@@ -135,9 +151,17 @@
                 :class="selectedService?.service_code === svc.service_code ? 'border-primary bg-primary/8 ring-1 ring-primary/30' : 'border-border hover:border-primary/40'"
                 @click="selectService(svc)"
               >
-                <div class="min-w-0">
-                  <div class="truncate text-sm font-semibold text-foreground">{{ svc.service_name }}</div>
-                  <div class="text-[11px] text-muted-foreground">{{ t('smsVerify.stockCount', { count: svc.total_stock }) }}</div>
+                <div class="flex min-w-0 items-center gap-3">
+                  <SmsServiceIcon
+                    :service-name="svc.service_name"
+                    :service-code="svc.service_code"
+                    :featured-key="svc.featured_key"
+                    size="md"
+                  />
+                  <div class="min-w-0">
+                    <div class="truncate text-sm font-semibold text-foreground">{{ svc.service_name }}</div>
+                    <div class="text-[11px] text-muted-foreground">{{ t('smsVerify.stockCount', { count: svc.total_stock }) }}</div>
+                  </div>
                 </div>
                 <div class="shrink-0 text-right font-mono">
                   <div class="text-xs font-bold text-primary">{{ formatPrice(svc.min_price, svc.currency) }}+</div>
@@ -171,9 +195,16 @@
                 :class="selectedCountry?.country_code === country.country_code ? 'border-primary bg-primary/8 ring-1 ring-primary/30' : 'border-border hover:border-primary/40'"
                 @click="selectedCountry = country"
               >
-                <div class="min-w-0">
-                  <div class="truncate text-sm font-semibold text-foreground">{{ country.country_name }}</div>
-                  <div class="text-[11px] text-muted-foreground">{{ t('smsVerify.stockCount', { count: country.stock }) }}</div>
+                <div class="flex min-w-0 items-center gap-3">
+                  <SmsCountryFlag
+                    :country-name="country.country_name"
+                    :country-code="country.country_code"
+                    size="md"
+                  />
+                  <div class="min-w-0">
+                    <div class="truncate text-sm font-semibold text-foreground">{{ country.country_name }}</div>
+                    <div class="text-[11px] text-muted-foreground">{{ t('smsVerify.stockCount', { count: country.stock }) }}</div>
+                  </div>
                 </div>
                 <div class="shrink-0 font-mono text-sm font-bold text-primary">
                   {{ formatPrice(country.sale_amount, country.currency) }}
@@ -190,13 +221,30 @@
             </div>
 
             <div class="space-y-2.5 text-xs">
-              <div class="flex justify-between">
+              <div class="flex items-center justify-between gap-2">
                 <span class="text-muted-foreground">{{ t('smsVerify.summaryService') }}</span>
-                <span class="font-semibold text-foreground">{{ selectedService?.service_name || '-' }}</span>
+                <span class="inline-flex min-w-0 items-center gap-1.5 font-semibold text-foreground">
+                  <SmsServiceIcon
+                    v-if="selectedService"
+                    :service-name="selectedService.service_name"
+                    :service-code="selectedService.service_code"
+                    :featured-key="selectedService.featured_key"
+                    size="xs"
+                  />
+                  <span class="truncate">{{ selectedService?.service_name || '-' }}</span>
+                </span>
               </div>
-              <div class="flex justify-between">
+              <div class="flex items-center justify-between gap-2">
                 <span class="text-muted-foreground">{{ t('smsVerify.summaryCountry') }}</span>
-                <span class="font-semibold text-foreground">{{ selectedCountry?.country_name || '-' }}</span>
+                <span class="inline-flex min-w-0 items-center gap-1.5 font-semibold text-foreground">
+                  <SmsCountryFlag
+                    v-if="selectedCountry"
+                    :country-name="selectedCountry.country_name"
+                    :country-code="selectedCountry.country_code"
+                    size="xs"
+                  />
+                  <span class="truncate">{{ selectedCountry?.country_name || '-' }}</span>
+                </span>
               </div>
               <div class="flex justify-between">
                 <span class="text-muted-foreground">{{ t('smsVerify.summaryPayMethod') }}</span>
@@ -262,7 +310,23 @@
                   @click="activeOrder = row"
                 >
                   <td class="py-2.5 pr-3 font-mono">{{ row.order_no }}</td>
-                  <td class="py-2.5 px-3">{{ row.service_name }} · {{ row.country_name }}</td>
+                  <td class="py-2.5 px-3">
+                    <div class="flex items-center gap-1.5">
+                      <SmsServiceIcon
+                        :service-name="row.service_name"
+                        :service-code="row.service_code"
+                        size="xs"
+                      />
+                      <span>{{ row.service_name }}</span>
+                      <span class="text-muted-foreground">·</span>
+                      <SmsCountryFlag
+                        :country-name="row.country_name"
+                        :country-code="row.country_code"
+                        size="xs"
+                      />
+                      <span>{{ row.country_name }}</span>
+                    </div>
+                  </td>
                   <td class="py-2.5 px-3 font-mono">{{ row.phone_number || '-' }}</td>
                   <td class="py-2.5 px-3 font-mono font-bold text-emerald-600 dark:text-emerald-400">{{ row.sms_code || '-' }}</td>
                   <td class="py-2.5 px-3 font-mono">{{ formatPrice(row.sale_amount, row.currency) }}</td>
@@ -289,6 +353,8 @@ import { smsVerifyAPI, walletAPI } from '../api'
 import { useUserAuthStore } from '../stores/userAuth'
 import { useLocalized } from '../composables/useProduct'
 import EmptyState from '../components/EmptyState.vue'
+import SmsServiceIcon from '../components/sms/SmsServiceIcon.vue'
+import SmsCountryFlag from '../components/sms/SmsCountryFlag.vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 
@@ -299,6 +365,7 @@ const { formatPrice, siteCurrency } = useLocalized()
 interface SmsServiceItem {
   service_code: string
   service_name: string
+  featured_key?: string
   min_price: string
   currency: string
   total_stock: number

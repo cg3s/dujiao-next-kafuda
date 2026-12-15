@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Check, ChevronDown, Search, Sparkles, X } from 'lucide-vue-next'
+import { Check, ChevronDown, Eye, EyeOff, Search, Sparkles, X } from 'lucide-vue-next'
 import { adminAPI } from '@/api/admin'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -14,6 +14,8 @@ import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { notifyError, notifySuccess } from '@/utils/notify'
+import SmsServiceIcon from '@/components/sms/SmsServiceIcon.vue'
+import SmsCountryFlag from '@/components/sms/SmsCountryFlag.vue'
 
 interface AvailableServiceOption {
   service_code: string
@@ -55,6 +57,21 @@ const testing = ref(false)
 const syncing = ref(false)
 const ordersLoading = ref(false)
 const refundingId = ref<number | null>(null)
+const showApiKey = ref(false)
+
+const supportsTextSecurity =
+  typeof CSS !== 'undefined' &&
+  typeof CSS.supports === 'function' &&
+  CSS.supports('-webkit-text-security', 'disc')
+
+const apiKeyInputType = computed(() => {
+  if (showApiKey.value || supportsTextSecurity) return 'text'
+  return form.api_key.length > 0 ? 'password' : 'text'
+})
+
+const apiKeyMaskedClass = computed(() =>
+  !showApiKey.value && supportsTextSecurity ? 'sms-secret-masked' : '',
+)
 
 const form = reactive({
   enabled: false,
@@ -331,6 +348,7 @@ const selectedCountryBadges = computed(() =>
       const matched = countryLookupMap.value.get(code)
       return {
         code,
+        countryName: matched?.country_name || '',
         label: matched ? `${matched.country_name} (${matched.country_code})` : `ID: ${code}`,
         sortKey: matched ? matched.country_name : code,
       }
@@ -555,15 +573,51 @@ onMounted(() => {
             </div>
             <div class="space-y-1.5">
               <Label class="text-xs text-muted-foreground">{{ t('admin.smsVerify.apiBaseUrl') }}</Label>
-              <Input v-model="form.api_base_url" :placeholder="defaultEndpointPlaceholder" />
+              <Input
+                v-model="form.api_base_url"
+                type="text"
+                name="sms_verify_api_endpoint"
+                data-sms-endpoint-input
+                autocomplete="off"
+                autocapitalize="off"
+                autocorrect="off"
+                spellcheck="false"
+                data-1p-ignore="true"
+                data-lpignore="true"
+                data-bwignore="true"
+                data-form-type="other"
+                :placeholder="defaultEndpointPlaceholder"
+              />
             </div>
             <div class="space-y-1.5">
               <Label class="text-xs text-muted-foreground">{{ t('admin.smsVerify.apiKey') }}</Label>
-              <Input
-                v-model="form.api_key"
-                type="password"
-                :placeholder="form.has_api_key ? t('admin.smsVerify.apiKeyKeep') : t('admin.smsVerify.apiKeyPlaceholder')"
-              />
+              <div class="relative">
+                <Input
+                  v-model="form.api_key"
+                  :type="apiKeyInputType"
+                  name="sms_verify_api_secret_token"
+                  data-sms-apikey-input
+                  :autocomplete="apiKeyInputType === 'password' ? 'new-password' : 'off'"
+                  autocapitalize="off"
+                  autocorrect="off"
+                  spellcheck="false"
+                  data-1p-ignore="true"
+                  data-lpignore="true"
+                  data-bwignore="true"
+                  data-form-type="other"
+                  :class="['pr-9 font-mono', apiKeyMaskedClass]"
+                  :placeholder="form.has_api_key ? t('admin.smsVerify.apiKeyKeep') : t('admin.smsVerify.apiKeyPlaceholder')"
+                />
+                <button
+                  type="button"
+                  tabindex="-1"
+                  class="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  @click="showApiKey = !showApiKey"
+                >
+                  <EyeOff v-if="showApiKey" class="h-4 w-4" />
+                  <Eye v-else class="h-4 w-4" />
+                </button>
+              </div>
             </div>
             <div class="space-y-1.5">
               <Label class="text-xs text-muted-foreground">{{ t('admin.smsVerify.upstreamCurrency') }}</Label>
@@ -697,9 +751,16 @@ onMounted(() => {
               >
                 <Checkbox
                   :model-value="card.isSelected"
-                  class="mt-0.5"
+                  class="mt-1.5"
                   @click.stop
                   @update:model-value="() => toggleFeaturedCard(card.key)"
+                />
+                <SmsServiceIcon
+                  :service-name="card.title"
+                  :service-code="card.primary?.service_code || card.key"
+                  :featured-key="card.key"
+                  size="md"
+                  class="mt-0.5"
                 />
                 <div class="min-w-0 flex-1 space-y-1">
                   <div class="flex items-center justify-between gap-2">
@@ -776,6 +837,12 @@ onMounted(() => {
                   >
                     <Check v-if="isServiceChecked(svc)" class="h-3 w-3" />
                   </span>
+                  <SmsServiceIcon
+                    :service-name="svc.service_name"
+                    :service-code="svc.service_code"
+                    :featured-key="svc.featured_key"
+                    size="sm"
+                  />
                   <div class="min-w-0 flex-1">
                     <div class="flex items-center justify-between gap-2">
                       <span class="truncate text-xs font-medium text-foreground">{{ svc.service_name }}</span>
@@ -839,6 +906,11 @@ onMounted(() => {
                           variant="secondary"
                           class="h-5 gap-1 rounded-sm px-1.5 text-[11px] font-normal"
                         >
+                          <SmsCountryFlag
+                            :country-name="item.countryName"
+                            :country-code="item.code"
+                            size="xs"
+                          />
                           <span class="max-w-[160px] truncate">{{ item.label }}</span>
                           <span
                             role="button"
@@ -897,6 +969,11 @@ onMounted(() => {
                         <span class="flex h-3.5 w-3.5 shrink-0 items-center justify-center">
                           <Check v-if="selectedCountrySet.has(country.country_code.toLowerCase())" class="h-3.5 w-3.5 text-primary" />
                         </span>
+                        <SmsCountryFlag
+                          :country-name="country.country_name"
+                          :country-code="country.country_code"
+                          size="sm"
+                        />
                         <span class="truncate">{{ country.country_name }}</span>
                         <span class="shrink-0 font-mono text-[11px] text-muted-foreground">({{ country.country_code }})</span>
                       </span>
@@ -940,7 +1017,13 @@ onMounted(() => {
             <TableBody>
               <TableRow v-for="svc in visibleCatalogItems" :key="svc.service_code">
                 <TableCell class="font-medium">
-                  <span class="inline-flex items-center gap-1.5">
+                  <span class="inline-flex items-center gap-2">
+                    <SmsServiceIcon
+                      :service-name="svc.service_name"
+                      :service-code="svc.service_code"
+                      :featured-key="svc.featured_key"
+                      size="sm"
+                    />
                     <span>{{ svc.service_name }}</span>
                     <span v-if="svc.featured_key" class="rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
                       {{ t('admin.smsVerify.featuredBadge') }}
@@ -1002,7 +1085,23 @@ onMounted(() => {
               <TableRow v-for="ord in orders" :key="ord.id">
                 <TableCell class="font-mono text-xs">{{ ord.order_no }}</TableCell>
                 <TableCell class="font-mono text-xs">#{{ ord.user_id }}</TableCell>
-                <TableCell class="text-xs">{{ ord.service_name }} / {{ ord.country_name }}</TableCell>
+                <TableCell class="text-xs">
+                  <div class="flex items-center gap-1.5">
+                    <SmsServiceIcon
+                      :service-name="ord.service_name"
+                      :service-code="ord.service_code"
+                      size="xs"
+                    />
+                    <span>{{ ord.service_name }}</span>
+                    <span class="text-muted-foreground">/</span>
+                    <SmsCountryFlag
+                      :country-name="ord.country_name"
+                      :country-code="ord.country_code"
+                      size="xs"
+                    />
+                    <span>{{ ord.country_name }}</span>
+                  </div>
+                </TableCell>
                 <TableCell class="font-mono text-xs">{{ ord.phone_number || '-' }}</TableCell>
                 <TableCell class="font-mono text-xs font-semibold text-emerald-600">{{ ord.sms_code || '-' }}</TableCell>
                 <TableCell class="font-mono text-xs">{{ ord.sale_amount }} {{ ord.currency }}</TableCell>
@@ -1026,3 +1125,9 @@ onMounted(() => {
     </Tabs>
   </div>
 </template>
+
+<style scoped>
+.sms-secret-masked {
+  -webkit-text-security: disc;
+}
+</style>
