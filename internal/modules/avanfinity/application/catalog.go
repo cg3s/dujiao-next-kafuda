@@ -12,6 +12,7 @@ import (
 )
 
 type Service struct {
+	Live     *ReadOnly
 	store    c.Store
 	fixtures c.Fixtures
 	now      func() time.Time

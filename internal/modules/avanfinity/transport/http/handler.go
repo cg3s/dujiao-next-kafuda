@@ -14,6 +14,7 @@ import (
 )
 
 func RegisterAdminRoutes(authorized gin.IRoutes, svc *app.Service) {
+	registerLive(authorized, svc)
 	authorized.GET("/avanfinity/catalog", func(ctx *gin.Context) {
 		id, ok := operator(ctx, svc)
 		if !ok {
@@ -72,8 +73,8 @@ func operator(ctx *gin.Context, svc *app.Service) (uint, bool) {
 	return ginutil.GetAdminID(ctx)
 }
 
-// Unknown fields are not ignored. A live mode, supplier credentials or a
-// client-provided sale amount must never be accepted by the simulation API.
+// Each endpoint accepts only its own input fields. In particular, simulator
+// commands cannot carry live credentials, sales flags or custom sale amounts.
 func command[T any](svc *app.Service, run func(*gin.Context, uint, T) (any, error)) gin.HandlerFunc {
 	return func(ctx *gin.Context) {
 		id, ok := operator(ctx, svc)
@@ -98,6 +99,20 @@ func reply(ctx *gin.Context, data any, err error) {
 	}
 	code, key := response.CodeBadRequest, "error.bad_request"
 	switch {
+	case errors.Is(err, d.ErrLiveOff):
+		code, key = response.CodeForbidden, "error.avanfinity_live_off"
+	case errors.Is(err, d.ErrLiveKey):
+		key = "error.avanfinity_live_key"
+	case errors.Is(err, d.ErrLiveChanged):
+		key = "error.avanfinity_live_changed"
+	case errors.Is(err, d.ErrPermission):
+		key = "error.avanfinity_permission"
+	case errors.Is(err, d.ErrThrottle):
+		key = "error.avanfinity_throttle"
+	case errors.Is(err, d.ErrNotFound):
+		key = "error.avanfinity_not_found"
+	case errors.Is(err, d.ErrUpstream):
+		key = "error.avanfinity_upstream"
 	case errors.Is(err, d.ErrClosed):
 		code, key = response.CodeForbidden, "error.avanfinity_closed"
 	case errors.Is(err, d.ErrChanged):

@@ -10,10 +10,12 @@ import { formatDate } from '@/utils/format'
 import { simulator, type SimOrder, type SimProduct, type SimState } from '@/api/avanfinity'
 import { simulationActions, type SimulationAction } from '../../../../shared/avanfinitySimulation'
 import AvanfinityProductEditor from './components/AvanfinityProductEditor.vue'
+import AvanfinityLive from './components/AvanfinityLive.vue'
 
 const { t } = useI18n()
 const auth = useAdminAuthStore()
 const can = (path: string, method = 'POST') => auth.hasPermission(method + ':/admin/avanfinity/' + path)
+const showLive = ref(false)
 const state = ref<SimState>()
 const failed = ref(false)
 const busy = ref(false)
@@ -91,14 +93,22 @@ onMounted(() => run())
     <header class="flex flex-wrap items-center justify-between gap-3">
       <div class="flex flex-wrap items-center gap-3">
         <h1 class="text-2xl font-semibold tracking-tight">{{ t('avanfinity.title') }}</h1>
-        <span class="inline-flex items-center gap-1.5 rounded-full border bg-muted px-3 py-1 text-xs font-medium">
+        <span v-if="!showLive" class="inline-flex items-center gap-1.5 rounded-full border bg-muted px-3 py-1 text-xs font-medium">
           <FlaskConical class="size-3.5" />{{ t('avanfinity.badge') }}
         </span>
       </div>
-      <Button variant="outline" :disabled="busy || editing" @click="run()">
+      <Button v-if="!showLive" variant="outline" :disabled="busy || editing" @click="run()">
         <RefreshCw :class="{ 'animate-spin': busy }" />{{ t('avanfinity.refresh') }}
       </Button>
     </header>
+    <div v-if="can('live/config', 'GET')" class="inline-flex gap-1 rounded-xl bg-muted p-1">
+      <Button v-for="live in [false, true]" :key="String(live)" size="sm" :aria-pressed="live === showLive"
+        :variant="live === showLive ? 'outline' : 'ghost'" :disabled="busy || editing" @click="showLive = live">
+        {{ t(live ? 'avanfinity.live.tab' : 'avanfinity.live.simulator') }}
+      </Button>
+    </div>
+    <AvanfinityLive v-if="showLive && can('live/config', 'GET')" />
+    <template v-else>
     <p class="flex items-start gap-2 rounded-xl border bg-muted/40 px-4 py-3 text-sm">
       <ShieldCheck class="mt-0.5 size-4 shrink-0 text-emerald-600" />{{ t('avanfinity.warning') }}
     </p>
@@ -226,6 +236,7 @@ onMounted(() => run())
           </details>
         </article>
       </section>
+    </template>
     </template>
   </div>
 </template>

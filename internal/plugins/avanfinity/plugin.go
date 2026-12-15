@@ -20,8 +20,12 @@ type Plugin struct{}
 
 func (Plugin) Name() string            { return constants.FulfillmentTypeAvanfinity }
 func (Plugin) FulfillmentType() string { return constants.FulfillmentTypeAvanfinity }
-func (Plugin) Init(db *gorm.DB, _ *config.Config, _ ordercontract.Store, _ *queue.Client) (any, error) {
-	return wiring.New(db), nil
+func (Plugin) Init(db *gorm.DB, cfg *config.Config, _ ordercontract.Store, _ *queue.Client) (any, error) {
+	var key string
+	if cfg != nil {
+		key = cfg.App.SecretKey
+	}
+	return wiring.NewWithSettings(db, key), nil
 }
 func (Plugin) AutoMigrateModels() []any   { return gormstore.Models() }
 func (Plugin) PostMigrate(*gorm.DB) error { return nil }
@@ -32,6 +36,11 @@ func (Plugin) RegisterAdminRoutes(authorized gin.IRoutes, instance any) {
 func (Plugin) RBACRules() []directfulfillment.RBACRule {
 	rules := []directfulfillment.RBACRule{
 		{Role: "integration", Object: "/admin/avanfinity/config", Action: "PUT"},
+		{Role: "integration", Object: "/admin/avanfinity/live/config", Action: "PUT"},
+		{Role: "integration", Object: "/admin/avanfinity/live/credentials", Action: "PUT"},
+	}
+	for _, path := range []string{"config", "plans", "products", "quotes", "balance", "orders", "orders/:id"} {
+		rules = append(rules, directfulfillment.RBACRule{Role: "integration", Object: "/admin/avanfinity/live/" + path, Action: "GET"})
 	}
 	for _, role := range []string{"integration", "operations"} {
 		rules = append(rules, directfulfillment.RBACRule{Role: role, Object: "/admin/avanfinity/catalog", Action: "GET"})
