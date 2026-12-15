@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Search, Sparkles } from 'lucide-vue-next'
+import { Check, ChevronDown, Search, Sparkles, X } from 'lucide-vue-next'
 import { adminAPI } from '@/api/admin'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -63,24 +65,37 @@ const form = reactive({
   upstream_currency: 'USD',
   exchange_rate: '7.30',
   currency: 'CNY',
+  markup_mode: 'percent' as 'percent' | 'fixed',
   markup_percent: '30.00',
+  markup_amount: '0.00',
   min_price: '1.00',
   cancel_min_seconds: 120,
   expire_seconds: 900,
   country_allowlist_text: '',
 })
 
+const SERVICE_PAGE_SIZE = 60
+const CATALOG_PAGE_SIZE = 60
+
 const selectedServiceCodes = ref<string[]>(['openai', 'google', 'claude'])
 const serviceSearch = ref('')
 const onlySelectedFilter = ref(false)
+const serviceDisplayLimit = ref(SERVICE_PAGE_SIZE)
+const catalogDisplayLimit = ref(CATALOG_PAGE_SIZE)
 
-const catalogItems = ref<any[]>([])
-const availableServices = ref<AvailableServiceOption[]>([])
-const availableCountries = ref<AvailableCountryOption[]>([])
+const catalogItems = shallowRef<any[]>([])
+const availableServices = shallowRef<AvailableServiceOption[]>([])
+const availableCountries = shallowRef<AvailableCountryOption[]>([])
 const catalogSyncedAt = ref<string>('')
-const orders = ref<any[]>([])
+const orders = shallowRef<any[]>([])
 const ordersTotal = ref(0)
 const orderStatusFilter = ref('all')
+
+const selectedServiceSet = computed(() => new Set(selectedServiceCodes.value))
+
+watch([serviceSearch, onlySelectedFilter], () => {
+  serviceDisplayLimit.value = SERVICE_PAGE_SIZE
+})
 
 const splitCSV = (raw: string): string[] =>
   raw
@@ -97,10 +112,24 @@ const defaultEndpointPlaceholder = computed(() => {
 const pricingPreview = computed(() => {
   const rate = Number(form.exchange_rate)
   const markup = Number(form.markup_percent)
+  const markupAmt = Number(form.markup_amount)
   const minPrice = Number(form.min_price)
   const safeRate = Number.isFinite(rate) && rate > 0 ? rate : 1
   const safeMarkup = Number.isFinite(markup) && markup >= 0 ? markup : 0
+  const safeMarkupAmt = Number.isFinite(markupAmt) && markupAmt >= 0 ? markupAmt : 0
   const safeMin = Number.isFinite(minPrice) && minPrice >= 0 ? minPrice : 0
+  const currency = (form.currency || 'CNY').toUpperCase()
+  if (form.markup_mode === 'fixed') {
+    const computedSale = Math.max(0.5 * safeRate + safeMarkupAmt, safeMin)
+    return t('admin.smsVerify.pricingPreviewFixed', {
+      upstream: form.upstream_currency || 'USD',
+      rate: safeRate.toFixed(2),
+      amount: safeMarkupAmt.toFixed(2),
+      sale: computedSale.toFixed(2),
+      min: safeMin.toFixed(2),
+      currency,
+    })
+  }
   const computedSale = Math.max(0.5 * safeRate * (1 + safeMarkup / 100), safeMin)
   return t('admin.smsVerify.pricingPreview', {
     upstream: form.upstream_currency || 'USD',
@@ -108,7 +137,7 @@ const pricingPreview = computed(() => {
     markup: safeMarkup.toFixed(0),
     sale: computedSale.toFixed(2),
     min: safeMin.toFixed(2),
-    currency: (form.currency || 'CNY').toUpperCase(),
+    currency,
   })
 })
 
@@ -146,8 +175,8 @@ const featuredCards = computed(() =>
     const codes = matched.length > 0 ? matched.map((m) => m.service_code.toLowerCase()) : [preset.key]
     const totalStock = matched.reduce((sum, item) => sum + Number(item.total_stock || 0), 0)
     const isSelected =
-      selectedServiceCodes.value.includes(preset.key) ||
-      codes.some((code) => selectedServiceCodes.value.includes(code))
+      selectedServiceSet.value.has(preset.key) ||
+      codes.some((code) => selectedServiceSet.value.has(code))
     return {
       ...preset,
       matched,
@@ -161,8 +190,8 @@ const featuredCards = computed(() =>
 
 const isServiceChecked = (svc: AvailableServiceOption): boolean => {
   const code = svc.service_code.toLowerCase()
-  if (selectedServiceCodes.value.includes(code)) return true
-  if (svc.featured_key && selectedServiceCodes.value.includes(svc.featured_key)) return true
+  if (selectedServiceSet.value.has(code)) return true
+  if (svc.featured_key && selectedServiceSet.value.has(svc.featured_key)) return true
   return false
 }
 
@@ -214,20 +243,100 @@ const allowAllServices = () => {
   selectedServiceCodes.value = []
 }
 
-const otherAvailableServices = computed(() => {
-  const keyword = serviceSearch.value.trim().toLowerCase()
-  return availableServices.value.filter((svc) => {
-    if (svc.featured_key) return false
-    if (onlySelectedFilter.value && !isServiceChecked(svc)) return false
-    if (!keyword) return true
-    return (
-      svc.service_name.toLowerCase().includes(keyword) ||
-      svc.service_code.toLowerCase().includes(keyword)
-    )
-  })
+const indexedOtherServices = computed(() => {
+  const list: Array<{ raw: AvailableServiceOption; codeLower: string; nameLower: string }> = []
+  for (const svc of availableServices.value) {
+    if (svc.featured_key) continue
+    list.push({
+      raw: svc,
+      codeLower: svc.service_code.toLowerCase(),
+      nameLower: svc.service_name.toLowerCase(),
+    })
+  }
+  return list
 })
 
-const selectedCountrySet = computed(() => new Set(splitCSV(form.country_allowlist_text)))
+const otherAvailableServices = computed(() => {
+  const keyword = serviceSearch.value.trim().toLowerCase()
+  const onlySelected = onlySelectedFilter.value
+  const selectedSet = selectedServiceSet.value
+  const result: AvailableServiceOption[] = []
+  for (const entry of indexedOtherServices.value) {
+    if (onlySelected && !selectedSet.has(entry.codeLower)) continue
+    if (keyword && !entry.nameLower.includes(keyword) && !entry.codeLower.includes(keyword)) continue
+    result.push(entry.raw)
+  }
+  return result
+})
+
+const visibleOtherServices = computed(() =>
+  otherAvailableServices.value.slice(0, serviceDisplayLimit.value),
+)
+
+const hasMoreOtherServices = computed(
+  () => otherAvailableServices.value.length > visibleOtherServices.value.length,
+)
+
+const loadMoreOtherServices = () => {
+  serviceDisplayLimit.value += SERVICE_PAGE_SIZE
+}
+
+const visibleCatalogItems = computed(() =>
+  catalogItems.value.slice(0, catalogDisplayLimit.value),
+)
+
+const hasMoreCatalogItems = computed(
+  () => catalogItems.value.length > visibleCatalogItems.value.length,
+)
+
+const loadMoreCatalogItems = () => {
+  catalogDisplayLimit.value += CATALOG_PAGE_SIZE
+}
+
+const countryDropdownOpen = ref(false)
+const countrySearch = ref('')
+
+const selectedCountryCodes = computed(() => splitCSV(form.country_allowlist_text))
+const selectedCountrySet = computed(() => new Set(selectedCountryCodes.value))
+
+const sortedAvailableCountries = computed(() =>
+  [...availableCountries.value].sort((a, b) => {
+    const cmp = a.country_name.localeCompare(b.country_name, 'en', { sensitivity: 'base', numeric: true })
+    if (cmp !== 0) return cmp
+    return a.country_code.localeCompare(b.country_code, 'en', { numeric: true })
+  }),
+)
+
+const countryLookupMap = computed(() => {
+  const map = new Map<string, AvailableCountryOption>()
+  for (const c of availableCountries.value) {
+    map.set(c.country_code.trim().toLowerCase(), c)
+  }
+  return map
+})
+
+const filteredCountries = computed(() => {
+  const keyword = countrySearch.value.trim().toLowerCase()
+  if (!keyword) return sortedAvailableCountries.value
+  return sortedAvailableCountries.value.filter(
+    (c) =>
+      c.country_name.toLowerCase().includes(keyword) ||
+      c.country_code.toLowerCase().includes(keyword),
+  )
+})
+
+const selectedCountryBadges = computed(() =>
+  selectedCountryCodes.value
+    .map((code) => {
+      const matched = countryLookupMap.value.get(code)
+      return {
+        code,
+        label: matched ? `${matched.country_name} (${matched.country_code})` : `ID: ${code}`,
+        sortKey: matched ? matched.country_name : code,
+      }
+    })
+    .sort((a, b) => a.sortKey.localeCompare(b.sortKey, 'en', { sensitivity: 'base', numeric: true })),
+)
 
 const toggleCountryChip = (code: string) => {
   const normalized = code.trim().toLowerCase()
@@ -239,6 +348,10 @@ const toggleCountryChip = (code: string) => {
     set.add(normalized)
   }
   form.country_allowlist_text = Array.from(set).join(', ')
+}
+
+const clearCountryAllowlist = () => {
+  form.country_allowlist_text = ''
 }
 
 const loadConfig = async () => {
@@ -254,7 +367,9 @@ const loadConfig = async () => {
     form.upstream_currency = String(d.upstream_currency || 'USD').toUpperCase()
     form.exchange_rate = String(d.exchange_rate ?? '7.30')
     form.currency = String(d.currency || 'CNY').toUpperCase()
+    form.markup_mode = String(d.markup_mode || '').toLowerCase() === 'fixed' ? 'fixed' : 'percent'
     form.markup_percent = String(d.markup_percent ?? '30.00')
+    form.markup_amount = String(d.markup_amount ?? '0.00')
     form.min_price = String(d.min_price ?? '1.00')
     form.cancel_min_seconds = Number(d.cancel_min_seconds || 120)
     form.expire_seconds = Number(d.expire_seconds || 900)
@@ -312,7 +427,9 @@ const saveConfig = async () => {
       upstream_currency: form.upstream_currency.trim().toUpperCase() || 'USD',
       exchange_rate: String(form.exchange_rate || '7.30').trim(),
       currency: form.currency.trim().toUpperCase() || 'CNY',
+      markup_mode: form.markup_mode,
       markup_percent: String(form.markup_percent || '30').trim(),
+      markup_amount: String(form.markup_amount || '0').trim(),
       min_price: String(form.min_price || '1.00').trim(),
       cancel_min_seconds: Number(form.cancel_min_seconds || 120),
       expire_seconds: Number(form.expire_seconds || 900),
@@ -469,8 +586,49 @@ onMounted(() => {
               <Input v-model="form.currency" placeholder="CNY" />
             </div>
             <div class="space-y-1.5">
-              <Label class="text-xs text-muted-foreground">{{ t('admin.smsVerify.markupPercent') }}</Label>
-              <Input v-model="form.markup_percent" placeholder="30.00" class="font-mono" />
+              <div class="flex items-center justify-between gap-2">
+                <Label class="text-xs text-muted-foreground">
+                  {{
+                    form.markup_mode === 'fixed'
+                      ? t('admin.smsVerify.markupAmount', { currency: (form.currency || 'CNY').toUpperCase() })
+                      : t('admin.smsVerify.markupPercent')
+                  }}
+                </Label>
+                <div class="inline-flex shrink-0 rounded-md border border-border bg-muted/40 p-0.5 text-[11px]">
+                  <button
+                    type="button"
+                    data-markup-mode="percent"
+                    class="rounded-sm px-2 py-0.5 transition-colors"
+                    :class="form.markup_mode === 'percent' ? 'bg-background font-medium text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'"
+                    @click="form.markup_mode = 'percent'"
+                  >
+                    {{ t('admin.smsVerify.markupModePercent') }}
+                  </button>
+                  <button
+                    type="button"
+                    data-markup-mode="fixed"
+                    class="rounded-sm px-2 py-0.5 transition-colors"
+                    :class="form.markup_mode === 'fixed' ? 'bg-background font-medium text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'"
+                    @click="form.markup_mode = 'fixed'"
+                  >
+                    {{ t('admin.smsVerify.markupModeFixed') }}
+                  </button>
+                </div>
+              </div>
+              <Input
+                v-if="form.markup_mode === 'fixed'"
+                v-model="form.markup_amount"
+                data-markup-amount-input
+                placeholder="2.00"
+                class="font-mono"
+              />
+              <Input
+                v-else
+                v-model="form.markup_percent"
+                data-markup-percent-input
+                placeholder="30.00"
+                class="font-mono"
+              />
             </div>
             <div class="space-y-1.5">
               <Label class="text-xs text-muted-foreground">{{ t('admin.smsVerify.minPrice') }}</Label>
@@ -599,55 +757,162 @@ onMounted(() => {
             >
               {{ t('admin.smsVerify.servicePickerNoMatch') }}
             </div>
-            <div
-              v-else
-              class="grid max-h-[360px] grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3"
-            >
-              <div
-                v-for="svc in otherAvailableServices"
-                :key="svc.service_code"
-                role="button"
-                tabindex="0"
-                class="flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2.5 transition-colors"
-                :class="isServiceChecked(svc) ? 'border-primary bg-primary/5' : 'border-border bg-background hover:border-primary/40'"
-                @click="toggleServiceCode(svc)"
-                @keydown.enter.prevent="toggleServiceCode(svc)"
-                @keydown.space.prevent="toggleServiceCode(svc)"
-              >
-                <Checkbox
-                  :model-value="isServiceChecked(svc)"
-                  @click.stop
-                  @update:model-value="() => toggleServiceCode(svc)"
-                />
-                <div class="min-w-0 flex-1">
-                  <div class="flex items-center justify-between gap-2">
-                    <span class="truncate text-xs font-medium text-foreground">{{ svc.service_name }}</span>
-                    <span class="shrink-0 font-mono text-[11px] font-semibold text-primary">{{ svc.min_sale }} {{ svc.currency }}</span>
+            <div v-else class="space-y-3">
+              <div class="grid max-h-[360px] grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3">
+                <button
+                  v-for="svc in visibleOtherServices"
+                  :key="svc.service_code"
+                  type="button"
+                  role="checkbox"
+                  :aria-checked="isServiceChecked(svc)"
+                  data-service-option
+                  class="flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-colors"
+                  :class="isServiceChecked(svc) ? 'border-primary bg-primary/5' : 'border-border bg-background hover:border-primary/40'"
+                  @click="toggleServiceCode(svc)"
+                >
+                  <span
+                    class="flex h-4 w-4 shrink-0 items-center justify-center rounded-sm border transition-colors"
+                    :class="isServiceChecked(svc) ? 'border-primary bg-primary text-primary-foreground' : 'border-input bg-background'"
+                  >
+                    <Check v-if="isServiceChecked(svc)" class="h-3 w-3" />
+                  </span>
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="truncate text-xs font-medium text-foreground">{{ svc.service_name }}</span>
+                      <span class="shrink-0 font-mono text-[11px] font-semibold text-primary">{{ svc.min_sale }} {{ svc.currency }}</span>
+                    </div>
+                    <div class="flex items-center justify-between gap-2 text-[11px] text-muted-foreground font-mono">
+                      <span class="truncate">ID: {{ svc.service_code }}</span>
+                      <span class="shrink-0">{{ t('admin.smsVerify.stockLabel', { count: svc.total_stock }) }}</span>
+                    </div>
                   </div>
-                  <div class="flex items-center justify-between gap-2 text-[11px] text-muted-foreground font-mono">
-                    <span class="truncate">ID: {{ svc.service_code }}</span>
-                    <span class="shrink-0">{{ t('admin.smsVerify.stockLabel', { count: svc.total_stock }) }}</span>
-                  </div>
-                </div>
+                </button>
+              </div>
+              <div v-if="hasMoreOtherServices" class="flex justify-center">
+                <Button type="button" size="sm" variant="outline" data-load-more-services @click="loadMoreOtherServices">
+                  {{ t('admin.smsVerify.servicePickerLoadMore', { shown: visibleOtherServices.length, total: otherAvailableServices.length }) }}
+                </Button>
               </div>
             </div>
           </div>
 
-          <!-- Country Allowlist + Quick Chips -->
-          <div class="space-y-2 border-t border-border pt-4">
-            <Label class="text-xs text-muted-foreground">{{ t('admin.smsVerify.countryAllowlist') }}</Label>
-            <Input v-model="form.country_allowlist_text" placeholder="1, 2, 6, 16, 187" class="font-mono text-xs" />
-            <div v-if="availableCountries.length > 0" class="flex flex-wrap gap-1.5 pt-1">
-              <button
-                v-for="country in availableCountries.slice(0, 20)"
-                :key="country.country_code"
+          <!-- Country Allowlist (A-Z Searchable Dropdown + Synced ID Input) -->
+          <div class="space-y-2.5 border-t border-border pt-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <Label class="text-xs text-muted-foreground">{{ t('admin.smsVerify.countryAllowlist') }}</Label>
+                <span class="rounded-full border border-border bg-muted/50 px-2 py-0.5 text-[11px] font-medium text-foreground">
+                  {{
+                    selectedCountryCodes.length > 0
+                      ? t('admin.smsVerify.countryPickerSelectedCount', { count: selectedCountryCodes.length })
+                      : t('admin.smsVerify.countryPickerAllOpen')
+                  }}
+                </span>
+              </div>
+              <Button
+                v-if="selectedCountryCodes.length > 0"
                 type="button"
-                class="rounded-full border px-2.5 py-0.5 text-[11px] transition-colors"
-                :class="selectedCountrySet.has(country.country_code.toLowerCase()) ? 'border-primary bg-primary/10 font-medium text-primary' : 'border-border bg-muted/30 text-muted-foreground hover:border-primary/40'"
-                @click="toggleCountryChip(country.country_code)"
+                size="sm"
+                variant="ghost"
+                class="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
+                @click="clearCountryAllowlist"
               >
-                {{ country.country_name }} ({{ country.country_code }})
-              </button>
+                {{ t('admin.smsVerify.countryPickerClear') }}
+              </Button>
+            </div>
+
+            <div class="grid grid-cols-1 gap-2.5 lg:grid-cols-[1fr_260px]">
+              <Popover v-model:open="countryDropdownOpen">
+                <PopoverTrigger as-child>
+                  <button
+                    type="button"
+                    role="combobox"
+                    data-country-picker-trigger
+                    :aria-expanded="countryDropdownOpen"
+                    class="flex min-h-9 w-full items-center justify-between gap-2 rounded-md border border-input bg-background px-3 py-1.5 text-left text-xs shadow-xs transition-colors hover:border-primary/40 focus:outline-none focus:ring-1 focus:ring-ring"
+                  >
+                    <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+                      <template v-if="selectedCountryBadges.length > 0">
+                        <Badge
+                          v-for="item in selectedCountryBadges"
+                          :key="item.code"
+                          variant="secondary"
+                          class="h-5 gap-1 rounded-sm px-1.5 text-[11px] font-normal"
+                        >
+                          <span class="max-w-[160px] truncate">{{ item.label }}</span>
+                          <span
+                            role="button"
+                            tabindex="0"
+                            class="inline-flex cursor-pointer items-center rounded-full hover:text-destructive"
+                            @click.stop="toggleCountryChip(item.code)"
+                            @keydown.enter.stop.prevent="toggleCountryChip(item.code)"
+                          >
+                            <X class="h-3 w-3" />
+                          </span>
+                        </Badge>
+                      </template>
+                      <span v-else class="truncate text-muted-foreground">
+                        {{ t('admin.smsVerify.countryPickerPlaceholder') }}
+                      </span>
+                    </div>
+                    <ChevronDown class="h-4 w-4 shrink-0 opacity-60 transition-transform" :class="{ 'rotate-180': countryDropdownOpen }" />
+                  </button>
+                </PopoverTrigger>
+                <PopoverContent class="w-[--reka-popover-trigger-width] min-w-[300px] p-0" align="start">
+                  <div class="flex items-center gap-2 border-b border-border px-2.5 py-2">
+                    <Search class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                    <input
+                      v-model="countrySearch"
+                      type="text"
+                      class="w-full bg-transparent text-xs text-foreground placeholder:text-muted-foreground focus:outline-none"
+                      :placeholder="t('admin.smsVerify.countryPickerSearch')"
+                    />
+                    <span v-if="availableCountries.length > 0" class="shrink-0 font-mono text-[11px] text-muted-foreground">
+                      {{ t('admin.smsVerify.countryPickerTotal', { shown: filteredCountries.length, total: availableCountries.length }) }}
+                    </span>
+                  </div>
+                  <div class="max-h-72 overflow-y-auto p-1">
+                    <div
+                      v-if="availableCountries.length === 0"
+                      class="px-3 py-6 text-center text-xs text-muted-foreground"
+                    >
+                      {{ t('admin.smsVerify.countryPickerNeedSync') }}
+                    </div>
+                    <div
+                      v-else-if="filteredCountries.length === 0"
+                      class="px-3 py-6 text-center text-xs text-muted-foreground"
+                    >
+                      {{ t('admin.smsVerify.countryPickerNoMatch') }}
+                    </div>
+                    <button
+                      v-for="country in filteredCountries"
+                      :key="country.country_code"
+                      type="button"
+                      data-country-option
+                      class="flex w-full items-center justify-between gap-2 rounded-sm px-2 py-1.5 text-left text-xs transition-colors hover:bg-accent hover:text-accent-foreground"
+                      :class="selectedCountrySet.has(country.country_code.toLowerCase()) ? 'bg-primary/10 font-medium text-primary' : 'text-foreground'"
+                      @click="toggleCountryChip(country.country_code)"
+                    >
+                      <span class="flex min-w-0 items-center gap-2">
+                        <span class="flex h-3.5 w-3.5 shrink-0 items-center justify-center">
+                          <Check v-if="selectedCountrySet.has(country.country_code.toLowerCase())" class="h-3.5 w-3.5 text-primary" />
+                        </span>
+                        <span class="truncate">{{ country.country_name }}</span>
+                        <span class="shrink-0 font-mono text-[11px] text-muted-foreground">({{ country.country_code }})</span>
+                      </span>
+                      <span class="shrink-0 font-mono text-[11px] text-muted-foreground">
+                        {{ t('admin.smsVerify.stockLabel', { count: country.total_stock }) }}
+                      </span>
+                    </button>
+                  </div>
+                </PopoverContent>
+              </Popover>
+
+              <Input
+                v-model="form.country_allowlist_text"
+                :placeholder="t('admin.smsVerify.countryPickerManualPlaceholder')"
+                class="font-mono text-xs"
+              />
             </div>
           </div>
         </div>
@@ -673,7 +938,7 @@ onMounted(() => {
               </TableRow>
             </TableHeader>
             <TableBody>
-              <TableRow v-for="svc in catalogItems" :key="svc.service_code">
+              <TableRow v-for="svc in visibleCatalogItems" :key="svc.service_code">
                 <TableCell class="font-medium">
                   <span class="inline-flex items-center gap-1.5">
                     <span>{{ svc.service_name }}</span>
@@ -683,10 +948,10 @@ onMounted(() => {
                     <span class="text-xs font-mono text-muted-foreground">({{ svc.service_code }})</span>
                   </span>
                 </TableCell>
-                <TableCell>{{ svc.countries?.length || 0 }}</TableCell>
+                <TableCell>{{ svc.country_count ?? svc.countries?.length ?? 0 }}</TableCell>
                 <TableCell class="font-mono text-xs text-muted-foreground">
-                  <template v-if="svc.countries?.[0]?.cost_amount">
-                    {{ svc.countries[0].cost_amount }} {{ svc.countries[0].upstream_currency || form.upstream_currency }}
+                  <template v-if="svc.min_cost || svc.countries?.[0]?.cost_amount">
+                    {{ svc.min_cost || svc.countries?.[0]?.cost_amount }} {{ svc.upstream_currency || svc.countries?.[0]?.upstream_currency || form.upstream_currency }}
                   </template>
                   <template v-else>-</template>
                 </TableCell>
@@ -695,6 +960,11 @@ onMounted(() => {
               </TableRow>
             </TableBody>
           </Table>
+          <div v-if="hasMoreCatalogItems" class="flex justify-center pt-2">
+            <Button type="button" size="sm" variant="outline" @click="loadMoreCatalogItems">
+              {{ t('admin.smsVerify.catalogLoadMore', { shown: visibleCatalogItems.length, total: catalogItems.length }) }}
+            </Button>
+          </div>
         </div>
       </TabsContent>
 

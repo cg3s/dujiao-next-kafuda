@@ -41,7 +41,7 @@
             <TableCell class="px-4 tabular-nums text-sm text-foreground">
               {{ formatMoney(item.balance_after, item.currency) }}
             </TableCell>
-            <TableCell class="px-4 text-xs text-muted-foreground">{{ item.remark || '-' }}</TableCell>
+            <TableCell class="px-4 text-xs text-muted-foreground">{{ formatRemark(item.remark) }}</TableCell>
           </TableRow>
         </TableBody>
       </Table>
@@ -124,6 +124,20 @@ const transactionTypeLabel = (type?: string) => {
   const translated = t(key)
   if (translated === key) return type || '-'
   return translated
+}
+
+const formatRemark = (remark?: string) => {
+  const text = String(remark || '').trim()
+  if (!text) return '-'
+  const refundMatch = /^SMS Verification Refund\s+(\S+)$/i.exec(text)
+  if (refundMatch) {
+    return t('personalCenter.wallet.remarks.smsVerifyRefund', { orderNo: refundMatch[1] })
+  }
+  const payMatch = /^SMS Verification\s+(\S+)$/i.exec(text)
+  if (payMatch) {
+    return t('personalCenter.wallet.remarks.smsVerifyPay', { orderNo: payMatch[1] })
+  }
+  return text
 }
 
 const signedAmount = (direction: string, amount?: string, currency?: string) => {

@@ -110,7 +110,7 @@ func (s *OrderService) CreateOrder(ctx context.Context, userID uint, serviceCode
 	}
 
 	debitRef := "smsverify:debit:" + orderNo
-	if err := s.wallet.Debit(userID, order.SaleAmount, order.Currency, debitRef, "SMS Verification "+orderNo); err != nil {
+	if err := s.wallet.Debit(userID, order.SaleAmount, order.Currency, debitRef, buildSMSWalletRemark("接码消费", order.ServiceName, order.CountryName, orderNo)); err != nil {
 		_, _ = s.store.TransitionOrderStatus(order.ID, []string{domain.OrderStatusAcquiring}, map[string]interface{}{
 			"status":         domain.OrderStatusCancelled,
 			"failure_reason": "wallet_debit_failed",
@@ -177,7 +177,25 @@ func (s *OrderService) refundOrderAtomic(order *domain.ActivationOrder, allowedF
 	if err != nil || !won {
 		return err
 	}
-	return s.wallet.Refund(order.UserID, order.SaleAmount, order.Currency, refundRef, "SMS Verification Refund "+order.OrderNo)
+	return s.wallet.Refund(order.UserID, order.SaleAmount, order.Currency, refundRef, buildSMSWalletRemark("接码退款", order.ServiceName, order.CountryName, order.OrderNo))
+}
+
+func buildSMSWalletRemark(action, serviceName, countryName, orderNo string) string {
+	svc := strings.TrimSpace(serviceName)
+	country := strings.TrimSpace(countryName)
+	detail := ""
+	switch {
+	case svc != "" && country != "":
+		detail = svc + " · " + country
+	case svc != "":
+		detail = svc
+	case country != "":
+		detail = country
+	}
+	if detail != "" {
+		return action + "（" + detail + "）：" + orderNo
+	}
+	return action + "：" + orderNo
 }
 
 // PollOrder checks upstream status for an active order, saves received code or refunds on expiry/cancel.

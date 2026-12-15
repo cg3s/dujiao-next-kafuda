@@ -99,6 +99,13 @@ func (h *Handler) SetSmsVerifyEnabledChecker(fn func() bool) {
 	}
 }
 
+func (h *Handler) isSmsVerifyEnabled() bool {
+	if h == nil || h.smsVerifyEnabledChecker == nil {
+		return false
+	}
+	return h.smsVerifyEnabledChecker()
+}
+
 func NewHandler(
 	cache ConfigCache,
 	settings Settings,
@@ -152,6 +159,7 @@ func (h *Handler) GetConfig(c *gin.Context) {
 
 	var cached map[string]interface{}
 	if hit, err := h.cache.GetJSON(c.Request.Context(), cacheKey, &cached); err == nil && hit {
+		cached["sms_verify_enabled"] = h.isSmsVerifyEnabled()
 		cached["server_time"] = time.Now().UnixMilli()
 		cached["app_version"] = version.Version
 		response.Success(c, cached)
@@ -251,11 +259,7 @@ func (h *Handler) GetConfig(c *gin.Context) {
 	}
 
 	_ = h.cache.SetJSON(c.Request.Context(), cacheKey, data, publicConfigCacheTTL)
-	if h.smsVerifyEnabledChecker != nil {
-		data["sms_verify_enabled"] = h.smsVerifyEnabledChecker()
-	} else {
-		data["sms_verify_enabled"] = false
-	}
+	data["sms_verify_enabled"] = h.isSmsVerifyEnabled()
 	data["server_time"] = time.Now().UnixMilli()
 	data["app_version"] = version.Version
 	response.Success(c, data)

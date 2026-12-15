@@ -40,12 +40,18 @@ func NewCatalogService(store contract.Store, config *ConfigService) *CatalogServ
 	return &CatalogService{store: store, config: config}
 }
 
-func computeSalePrice(cost, exchangeRate, markupPercent, minPrice decimal.Decimal) decimal.Decimal {
+func computeSalePrice(cost, exchangeRate decimal.Decimal, markupMode string, markupPercent, markupAmount, minPrice decimal.Decimal) decimal.Decimal {
 	if exchangeRate.LessThanOrEqual(decimal.Zero) {
 		exchangeRate = decimal.NewFromInt(1)
 	}
-	factor := decimal.NewFromInt(1).Add(markupPercent.Div(decimal.NewFromInt(100)))
-	sale := cost.Mul(exchangeRate).Mul(factor).Round(2)
+	base := cost.Mul(exchangeRate)
+	var sale decimal.Decimal
+	if strings.EqualFold(strings.TrimSpace(markupMode), domain.MarkupModeFixed) {
+		sale = base.Add(markupAmount).Round(2)
+	} else {
+		factor := decimal.NewFromInt(1).Add(markupPercent.Div(decimal.NewFromInt(100)))
+		sale = base.Mul(factor).Round(2)
+	}
 	if sale.LessThan(minPrice) {
 		sale = minPrice.Round(2)
 	}
@@ -169,7 +175,14 @@ func buildSnapshotFromEntries(rawEntries []contract.ProviderCatalogEntry, settin
 		}
 		cBucket.stock += entry.Stock
 
-		sale := computeSalePrice(entry.Cost, rate, setting.MarkupPercent.Decimal, setting.MinPrice.Decimal)
+		sale := computeSalePrice(
+			entry.Cost,
+			rate,
+			setting.MarkupMode,
+			setting.MarkupPercent.Decimal,
+			setting.MarkupAmount.Decimal,
+			setting.MinPrice.Decimal,
+		)
 		fKey := detectFeaturedServiceKey(svcCode, name)
 		selected := matchesServiceAllowlist(svcCode, fKey, svcAllow)
 

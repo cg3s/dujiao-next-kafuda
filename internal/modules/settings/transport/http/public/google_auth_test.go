@@ -1,8 +1,16 @@
 package publicconfighttp
 
 import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"testing"
+	"time"
+
+	"github.com/dujiao-next/internal/shared/jsonmap"
+	"github.com/gin-gonic/gin"
 )
 
 type googleAuthPublicStub map[string]interface{}
@@ -43,5 +51,113 @@ func TestResolveGoogleAuthPublicConfig(t *testing.T) {
 				t.Fatalf("public config = %#v, want %#v", got, test.want)
 			}
 		})
+	}
+}
+
+type memoryConfigCache struct {
+	data map[string][]byte
+}
+
+func newMemoryConfigCache() *memoryConfigCache {
+	return &memoryConfigCache{data: make(map[string][]byte)}
+}
+
+func (c *memoryConfigCache) CacheKey(resellerID *uint) string {
+	return "public:config:main"
+}
+
+func (c *memoryConfigCache) GetJSON(_ context.Context, key string, dest *map[string]interface{}) (bool, error) {
+	raw, ok := c.data[key]
+	if !ok {
+		return false, nil
+	}
+	if err := json.Unmarshal(raw, dest); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func (c *memoryConfigCache) SetJSON(_ context.Context, key string, value interface{}, _ time.Duration) error {
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return err
+	}
+	c.data[key] = raw
+	return nil
+}
+
+type stubSettings struct{}
+
+func (stubSettings) GetConfig(defaults map[string]interface{}) (map[string]interface{}, error) {
+	out := make(map[string]interface{}, len(defaults))
+	for k, v := range defaults {
+		out[k] = v
+	}
+	return out, nil
+}
+func (stubSettings) GetWalletRechargeChannelIDs() []uint { return nil }
+func (stubSettings) GetWalletOnlyPayment() bool          { return false }
+func (stubSettings) GetAffiliateSettingMap() (map[string]interface{}, error) {
+	return map[string]interface{}{"enabled": false}, nil
+}
+func (stubSettings) GetSMTPEnabled() bool                             { return false }
+func (stubSettings) GetRegistrationEnabled(def bool) (bool, error)    { return def, nil }
+func (stubSettings) GetEmailVerificationEnabled(d bool) (bool, error) { return d, nil }
+func (stubSettings) GetRegistrationInviteOnly() (bool, error)         { return false, nil }
+func (stubSettings) GetRegistrationEmailDomainPolicy() (bool, []string, error) {
+	return false, nil, nil
+}
+func (stubSettings) GetByKey(string) (interface{}, error)            { return nil, nil }
+func (stubSettings) GetActiveHomeAnnouncement() (jsonmap.JSON, bool) { return nil, false }
+
+type stubPayments struct{}
+
+func (stubPayments) GetOrderPaymentChannels() ([]map[string]interface{}, error) {
+	return []map[string]interface{}{}, nil
+}
+
+func TestGetConfigPreservesSmsVerifyEnabledOnCacheHit(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	cache := newMemoryConfigCache()
+	h := NewHandler(cache, stubSettings{}, stubPayments{}, nil, nil, TelegramAuthFallback{}, nil, GoogleAuthFallback{}, nil)
+
+	enabled := true
+	h.SetSmsVerifyEnabledChecker(func() bool { return enabled })
+
+	r := gin.New()
+	RegisterPublicRoutes(r.Group("/api/v1/public"), h)
+
+	fetch := func() map[string]interface{} {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/public/config", nil)
+		r.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200; body = %s", rec.Code, rec.Body.String())
+		}
+		var resp struct {
+			Data map[string]interface{} `json:"data"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+			t.Fatalf("unmarshal response: %v", err)
+		}
+		return resp.Data
+	}
+
+	first := fetch()
+	if got, ok := first["sms_verify_enabled"].(bool); !ok || !got {
+		t.Fatalf("cache miss sms_verify_enabled = %#v, want true", first["sms_verify_enabled"])
+	}
+
+	second := fetch()
+	if got, ok := second["sms_verify_enabled"].(bool); !ok || !got {
+		t.Fatalf("cache hit sms_verify_enabled = %#v, want true", second["sms_verify_enabled"])
+	}
+
+	enabled = false
+	third := fetch()
+	if got, ok := third["sms_verify_enabled"].(bool); !ok || got {
+		t.Fatalf("toggled cache hit sms_verify_enabled = %#v, want false", third["sms_verify_enabled"])
 	}
 }

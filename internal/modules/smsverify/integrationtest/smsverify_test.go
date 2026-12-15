@@ -450,4 +450,41 @@ func TestSMSManV2ProviderExchangeRateAndCheckboxSelection(t *testing.T) {
 	if len(calls) != 1 || calls[0] != "close" {
 		t.Fatalf("expected set-status close callback on SMS receipt, got %v", calls)
 	}
+
+	// Switch markup mode to fixed amount (+2.00 CNY): $0.50 * 7.30 + 2.00 = 5.65 CNY.
+	fixedCfg, err := configSvc.UpdateConfig(smsapp.UpdateConfigInput{
+		Enabled:          true,
+		Provider:         smsdomain.ProviderSMSMan,
+		APIBaseURL:       mockSMSMan.URL + "/control",
+		UpstreamCurrency: "USD",
+		ExchangeRate:     "7.30",
+		Currency:         "CNY",
+		MarkupMode:       smsdomain.MarkupModeFixed,
+		MarkupPercent:    "30",
+		MarkupAmount:     "2.00",
+		MinPrice:         "1.00",
+		CancelMinSeconds: 120,
+		ExpireSeconds:    900,
+		ServiceAllowlist: []string{"2754", "102", "3100", "3"},
+	})
+	if err != nil {
+		t.Fatalf("update fixed markup config: %v", err)
+	}
+	if fixedCfg.MarkupMode != smsdomain.MarkupModeFixed || fixedCfg.MarkupAmount != "2.00" {
+		t.Fatalf("unexpected fixed markup view: %+v", fixedCfg)
+	}
+	fixedRecomputed, err := catalogSvc.RecomputeFromCache()
+	if err != nil || fixedRecomputed == nil {
+		t.Fatalf("recompute fixed markup: %v", err)
+	}
+	var openaiFixedPrice string
+	for _, item := range fixedRecomputed.Items {
+		if item.ServiceCode == "2754" {
+			openaiFixedPrice = item.MinPrice
+			break
+		}
+	}
+	if openaiFixedPrice != "5.65" {
+		t.Fatalf("expected OpenAI fixed-markup price 5.65 CNY (0.50*7.30+2.00), got %q", openaiFixedPrice)
+	}
 }

@@ -777,7 +777,13 @@
         "gift_card_redeem": "礼品卡兑换",
         "admin_adjust": "管理员调账",
         "admin_refund": "管理员退款",
+        "sms_verify_pay": "接码消费",
+        "sms_verify_refund": "接码退款",
         "order_underpaid_credit": "订单收款不足转入"
+      },
+      "remarks": {
+        "smsVerifyPay": "接码消费 · 订单 {orderNo}",
+        "smsVerifyRefund": "接码退款 · 订单 {orderNo}"
       },
       "errors": {
         "loadFailed": "钱包数据加载失败，请稍后重试",

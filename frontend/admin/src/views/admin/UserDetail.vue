@@ -354,6 +354,20 @@ const walletTypeLabel = (type?: string) => {
   return translated
 }
 
+const walletRemarkLabel = (remark?: string) => {
+  const text = String(remark || '').trim()
+  if (!text) return '-'
+  const refundMatch = /^SMS Verification Refund\s+(\S+)$/i.exec(text)
+  if (refundMatch) {
+    return t('admin.userDetail.wallet.remarks.smsVerifyRefund', { orderNo: refundMatch[1] })
+  }
+  const payMatch = /^SMS Verification\s+(\S+)$/i.exec(text)
+  if (payMatch) {
+    return t('admin.userDetail.wallet.remarks.smsVerifyPay', { orderNo: payMatch[1] })
+  }
+  return text
+}
+
 const walletBalanceDisplay = computed(() => formatMoney(walletAccount.value?.balance, siteCurrency.value))
 
 const submitWalletAdjust = async () => {
@@ -1067,7 +1081,7 @@ watch(
               </TableCell>
               <TableCell class="px-6 py-4 text-xs font-mono text-foreground">{{ formatMoney(item.amount, item.currency) }}</TableCell>
               <TableCell class="px-6 py-4 text-xs font-mono text-foreground">{{ formatMoney(item.balance_after, item.currency) }}</TableCell>
-              <TableCell class="min-w-[220px] px-6 py-4 text-xs text-muted-foreground break-words">{{ item.remark || '-' }}</TableCell>
+              <TableCell class="min-w-[220px] px-6 py-4 text-xs text-muted-foreground break-words">{{ walletRemarkLabel(item.remark) }}</TableCell>
               <TableCell class="px-6 py-4 text-xs text-muted-foreground">{{ formatDate(item.created_at) }}</TableCell>
             </TableRow>
           </TableBody>

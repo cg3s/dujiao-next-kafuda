@@ -227,6 +227,44 @@ func (h *Handler) AdminTestConnection(c *gin.Context) {
 	response.Success(c, gin.H{"ok": true, "balance": balance, "upstream_currency": upstreamCurrency})
 }
 
+// AdminCatalogServiceSummary is a lightweight admin catalog row that omits full per-country offer arrays
+// so loading /admin/sms-verify/catalog stays fast even when thousands of upstream services are enabled.
+type AdminCatalogServiceSummary struct {
+	ServiceCode      string `json:"service_code"`
+	ServiceName      string `json:"service_name"`
+	FeaturedKey      string `json:"featured_key,omitempty"`
+	CountryCount     int    `json:"country_count"`
+	MinCost          string `json:"min_cost"`
+	UpstreamCurrency string `json:"upstream_currency"`
+	MinPrice         string `json:"min_price"`
+	Currency         string `json:"currency"`
+	TotalStock       int    `json:"total_stock"`
+}
+
+func summarizeAdminCatalogItems(items []contract.CatalogServiceItem) []AdminCatalogServiceSummary {
+	out := make([]AdminCatalogServiceSummary, 0, len(items))
+	for _, svc := range items {
+		minCost := ""
+		upstreamCurrency := ""
+		if len(svc.Countries) > 0 {
+			minCost = svc.Countries[0].CostAmount
+			upstreamCurrency = svc.Countries[0].UpstreamCurrency
+		}
+		out = append(out, AdminCatalogServiceSummary{
+			ServiceCode:      svc.ServiceCode,
+			ServiceName:      svc.ServiceName,
+			FeaturedKey:      svc.FeaturedKey,
+			CountryCount:     len(svc.Countries),
+			MinCost:          minCost,
+			UpstreamCurrency: upstreamCurrency,
+			MinPrice:         svc.MinPrice,
+			Currency:         svc.Currency,
+			TotalStock:       svc.TotalStock,
+		})
+	}
+	return out
+}
+
 // AdminSyncCatalog syncs upstream catalog into local cache.
 func (h *Handler) AdminSyncCatalog(c *gin.Context) {
 	snapshot, err := h.catalog.SyncCatalog(c.Request.Context())
@@ -234,9 +272,10 @@ func (h *Handler) AdminSyncCatalog(c *gin.Context) {
 		respondSmsError(c, err)
 		return
 	}
+	summaries := summarizeAdminCatalogItems(snapshot.Items)
 	response.Success(c, gin.H{
-		"count":               len(snapshot.Items),
-		"items":               snapshot.Items,
+		"count":               len(summaries),
+		"items":               summaries,
 		"available_services":  snapshot.AvailableServices,
 		"available_countries": snapshot.AvailableCountries,
 		"synced_at":           snapshot.SyncedAt,
@@ -251,7 +290,7 @@ func (h *Handler) AdminGetCatalog(c *gin.Context) {
 		return
 	}
 	response.Success(c, gin.H{
-		"items":               snapshot.Items,
+		"items":               summarizeAdminCatalogItems(snapshot.Items),
 		"available_services":  snapshot.AvailableServices,
 		"available_countries": snapshot.AvailableCountries,
 		"synced_at":           snapshot.SyncedAt,

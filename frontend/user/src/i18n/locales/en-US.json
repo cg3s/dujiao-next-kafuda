@@ -984,7 +984,13 @@
         "gift_card_redeem": "Gift card redeem",
         "admin_adjust": "Admin adjustment",
         "admin_refund": "Admin refund",
+        "sms_verify_pay": "SMS verification payment",
+        "sms_verify_refund": "SMS verification refund",
         "order_underpaid_credit": "Underpaid order credit"
+      },
+      "remarks": {
+        "smsVerifyPay": "SMS verification · Order {orderNo}",
+        "smsVerifyRefund": "SMS verification refund · Order {orderNo}"
       },
       "errors": {
         "loadFailed": "Failed to load wallet data, please try again later",

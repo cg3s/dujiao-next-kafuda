@@ -22,7 +22,9 @@ type AdminConfigView struct {
 	UpstreamCurrency string   `json:"upstream_currency"`
 	ExchangeRate     string   `json:"exchange_rate"`
 	Currency         string   `json:"currency"`
+	MarkupMode       string   `json:"markup_mode"`
 	MarkupPercent    string   `json:"markup_percent"`
+	MarkupAmount     string   `json:"markup_amount"`
 	MinPrice         string   `json:"min_price"`
 	CancelMinSeconds int      `json:"cancel_min_seconds"`
 	ExpireSeconds    int      `json:"expire_seconds"`
@@ -41,7 +43,9 @@ type UpdateConfigInput struct {
 	UpstreamCurrency string   `json:"upstream_currency"`
 	ExchangeRate     string   `json:"exchange_rate"`
 	Currency         string   `json:"currency"`
+	MarkupMode       string   `json:"markup_mode"`
 	MarkupPercent    string   `json:"markup_percent"`
+	MarkupAmount     string   `json:"markup_amount"`
 	MinPrice         string   `json:"min_price"`
 	CancelMinSeconds int      `json:"cancel_min_seconds"`
 	ExpireSeconds    int      `json:"expire_seconds"`
@@ -85,7 +89,9 @@ func defaultSetting() *domain.Setting {
 		UpstreamCurrency:     "USD",
 		ExchangeRate:         money.FromDecimal(decimal.RequireFromString("7.30")),
 		Currency:             "CNY",
+		MarkupMode:           domain.MarkupModePercent,
 		MarkupPercent:        money.FromDecimal(decimal.NewFromInt(30)),
+		MarkupAmount:         money.FromDecimal(decimal.Zero),
 		MinPrice:             money.FromDecimal(decimal.NewFromInt(1)),
 		CancelMinSeconds:     120,
 		ExpireSeconds:        900,
@@ -123,7 +129,17 @@ func (s *ConfigService) LoadSetting() (*domain.Setting, error) {
 	if strings.TrimSpace(rec.Provider) == "" {
 		rec.Provider = domain.ProviderSMSMan
 	}
+	rec.MarkupMode = normalizeMarkupMode(rec.MarkupMode)
 	return rec, nil
+}
+
+func normalizeMarkupMode(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case domain.MarkupModeFixed:
+		return domain.MarkupModeFixed
+	default:
+		return domain.MarkupModePercent
+	}
 }
 
 func (s *ConfigService) IsEnabled() bool {
@@ -190,7 +206,9 @@ func toAdminConfigView(rec *domain.Setting) AdminConfigView {
 		UpstreamCurrency: rec.UpstreamCurrency,
 		ExchangeRate:     rec.ExchangeRate.Decimal.Round(4).StringFixed(4),
 		Currency:         rec.Currency,
+		MarkupMode:       normalizeMarkupMode(rec.MarkupMode),
 		MarkupPercent:    rec.MarkupPercent.Decimal.Round(2).StringFixed(2),
+		MarkupAmount:     rec.MarkupAmount.Decimal.Round(2).StringFixed(2),
 		MinPrice:         rec.MinPrice.Decimal.Round(2).StringFixed(2),
 		CancelMinSeconds: rec.CancelMinSeconds,
 		ExpireSeconds:    rec.ExpireSeconds,
@@ -221,6 +239,14 @@ func (s *ConfigService) UpdateConfig(input UpdateConfigInput) (AdminConfigView, 
 		return AdminConfigView{}, contract.ErrInvalidConfig
 	}
 
+	markupMode := normalizeMarkupMode(rec.MarkupMode)
+	if rawMode := strings.ToLower(strings.TrimSpace(input.MarkupMode)); rawMode != "" {
+		if rawMode != domain.MarkupModePercent && rawMode != domain.MarkupModeFixed {
+			return AdminConfigView{}, contract.ErrInvalidConfig
+		}
+		markupMode = rawMode
+	}
+
 	markup := rec.MarkupPercent.Decimal
 	if strings.TrimSpace(input.MarkupPercent) != "" {
 		parsed, err := decimal.NewFromString(strings.TrimSpace(input.MarkupPercent))
@@ -228,6 +254,15 @@ func (s *ConfigService) UpdateConfig(input UpdateConfigInput) (AdminConfigView, 
 			return AdminConfigView{}, contract.ErrInvalidConfig
 		}
 		markup = parsed.Round(2)
+	}
+
+	markupAmount := rec.MarkupAmount.Decimal
+	if strings.TrimSpace(input.MarkupAmount) != "" {
+		parsed, err := decimal.NewFromString(strings.TrimSpace(input.MarkupAmount))
+		if err != nil || parsed.LessThan(decimal.Zero) || parsed.GreaterThan(decimal.NewFromInt(10000)) {
+			return AdminConfigView{}, contract.ErrInvalidConfig
+		}
+		markupAmount = parsed.Round(2)
 	}
 
 	minPrice := rec.MinPrice.Decimal
@@ -305,7 +340,9 @@ func (s *ConfigService) UpdateConfig(input UpdateConfigInput) (AdminConfigView, 
 	rec.UpstreamCurrency = upstreamCurrency
 	rec.ExchangeRate = money.FromDecimal(exchangeRate)
 	rec.Currency = currency
+	rec.MarkupMode = markupMode
 	rec.MarkupPercent = money.FromDecimal(markup)
+	rec.MarkupAmount = money.FromDecimal(markupAmount)
 	rec.MinPrice = money.FromDecimal(minPrice)
 	rec.CancelMinSeconds = cancelMin
 	rec.ExpireSeconds = expireSec
