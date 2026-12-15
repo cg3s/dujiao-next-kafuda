@@ -4,7 +4,18 @@ import (
 	"time"
 
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
+	"github.com/shopspring/decimal"
 )
+
+// DirectPricing exposes the catalog's markup and rounding policy to fulfillment modules.
+type DirectPricing interface {
+	Valid() bool
+	Price(supply, floor decimal.Decimal, override *decimal.Decimal) decimal.Decimal
+}
+
+func NewDirectPricing(percent, maxMarkup decimal.Decimal) DirectPricing {
+	return &productdomain.DirectPricing{Percent: percent, MaxMarkup: maxMarkup}
+}
 
 // ListFilter 描述 Catalog 商品列表的持久化筛选条件。
 //

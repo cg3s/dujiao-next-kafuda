@@ -26,6 +26,7 @@ const (
 	FulfillmentTypeManual      = "manual"
 	FulfillmentTypeUpstream    = "upstream"
 	FulfillmentTypeKafudaGPT   = "kafuda_gpt_direct"
+	FulfillmentTypeAvanfinity  = "avanfinity" // Simulation only, excluded from live checkout.
 	FulfillmentTypeQuefaHosted = "quefa_hosted"
 	FulfillmentStatusPending   = "pending"
 	FulfillmentStatusDelivered = "delivered"
