@@ -139,6 +139,7 @@ func TestResellerSiteConfigServiceApplyPublicConfigOverlay(t *testing.T) {
 	svc := NewResellerSiteConfigService(repo)
 	if _, err := svc.UpdateUserSiteConfig(context.Background(), user.ID, ResellerSiteConfigInput{
 		SiteName: "Overlay Store",
+		Logo:     "/uploads/reseller/logo.png",
 		Favicon:  "/uploads/reseller/favicon.png",
 		Support:  ResellerSupportInput{Email: "help@shop.example.test", SupportURL: "https://shop.example.test/support"},
 		SEO: ResellerSEOInput{
@@ -150,9 +151,12 @@ func TestResellerSiteConfigServiceApplyPublicConfigOverlay(t *testing.T) {
 	resellerID := profile.ID
 	base := map[string]interface{}{
 		"brand": map[string]interface{}{
-			"site_name": "Main Store",
-			"site_icon": "/dj.svg",
-			"site_url":  "https://main.example.test",
+			"site_name":       "Main Store",
+			"site_logo":       "/uploads/main.png",
+			"logo_adapt_dark": true,
+			"show_site_name":  false,
+			"site_icon":       "/dj.svg",
+			"site_url":        "https://main.example.test",
 		},
 		"currency": "CNY",
 		"contact": map[string]interface{}{
@@ -176,6 +180,9 @@ func TestResellerSiteConfigServiceApplyPublicConfigOverlay(t *testing.T) {
 	brand := out["brand"].(map[string]interface{})
 	if brand["site_name"] != "Overlay Store" || brand["site_icon"] != "/uploads/reseller/favicon.png" {
 		t.Fatalf("unexpected brand overlay: %+v", brand)
+	}
+	if brand["site_logo"] != "/uploads/reseller/logo.png" || brand["logo_adapt_dark"] != false || brand["show_site_name"] != true {
+		t.Fatalf("reseller logo must be used in both themes: %+v", brand)
 	}
 	if brand["site_url"] != "https://shop.example.test" {
 		t.Fatalf("reseller brand must not inherit the main site URL: %+v", brand)
@@ -218,6 +225,9 @@ func TestResellerSiteConfigServiceApplyPublicConfigOverlay(t *testing.T) {
 		t.Fatal(err)
 	}
 	contact = resellerSiteConfigTestMap(out["contact"])
+	if inherited := resellerSiteConfigTestMap(out["brand"]); inherited["logo_adapt_dark"] != true || inherited["show_site_name"] != false {
+		t.Fatalf("reset must restore the inherited brand: %+v", inherited)
+	}
 	if contact["wechat"] != nil || contact["wechat_group_qr"] != nil || contact["telegram"] != "https://t.me/main" {
 		t.Fatalf("reseller without settings must omit main-site WeChat contacts: %+v", contact)
 	}

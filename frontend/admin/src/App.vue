@@ -5,6 +5,7 @@ import { RouterView } from 'vue-router'
 import NoticeHost from '@/components/NoticeHost.vue'
 import ConfirmDialogHost from '@/components/ConfirmDialogHost.vue'
 import { useSiteBrandStore } from '@/stores/siteBrand'
+import SiteLogoFilter from '../../shared/SiteLogoFilter.vue'
 
 const { t, locale } = useI18n()
 const savedLocale = localStorage.getItem('admin_locale')
@@ -18,6 +19,7 @@ watchEffect(() => {
 </script>
 
 <template>
+  <SiteLogoFilter />
   <RouterView />
   <NoticeHost />
   <ConfirmDialogHost />

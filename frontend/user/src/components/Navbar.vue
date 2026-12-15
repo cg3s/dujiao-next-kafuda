@@ -6,13 +6,9 @@
     <div class="container mx-auto px-4 flex items-center justify-between gap-4">
       <!-- Logo -->
       <router-link to="/" class="theme-wordmark group relative gap-3" :title="brandSiteName">
-        <img
-          v-if="brandLogo"
-          :src="brandLogo"
-          :alt="brandSiteName"
-          class="h-8 max-w-[180px] shrink-0 object-contain"
-        />
-        <span class="theme-wordmark-text">{{ brandSiteName }}</span>
+        <SiteBrand :name="brandSiteName" image-class="h-8 max-w-[180px] shrink-0 object-contain">
+          <span class="theme-wordmark-text">{{ brandSiteName }}</span>
+        </SiteBrand>
       </router-link>
 
       <!-- Desktop Menu -->
@@ -204,13 +200,13 @@
 </template>
 
 <script setup lang="ts">
+import SiteBrand from './SiteBrand.vue'
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '../stores/app'
 import { useCartStore } from '../stores/cart'
 import { useUserAuthStore } from '../stores/userAuth'
 import { useTheme } from '../utils/theme'
-import { getImageUrl } from '../utils/image'
 import { useNavConfig } from '../composables/useNavConfig'
 import {
   Sun, Moon, ShoppingCart, ClipboardList, LogIn, User, LogOut, Languages,
@@ -255,10 +251,6 @@ const brandSiteName = computed(() => {
   return text !== '' ? text : 'Dujiao-Next'
 })
 
-const brandLogo = computed(() => {
-  const raw = String(appStore.config?.brand?.site_logo || '').trim()
-  return raw ? getImageUrl(raw) : ''
-})
 
 const toggleMobileMenu = () => {
   showMobileMenu.value = !showMobileMenu.value

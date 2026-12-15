@@ -6,18 +6,15 @@
         <!-- Brand -->
         <div class="col-span-2 space-y-6">
           <div class="flex items-center space-x-3">
-            <img
-              v-if="brandLogo"
-              :src="brandLogo"
-              :alt="brandSiteName"
-              class="h-9 max-w-[180px] object-contain"
-            />
-            <div
-              v-else
-              class="w-8 h-8 bg-foreground rounded-lg flex items-center justify-center">
-              <span class="text-background font-bold text-sm">{{ brandInitial }}</span>
-            </div>
-            <h3 class="text-foreground text-xl font-bold tracking-tight">{{ brandSiteName }}</h3>
+            <SiteBrand :name="brandSiteName" image-class="h-9 max-w-[180px] object-contain">
+              <template #fallback>
+                <div
+                  class="w-8 h-8 bg-foreground rounded-lg flex items-center justify-center">
+                  <span class="text-background font-bold text-sm">{{ brandInitial }}</span>
+                </div>
+              </template>
+              <h3 class="text-foreground text-xl font-bold tracking-tight">{{ brandSiteName }}</h3>
+            </SiteBrand>
           </div>
           <p class="text-sm leading-relaxed max-w-sm text-muted-foreground">
             {{ brandDescription || t('footer.description') }}
@@ -131,6 +128,7 @@
 </template>
 
 <script setup lang="ts">
+import SiteBrand from './SiteBrand.vue'
 import { useI18n } from 'vue-i18n'
 import WeChatContact from '@/components/WeChatContact.vue'
 import { Mail, Headphones } from 'lucide-vue-next'
@@ -142,7 +140,6 @@ const {
   currentYear,
   brandSiteName,
   brandInitial,
-  brandLogo,
   brandDescription,
   quickLinks,
   footerLinks,

@@ -8,6 +8,8 @@ interface SiteBrand {
   site_name?: string
   site_icon?: string
   site_logo?: string
+  logo_adapt_dark?: boolean
+  show_site_name?: boolean
   site_description?: LocalizedText
 }
 
@@ -22,6 +24,8 @@ export const useSiteBrandStore = defineStore('admin-site-brand', {
       return getLocalizedText(this.seoTitle).trim() || this.name
     },
     logo: state => getImageUrl(state.brand?.site_logo?.trim()),
+    adaptLogoDark: state => state.brand?.logo_adapt_dark === true,
+    showSiteName: state => state.brand?.show_site_name !== false,
     description: state => getLocalizedText(state.brand?.site_description).trim(),
   },
   actions: {

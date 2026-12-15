@@ -15,19 +15,16 @@
             class="inline-flex min-w-0 shrink-0 items-center gap-2.5 text-[15px] font-bold tracking-[-0.025em] text-foreground transition-opacity hover:opacity-85"
             :title="brandSiteName"
           >
-            <img
-              v-if="brandLogo"
-              :src="brandLogo"
-              :alt="brandSiteName"
-              class="h-6 max-w-[132px] shrink-0 object-contain"
-            />
-            <span
-              v-else
-              class="grid h-6 w-6 shrink-0 place-items-center rounded-[7px] bg-gradient-to-br from-indigo-500 to-cyan-400 text-[12px] font-extrabold tracking-tight text-white shadow-xs"
-            >
-              {{ brandInitial }}
-            </span>
-            <span class="max-w-[38vw] truncate sm:max-w-[12rem]">{{ brandSiteName }}</span>
+            <SiteBrand :name="brandSiteName" image-class="h-6 max-w-[132px] shrink-0 object-contain">
+              <template #fallback>
+                <span
+                  class="grid h-6 w-6 shrink-0 place-items-center rounded-[7px] bg-gradient-to-br from-indigo-500 to-cyan-400 text-[12px] font-extrabold tracking-tight text-white shadow-xs"
+                >
+                  {{ brandInitial }}
+                </span>
+              </template>
+              <span class="max-w-[38vw] truncate sm:max-w-[12rem]">{{ brandSiteName }}</span>
+            </SiteBrand>
           </RouterLink>
 
           <nav class="hidden min-w-0 items-center gap-0.5 overflow-x-auto scrollbar-hide lg:flex" :aria-label="t('nav.home')">
@@ -308,19 +305,16 @@
           <!-- 品牌简介 -->
           <div>
             <RouterLink to="/" class="inline-flex items-center gap-2.5 text-[15px] font-bold tracking-[-0.025em] text-foreground">
-              <img
-                v-if="brandLogo"
-                :src="brandLogo"
-                :alt="brandSiteName"
-                class="h-6 max-w-[150px] object-contain"
-              />
-              <span
-                v-else
-                class="grid h-6 w-6 place-items-center rounded-[7px] bg-gradient-to-br from-indigo-500 to-cyan-400 text-[12px] font-extrabold text-white"
-              >
-                {{ brandInitial }}
-              </span>
-              <span>{{ brandSiteName }}</span>
+              <SiteBrand :name="brandSiteName" image-class="h-6 max-w-[150px] object-contain">
+                <template #fallback>
+                  <span
+                    class="grid h-6 w-6 place-items-center rounded-[7px] bg-gradient-to-br from-indigo-500 to-cyan-400 text-[12px] font-extrabold text-white"
+                  >
+                    {{ brandInitial }}
+                  </span>
+                </template>
+                <span>{{ brandSiteName }}</span>
+              </SiteBrand>
             </RouterLink>
             <p class="mt-3 max-w-[38ch] text-[13.5px] leading-relaxed text-muted-foreground">
               {{ brandDescription || t('footer.description') }}
@@ -442,6 +436,7 @@
 </template>
 
 <script setup lang="ts">
+import SiteBrand from '../../../components/SiteBrand.vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -486,7 +481,6 @@ const {
   currentYear,
   brandSiteName,
   brandInitial,
-  brandLogo,
   brandDescription,
   contact,
   hasContact,

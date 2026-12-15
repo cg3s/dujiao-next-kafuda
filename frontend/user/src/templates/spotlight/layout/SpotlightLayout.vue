@@ -9,19 +9,16 @@
           class="inline-flex min-w-0 items-center gap-2.5 text-[16px] font-semibold tracking-[-0.025em] text-foreground transition-opacity hover:opacity-80"
           :title="brandSiteName"
         >
-          <img
-            v-if="brandLogo"
-            :src="brandLogo"
-            :alt="brandSiteName"
-            class="h-7 max-w-[132px] shrink-0 object-contain"
-          />
-          <span
-            v-else
-            class="grid h-7 w-7 shrink-0 place-items-center rounded-[9px] bg-foreground text-xs font-bold text-background shadow-xs"
-          >
-            {{ brandInitial }}
-          </span>
-          <span class="max-w-[36vw] truncate sm:max-w-[11rem]">{{ brandSiteName }}</span>
+          <SiteBrand :name="brandSiteName" image-class="h-7 max-w-[132px] shrink-0 object-contain">
+            <template #fallback>
+              <span
+                class="grid h-7 w-7 shrink-0 place-items-center rounded-[9px] bg-foreground text-xs font-bold text-background shadow-xs"
+              >
+                {{ brandInitial }}
+              </span>
+            </template>
+            <span class="max-w-[36vw] truncate sm:max-w-[11rem]">{{ brandSiteName }}</span>
+          </SiteBrand>
         </RouterLink>
 
         <!-- Center (Desktop): Persistent Guided Product + Explore Pill -->
@@ -500,6 +497,7 @@
 </template>
 
 <script setup lang="ts">
+import SiteBrand from '../../../components/SiteBrand.vue'
 import { computed, onMounted, onUnmounted, provide, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -570,7 +568,6 @@ const {
   currentYear,
   brandSiteName,
   brandInitial,
-  brandLogo,
   contact,
   footerLinks,
 } = useFooterConfig({ includeNotice: true })

@@ -208,6 +208,8 @@ func normalizeSiteBrand(raw interface{}) map[string]interface{} {
 		"site_url":         "",
 		"site_icon":        "",
 		"site_logo":        "",
+		"logo_adapt_dark":  false,
+		"show_site_name":   true,
 		"site_description": normalizeSiteLocalizedField(nil),
 	}
 	brandMap, ok := raw.(map[string]interface{})
@@ -219,6 +221,10 @@ func normalizeSiteBrand(raw interface{}) map[string]interface{} {
 	result["site_icon"] = normalizeSettingText(brandMap["site_icon"])
 	// 未配置 Logo 时保留空字符串，让前台继续使用各主题原有的 fallback 行为。
 	result["site_logo"] = normalizeSettingText(brandMap["site_logo"])
+	result["logo_adapt_dark"] = settingsvalue.ParseBool(brandMap["logo_adapt_dark"])
+	if show, ok := brandMap["show_site_name"].(bool); ok {
+		result["show_site_name"] = show
+	}
 	result["site_description"] = normalizeSiteLocalizedField(brandMap["site_description"])
 	return result
 }

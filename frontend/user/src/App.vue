@@ -1,5 +1,6 @@
 <template>
   <div id="app" class="min-h-screen bg-background text-foreground flex flex-col">
+    <SiteLogoFilter />
     <!-- 首次访问还不知道站点用哪套模板时先不渲染外壳，等配置返回（见 shellReady） -->
     <template v-if="shellReady">
       <!-- Keep the current shopper's navbar, cart and account controls out of the support view. -->
@@ -75,6 +76,7 @@
 </template>
 
 <script setup lang="ts">
+import SiteLogoFilter from '../../shared/SiteLogoFilter.vue'
 import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from './stores/app'

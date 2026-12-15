@@ -488,6 +488,9 @@ func applyResellerSiteConfigToPublicConfig(out map[string]interface{}, cfg *rese
 	}
 	if cfg.Logo != "" {
 		brand["site_logo"] = cfg.Logo
+		// 分销站的独立 Logo 用于两种主题，不混用主站的配色和文字展示偏好。
+		brand["logo_adapt_dark"] = false
+		brand["show_site_name"] = true
 	}
 	if cfg.Favicon != "" {
 		brand["site_icon"] = cfg.Favicon

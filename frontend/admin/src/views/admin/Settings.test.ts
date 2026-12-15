@@ -41,8 +41,8 @@ vi.mock('@/components/ui/tabs', async (original) => {
 let app: App
 const host = document.createElement('div')
 const flush = () => new Promise<void>(resolve => setTimeout(resolve, 0))
-const mountSettings = async (contact: Record<string, string>) => {
-  const brand = { site_logo: '/uploads/logo.png', site_icon: '/uploads/favicon.png' }
+const mountSettings = async (contact: Record<string, string>, logoSettings = {}) => {
+  const brand = { site_logo: '/uploads/logo.png', site_icon: '/uploads/favicon.png', ...logoSettings }
   api.getSettings.mockImplementation(({ key }) => ({ data: { data: key === 'site_config' ? { brand, contact } : null } }))
   api.getMedia.mockResolvedValue({ data: { data: { items: [{ id: 1, name: 'group.png', path: '/uploads/group.png' }] } } })
   document.body.append(host)
@@ -70,6 +70,30 @@ const fillWechat = async (value: string) => {
   await nextTick()
 }
 const sitePayload = () => api.updateSettings.mock.calls.find(([payload]) => payload.key === 'site_config')?.[0].value
+
+it('previews a single logo on both backgrounds and saves its display settings independently of the favicon', async () => {
+  await mountSettings({}, { logo_adapt_dark: true, show_site_name: false, site_name: 'Example' })
+  const light = host.querySelector('#site-logo-light')!
+  const dark = host.querySelector('#site-logo-dark')!
+  expect(light.querySelector('img')?.getAttribute('src')).toBe('/uploads/logo.png')
+  expect(dark.querySelector('img')?.getAttribute('src')).toBe('/uploads/logo.png')
+  expect(light.querySelector('.site-logo-adaptive')).toBeNull()
+  expect(dark.querySelector('.site-logo-adaptive')).toBeTruthy()
+  expect(dark.textContent).not.toContain('Example')
+  await click('admin.settings.actions.save')
+  expect(useSiteBrandStore().adaptLogoDark).toBe(true)
+  expect(useSiteBrandStore().showSiteName).toBe(false)
+  api.updateSettings.mockClear()
+  host.querySelector<HTMLButtonElement>('#site-logo-adapt-dark')!.click()
+  host.querySelector<HTMLButtonElement>('#site-show-name')!.click()
+  await nextTick()
+  expect(dark.textContent).toContain('Example')
+  expect(dark.querySelector('.site-logo-adaptive')).toBeNull()
+  await click('admin.settings.actions.save')
+  expect(sitePayload().brand).toMatchObject({
+    site_logo: '/uploads/logo.png', site_icon: '/uploads/favicon.png', logo_adapt_dark: false, show_site_name: true,
+  })
+})
 
 it('only shares saved branding and SEO titles with the admin interface', async () => {
   await mountSettings({})

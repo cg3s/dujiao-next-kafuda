@@ -81,6 +81,32 @@ it('shares localized branding between the expanded, collapsed and mobile menus',
   }
 })
 
+it('keeps a single logo when switching themes and restores the name if the logo fails', async () => {
+  getPublicConfig.mockResolvedValue({ data: { data: { brand: {
+    site_name: 'Example', site_logo: '/uploads/logo.png', logo_adapt_dark: true, show_site_name: false,
+  } } } })
+  const app = mountLayout()
+  try {
+    await nextTick()
+    await nextTick()
+    const title = host.querySelector('aside [title="Example"]')!
+    const logo = title.querySelector<HTMLImageElement>('img.site-logo-adaptive')!
+    expect(logo.alt).toBe('Example')
+    expect(title.textContent).toBe('')
+    host.querySelector<HTMLButtonElement>('header button:has(.lucide-moon)')!.click()
+    await nextTick()
+    expect(document.documentElement.classList.contains('dark')).toBe(true)
+    expect(title.querySelector('img')).toBe(logo)
+    expect(logo.getAttribute('src')).toBe('/uploads/logo.png')
+    logo.dispatchEvent(new Event('error'))
+    await nextTick()
+    expect(title.textContent).toBe('Example')
+  } finally {
+    app.unmount()
+    document.documentElement.classList.remove('dark')
+  }
+})
+
 it('keeps newer saved settings if the initial public configuration arrives late', async () => {
   getPublicConfig.mockResolvedValue({ data: { data: { brand: { site_name: 'Old' } } } })
   const app = mountLayout()

@@ -10,19 +10,16 @@
             class="inline-flex min-w-0 shrink-0 items-center gap-2.5 text-[16px] font-extrabold tracking-[-0.025em] text-foreground transition-opacity hover:opacity-85"
             :title="brandSiteName"
           >
-            <img
-              v-if="brandLogo"
-              :src="brandLogo"
-              :alt="brandSiteName"
-              class="h-7 max-w-[136px] shrink-0 object-contain"
-            />
-            <span
-              v-else
-              class="au-btn-gradient grid h-7 w-7 shrink-0 place-items-center rounded-lg text-xs font-extrabold shadow-xs"
-            >
-              {{ brandInitial }}
-            </span>
-            <span class="max-w-[36vw] truncate sm:max-w-[13rem]">{{ brandSiteName }}</span>
+            <SiteBrand :name="brandSiteName" image-class="h-7 max-w-[136px] shrink-0 object-contain">
+              <template #fallback>
+                <span
+                  class="au-btn-gradient grid h-7 w-7 shrink-0 place-items-center rounded-lg text-xs font-extrabold shadow-xs"
+                >
+                  {{ brandInitial }}
+                </span>
+              </template>
+              <span class="max-w-[36vw] truncate sm:max-w-[13rem]">{{ brandSiteName }}</span>
+            </SiteBrand>
           </RouterLink>
 
           <nav class="hidden min-w-0 items-center gap-1 lg:flex" :aria-label="t('nav.home')">
@@ -293,17 +290,20 @@
     </section>
 
     <!-- Always-Dark Navy Footer -->
-    <footer class="au-footer-dark mt-auto">
+    <footer class="au-footer-dark site-logo-dark-surface mt-auto">
       <div class="au-container py-11">
         <div class="grid grid-cols-1 gap-8 pb-8 border-b border-white/10 md:grid-cols-2 lg:grid-cols-5">
           <!-- Brand Pitch -->
           <div class="lg:col-span-2 space-y-3">
             <RouterLink to="/" class="inline-flex items-center gap-2.5 text-base font-extrabold text-white">
-              <img v-if="brandLogo" :src="brandLogo" :alt="brandSiteName" class="h-7 max-w-[140px] object-contain" />
-              <span v-else class="au-btn-gradient grid h-7 w-7 place-items-center rounded-lg text-xs font-extrabold">
-                {{ brandInitial }}
-              </span>
-              <span>{{ brandSiteName }}</span>
+              <SiteBrand :name="brandSiteName" image-class="h-7 max-w-[140px] object-contain">
+                <template #fallback>
+                  <span class="au-btn-gradient grid h-7 w-7 place-items-center rounded-lg text-xs font-extrabold">
+                    {{ brandInitial }}
+                  </span>
+                </template>
+                <span>{{ brandSiteName }}</span>
+              </SiteBrand>
             </RouterLink>
             <p class="max-w-sm text-xs leading-relaxed text-slate-400">
               {{ brandDescription || t('footer.description') }}
@@ -382,6 +382,7 @@
 </template>
 
 <script setup lang="ts">
+import SiteBrand from '../../../components/SiteBrand.vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -424,7 +425,6 @@ const {
   currentYear,
   brandSiteName,
   brandInitial,
-  brandLogo,
   brandDescription,
   footerLinks,
 } = useFooterConfig({ includeNotice: true })

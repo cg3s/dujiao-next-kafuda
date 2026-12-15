@@ -15,8 +15,9 @@
         </Button>
 
         <RouterLink to="/" class="group relative hidden shrink-0 sm:block" :title="brandSiteName">
-          <img v-if="brandLogo" :src="brandLogo" :alt="brandSiteName" class="h-7 max-w-[150px] object-contain" />
-          <span v-else class="text-base font-bold text-foreground">{{ brandSiteName }}</span>
+          <SiteBrand :name="brandSiteName" image-class="h-7 max-w-[150px] object-contain" logo-only>
+            <span class="text-base font-bold text-foreground">{{ brandSiteName }}</span>
+          </SiteBrand>
         </RouterLink>
 
         <span class="hidden h-5 w-px shrink-0 bg-border sm:block"></span>
@@ -179,6 +180,7 @@
 </template>
 
 <script setup lang="ts">
+import SiteBrand from '../SiteBrand.vue'
 import { computed, ref, watch, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
@@ -198,7 +200,6 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { useAppStore } from '../../stores/app'
 import { useUserAuthStore } from '../../stores/userAuth'
 import { useTheme } from '../../utils/theme'
-import { getImageUrl } from '../../utils/image'
 
 defineProps<{
   title: string
@@ -231,10 +232,6 @@ const brandSiteName = computed(() => {
   return text !== '' ? text : 'Dujiao-Next'
 })
 
-const brandLogo = computed(() => {
-  const raw = String(appStore.config?.brand?.site_logo || '').trim()
-  return raw ? getImageUrl(raw) : ''
-})
 
 const isActive = (path: string) => {
   if (path === '/reseller') return route.path === path

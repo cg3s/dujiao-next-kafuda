@@ -2,7 +2,6 @@ import { computed, type Component } from 'vue'
 import { Bell, Home, Info, LayoutGrid, Newspaper } from 'lucide-vue-next'
 import { useAppStore } from '../stores/app'
 import { useNavConfig } from './useNavConfig'
-import { getImageUrl } from '../utils/image'
 import { getLocalizedText } from '../utils/resellerSiteConfig'
 import { hasContactChannels, type SiteContact } from '../utils/siteContact'
 
@@ -42,11 +41,6 @@ export const useFooterConfig = (options: UseFooterConfigOptions = {}) => {
   })
 
   const brandInitial = computed(() => Array.from(brandSiteName.value)[0]?.toUpperCase() || 'D')
-
-  const brandLogo = computed(() => {
-    const raw = String(config.value?.brand?.site_logo || '').trim()
-    return raw ? getImageUrl(raw) : ''
-  })
 
   const brandDescription = computed(() => {
     const desc = config.value?.brand?.site_description
@@ -96,7 +90,6 @@ export const useFooterConfig = (options: UseFooterConfigOptions = {}) => {
     currentYear,
     brandSiteName,
     brandInitial,
-    brandLogo,
     brandDescription,
     contact,
     hasContact,

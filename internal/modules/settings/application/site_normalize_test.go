@@ -108,10 +108,12 @@ func TestUpdateSiteSettingNormalized(t *testing.T) {
 
 	result, err := svc.Update(constants.SettingKeySiteConfig, map[string]interface{}{
 		"brand": map[string]interface{}{
-			"site_name": 123,
-			"site_url":  "  https://example.com/path/  ",
-			"site_icon": "  /uploads/site/icon.png  ",
-			"site_logo": "  /uploads/site/logo.png  ",
+			"site_name":       123,
+			"site_url":        "  https://example.com/path/  ",
+			"site_icon":       "  /uploads/site/icon.png  ",
+			"site_logo":       "  /uploads/site/logo.png  ",
+			"logo_adapt_dark": true,
+			"show_site_name":  false,
 		},
 		"contact": map[string]interface{}{
 			"telegram": "  https://t.me/demo  ",
@@ -225,6 +227,11 @@ func TestUpdateSiteSettingNormalized(t *testing.T) {
 	}
 	if storedBrand["site_logo"] != "/uploads/site/logo.png" {
 		t.Fatalf("stored brand.site_logo was lost: %v", storedBrand["site_logo"])
+	}
+	for _, config := range []map[string]interface{}{brand, storedBrand} {
+		if config["logo_adapt_dark"] != true || config["show_site_name"] != false {
+			t.Fatalf("unexpected theme logo settings: %+v", config)
+		}
 	}
 
 	contact, ok := result["contact"].(map[string]interface{})
@@ -391,7 +398,7 @@ func TestUpdateSiteSettingNormalizedDefaultAbout(t *testing.T) {
 	if brand["site_icon"] != "" {
 		t.Fatalf("unexpected default brand payload: %+v", brand)
 	}
-	if brand["site_logo"] != "" {
+	if brand["site_logo"] != "" || brand["logo_adapt_dark"] != false || brand["show_site_name"] != true {
 		t.Fatalf("unexpected default brand payload: %+v", brand)
 	}
 	scripts, ok := result["scripts"].([]interface{})
