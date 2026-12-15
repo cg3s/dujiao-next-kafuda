@@ -1,4 +1,23 @@
 {
+  "adminUserView": {
+    "readOnly": "管理员查看 · 只读",
+    "exit": "退出查看",
+    "closed": "已退出查看，可以关闭此标签页。",
+    "expired": "管理员登录已失效或已切换，请从后台用户列表重新打开。",
+    "forbidden": "当前管理员无权查看这项数据。",
+    "missing": "找不到该用户，请返回后台确认。",
+    "failed": "数据加载失败，请刷新重试。",
+    "payments": "支付记录",
+    "coupons": "用券记录",
+    "joined": "注册时间",
+    "lastLogin": "最近登录",
+    "twoFactor": "双重验证",
+    "on": "已开启",
+    "off": "未开启",
+    "active": "账号正常",
+    "inactive": "账号已停用",
+    "orderID": "订单 ID"
+  },
   "vcard": {
     "title": "虚拟卡",
     "center": "个人中心",

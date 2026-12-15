@@ -2,8 +2,12 @@
   <div id="app" class="min-h-screen bg-background text-foreground flex flex-col">
     <!-- 首次访问还不知道站点用哪套模板时先不渲染外壳，等配置返回（见 shellReady） -->
     <template v-if="shellReady">
+      <!-- Keep the current shopper's navbar, cart and account controls out of the support view. -->
+      <ErrorBoundary v-if="isAdminUserView">
+        <RouterView :key="route.path" />
+      </ErrorBoundary>
       <!-- vault 模板：自带顶栏/页脚的外壳包裹页面（控制台仍走下方分支） -->
-      <VaultLayout v-if="activeTemplate === 'vault' && !isResellerConsole">
+      <VaultLayout v-else-if="activeTemplate === 'vault' && !isResellerConsole">
         <ErrorBoundary>
           <RouterView v-slot="{ Component }">
             <Transition name="page-fade" mode="out-in">
@@ -93,6 +97,12 @@ const SpotlightLayout = defineAsyncComponent(() => import('./templates/spotlight
 // config 由 router.beforeEach 统一加载，无需在此重复调用
 const appStore = useAppStore()
 const route = useRoute()
+const router = useRouter()
+// A cached template can mount before the initial route's async component loads.
+const isAdminUserView = computed(() => {
+  const page = route.matched.length ? route : router.resolve(router.options.history.location)
+  return page.name === 'admin-user-view'
+})
 const isResellerConsole = computed(() => route.meta.resellerConsole === true)
 // getActiveTemplate 读取 appStore.config（响应式），config 加载后会重新计算
 const activeTemplate = computed(() => getActiveTemplate())
@@ -103,7 +113,7 @@ const activeTemplate = computed(() => getActiveTemplate())
 const shellReady = ref(hasTemplateHint())
 if (!shellReady.value) {
   watch(() => appStore.config, (config) => { if (config) shellReady.value = true }, { immediate: true })
-  void useRouter().isReady().catch(() => {}).finally(() => { shellReady.value = true })
+  void router.isReady().catch(() => {}).finally(() => { shellReady.value = true })
 }
 watch(() => appStore.config?.storefront_template, (value) => rememberTemplate(value), { immediate: true })
 </script>

@@ -1,4 +1,23 @@
 {
+  "adminUserView": {
+    "readOnly": "管理員檢視 · 唯讀",
+    "exit": "退出檢視",
+    "closed": "已退出檢視，可以關閉此分頁。",
+    "expired": "管理員登入已失效或已切換，請從後台使用者清單重新開啟。",
+    "forbidden": "目前管理員無權查看這項資料。",
+    "missing": "找不到這位使用者，請返回後台確認。",
+    "failed": "資料載入失敗，請重新整理後再試。",
+    "payments": "付款紀錄",
+    "coupons": "用券紀錄",
+    "joined": "註冊時間",
+    "lastLogin": "最近登入",
+    "twoFactor": "雙重驗證",
+    "on": "已開啟",
+    "off": "未開啟",
+    "active": "帳號正常",
+    "inactive": "帳號已停用",
+    "orderID": "訂單 ID"
+  },
   "vcard": {
     "title": "虛擬卡",
     "center": "個人中心",

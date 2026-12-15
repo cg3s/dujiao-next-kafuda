@@ -1,4 +1,23 @@
 {
+  "adminUserView": {
+    "readOnly": "Admin view · Read only",
+    "exit": "Exit view",
+    "closed": "View closed. You can close this tab.",
+    "expired": "Admin session expired or changed. Reopen from the admin user list.",
+    "forbidden": "You do not have permission to view this information.",
+    "missing": "User not found. Check the admin user list.",
+    "failed": "Unable to load this information. Refresh to retry.",
+    "payments": "Payments",
+    "coupons": "Coupon history",
+    "joined": "Joined",
+    "lastLogin": "Last sign-in",
+    "twoFactor": "Two-factor authentication",
+    "on": "Enabled",
+    "off": "Disabled",
+    "active": "Active",
+    "inactive": "Disabled",
+    "orderID": "Order ID"
+  },
   "vcard": {
     "title": "Virtual cards",
     "center": "My account",

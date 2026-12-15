@@ -193,6 +193,13 @@ const router = createRouter({
             component: templateView('Payment', paymentViewLoader),
         },
         {
+            // Authenticated with the admin session only. Never redirect to member login.
+            path: '/me/assist/:userId(\\d+)',
+            name: 'admin-user-view',
+            component: () => import('../views/AdminUserView.vue'),
+            props: true,
+        },
+        {
             path: '/me',
             name: 'personal-center',
             component: templateView('PersonalCenter', () => import('../views/PersonalCenter.vue')),

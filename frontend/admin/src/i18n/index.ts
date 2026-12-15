@@ -2894,6 +2894,7 @@ const messages = {
         filterEnterpriseExpired: '企业认证已过期',
         filterEnterpriseUnverified: '未认证企业',
         enterpriseExpiredSuffix: '已过期',
+        viewStorefront: '查看前台',
         batch: {
           enable: '批量启用',
           disable: '批量禁用',
@@ -8506,6 +8507,7 @@ const messages = {
         filterEnterpriseExpired: '企業認證已過期',
         filterEnterpriseUnverified: '未認證企業',
         enterpriseExpiredSuffix: '已過期',
+        viewStorefront: '查看前台',
         batch: {
           enable: '批量啟用',
           disable: '批量停用',
@@ -14118,6 +14120,7 @@ const messages = {
         filterEnterpriseExpired: 'Expired enterprise verification',
         filterEnterpriseUnverified: 'Unverified users',
         enterpriseExpiredSuffix: 'Expired',
+        viewStorefront: 'View storefront',
         batch: {
           enable: 'Enable selected',
           disable: 'Disable selected',

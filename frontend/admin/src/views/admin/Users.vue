@@ -21,7 +21,7 @@ import { useListRefresh, type ListFetchOptions } from '@/composables/useListRefr
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { confirmAction } from '@/utils/confirm'
 import { useFormValidation, rules } from '@/composables/useFormValidation'
-import { ArrowDown, ArrowUp, Building2, ChevronsUpDown } from 'lucide-vue-next'
+import { ArrowDown, ArrowUp, Building2, ChevronsUpDown, ExternalLink } from 'lucide-vue-next'
 
 const { t } = useI18n()
 const authStore = useAdminAuthStore()
@@ -494,7 +494,16 @@ onMounted(() => {
             <TableCell class="px-6 py-4">
               <IdCell :value="user.id" />
             </TableCell>
-            <TableCell class="min-w-[140px] px-6 py-4 text-foreground break-all">{{ user.email }}</TableCell>
+            <TableCell class="min-w-[180px] px-6 py-4">
+              <div class="break-all text-foreground">{{ user.email }}</div>
+              <!-- Storefront routes are outside the runtime admin base. -->
+              <a :href="`/me/assist/${user.id}`" target="_blank" rel="noopener noreferrer"
+                class="mt-1 inline-flex items-center gap-1 text-xs font-medium text-primary underline-offset-4 hover:underline"
+                :aria-label="`${t('admin.users.viewStorefront')} · ${user.email}`">
+                <ExternalLink class="size-3.5" aria-hidden="true" />
+                {{ t('admin.users.viewStorefront') }}
+              </a>
+            </TableCell>
             <TableCell class="min-w-[160px] px-6 py-4 text-muted-foreground break-words">{{ user.display_name || '-' }}</TableCell>
             <TableCell class="px-6 py-4 text-xs">
               <span class="inline-flex rounded-full border px-2.5 py-1 text-xs" :class="statusClass(user.status)">
