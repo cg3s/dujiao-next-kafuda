@@ -268,6 +268,12 @@ body.spotlight-tokens {
   border-radius: 0;
 }
 
+.sp-rebate-slot {
+  display: grid;
+  justify-items: center;
+  margin-block: -4px 0;
+}
+
 .sp-home-showcase {
   isolation: isolate;
   background: var(--sp-bg-surface);
@@ -364,7 +370,20 @@ body.spotlight-tokens {
 }
 
 @media (min-width: 1024px) {
-  .sp-home-showcase { grid-template-columns: minmax(0, 1fr) clamp(442px, 38vw, 470px); }
+  .sp-home-showcase, .sp-rebate-slot.over-stage {
+    grid-template-columns: minmax(0, 1fr) clamp(442px, 38vw, 470px);
+  }
+  /* Share the gallery column without shifting the buy card or clipping the popover. */
+  .sp-rebate-slot.over-stage {
+    position: relative;
+    z-index: 1;
+    height: 0;
+    margin: 0;
+    top: clamp(20px, 5vh, 48px);
+  }
+  .sp-rebate-slot.over-stage + div .sp-stage-visual {
+    padding-block: 112px 96px;
+  }
   .sp-home-showcase .sp-stage-visual {
     border-radius: 27px 0 0 27px;
     padding: 48px 0 32px;
@@ -405,15 +424,6 @@ body.spotlight-tokens {
   background: var(--sp-bg-nav);
   backdrop-filter: blur(18px) saturate(160%);
   -webkit-backdrop-filter: blur(18px) saturate(160%);
-}
-
-@media (max-width: 1023px) {
-  .sp-header .sp-brand-link:has(+ #sp-rebate-anchor:not(:empty)) img {
-    max-width: min(132px, 100%);
-  }
-  .sp-header .sp-brand-link:has(+ #sp-rebate-anchor:not(:empty)) img:not(:last-child) {
-    max-width: 48%;
-  }
 }
 
 .sp-checkout-steps,

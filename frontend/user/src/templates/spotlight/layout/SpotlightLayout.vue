@@ -6,7 +6,7 @@
         <!-- Left: Brand Anchor -->
         <RouterLink
           to="/"
-          class="sp-brand-link inline-flex min-w-0 items-center gap-2.5 text-[16px] font-semibold tracking-[-0.025em] text-foreground transition-opacity hover:opacity-80"
+          class="inline-flex min-w-0 items-center gap-2.5 text-[16px] font-semibold tracking-[-0.025em] text-foreground transition-opacity hover:opacity-80"
           :title="brandSiteName"
         >
           <SiteBrand :name="brandSiteName" image-class="h-7 max-w-[132px] shrink-0 object-contain">
@@ -20,8 +20,6 @@
             <span class="max-w-[36vw] truncate sm:max-w-[11rem]">{{ brandSiteName }}</span>
           </SiteBrand>
         </RouterLink>
-
-        <div id="sp-rebate-anchor" class="mr-auto shrink-0 empty:hidden lg:hidden" />
 
         <!-- Center (Desktop): Persistent Guided Product + Explore Pill -->
         <div class="hidden min-w-0 flex-1 justify-center px-2 lg:flex">

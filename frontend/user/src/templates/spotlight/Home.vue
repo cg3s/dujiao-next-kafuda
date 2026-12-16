@@ -65,6 +65,14 @@
         <HomeRebateBar v-if="rebateBar?.position === 'middle'" :feed="rebateBar" />
       </div>
 
+      <div
+        v-if="dockEnabled && (rebateFeed || inviteBanner)"
+        class="sp-rebate-slot"
+        :class="{ 'over-stage': activeProduct && !showStageSkeleton }"
+      >
+        <SpotlightRebateDock :feed="rebateFeed" :invite="inviteBanner" />
+      </div>
+
       <!-- Initial Loading Skeleton (prevents silver-card / login-CTA hydration flash) -->
       <div
         v-if="showStageSkeleton"
@@ -218,12 +226,6 @@
       <!-- System Banner Bottom Slot (renders only when admin configures active home_bottom banners) -->
       <StorefrontBanner v-if="isHomeRoute" position="home_bottom" default-style="slim" class="mt-6 lg:mt-10" />
     </div>
-
-    <SpotlightRebateDock
-      v-if="dockEnabled && (rebateFeed || inviteBanner)"
-      :feed="rebateFeed"
-      :invite="inviteBanner"
-    />
 
     <!-- Progressive-Disclosure On-Demand Product Notes, Tutorial & Guides Drawer -->
     <SpotlightDetailDrawer

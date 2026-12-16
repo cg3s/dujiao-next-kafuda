@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { effectScope, nextTick, ref, shallowRef } from 'vue'
+import { useRebateSummary } from '../src/templates/spotlight/utils/useRebateSummary.ts'
 import {
   normalizeRebatePage,
   rebateAmount,
@@ -63,10 +65,50 @@ test('the Spotlight dock reuses 12-row server pages and never wraps or skips on 
   assert.deepEqual(rebateDockView(restricted, 2), { page: 1, pages: 1, items: items.slice(0, 3) })
 })
 
+test('the Spotlight summary pauses, continues across identical refreshes and ignores history pages', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  const scope = effectScope()
+  t.after(() => scope.stop())
+  const second = { ...entry, alias: 'BWT5' }
+  const batch = { ...page, page: 1, items: [entry, second], total: 2 }
+  const feed = shallowRef<typeof batch | null>(batch)
+  const paused = ref(false)
+  const summary = scope.run(() => useRebateSummary(() => feed.value, () => paused.value))!
+  t.mock.timers.tick(9999)
+  assert.equal(summary.entry.value, entry)
+  t.mock.timers.tick(1)
+  assert.equal(summary.entry.value, second)
+  feed.value = { ...batch, items: [...batch.items] }
+  await nextTick()
+  assert.equal(summary.entry.value, second)
+  paused.value = true
+  feed.value = { ...batch, page: 2, items: [{ ...entry, alias: 'PAST' }] }
+  await nextTick()
+  t.mock.timers.tick(30000)
+  assert.equal(summary.entry.value, second)
+  feed.value = batch
+  paused.value = false
+  await nextTick()
+  t.mock.timers.tick(10000)
+  assert.equal(summary.entry.value, entry)
+  feed.value = { ...batch, items: [second] }
+  await nextTick()
+  assert.equal(summary.rotating.value, false)
+  assert.equal(summary.entry.value, second)
+  feed.value = { ...batch, settings: { ...batch.settings, effect: 'none' } }
+  await nextTick()
+  assert.equal(summary.rotating.value, false)
+  assert.equal(summary.entry.value, entry)
+  feed.value = null
+  await nextTick()
+  assert.equal(summary.entry.value, undefined)
+})
+
 test('time follows confirmed_at using the server clock and amount follows the original currency', () => {
   const now = Date.parse('2026-12-16T14:32:00+08:00')
   assert.equal(rebateRelativeTime(entry.confirmed_at, now, 'zh-CN'), '2分钟前')
   assert.equal(rebateRelativeTime(entry.confirmed_at, now, 'en-US'), '2 minutes ago')
+  assert.ok(rebateRelativeTime(entry.confirmed_at, now, 'en-US', 'narrow').length < '2 minutes ago'.length)
   assert.equal(rebateRelativeTime(entry.confirmed_at, now - 180000, 'en-US'), 'now')
   assert.equal(rebateAmount({ ...entry, currency: 'USD' }, 'en-US'), '$1.28')
   assert.match(rebateAmount(entry, 'zh-CN'), /[¥￥]1\.28/)

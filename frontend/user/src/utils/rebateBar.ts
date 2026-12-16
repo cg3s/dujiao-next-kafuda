@@ -68,9 +68,9 @@ export const rebateGroupSize = (style: RebateBarSettings['style'], width: number
 export const rebateGroup = (rows: RebateEntry[], start: number, size: number) =>
   Array.from({ length: Math.min(rows.length, size) }, (_, offset) => rows[(start + offset) % rows.length]!)
 
-export const rebateRelativeTime = (date: string, now: number, locale: string) => {
+export const rebateRelativeTime = (date: string, now: number, locale: string, style: 'long' | 'narrow' = 'long') => {
   const minutes = Math.max(0, Math.floor((now - Date.parse(date)) / 60000))
-  const formatter = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' })
+  const formatter = new Intl.RelativeTimeFormat(locale, { numeric: 'auto', style })
   if (minutes >= 1440) return formatter.format(-Math.floor(minutes / 1440), 'day')
   if (minutes >= 60) return formatter.format(-Math.floor(minutes / 60), 'hour')
   return minutes ? formatter.format(-minutes, 'minute') : formatter.format(0, 'second')
