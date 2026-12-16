@@ -1,30 +1,47 @@
 <template>
-  <div class="pb-16">
+  <div class="pb-36 lg:pb-16">
     <!-- Hero -->
     <section class="relative overflow-hidden border-b border-border bg-secondary/40">
-      <div class="mx-auto max-w-[1240px] px-4 py-10 sm:px-6">
-        <div class="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-          <div class="max-w-2xl space-y-2.5">
-            <span class="inline-flex items-center gap-1.5 rounded-full border border-primary/25 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
-              <MessageSquare class="h-3.5 w-3.5" />
-              <span>{{ t('smsVerify.badge') }}</span>
-            </span>
-            <h1 class="text-2xl font-extrabold tracking-tight text-foreground sm:text-4xl">
+      <div class="mx-auto max-w-[1240px] px-4 py-4 sm:py-6 lg:py-10 sm:px-6">
+        <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+          <div class="max-w-2xl space-y-1.5 sm:space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="inline-flex items-center gap-1.5 rounded-full border border-primary/25 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
+                <MessageSquare class="h-3.5 w-3.5" />
+                <span>{{ t('smsVerify.badge') }}</span>
+              </span>
+              <span
+                v-if="userAuthStore.isAuthenticated"
+                class="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 text-xs font-medium text-muted-foreground lg:hidden"
+              >
+                <span>{{ t('smsVerify.yourBalance') }}</span>
+                <span class="font-mono font-bold text-foreground">{{ formatPrice(walletBalance, currency) }}</span>
+              </span>
+            </div>
+            <h1 class="text-xl font-extrabold tracking-tight text-foreground sm:text-3xl lg:text-4xl">
               {{ t('smsVerify.title') }}
             </h1>
-            <p class="text-sm leading-relaxed text-muted-foreground">
+            <p class="hidden text-sm leading-relaxed text-muted-foreground sm:block">
               {{ t('smsVerify.subtitle') }}
             </p>
           </div>
-          <div class="rounded-2xl border border-border bg-card px-5 py-4 text-xs space-y-1.5 shadow-xs">
+
+          <!-- Desktop Guarantee Box -->
+          <div class="hidden rounded-2xl border border-border bg-card px-5 py-4 text-xs space-y-1.5 shadow-xs lg:block">
             <div class="font-bold text-foreground">{{ t('smsVerify.guaranteeTitle') }}</div>
             <p class="text-muted-foreground">{{ t('smsVerify.guaranteeDesc') }}</p>
+          </div>
+
+          <!-- Mobile Compact Guarantee Strip -->
+          <div class="flex items-center gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/8 px-3 py-2 text-xs text-foreground lg:hidden">
+            <ShieldCheck class="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+            <span class="leading-snug">{{ t('smsVerify.mobileGuaranteeShort') }}</span>
           </div>
         </div>
       </div>
     </section>
 
-    <div class="mx-auto max-w-[1240px] px-4 pt-8 sm:px-6 space-y-8">
+    <div class="mx-auto max-w-[1240px] px-4 pt-4 sm:px-6 lg:pt-8 space-y-6 lg:space-y-8">
       <!-- Disabled / Empty State -->
       <EmptyState
         v-if="!loading && disabled"
@@ -36,11 +53,53 @@
       />
 
       <template v-else>
-        <!-- Active Order Live Card -->
+        <!-- Mobile Top Segmented Switcher (Buy / My Numbers) -->
+        <div
+          v-if="userAuthStore.isAuthenticated"
+          class="grid grid-cols-2 gap-1.5 rounded-2xl border border-border bg-secondary/70 p-1 lg:hidden"
+        >
+          <button
+            type="button"
+            class="flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition-all"
+            :class="mobileTab === 'buy' ? 'bg-card text-foreground shadow-xs' : 'text-muted-foreground'"
+            @click="mobileTab = 'buy'"
+          >
+            <Phone class="h-3.5 w-3.5" />
+            <span>{{ t('smsVerify.tabBuy') }}</span>
+          </button>
+          <button
+            type="button"
+            class="flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition-all"
+            :class="mobileTab === 'orders' ? 'bg-card text-foreground shadow-xs' : 'text-muted-foreground'"
+            @click="mobileTab = 'orders'"
+          >
+            <ListOrdered class="h-3.5 w-3.5" />
+            <span>{{ t('smsVerify.tabMyNumbers') }}</span>
+            <span
+              v-if="allOrdersForMobile.length > 0"
+              class="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 font-mono text-[11px] font-bold"
+              :class="liveOrderCount > 0 ? 'bg-primary/15 text-primary' : 'bg-muted text-muted-foreground'"
+            >
+              <span
+                v-if="liveOrderCount > 0"
+                class="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse"
+              />
+              <span>{{ allOrdersForMobile.length }}</span>
+            </span>
+          </button>
+        </div>
+
+        <!-- Desktop Active Order Live Card (also provides smooth scroll & highlight pulse) -->
         <section
           v-if="activeOrder"
-          class="rounded-2xl border-2 p-6 shadow-sm space-y-4"
-          :class="activeOrder.status === 'received' ? 'border-emerald-500/40 bg-emerald-500/5' : (activeOrder.status === 'refunded' ? 'border-border bg-secondary/30' : 'border-primary/40 bg-primary/5')"
+          ref="activeOrderCardRef"
+          class="hidden lg:block rounded-2xl border-2 p-6 shadow-sm space-y-4 transition-all duration-300"
+          :class="[
+            activeOrder.status === 'received'
+              ? 'border-emerald-500/40 bg-emerald-500/5'
+              : (isActiveOrderLive ? 'border-primary/40 bg-primary/5' : 'border-border bg-secondary/30'),
+            activeOrderHighlighted ? 'ring-4 ring-primary/30' : '',
+          ]"
         >
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="flex items-center gap-3">
@@ -95,7 +154,7 @@
                   {{ activeOrder.sms_code }}
                 </span>
                 <span v-else class="text-sm text-muted-foreground">
-                  {{ activeOrder.status === 'waiting_code' ? t('smsVerify.waitingCode') : '-' }}
+                  {{ isActiveOrderLive ? t('smsVerify.waitingCode') : '-' }}
                 </span>
                 <Button v-if="activeOrder.sms_code" size="sm" variant="default" @click="copyText(activeOrder.sms_code, 'code')">
                   <Check v-if="copiedField === 'code'" class="h-3.5 w-3.5" />
@@ -106,31 +165,162 @@
             </div>
           </div>
 
-          <div v-if="activeOrder.status === 'waiting_code'" class="flex flex-wrap items-center justify-between gap-3 pt-1 text-xs">
-            <div class="text-muted-foreground space-x-4">
-              <span>{{ t('smsVerify.expiresIn', { time: formatCountdown(expiresRemainingSec) }) }}</span>
-              <span v-if="cancelRemainingSec > 0">{{ t('smsVerify.cancelUnlockIn', { time: formatCountdown(cancelRemainingSec) }) }}</span>
+          <div v-if="isActiveOrderLive" class="space-y-2.5 pt-1">
+            <div class="h-1.5 w-full overflow-hidden rounded-full bg-secondary">
+              <div
+                class="h-full rounded-full bg-primary transition-all duration-500"
+                :style="{ width: `${expiryProgressPercent}%` }"
+              />
             </div>
-            <div class="flex items-center gap-2">
-              <Button size="sm" variant="outline" :disabled="refreshingOrder" @click="refreshActiveOrder">
-                {{ t('smsVerify.refreshStatus') }}
-              </Button>
-              <Button
-                size="sm"
-                variant="destructive"
-                :disabled="cancelRemainingSec > 0 || cancelling"
-                @click="handleCancelOrder"
-              >
-                {{ cancelling ? t('common.loading') : t('smsVerify.cancelAndRefund') }}
-              </Button>
+            <div class="flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div class="text-muted-foreground space-x-4">
+                <span>{{ t('smsVerify.expiresIn', { time: formatCountdown(expiresRemainingSec) }) }}</span>
+                <span v-if="cancelRemainingSec > 0">{{ t('smsVerify.cancelUnlockIn', { time: formatCountdown(cancelRemainingSec) }) }}</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <Button size="sm" variant="outline" :disabled="refreshingOrder" @click="refreshActiveOrder">
+                  <RefreshCw class="h-3.5 w-3.5 mr-1" :class="refreshingOrder ? 'animate-spin' : ''" />
+                  {{ t('smsVerify.refreshStatus') }}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  :disabled="cancelRemainingSec > 0 || cancelling"
+                  @click="handleCancelOrder"
+                >
+                  {{ cancelling ? t('common.loading') : t('smsVerify.cancelAndRefund') }}
+                </Button>
+              </div>
             </div>
           </div>
         </section>
 
-        <!-- 3-Step Flow -->
-        <div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+        <!-- Mobile "My Numbers" Card Stream (shown on < lg when Orders tab active) -->
+        <section
+          v-if="userAuthStore.isAuthenticated"
+          class="space-y-3 lg:hidden"
+          :class="mobileTab === 'orders' ? 'block' : 'hidden'"
+        >
+          <div class="flex items-center justify-between gap-2 px-0.5">
+            <h2 class="text-sm font-bold text-foreground">{{ t('smsVerify.historyTitle') }}</h2>
+            <span class="text-xs text-muted-foreground">{{ t('smsVerify.historyHint') }}</span>
+          </div>
+
+          <div
+            v-if="allOrdersForMobile.length === 0"
+            class="rounded-2xl border border-dashed border-border bg-card px-5 py-10 text-center space-y-3"
+          >
+            <div class="text-sm font-bold text-foreground">{{ t('smsVerify.emptyHistoryTitle') }}</div>
+            <p class="text-xs text-muted-foreground">{{ t('smsVerify.emptyHistoryDesc') }}</p>
+            <Button size="sm" @click="mobileTab = 'buy'">
+              {{ t('smsVerify.goSelectNumber') }}
+            </Button>
+          </div>
+
+          <div v-else class="space-y-3">
+            <div
+              v-for="row in allOrdersForMobile"
+              :key="row.order_no"
+              role="button"
+              tabindex="0"
+              class="rounded-2xl border bg-card p-4 space-y-3 transition-all active:scale-[0.99] cursor-pointer"
+              :class="isSmsOrderLive(row.status) ? 'border-2 border-primary/45 bg-primary/5 shadow-xs' : 'border-border'"
+              @click="selectHistoryOrder(row)"
+              @keydown.enter="selectHistoryOrder(row)"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex min-w-0 items-center gap-2">
+                  <SmsServiceIcon
+                    :service-name="row.service_name"
+                    :service-code="row.service_code"
+                    size="sm"
+                  />
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-1.5 text-sm font-bold text-foreground">
+                      <span class="truncate">{{ row.service_name }}</span>
+                      <span class="text-muted-foreground">·</span>
+                      <SmsCountryFlag
+                        :country-name="row.country_name"
+                        :country-code="row.country_code"
+                        size="xs"
+                      />
+                      <span class="truncate text-xs font-semibold text-muted-foreground">{{ row.country_name }}</span>
+                    </div>
+                    <div class="font-mono text-[11px] text-muted-foreground">{{ row.order_no }}</div>
+                  </div>
+                </div>
+                <span
+                  class="shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold"
+                  :class="statusBadgeClass(row.status)"
+                >
+                  {{ t(`smsVerify.status.${row.status}`) }}
+                </span>
+              </div>
+
+              <div class="flex items-center justify-between gap-2 rounded-xl border border-border bg-background/80 px-3 py-2">
+                <div class="min-w-0">
+                  <div class="text-[11px] text-muted-foreground">{{ t('smsVerify.phoneLabel') }}</div>
+                  <div class="truncate font-mono text-sm font-extrabold text-foreground">
+                    {{ row.phone_number || '-' }}
+                  </div>
+                </div>
+                <Button
+                  v-if="row.phone_number"
+                  size="sm"
+                  variant="outline"
+                  class="h-8 shrink-0 px-2.5 text-xs"
+                  @click.stop="copyText(row.phone_number, `hist-phone-${row.order_no}`)"
+                >
+                  <Check v-if="copiedField === `hist-phone-${row.order_no}`" class="h-3.5 w-3.5 text-emerald-500" />
+                  <Copy v-else class="h-3.5 w-3.5" />
+                  <span class="ml-1">{{ copiedField === `hist-phone-${row.order_no}` ? t('common.copied') : t('common.copy') }}</span>
+                </Button>
+              </div>
+
+              <div class="flex items-center justify-between gap-2 border-t border-border/70 pt-2.5 text-xs">
+                <template v-if="row.sms_code">
+                  <div class="flex items-center gap-2 min-w-0">
+                    <span class="text-muted-foreground">{{ t('smsVerify.codeLabel') }}:</span>
+                    <span class="font-mono text-base font-extrabold text-emerald-600 dark:text-emerald-400">
+                      {{ row.sms_code }}
+                    </span>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="default"
+                    class="h-8 shrink-0 px-2.5 text-xs"
+                    @click.stop="copyText(row.sms_code, `hist-code-${row.order_no}`)"
+                  >
+                    <Check v-if="copiedField === `hist-code-${row.order_no}`" class="h-3.5 w-3.5" />
+                    <Copy v-else class="h-3.5 w-3.5" />
+                    <span class="ml-1">{{ copiedField === `hist-code-${row.order_no}` ? t('common.copied') : t('common.copy') }}</span>
+                  </Button>
+                </template>
+                <template v-else-if="isSmsOrderLive(row.status)">
+                  <span class="font-semibold text-primary">
+                    {{ t('smsVerify.miniBarWaiting', { time: formatCountdown(computeRemainingSeconds(row.expires_at, nowMs)) }) }}
+                  </span>
+                  <span class="inline-flex items-center gap-1 rounded-lg bg-primary px-2.5 py-1 font-bold text-primary-foreground">
+                    <span>{{ t('smsVerify.miniBarView') }}</span>
+                    <ArrowUpRight class="h-3.5 w-3.5" />
+                  </span>
+                </template>
+                <template v-else>
+                  <span class="font-mono text-muted-foreground">{{ formatPrice(row.sale_amount, row.currency) }}</span>
+                  <span class="font-medium text-primary">{{ t('smsVerify.tapToViewDetail') }} →</span>
+                </template>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3-Step Flow (hidden on mobile when My Numbers tab is active) -->
+        <div
+          class="grid-cols-1 items-start gap-5 lg:grid lg:grid-cols-12 lg:gap-6"
+          :class="mobileTab === 'orders' && userAuthStore.isAuthenticated ? 'hidden lg:grid' : 'grid'"
+        >
           <!-- Step 1: Select Service -->
-          <section class="rounded-2xl border border-border bg-card p-5 space-y-4 lg:col-span-4">
+          <section class="rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-3.5 sm:space-y-4 lg:col-span-4">
             <div class="flex items-center gap-2 border-b border-border pb-3">
               <span class="inline-flex h-6 w-6 items-center justify-center rounded-full bg-primary text-xs font-extrabold text-primary-foreground">1</span>
               <h2 class="text-sm font-bold text-foreground">{{ t('smsVerify.step1Title') }}</h2>
@@ -142,7 +332,7 @@
             <div v-else-if="filteredServices.length === 0" class="py-8 text-center text-xs text-muted-foreground">
               {{ t('smsVerify.noServices') }}
             </div>
-            <div v-else class="max-h-[440px] space-y-2 overflow-y-auto pr-1">
+            <div v-else class="max-h-[260px] lg:max-h-[440px] space-y-2 overflow-y-auto pr-1">
               <button
                 v-for="svc in filteredServices"
                 :key="svc.service_code"
@@ -171,13 +361,13 @@
           </section>
 
           <!-- Step 2: Select Country -->
-          <section class="rounded-2xl border border-border bg-card p-5 space-y-4 lg:col-span-4">
+          <section class="rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-3.5 sm:space-y-4 lg:col-span-4">
             <div class="flex items-center gap-2 border-b border-border pb-3">
               <span class="inline-flex h-6 w-6 items-center justify-center rounded-full bg-primary text-xs font-extrabold text-primary-foreground">2</span>
               <h2 class="text-sm font-bold text-foreground">{{ t('smsVerify.step2Title') }}</h2>
             </div>
             <Input v-model="countrySearch" :placeholder="t('smsVerify.searchCountry')" :disabled="!selectedService" />
-            <div v-if="!selectedService" class="py-12 text-center text-xs text-muted-foreground">
+            <div v-if="!selectedService" class="py-10 text-center text-xs text-muted-foreground">
               {{ t('smsVerify.selectServiceFirst') }}
             </div>
             <div v-else-if="countriesLoading" class="space-y-2">
@@ -186,7 +376,7 @@
             <div v-else-if="filteredCountries.length === 0" class="py-8 text-center text-xs text-muted-foreground">
               {{ t('smsVerify.noCountries') }}
             </div>
-            <div v-else class="max-h-[440px] space-y-2 overflow-y-auto pr-1">
+            <div v-else class="max-h-[260px] lg:max-h-[440px] space-y-2 overflow-y-auto pr-1">
               <button
                 v-for="country in filteredCountries"
                 :key="country.country_code"
@@ -214,7 +404,7 @@
           </section>
 
           <!-- Step 3: Confirm & Pay -->
-          <aside class="rounded-2xl border border-border bg-card p-5 space-y-4 lg:sticky lg:top-24 lg:col-span-4">
+          <aside class="rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-4 lg:sticky lg:top-24 lg:col-span-4">
             <div class="flex items-center gap-2 border-b border-border pb-3">
               <span class="inline-flex h-6 w-6 items-center justify-center rounded-full bg-primary text-xs font-extrabold text-primary-foreground">3</span>
               <h2 class="text-sm font-bold text-foreground">{{ t('smsVerify.step3Title') }}</h2>
@@ -287,9 +477,15 @@
           </aside>
         </div>
 
-        <!-- Recent History -->
-        <section v-if="userAuthStore.isAuthenticated && history.length > 0" class="rounded-2xl border border-border bg-card p-6 space-y-4">
-          <h2 class="text-base font-bold text-foreground">{{ t('smsVerify.historyTitle') }}</h2>
+        <!-- Desktop Recent History Table -->
+        <section
+          v-if="userAuthStore.isAuthenticated && history.length > 0"
+          class="hidden lg:block rounded-2xl border border-border bg-card p-6 space-y-4"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-base font-bold text-foreground">{{ t('smsVerify.historyTitle') }}</h2>
+            <span class="text-xs text-muted-foreground">{{ t('smsVerify.historyHint') }}</span>
+          </div>
           <div class="overflow-x-auto">
             <table class="w-full min-w-[600px] border-collapse text-left text-xs">
               <thead>
@@ -307,7 +503,8 @@
                   v-for="row in history"
                   :key="row.order_no"
                   class="cursor-pointer hover:bg-secondary/35"
-                  @click="activeOrder = row"
+                  :class="activeOrder?.order_no === row.order_no ? 'bg-primary/5' : ''"
+                  @click="selectHistoryOrder(row)"
                 >
                   <td class="py-2.5 pr-3 font-mono">{{ row.order_no }}</td>
                   <td class="py-2.5 px-3">
@@ -342,16 +539,384 @@
         </section>
       </template>
     </div>
+
+    <!-- Mobile Sticky Bottom Dock: Live Minimized Floating Bar + Quick Checkout Bar -->
+    <div
+      v-if="!loading && !disabled && !mobileSheetOpen && (showMobileMiniBar || showMobileCheckoutBar)"
+      class="fixed inset-x-0 bottom-0 z-[46] pointer-events-none pl-3 pr-16 sm:px-4 pb-[calc(env(safe-area-inset-bottom,0px)+10px)] pt-3 bg-gradient-to-t from-background via-background/95 to-transparent space-y-2 lg:hidden"
+    >
+      <!-- Inline Mobile Error Banner (e.g., insufficient balance when paying from sticky bar) -->
+      <div
+        v-if="actionError && showMobileCheckoutBar"
+        class="pointer-events-auto flex items-center justify-between gap-2 rounded-xl border border-destructive/35 bg-card px-3 py-2 text-xs text-destructive shadow-md"
+      >
+        <span class="leading-snug">{{ actionError }}</span>
+        <button
+          type="button"
+          class="shrink-0 rounded-md p-1 text-destructive/80 hover:bg-destructive/10"
+          @click="actionError = ''"
+        >
+          <X class="h-3.5 w-3.5" />
+        </button>
+      </div>
+
+      <!-- Persistent Minimized Live Bar -->
+      <button
+        v-if="showMobileMiniBar && activeOrder"
+        type="button"
+        class="pointer-events-auto flex w-full items-center justify-between gap-2.5 rounded-2xl border-2 bg-card px-3.5 py-2.5 text-left shadow-xl transition-transform active:scale-[0.99]"
+        :class="activeOrder.status === 'received' ? 'border-emerald-500/60' : 'border-primary/60'"
+        @click="openMobileSheet"
+      >
+        <div class="flex min-w-0 items-center gap-2.5">
+          <div class="relative shrink-0">
+            <span
+              v-if="isActiveOrderLive"
+              class="absolute -inset-1 rounded-xl bg-primary/25 animate-ping"
+            />
+            <SmsServiceIcon
+              class="relative"
+              :service-name="activeOrder.service_name"
+              :service-code="activeOrder.service_code"
+              size="sm"
+            />
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5 text-xs font-bold text-foreground">
+              <SmsCountryFlag
+                :country-name="activeOrder.country_name"
+                :country-code="activeOrder.country_code"
+                size="xs"
+              />
+              <span class="truncate font-mono">{{ activeOrder.phone_number || activeOrder.service_name }}</span>
+            </div>
+            <div
+              class="truncate font-mono text-xs font-semibold"
+              :class="activeOrder.status === 'received' ? 'text-emerald-600 dark:text-emerald-400' : 'text-primary'"
+            >
+              {{
+                activeOrder.status === 'received'
+                  ? t('smsVerify.miniBarReceived', { code: activeOrder.sms_code || '-' })
+                  : t('smsVerify.miniBarWaiting', { time: formatCountdown(expiresRemainingSec) })
+              }}
+            </div>
+          </div>
+        </div>
+        <span
+          class="shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold shadow-xs"
+          :class="activeOrder.status === 'received' ? 'bg-emerald-600 text-white' : 'bg-primary text-primary-foreground'"
+        >
+          {{ activeOrder.status === 'received' ? t('smsVerify.miniBarViewCopy') : t('smsVerify.miniBarView') }}
+        </span>
+      </button>
+
+      <!-- Sticky Quick Checkout Bar -->
+      <div
+        v-if="showMobileCheckoutBar"
+        class="pointer-events-auto flex items-center justify-between gap-3 rounded-2xl border border-border bg-card/95 px-3.5 py-2.5 shadow-xl backdrop-blur-md"
+      >
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5 truncate text-xs text-muted-foreground">
+            <template v-if="selectedService && selectedCountry">
+              <SmsCountryFlag
+                :country-name="selectedCountry.country_name"
+                :country-code="selectedCountry.country_code"
+                size="xs"
+              />
+              <span class="truncate">{{ selectedService.service_name }} · {{ selectedCountry.country_name }}</span>
+            </template>
+            <span v-else>{{ t('smsVerify.selectServiceAndCountry') }}</span>
+          </div>
+          <div class="mt-0.5 font-mono text-lg font-extrabold leading-none text-primary">
+            {{ selectedCountry ? formatPrice(selectedCountry.sale_amount, selectedCountry.currency) : '-' }}
+          </div>
+        </div>
+
+        <Button
+          v-if="!userAuthStore.isAuthenticated"
+          as-child
+          size="sm"
+          class="h-10 shrink-0 rounded-xl px-4 text-xs font-bold"
+        >
+          <RouterLink to="/auth/login?redirect=/sms">{{ t('smsVerify.loginToPurchase') }}</RouterLink>
+        </Button>
+        <Button
+          v-else
+          size="sm"
+          class="h-10 shrink-0 rounded-xl px-4 text-xs font-bold"
+          :disabled="!selectedService || !selectedCountry || submitting"
+          @click="handleAcquireNumber"
+        >
+          {{ submitting ? t('common.loading') : t('smsVerify.mobileAcquireShort') }}
+        </Button>
+      </div>
+    </div>
+
+    <!-- Mobile Post-Payment Full-Focus Bottom Sheet (Teleports above header/nav/chat widgets) -->
+    <Teleport to="body">
+      <Transition
+        enter-active-class="transition duration-200 ease-out"
+        enter-from-class="opacity-0"
+        enter-to-class="opacity-100"
+        leave-active-class="transition duration-150 ease-in"
+        leave-from-class="opacity-100"
+        leave-to-class="opacity-0"
+      >
+        <div
+          v-if="mobileSheetOpen && activeOrder"
+          class="fixed inset-0 z-[10002] flex flex-col justify-end lg:hidden"
+          role="dialog"
+          aria-modal="true"
+        >
+          <!-- Backdrop -->
+          <div
+            class="absolute inset-0 bg-black/50 backdrop-blur-[2px]"
+            @click="minimizeMobileSheet"
+          />
+
+          <!-- Sheet Panel -->
+          <div class="relative z-10 max-h-[90dvh] overflow-y-auto rounded-t-3xl border-t border-border bg-card px-4 pt-3 pb-[calc(env(safe-area-inset-bottom,0px)+20px)] shadow-2xl space-y-3.5">
+            <!-- Handle + Header -->
+            <div class="space-y-2.5">
+              <div class="mx-auto h-1 w-10 rounded-full bg-border" />
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex min-w-0 items-center gap-2">
+                  <span
+                    class="inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold"
+                    :class="statusBadgeClass(activeOrder.status)"
+                  >
+                    <span
+                      v-if="isActiveOrderLive"
+                      class="h-2 w-2 rounded-full bg-current animate-pulse"
+                    />
+                    <span>{{ t(`smsVerify.status.${activeOrder.status}`) }}</span>
+                  </span>
+                  <span class="truncate font-mono text-xs text-muted-foreground">{{ activeOrder.order_no }}</span>
+                </div>
+                <button
+                  type="button"
+                  class="inline-flex shrink-0 items-center gap-1 rounded-xl border border-border bg-secondary px-2.5 py-1.5 text-xs font-semibold text-foreground active:scale-95"
+                  @click="minimizeMobileSheet"
+                >
+                  <span>{{ t('smsVerify.sheetCollapse') }}</span>
+                  <ChevronDown class="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+
+            <!-- Payment / Status Confirmation Banner -->
+            <div
+              class="flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs"
+              :class="
+                activeOrder.status === 'received' || isActiveOrderLive
+                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                  : 'border-border bg-secondary text-muted-foreground'
+              "
+            >
+              <span class="font-semibold leading-snug">
+                <template v-if="isActiveOrderLive">
+                  ✓ {{ t('smsVerify.sheetPaidReady', { amount: formatPrice(activeOrder.sale_amount, activeOrder.currency) }) }}
+                </template>
+                <template v-else-if="activeOrder.status === 'received'">
+                  ✓ {{ t('smsVerify.sheetCodeReadyBanner') }}
+                </template>
+                <template v-else>
+                  {{ t('smsVerify.sheetRefundedBanner') }}
+                </template>
+              </span>
+              <span
+                v-if="isActiveOrderLive"
+                class="shrink-0 font-mono text-xs font-extrabold text-foreground"
+              >
+                {{ formatCountdown(expiresRemainingSec) }}
+              </span>
+            </div>
+
+            <!-- Step ①: Phone Number Card -->
+            <div class="rounded-2xl border border-border bg-background p-3.5 space-y-2.5">
+              <div class="flex items-center justify-between gap-2 text-xs">
+                <span class="font-semibold text-muted-foreground">{{ t('smsVerify.stepPhoneTitle') }}</span>
+                <span class="inline-flex min-w-0 items-center gap-1.5 font-semibold text-foreground">
+                  <SmsServiceIcon
+                    :service-name="activeOrder.service_name"
+                    :service-code="activeOrder.service_code"
+                    size="xs"
+                  />
+                  <span class="truncate">{{ activeOrder.service_name }}</span>
+                  <span class="text-muted-foreground">·</span>
+                  <SmsCountryFlag
+                    :country-name="activeOrder.country_name"
+                    :country-code="activeOrder.country_code"
+                    size="xs"
+                  />
+                  <span class="truncate">{{ activeOrder.country_name }}</span>
+                </span>
+              </div>
+
+              <div class="font-mono text-2xl font-extrabold tracking-tight text-foreground select-all break-all">
+                {{ activeOrder.phone_number || '-' }}
+              </div>
+
+              <Button
+                v-if="activeOrder.phone_number"
+                variant="outline"
+                class="h-11 w-full rounded-xl text-xs font-bold"
+                :class="copiedField === 'phone' ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' : ''"
+                @click="copyText(activeOrder.phone_number, 'phone')"
+              >
+                <Check v-if="copiedField === 'phone'" class="mr-1.5 h-4 w-4 text-emerald-500" />
+                <Copy v-else class="mr-1.5 h-4 w-4" />
+                <span>{{ copiedField === 'phone' ? t('smsVerify.copiedPhoneHint') : t('smsVerify.copyPhoneAction') }}</span>
+              </Button>
+            </div>
+
+            <!-- Step ②: Live SMS Code Panel -->
+            <div
+              class="rounded-2xl border-2 p-3.5 space-y-3"
+              :class="
+                activeOrder.sms_code
+                  ? 'border-emerald-500/45 bg-emerald-500/8'
+                  : (isActiveOrderLive ? 'border-primary/40 bg-primary/8' : 'border-border bg-secondary/40')
+              "
+            >
+              <div class="flex items-center justify-between gap-2 text-xs">
+                <span class="font-bold text-foreground">{{ t('smsVerify.stepCodeTitle') }}</span>
+                <span v-if="isActiveOrderLive" class="font-mono font-semibold text-primary">
+                  {{ t('smsVerify.autoPollHint') }}
+                </span>
+              </div>
+
+              <!-- Received Code View -->
+              <template v-if="activeOrder.sms_code">
+                <div class="rounded-xl border border-emerald-500/30 bg-card px-4 py-3 text-center">
+                  <div class="font-mono text-3xl font-extrabold tracking-[0.18em] text-emerald-600 dark:text-emerald-400 select-all">
+                    {{ activeOrder.sms_code }}
+                  </div>
+                </div>
+                <Button
+                  class="h-11 w-full rounded-xl bg-emerald-600 text-xs font-bold text-white hover:bg-emerald-700"
+                  @click="copyText(activeOrder.sms_code, 'code')"
+                >
+                  <Check v-if="copiedField === 'code'" class="mr-1.5 h-4 w-4" />
+                  <Copy v-else class="mr-1.5 h-4 w-4" />
+                  <span>{{ copiedField === 'code' ? t('common.copied') : `${t('smsVerify.copyCodeAction')} ${activeOrder.sms_code}` }}</span>
+                </Button>
+              </template>
+
+              <!-- Waiting View -->
+              <template v-else-if="isActiveOrderLive">
+                <div class="flex items-center gap-3">
+                  <div class="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
+                    <span class="absolute inset-0 rounded-full bg-primary/25 animate-ping" />
+                    <MessageSquare class="relative h-4 w-4" />
+                  </div>
+                  <div class="min-w-0">
+                    <div class="text-sm font-bold text-foreground">{{ t('smsVerify.waitingCodeTitle') }}</div>
+                    <div class="text-xs leading-relaxed text-muted-foreground">{{ t('smsVerify.waitingCodeGuide') }}</div>
+                  </div>
+                </div>
+
+                <div class="space-y-1.5">
+                  <div class="h-1.5 w-full overflow-hidden rounded-full bg-card">
+                    <div
+                      class="h-full rounded-full bg-primary transition-all duration-500"
+                      :style="{ width: `${expiryProgressPercent}%` }"
+                    />
+                  </div>
+                  <div class="flex items-center justify-between font-mono text-xs text-muted-foreground">
+                    <span>{{ t('smsVerify.expiresIn', { time: formatCountdown(expiresRemainingSec) }) }}</span>
+                    <span v-if="cancelRemainingSec > 0">{{ t('smsVerify.cancelLockedShort', { time: formatCountdown(cancelRemainingSec) }) }}</span>
+                  </div>
+                </div>
+              </template>
+
+              <!-- Closed / Refunded View -->
+              <template v-else>
+                <div class="py-2 text-center text-xs text-muted-foreground">
+                  {{ t(`smsVerify.status.${activeOrder.status}`) }}
+                </div>
+              </template>
+            </div>
+
+            <!-- Inline Error Inside Sheet -->
+            <div v-if="actionError" class="rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+              {{ actionError }}
+            </div>
+
+            <!-- Sheet Footer Actions -->
+            <div v-if="isActiveOrderLive" class="grid grid-cols-2 gap-2.5 pt-0.5">
+              <Button
+                variant="outline"
+                class="h-10 rounded-xl text-xs font-semibold"
+                :disabled="refreshingOrder"
+                @click="refreshActiveOrder"
+              >
+                <RefreshCw class="mr-1.5 h-3.5 w-3.5" :class="refreshingOrder ? 'animate-spin' : ''" />
+                <span>{{ t('smsVerify.refreshStatus') }}</span>
+              </Button>
+              <Button
+                variant="destructive"
+                class="h-10 rounded-xl text-xs font-semibold"
+                :disabled="cancelRemainingSec > 0 || cancelling"
+                @click="handleCancelOrder"
+              >
+                <template v-if="cancelling">{{ t('common.loading') }}</template>
+                <template v-else-if="cancelRemainingSec > 0">{{ t('smsVerify.cancelLockedShort', { time: formatCountdown(cancelRemainingSec) }) }}</template>
+                <template v-else>{{ t('smsVerify.cancelAndRefund') }}</template>
+              </Button>
+            </div>
+
+            <div v-else class="grid grid-cols-2 gap-2.5 pt-0.5">
+              <Button
+                variant="outline"
+                class="h-10 rounded-xl text-xs font-semibold"
+                @click="openMobileOrdersTab"
+              >
+                {{ t('smsVerify.viewAllHistory') }}
+              </Button>
+              <Button
+                class="h-10 rounded-xl text-xs font-bold"
+                @click="startNewAcquisition"
+              >
+                {{ t('smsVerify.getAnotherNumber') }}
+              </Button>
+            </div>
+          </div>
+        </div>
+      </Transition>
+    </Teleport>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Check, Copy, MessageSquare } from 'lucide-vue-next'
+import {
+  ArrowUpRight,
+  Check,
+  ChevronDown,
+  Copy,
+  ListOrdered,
+  MessageSquare,
+  Phone,
+  RefreshCw,
+  ShieldCheck,
+  X,
+} from 'lucide-vue-next'
 import { smsVerifyAPI, walletAPI } from '../api'
 import { useUserAuthStore } from '../stores/userAuth'
 import { useLocalized } from '../composables/useProduct'
+import {
+  computeExpiryProgressPercent,
+  computeRemainingSeconds,
+  countLiveSmsOrders,
+  findActiveWaitingOrder,
+  formatSmsCountdown,
+  isSmsOrderLive,
+  normalizeSmsCopyValue,
+  shouldAutoOpenMobileSheet,
+  shouldShowLiveMiniBar,
+} from '../utils/smsOrderView'
 import EmptyState from '../components/EmptyState.vue'
 import SmsServiceIcon from '../components/sms/SmsServiceIcon.vue'
 import SmsCountryFlag from '../components/sms/SmsCountryFlag.vue'
@@ -415,8 +980,20 @@ const history = ref<SmsOrder[]>([])
 const copiedField = ref('')
 const nowMs = ref(Date.now())
 
+// Mobile post-payment workbench state
+const mobileTab = ref<'buy' | 'orders'>('buy')
+const mobileSheetOpen = ref(false)
+const dismissedOrderNo = ref('')
+
+// Desktop active order highlight & smooth scroll
+const activeOrderCardRef = ref<HTMLElement | null>(null)
+const activeOrderHighlighted = ref(false)
+
 let pollTimer: number | null = null
 let tickTimer: number | null = null
+let highlightTimer: number | null = null
+
+const isMobileViewport = (): boolean => typeof window !== 'undefined' && window.innerWidth < 1024
 
 const filteredServices = computed(() => {
   const q = serviceSearch.value.trim().toLowerCase()
@@ -434,22 +1011,45 @@ const filteredCountries = computed(() => {
   )
 })
 
+const isActiveOrderLive = computed(() => isSmsOrderLive(activeOrder.value?.status))
+
+const allOrdersForMobile = computed<SmsOrder[]>(() => {
+  const items: SmsOrder[] = []
+  const seen = new Set<string>()
+  if (activeOrder.value) {
+    items.push(activeOrder.value)
+    seen.add(activeOrder.value.order_no)
+  }
+  for (const row of history.value) {
+    if (!seen.has(row.order_no)) {
+      items.push(row)
+      seen.add(row.order_no)
+    }
+  }
+  return items
+})
+
+const liveOrderCount = computed(() => countLiveSmsOrders(allOrdersForMobile.value))
+
+const showMobileMiniBar = computed(() => shouldShowLiveMiniBar(activeOrder.value, mobileSheetOpen.value))
+
+const showMobileCheckoutBar = computed(() => {
+  return mobileTab.value === 'buy' || !userAuthStore.isAuthenticated
+})
+
 const cancelRemainingSec = computed(() => {
-  if (!activeOrder.value?.cancel_after_at) return 0
-  return Math.max(0, Math.ceil((new Date(activeOrder.value.cancel_after_at).getTime() - nowMs.value) / 1000))
+  return computeRemainingSeconds(activeOrder.value?.cancel_after_at, nowMs.value)
 })
 
 const expiresRemainingSec = computed(() => {
-  if (!activeOrder.value?.expires_at) return 0
-  return Math.max(0, Math.ceil((new Date(activeOrder.value.expires_at).getTime() - nowMs.value) / 1000))
+  return computeRemainingSeconds(activeOrder.value?.expires_at, nowMs.value)
 })
 
-const formatCountdown = (seconds: number): string => {
-  const s = Math.max(0, Math.floor(seconds))
-  const m = Math.floor(s / 60)
-  const rem = s % 60
-  return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`
-}
+const expiryProgressPercent = computed(() => {
+  return computeExpiryProgressPercent(expiresRemainingSec.value)
+})
+
+const formatCountdown = (seconds: number): string => formatSmsCountdown(seconds)
 
 const statusBadgeClass = (status: string) => {
   if (status === 'received') return 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
@@ -457,15 +1057,94 @@ const statusBadgeClass = (status: string) => {
   return 'bg-muted text-muted-foreground'
 }
 
+const syncOrderIntoHistory = (order: SmsOrder) => {
+  const idx = history.value.findIndex((item) => item.order_no === order.order_no)
+  if (idx >= 0) {
+    history.value[idx] = order
+  } else {
+    history.value = [order, ...history.value]
+  }
+}
+
+const focusDesktopActiveCard = async () => {
+  await nextTick()
+  activeOrderCardRef.value?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  activeOrderHighlighted.value = true
+  if (highlightTimer !== null) window.clearTimeout(highlightTimer)
+  highlightTimer = window.setTimeout(() => {
+    activeOrderHighlighted.value = false
+  }, 1600)
+}
+
+const presentActiveOrder = async () => {
+  if (!activeOrder.value) return
+  if (isMobileViewport()) {
+    mobileSheetOpen.value = true
+  } else {
+    await focusDesktopActiveCard()
+  }
+}
+
+const openMobileSheet = () => {
+  if (!activeOrder.value) return
+  mobileSheetOpen.value = true
+}
+
+const minimizeMobileSheet = () => {
+  if (activeOrder.value) {
+    dismissedOrderNo.value = activeOrder.value.order_no
+  }
+  mobileSheetOpen.value = false
+}
+
+const openMobileOrdersTab = () => {
+  minimizeMobileSheet()
+  mobileTab.value = 'orders'
+}
+
+const startNewAcquisition = () => {
+  minimizeMobileSheet()
+  mobileTab.value = 'buy'
+}
+
+const selectHistoryOrder = async (row: SmsOrder) => {
+  activeOrder.value = row
+  actionError.value = ''
+  await presentActiveOrder()
+}
+
 const copyText = async (val: string, field: string) => {
+  const normalized = normalizeSmsCopyValue(val)
+  if (!normalized) return
+  let copied = false
   try {
-    await navigator.clipboard.writeText(val)
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(normalized)
+      copied = true
+    }
+  } catch {
+    copied = false
+  }
+  if (!copied && typeof document !== 'undefined') {
+    try {
+      const textarea = document.createElement('textarea')
+      textarea.value = normalized
+      textarea.setAttribute('readonly', '')
+      textarea.style.position = 'fixed'
+      textarea.style.opacity = '0'
+      document.body.appendChild(textarea)
+      textarea.select()
+      copied = document.execCommand('copy')
+      document.body.removeChild(textarea)
+    } catch {
+      copied = false
+    }
+  }
+  if (copied) {
     copiedField.value = field
     window.setTimeout(() => {
       if (copiedField.value === field) copiedField.value = ''
     }, 1800)
-  } catch {
-    // ignore
   }
 }
 
@@ -504,7 +1183,7 @@ const selectService = async (svc: SmsServiceItem) => {
   }
 }
 
-const loadWalletAndHistory = async () => {
+const loadWalletAndHistory = async (autoResumeMobileSheet = false) => {
   if (!userAuthStore.isAuthenticated) return
   try {
     const [wRes, hRes] = await Promise.all([
@@ -514,8 +1193,13 @@ const loadWalletAndHistory = async () => {
     walletBalance.value = String(wRes.data?.data?.balance ?? '0.00')
     history.value = Array.isArray(hRes.data?.data?.items) ? hRes.data.data.items : []
     if (!activeOrder.value) {
-      const waiting = history.value.find((item) => item.status === 'waiting_code')
-      if (waiting) activeOrder.value = waiting
+      const waiting = findActiveWaitingOrder(history.value)
+      if (waiting) {
+        activeOrder.value = waiting
+        if (autoResumeMobileSheet && isMobileViewport() && shouldAutoOpenMobileSheet(waiting, dismissedOrderNo.value)) {
+          mobileSheetOpen.value = true
+        }
+      }
     }
   } catch {
     // non-fatal
@@ -534,7 +1218,10 @@ const handleAcquireNumber = async () => {
     const created = res.data?.data as SmsOrder | undefined
     if (created) {
       activeOrder.value = created
-      await loadWalletAndHistory()
+      dismissedOrderNo.value = ''
+      syncOrderIntoHistory(created)
+      await presentActiveOrder()
+      await loadWalletAndHistory(false)
     }
   } catch (err: any) {
     actionError.value = err?.message || t('smsVerify.acquireFailed')
@@ -551,8 +1238,9 @@ const refreshActiveOrder = async () => {
     const fresh = res.data?.data as SmsOrder | undefined
     if (fresh) {
       activeOrder.value = fresh
-      if (fresh.status !== 'waiting_code') {
-        await loadWalletAndHistory()
+      syncOrderIntoHistory(fresh)
+      if (!isSmsOrderLive(fresh.status)) {
+        await loadWalletAndHistory(false)
       }
     }
   } catch {
@@ -568,10 +1256,12 @@ const handleCancelOrder = async () => {
   cancelling.value = true
   try {
     const res = await smsVerifyAPI.cancelOrder(activeOrder.value.order_no)
-    if (res.data?.data) {
-      activeOrder.value = res.data.data
+    const cancelled = res.data?.data as SmsOrder | undefined
+    if (cancelled) {
+      activeOrder.value = cancelled
+      syncOrderIntoHistory(cancelled)
     }
-    await loadWalletAndHistory()
+    await loadWalletAndHistory(false)
   } catch (err: any) {
     actionError.value = err?.message || t('smsVerify.cancelFailed')
   } finally {
@@ -579,21 +1269,57 @@ const handleCancelOrder = async () => {
   }
 }
 
+const handleVisibilityChange = () => {
+  if (document.visibilityState === 'visible' && isActiveOrderLive.value) {
+    nowMs.value = Date.now()
+    void refreshActiveOrder()
+  }
+}
+
+const handleWindowResize = () => {
+  if (!isMobileViewport() && mobileSheetOpen.value) {
+    mobileSheetOpen.value = false
+  }
+}
+
+const handleKeydown = (e: KeyboardEvent) => {
+  if (e.key === 'Escape' && mobileSheetOpen.value) {
+    minimizeMobileSheet()
+  }
+}
+
+watch(mobileSheetOpen, (open) => {
+  if (typeof document === 'undefined') return
+  document.body.style.overflow = open && isMobileViewport() ? 'hidden' : ''
+})
+
 onMounted(async () => {
   await loadServices()
-  await loadWalletAndHistory()
+  await loadWalletAndHistory(true)
   tickTimer = window.setInterval(() => {
     nowMs.value = Date.now()
   }, 1000)
   pollTimer = window.setInterval(() => {
-    if (activeOrder.value?.status === 'waiting_code' && document.visibilityState === 'visible') {
+    if (isActiveOrderLive.value && document.visibilityState === 'visible') {
       void refreshActiveOrder()
     }
   }, 5000)
+  document.addEventListener('visibilitychange', handleVisibilityChange)
+  window.addEventListener('resize', handleWindowResize)
+  window.addEventListener('keydown', handleKeydown)
 })
 
 onUnmounted(() => {
   if (tickTimer !== null) clearInterval(tickTimer)
   if (pollTimer !== null) clearInterval(pollTimer)
+  if (highlightTimer !== null) clearTimeout(highlightTimer)
+  if (typeof document !== 'undefined') {
+    document.body.style.overflow = ''
+    document.removeEventListener('visibilitychange', handleVisibilityChange)
+  }
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('resize', handleWindowResize)
+    window.removeEventListener('keydown', handleKeydown)
+  }
 })
 </script>
