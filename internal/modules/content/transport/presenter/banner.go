@@ -9,6 +9,8 @@ import (
 type BannerResp struct {
 	ID           uint         `json:"id"`
 	Position     string       `json:"position"`
+	DisplayStyle string       `json:"display_style"`
+	IsSticky     bool         `json:"is_sticky"`
 	Title        jsonmap.JSON `json:"title"`
 	Subtitle     jsonmap.JSON `json:"subtitle"`
 	Image        string       `json:"image"`
@@ -20,9 +22,15 @@ type BannerResp struct {
 
 // NewBannerResp 从 Content 横幅领域对象构造响应。
 func NewBannerResp(b *contentdomain.Banner) BannerResp {
+	style := b.DisplayStyle
+	if style == "" {
+		style = "slim"
+	}
 	return BannerResp{
 		ID:           b.ID,
 		Position:     b.Position,
+		DisplayStyle: style,
+		IsSticky:     b.IsSticky,
 		Title:        b.TitleJSON,
 		Subtitle:     b.SubtitleJSON,
 		Image:        b.Image,

@@ -15,6 +15,8 @@ import (
 type BannerInput struct {
 	Name         string
 	Position     string
+	DisplayStyle string
+	IsSticky     *bool
 	TitleJSON    map[string]interface{}
 	SubtitleJSON map[string]interface{}
 	Image        string
@@ -140,6 +142,7 @@ func buildBannerEntity(input BannerInput, existing *domain.Banner) (*domain.Bann
 	}
 
 	position := normalizeBannerPosition(input.Position)
+	displayStyle := normalizeBannerDisplayStyle(input.DisplayStyle)
 	linkType := normalizeBannerLinkType(input.LinkType)
 	if linkType == "" {
 		return nil, contract.ErrInvalidBanner
@@ -160,6 +163,7 @@ func buildBannerEntity(input BannerInput, existing *domain.Banner) (*domain.Bann
 		banner := &domain.Banner{
 			Name:         name,
 			Position:     position,
+			DisplayStyle: displayStyle,
 			TitleJSON:    normalizeMultiLangJSON(input.TitleJSON),
 			SubtitleJSON: normalizeMultiLangJSON(input.SubtitleJSON),
 			Image:        image,
@@ -169,6 +173,9 @@ func buildBannerEntity(input BannerInput, existing *domain.Banner) (*domain.Bann
 			StartAt:      input.StartAt,
 			EndAt:        input.EndAt,
 			SortOrder:    input.SortOrder,
+		}
+		if input.IsSticky != nil {
+			banner.IsSticky = *input.IsSticky
 		}
 		if input.OpenInNewTab != nil {
 			banner.OpenInNewTab = *input.OpenInNewTab
@@ -183,6 +190,7 @@ func buildBannerEntity(input BannerInput, existing *domain.Banner) (*domain.Bann
 
 	existing.Name = name
 	existing.Position = position
+	existing.DisplayStyle = displayStyle
 	existing.TitleJSON = normalizeMultiLangJSON(input.TitleJSON)
 	existing.SubtitleJSON = normalizeMultiLangJSON(input.SubtitleJSON)
 	existing.Image = image
@@ -192,6 +200,9 @@ func buildBannerEntity(input BannerInput, existing *domain.Banner) (*domain.Bann
 	existing.StartAt = input.StartAt
 	existing.EndAt = input.EndAt
 	existing.SortOrder = input.SortOrder
+	if input.IsSticky != nil {
+		existing.IsSticky = *input.IsSticky
+	}
 	if input.OpenInNewTab != nil {
 		existing.OpenInNewTab = *input.OpenInNewTab
 	}
@@ -202,11 +213,25 @@ func buildBannerEntity(input BannerInput, existing *domain.Banner) (*domain.Bann
 }
 
 func normalizeBannerPosition(raw string) string {
-	value := strings.TrimSpace(raw)
-	if value == "" || value != constants.BannerPositionHomeHero {
+	switch strings.TrimSpace(raw) {
+	case constants.BannerPositionHomeBottom:
+		return constants.BannerPositionHomeBottom
+	default:
 		return constants.BannerPositionHomeHero
 	}
-	return value
+}
+
+func normalizeBannerDisplayStyle(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case constants.BannerDisplayStylePill:
+		return constants.BannerDisplayStylePill
+	case constants.BannerDisplayStyleHero:
+		return constants.BannerDisplayStyleHero
+	case constants.BannerDisplayStyleGlass:
+		return constants.BannerDisplayStyleGlass
+	default:
+		return constants.BannerDisplayStyleSlim
+	}
 }
 
 func normalizeBannerLinkType(raw string) string {

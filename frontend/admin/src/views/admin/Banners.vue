@@ -29,6 +29,8 @@ const showModal = ref(false)
 const isEditing = ref(false)
 const currentLang = ref('zh-CN')
 
+type BannerDisplayStyle = 'slim' | 'pill' | 'hero' | 'glass'
+
 const languages = computed(() => [
   { code: 'zh-CN', name: t('admin.common.lang.zhCN') },
   { code: 'zh-TW', name: t('admin.common.lang.zhTW') },
@@ -47,9 +49,28 @@ const activeFilterOptions = computed(() => [
   { label: t('admin.common.disabled'), value: 'false' },
 ])
 
+const positionFilterOptions = computed(() => [
+  { label: t('admin.banners.positions.all'), value: '__all__' },
+  { label: t('admin.banners.positions.homeHero'), value: 'home_hero' },
+  { label: t('admin.banners.positions.homeBottom'), value: 'home_bottom' },
+])
+
 const positionOptions = computed(() => [
   { label: t('admin.banners.positions.homeHero'), value: 'home_hero' },
+  { label: t('admin.banners.positions.homeBottom'), value: 'home_bottom' },
 ])
+
+const displayStyleOptions = computed<Array<{ value: BannerDisplayStyle; label: string; desc: string }>>(() => [
+  { value: 'slim', label: t('admin.banners.styles.slim'), desc: t('admin.banners.styles.slimDesc') },
+  { value: 'pill', label: t('admin.banners.styles.pill'), desc: t('admin.banners.styles.pillDesc') },
+  { value: 'hero', label: t('admin.banners.styles.hero'), desc: t('admin.banners.styles.heroDesc') },
+  { value: 'glass', label: t('admin.banners.styles.glass'), desc: t('admin.banners.styles.glassDesc') },
+])
+
+const normalizeStyle = (raw?: string): BannerDisplayStyle => {
+  if (raw === 'pill' || raw === 'hero' || raw === 'glass') return raw
+  return 'slim'
+}
 
 const banners = ref<AdminBanner[]>([])
 const pagination = reactive({
@@ -60,7 +81,7 @@ const pagination = reactive({
 })
 const filters = reactive({
   search: '',
-  position: 'home_hero',
+  position: '__all__',
   isActive: '__all__',
 })
 
@@ -68,6 +89,8 @@ const form = reactive({
   id: 0,
   name: '',
   position: 'home_hero',
+  display_style: 'slim' as BannerDisplayStyle,
+  is_sticky: false,
   title: { 'zh-CN': '', 'zh-TW': '', 'en-US': '' } as LocalizedText,
   subtitle: { 'zh-CN': '', 'zh-TW': '', 'en-US': '' } as LocalizedText,
   image: '',
@@ -100,9 +123,19 @@ const getPositionLabel = (value: string) => {
   return positionOptions.value.find((item) => item.value === value)?.label || value
 }
 
+const getDisplayStyleLabel = (value?: string) => {
+  const normalized = normalizeStyle(value)
+  return displayStyleOptions.value.find((item) => item.value === normalized)?.label || normalized
+}
+
 const getLinkTypeLabel = (value: string) => {
   return linkTypes.value.find((item) => item.value === value)?.label || value
 }
+
+const previewTitle = computed(() => String(form.title[currentLang.value] || form.title['zh-CN'] || '').trim())
+const previewSubtitle = computed(() => String(form.subtitle[currentLang.value] || form.subtitle['zh-CN'] || '').trim())
+const previewHasCopy = computed(() => previewTitle.value.length > 0 || previewSubtitle.value.length > 0)
+const previewImageUrl = computed(() => (form.image ? getImageUrl(form.image) : ''))
 
 const toISO = (raw: string) => {
   if (!raw) return ''
@@ -127,11 +160,12 @@ const fetchBanners = async (page = 1) => {
   try {
     const normalizedIsActive = normalizeFilterValue(filters.isActive)
     const isActiveValue = normalizedIsActive === '' ? undefined : normalizedIsActive === 'true'
+    const normalizedPosition = normalizeFilterValue(filters.position)
     const res = await adminAPI.getBanners({
       page,
       page_size: pagination.page_size,
       search: filters.search || undefined,
-      position: filters.position || undefined,
+      position: normalizedPosition || undefined,
       is_active: isActiveValue,
     })
     banners.value = res.data.data || []
@@ -173,6 +207,8 @@ const resetForm = () => {
     id: 0,
     name: '',
     position: 'home_hero',
+    display_style: 'slim' as BannerDisplayStyle,
+    is_sticky: false,
     title: { 'zh-CN': '', 'zh-TW': '', 'en-US': '' },
     subtitle: { 'zh-CN': '', 'zh-TW': '', 'en-US': '' },
     image: '',
@@ -201,6 +237,8 @@ const openEditModal = (banner: AdminBanner) => {
     id: banner.id,
     name: banner.name || '',
     position: banner.position || 'home_hero',
+    display_style: normalizeStyle(banner.display_style),
+    is_sticky: Boolean(banner.is_sticky),
     title: {
       'zh-CN': banner.title?.['zh-CN'] || '',
       'zh-TW': banner.title?.['zh-TW'] || '',
@@ -232,6 +270,8 @@ const closeModal = () => {
 const buildPayload = () => ({
   name: form.name,
   position: form.position,
+  display_style: form.display_style,
+  is_sticky: form.is_sticky,
   title: form.title,
   subtitle: form.subtitle,
   image: form.image,
@@ -324,7 +364,7 @@ watch(
             <SelectValue :placeholder="t('admin.banners.filters.positionPlaceholder')" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem v-for="item in positionOptions" :key="item.value" :value="item.value">{{ item.label }}</SelectItem>
+            <SelectItem v-for="item in positionFilterOptions" :key="item.value" :value="item.value">{{ item.label }}</SelectItem>
           </SelectContent>
         </Select>
         <Select v-model="filters.isActive" @update:modelValue="handleSearch">
@@ -339,13 +379,14 @@ watch(
     </div>
 
     <div class="rounded-xl border border-border bg-card overflow-x-auto">
-      <Table class="min-w-[900px]">
+      <Table class="min-w-[1020px]">
         <TableHeader class="border-b border-border bg-muted/40 text-xs uppercase text-muted-foreground">
           <TableRow>
             <TableHead class="px-6 py-3">{{ t('admin.banners.table.id') }}</TableHead>
             <TableHead class="min-w-[90px] px-6 py-3">{{ t('admin.banners.table.image') }}</TableHead>
             <TableHead class="min-w-[140px] px-6 py-3">{{ t('admin.banners.table.name') }}</TableHead>
-            <TableHead class="min-w-[90px] px-6 py-3">{{ t('admin.banners.table.position') }}</TableHead>
+            <TableHead class="min-w-[100px] px-6 py-3">{{ t('admin.banners.table.position') }}</TableHead>
+            <TableHead class="min-w-[160px] px-6 py-3">{{ t('admin.banners.table.style') }}</TableHead>
             <TableHead class="min-w-[90px] px-6 py-3">{{ t('admin.banners.table.linkType') }}</TableHead>
             <TableHead class="px-6 py-3">{{ t('admin.banners.table.sort') }}</TableHead>
             <TableHead class="min-w-[90px] px-6 py-3">{{ t('admin.banners.table.status') }}</TableHead>
@@ -354,12 +395,12 @@ watch(
         </TableHeader>
         <TableBody class="divide-y divide-border">
           <TableRow v-if="loading">
-            <TableCell :colspan="8" class="p-0">
-              <TableSkeleton :columns="8" :rows="5" />
+            <TableCell :colspan="9" class="p-0">
+              <TableSkeleton :columns="9" :rows="5" />
             </TableCell>
           </TableRow>
           <TableRow v-else-if="banners.length === 0">
-            <TableCell colspan="8" class="px-6 py-8 text-center text-muted-foreground">{{ t('admin.banners.empty') }}</TableCell>
+            <TableCell colspan="9" class="px-6 py-8 text-center text-muted-foreground">{{ t('admin.banners.empty') }}</TableCell>
           </TableRow>
           <TableRow v-for="banner in banners" :key="banner.id" class="hover:bg-muted/30">
             <TableCell class="px-6 py-4">
@@ -372,11 +413,28 @@ watch(
               <div class="break-words font-medium text-foreground">{{ banner.name }}</div>
               <div class="break-words text-xs text-muted-foreground">{{ getLocalizedText(banner.title) }}</div>
             </TableCell>
-            <TableCell class="min-w-[90px] px-6 py-4 text-xs text-muted-foreground break-words">{{ getPositionLabel(banner.position) }}</TableCell>
+            <TableCell class="min-w-[100px] px-6 py-4 text-xs text-muted-foreground break-words">
+              <span class="inline-flex rounded-full border border-border bg-secondary/60 px-2.5 py-0.5 font-medium text-foreground">
+                {{ getPositionLabel(banner.position) }}
+              </span>
+            </TableCell>
+            <TableCell class="min-w-[160px] px-6 py-4 text-xs">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="inline-flex rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 font-medium text-primary">
+                  {{ getDisplayStyleLabel(banner.display_style) }}
+                </span>
+                <span
+                  v-if="banner.is_sticky"
+                  class="inline-flex rounded-full border border-amber-500/30 bg-amber-500/12 px-2 py-0.5 font-medium text-amber-700 dark:text-amber-300"
+                >
+                  {{ banner.position === 'home_bottom' ? t('admin.banners.badges.floatingBottom') : t('admin.banners.badges.sticky') }}
+                </span>
+              </div>
+            </TableCell>
             <TableCell class="min-w-[90px] px-6 py-4 text-xs text-muted-foreground break-words">{{ getLinkTypeLabel(banner.link_type) }}</TableCell>
             <TableCell class="px-6 py-4 text-xs text-muted-foreground">{{ banner.sort_order || 0 }}</TableCell>
             <TableCell class="min-w-[90px] px-6 py-4">
-              <span class="inline-flex rounded-full border px-2.5 py-1 text-xs" :class="banner.is_active ? 'text-emerald-700 border-emerald-200 bg-emerald-50' : 'text-muted-foreground border-border bg-muted/30'">
+              <span class="inline-flex rounded-full border px-2.5 py-1 text-xs" :class="banner.is_active ? 'text-emerald-700 border-emerald-200 bg-emerald-50 dark:text-emerald-300 dark:border-emerald-500/30 dark:bg-emerald-500/10' : 'text-muted-foreground border-border bg-muted/30'">
                 {{ banner.is_active ? t('admin.common.enabled') : t('admin.common.disabled') }}
               </span>
             </TableCell>
@@ -440,6 +498,136 @@ watch(
                 </SelectContent>
               </Select>
               <p v-if="errors.position" class="text-xs text-destructive mt-1">{{ errors.position }}</p>
+            </div>
+
+            <!-- Visual Display Style Picker -->
+            <div class="md:col-span-2 space-y-2">
+              <label class="block text-xs font-medium text-muted-foreground">{{ t('admin.banners.form.displayStyle') }}</label>
+              <div class="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                <button
+                  v-for="opt in displayStyleOptions"
+                  :key="opt.value"
+                  type="button"
+                  class="rounded-xl border p-2.5 text-left space-y-2 transition-all"
+                  :class="form.display_style === opt.value ? 'border-primary bg-primary/8 ring-1 ring-primary/40' : 'border-border bg-card hover:border-primary/40'"
+                  @click="form.display_style = opt.value"
+                >
+                  <!-- Mini wireframe illustration per style -->
+                  <div v-if="opt.value === 'slim'" class="h-10 rounded-lg bg-gradient-to-r from-slate-900 via-slate-800 to-indigo-900 p-1.5 flex items-end justify-between">
+                    <span class="h-1.5 w-12 rounded bg-white/80" />
+                    <span class="h-2.5 w-6 rounded-full bg-white" />
+                  </div>
+                  <div v-else-if="opt.value === 'pill'" class="h-10 rounded-lg bg-secondary/80 px-1.5 flex items-center">
+                    <div class="h-5 w-full rounded-full border border-border bg-card px-1.5 flex items-center justify-between gap-1">
+                      <span class="h-3 w-4 shrink-0 rounded bg-gradient-to-r from-slate-800 to-indigo-700" />
+                      <span class="h-1.5 flex-1 rounded bg-foreground/35" />
+                      <span class="h-2.5 w-5 shrink-0 rounded-full bg-primary" />
+                    </div>
+                  </div>
+                  <div v-else-if="opt.value === 'hero'" class="h-10 rounded-lg bg-gradient-to-r from-slate-900 via-slate-800 to-indigo-900 p-1.5 flex flex-col justify-between">
+                    <span class="h-1.5 w-7 rounded-full bg-emerald-400/85" />
+                    <div class="flex items-end justify-between">
+                      <span class="h-2 w-14 rounded bg-white/85" />
+                      <span class="h-2.5 w-6 rounded-full bg-white" />
+                    </div>
+                  </div>
+                  <div v-else class="h-10 rounded-lg border border-border bg-secondary/50 p-1.5 grid grid-cols-12 gap-1.5 items-center">
+                    <div class="col-span-7 space-y-1">
+                      <div class="h-1.5 w-11 rounded bg-foreground/65" />
+                      <div class="h-1 w-8 rounded bg-muted-foreground/50" />
+                    </div>
+                    <div class="col-span-5 h-full rounded bg-gradient-to-br from-slate-800 to-indigo-800" />
+                  </div>
+                  <div>
+                    <div class="text-xs font-semibold text-foreground">{{ opt.label }}</div>
+                    <div class="text-[11px] text-muted-foreground leading-tight">{{ opt.desc }}</div>
+                  </div>
+                </button>
+              </div>
+            </div>
+
+            <!-- Sticky / Floating Toggle -->
+            <div class="md:col-span-2 rounded-xl border border-border bg-secondary/35 px-4 py-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div class="space-y-0.5">
+                <div class="text-xs font-semibold text-foreground">{{ t('admin.banners.form.isSticky') }}</div>
+                <p class="text-xs text-muted-foreground">
+                  {{ form.position === 'home_bottom' ? t('admin.banners.form.stickyHintBottom') : t('admin.banners.form.stickyHintTop') }}
+                </p>
+              </div>
+              <Switch v-model="form.is_sticky" />
+            </div>
+
+            <!-- Live WYSIWYG Preview -->
+            <div class="md:col-span-2 rounded-xl border border-dashed border-border bg-muted/20 p-3.5 space-y-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span class="font-semibold text-foreground">{{ t('admin.banners.form.previewTitle') }}</span>
+                <div class="flex items-center gap-1.5">
+                  <span class="rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-foreground">{{ getPositionLabel(form.position) }}</span>
+                  <span class="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">{{ getDisplayStyleLabel(form.display_style) }}</span>
+                  <span v-if="form.is_sticky" class="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                    {{ form.position === 'home_bottom' ? t('admin.banners.badges.floatingBottom') : t('admin.banners.badges.sticky') }}
+                  </span>
+                </div>
+              </div>
+
+              <!-- Pill Style Preview -->
+              <div
+                v-if="form.display_style === 'pill'"
+                class="rounded-2xl border border-border bg-card px-3 py-2 shadow-xs flex items-center justify-between gap-3"
+              >
+                <div class="flex min-w-0 items-center gap-2.5">
+                  <img v-if="previewImageUrl" :src="previewImageUrl" alt="" class="h-8 w-12 shrink-0 rounded-lg object-cover" />
+                  <div v-else class="h-8 w-12 shrink-0 rounded-lg bg-gradient-to-r from-slate-900 to-indigo-900" />
+                  <div class="min-w-0">
+                    <div class="truncate text-xs font-bold text-foreground">{{ previewTitle || form.name || t('admin.banners.form.titlePlaceholder') }}</div>
+                    <div v-if="previewSubtitle" class="truncate text-[11px] text-muted-foreground">{{ previewSubtitle }}</div>
+                  </div>
+                </div>
+                <span v-if="form.link_type !== 'none'" class="shrink-0 rounded-full bg-primary px-3 py-1 text-[11px] font-semibold text-primary-foreground">
+                  {{ t('admin.banners.form.previewCta') }}
+                </span>
+              </div>
+
+              <!-- Glass Split Style Preview -->
+              <div
+                v-else-if="form.display_style === 'glass'"
+                class="rounded-2xl border border-border bg-card p-3.5 shadow-xs grid grid-cols-1 gap-3 sm:grid-cols-12 items-center"
+              >
+                <div class="sm:col-span-7 space-y-1.5 min-w-0">
+                  <div class="line-clamp-2 text-sm font-bold text-foreground">{{ previewTitle || form.name || t('admin.banners.form.titlePlaceholder') }}</div>
+                  <div v-if="previewSubtitle" class="line-clamp-2 text-xs text-muted-foreground">{{ previewSubtitle }}</div>
+                  <span v-if="form.link_type !== 'none'" class="inline-flex rounded-full bg-primary px-3 py-1 text-[11px] font-semibold text-primary-foreground">
+                    {{ t('admin.banners.form.previewCta') }}
+                  </span>
+                </div>
+                <div class="sm:col-span-5">
+                  <img v-if="previewImageUrl" :src="previewImageUrl" alt="" class="aspect-[16/9] w-full rounded-xl object-cover" />
+                  <div v-else class="aspect-[16/9] w-full rounded-xl bg-gradient-to-br from-slate-900 via-slate-800 to-indigo-900" />
+                </div>
+              </div>
+
+              <!-- Slim / Hero Card Preview -->
+              <div
+                v-else
+                class="relative isolate overflow-hidden rounded-2xl border border-border/80 bg-neutral-900 text-white p-4 flex flex-col justify-end"
+                :class="form.display_style === 'hero' ? 'min-h-[148px]' : 'min-h-[104px]'"
+              >
+                <img v-if="previewImageUrl" :src="previewImageUrl" alt="" class="absolute inset-0 -z-20 h-full w-full object-cover" />
+                <div v-else class="absolute inset-0 -z-20 bg-gradient-to-r from-slate-950 via-slate-800 to-indigo-900" />
+                <div v-if="previewHasCopy" class="absolute inset-0 -z-10 bg-gradient-to-r from-black/65 via-black/30 to-transparent" />
+                <div v-if="previewHasCopy" class="flex flex-wrap items-end justify-between gap-3">
+                  <div class="min-w-0 max-w-xl space-y-1">
+                    <div v-if="previewTitle" class="line-clamp-2 text-sm sm:text-base font-extrabold">{{ previewTitle }}</div>
+                    <div v-if="previewSubtitle" class="line-clamp-1 text-xs text-white/80">{{ previewSubtitle }}</div>
+                  </div>
+                  <span v-if="form.link_type !== 'none'" class="shrink-0 rounded-full bg-white px-3 py-1 text-[11px] font-bold text-slate-900">
+                    {{ t('admin.banners.form.previewCta') }}
+                  </span>
+                </div>
+                <div v-else class="text-[11px] text-white/80 drop-shadow">
+                  {{ t('admin.banners.form.previewEmptyCopy') }}
+                </div>
+              </div>
             </div>
 
             <div class="md:col-span-2">

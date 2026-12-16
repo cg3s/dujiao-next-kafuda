@@ -108,8 +108,8 @@
       </div>
     </section>
 
-    <!-- System Banner Carousel (renders only when admin configures active home_hero banners) -->
-    <StorefrontBanner variant="standard" class="au-container mt-6" />
+    <!-- System Banner Top Slot (renders only when admin configures active home_hero banners) -->
+    <StorefrontBanner position="home_hero" default-style="slim" class="au-container mt-6" />
 
     <!-- Business Overview Bento Row -->
     <AuroraBentoOverview
@@ -187,6 +187,9 @@
         </RouterLink>
       </div>
     </section>
+
+    <!-- System Banner Bottom Slot (renders only when admin configures active home_bottom banners) -->
+    <StorefrontBanner position="home_bottom" default-style="slim" class="au-container mt-10" />
 
     <!-- Quick Buy Modal (ordinary products) -->
     <ProductQuickBuy

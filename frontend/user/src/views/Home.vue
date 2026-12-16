@@ -137,6 +137,9 @@
     </section>
     </div>
 
+    <!-- System Banner Bottom Slot -->
+    <StorefrontBanner position="home_bottom" default-style="slim" class="container mx-auto px-4 pb-10" />
+
     <AnnouncementModal
       v-if="activeAnnouncement"
       :announcement="activeAnnouncement"
@@ -153,6 +156,7 @@ import { useI18n } from 'vue-i18n'
 import { Bell, ChevronRight, Newspaper } from 'lucide-vue-next'
 import { postAPI } from '../api'
 import { Badge } from '../components/ui/badge'
+import StorefrontBanner from '../components/StorefrontBanner.vue'
 import { getImageUrl } from '../utils/image'
 import { useLocalized } from '../composables/useProduct'
 import { useBannerCarousel } from '../composables/useBannerCarousel'

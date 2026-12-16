@@ -70,6 +70,8 @@ type PatchPostCategoryStatusRequest struct {
 type BannerUpsertRequest struct {
 	Name         string                 `json:"name" binding:"required"`
 	Position     string                 `json:"position"`
+	DisplayStyle string                 `json:"display_style"`
+	IsSticky     *bool                  `json:"is_sticky"`
 	TitleJSON    map[string]interface{} `json:"title"`
 	SubtitleJSON map[string]interface{} `json:"subtitle"`
 	Image        string                 `json:"image" binding:"required"`
@@ -96,6 +98,8 @@ func buildBannerInputFromRequest(request BannerUpsertRequest) (contentapp.Banner
 	return contentapp.BannerInput{
 		Name:         request.Name,
 		Position:     request.Position,
+		DisplayStyle: request.DisplayStyle,
+		IsSticky:     request.IsSticky,
 		TitleJSON:    request.TitleJSON,
 		SubtitleJSON: request.SubtitleJSON,
 		Image:        request.Image,

@@ -15,7 +15,9 @@ func TestBannerRespOmitsSensitiveFields(t *testing.T) {
 	banner := &contentdomain.Banner{
 		ID:           1,
 		Name:         "Admin-Only-Name",
-		Position:     "home_hero",
+		Position:     "home_bottom",
+		DisplayStyle: "glass",
+		IsSticky:     true,
 		TitleJSON:    jsonmap.JSON{"zh-CN": "标题"},
 		SubtitleJSON: jsonmap.JSON{"zh-CN": "副标题"},
 		Image:        "/img/banner.png",
@@ -43,6 +45,12 @@ func TestBannerRespOmitsSensitiveFields(t *testing.T) {
 
 	if !strings.Contains(jsonStr, `"position"`) {
 		t.Error("position should appear")
+	}
+	if !strings.Contains(jsonStr, `"display_style":"glass"`) {
+		t.Error("display_style should appear")
+	}
+	if !strings.Contains(jsonStr, `"is_sticky":true`) {
+		t.Error("is_sticky should appear")
 	}
 	if !strings.Contains(jsonStr, `"image"`) {
 		t.Error("image should appear")

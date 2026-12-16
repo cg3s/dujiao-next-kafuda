@@ -8,9 +8,12 @@ import (
 func TestBuildBannerInputFromRequestMapsFieldsAndParsesTimes(t *testing.T) {
 	openInNewTab := true
 	isActive := false
+	isSticky := true
 	req := BannerUpsertRequest{
 		Name:         "Home hero",
-		Position:     "home_hero",
+		Position:     "home_bottom",
+		DisplayStyle: "pill",
+		IsSticky:     &isSticky,
 		TitleJSON:    map[string]interface{}{"zh-CN": "标题"},
 		SubtitleJSON: map[string]interface{}{"zh-CN": "副标题"},
 		Image:        "/uploads/banner.png",
@@ -30,6 +33,12 @@ func TestBuildBannerInputFromRequestMapsFieldsAndParsesTimes(t *testing.T) {
 	}
 	if input.Name != req.Name || input.Position != req.Position || input.Image != req.Image {
 		t.Fatalf("basic fields mismatch: %#v", input)
+	}
+	if input.DisplayStyle != req.DisplayStyle {
+		t.Fatalf("display_style mismatch: %#v", input.DisplayStyle)
+	}
+	if input.IsSticky == nil || *input.IsSticky != isSticky {
+		t.Fatalf("is_sticky mismatch: %#v", input.IsSticky)
 	}
 	if input.TitleJSON["zh-CN"] != "标题" || input.SubtitleJSON["zh-CN"] != "副标题" {
 		t.Fatalf("localized fields mismatch: %#v", input)

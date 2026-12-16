@@ -8,6 +8,8 @@ import {
   resolveBannerCopy,
   resolveBannerImagePath,
   resolveBannerLink,
+  resolveBannerStickyMode,
+  resolveBannerStyle,
   stepBannerIndex,
 } from '../src/utils/storefrontBanner.ts'
 
@@ -81,9 +83,54 @@ test('normalizeBannerList and stepBannerIndex sanitize payloads and wrap cleanly
   assert.equal(stepBannerIndex(0, 1, 0), 0)
 })
 
-test('Spotlight and Aurora home templates mount StorefrontBanner cleanly', () => {
+test('resolveBannerStyle and resolveBannerStickyMode honor dynamic admin configuration', () => {
+  assert.equal(resolveBannerStyle({ display_style: 'pill' }), 'pill')
+  assert.equal(resolveBannerStyle({ display_style: 'hero' }), 'hero')
+  assert.equal(resolveBannerStyle({ display_style: 'glass' }), 'glass')
+  assert.equal(resolveBannerStyle({ display_style: 'slim' }), 'slim')
+  assert.equal(resolveBannerStyle({ display_style: 'unknown' }, 'hero'), 'hero')
+  assert.equal(resolveBannerStyle(null), 'slim')
+
+  const stickyBanner = { is_sticky: true }
+  const normalBanner = { is_sticky: false }
+
+  assert.equal(
+    resolveBannerStickyMode({ position: 'home_hero', banner: stickyBanner, scrolledPast: false, dismissed: false }),
+    'none',
+  )
+  assert.equal(
+    resolveBannerStickyMode({ position: 'home_hero', banner: stickyBanner, scrolledPast: true, dismissed: false }),
+    'top-docked',
+  )
+  assert.equal(
+    resolveBannerStickyMode({ position: 'home_hero', banner: stickyBanner, scrolledPast: true, dismissed: true }),
+    'none',
+  )
+  assert.equal(
+    resolveBannerStickyMode({ position: 'home_bottom', banner: stickyBanner, scrolledPast: false, dismissed: false }),
+    'bottom-floating',
+  )
+  assert.equal(
+    resolveBannerStickyMode({ position: 'home_bottom', banner: normalBanner, scrolledPast: true, dismissed: false }),
+    'none',
+  )
+})
+
+test('all 5 storefront templates mount dynamic top/bottom StorefrontBanner slots cleanly', () => {
   const spotlightHome = readFileSync(resolve(__dirname, '../src/templates/spotlight/Home.vue'), 'utf8')
   const auroraHome = readFileSync(resolve(__dirname, '../src/templates/aurora/Home.vue'), 'utf8')
-  assert.ok(spotlightHome.includes('<StorefrontBanner v-if="isHomeRoute" variant="slim"'))
-  assert.ok(auroraHome.includes('<StorefrontBanner variant="standard"'))
+  const defaultHome = readFileSync(resolve(__dirname, '../src/views/Home.vue'), 'utf8')
+  const atelierHome = readFileSync(resolve(__dirname, '../src/templates/atelier/Home.vue'), 'utf8')
+  const vaultHome = readFileSync(resolve(__dirname, '../src/templates/vault/Home.vue'), 'utf8')
+
+  const topIdx = spotlightHome.indexOf('<StorefrontBanner v-if="isHomeRoute" position="home_hero"')
+  const buyCardIdx = spotlightHome.indexOf('<SpotlightBuyCard')
+  const bottomIdx = spotlightHome.indexOf('<StorefrontBanner v-if="isHomeRoute" position="home_bottom"')
+  assert.ok(topIdx > 0 && buyCardIdx > topIdx && bottomIdx > buyCardIdx, 'Spotlight Home should mount top and bottom slots around purchase stage')
+
+  assert.ok(auroraHome.includes('<StorefrontBanner position="home_hero"'))
+  assert.ok(auroraHome.includes('<StorefrontBanner position="home_bottom"'))
+  assert.ok(defaultHome.includes('<StorefrontBanner position="home_bottom"'))
+  assert.ok(atelierHome.includes('<StorefrontBanner position="home_bottom"'))
+  assert.ok(vaultHome.includes('<StorefrontBanner position="home_bottom"'))
 })

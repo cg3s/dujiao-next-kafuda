@@ -158,6 +158,9 @@
       </template>
     </AtelierCatalog>
 
+    <!-- System Banner Bottom Slot -->
+    <StorefrontBanner position="home_bottom" default-style="slim" class="mx-auto mt-8 max-w-[1280px] px-4 sm:px-6" />
+
     <AnnouncementModal
       v-if="activeAnnouncement"
       :announcement="activeAnnouncement"
@@ -182,6 +185,7 @@ import { useAppStore } from '../../stores/app'
 import { useAnnouncement, type HomeAnnouncement } from '../../composables/useAnnouncement'
 import AtelierCatalog from './components/AtelierCatalog.vue'
 import AnnouncementModal from '../../components/AnnouncementModal.vue'
+import StorefrontBanner from '../../components/StorefrontBanner.vue'
 
 const { t } = useI18n()
 const { getLocalizedText } = useLocalized()

@@ -1,170 +1,419 @@
 <template>
   <section
-    v-if="items.length > 0 && activeBanner"
+    v-if="items.length > 0 && activeBanner && !isFullyDismissedBottomFloating"
+    ref="sectionRef"
     class="w-full"
     @mouseenter="pauseAutoPlay"
     @mouseleave="resumeAutoPlay"
   >
-    <div
-      class="group relative isolate overflow-hidden border border-border/80 shadow-sm transition-shadow duration-200"
-      :class="[
-        variant === 'slim'
-          ? 'min-h-[112px] sm:min-h-[138px] rounded-[22px]'
-          : 'min-h-[144px] sm:min-h-[176px] rounded-2xl',
-        activeLink.kind !== 'none' ? 'cursor-pointer hover:shadow-md' : '',
-        activeImageUrl ? 'bg-neutral-900 text-white' : 'bg-card text-foreground',
-      ]"
-      :role="activeLink.kind !== 'none' ? 'link' : undefined"
-      :tabindex="activeLink.kind !== 'none' ? 0 : undefined"
-      :aria-label="activeCopy.title || activeBanner.name || undefined"
-      @click="handleCardClick"
-      @keydown.enter="handleCardClick"
-      @touchstart.passive="onTouchStart"
-      @touchend.passive="onTouchEnd"
-    >
-      <!-- Background Image -->
-      <Transition name="sf-banner-fade" mode="out-in">
-        <img
-          v-if="activeImageUrl"
-          :key="activeImageUrl"
-          :src="activeImageUrl"
-          :alt="activeCopy.title || activeBanner.name || ''"
-          class="absolute inset-0 -z-20 h-full w-full object-cover transition-transform duration-500"
-          :class="activeLink.kind !== 'none' ? 'group-hover:scale-[1.015]' : ''"
-        />
-      </Transition>
-
-      <!-- Subtle Scrim ONLY when banner has text copy over an image (pure poster images stay untouched) -->
+    <!-- ================================================================== -->
+    <!-- IN-FLOW RENDERING (Hidden when position='home_bottom' & sticky ON) -->
+    <!-- ================================================================== -->
+    <template v-if="stickyMode !== 'bottom-floating'">
+      <!-- STYLE 1: PILL (Minimal Image Pill Bar ~56px) -->
       <div
-        v-if="activeImageUrl && activeCopy.hasCopy"
-        class="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-r from-black/68 via-black/32 to-black/10"
-        aria-hidden="true"
-      />
-
-      <!-- Content Overlay -->
-      <div
-        class="relative z-10 flex h-full flex-col justify-between gap-3"
-        :class="
-          variant === 'slim'
-            ? 'min-h-[112px] sm:min-h-[138px] px-4 py-3.5 sm:px-7 sm:py-5'
-            : 'min-h-[144px] sm:min-h-[176px] px-5 py-4 sm:px-8 sm:py-6'
-        "
+        v-if="activeStyle === 'pill'"
+        class="group flex items-center justify-between gap-3 rounded-2xl border border-border/90 bg-card/95 px-3 py-2 shadow-sm backdrop-blur-md transition-shadow duration-200 sm:px-4 sm:py-2.5"
+        :class="activeLink.kind !== 'none' ? 'cursor-pointer hover:shadow-md' : ''"
+        :role="activeLink.kind !== 'none' ? 'link' : undefined"
+        :tabindex="activeLink.kind !== 'none' ? 0 : undefined"
+        :aria-label="activeCopy.title || activeBanner.name || undefined"
+        @click="handleCardClick"
+        @keydown.enter="handleCardClick"
+        @touchstart.passive="onTouchStart"
+        @touchend.passive="onTouchEnd"
       >
-        <!-- Top Row: Slide Counter / Arrows (only when multiple banners exist) -->
-        <div v-if="items.length > 1" class="flex items-center justify-end gap-1.5">
-          <button
-            type="button"
-            class="grid h-7 w-7 place-items-center rounded-full border backdrop-blur-sm transition-colors"
-            :class="
-              activeImageUrl
-                ? 'border-white/25 bg-black/35 text-white hover:bg-black/55'
-                : 'border-border bg-secondary/80 text-foreground hover:bg-secondary'
-            "
-            :aria-label="t('common.previousBanner')"
-            @click.stop="goDelta(-1)"
-          >
-            <ChevronLeft class="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            class="grid h-7 w-7 place-items-center rounded-full border backdrop-blur-sm transition-colors"
-            :class="
-              activeImageUrl
-                ? 'border-white/25 bg-black/35 text-white hover:bg-black/55'
-                : 'border-border bg-secondary/80 text-foreground hover:bg-secondary'
-            "
-            :aria-label="t('common.nextBanner')"
-            @click.stop="goDelta(1)"
-          >
-            <ChevronRight class="h-4 w-4" />
-          </button>
+        <div class="flex min-w-0 items-center gap-3">
+          <img
+            v-if="activeImageUrl"
+            :src="activeImageUrl"
+            :alt="activeCopy.title || ''"
+            class="h-9 w-14 shrink-0 rounded-xl border border-border/60 object-cover"
+          />
+          <div class="min-w-0">
+            <div v-if="activeCopy.title" class="truncate text-xs font-bold text-foreground sm:text-sm">
+              {{ activeCopy.title }}
+            </div>
+            <div
+              v-if="activeCopy.subtitle"
+              class="hidden truncate text-xs text-muted-foreground sm:block"
+            >
+              {{ activeCopy.subtitle }}
+            </div>
+          </div>
         </div>
 
-        <!-- Bottom Row: Copy + CTA + Pagination Dots -->
-        <div
-          class="mt-auto flex flex-wrap items-end gap-3"
-          :class="activeCopy.hasCopy ? 'justify-between' : 'justify-end'"
-        >
-          <div v-if="activeCopy.hasCopy" class="min-w-0 max-w-2xl space-y-1">
+        <div class="flex shrink-0 items-center gap-2">
+          <div v-if="items.length > 1" class="hidden items-center gap-1 sm:flex">
+            <button
+              v-for="(_, idx) in items"
+              :key="`pill-dot-${idx}`"
+              type="button"
+              class="h-1.5 rounded-full transition-all"
+              :class="idx === activeIndex ? 'w-5 bg-primary' : 'w-1.5 bg-muted-foreground/35 hover:bg-muted-foreground/60'"
+              :aria-label="t('common.switchBanner', { n: idx + 1 })"
+              @click.stop="selectIndex(idx)"
+            />
+          </div>
+
+          <span
+            v-if="activeLink.kind !== 'none'"
+            class="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-primary px-3.5 text-xs font-bold text-primary-foreground shadow-xs transition-transform group-hover:translate-x-0.5"
+          >
+            <span>{{ ctaLabel }}</span>
+            <ExternalLink v-if="activeLink.kind === 'external'" class="h-3.5 w-3.5" />
+            <ArrowRight v-else class="h-3.5 w-3.5" />
+          </span>
+        </div>
+      </div>
+
+      <!-- STYLE 2: GLASS SPLIT CARD (Text left, framed artwork right; light/dark theme adaptive) -->
+      <div
+        v-else-if="activeStyle === 'glass'"
+        class="group relative overflow-hidden rounded-[22px] border border-border bg-card/90 p-4 shadow-sm backdrop-blur-md transition-shadow duration-200 sm:p-6"
+        :class="activeLink.kind !== 'none' ? 'cursor-pointer hover:shadow-md' : ''"
+        :role="activeLink.kind !== 'none' ? 'link' : undefined"
+        :tabindex="activeLink.kind !== 'none' ? 0 : undefined"
+        :aria-label="activeCopy.title || activeBanner.name || undefined"
+        @click="handleCardClick"
+        @keydown.enter="handleCardClick"
+        @touchstart.passive="onTouchStart"
+        @touchend.passive="onTouchEnd"
+      >
+        <div class="grid grid-cols-1 items-center gap-4 md:grid-cols-12 md:gap-6">
+          <div class="min-w-0 space-y-2.5 md:col-span-7">
             <h2
               v-if="activeCopy.title"
-              class="line-clamp-2 font-extrabold leading-snug tracking-tight"
-              :class="variant === 'slim' ? 'text-base sm:text-xl' : 'text-lg sm:text-2xl'"
+              class="line-clamp-2 text-lg font-extrabold leading-snug tracking-tight text-foreground sm:text-xl"
             >
               {{ activeCopy.title }}
             </h2>
             <p
               v-if="activeCopy.subtitle"
-              class="hidden line-clamp-1 text-xs sm:block sm:text-sm"
-              :class="activeImageUrl ? 'text-white/85' : 'text-muted-foreground'"
+              class="line-clamp-2 text-xs leading-relaxed text-muted-foreground sm:text-sm"
             >
               {{ activeCopy.subtitle }}
             </p>
+            <div class="flex flex-wrap items-center gap-3 pt-1">
+              <span
+                v-if="activeLink.kind !== 'none'"
+                class="inline-flex h-9 items-center gap-1.5 rounded-full bg-primary px-4 text-xs font-bold text-primary-foreground shadow-xs transition-transform group-hover:translate-x-0.5"
+              >
+                <span>{{ ctaLabel }}</span>
+                <ExternalLink v-if="activeLink.kind === 'external'" class="h-3.5 w-3.5" />
+                <ArrowRight v-else class="h-3.5 w-3.5" />
+              </span>
+
+              <div v-if="items.length > 1" class="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  class="grid h-7 w-7 place-items-center rounded-full border border-border bg-secondary/70 text-foreground hover:bg-secondary"
+                  :aria-label="t('common.previousBanner')"
+                  @click.stop="goDelta(-1)"
+                >
+                  <ChevronLeft class="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  class="grid h-7 w-7 place-items-center rounded-full border border-border bg-secondary/70 text-foreground hover:bg-secondary"
+                  :aria-label="t('common.nextBanner')"
+                  @click.stop="goDelta(1)"
+                >
+                  <ChevronRight class="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div v-if="activeImageUrl" class="md:col-span-5">
+            <Transition name="sf-banner-fade" mode="out-in">
+              <img
+                :key="activeImageUrl"
+                :src="activeImageUrl"
+                :alt="activeCopy.title || activeBanner.name || ''"
+                class="aspect-[16/9] w-full rounded-2xl border border-border/60 object-cover shadow-xs transition-transform duration-500 sm:aspect-[16/8]"
+                :class="activeLink.kind !== 'none' ? 'group-hover:scale-[1.02]' : ''"
+              />
+            </Transition>
+          </div>
+        </div>
+      </div>
+
+      <!-- STYLE 3 & 4: SLIM (~138px) or HERO (~232px) Full-Bleed Card -->
+      <div
+        v-else
+        class="group relative isolate overflow-hidden border border-border/80 shadow-sm transition-shadow duration-200"
+        :class="[
+          activeStyle === 'hero'
+            ? 'min-h-[168px] sm:min-h-[232px] rounded-[24px]'
+            : 'min-h-[112px] sm:min-h-[138px] rounded-[22px]',
+          activeLink.kind !== 'none' ? 'cursor-pointer hover:shadow-md' : '',
+          activeImageUrl ? 'bg-neutral-900 text-white' : 'bg-card text-foreground',
+        ]"
+        :role="activeLink.kind !== 'none' ? 'link' : undefined"
+        :tabindex="activeLink.kind !== 'none' ? 0 : undefined"
+        :aria-label="activeCopy.title || activeBanner.name || undefined"
+        @click="handleCardClick"
+        @keydown.enter="handleCardClick"
+        @touchstart.passive="onTouchStart"
+        @touchend.passive="onTouchEnd"
+      >
+        <Transition name="sf-banner-fade" mode="out-in">
+          <img
+            v-if="activeImageUrl"
+            :key="activeImageUrl"
+            :src="activeImageUrl"
+            :alt="activeCopy.title || activeBanner.name || ''"
+            class="absolute inset-0 -z-20 h-full w-full object-cover transition-transform duration-500"
+            :class="activeLink.kind !== 'none' ? 'group-hover:scale-[1.015]' : ''"
+          />
+        </Transition>
+
+        <!-- Scrim ONLY when copy overlays an image; pure posters remain untouched -->
+        <div
+          v-if="activeImageUrl && activeCopy.hasCopy"
+          class="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-r from-black/68 via-black/32 to-black/10"
+          aria-hidden="true"
+        />
+
+        <div
+          class="relative z-10 flex h-full flex-col justify-between gap-3"
+          :class="
+            activeStyle === 'hero'
+              ? 'min-h-[168px] sm:min-h-[232px] px-5 py-4 sm:px-8 sm:py-6'
+              : 'min-h-[112px] sm:min-h-[138px] px-4 py-3.5 sm:px-7 sm:py-5'
+          "
+        >
+          <div v-if="items.length > 1" class="flex items-center justify-end gap-1.5">
+            <button
+              type="button"
+              class="grid h-7 w-7 place-items-center rounded-full border backdrop-blur-sm transition-colors"
+              :class="
+                activeImageUrl
+                  ? 'border-white/25 bg-black/35 text-white hover:bg-black/55'
+                  : 'border-border bg-secondary/80 text-foreground hover:bg-secondary'
+              "
+              :aria-label="t('common.previousBanner')"
+              @click.stop="goDelta(-1)"
+            >
+              <ChevronLeft class="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              class="grid h-7 w-7 place-items-center rounded-full border backdrop-blur-sm transition-colors"
+              :class="
+                activeImageUrl
+                  ? 'border-white/25 bg-black/35 text-white hover:bg-black/55'
+                  : 'border-border bg-secondary/80 text-foreground hover:bg-secondary'
+              "
+              :aria-label="t('common.nextBanner')"
+              @click.stop="goDelta(1)"
+            >
+              <ChevronRight class="h-4 w-4" />
+            </button>
           </div>
 
           <div
-            v-if="items.length > 1 || (activeCopy.hasCopy && activeLink.kind !== 'none')"
-            class="flex shrink-0 items-center gap-3"
+            class="mt-auto flex flex-wrap items-end gap-3"
+            :class="activeCopy.hasCopy ? 'justify-between' : 'justify-end'"
           >
-            <!-- Pagination Progress Dots -->
-            <div v-if="items.length > 1" class="flex items-center gap-1.5">
-              <button
-                v-for="(_, idx) in items"
-                :key="`sf-banner-dot-${idx}`"
-                type="button"
-                class="py-1"
-                :aria-label="t('common.switchBanner', { n: idx + 1 })"
-                :aria-current="idx === activeIndex"
-                @click.stop="selectIndex(idx)"
+            <div v-if="activeCopy.hasCopy" class="min-w-0 max-w-2xl space-y-1">
+              <h2
+                v-if="activeCopy.title"
+                class="line-clamp-2 font-extrabold leading-snug tracking-tight"
+                :class="activeStyle === 'hero' ? 'text-lg sm:text-2xl' : 'text-base sm:text-xl'"
               >
-                <span
-                  class="block h-1.5 overflow-hidden rounded-full transition-all"
-                  :class="[
-                    idx === activeIndex ? 'w-7' : 'w-1.5',
-                    activeImageUrl
-                      ? (idx === activeIndex ? 'bg-white/35' : 'bg-white/55 hover:bg-white/85')
-                      : (idx === activeIndex ? 'bg-primary/25' : 'bg-muted-foreground/35 hover:bg-muted-foreground/60'),
-                  ]"
-                >
-                  <span
-                    v-if="idx === activeIndex"
-                    :key="`progress-${activeIndex}-${paused ? 'p' : 'r'}`"
-                    class="block h-full rounded-full"
-                    :class="[
-                      activeImageUrl ? 'bg-white' : 'bg-primary',
-                      paused ? 'w-full' : 'sf-banner-progress',
-                    ]"
-                  />
-                </span>
-              </button>
+                {{ activeCopy.title }}
+              </h2>
+              <p
+                v-if="activeCopy.subtitle"
+                class="hidden line-clamp-1 text-xs sm:block sm:text-sm"
+                :class="activeImageUrl ? 'text-white/85' : 'text-muted-foreground'"
+              >
+                {{ activeCopy.subtitle }}
+              </p>
             </div>
 
-            <!-- CTA Pill (only in rich copy mode when link is configured) -->
+            <div
+              v-if="items.length > 1 || (activeCopy.hasCopy && activeLink.kind !== 'none')"
+              class="flex shrink-0 items-center gap-3"
+            >
+              <div v-if="items.length > 1" class="flex items-center gap-1.5">
+                <button
+                  v-for="(_, idx) in items"
+                  :key="`sf-banner-dot-${idx}`"
+                  type="button"
+                  class="py-1"
+                  :aria-label="t('common.switchBanner', { n: idx + 1 })"
+                  :aria-current="idx === activeIndex"
+                  @click.stop="selectIndex(idx)"
+                >
+                  <span
+                    class="block h-1.5 overflow-hidden rounded-full transition-all"
+                    :class="[
+                      idx === activeIndex ? 'w-7' : 'w-1.5',
+                      activeImageUrl
+                        ? (idx === activeIndex ? 'bg-white/35' : 'bg-white/55 hover:bg-white/85')
+                        : (idx === activeIndex ? 'bg-primary/25' : 'bg-muted-foreground/35 hover:bg-muted-foreground/60'),
+                    ]"
+                  >
+                    <span
+                      v-if="idx === activeIndex"
+                      :key="`progress-${activeIndex}-${paused ? 'p' : 'r'}`"
+                      class="block h-full rounded-full"
+                      :class="[
+                        activeImageUrl ? 'bg-white' : 'bg-primary',
+                        paused ? 'w-full' : 'sf-banner-progress',
+                      ]"
+                    />
+                  </span>
+                </button>
+              </div>
+
+              <span
+                v-if="activeCopy.hasCopy && activeLink.kind !== 'none'"
+                class="inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-3.5 text-xs font-bold shadow-xs transition-transform group-hover:translate-x-0.5 sm:h-9 sm:px-4"
+                :class="
+                  activeImageUrl
+                    ? 'bg-white text-neutral-900'
+                    : 'bg-primary text-primary-foreground'
+                "
+              >
+                <span>{{ ctaLabel }}</span>
+                <ExternalLink v-if="activeLink.kind === 'external'" class="h-3.5 w-3.5" />
+                <ArrowRight v-else class="h-3.5 w-3.5" />
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </template>
+
+    <!-- ================================================================== -->
+    <!-- TOP STICKY DOCKED OVERLAY (home_hero + is_sticky + scrolled past)  -->
+    <!-- ================================================================== -->
+    <Transition
+      enter-active-class="transition duration-200 ease-out"
+      enter-from-class="-translate-y-3 opacity-0"
+      enter-to-class="translate-y-0 opacity-100"
+      leave-active-class="transition duration-150 ease-in"
+      leave-from-class="translate-y-0 opacity-100"
+      leave-to-class="-translate-y-3 opacity-0"
+    >
+      <div
+        v-if="stickyMode === 'top-docked'"
+        class="fixed left-1/2 top-[74px] z-30 w-[min(1200px,calc(100%-1.5rem))] -translate-x-1/2 sm:w-[min(1200px,calc(100%-3rem))]"
+      >
+        <div
+          class="flex items-center justify-between gap-2.5 rounded-2xl border border-border bg-card/95 px-3 py-2 shadow-xl backdrop-blur-md sm:px-4"
+          :class="activeLink.kind !== 'none' ? 'cursor-pointer' : ''"
+          @click="handleCardClick"
+        >
+          <div class="flex min-w-0 items-center gap-2.5">
+            <img
+              v-if="activeImageUrl"
+              :src="activeImageUrl"
+              :alt="activeCopy.title || ''"
+              class="h-8 w-12 shrink-0 rounded-lg border border-border/60 object-cover"
+            />
+            <div class="min-w-0">
+              <div class="truncate text-xs font-bold text-foreground sm:text-sm">
+                {{ activeCopy.title || activeBanner.name }}
+              </div>
+              <div v-if="activeCopy.subtitle" class="hidden truncate text-xs text-muted-foreground md:block">
+                {{ activeCopy.subtitle }}
+              </div>
+            </div>
+          </div>
+
+          <div class="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <span
-              v-if="activeCopy.hasCopy && activeLink.kind !== 'none'"
-              class="inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-3.5 text-xs font-bold shadow-xs transition-transform group-hover:translate-x-0.5 sm:h-9 sm:px-4"
-              :class="
-                activeImageUrl
-                  ? 'bg-white text-neutral-900'
-                  : 'bg-primary text-primary-foreground'
-              "
+              v-if="activeLink.kind !== 'none'"
+              class="inline-flex h-7 items-center gap-1 rounded-full bg-primary px-3 text-xs font-bold text-primary-foreground"
+            >
+              <span>{{ ctaLabel }}</span>
+              <ExternalLink v-if="activeLink.kind === 'external'" class="h-3 w-3" />
+              <ArrowRight v-else class="h-3 w-3" />
+            </span>
+            <button
+              type="button"
+              class="grid h-7 w-7 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+              :aria-label="t('common.close')"
+              @click.stop="dismissSticky"
+            >
+              <X class="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      </div>
+    </Transition>
+
+    <!-- ================================================================== -->
+    <!-- BOTTOM FLOATING STICKY BAR (home_bottom + is_sticky)               -->
+    <!-- ================================================================== -->
+    <Transition
+      enter-active-class="transition duration-200 ease-out"
+      enter-from-class="translate-y-4 opacity-0"
+      enter-to-class="translate-y-0 opacity-100"
+      leave-active-class="transition duration-150 ease-in"
+      leave-from-class="translate-y-0 opacity-100"
+      leave-to-class="translate-y-4 opacity-0"
+    >
+      <div
+        v-if="stickyMode === 'bottom-floating'"
+        class="fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom,0px)+14px)] z-30 pr-14 sm:inset-x-auto sm:left-1/2 sm:w-[min(1080px,calc(100%-3rem))] sm:-translate-x-1/2 sm:pr-0"
+      >
+        <div
+          class="flex items-center justify-between gap-2.5 rounded-2xl border border-border bg-card/95 px-3 py-2.5 shadow-2xl backdrop-blur-md sm:px-4"
+          :class="activeLink.kind !== 'none' ? 'cursor-pointer' : ''"
+          @click="handleCardClick"
+        >
+          <div class="flex min-w-0 items-center gap-3">
+            <img
+              v-if="activeImageUrl"
+              :src="activeImageUrl"
+              :alt="activeCopy.title || ''"
+              class="h-9 w-14 shrink-0 rounded-xl border border-border/60 object-cover"
+            />
+            <div class="min-w-0">
+              <div class="truncate text-xs font-bold text-foreground sm:text-sm">
+                {{ activeCopy.title || activeBanner.name }}
+              </div>
+              <div v-if="activeCopy.subtitle" class="hidden truncate text-xs text-muted-foreground sm:block">
+                {{ activeCopy.subtitle }}
+              </div>
+            </div>
+          </div>
+
+          <div class="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <span
+              v-if="activeLink.kind !== 'none'"
+              class="inline-flex h-8 items-center gap-1 rounded-full bg-primary px-3.5 text-xs font-bold text-primary-foreground"
             >
               <span>{{ ctaLabel }}</span>
               <ExternalLink v-if="activeLink.kind === 'external'" class="h-3.5 w-3.5" />
               <ArrowRight v-else class="h-3.5 w-3.5" />
             </span>
+            <button
+              type="button"
+              class="grid h-7 w-7 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+              :aria-label="t('common.close')"
+              @click.stop="dismissSticky"
+            >
+              <X class="h-4 w-4" />
+            </button>
           </div>
         </div>
       </div>
-    </div>
+    </Transition>
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { ArrowRight, ChevronLeft, ChevronRight, ExternalLink } from 'lucide-vue-next'
+import { ArrowRight, ChevronLeft, ChevronRight, ExternalLink, X } from 'lucide-vue-next'
 import { bannerAPI } from '../api'
 import { useLocalized } from '../composables/useProduct'
 import { getImageUrl } from '../utils/image'
@@ -173,7 +422,10 @@ import {
   resolveBannerCopy,
   resolveBannerImagePath,
   resolveBannerLink,
+  resolveBannerStickyMode,
+  resolveBannerStyle,
   stepBannerIndex,
+  type BannerDisplayStyle,
   type StorefrontBannerItem,
 } from '../utils/storefrontBanner'
 
@@ -181,12 +433,12 @@ const props = withDefaults(
   defineProps<{
     position?: string
     limit?: number
-    variant?: 'slim' | 'standard'
+    defaultStyle?: BannerDisplayStyle
   }>(),
   {
     position: 'home_hero',
     limit: 5,
-    variant: 'slim',
+    defaultStyle: 'slim',
   },
 )
 
@@ -194,9 +446,12 @@ const router = useRouter()
 const { t } = useI18n()
 const { getLocalizedText } = useLocalized()
 
+const sectionRef = ref<HTMLElement | null>(null)
 const items = ref<StorefrontBannerItem[]>([])
 const activeIndex = ref(0)
 const paused = ref(false)
+const scrolledPast = ref(false)
+const stickyDismissed = ref(false)
 const isMobileViewport = ref(typeof window !== 'undefined' ? window.innerWidth < 768 : false)
 
 let autoPlayTimer: ReturnType<typeof setInterval> | null = null
@@ -206,6 +461,23 @@ const activeBanner = computed<StorefrontBannerItem | null>(() => {
   if (items.value.length === 0) return null
   return items.value[activeIndex.value] || items.value[0] || null
 })
+
+const activeStyle = computed<BannerDisplayStyle>(() =>
+  resolveBannerStyle(activeBanner.value, props.defaultStyle),
+)
+
+const stickyMode = computed(() =>
+  resolveBannerStickyMode({
+    position: props.position,
+    banner: activeBanner.value,
+    scrolledPast: scrolledPast.value,
+    dismissed: stickyDismissed.value,
+  }),
+)
+
+const isFullyDismissedBottomFloating = computed(() =>
+  props.position === 'home_bottom' && Boolean(activeBanner.value?.is_sticky) && stickyDismissed.value,
+)
 
 const activeImageUrl = computed(() => {
   const path = resolveBannerImagePath(activeBanner.value, isMobileViewport.value)
@@ -245,6 +517,10 @@ const resumeAutoPlay = () => {
   startAutoPlay()
 }
 
+const dismissSticky = () => {
+  stickyDismissed.value = true
+}
+
 const goDelta = (delta: number) => {
   activeIndex.value = stepBannerIndex(activeIndex.value, delta, items.value.length)
   startAutoPlay()
@@ -277,10 +553,20 @@ const handleCardClick = () => {
   void router.push(link.href)
 }
 
+const updateScrollState = () => {
+  if (props.position !== 'home_hero' || !sectionRef.value) {
+    scrolledPast.value = false
+    return
+  }
+  const rect = sectionRef.value.getBoundingClientRect()
+  scrolledPast.value = rect.bottom < 86
+}
+
 const handleResize = () => {
   if (typeof window !== 'undefined') {
     isMobileViewport.value = window.innerWidth < 768
   }
+  updateScrollState()
 }
 
 const loadBanners = async () => {
@@ -289,6 +575,8 @@ const loadBanners = async () => {
     items.value = normalizeBannerList(res.data?.data)
     activeIndex.value = 0
     startAutoPlay()
+    await nextTick()
+    updateScrollState()
   } catch {
     items.value = []
     stopAutoPlay()
@@ -297,6 +585,7 @@ const loadBanners = async () => {
 
 onMounted(() => {
   window.addEventListener('resize', handleResize)
+  window.addEventListener('scroll', updateScrollState, { passive: true })
   void loadBanners()
 })
 
@@ -304,6 +593,7 @@ onUnmounted(() => {
   stopAutoPlay()
   if (typeof window !== 'undefined') {
     window.removeEventListener('resize', handleResize)
+    window.removeEventListener('scroll', updateScrollState)
   }
 })
 </script>

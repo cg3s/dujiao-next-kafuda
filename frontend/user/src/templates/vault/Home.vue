@@ -148,6 +148,9 @@
       </section>
     </template>
 
+    <!-- System Banner Bottom Slot -->
+    <StorefrontBanner position="home_bottom" default-style="slim" class="mx-auto w-full max-w-[1180px] px-4 pb-8 sm:px-6" />
+
     <ProductQuickBuy
       v-if="quickBuyProduct"
       :product="quickBuyProduct"
@@ -184,6 +187,7 @@ import VaultCategorySidebar from './components/VaultCategorySidebar.vue'
 import VaultBannerHero from './components/VaultBannerHero.vue'
 import ProductQuickBuy from '../../components/ProductQuickBuy.vue'
 import AnnouncementModal from '../../components/AnnouncementModal.vue'
+import StorefrontBanner from '../../components/StorefrontBanner.vue'
 import { useAnnouncement, type HomeAnnouncement } from '../../composables/useAnnouncement'
 
 const route = useRoute()

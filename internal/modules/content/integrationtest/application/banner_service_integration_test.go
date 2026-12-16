@@ -241,3 +241,93 @@ func TestBannerServiceMissingBannerReturnsNotFound(t *testing.T) {
 		t.Fatalf("delete missing banner should return domaincontent.ErrNotFound, got %v", err)
 	}
 }
+
+func TestBannerServiceSupportsBottomPositionDisplayStylesAndSticky(t *testing.T) {
+	svc, _ := newBannerServiceForTest(t)
+	sticky := true
+	notSticky := false
+
+	topPill, err := svc.Create(context.Background(), contentapp.BannerInput{
+		Name:         "Top Sticky Pill",
+		Position:     constants.BannerPositionHomeHero,
+		DisplayStyle: constants.BannerDisplayStylePill,
+		IsSticky:     &sticky,
+		Image:        "/uploads/top.png",
+		LinkType:     constants.BannerLinkTypeInternal,
+		LinkValue:    "/sms",
+	})
+	if err != nil {
+		t.Fatalf("create top pill banner: %v", err)
+	}
+	if topPill.Position != constants.BannerPositionHomeHero || topPill.DisplayStyle != constants.BannerDisplayStylePill || !topPill.IsSticky {
+		t.Fatalf("unexpected top pill fields: %#v", topPill)
+	}
+
+	bottomGlass, err := svc.Create(context.Background(), contentapp.BannerInput{
+		Name:         "Bottom Glass Card",
+		Position:     constants.BannerPositionHomeBottom,
+		DisplayStyle: constants.BannerDisplayStyleGlass,
+		IsSticky:     &notSticky,
+		Image:        "/uploads/bottom.png",
+		LinkType:     constants.BannerLinkTypeNone,
+	})
+	if err != nil {
+		t.Fatalf("create bottom glass banner: %v", err)
+	}
+	if bottomGlass.Position != constants.BannerPositionHomeBottom || bottomGlass.DisplayStyle != constants.BannerDisplayStyleGlass || bottomGlass.IsSticky {
+		t.Fatalf("unexpected bottom glass fields: %#v", bottomGlass)
+	}
+
+	// Querying home_hero vs home_bottom isolates each slot cleanly
+	topList, err := svc.ListPublic(context.Background(), contentapp.PublicBannerQuery{
+		Position: constants.BannerPositionHomeHero,
+		Limit:    10,
+	})
+	if err != nil {
+		t.Fatalf("list top banners: %v", err)
+	}
+	if len(topList) != 1 || topList[0].ID != topPill.ID {
+		t.Fatalf("expected only top banner in home_hero, got %#v", topList)
+	}
+
+	bottomList, err := svc.ListPublic(context.Background(), contentapp.PublicBannerQuery{
+		Position: constants.BannerPositionHomeBottom,
+		Limit:    10,
+	})
+	if err != nil {
+		t.Fatalf("list bottom banners: %v", err)
+	}
+	if len(bottomList) != 1 || bottomList[0].ID != bottomGlass.ID {
+		t.Fatalf("expected only bottom banner in home_bottom, got %#v", bottomList)
+	}
+
+	// Updating style and toggling sticky persists properly; unknown style normalizes to slim
+	updated, err := svc.Update(context.Background(), fmt.Sprintf("%d", bottomGlass.ID), contentapp.BannerInput{
+		Name:         "Bottom Sticky Hero",
+		Position:     constants.BannerPositionHomeBottom,
+		DisplayStyle: constants.BannerDisplayStyleHero,
+		IsSticky:     &sticky,
+		Image:        "/uploads/bottom-v2.png",
+		LinkType:     constants.BannerLinkTypeNone,
+	})
+	if err != nil {
+		t.Fatalf("update bottom banner: %v", err)
+	}
+	if updated.DisplayStyle != constants.BannerDisplayStyleHero || !updated.IsSticky {
+		t.Fatalf("updated display_style/is_sticky mismatch: %#v", updated)
+	}
+
+	fallback, err := svc.Create(context.Background(), contentapp.BannerInput{
+		Name:         "Fallback Style",
+		Position:     constants.BannerPositionHomeHero,
+		DisplayStyle: "unknown-style",
+		Image:        "/uploads/fallback.png",
+		LinkType:     constants.BannerLinkTypeNone,
+	})
+	if err != nil {
+		t.Fatalf("create fallback banner: %v", err)
+	}
+	if fallback.DisplayStyle != constants.BannerDisplayStyleSlim || fallback.IsSticky {
+		t.Fatalf("unknown display_style should normalize to slim and is_sticky=false: %#v", fallback)
+	}
+}

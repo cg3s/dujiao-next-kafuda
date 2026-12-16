@@ -1,7 +1,12 @@
+export type BannerDisplayStyle = 'slim' | 'pill' | 'hero' | 'glass'
+export type BannerStickyMode = 'none' | 'top-docked' | 'bottom-floating'
+
 export interface StorefrontBannerItem {
   id?: number | string
   name?: string
   position?: string
+  display_style?: string | null
+  is_sticky?: boolean
   title?: Record<string, string> | string | null
   subtitle?: Record<string, string> | string | null
   image?: string | null
@@ -26,6 +31,35 @@ export interface ResolvedBannerLink {
 
 const UNSAFE_PROTOCOL_RE = /^\s*(javascript|data|vbscript):/i
 const EXTERNAL_HTTP_RE = /^https?:\/\//i
+
+export const resolveBannerStyle = (
+  banner: StorefrontBannerItem | null | undefined,
+  fallback: BannerDisplayStyle = 'slim',
+): BannerDisplayStyle => {
+  const raw = String(banner?.display_style || '').trim().toLowerCase()
+  if (raw === 'slim' || raw === 'pill' || raw === 'hero' || raw === 'glass') {
+    return raw
+  }
+  return fallback
+}
+
+export const resolveBannerStickyMode = (params: {
+  position: string
+  banner: StorefrontBannerItem | null | undefined
+  scrolledPast: boolean
+  dismissed: boolean
+}): BannerStickyMode => {
+  if (!params.banner || !params.banner.is_sticky || params.dismissed) {
+    return 'none'
+  }
+  if (params.position === 'home_bottom') {
+    return 'bottom-floating'
+  }
+  if (params.position === 'home_hero' && params.scrolledPast) {
+    return 'top-docked'
+  }
+  return 'none'
+}
 
 export const resolveBannerImagePath = (
   banner: StorefrontBannerItem | null | undefined,

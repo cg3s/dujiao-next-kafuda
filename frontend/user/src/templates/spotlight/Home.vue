@@ -56,8 +56,8 @@
         </div>
       </div>
 
-      <!-- System Banner (Option A: Slim top activity card on homepage only; 0-height when unconfigured) -->
-      <StorefrontBanner v-if="isHomeRoute" variant="slim" class="mb-4 lg:mb-6" />
+      <!-- System Banner Top Slot (renders only when admin configures active home_hero banners) -->
+      <StorefrontBanner v-if="isHomeRoute" position="home_hero" default-style="slim" class="mb-4 lg:mb-6" />
 
       <!-- Initial Loading Skeleton (prevents silver-card / login-CTA hydration flash) -->
       <div
@@ -203,6 +203,9 @@
           </section>
         </div>
       </div>
+
+      <!-- System Banner Bottom Slot (renders only when admin configures active home_bottom banners) -->
+      <StorefrontBanner v-if="isHomeRoute" position="home_bottom" default-style="slim" class="mt-6 lg:mt-10" />
     </div>
 
     <!-- Progressive-Disclosure On-Demand Product Notes, Tutorial & Guides Drawer -->

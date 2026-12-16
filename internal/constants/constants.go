@@ -631,7 +631,16 @@ const (
 
 // Banner 位置常量
 const (
-	BannerPositionHomeHero = "home_hero"
+	BannerPositionHomeHero   = "home_hero"
+	BannerPositionHomeBottom = "home_bottom"
+)
+
+// Banner 展示样式常量
+const (
+	BannerDisplayStyleSlim  = "slim"
+	BannerDisplayStylePill  = "pill"
+	BannerDisplayStyleHero  = "hero"
+	BannerDisplayStyleGlass = "glass"
 )
 
 // Banner 跳转类型常量

@@ -432,6 +432,8 @@ export interface AdminBanner {
   id: number
   name: string
   position: string
+  display_style?: 'slim' | 'pill' | 'hero' | 'glass' | string
+  is_sticky?: boolean
   title: LocalizedText
   subtitle: LocalizedText
   image: string
