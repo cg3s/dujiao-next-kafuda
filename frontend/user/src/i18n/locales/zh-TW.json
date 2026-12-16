@@ -297,6 +297,15 @@
   },
   "home": {
     "rebate": {
+      "short": "返利",
+      "dockTitle": "邀請與返利",
+      "invite": "邀好友賺返利",
+      "share": "分享專屬推廣連結",
+      "how": "如何參與",
+      "guide": "邀請返利說明",
+      "go": "前往推廣中心",
+      "back": "返回動態",
+      "anonymous": "已匿名顯示",
       "title": "全站返利動態",
       "alias": "用戶 {alias}",
       "earned": "獲得返利",

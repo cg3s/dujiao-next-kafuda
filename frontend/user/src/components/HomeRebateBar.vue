@@ -42,19 +42,7 @@
           <ul :key="start" class="records">
             <li v-for="(row, i) in displayed" :key="i" class="record">
               <span class="alias">
-                <svg
-                  v-if="settings.show_avatar"
-                  aria-hidden="true"
-                  viewBox="0 0 32 32"
-                  class="size-7 shrink-0 rounded-full"
-                  :style="{ color: avatarColors[row.alias.charCodeAt(0) % avatarColors.length] }"
-                >
-                  <circle cx="16" cy="16" r="16" fill="currentColor" fill-opacity=".21" />
-                  <path d="M6 17Q6 6 16 6T26 17V27H6Z" fill="currentColor" />
-                  <path d="M3 27Q16 18 29 27V32H3Z" fill="currentColor" />
-                  <path d="M3 27Q16 18 29 27V32H3Z" fill="#12224b" fill-opacity=".27" />
-                  <path d="M12 15v1m8-1v1m-6 3q2 2 4 0" stroke="#12224b" stroke-width="2" stroke-linecap="round" fill="none" />
-                </svg>
+                <RebateAvatar v-if="settings.show_avatar" :alias="row.alias" class="size-7" />
                 <span>{{ t('home.rebate.alias', { alias: row.alias }) }}</span>
               </span>
               <span class="earning">
@@ -93,6 +81,7 @@ import type { RebateBarFeed } from '../composables/useRebateBar'
 import { useAppStore } from '../stores/app'
 import { rebateAmount, rebateGroup, rebateGroupSize, rebateRelativeTime } from '../utils/rebateBar'
 import PaginationNav from './PaginationNav.vue'
+import RebateAvatar from './RebateAvatar.vue'
 
 const props = defineProps<{ feed: RebateBarFeed }>()
 const { t, locale } = useI18n()
@@ -109,7 +98,6 @@ const settings = computed(() => props.feed.settings)
 const size = computed(() => rebateGroupSize(settings.value.style, width.value))
 const canPlay = computed(() => !props.feed.expanded && props.feed.items.length > size.value && settings.value.effect !== 'none')
 const displayed = computed(() => props.feed.expanded ? props.feed.items : rebateGroup(props.feed.items, start.value, size.value))
-const avatarColors = ['#818cf8', '#46c9ab', '#ffae63', '#b088f2', '#68bafa', '#ff849e']
 const now = ref(app.getServerTime())
 
 watch(reducedMotion, (mode) => { paused.value = mode === 'reduce' })

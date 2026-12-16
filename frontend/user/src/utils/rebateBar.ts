@@ -24,6 +24,23 @@ export interface RebatePage {
   total: number
 }
 
+// Keep the server's cached 12-row first page. The dock presents three at a time.
+export const rebatePageSize = 12
+const dockSize = 3
+const dockPagesPerBatch = rebatePageSize / dockSize
+
+export const rebateDockBatch = (page: number) => Math.ceil(page / dockPagesPerBatch)
+
+export const rebateDockView = (feed: RebatePage & { page: number }, requested: number) => {
+  const first = (feed.page - 1) * dockPagesPerBatch + 1
+  const pages = feed.settings.show_more ? Math.ceil(feed.total / dockSize) : 1
+  // At a batch boundary keep the current rows until the new request succeeds.
+  const last = first + Math.ceil(feed.items.length / dockSize) - 1
+  const page = Math.max(first, Math.min(requested, last, pages))
+  const start = (page - first) * dockSize
+  return { page, pages, items: feed.items.slice(start, start + dockSize) }
+}
+
 // Public data only. Never fall back to a buyer name, email or commission identifier.
 export const normalizeRebatePage = (data?: RebatePage | null): RebatePage | null => {
   if (data?.settings?.enabled !== true || !Array.isArray(data.items)) return null

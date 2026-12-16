@@ -77,6 +77,7 @@ onMounted(load)
       <div>
         <h1 class="text-2xl font-semibold">{{ t('admin.navItems.affiliateRebateBar') }}</h1>
         <p class="mt-1 text-sm text-muted-foreground">{{ label('subtitle') }}</p>
+        <p class="mt-1 text-xs text-muted-foreground">{{ label('spotlightHint') }}</p>
       </div>
       <div v-if="saved && canEdit" class="flex flex-wrap items-center gap-2">
         <span v-if="dirty" role="status" class="me-1 text-xs text-amber-700 dark:text-amber-400">{{ label('dirty') }}</span>

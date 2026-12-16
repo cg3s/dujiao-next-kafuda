@@ -297,6 +297,15 @@
   },
   "home": {
     "rebate": {
+      "short": "Rewards",
+      "dockTitle": "Invites and rewards",
+      "invite": "Invite friends",
+      "share": "Share your referral link",
+      "how": "How it works",
+      "guide": "Referral guide",
+      "go": "Go to referrals",
+      "back": "Back to rewards",
+      "anonymous": "Anonymized",
       "title": "Referral rewards",
       "alias": "User {alias}",
       "earned": "earned",

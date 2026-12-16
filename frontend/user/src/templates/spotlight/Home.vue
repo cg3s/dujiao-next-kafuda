@@ -58,7 +58,10 @@
 
       <div class="sp-home-notices" :style="{ '--notice-radius': rebateBar && rebateBar.position !== 'below' ? rebateBar.settings.radius + 'px' : undefined }">
         <HomeRebateBar v-if="rebateBar?.position === 'above'" :feed="rebateBar" />
-        <StorefrontBanner v-if="isHomeRoute" position="home_hero" default-style="slim" />
+        <StorefrontBanner v-if="isHomeRoute" position="home_hero" default-style="slim"
+          :extract="dockEnabled ? isReferralBanner : undefined"
+          @extracted="inviteBanner = $event"
+        />
         <HomeRebateBar v-if="rebateBar?.position === 'middle'" :feed="rebateBar" />
       </div>
 
@@ -216,6 +219,12 @@
       <StorefrontBanner v-if="isHomeRoute" position="home_bottom" default-style="slim" class="mt-6 lg:mt-10" />
     </div>
 
+    <SpotlightRebateDock
+      v-if="dockEnabled && (rebateFeed || inviteBanner)"
+      :feed="rebateFeed"
+      :invite="inviteBanner"
+    />
+
     <!-- Progressive-Disclosure On-Demand Product Notes, Tutorial & Guides Drawer -->
     <SpotlightDetailDrawer
       :open="detailDrawerOpen"
@@ -281,8 +290,11 @@ import { resolveSpotlightTags } from './utils/spotlightProductTags'
 import AnnouncementModal from '../../components/AnnouncementModal.vue'
 import EmptyState from '../../components/EmptyState.vue'
 import StorefrontBanner from '../../components/StorefrontBanner.vue'
+import { isReferralBanner, type StorefrontBannerItem } from '../../utils/storefrontBanner'
+import { isAffiliateAvailableOnSite } from '../../utils/tenantFeature'
 import HomeRebateBar from '../../components/HomeRebateBar.vue'
 import { useRebateBar } from '../../composables/useRebateBar'
+import SpotlightRebateDock from './components/SpotlightRebateDock.vue'
 import SpotlightStage from './components/SpotlightStage.vue'
 import SpotlightBuyCard from './components/SpotlightBuyCard.vue'
 import SpotlightDetailDrawer from './components/SpotlightDetailDrawer.vue'
@@ -331,12 +343,18 @@ const isCatalogRoute = computed(() =>
   route.name === 'products' || route.name === 'category-products',
 )
 const isHomeRoute = computed(() => route.name === 'home')
-const rebateBar = useRebateBar()
+const rebateFeed = useRebateBar()
+const inviteBanner = ref<StorefrontBannerItem>()
 const isProductDetailRoute = computed(() => route.name === 'product-detail')
 
 const spotlightConfig = computed<Record<string, any>>(
   () => (appStore.config?.spotlight_config as Record<string, any> | undefined) || {},
 )
+
+const dockEnabled = computed(() => isHomeRoute.value && spotlightConfig.value.rebate_dock !== false &&
+  !!appStore.config?.affiliate?.enabled && isAffiliateAvailableOnSite(appStore.isResellerTenant))
+const rebateBar = computed(() => dockEnabled.value ? null : rebateFeed.value)
+watch(isHomeRoute, () => { inviteBanner.value = undefined })
 
 const orderedCatalogProducts = computed(() =>
   orderSpotlightProducts(

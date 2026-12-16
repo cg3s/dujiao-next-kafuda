@@ -5,6 +5,7 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   filterBannersByScope,
+  isReferralBanner,
   isStorefrontGlobalBannerRoute,
   normalizeBannerList,
   resolveBannerAutoPlayMs,
@@ -85,6 +86,18 @@ test('normalizeBannerList and stepBannerIndex sanitize payloads and wrap cleanly
   assert.equal(stepBannerIndex(0, -1, 3), 2)
   assert.equal(stepBannerIndex(2, 1, 3), 0)
   assert.equal(stepBannerIndex(0, 1, 0), 0)
+})
+
+test('the dock matches only the internal referral center, independent of the banner language or ID', () => {
+  const internal = { link_type: 'internal', title: { 'zh-CN': '邀请返利' } }
+  for (const link_value of ['/me/affiliate', 'me/affiliate/', '/me/affiliate?from=home', '/me/affiliate/#guide']) {
+    assert.equal(isReferralBanner({ ...internal, link_value }), true)
+  }
+  for (const link_value of ['/me/affiliates', '/me/affiliate/settings', '/auth/register?redirect=/me/affiliate',
+    '/promotions', 'https://example.org/me/affiliate', '//example.org/me/affiliate', 'javascript:void(0)', '']) {
+    assert.equal(isReferralBanner({ ...internal, link_value }), false)
+  }
+  assert.equal(isReferralBanner({ link_type: 'none', link_value: '/me/affiliate' }), false)
 })
 
 test('resolveBannerStyle and resolveBannerStickyMode honor dynamic admin configuration', () => {

@@ -176,6 +176,7 @@ func NormalizeSpotlightConfig(raw interface{}) map[string]interface{} {
 		"pinned_product_slugs":    pinned,
 		"show_all_products_entry": parseSpotlightBoolDefault(cfg["show_all_products_entry"], true),
 		"hide_empty_categories":   parseSpotlightBoolDefault(cfg["hide_empty_categories"], true),
+		"rebate_dock":             parseSpotlightBoolDefault(cfg["rebate_dock"], true),
 		"details_display_mode":    detailsMode,
 		"product_tutorial_links":  tutorialLinks,
 		"product_tag_styles":      normalizeSpotlightTagStyles(cfg["product_tag_styles"]),

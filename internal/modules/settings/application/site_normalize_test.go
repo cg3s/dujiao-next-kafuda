@@ -832,6 +832,7 @@ func TestUpdateSiteSpotlightConfig(t *testing.T) {
 			"header_max_products":   11,
 			"details_display_mode":  "inline",
 			"hide_empty_categories": false,
+			"rebate_dock":           false,
 			"pinned_product_slugs":  []interface{}{" a ", "A", "../b"},
 		},
 	})
@@ -840,7 +841,7 @@ func TestUpdateSiteSpotlightConfig(t *testing.T) {
 	}
 	cfg, ok := result["spotlight_config"].(map[string]interface{})
 	if !ok || result["storefront_template"] != "spotlight" || cfg["header_max_products"] != 6 ||
-		cfg["details_display_mode"] != "inline" || cfg["hide_empty_categories"] != false ||
+		cfg["details_display_mode"] != "inline" || cfg["hide_empty_categories"] != false || cfg["rebate_dock"] != false ||
 		!reflect.DeepEqual(cfg["pinned_product_slugs"], []interface{}{"a"}) {
 		t.Fatalf("unexpected Spotlight settings: %#v", cfg)
 	}

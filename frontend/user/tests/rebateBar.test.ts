@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs'
 import {
   normalizeRebatePage,
   rebateAmount,
+  rebateDockBatch,
+  rebateDockView,
   rebateGroup,
   rebateGroupSize,
   rebateRelativeTime,
@@ -46,6 +48,21 @@ test('the carousel uses container width and wraps without duplicating an entry o
   assert.deepEqual(rebateGroup([], 0, 3), [])
 })
 
+test('the Spotlight dock reuses 12-row server pages and never wraps or skips on a partial last page', () => {
+  const items = Array.from({ length: 16 }, (_, i) => ({ ...entry, amount: String(i + 1) }))
+  const first = { ...page, items: items.slice(0, 12), total: 16, page: 1 }
+  const last = { ...first, items: items.slice(12), page: 2 }
+  const pages = [1, 2, 3, 4, 5, 6]
+  assert.deepEqual(pages.map(rebateDockBatch), [1, 1, 1, 1, 2, 2])
+  assert.deepEqual(pages.flatMap(n => rebateDockView(n <= 4 ? first : last, n).items), items)
+  assert.deepEqual(rebateDockView(last, 6), { page: 6, pages: 6, items: items.slice(-1) })
+  assert.deepEqual(rebateDockView(first, 5), rebateDockView(first, 4))
+  assert.deepEqual(rebateDockView(last, 4), rebateDockView(last, 5))
+  assert.equal(rebateDockView({ ...page, page: 1 }, 1).pages, 1)
+  const restricted = { ...first, settings: { ...first.settings, show_more: false } }
+  assert.deepEqual(rebateDockView(restricted, 2), { page: 1, pages: 1, items: items.slice(0, 3) })
+})
+
 test('time follows confirmed_at using the server clock and amount follows the original currency', () => {
   const now = Date.parse('2026-12-16T14:32:00+08:00')
   assert.equal(rebateRelativeTime(entry.confirmed_at, now, 'zh-CN'), '2分钟前')
@@ -65,6 +82,7 @@ test('all home templates provide three placements and all supported languages la
   for (const locale of ['zh-CN', 'zh-TW', 'en-US']) {
     const messages = JSON.parse(read('i18n/locales/' + locale + '.json')).home.rebate
     for (const key of ['title', 'alias', 'earned', 'all', 'collapse', 'notice', 'pause', 'resume']) assert.ok(messages[key])
+    for (const key of ['short', 'dockTitle', 'invite', 'share', 'how', 'guide', 'go', 'back', 'anonymous']) assert.ok(messages[key])
     assert.match(messages.alias, /\{alias\}/)
   }
 })

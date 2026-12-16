@@ -8,7 +8,7 @@ it('keeps translated tutorial titles and explicit false options and omits a clea
   const app = createApp(SpotlightSettingsPanel, {
     currentLang: 'en-US',
     modelValue: {
-      header_max_products: 3, show_all_products_entry: false, hide_empty_categories: false,
+      header_max_products: 3, show_all_products_entry: false, hide_empty_categories: false, rebate_dock: false,
       buy_card_promise: { 'en-US': 'Example' },
       product_tag_styles: [
         { tag: ' 限新购 ', product_slug: ' item ', style: 'restriction', description: { 'zh-CN': '仅限新用户' } },
@@ -35,7 +35,7 @@ it('keeps translated tutorial titles and explicit false options and omits a clea
     await nextTick()
     const payload = panel.buildSpotlightPayload()
     expect(payload).toMatchObject({
-      header_max_products: 6, show_all_products_entry: false, hide_empty_categories: false,
+      header_max_products: 6, show_all_products_entry: false, hide_empty_categories: false, rebate_dock: false,
       pinned_product_slugs: ['one', 'two', 'three'],
       product_tag_styles: [{
         tag: '限新购', product_slug: 'item', style: 'restriction',
@@ -44,6 +44,25 @@ it('keeps translated tutorial titles and explicit false options and omits a clea
       product_tutorial_links: [{ product_slug: 'item', tutorial_slug: 'guide', title: { 'zh-CN': '教程', 'en-US': 'Guide' } }],
     })
     expect(payload).not.toHaveProperty('buy_card_promise')
+  } finally {
+    app.unmount()
+  }
+})
+
+it('enables the rebate dock for legacy configs and saves explicit changes in either direction', async () => {
+  const app = createApp(SpotlightSettingsPanel, { currentLang: 'zh-CN', modelValue: {} })
+  const el = document.createElement('div')
+  const panel = app.mount(el) as unknown as InstanceType<typeof SpotlightSettingsPanel>
+  try {
+    const toggle = el.querySelector<HTMLButtonElement>('#sp-rebate-dock')!
+    expect(toggle.getAttribute('aria-checked')).toBe('true')
+    expect(panel.buildSpotlightPayload().rebate_dock).toBe(true)
+    toggle.click()
+    await nextTick()
+    expect(panel.buildSpotlightPayload().rebate_dock).toBe(false)
+    toggle.click()
+    await nextTick()
+    expect(panel.buildSpotlightPayload().rebate_dock).toBe(true)
   } finally {
     app.unmount()
   }

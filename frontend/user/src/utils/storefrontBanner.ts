@@ -154,6 +154,12 @@ export const resolveBannerLink = (
   return { kind: 'internal', href: normalizedInternal, openInNewTab }
 }
 
+// Match the referral destination, not a translated headline or a store-specific banner ID.
+export const isReferralBanner = (banner: StorefrontBannerItem): boolean => {
+  const link = resolveBannerLink(banner)
+  return link.kind === 'internal' && /^\/me\/affiliate\/?(?:[?#]|$)/.test(link.href)
+}
+
 export const normalizeBannerList = (raw: unknown): StorefrontBannerItem[] => {
   if (!Array.isArray(raw)) return []
   return raw.filter((item): item is StorefrontBannerItem => {

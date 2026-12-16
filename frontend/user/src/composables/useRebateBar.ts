@@ -3,10 +3,8 @@ import { useRoute } from 'vue-router'
 import { useDocumentVisibility } from '@vueuse/core'
 import { affiliateAPI } from '../api'
 import { useAppStore } from '../stores/app'
-import { normalizeRebatePage, type RebatePage } from '../utils/rebateBar'
+import { normalizeRebatePage, rebatePageSize, type RebatePage } from '../utils/rebateBar'
 import { isAffiliateAvailableOnSite } from '../utils/tenantFeature'
-
-const pageSize = 12
 
 export function useRebateBar() {
   const route = useRoute()
@@ -37,7 +35,7 @@ export function useRebateBar() {
     const refresh = async () => {
       loading.value = true
       try {
-        const res = await affiliateAPI.rebateBar(target, pageSize)
+        const res = await affiliateAPI.rebateBar(target, rebatePageSize)
         if (cancelled) return
         const data = normalizeRebatePage(res.data.data)
         if (!data?.settings.show_more) expanded.value = false
@@ -67,7 +65,7 @@ export function useRebateBar() {
     ...result.value,
     position: result.value.settings.position,
     page: page.value,
-    pages: Math.ceil(result.value.total / pageSize),
+    pages: Math.ceil(result.value.total / rebatePageSize),
     loading: loading.value,
     expanded: expanded.value,
     toggle: () => {

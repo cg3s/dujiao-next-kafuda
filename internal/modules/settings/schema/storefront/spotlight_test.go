@@ -51,6 +51,9 @@ func TestNormalizeSpotlightConfigDefaults(t *testing.T) {
 	if got["hide_empty_categories"] != true {
 		t.Fatalf("expected hide_empty_categories=true, got %v", got["hide_empty_categories"])
 	}
+	if got["rebate_dock"] != true {
+		t.Fatalf("expected rebate_dock=true, got %v", got["rebate_dock"])
+	}
 	if got["details_display_mode"] != "drawer" {
 		t.Fatalf("expected details_display_mode=drawer, got %v", got["details_display_mode"])
 	}
