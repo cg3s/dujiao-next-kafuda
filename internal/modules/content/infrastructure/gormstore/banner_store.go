@@ -89,20 +89,28 @@ func (s *BannerStore) GetByID(ctx context.Context, id string) (*domain.Banner, e
 
 func (s *BannerStore) Create(ctx context.Context, banner *domain.Banner) error {
 	requestedActive := banner.IsActive
+	requestedAutoPlay := banner.AutoPlaySeconds
 	return withContext(s.db, ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(banner).Error; err != nil {
 			return err
 		}
-		if requestedActive {
+		// 带非零 default tag 的字段在 GORM Create 时会被零值省略并回填默认值，
+		// 在同一事务内显式列更新以保留调用方传入的 false / 0 语义。
+		updates := map[string]interface{}{}
+		if !requestedActive {
+			updates["is_active"] = false
+		}
+		if requestedAutoPlay == 0 {
+			updates["auto_play_seconds"] = 0
+		}
+		if len(updates) == 0 {
 			return nil
 		}
-
-		// IsActive 带有 default:true，GORM Create 会把 false 当作零值省略并
-		// 回填为 true。用同一事务内的显式列更新保留调用方的 false 语义。
-		if err := tx.Model(banner).UpdateColumn("is_active", false).Error; err != nil {
+		if err := tx.Model(banner).UpdateColumns(updates).Error; err != nil {
 			return err
 		}
-		banner.IsActive = false
+		banner.IsActive = requestedActive
+		banner.AutoPlaySeconds = requestedAutoPlay
 		return nil
 	})
 }

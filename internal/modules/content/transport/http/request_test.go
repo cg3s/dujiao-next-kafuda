@@ -9,22 +9,25 @@ func TestBuildBannerInputFromRequestMapsFieldsAndParsesTimes(t *testing.T) {
 	openInNewTab := true
 	isActive := false
 	isSticky := true
+	autoPlay := 8
 	req := BannerUpsertRequest{
-		Name:         "Home hero",
-		Position:     "home_bottom",
-		DisplayStyle: "pill",
-		IsSticky:     &isSticky,
-		TitleJSON:    map[string]interface{}{"zh-CN": "标题"},
-		SubtitleJSON: map[string]interface{}{"zh-CN": "副标题"},
-		Image:        "/uploads/banner.png",
-		MobileImage:  "/uploads/banner-mobile.png",
-		LinkType:     "internal",
-		LinkValue:    "/products",
-		OpenInNewTab: &openInNewTab,
-		IsActive:     &isActive,
-		StartAt:      "2026-06-01T10:00:00Z",
-		EndAt:        "2026-06-02T10:00:00Z",
-		SortOrder:    7,
+		Name:            "Home hero",
+		Position:        "home_bottom",
+		DisplayStyle:    "pill",
+		DisplayScope:    "all_pages",
+		IsSticky:        &isSticky,
+		AutoPlaySeconds: &autoPlay,
+		TitleJSON:       map[string]interface{}{"zh-CN": "标题"},
+		SubtitleJSON:    map[string]interface{}{"zh-CN": "副标题"},
+		Image:           "/uploads/banner.png",
+		MobileImage:     "/uploads/banner-mobile.png",
+		LinkType:        "internal",
+		LinkValue:       "/products",
+		OpenInNewTab:    &openInNewTab,
+		IsActive:        &isActive,
+		StartAt:         "2026-06-01T10:00:00Z",
+		EndAt:           "2026-06-02T10:00:00Z",
+		SortOrder:       7,
 	}
 
 	input, err := buildBannerInputFromRequest(req)
@@ -34,11 +37,14 @@ func TestBuildBannerInputFromRequestMapsFieldsAndParsesTimes(t *testing.T) {
 	if input.Name != req.Name || input.Position != req.Position || input.Image != req.Image {
 		t.Fatalf("basic fields mismatch: %#v", input)
 	}
-	if input.DisplayStyle != req.DisplayStyle {
-		t.Fatalf("display_style mismatch: %#v", input.DisplayStyle)
+	if input.DisplayStyle != req.DisplayStyle || input.DisplayScope != req.DisplayScope {
+		t.Fatalf("display style/scope mismatch: %#v", input)
 	}
 	if input.IsSticky == nil || *input.IsSticky != isSticky {
 		t.Fatalf("is_sticky mismatch: %#v", input.IsSticky)
+	}
+	if input.AutoPlaySeconds == nil || *input.AutoPlaySeconds != autoPlay {
+		t.Fatalf("auto_play_seconds mismatch: %#v", input.AutoPlaySeconds)
 	}
 	if input.TitleJSON["zh-CN"] != "标题" || input.SubtitleJSON["zh-CN"] != "副标题" {
 		t.Fatalf("localized fields mismatch: %#v", input)

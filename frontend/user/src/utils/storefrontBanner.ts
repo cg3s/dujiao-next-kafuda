@@ -1,4 +1,6 @@
 export type BannerDisplayStyle = 'slim' | 'pill' | 'hero' | 'glass'
+export type BannerDisplayScope = 'home_only' | 'all_pages'
+export type BannerSlotScope = 'home' | 'global_only'
 export type BannerStickyMode = 'none' | 'top-docked' | 'bottom-floating'
 
 export interface StorefrontBannerItem {
@@ -6,7 +8,9 @@ export interface StorefrontBannerItem {
   name?: string
   position?: string
   display_style?: string | null
+  display_scope?: string | null
   is_sticky?: boolean
+  auto_play_seconds?: number | null
   title?: Record<string, string> | string | null
   subtitle?: Record<string, string> | string | null
   image?: string | null
@@ -31,6 +35,7 @@ export interface ResolvedBannerLink {
 
 const UNSAFE_PROTOCOL_RE = /^\s*(javascript|data|vbscript):/i
 const EXTERNAL_HTTP_RE = /^https?:\/\//i
+const EXCLUDED_GLOBAL_PATH_PREFIXES = ['/auth', '/login', '/register', '/checkout', '/pay', '/payment', '/reseller']
 
 export const resolveBannerStyle = (
   banner: StorefrontBannerItem | null | undefined,
@@ -41,6 +46,46 @@ export const resolveBannerStyle = (
     return raw
   }
   return fallback
+}
+
+export const resolveBannerScope = (
+  banner: StorefrontBannerItem | null | undefined,
+): BannerDisplayScope => {
+  return String(banner?.display_scope || '').trim().toLowerCase() === 'all_pages'
+    ? 'all_pages'
+    : 'home_only'
+}
+
+export const filterBannersByScope = <T extends StorefrontBannerItem>(
+  items: readonly T[],
+  slotScope: BannerSlotScope = 'home',
+): T[] => {
+  if (slotScope === 'home') return [...items]
+  return items.filter((item) => resolveBannerScope(item) === 'all_pages')
+}
+
+export const resolveBannerAutoPlayMs = (
+  banner: StorefrontBannerItem | null | undefined,
+): number => {
+  const raw = banner?.auto_play_seconds
+  if (typeof raw === 'number' && Number.isFinite(raw)) {
+    if (raw <= 0) return 0
+    return Math.min(60, Math.round(raw)) * 1000
+  }
+  return 5000
+}
+
+export const isStorefrontGlobalBannerRoute = (
+  routeName: string | symbol | null | undefined,
+  routePath: string | null | undefined,
+): boolean => {
+  const name = typeof routeName === 'string' ? routeName.trim().toLowerCase() : ''
+  const path = String(routePath || '').trim().toLowerCase()
+  if (name === 'home' || path === '' || path === '/') return false
+  for (const prefix of EXCLUDED_GLOBAL_PATH_PREFIXES) {
+    if (path === prefix || path.startsWith(`${prefix}/`)) return false
+  }
+  return true
 }
 
 export const resolveBannerStickyMode = (params: {

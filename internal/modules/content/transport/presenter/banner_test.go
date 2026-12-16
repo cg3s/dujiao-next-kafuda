@@ -13,23 +13,25 @@ import (
 func TestBannerRespOmitsSensitiveFields(t *testing.T) {
 	now := time.Now()
 	banner := &contentdomain.Banner{
-		ID:           1,
-		Name:         "Admin-Only-Name",
-		Position:     "home_bottom",
-		DisplayStyle: "glass",
-		IsSticky:     true,
-		TitleJSON:    jsonmap.JSON{"zh-CN": "标题"},
-		SubtitleJSON: jsonmap.JSON{"zh-CN": "副标题"},
-		Image:        "/img/banner.png",
-		LinkType:     "url",
-		LinkValue:    "https://example.com",
-		OpenInNewTab: true,
-		IsActive:     true,
-		StartAt:      &now,
-		EndAt:        &now,
-		SortOrder:    5,
-		CreatedAt:    now,
-		UpdatedAt:    now,
+		ID:              1,
+		Name:            "Admin-Only-Name",
+		Position:        "home_bottom",
+		DisplayStyle:    "glass",
+		DisplayScope:    "all_pages",
+		IsSticky:        true,
+		AutoPlaySeconds: 8,
+		TitleJSON:       jsonmap.JSON{"zh-CN": "标题"},
+		SubtitleJSON:    jsonmap.JSON{"zh-CN": "副标题"},
+		Image:           "/img/banner.png",
+		LinkType:        "url",
+		LinkValue:       "https://example.com",
+		OpenInNewTab:    true,
+		IsActive:        true,
+		StartAt:         &now,
+		EndAt:           &now,
+		SortOrder:       5,
+		CreatedAt:       now,
+		UpdatedAt:       now,
 	}
 
 	resp := NewBannerResp(banner)
@@ -49,8 +51,14 @@ func TestBannerRespOmitsSensitiveFields(t *testing.T) {
 	if !strings.Contains(jsonStr, `"display_style":"glass"`) {
 		t.Error("display_style should appear")
 	}
+	if !strings.Contains(jsonStr, `"display_scope":"all_pages"`) {
+		t.Error("display_scope should appear")
+	}
 	if !strings.Contains(jsonStr, `"is_sticky":true`) {
 		t.Error("is_sticky should appear")
+	}
+	if !strings.Contains(jsonStr, `"auto_play_seconds":8`) {
+		t.Error("auto_play_seconds should appear")
 	}
 	if !strings.Contains(jsonStr, `"image"`) {
 		t.Error("image should appear")

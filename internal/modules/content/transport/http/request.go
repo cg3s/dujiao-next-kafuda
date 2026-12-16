@@ -68,21 +68,23 @@ type PatchPostCategoryStatusRequest struct {
 
 // BannerUpsertRequest 创建或更新 Banner 的 HTTP 请求。
 type BannerUpsertRequest struct {
-	Name         string                 `json:"name" binding:"required"`
-	Position     string                 `json:"position"`
-	DisplayStyle string                 `json:"display_style"`
-	IsSticky     *bool                  `json:"is_sticky"`
-	TitleJSON    map[string]interface{} `json:"title"`
-	SubtitleJSON map[string]interface{} `json:"subtitle"`
-	Image        string                 `json:"image" binding:"required"`
-	MobileImage  string                 `json:"mobile_image"`
-	LinkType     string                 `json:"link_type"`
-	LinkValue    string                 `json:"link_value"`
-	OpenInNewTab *bool                  `json:"open_in_new_tab"`
-	IsActive     *bool                  `json:"is_active"`
-	StartAt      string                 `json:"start_at"`
-	EndAt        string                 `json:"end_at"`
-	SortOrder    int                    `json:"sort_order"`
+	Name            string                 `json:"name" binding:"required"`
+	Position        string                 `json:"position"`
+	DisplayStyle    string                 `json:"display_style"`
+	DisplayScope    string                 `json:"display_scope"`
+	IsSticky        *bool                  `json:"is_sticky"`
+	AutoPlaySeconds *int                   `json:"auto_play_seconds"`
+	TitleJSON       map[string]interface{} `json:"title"`
+	SubtitleJSON    map[string]interface{} `json:"subtitle"`
+	Image           string                 `json:"image" binding:"required"`
+	MobileImage     string                 `json:"mobile_image"`
+	LinkType        string                 `json:"link_type"`
+	LinkValue       string                 `json:"link_value"`
+	OpenInNewTab    *bool                  `json:"open_in_new_tab"`
+	IsActive        *bool                  `json:"is_active"`
+	StartAt         string                 `json:"start_at"`
+	EndAt           string                 `json:"end_at"`
+	SortOrder       int                    `json:"sort_order"`
 }
 
 // buildBannerInputFromRequest 将 Banner HTTP 请求转换为 Content 输入。
@@ -96,21 +98,23 @@ func buildBannerInputFromRequest(request BannerUpsertRequest) (contentapp.Banner
 		return contentapp.BannerInput{}, err
 	}
 	return contentapp.BannerInput{
-		Name:         request.Name,
-		Position:     request.Position,
-		DisplayStyle: request.DisplayStyle,
-		IsSticky:     request.IsSticky,
-		TitleJSON:    request.TitleJSON,
-		SubtitleJSON: request.SubtitleJSON,
-		Image:        request.Image,
-		MobileImage:  request.MobileImage,
-		LinkType:     request.LinkType,
-		LinkValue:    request.LinkValue,
-		OpenInNewTab: request.OpenInNewTab,
-		IsActive:     request.IsActive,
-		StartAt:      startAt,
-		EndAt:        endAt,
-		SortOrder:    request.SortOrder,
+		Name:            request.Name,
+		Position:        request.Position,
+		DisplayStyle:    request.DisplayStyle,
+		DisplayScope:    request.DisplayScope,
+		IsSticky:        request.IsSticky,
+		AutoPlaySeconds: request.AutoPlaySeconds,
+		TitleJSON:       request.TitleJSON,
+		SubtitleJSON:    request.SubtitleJSON,
+		Image:           request.Image,
+		MobileImage:     request.MobileImage,
+		LinkType:        request.LinkType,
+		LinkValue:       request.LinkValue,
+		OpenInNewTab:    request.OpenInNewTab,
+		IsActive:        request.IsActive,
+		StartAt:         startAt,
+		EndAt:           endAt,
+		SortOrder:       request.SortOrder,
 	}, nil
 }
 

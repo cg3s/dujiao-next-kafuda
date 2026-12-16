@@ -327,7 +327,46 @@ func TestBannerServiceSupportsBottomPositionDisplayStylesAndSticky(t *testing.T)
 	if err != nil {
 		t.Fatalf("create fallback banner: %v", err)
 	}
-	if fallback.DisplayStyle != constants.BannerDisplayStyleSlim || fallback.IsSticky {
-		t.Fatalf("unknown display_style should normalize to slim and is_sticky=false: %#v", fallback)
+	if fallback.DisplayStyle != constants.BannerDisplayStyleSlim || fallback.DisplayScope != constants.BannerDisplayScopeHomeOnly || fallback.IsSticky || fallback.AutoPlaySeconds != constants.BannerDefaultAutoPlaySeconds {
+		t.Fatalf("unknown defaults mismatch: %#v", fallback)
+	}
+
+	// Explicit auto_play_seconds=0 (manual only) and display_scope=all_pages persist accurately
+	zeroAuto := 0
+	overMax := 120
+	manualGlobal, err := svc.Create(context.Background(), contentapp.BannerInput{
+		Name:            "Manual Global Banner",
+		Position:        constants.BannerPositionHomeHero,
+		DisplayStyle:    constants.BannerDisplayStylePill,
+		DisplayScope:    constants.BannerDisplayScopeAllPages,
+		AutoPlaySeconds: &zeroAuto,
+		Image:           "/uploads/global.png",
+		LinkType:        constants.BannerLinkTypeNone,
+	})
+	if err != nil {
+		t.Fatalf("create manual global banner: %v", err)
+	}
+	reloadedManual, err := svc.GetByID(context.Background(), fmt.Sprintf("%d", manualGlobal.ID))
+	if err != nil {
+		t.Fatalf("reload manual global banner: %v", err)
+	}
+	if reloadedManual.DisplayScope != constants.BannerDisplayScopeAllPages || reloadedManual.AutoPlaySeconds != 0 {
+		t.Fatalf("expected all_pages and auto_play_seconds=0, got %#v", reloadedManual)
+	}
+
+	clamped, err := svc.Update(context.Background(), fmt.Sprintf("%d", manualGlobal.ID), contentapp.BannerInput{
+		Name:            "Clamped Banner",
+		Position:        constants.BannerPositionHomeHero,
+		DisplayStyle:    constants.BannerDisplayStylePill,
+		DisplayScope:    constants.BannerDisplayScopeAllPages,
+		AutoPlaySeconds: &overMax,
+		Image:           "/uploads/global.png",
+		LinkType:        constants.BannerLinkTypeNone,
+	})
+	if err != nil {
+		t.Fatalf("update clamped banner: %v", err)
+	}
+	if clamped.AutoPlaySeconds != constants.BannerMaxAutoPlaySeconds {
+		t.Fatalf("expected auto_play_seconds clamped to %d, got %d", constants.BannerMaxAutoPlaySeconds, clamped.AutoPlaySeconds)
 	}
 }

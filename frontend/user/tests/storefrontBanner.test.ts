@@ -4,10 +4,14 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
+  filterBannersByScope,
+  isStorefrontGlobalBannerRoute,
   normalizeBannerList,
+  resolveBannerAutoPlayMs,
   resolveBannerCopy,
   resolveBannerImagePath,
   resolveBannerLink,
+  resolveBannerScope,
   resolveBannerStickyMode,
   resolveBannerStyle,
   stepBannerIndex,
@@ -116,9 +120,37 @@ test('resolveBannerStyle and resolveBannerStickyMode honor dynamic admin configu
   )
 })
 
+test('scope filtering, auto-play resolution, and global route rules work dynamically', () => {
+  const homeOnly = { id: 1, display_scope: 'home_only', auto_play_seconds: 0 }
+  const allPages = { id: 2, display_scope: 'all_pages', auto_play_seconds: 8 }
+  const legacy = { id: 3 }
+
+  assert.equal(resolveBannerScope(homeOnly), 'home_only')
+  assert.equal(resolveBannerScope(allPages), 'all_pages')
+  assert.equal(resolveBannerScope(legacy), 'home_only')
+
+  assert.deepEqual(filterBannersByScope([homeOnly, allPages, legacy], 'home').map((i) => i.id), [1, 2, 3])
+  assert.deepEqual(filterBannersByScope([homeOnly, allPages, legacy], 'global_only').map((i) => i.id), [2])
+
+  assert.equal(resolveBannerAutoPlayMs(homeOnly), 0)
+  assert.equal(resolveBannerAutoPlayMs(allPages), 8000)
+  assert.equal(resolveBannerAutoPlayMs(legacy), 5000)
+  assert.equal(resolveBannerAutoPlayMs({ auto_play_seconds: 120 }), 60000)
+
+  assert.equal(isStorefrontGlobalBannerRoute('home', '/'), false)
+  assert.equal(isStorefrontGlobalBannerRoute('checkout', '/checkout'), false)
+  assert.equal(isStorefrontGlobalBannerRoute('payment', '/pay/123'), false)
+  assert.equal(isStorefrontGlobalBannerRoute('login', '/auth/login'), false)
+  assert.equal(isStorefrontGlobalBannerRoute('sms-verify', '/sms'), true)
+  assert.equal(isStorefrontGlobalBannerRoute('products', '/products'), true)
+  assert.equal(isStorefrontGlobalBannerRoute('product-detail', '/products/chatgpt-plus'), true)
+})
+
 test('all 5 storefront templates mount dynamic top/bottom StorefrontBanner slots cleanly', () => {
   const spotlightHome = readFileSync(resolve(__dirname, '../src/templates/spotlight/Home.vue'), 'utf8')
+  const spotlightLayout = readFileSync(resolve(__dirname, '../src/templates/spotlight/layout/SpotlightLayout.vue'), 'utf8')
   const auroraHome = readFileSync(resolve(__dirname, '../src/templates/aurora/Home.vue'), 'utf8')
+  const auroraLayout = readFileSync(resolve(__dirname, '../src/templates/aurora/layout/AuroraLayout.vue'), 'utf8')
   const defaultHome = readFileSync(resolve(__dirname, '../src/views/Home.vue'), 'utf8')
   const atelierHome = readFileSync(resolve(__dirname, '../src/templates/atelier/Home.vue'), 'utf8')
   const vaultHome = readFileSync(resolve(__dirname, '../src/templates/vault/Home.vue'), 'utf8')
@@ -128,6 +160,8 @@ test('all 5 storefront templates mount dynamic top/bottom StorefrontBanner slots
   const bottomIdx = spotlightHome.indexOf('<StorefrontBanner v-if="isHomeRoute" position="home_bottom"')
   assert.ok(topIdx > 0 && buyCardIdx > topIdx && bottomIdx > buyCardIdx, 'Spotlight Home should mount top and bottom slots around purchase stage')
 
+  assert.ok(spotlightLayout.includes('scope="global_only"'))
+  assert.ok(auroraLayout.includes('scope="global_only"'))
   assert.ok(auroraHome.includes('<StorefrontBanner position="home_hero"'))
   assert.ok(auroraHome.includes('<StorefrontBanner position="home_bottom"'))
   assert.ok(defaultHome.includes('<StorefrontBanner position="home_bottom"'))

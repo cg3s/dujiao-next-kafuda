@@ -17,7 +17,7 @@ import ListPagination from '@/components/ListPagination.vue'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import MediaPicker from '@/components/admin/MediaPicker.vue'
 import { getImageUrl } from '@/utils/image'
-import { notifyError } from '@/utils/notify'
+import { notifyError, notifySuccess } from '@/utils/notify'
 import { confirmAction } from '@/utils/confirm'
 import { useFormValidation, rules } from '@/composables/useFormValidation'
 
@@ -25,11 +25,13 @@ const { t } = useI18n()
 const route = useRoute()
 const loading = ref(false)
 const submitting = ref(false)
+const quickUpdatingId = ref<number | null>(null)
 const showModal = ref(false)
 const isEditing = ref(false)
 const currentLang = ref('zh-CN')
 
 type BannerDisplayStyle = 'slim' | 'pill' | 'hero' | 'glass'
+type BannerDisplayScope = 'home_only' | 'all_pages'
 
 const languages = computed(() => [
   { code: 'zh-CN', name: t('admin.common.lang.zhCN') },
@@ -67,9 +69,25 @@ const displayStyleOptions = computed<Array<{ value: BannerDisplayStyle; label: s
   { value: 'glass', label: t('admin.banners.styles.glass'), desc: t('admin.banners.styles.glassDesc') },
 ])
 
+const displayScopeOptions = computed<Array<{ value: BannerDisplayScope; label: string; desc: string }>>(() => [
+  { value: 'home_only', label: t('admin.banners.scopes.homeOnly'), desc: t('admin.banners.form.displayScopeHomeHint') },
+  { value: 'all_pages', label: t('admin.banners.scopes.allPages'), desc: t('admin.banners.form.displayScopeAllHint') },
+])
+
+const autoPlayPresets = [0, 3, 5, 8, 10]
+
 const normalizeStyle = (raw?: string): BannerDisplayStyle => {
   if (raw === 'pill' || raw === 'hero' || raw === 'glass') return raw
   return 'slim'
+}
+
+const normalizeScope = (raw?: string): BannerDisplayScope => {
+  return raw === 'all_pages' ? 'all_pages' : 'home_only'
+}
+
+const normalizeAutoPlay = (raw?: number): number => {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return 5
+  return Math.max(0, Math.min(60, Math.round(raw)))
 }
 
 const banners = ref<AdminBanner[]>([])
@@ -90,7 +108,9 @@ const form = reactive({
   name: '',
   position: 'home_hero',
   display_style: 'slim' as BannerDisplayStyle,
+  display_scope: 'home_only' as BannerDisplayScope,
   is_sticky: false,
+  auto_play_seconds: 5,
   title: { 'zh-CN': '', 'zh-TW': '', 'en-US': '' } as LocalizedText,
   subtitle: { 'zh-CN': '', 'zh-TW': '', 'en-US': '' } as LocalizedText,
   image: '',
@@ -126,6 +146,11 @@ const getPositionLabel = (value: string) => {
 const getDisplayStyleLabel = (value?: string) => {
   const normalized = normalizeStyle(value)
   return displayStyleOptions.value.find((item) => item.value === normalized)?.label || normalized
+}
+
+const getDisplayScopeLabel = (value?: string) => {
+  const normalized = normalizeScope(value)
+  return displayScopeOptions.value.find((item) => item.value === normalized)?.label || normalized
 }
 
 const getLinkTypeLabel = (value: string) => {
@@ -208,7 +233,9 @@ const resetForm = () => {
     name: '',
     position: 'home_hero',
     display_style: 'slim' as BannerDisplayStyle,
+    display_scope: 'home_only' as BannerDisplayScope,
     is_sticky: false,
+    auto_play_seconds: 5,
     title: { 'zh-CN': '', 'zh-TW': '', 'en-US': '' },
     subtitle: { 'zh-CN': '', 'zh-TW': '', 'en-US': '' },
     image: '',
@@ -238,7 +265,9 @@ const openEditModal = (banner: AdminBanner) => {
     name: banner.name || '',
     position: banner.position || 'home_hero',
     display_style: normalizeStyle(banner.display_style),
+    display_scope: normalizeScope(banner.display_scope),
     is_sticky: Boolean(banner.is_sticky),
+    auto_play_seconds: normalizeAutoPlay(banner.auto_play_seconds),
     title: {
       'zh-CN': banner.title?.['zh-CN'] || '',
       'zh-TW': banner.title?.['zh-TW'] || '',
@@ -271,7 +300,9 @@ const buildPayload = () => ({
   name: form.name,
   position: form.position,
   display_style: form.display_style,
+  display_scope: form.display_scope,
   is_sticky: form.is_sticky,
+  auto_play_seconds: normalizeAutoPlay(Number(form.auto_play_seconds)),
   title: form.title,
   subtitle: form.subtitle,
   image: form.image,
@@ -284,6 +315,45 @@ const buildPayload = () => ({
   end_at: form.end_at ? toISO(form.end_at) : '',
   sort_order: Number(form.sort_order || 0),
 })
+
+const buildPayloadFromRow = (banner: AdminBanner, patch: Partial<AdminBanner>) => ({
+  name: banner.name || '',
+  position: patch.position ?? banner.position ?? 'home_hero',
+  display_style: normalizeStyle(patch.display_style ?? banner.display_style),
+  display_scope: normalizeScope(patch.display_scope ?? banner.display_scope),
+  is_sticky: patch.is_sticky ?? Boolean(banner.is_sticky),
+  auto_play_seconds: normalizeAutoPlay(patch.auto_play_seconds ?? banner.auto_play_seconds),
+  title: banner.title || { 'zh-CN': '', 'zh-TW': '', 'en-US': '' },
+  subtitle: banner.subtitle || { 'zh-CN': '', 'zh-TW': '', 'en-US': '' },
+  image: banner.image || '',
+  mobile_image: banner.mobile_image || '',
+  link_type: banner.link_type || 'none',
+  link_value: (banner.link_type || 'none') === 'none' ? '' : (banner.link_value || ''),
+  open_in_new_tab: Boolean(banner.open_in_new_tab),
+  is_active: patch.is_active ?? Boolean(banner.is_active),
+  start_at: banner.start_at || '',
+  end_at: banner.end_at || '',
+  sort_order: Number(banner.sort_order || 0),
+})
+
+const quickUpdateBanner = async (banner: AdminBanner, patch: Partial<AdminBanner>) => {
+  if (quickUpdatingId.value === banner.id) return
+  const snapshot: AdminBanner = { ...banner }
+  Object.assign(banner, patch)
+  quickUpdatingId.value = banner.id
+  try {
+    const res = await adminAPI.updateBanner(banner.id, buildPayloadFromRow(snapshot, patch))
+    if (res.data?.data) {
+      Object.assign(banner, res.data.data)
+    }
+    notifySuccess(t('admin.banners.quickUpdateSuccess'))
+  } catch (err: any) {
+    Object.assign(banner, snapshot)
+    notifyError(t('admin.banners.errors.operationFailed', { message: err?.message || '' }))
+  } finally {
+    quickUpdatingId.value = null
+  }
+}
 
 const handleSubmit = async () => {
   if (!validate({ name: form.name, position: form.position, image: form.image } as Record<string, unknown>)) return
@@ -379,18 +449,18 @@ watch(
     </div>
 
     <div class="rounded-xl border border-border bg-card overflow-x-auto">
-      <Table class="min-w-[1020px]">
+      <Table class="min-w-[1160px]">
         <TableHeader class="border-b border-border bg-muted/40 text-xs uppercase text-muted-foreground">
           <TableRow>
-            <TableHead class="px-6 py-3">{{ t('admin.banners.table.id') }}</TableHead>
-            <TableHead class="min-w-[90px] px-6 py-3">{{ t('admin.banners.table.image') }}</TableHead>
-            <TableHead class="min-w-[140px] px-6 py-3">{{ t('admin.banners.table.name') }}</TableHead>
-            <TableHead class="min-w-[100px] px-6 py-3">{{ t('admin.banners.table.position') }}</TableHead>
-            <TableHead class="min-w-[160px] px-6 py-3">{{ t('admin.banners.table.style') }}</TableHead>
-            <TableHead class="min-w-[90px] px-6 py-3">{{ t('admin.banners.table.linkType') }}</TableHead>
-            <TableHead class="px-6 py-3">{{ t('admin.banners.table.sort') }}</TableHead>
-            <TableHead class="min-w-[90px] px-6 py-3">{{ t('admin.banners.table.status') }}</TableHead>
-            <TableHead class="min-w-[140px] px-6 py-3 text-right">{{ t('admin.banners.table.action') }}</TableHead>
+            <TableHead class="px-5 py-3">{{ t('admin.banners.table.id') }}</TableHead>
+            <TableHead class="min-w-[96px] px-4 py-3">{{ t('admin.banners.table.image') }}</TableHead>
+            <TableHead class="min-w-[180px] px-4 py-3">{{ t('admin.banners.table.name') }}</TableHead>
+            <TableHead class="min-w-[140px] px-4 py-3">{{ t('admin.banners.table.position') }}</TableHead>
+            <TableHead class="min-w-[165px] px-4 py-3">{{ t('admin.banners.table.style') }}</TableHead>
+            <TableHead class="min-w-[100px] px-4 py-3">{{ t('admin.banners.table.sticky') }}</TableHead>
+            <TableHead class="px-4 py-3">{{ t('admin.banners.table.sort') }}</TableHead>
+            <TableHead class="min-w-[100px] px-4 py-3">{{ t('admin.banners.table.status') }}</TableHead>
+            <TableHead class="min-w-[140px] px-5 py-3 text-right">{{ t('admin.banners.table.action') }}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody class="divide-y divide-border">
@@ -403,42 +473,81 @@ watch(
             <TableCell colspan="9" class="px-6 py-8 text-center text-muted-foreground">{{ t('admin.banners.empty') }}</TableCell>
           </TableRow>
           <TableRow v-for="banner in banners" :key="banner.id" class="hover:bg-muted/30">
-            <TableCell class="px-6 py-4">
+            <TableCell class="px-5 py-4">
               <IdCell :value="banner.id" />
             </TableCell>
-            <TableCell class="min-w-[90px] px-6 py-4">
-              <img v-if="banner.image" :src="getImageUrl(banner.image)" class="h-14 w-28 shrink-0 rounded object-cover" />
+            <TableCell class="min-w-[96px] px-4 py-4">
+              <img v-if="banner.image" :src="getImageUrl(banner.image)" class="h-12 w-24 shrink-0 rounded-md border border-border/60 object-cover" />
             </TableCell>
-            <TableCell class="min-w-[140px] px-6 py-4">
+            <TableCell class="min-w-[180px] px-4 py-4 space-y-1">
               <div class="break-words font-medium text-foreground">{{ banner.name }}</div>
-              <div class="break-words text-xs text-muted-foreground">{{ getLocalizedText(banner.title) }}</div>
-            </TableCell>
-            <TableCell class="min-w-[100px] px-6 py-4 text-xs text-muted-foreground break-words">
-              <span class="inline-flex rounded-full border border-border bg-secondary/60 px-2.5 py-0.5 font-medium text-foreground">
-                {{ getPositionLabel(banner.position) }}
-              </span>
-            </TableCell>
-            <TableCell class="min-w-[160px] px-6 py-4 text-xs">
-              <div class="flex flex-wrap items-center gap-1.5">
-                <span class="inline-flex rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 font-medium text-primary">
-                  {{ getDisplayStyleLabel(banner.display_style) }}
+              <div v-if="getLocalizedText(banner.title)" class="break-words text-xs text-muted-foreground">{{ getLocalizedText(banner.title) }}</div>
+              <div class="flex flex-wrap items-center gap-1.5 pt-0.5 text-[11px]">
+                <span class="rounded-full border border-border bg-secondary/60 px-2 py-0.5 text-muted-foreground">
+                  {{ getDisplayScopeLabel(banner.display_scope) }}
                 </span>
-                <span
-                  v-if="banner.is_sticky"
-                  class="inline-flex rounded-full border border-amber-500/30 bg-amber-500/12 px-2 py-0.5 font-medium text-amber-700 dark:text-amber-300"
-                >
+                <span class="rounded-full border border-border bg-secondary/60 px-2 py-0.5 font-mono text-muted-foreground">
+                  {{ normalizeAutoPlay(banner.auto_play_seconds) > 0 ? t('admin.banners.badges.autoPlay', { seconds: normalizeAutoPlay(banner.auto_play_seconds) }) : t('admin.banners.badges.autoPlayOff') }}
+                </span>
+                <span class="text-muted-foreground">{{ getLinkTypeLabel(banner.link_type) }}</span>
+              </div>
+            </TableCell>
+            <TableCell class="min-w-[140px] px-4 py-4">
+              <Select
+                :model-value="banner.position || 'home_hero'"
+                :disabled="quickUpdatingId === banner.id"
+                @update:model-value="(val) => quickUpdateBanner(banner, { position: String(val) })"
+              >
+                <SelectTrigger class="h-8 w-[132px] text-xs" :data-testid="`banner-position-${banner.id}`">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem v-for="item in positionOptions" :key="item.value" :value="item.value">{{ item.label }}</SelectItem>
+                </SelectContent>
+              </Select>
+            </TableCell>
+            <TableCell class="min-w-[165px] px-4 py-4">
+              <Select
+                :model-value="normalizeStyle(banner.display_style)"
+                :disabled="quickUpdatingId === banner.id"
+                @update:model-value="(val) => quickUpdateBanner(banner, { display_style: normalizeStyle(String(val)) })"
+              >
+                <SelectTrigger class="h-8 w-[152px] text-xs" :data-testid="`banner-style-${banner.id}`">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem v-for="item in displayStyleOptions" :key="item.value" :value="item.value">{{ item.label }}</SelectItem>
+                </SelectContent>
+              </Select>
+            </TableCell>
+            <TableCell class="min-w-[100px] px-4 py-4">
+              <div class="flex items-center gap-2">
+                <Switch
+                  :model-value="Boolean(banner.is_sticky)"
+                  :disabled="quickUpdatingId === banner.id"
+                  :data-testid="`banner-sticky-${banner.id}`"
+                  @update:model-value="(val) => quickUpdateBanner(banner, { is_sticky: Boolean(val) })"
+                />
+                <span v-if="banner.is_sticky" class="text-[11px] font-medium text-amber-700 dark:text-amber-300">
                   {{ banner.position === 'home_bottom' ? t('admin.banners.badges.floatingBottom') : t('admin.banners.badges.sticky') }}
                 </span>
               </div>
             </TableCell>
-            <TableCell class="min-w-[90px] px-6 py-4 text-xs text-muted-foreground break-words">{{ getLinkTypeLabel(banner.link_type) }}</TableCell>
-            <TableCell class="px-6 py-4 text-xs text-muted-foreground">{{ banner.sort_order || 0 }}</TableCell>
-            <TableCell class="min-w-[90px] px-6 py-4">
-              <span class="inline-flex rounded-full border px-2.5 py-1 text-xs" :class="banner.is_active ? 'text-emerald-700 border-emerald-200 bg-emerald-50 dark:text-emerald-300 dark:border-emerald-500/30 dark:bg-emerald-500/10' : 'text-muted-foreground border-border bg-muted/30'">
-                {{ banner.is_active ? t('admin.common.enabled') : t('admin.common.disabled') }}
-              </span>
+            <TableCell class="px-4 py-4 text-xs text-muted-foreground font-mono">{{ banner.sort_order || 0 }}</TableCell>
+            <TableCell class="min-w-[100px] px-4 py-4">
+              <div class="flex items-center gap-2">
+                <Switch
+                  :model-value="Boolean(banner.is_active)"
+                  :disabled="quickUpdatingId === banner.id"
+                  :data-testid="`banner-active-${banner.id}`"
+                  @update:model-value="(val) => quickUpdateBanner(banner, { is_active: Boolean(val) })"
+                />
+                <span class="text-xs" :class="banner.is_active ? 'text-emerald-700 dark:text-emerald-300 font-medium' : 'text-muted-foreground'">
+                  {{ banner.is_active ? t('admin.common.enabled') : t('admin.common.disabled') }}
+                </span>
+              </div>
             </TableCell>
-            <TableCell class="min-w-[140px] px-6 py-4 text-right">
+            <TableCell class="min-w-[140px] px-5 py-4 text-right">
               <div class="flex flex-wrap items-center justify-end gap-2">
                 <Button size="sm" variant="outline" @click="openEditModal(banner)">{{ t('admin.banners.actions.edit') }}</Button>
                 <Button size="sm" variant="destructive" @click="handleDelete(banner)">{{ t('admin.banners.actions.delete') }}</Button>
@@ -512,7 +621,6 @@ watch(
                   :class="form.display_style === opt.value ? 'border-primary bg-primary/8 ring-1 ring-primary/40' : 'border-border bg-card hover:border-primary/40'"
                   @click="form.display_style = opt.value"
                 >
-                  <!-- Mini wireframe illustration per style -->
                   <div v-if="opt.value === 'slim'" class="h-10 rounded-lg bg-gradient-to-r from-slate-900 via-slate-800 to-indigo-900 p-1.5 flex items-end justify-between">
                     <span class="h-1.5 w-12 rounded bg-white/80" />
                     <span class="h-2.5 w-6 rounded-full bg-white" />
@@ -546,24 +654,72 @@ watch(
               </div>
             </div>
 
-            <!-- Sticky / Floating Toggle -->
-            <div class="md:col-span-2 rounded-xl border border-border bg-secondary/35 px-4 py-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <div class="space-y-0.5">
-                <div class="text-xs font-semibold text-foreground">{{ t('admin.banners.form.isSticky') }}</div>
-                <p class="text-xs text-muted-foreground">
-                  {{ form.position === 'home_bottom' ? t('admin.banners.form.stickyHintBottom') : t('admin.banners.form.stickyHintTop') }}
-                </p>
+            <!-- Display Scope Picker -->
+            <div class="md:col-span-2 space-y-2">
+              <label class="block text-xs font-medium text-muted-foreground">{{ t('admin.banners.form.displayScope') }}</label>
+              <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <button
+                  v-for="opt in displayScopeOptions"
+                  :key="opt.value"
+                  type="button"
+                  class="rounded-xl border p-3 text-left transition-all"
+                  :class="form.display_scope === opt.value ? 'border-primary bg-primary/8 ring-1 ring-primary/40' : 'border-border bg-card hover:border-primary/40'"
+                  @click="form.display_scope = opt.value"
+                >
+                  <div class="text-xs font-semibold text-foreground">{{ opt.label }}</div>
+                  <div class="mt-0.5 text-[11px] text-muted-foreground leading-relaxed">{{ opt.desc }}</div>
+                </button>
               </div>
-              <Switch v-model="form.is_sticky" />
+            </div>
+
+            <!-- Auto-Play Seconds + Sticky Toggle -->
+            <div class="rounded-xl border border-border bg-secondary/35 px-4 py-3 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <label class="text-xs font-semibold text-foreground">{{ t('admin.banners.form.autoPlaySeconds') }}</label>
+                <Input
+                  v-model.number="form.auto_play_seconds"
+                  type="number"
+                  min="0"
+                  max="60"
+                  class="h-8 w-20 text-center font-mono text-xs"
+                />
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                <button
+                  v-for="sec in autoPlayPresets"
+                  :key="sec"
+                  type="button"
+                  class="rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors"
+                  :class="Number(form.auto_play_seconds) === sec ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card text-muted-foreground hover:border-primary/50'"
+                  @click="form.auto_play_seconds = sec"
+                >
+                  {{ sec === 0 ? t('admin.banners.form.autoPlayOff') : `${sec}s` }}
+                </button>
+              </div>
+              <p class="text-[11px] text-muted-foreground leading-relaxed">{{ t('admin.banners.form.autoPlayHint') }}</p>
+            </div>
+
+            <div class="rounded-xl border border-border bg-secondary/35 px-4 py-3 flex flex-col justify-between gap-2">
+              <div class="flex items-center justify-between gap-3">
+                <div class="text-xs font-semibold text-foreground">{{ t('admin.banners.form.isSticky') }}</div>
+                <Switch v-model="form.is_sticky" />
+              </div>
+              <p class="text-[11px] text-muted-foreground leading-relaxed">
+                {{ form.position === 'home_bottom' ? t('admin.banners.form.stickyHintBottom') : t('admin.banners.form.stickyHintTop') }}
+              </p>
             </div>
 
             <!-- Live WYSIWYG Preview -->
             <div class="md:col-span-2 rounded-xl border border-dashed border-border bg-muted/20 p-3.5 space-y-2.5">
               <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span class="font-semibold text-foreground">{{ t('admin.banners.form.previewTitle') }}</span>
-                <div class="flex items-center gap-1.5">
+                <div class="flex flex-wrap items-center gap-1.5">
                   <span class="rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-foreground">{{ getPositionLabel(form.position) }}</span>
                   <span class="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">{{ getDisplayStyleLabel(form.display_style) }}</span>
+                  <span class="rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-muted-foreground">{{ getDisplayScopeLabel(form.display_scope) }}</span>
+                  <span class="rounded-full bg-secondary px-2 py-0.5 font-mono text-[11px] text-muted-foreground">
+                    {{ normalizeAutoPlay(Number(form.auto_play_seconds)) > 0 ? t('admin.banners.badges.autoPlay', { seconds: normalizeAutoPlay(Number(form.auto_play_seconds)) }) : t('admin.banners.badges.autoPlayOff') }}
+                  </span>
                   <span v-if="form.is_sticky" class="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
                     {{ form.position === 'home_bottom' ? t('admin.banners.badges.floatingBottom') : t('admin.banners.badges.sticky') }}
                   </span>

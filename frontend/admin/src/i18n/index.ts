@@ -2319,6 +2319,7 @@ const messages = {
           activeNow: '立即上架',
         },
         confirmDelete: '确认删除商品 “{name}”？',
+        quickUpdateSuccess: 'Banner 配置已实时生效',
         errors: {
           operationFailed: '操作失败：{message}',
           deleteFailed: '删除失败：{message}',
@@ -2407,6 +2408,7 @@ const messages = {
           sortTip: '数值越大越靠前',
         },
         confirmDelete: '确认删除分类 “{name}”？',
+        quickUpdateSuccess: 'Banner 配置已实时生效',
         errors: {
           operationFailed: '操作失败：{message}',
           deleteFailed: '删除失败：{message}',
@@ -2437,6 +2439,12 @@ const messages = {
         badges: {
           sticky: '吸顶固定',
           floatingBottom: '底部悬浮',
+          autoPlay: '{seconds}s 轮播',
+          autoPlayOff: '手动切换',
+        },
+        scopes: {
+          homeOnly: '仅首页',
+          allPages: '全站页面',
         },
         linkTypes: {
           none: '不跳转',
@@ -2453,7 +2461,8 @@ const messages = {
           image: '图片',
           name: '名称',
           position: '投放位',
-          style: '样式与效果',
+          style: '视觉样式',
+          sticky: '吸顶 / 悬浮',
           linkType: '跳转类型',
           sort: '排序',
           status: '状态',
@@ -2475,6 +2484,12 @@ const messages = {
           position: '摆放位置',
           positionPlaceholder: '选择摆放位置',
           displayStyle: '视觉样式',
+          displayScope: '展示页面范围',
+          displayScopeHomeHint: '仅在站点首页展示，不打扰商品详情与功能页',
+          displayScopeAllHint: '首页及商品列表、商品详情、接码页等全站页面均展示（结算与支付页自动避让）',
+          autoPlaySeconds: '自动轮播间隔（秒）',
+          autoPlayHint: '多张 Banner 时生效；填 0 表示关闭自动轮播（范围 0–60 秒）',
+          autoPlayOff: '不轮播',
           isSticky: '开启吸顶 / 悬浮固定',
           stickyHintTop: '首页顶部 + 吸顶：滚轮下滑时自动收缩固定在导航栏下方（用户可点 × 临时关闭）',
           stickyHintBottom: '首页底部 + 悬浮：固定在页面底部形成悬浮活动条（用户可点 × 临时关闭）',
@@ -2500,6 +2515,7 @@ const messages = {
           activeNow: '立即启用',
           openInNewTab: '新窗口打开',
         },
+        quickUpdateSuccess: 'Banner 配置已实时生效',
         errors: {
           operationFailed: '操作失败：{message}',
           deleteFailed: '删除失败：{message}',
@@ -8023,6 +8039,7 @@ const messages = {
           activeNow: '立即上架',
         },
         confirmDelete: '確認刪除商品 “{name}”？',
+        quickUpdateSuccess: 'Banner 設定已即時生效',
         errors: {
           operationFailed: '操作失敗：{message}',
           deleteFailed: '刪除失敗：{message}',
@@ -8111,6 +8128,7 @@ const messages = {
           sortTip: '數值越大越靠前',
         },
         confirmDelete: '確認刪除分類 “{name}”？',
+        quickUpdateSuccess: 'Banner 設定已即時生效',
         errors: {
           operationFailed: '操作失敗：{message}',
           deleteFailed: '刪除失敗：{message}',
@@ -8141,6 +8159,12 @@ const messages = {
         badges: {
           sticky: '吸頂固定',
           floatingBottom: '底部懸浮',
+          autoPlay: '{seconds}s 輪播',
+          autoPlayOff: '手動切換',
+        },
+        scopes: {
+          homeOnly: '僅首頁',
+          allPages: '全站頁面',
         },
         linkTypes: {
           none: '不跳轉',
@@ -8157,7 +8181,8 @@ const messages = {
           image: '圖片',
           name: '名稱',
           position: '投放位',
-          style: '樣式與效果',
+          style: '視覺樣式',
+          sticky: '吸頂 / 懸浮',
           linkType: '跳轉類型',
           sort: '排序',
           status: '狀態',
@@ -8179,6 +8204,12 @@ const messages = {
           position: '擺放位置',
           positionPlaceholder: '選擇擺放位置',
           displayStyle: '視覺樣式',
+          displayScope: '展示頁面範圍',
+          displayScopeHomeHint: '僅在站點首頁展示，不打擾商品詳情與功能頁',
+          displayScopeAllHint: '首頁及商品列表、商品詳情、接碼頁等全站頁面均展示（結算與支付頁自動避讓）',
+          autoPlaySeconds: '自動輪播間隔（秒）',
+          autoPlayHint: '多張 Banner 時生效；填 0 表示關閉自動輪播（範圍 0–60 秒）',
+          autoPlayOff: '不輪播',
           isSticky: '開啟吸頂 / 懸浮固定',
           stickyHintTop: '首頁頂部 + 吸頂：滾輪下滑時自動收縮固定在導覽列下方（使用者可點 × 暫時關閉）',
           stickyHintBottom: '首頁底部 + 懸浮：固定在頁面底部形成懸浮活動條（使用者可點 × 暫時關閉）',
@@ -8204,6 +8235,7 @@ const messages = {
           activeNow: '立即啟用',
           openInNewTab: '新視窗開啟',
         },
+        quickUpdateSuccess: 'Banner 設定已即時生效',
         errors: {
           operationFailed: '操作失敗：{message}',
           deleteFailed: '刪除失敗：{message}',
@@ -13727,6 +13759,7 @@ const messages = {
           activeNow: 'Publish immediately',
         },
         confirmDelete: 'Delete product \"{name}\"?',
+        quickUpdateSuccess: 'Banner settings updated',
         errors: {
           operationFailed: 'Operation failed: {message}',
           deleteFailed: 'Delete failed: {message}',
@@ -13815,6 +13848,7 @@ const messages = {
           sortTip: 'Higher value appears earlier',
         },
         confirmDelete: 'Delete category \"{name}\"?',
+        quickUpdateSuccess: 'Banner settings updated',
         errors: {
           operationFailed: 'Operation failed: {message}',
           deleteFailed: 'Delete failed: {message}',
@@ -13845,6 +13879,12 @@ const messages = {
         badges: {
           sticky: 'Sticky',
           floatingBottom: 'Floating',
+          autoPlay: '{seconds}s auto',
+          autoPlayOff: 'Manual',
+        },
+        scopes: {
+          homeOnly: 'Home Only',
+          allPages: 'All Pages',
         },
         linkTypes: {
           none: 'No link',
@@ -13861,7 +13901,8 @@ const messages = {
           image: 'Image',
           name: 'Name',
           position: 'Position',
-          style: 'Style & Effects',
+          style: 'Visual Style',
+          sticky: 'Sticky / Float',
           linkType: 'Link type',
           sort: 'Sort',
           status: 'Status',
@@ -13883,6 +13924,12 @@ const messages = {
           position: 'Placement',
           positionPlaceholder: 'Select placement',
           displayStyle: 'Visual style',
+          displayScope: 'Visibility scope',
+          displayScopeHomeHint: 'Shows on homepage only; keeps product and tool pages clean',
+          displayScopeAllHint: 'Shows on homepage, catalog, product detail, and SMS pages (skips checkout/payment)',
+          autoPlaySeconds: 'Auto-play interval (seconds)',
+          autoPlayHint: 'Applies when multiple banners share a slot; set 0 to disable auto-play (0–60s)',
+          autoPlayOff: 'Off',
           isSticky: 'Enable sticky / floating bar',
           stickyHintTop: 'Home Top + Sticky: auto-compacts into a sleek bar below the navbar on scroll (dismissible)',
           stickyHintBottom: 'Home Bottom + Floating: floats cleanly at the bottom of the viewport (dismissible)',
@@ -13908,6 +13955,7 @@ const messages = {
           activeNow: 'Enable now',
           openInNewTab: 'Open in new tab',
         },
+        quickUpdateSuccess: 'Banner settings updated',
         errors: {
           operationFailed: 'Operation failed: {message}',
           deleteFailed: 'Delete failed: {message}',
@@ -14622,6 +14670,7 @@ const messages = {
           relatedProductsRemove: 'Remove',
         },
         confirmDelete: 'Delete post \"{name}\"?',
+        quickUpdateSuccess: 'Banner settings updated',
         errors: {
           operationFailed: 'Operation failed: {message}',
           deleteFailed: 'Delete failed: {message}',

@@ -242,7 +242,21 @@
 
     <!-- Page Body -->
     <main class="flex-1">
+      <StorefrontBanner
+        v-if="showGlobalBanner"
+        position="home_hero"
+        scope="global_only"
+        default-style="pill"
+        class="au-container pt-4"
+      />
       <slot />
+      <StorefrontBanner
+        v-if="showGlobalBanner"
+        position="home_bottom"
+        scope="global_only"
+        default-style="slim"
+        class="au-container pb-4 pt-6"
+      />
     </main>
 
     <!-- Global Pre-Footer Gradient CTA Banner -->
@@ -411,6 +425,8 @@ import { useTheme } from '../../../utils/theme'
 import AuroraFloatingSupport from '../components/AuroraFloatingSupport.vue'
 import AuroraWelcomeModal from '../components/AuroraWelcomeModal.vue'
 import AuroraEdgePromoTab from '../components/AuroraEdgePromoTab.vue'
+import StorefrontBanner from '../../../components/StorefrontBanner.vue'
+import { isStorefrontGlobalBannerRoute } from '../../../utils/storefrontBanner'
 import { buildAuroraThemeVars, isSafeAuroraHref, readAuroraConfig, resolveAuroraLocalized } from '../utils/auroraConfig'
 import '../styles/aurora.css'
 
@@ -431,6 +447,7 @@ const {
 
 const mobileOpen = ref(false)
 const langOpen = ref(false)
+const showGlobalBanner = computed(() => isStorefrontGlobalBannerRoute(route.name, route.path))
 
 const languages = [
   { code: 'zh-CN', name: '简体中文', short: '简体' },

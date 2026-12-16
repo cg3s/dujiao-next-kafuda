@@ -433,7 +433,9 @@ export interface AdminBanner {
   name: string
   position: string
   display_style?: 'slim' | 'pill' | 'hero' | 'glass' | string
+  display_scope?: 'home_only' | 'all_pages' | string
   is_sticky?: boolean
+  auto_play_seconds?: number
   title: LocalizedText
   subtitle: LocalizedText
   image: string

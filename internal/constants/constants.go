@@ -643,6 +643,18 @@ const (
 	BannerDisplayStyleGlass = "glass"
 )
 
+// Banner 展示范围常量
+const (
+	BannerDisplayScopeHomeOnly = "home_only"
+	BannerDisplayScopeAllPages = "all_pages"
+)
+
+// Banner 默认轮播间隔（秒）
+const (
+	BannerDefaultAutoPlaySeconds = 5
+	BannerMaxAutoPlaySeconds     = 60
+)
+
 // Banner 跳转类型常量
 const (
 	BannerLinkTypeNone     = "none"

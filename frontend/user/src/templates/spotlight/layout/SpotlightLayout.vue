@@ -465,7 +465,21 @@
 
     <!-- Main Content -->
     <main class="flex flex-1 flex-col">
+      <StorefrontBanner
+        v-if="showGlobalBanner"
+        position="home_hero"
+        scope="global_only"
+        default-style="pill"
+        class="sp-container pt-4"
+      />
       <slot />
+      <StorefrontBanner
+        v-if="showGlobalBanner"
+        position="home_bottom"
+        scope="global_only"
+        default-style="slim"
+        class="sp-container pb-6 pt-2"
+      />
     </main>
 
     <!-- Ultra-Minimal Single-Bar Footer -->
@@ -520,6 +534,8 @@ import {
 } from 'lucide-vue-next'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import BackToTop from '../../../components/BackToTop.vue'
+import StorefrontBanner from '../../../components/StorefrontBanner.vue'
+import { isStorefrontGlobalBannerRoute } from '../../../utils/storefrontBanner'
 import { useAppStore } from '../../../stores/app'
 import { useCartStore } from '../../../stores/cart'
 import { useUserAuthStore } from '../../../stores/userAuth'
@@ -573,6 +589,7 @@ const {
 } = useFooterConfig({ includeNotice: true })
 
 const drawerOpen = ref(false)
+const showGlobalBanner = computed(() => isStorefrontGlobalBannerRoute(route.name, route.path))
 const exploreOpen = ref(false)
 const langOpen = ref(false)
 

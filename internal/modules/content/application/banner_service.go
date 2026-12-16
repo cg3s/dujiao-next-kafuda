@@ -13,21 +13,23 @@ import (
 
 // BannerInput 描述 Banner 创建和更新所需字段。
 type BannerInput struct {
-	Name         string
-	Position     string
-	DisplayStyle string
-	IsSticky     *bool
-	TitleJSON    map[string]interface{}
-	SubtitleJSON map[string]interface{}
-	Image        string
-	MobileImage  string
-	LinkType     string
-	LinkValue    string
-	OpenInNewTab *bool
-	IsActive     *bool
-	StartAt      *time.Time
-	EndAt        *time.Time
-	SortOrder    int
+	Name            string
+	Position        string
+	DisplayStyle    string
+	DisplayScope    string
+	IsSticky        *bool
+	AutoPlaySeconds *int
+	TitleJSON       map[string]interface{}
+	SubtitleJSON    map[string]interface{}
+	Image           string
+	MobileImage     string
+	LinkType        string
+	LinkValue       string
+	OpenInNewTab    *bool
+	IsActive        *bool
+	StartAt         *time.Time
+	EndAt           *time.Time
+	SortOrder       int
 }
 
 // AdminBannerQuery 描述后台 Banner 列表查询。
@@ -143,6 +145,7 @@ func buildBannerEntity(input BannerInput, existing *domain.Banner) (*domain.Bann
 
 	position := normalizeBannerPosition(input.Position)
 	displayStyle := normalizeBannerDisplayStyle(input.DisplayStyle)
+	displayScope := normalizeBannerDisplayScope(input.DisplayScope)
 	linkType := normalizeBannerLinkType(input.LinkType)
 	if linkType == "" {
 		return nil, contract.ErrInvalidBanner
@@ -160,19 +163,25 @@ func buildBannerEntity(input BannerInput, existing *domain.Banner) (*domain.Bann
 	}
 
 	if existing == nil {
+		autoPlay := constants.BannerDefaultAutoPlaySeconds
+		if input.AutoPlaySeconds != nil {
+			autoPlay = clampBannerAutoPlaySeconds(*input.AutoPlaySeconds)
+		}
 		banner := &domain.Banner{
-			Name:         name,
-			Position:     position,
-			DisplayStyle: displayStyle,
-			TitleJSON:    normalizeMultiLangJSON(input.TitleJSON),
-			SubtitleJSON: normalizeMultiLangJSON(input.SubtitleJSON),
-			Image:        image,
-			MobileImage:  strings.TrimSpace(input.MobileImage),
-			LinkType:     linkType,
-			LinkValue:    linkValue,
-			StartAt:      input.StartAt,
-			EndAt:        input.EndAt,
-			SortOrder:    input.SortOrder,
+			Name:            name,
+			Position:        position,
+			DisplayStyle:    displayStyle,
+			DisplayScope:    displayScope,
+			AutoPlaySeconds: autoPlay,
+			TitleJSON:       normalizeMultiLangJSON(input.TitleJSON),
+			SubtitleJSON:    normalizeMultiLangJSON(input.SubtitleJSON),
+			Image:           image,
+			MobileImage:     strings.TrimSpace(input.MobileImage),
+			LinkType:        linkType,
+			LinkValue:       linkValue,
+			StartAt:         input.StartAt,
+			EndAt:           input.EndAt,
+			SortOrder:       input.SortOrder,
 		}
 		if input.IsSticky != nil {
 			banner.IsSticky = *input.IsSticky
@@ -191,6 +200,12 @@ func buildBannerEntity(input BannerInput, existing *domain.Banner) (*domain.Bann
 	existing.Name = name
 	existing.Position = position
 	existing.DisplayStyle = displayStyle
+	if strings.TrimSpace(input.DisplayScope) != "" || existing.DisplayScope == "" {
+		existing.DisplayScope = displayScope
+	}
+	if input.AutoPlaySeconds != nil {
+		existing.AutoPlaySeconds = clampBannerAutoPlaySeconds(*input.AutoPlaySeconds)
+	}
 	existing.TitleJSON = normalizeMultiLangJSON(input.TitleJSON)
 	existing.SubtitleJSON = normalizeMultiLangJSON(input.SubtitleJSON)
 	existing.Image = image
@@ -232,6 +247,23 @@ func normalizeBannerDisplayStyle(raw string) string {
 	default:
 		return constants.BannerDisplayStyleSlim
 	}
+}
+
+func normalizeBannerDisplayScope(raw string) string {
+	if strings.ToLower(strings.TrimSpace(raw)) == constants.BannerDisplayScopeAllPages {
+		return constants.BannerDisplayScopeAllPages
+	}
+	return constants.BannerDisplayScopeHomeOnly
+}
+
+func clampBannerAutoPlaySeconds(raw int) int {
+	if raw <= 0 {
+		return 0
+	}
+	if raw > constants.BannerMaxAutoPlaySeconds {
+		return constants.BannerMaxAutoPlaySeconds
+	}
+	return raw
 }
 
 func normalizeBannerLinkType(raw string) string {
