@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
+import { adminUrl } from '@/utils/adminBase'
 
 type SupportedLanguage = 'zh-CN' | 'zh-TW' | 'en-US'
 type LocalizedField = Record<SupportedLanguage, string>
@@ -50,7 +51,6 @@ const state = reactive({
   pinned_slugs_text: '',
   show_all_products_entry: true,
   hide_empty_categories: true,
-  rebate_dock: true,
   details_display_mode: 'drawer' as 'drawer' | 'inline',
   buy_card_promise: createLocalized(),
   product_tag_styles: [] as ProductTagStyle[],
@@ -67,7 +67,6 @@ const hydrate = (raw: Record<string, unknown> | undefined) => {
     : ''
   state.show_all_products_entry = cfg.show_all_products_entry !== false
   state.hide_empty_categories = cfg.hide_empty_categories !== false
-  state.rebate_dock = cfg.rebate_dock !== false
   state.details_display_mode = cfg.details_display_mode === 'inline' ? 'inline' : 'drawer'
   state.buy_card_promise = createLocalized(cfg.buy_card_promise)
   state.product_tag_styles = Array.isArray(cfg.product_tag_styles)
@@ -128,7 +127,8 @@ const buildSpotlightPayload = (): Record<string, unknown> => {
     pinned_product_slugs: pinned,
     show_all_products_entry: state.show_all_products_entry,
     hide_empty_categories: state.hide_empty_categories,
-    rebate_dock: state.rebate_dock,
+    // Retain the prior choice for stores that have not saved the new rebate settings yet.
+    rebate_dock: props.modelValue.rebate_dock !== false,
     details_display_mode: state.details_display_mode === 'inline' ? 'inline' : 'drawer',
     product_tag_styles: state.product_tag_styles
       .filter((item) => item.tag.trim())
@@ -244,11 +244,9 @@ defineExpose({ buildSpotlightPayload })
         </div>
 
         <div class="flex items-center justify-between gap-3 rounded-lg border border-border p-3.5 md:col-span-3">
-          <div>
-            <Label for="sp-rebate-dock" class="text-sm font-medium">{{ t('admin.settings.spotlight.rebateDock') }}</Label>
-            <p id="sp-rebate-dock-hint" class="mt-1 text-xs leading-relaxed text-muted-foreground">{{ t('admin.settings.spotlight.rebateDockHint') }}</p>
-          </div>
-          <Switch id="sp-rebate-dock" v-model="state.rebate_dock" aria-describedby="sp-rebate-dock-hint" />
+          <p class="text-xs leading-relaxed text-muted-foreground">{{ t('admin.settings.spotlight.rebateDockHint') }}</p>
+          <a :href="adminUrl('/affiliates/rebate-bar')" target="_blank" rel="noopener noreferrer"
+            class="shrink-0 text-sm font-medium text-primary hover:underline">{{ t('admin.navItems.affiliateRebateBar') }}</a>
         </div>
       </div>
 

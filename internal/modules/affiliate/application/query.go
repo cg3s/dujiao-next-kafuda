@@ -24,6 +24,7 @@ const RebateBarPageSize = 12
 // GetPublicRebateBar 独立读取两个开关，任何一个关闭都不向访客暴露历史记录。
 func (s *Service) GetPublicRebateBar(page, pageSize int) (RebateBar, error) {
 	out := RebateBar{Settings: settingscontract.DefaultRebateBarSetting(), Items: []RebateBarItem{}}
+	out.Settings.Spotlight.InviteEnabled = false
 	if s == nil || s.settings == nil || s.repo == nil {
 		return out, nil
 	}

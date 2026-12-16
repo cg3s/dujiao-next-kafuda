@@ -327,6 +327,29 @@ export interface AdminAffiliateSetting {
   withdraw_channels: string[]
 }
 
+export interface AffiliateRebateCopy {
+  title: string
+  earned: string
+  anonymous: string
+  invite: string
+  share: string
+  how: string
+  guide: string
+  description: string
+  go: string
+}
+
+export interface AffiliateRebateSpotlight {
+  mode: 'stage' | 'side' | 'inline'
+  rotate: boolean
+  interval_ms: number
+  page_size: number
+  invite_enabled: boolean
+  invite_image: string
+  invite_path: string
+  copy: Record<'zh-CN' | 'zh-TW' | 'en-US', AffiliateRebateCopy>
+}
+
 export interface AffiliateRebateBarSetting {
   enabled: boolean
   position: 'above' | 'middle' | 'below'
@@ -338,6 +361,7 @@ export interface AffiliateRebateBarSetting {
   show_avatar: boolean
   show_time: boolean
   show_more: boolean
+  spotlight: AffiliateRebateSpotlight
 }
 
 export interface ComplianceStatus {

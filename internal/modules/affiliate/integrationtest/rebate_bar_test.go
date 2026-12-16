@@ -26,10 +26,14 @@ import (
 type rebateTestStore struct {
 	affiliatecontract.Store
 	calls int
+	empty bool
 }
 
 func (r *rebateTestStore) ListPublicRebates(page, size int) ([]affiliatecontract.PublicRebate, int64, error) {
 	r.calls++
+	if r.empty {
+		return nil, 0, nil
+	}
 	return []affiliatecontract.PublicRebate{{
 		AffiliateProfileID: 784104, OrderID: uint(987650 + page),
 		Amount: money.FromDecimal(decimal.New(128, -2)), Currency: "CNY",
@@ -73,6 +77,21 @@ func TestRebateBarAdminAndPublicRoutes(t *testing.T) {
 	if cfg["enabled"] != false || cfg["interval_ms"] != float64(4500) || cfg["position"] != "middle" {
 		t.Fatalf("unsafe defaults: %v", cfg)
 	}
+	spot := cfg["spotlight"].(map[string]any)
+	if len(spot) != 8 || spot["mode"] != "stage" || spot["rotate"] != true ||
+		spot["interval_ms"] != float64(10000) || spot["page_size"] != float64(3) ||
+		spot["invite_enabled"] != true || spot["invite_image"] != "" || spot["invite_path"] != "/me/affiliate" {
+		t.Fatalf("unexpected spotlight defaults: %v", spot)
+	}
+	localized := spot["copy"].(map[string]any)
+	for _, lang := range []string{"zh-CN", "zh-TW", "en-US"} {
+		fields := localized[lang].(map[string]any)
+		for _, key := range []string{"title", "earned", "anonymous", "invite", "share", "how", "guide", "description", "go"} {
+			if fields[key] != "" {
+				t.Fatalf("missing or nonempty copy %s.%s", lang, key)
+			}
+		}
+	}
 	assertOff := func() {
 		t.Helper()
 		current := store.calls
@@ -80,9 +99,16 @@ func TestRebateBarAdminAndPublicRoutes(t *testing.T) {
 		if data["settings"].(map[string]any)["enabled"] != false || len(data["items"].([]any)) != 0 || data["total"] != float64(0) || current != store.calls {
 			t.Fatalf("disabled feed read or exposed commissions: %v", data)
 		}
+		hidden := data["settings"].(map[string]any)["spotlight"].(map[string]any)
+		if hidden["invite_enabled"] != false || hidden["invite_image"] != "" ||
+			hidden["copy"].(map[string]any)["zh-CN"].(map[string]any)["title"] != "" {
+			t.Fatalf("disabled feed exposed invite data: %v", hidden)
+		}
 	}
 	assertOff()
 	cfg["enabled"], cfg["style"] = true, "cards"
+	spot["mode"], spot["invite_image"] = "side", "/uploads/common/invite.png"
+	localized["zh-CN"].(map[string]any)["title"] = "邀请好友"
 	call("PUT", admin, cfg, 0, false)
 	assertOff() // 返利总开关尚未启用
 	if _, err := settings.UpdateAffiliateSetting(settingsintegration.AffiliateSetting{Enabled: true, CommissionRate: 8}); err != nil {
@@ -105,6 +131,21 @@ func TestRebateBarAdminAndPublicRoutes(t *testing.T) {
 		len(get(public + "?page=2")["items"].([]any)) != 0 || store.calls != 1 {
 		t.Fatalf("cached response ignored visibility changes: %v", limited)
 	}
+	store.empty = true
+	// 使用非缓存页大小，确认没有返利记录时仍下发独立的邀请配置。
+	empty := get(public + "?page_size=6")
+	active := empty["settings"].(map[string]any)["spotlight"].(map[string]any)
+	if len(empty["items"].([]any)) != 0 || empty["total"] != float64(0) ||
+		active["invite_enabled"] != true || active["mode"] != "side" || active["invite_image"] != spot["invite_image"] ||
+		active["copy"].(map[string]any)["zh-CN"].(map[string]any)["title"] != "邀请好友" {
+		t.Fatalf("empty feed lost invitation settings: %v", empty)
+	}
+	spot["invite_path"] = "//invalid.example"
+	call("PUT", admin, cfg, response.CodeBadRequest, false)
+	if get(admin)["spotlight"].(map[string]any)["invite_path"] != "/me/affiliate" {
+		t.Fatal("unsafe invite path overwrote settings")
+	}
+	spot["invite_path"] = "/me/affiliate"
 	cfg["enabled"] = false
 	call("PUT", admin, cfg, 0, false)
 	assertOff()

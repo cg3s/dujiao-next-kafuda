@@ -5,7 +5,6 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   filterBannersByScope,
-  isReferralBanner,
   isStorefrontGlobalBannerRoute,
   normalizeBannerList,
   resolveBannerAutoPlayMs,
@@ -88,16 +87,11 @@ test('normalizeBannerList and stepBannerIndex sanitize payloads and wrap cleanly
   assert.equal(stepBannerIndex(0, 1, 0), 0)
 })
 
-test('the dock matches only the internal referral center, independent of the banner language or ID', () => {
-  const internal = { link_type: 'internal', title: { 'zh-CN': '邀请返利' } }
-  for (const link_value of ['/me/affiliate', 'me/affiliate/', '/me/affiliate?from=home', '/me/affiliate/#guide']) {
-    assert.equal(isReferralBanner({ ...internal, link_value }), true)
-  }
-  for (const link_value of ['/me/affiliates', '/me/affiliate/settings', '/auth/register?redirect=/me/affiliate',
-    '/promotions', 'https://example.org/me/affiliate', '//example.org/me/affiliate', 'javascript:void(0)', '']) {
-    assert.equal(isReferralBanner({ ...internal, link_value }), false)
-  }
-  assert.equal(isReferralBanner({ link_type: 'none', link_value: '/me/affiliate' }), false)
+test('referral links keep their place in the home banner carousel', () => {
+  const destinations = ['/me/affiliate', '/promotions', '/me/affiliate?from=home', '/me/affiliate/#guide']
+  const banners = destinations.map(link_value => ({ link_type: 'internal', link_value, title: { 'zh-CN': '推广' } }))
+  const visible = filterBannersByScope(normalizeBannerList(banners), 'home')
+  assert.deepEqual(visible.map(banner => resolveBannerLink(banner).href), destinations)
 })
 
 test('resolveBannerStyle and resolveBannerStickyMode honor dynamic admin configuration', () => {

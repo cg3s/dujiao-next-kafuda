@@ -11,9 +11,15 @@ vi.mock('@/api/admin', () => ({ adminAPI: api }))
 vi.mock('@/stores/auth', () => ({ useAdminAuthStore: () => auth }))
 vi.mock('@/utils/notify', () => notice)
 
+const emptyText = { title: '', earned: '', anonymous: '', invite: '', share: '', how: '', guide: '', description: '', go: '' }
 const defaults = {
   enabled: false, position: 'middle', style: 'strip', effect: 'up', interval_ms: 4500,
   color: 'green', radius: 16, show_avatar: true, show_time: true, show_more: true,
+  spotlight: {
+    mode: 'stage', rotate: true, interval_ms: 10000, page_size: 3,
+    invite_enabled: true, invite_image: '', invite_path: '/me/affiliate',
+    copy: { 'zh-CN': emptyText, 'zh-TW': emptyText, 'en-US': emptyText },
+  },
 }
 const host = document.createElement('div')
 let app: App
@@ -27,6 +33,13 @@ const mount = async () => {
 const button = (text: string) => [...host.querySelectorAll('button')].find(el => el.textContent?.trim() === text)
 const click = async (text: string) => {
   button(text)!.click()
+  await nextTick()
+  await nextTick()
+}
+const change = async (selector: string, value: string) => {
+  const field = host.querySelector<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(selector)!
+  field.value = value
+  field.dispatchEvent(new Event(field.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }))
   await nextTick()
   await nextTick()
 }
@@ -48,7 +61,8 @@ it('previews changes locally, saves all options and restores defaults only on ex
   await mount()
   expect(host.querySelector('.feed')).toBeNull()
   host.querySelector<HTMLButtonElement>('[role=switch]')!.click()
-  await click('横幅上方')
+  await click('独立返利栏')
+  await click('首页顶部')
   await click('返利列表')
   host.querySelector<HTMLButtonElement>('[aria-label=宝石蓝]')!.click()
   const timer = host.querySelector<HTMLInputElement>('[type=range]')!
@@ -58,15 +72,16 @@ it('previews changes locally, saves all options and restores defaults only on ex
   await nextTick()
   const feed = host.querySelector('[data-position=above][data-style=list][data-color=blue]')!
   expect(feed.querySelectorAll('.entry')).toHaveLength(3)
-  expect(feed.querySelector('.face')).toBeNull()
+  expect(feed.querySelector('.entry svg')).toBeNull()
   await click('查看全部')
-  expect(feed.querySelectorAll('.entry')).toHaveLength(6)
+  expect(feed.querySelectorAll('.entry')).toHaveLength(12)
   await click('手机')
   expect(host.querySelector('.screen.phone')).not.toBeNull()
   expect(api.updateAffiliateRebateBar).not.toHaveBeenCalled()
   await click('保存设置')
   expect(api.updateAffiliateRebateBar).toHaveBeenCalledWith({
     ...defaults, enabled: true, position: 'above', style: 'list', color: 'blue', interval_ms: 8000, show_avatar: false,
+    spotlight: { ...defaults.spotlight, mode: 'inline' },
   })
   expect(button('保存设置')!.disabled).toBe(true)
   await click('恢复默认')
@@ -75,16 +90,73 @@ it('previews changes locally, saves all options and restores defaults only on ex
   expect(api.updateAffiliateRebateBar).toHaveBeenLastCalledWith(defaults)
 })
 
+it('previews localized drafts and saves the invitation and rotation only through rebate settings', async () => {
+  api.getAffiliateRebateBar.mockResolvedValue({ data: { data: { ...defaults, enabled: true } } })
+  await mount()
+  expect(host.querySelector('.summary')).not.toBeNull()
+  await change('[type=range]', '7500')
+  await change('#rebate-page-size', '2')
+  await click('动态文案')
+  await change('#rebate-text-title', '最新返利')
+  expect(host.querySelector('.dock h3')?.textContent).toBe('最新返利')
+  expect(host.querySelectorAll('.dock .entry')).toHaveLength(2)
+  await change('#rebate-language', 'en-US')
+  await change('#rebate-text-title', 'Latest rewards')
+  await click('邀请卡')
+  await change('#rebate-text-description', 'Share your link.')
+  expect(host.querySelector('.dock')?.textContent).toContain('Share your link.')
+  await change('#rebate-language', 'zh-CN')
+  await change('#rebate-text-description', '分享链接参与')
+  await change('#rebate-invite-path', '/me/affiliate?from=home')
+  expect(api.updateAffiliateRebateBar).not.toHaveBeenCalled()
+  expect(defaults.spotlight.copy['zh-CN'].title).toBe('')
+  await click('保存设置')
+  expect(api.updateAffiliateRebateBar).toHaveBeenCalledTimes(1)
+  expect(api.updateAffiliateRebateBar.mock.calls[0]![0]).toMatchObject({
+    interval_ms: 4500,
+    spotlight: {
+      mode: 'stage', page_size: 2, interval_ms: 7500, invite_path: '/me/affiliate?from=home',
+      copy: {
+        'zh-CN': { title: '最新返利', description: '分享链接参与' },
+        'en-US': { title: 'Latest rewards', description: 'Share your link.' },
+        'zh-TW': emptyText,
+      },
+    },
+  })
+  expect(notice.notifySuccess).toHaveBeenCalled()
+  expect(button('保存设置')!.disabled).toBe(true)
+})
+
+it('rejects unsafe invitation links and can hide the invitation independently', async () => {
+  await mount()
+  await click('侧边吸附')
+  await click('邀请卡')
+  for (const path of ['//example.invalid', 'https://example.invalid', '/%2fexample.invalid', '/me/../admin', '/%5csite']) {
+    await change('#rebate-invite-path', path)
+    await click('保存设置')
+    expect(host.querySelector('#rebate-invite-path')?.getAttribute('aria-invalid')).toBe('true')
+  }
+  expect(api.updateAffiliateRebateBar).not.toHaveBeenCalled()
+  await change('#rebate-invite-path', '/me/affiliate')
+  host.querySelector<HTMLButtonElement>('#rebate-invite-enabled')!.click()
+  await nextTick()
+  await click('保存设置')
+  expect(api.updateAffiliateRebateBar.mock.calls[0]![0].spotlight).toMatchObject({ mode: 'side', invite_enabled: false })
+})
+
 it('retains read-only previews without exposing write controls and localizes every setting', async () => {
   auth.hasPermission.mockReturnValue(false)
-  api.getAffiliateRebateBar.mockResolvedValue({ data: { data: { ...defaults, enabled: true, effect: 'none', show_more: false } } })
+  api.getAffiliateRebateBar.mockResolvedValue({ data: { data: {
+    ...defaults, enabled: true, effect: 'none', show_more: false, spotlight: { ...defaults.spotlight, mode: 'inline' },
+  } } })
   await mount()
   expect(auth.hasPermission).toHaveBeenCalledWith('PUT:/admin/settings/affiliate/rebate-bar')
   expect(host.querySelector('fieldset')!.disabled).toBe(true)
   expect(button('保存设置')).toBeUndefined()
   expect(host.querySelector('.feed button')).toBeNull()
   expect(host.querySelectorAll('[type=range]')).toHaveLength(1)
-  const keys = Object.keys(i18n.global.getLocaleMessage('zh-CN').admin.rebateBar)
+  const keys = Object.entries(i18n.global.getLocaleMessage('zh-CN').admin.rebateBar)
+    .flatMap(([key, value]) => typeof value === 'string' ? [key] : Object.keys(value).map(child => key + '.' + child))
   for (const locale of ['zh-CN', 'zh-TW', 'en-US'] as const) {
     i18n.global.locale.value = locale
     await nextTick()
@@ -99,6 +171,7 @@ it('does not overwrite settings on failed reads and keeps local edits on save fa
   expect(host.querySelector('fieldset')).toBeNull()
   expect(button('保存设置')).toBeUndefined()
   await click('刷新')
+  await click('独立返利栏')
   await click('商品卡下方')
   api.updateAffiliateRebateBar.mockRejectedValueOnce(new Error())
   await click('保存设置')

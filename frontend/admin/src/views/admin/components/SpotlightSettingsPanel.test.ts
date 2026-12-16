@@ -49,19 +49,13 @@ it('keeps translated tutorial titles and explicit false options and omits a clea
   }
 })
 
-it('enables the rebate dock for legacy configs and saves explicit changes in either direction', async () => {
+it('links to the rebate editor instead of providing a second layout control', () => {
   const app = createApp(SpotlightSettingsPanel, { currentLang: 'zh-CN', modelValue: {} })
   const el = document.createElement('div')
   const panel = app.mount(el) as unknown as InstanceType<typeof SpotlightSettingsPanel>
   try {
-    const toggle = el.querySelector<HTMLButtonElement>('#sp-rebate-dock')!
-    expect(toggle.getAttribute('aria-checked')).toBe('true')
-    expect(panel.buildSpotlightPayload().rebate_dock).toBe(true)
-    toggle.click()
-    await nextTick()
-    expect(panel.buildSpotlightPayload().rebate_dock).toBe(false)
-    toggle.click()
-    await nextTick()
+    expect(el.querySelector('#sp-rebate-dock')).toBeNull()
+    expect(el.querySelector('a[href$="/affiliates/rebate-bar"]')?.getAttribute('target')).toBe('_blank')
     expect(panel.buildSpotlightPayload().rebate_dock).toBe(true)
   } finally {
     app.unmount()

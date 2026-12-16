@@ -176,7 +176,7 @@ body.spotlight-tokens {
   margin-inline: auto;
 }
 
-/* Keep the configured reading order. Only join a text pill and a collapsed strip. */
+/* Banners and inline rewards keep separate surfaces in the configured order. */
 .sp-home-notices:not(:empty) {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -248,30 +248,20 @@ body.spotlight-tokens {
   font-size: 19px;
 }
 
-.sp-home-notices:has(.sf-pill-copy):has([data-layout="strip"]) {
-  gap: 0;
-  overflow: clip;
-  border: 1px solid var(--sp-line);
-  border-radius: var(--notice-radius);
-  background: var(--sp-bg-surface);
-  box-shadow: var(--sp-shadow-card);
-}
-
-.sp-home-notices:has(.sf-pill-copy):has([data-layout="strip"]) > * + * {
-  border-top: 1px solid var(--sp-line);
-}
-
-.sp-home-notices:has(.sf-pill-copy):has([data-layout="strip"]) :is(.sf-pill-copy, .rebate-bar) {
-  --ui-radius-lg: 0px;
-  --ui-shadow-1: none;
-  border: 0;
-  border-radius: 0;
-}
-
 .sp-rebate-slot {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: center;
   margin-block: -4px 0;
+}
+
+@media (max-width: 1023px) {
+  /* Leave room for the side-mode trigger next to a wide logo. */
+  .sp-header a:has(+ #sp-rebate-anchor:not(:empty)) > img {
+    min-width: 0;
+    flex-shrink: 1;
+    object-position: left;
+  }
 }
 
 .sp-home-showcase {

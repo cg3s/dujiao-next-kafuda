@@ -171,6 +171,12 @@ func TestBootstrapBuiltinRoles(t *testing.T) {
 		if !allow {
 			t.Fatalf("expected system admin to access google auth settings with %s", action)
 		}
+		for _, adminID := range []uint{3, 4} {
+			allowed, err := svc.EnforceAdmin(adminID, "/admin/settings/affiliate/rebate-bar", action)
+			if err != nil || allowed != (adminID == 4) {
+				t.Fatalf("rebate bar %s admin=%d allowed=%t err=%v", action, adminID, allowed, err)
+			}
+		}
 	}
 
 	for _, roleCase := range []struct {

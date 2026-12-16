@@ -56,21 +56,17 @@
         </div>
       </div>
 
-      <div class="sp-home-notices" :style="{ '--notice-radius': rebateBar && rebateBar.position !== 'below' ? rebateBar.settings.radius + 'px' : undefined }">
+      <div class="sp-home-notices">
         <HomeRebateBar v-if="rebateBar?.position === 'above'" :feed="rebateBar" />
-        <StorefrontBanner v-if="isHomeRoute" position="home_hero" default-style="slim"
-          :extract="dockEnabled ? isReferralBanner : undefined"
-          @extracted="inviteBanner = $event"
-        />
+        <StorefrontBanner v-if="isHomeRoute" position="home_hero" default-style="slim" />
         <HomeRebateBar v-if="rebateBar?.position === 'middle'" :feed="rebateBar" />
       </div>
 
       <div
-        v-if="dockEnabled && (rebateFeed || inviteBanner)"
-        class="sp-rebate-slot"
-        :class="{ 'over-stage': activeProduct && !showStageSkeleton }"
+        v-if="rebateFeed && rebateMode !== 'inline'"
+        :class="{ 'sp-rebate-slot': rebateMode === 'stage', 'over-stage': rebateMode === 'stage' && activeProduct && !showStageSkeleton }"
       >
-        <SpotlightRebateDock :feed="rebateFeed" :invite="inviteBanner" />
+        <SpotlightRebateDock :feed="rebateFeed" :side="rebateMode === 'side'" />
       </div>
 
       <!-- Initial Loading Skeleton (prevents silver-card / login-CTA hydration flash) -->
@@ -292,8 +288,7 @@ import { resolveSpotlightTags } from './utils/spotlightProductTags'
 import AnnouncementModal from '../../components/AnnouncementModal.vue'
 import EmptyState from '../../components/EmptyState.vue'
 import StorefrontBanner from '../../components/StorefrontBanner.vue'
-import { isReferralBanner, type StorefrontBannerItem } from '../../utils/storefrontBanner'
-import { isAffiliateAvailableOnSite } from '../../utils/tenantFeature'
+import { spotlightRebateMode } from '../../utils/rebateBar'
 import HomeRebateBar from '../../components/HomeRebateBar.vue'
 import { useRebateBar } from '../../composables/useRebateBar'
 import SpotlightRebateDock from './components/SpotlightRebateDock.vue'
@@ -345,18 +340,15 @@ const isCatalogRoute = computed(() =>
   route.name === 'products' || route.name === 'category-products',
 )
 const isHomeRoute = computed(() => route.name === 'home')
-const rebateFeed = useRebateBar()
-const inviteBanner = ref<StorefrontBannerItem>()
+const rebateFeed = useRebateBar({ spotlight: true })
 const isProductDetailRoute = computed(() => route.name === 'product-detail')
 
 const spotlightConfig = computed<Record<string, any>>(
   () => (appStore.config?.spotlight_config as Record<string, any> | undefined) || {},
 )
 
-const dockEnabled = computed(() => isHomeRoute.value && spotlightConfig.value.rebate_dock !== false &&
-  !!appStore.config?.affiliate?.enabled && isAffiliateAvailableOnSite(appStore.isResellerTenant))
-const rebateBar = computed(() => dockEnabled.value ? null : rebateFeed.value)
-watch(isHomeRoute, () => { inviteBanner.value = undefined })
+const rebateMode = computed(() => spotlightRebateMode(rebateFeed.value?.settings, spotlightConfig.value.rebate_dock))
+const rebateBar = computed(() => rebateMode.value === 'inline' && rebateFeed.value?.items.length ? rebateFeed.value : null)
 
 const orderedCatalogProducts = computed(() =>
   orderSpotlightProducts(

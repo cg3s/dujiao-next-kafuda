@@ -11,6 +11,10 @@ export function getImageUrl(path: string | undefined | null): string {
   return `${apiBaseUrl}${normalizedPath}`
 }
 
+export function isRebateInviteImage(path: string): boolean {
+  return path.startsWith('/uploads/') && /^\/uploads\/([\p{L}\p{N}_-]+\/)*[\p{L}\p{N}_-]+(\.[\p{L}\p{N}_-]+)*\.(png|jpe?g|gif|webp)$/iu.test(path)
+}
+
 export function getFirstImageUrl(images: any): string {
   if (!images) return ''
 

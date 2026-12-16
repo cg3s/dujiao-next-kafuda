@@ -508,7 +508,6 @@ const props = withDefaults(
     scope?: BannerSlotScope
     limit?: number
     defaultStyle?: BannerDisplayStyle
-    extract?: (banner: StorefrontBannerItem) => boolean
   }>(),
   {
     position: 'home_hero',
@@ -518,17 +517,12 @@ const props = withDefaults(
   },
 )
 
-const emit = defineEmits<{ extracted: [banner: StorefrontBannerItem | undefined] }>()
 const router = useRouter()
 const { t } = useI18n()
 const { getLocalizedText } = useLocalized()
 
 const sectionRef = ref<HTMLElement | null>(null)
-const banners = ref<StorefrontBannerItem[]>([])
-const extracted = computed(() => props.extract && banners.value.find(props.extract))
-const items = computed(() => extracted.value
-  ? banners.value.filter(item => item !== extracted.value)
-  : banners.value)
+const items = ref<StorefrontBannerItem[]>([])
 const activeIndex = ref(0)
 const paused = ref(false)
 const scrolledPast = ref(false)
@@ -589,14 +583,6 @@ const scheduleAutoPlay = () => {
     activeIndex.value = stepBannerIndex(activeIndex.value, 1, items.value.length)
   }, autoPlayMs.value)
 }
-
-watch(extracted, (item) => {
-  emit('extracted', item)
-  activeIndex.value = 0
-  paused.value = false
-  stickyDismissed.value = false
-  void nextTick(updateScrollState)
-})
 
 watch([activeIndex, autoPlayMs, paused, () => items.value.length], () => {
   scheduleAutoPlay()
@@ -665,13 +651,13 @@ const handleResize = () => {
 const loadBanners = async () => {
   try {
     const res = await bannerAPI.list({ position: props.position, limit: props.limit })
-    banners.value = filterBannersByScope(normalizeBannerList(res.data?.data), props.scope)
+    items.value = filterBannersByScope(normalizeBannerList(res.data?.data), props.scope)
     activeIndex.value = 0
     scheduleAutoPlay()
     await nextTick()
     updateScrollState()
   } catch {
-    banners.value = []
+    items.value = []
     stopAutoPlay()
   }
 }

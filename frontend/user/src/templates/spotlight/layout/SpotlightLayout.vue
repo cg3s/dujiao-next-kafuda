@@ -21,6 +21,8 @@
           </SiteBrand>
         </RouterLink>
 
+        <div id="sp-rebate-anchor" class="mr-auto shrink-0 empty:hidden lg:hidden" />
+
         <!-- Center (Desktop): Persistent Guided Product + Explore Pill -->
         <div class="hidden min-w-0 flex-1 justify-center px-2 lg:flex">
           <nav

@@ -1,7 +1,9 @@
 package settingsapp
 
 import (
+	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/dujiao-next/internal/constants"
@@ -9,6 +11,116 @@ import (
 	settingsintegration "github.com/dujiao-next/internal/modules/settings/schema/integration"
 	"github.com/dujiao-next/internal/shared/jsonmap"
 )
+
+func rebateBarPayload(t *testing.T, cfg settingscontract.RebateBarSetting) jsonmap.JSON {
+	t.Helper()
+	buf, err := json.Marshal(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var raw jsonmap.JSON
+	if err := json.Unmarshal(buf, &raw); err != nil {
+		t.Fatal(err)
+	}
+	return raw
+}
+
+func TestRebateBarSpotlightLegacyFallbackAndPersistence(t *testing.T) {
+	repo := newMockSettingRepo()
+	svc := NewService(repo)
+	template := map[string]any{"rebate_dock": false}
+	repo.store[constants.SettingKeySiteConfig] = jsonmap.JSON{"spotlight_config": template}
+	defaults := settingscontract.DefaultRebateBarSetting()
+	off, err := svc.GetRebateBarSetting()
+	if err != nil || off.Enabled || off.Spotlight.Mode != "inline" || len(repo.store) != 1 {
+		t.Fatalf("missing config must remain disabled with read-only fallback: %+v %v", off, err)
+	}
+
+	legacy := rebateBarPayload(t, defaults)
+	delete(legacy, "spotlight")
+	legacy["enabled"], legacy["effect"] = true, "none"
+	repo.store[constants.SettingKeyAffiliateRebateBar] = legacy
+	got, err := svc.GetRebateBarSetting()
+	if err != nil || !got.Enabled || got.Spotlight.Mode != "inline" || got.Spotlight.Rotate || len(legacy) != 10 {
+		t.Fatalf("legacy disabled motion and inline mode not respected: %+v %v", got, err)
+	}
+	delete(template, "rebate_dock")
+	legacy["effect"] = "fade"
+	if got, err := svc.GetRebateBarSetting(); err != nil || got.Spotlight != defaults.Spotlight {
+		t.Fatalf("legacy default mode or rotation: %+v %v", got, err)
+	}
+
+	template["rebate_dock"] = false
+	want := defaults
+	want.Enabled = true
+	want.Effect = "none"
+	want.Spotlight.Mode = "side"
+	want.Spotlight.IntervalMS = 30000
+	want.Spotlight.PageSize = 6
+	want.Spotlight.InviteImage = "/uploads/common/2026/12/card-123.webp"
+	want.Spotlight.InvitePath = "/me/affiliate?from=邀约&tab=1#details"
+	want.Spotlight.Copy.ZHCN.Title = strings.Repeat("返", 80)
+	want.Spotlight.Copy.ZHTW.Description = strings.Repeat("獎", 500)
+	want.Spotlight.Copy.ENUS.Go = "Join"
+	if saved, err := svc.UpdateRebateBarSetting(rebateBarPayload(t, want)); err != nil || saved != want {
+		t.Fatalf("new config was not saved: %+v %v", saved, err)
+	}
+	if got, err := NewService(repo).GetRebateBarSetting(); err != nil || got != want {
+		t.Fatalf("independent config should take precedence: %+v %v", got, err)
+	}
+	if saved, err := svc.UpdateRebateBarSetting(legacy); err != nil || saved.Spotlight != want.Spotlight || saved.Effect != "fade" {
+		t.Fatalf("legacy update lost spotlight options: %+v %v", saved, err)
+	}
+	if site := repo.store[constants.SettingKeySiteConfig]; len(site) != 1 || site["spotlight_config"].(map[string]any)["rebate_dock"] != false || len(legacy) != 10 {
+		t.Fatalf("update mutated unrelated settings or input: %+v %+v", site, legacy)
+	}
+}
+
+func TestRebateBarSpotlightRejectsMalformedInput(t *testing.T) {
+	repo := newMockSettingRepo()
+	svc := NewService(repo)
+	cfg := settingscontract.DefaultRebateBarSetting()
+	cfg.Enabled = true
+	for key, values := range map[string][]any{
+		"spotlight":                        {nil, true, map[string]any{}},
+		"spotlight.extra":                  {1},
+		"spotlight.mode":                   {"footer", true, nil},
+		"spotlight.rotate":                 {0, "true", nil},
+		"spotlight.interval_ms":            {2999, 3001, 30500, 4500.5, "3000"},
+		"spotlight.page_size":              {0, 5, 7, 13, 3.1},
+		"spotlight.invite_enabled":         {"false", 1, nil},
+		"spotlight.invite_image":           {nil, "https://outside.example/a.png", "/uploads/a.svg", "/uploads/../a.png", "/uploads/a.png?next", "/uploads/%2e%2e/a.jpg", "/uploads//a.png"},
+		"spotlight.invite_path":            {nil, "", "relative", "https://outside.example", "//outside.example", "/a//b", "/a\\b", "/a/../b", "/%2e%2e/b", "/%252e%252e/b", "/%2Foutside", "/%5coutside", "/%zz", "/?x=%0a", "/a\tb"},
+		"spotlight.copy":                   {nil, []any{}},
+		"spotlight.copy.de-DE":             {map[string]any{}},
+		"spotlight.copy.zh-TW":             {nil, false},
+		"spotlight.copy.zh-CN.title":       {nil, 1, strings.Repeat("字", 81)},
+		"spotlight.copy.zh-CN.description": {strings.Repeat("文", 501)},
+		"spotlight.copy.en-US.unknown":     {""},
+	} {
+		for _, value := range values {
+			raw := rebateBarPayload(t, cfg)
+			obj := map[string]any(raw)
+			keys := strings.Split(key, ".")
+			for _, field := range keys[:len(keys)-1] {
+				obj = obj[field].(map[string]any)
+			}
+			obj[keys[len(keys)-1]] = value
+			if _, err := svc.UpdateRebateBarSetting(raw); !errors.Is(err, settingscontract.ErrInvalidRebateBar) {
+				t.Fatalf("accepted %s=%v: %v", key, value, err)
+			}
+		}
+	}
+	raw := rebateBarPayload(t, cfg)
+	delete(raw["spotlight"].(map[string]any)["copy"].(map[string]any)["en-US"].(map[string]any), "share")
+	if _, err := svc.UpdateRebateBarSetting(raw); !errors.Is(err, settingscontract.ErrInvalidRebateBar) || len(repo.store) != 0 {
+		t.Fatalf("invalid settings saved: %+v %v", repo.store, err)
+	}
+	repo.store[constants.SettingKeyAffiliateRebateBar] = raw
+	if got, err := svc.GetRebateBarSetting(); err != nil || got != settingscontract.DefaultRebateBarSetting() {
+		t.Fatalf("malformed nested storage must fail closed: %+v %v", got, err)
+	}
+}
 
 func TestRebateBarSettingsAreValidatedBeforeWriting(t *testing.T) {
 	repo := newMockSettingRepo()

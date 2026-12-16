@@ -6,7 +6,7 @@ import { useAppStore } from '../stores/app'
 import { normalizeRebatePage, rebatePageSize, type RebatePage } from '../utils/rebateBar'
 import { isAffiliateAvailableOnSite } from '../utils/tenantFeature'
 
-export function useRebateBar() {
+export function useRebateBar(options?: { spotlight?: boolean }) {
   const route = useRoute()
   const app = useAppStore()
   const eligible = computed(() => route.name === 'home' && !!app.config && isAffiliateAvailableOnSite(app.isResellerTenant))
@@ -37,9 +37,9 @@ export function useRebateBar() {
       try {
         const res = await affiliateAPI.rebateBar(target, rebatePageSize)
         if (cancelled) return
-        const data = normalizeRebatePage(res.data.data)
-        if (!data?.settings.show_more) expanded.value = false
-        if (target > 1 && (!data || !expanded.value)) {
+        const data = normalizeRebatePage(res.data.data, options)
+        if (!data?.settings.show_more || !data.items.length) expanded.value = false
+        if (target > 1 && !expanded.value) {
           result.value = null
           requested.value = 1
           return

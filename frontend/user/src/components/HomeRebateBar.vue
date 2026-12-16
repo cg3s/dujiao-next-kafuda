@@ -5,11 +5,11 @@
       :data-layout="feed.expanded ? 'list' : settings.style"
       :data-color="settings.color"
       :style="{ '--rebate-radius': settings.radius + 'px' }"
-      :aria-label="t('home.rebate.title')"
+      :aria-label="title"
     >
-      <h2 class="flex items-center gap-2 text-sm font-bold sm:text-base">
+      <h2 class="flex min-w-0 items-center gap-2 text-sm font-bold [overflow-wrap:anywhere] sm:text-base">
         <span class="broadcast"><Radio class="size-5" aria-hidden="true" /></span>
-        {{ t('home.rebate.title') }}
+        {{ title }}
       </h2>
       <div v-if="canPlay || settings.show_more" class="actions flex items-center gap-2">
         <button
@@ -46,7 +46,7 @@
                 <span>{{ t('home.rebate.alias', { alias: row.alias }) }}</span>
               </span>
               <span class="earning">
-                <span class="label text-muted-foreground">{{ t('home.rebate.earned') }}</span>
+                <span class="label text-muted-foreground [overflow-wrap:anywhere]">{{ earned }}</span>
                 <strong>{{ rebateAmount(row, locale) }}</strong>
               </span>
               <time v-if="row.confirmed_at" :datetime="row.confirmed_at" class="text-xs text-muted-foreground">
@@ -79,7 +79,7 @@ import { ChevronDown, Pause, Play, Radio } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import type { RebateBarFeed } from '../composables/useRebateBar'
 import { useAppStore } from '../stores/app'
-import { rebateAmount, rebateGroup, rebateGroupSize, rebateRelativeTime } from '../utils/rebateBar'
+import { rebateAmount, rebateCopy, rebateGroup, rebateGroupSize, rebateRelativeTime } from '../utils/rebateBar'
 import PaginationNav from './PaginationNav.vue'
 import RebateAvatar from './RebateAvatar.vue'
 
@@ -95,6 +95,8 @@ const paused = ref(reducedMotion.value === 'reduce')
 const hovered = ref(false)
 const start = ref(0)
 const settings = computed(() => props.feed.settings)
+const title = computed(() => rebateCopy(settings.value, locale.value, 'title') || t('home.rebate.title'))
+const earned = computed(() => rebateCopy(settings.value, locale.value, 'earned') || t('home.rebate.earned'))
 const size = computed(() => rebateGroupSize(settings.value.style, width.value))
 const canPlay = computed(() => !props.feed.expanded && props.feed.items.length > size.value && settings.value.effect !== 'none')
 const displayed = computed(() => props.feed.expanded ? props.feed.items : rebateGroup(props.feed.items, start.value, size.value))

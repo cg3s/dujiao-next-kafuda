@@ -1,6 +1,7 @@
 package settingsapp
 
 import (
+	"maps"
 	"time"
 
 	"github.com/dujiao-next/internal/config"
@@ -10,6 +11,7 @@ import (
 	settingsmessaging "github.com/dujiao-next/internal/modules/settings/schema/messaging"
 	settingssecurity "github.com/dujiao-next/internal/modules/settings/schema/security"
 	settingsstorefront "github.com/dujiao-next/internal/modules/settings/schema/storefront"
+	settingsvalue "github.com/dujiao-next/internal/modules/settings/schema/value"
 	"github.com/dujiao-next/internal/shared/jsonmap"
 )
 
@@ -45,19 +47,52 @@ func (s *Service) GetDashboardLowStockThreshold() int {
 // GetRebateBarSetting 老站未配置或配置损坏时保持关闭，可通过后台重新保存。
 func (s *Service) GetRebateBarSetting() (settingscontract.RebateBarSetting, error) {
 	value, err := s.GetByKey(constants.SettingKeyAffiliateRebateBar)
-	if err != nil || value == nil {
+	if err != nil {
 		return settingscontract.DefaultRebateBarSetting(), err
 	}
-	setting, _ := settingscontract.DecodeRebateBarSetting(value)
+	return s.resolveRebateBarSetting(value)
+}
+
+func (s *Service) resolveRebateBarSetting(value jsonmap.JSON) (settingscontract.RebateBarSetting, error) {
+	setting := settingscontract.DefaultRebateBarSetting()
+	if value != nil {
+		decoded, err := settingscontract.DecodeRebateBarSetting(value)
+		if err != nil {
+			return setting, nil
+		}
+		if _, ok := value["spotlight"]; ok {
+			return decoded, nil
+		}
+		setting = decoded
+	}
+	// 仅旧版读取原模板开关，不回写站点配置，新版独立设置始终优先。
+	site, err := s.GetByKey(constants.SettingKeySiteConfig)
+	if err != nil {
+		return settingscontract.DefaultRebateBarSetting(), err
+	}
+	if settingsvalue.ToStringAnyMap(site["spotlight_config"])["rebate_dock"] == false {
+		setting.Spotlight.Mode = "inline"
+	}
 	return setting, nil
 }
 
 func (s *Service) UpdateRebateBarSetting(value jsonmap.JSON) (settingscontract.RebateBarSetting, error) {
+	// 旧版后台只提交十个外层字段，不能覆盖已保存的独立设置。
+	if _, ok := value["spotlight"]; !ok && len(value) > 0 {
+		old, err := s.GetByKey(constants.SettingKeyAffiliateRebateBar)
+		if err != nil {
+			return settingscontract.DefaultRebateBarSetting(), err
+		}
+		if spot, exists := old["spotlight"]; exists {
+			value = maps.Clone(value)
+			value["spotlight"] = spot
+		}
+	}
 	stored, err := s.Update(constants.SettingKeyAffiliateRebateBar, value)
 	if err != nil {
 		return settingscontract.DefaultRebateBarSetting(), err
 	}
-	return settingscontract.DecodeRebateBarSetting(stored)
+	return s.resolveRebateBarSetting(stored)
 }
 
 // GetAffiliateSetting 获取推广返利设置（优先 settings，空时回退默认）。

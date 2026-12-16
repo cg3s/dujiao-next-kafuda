@@ -1,3 +1,16 @@
+export type RebateCopyKey = 'title' | 'earned' | 'anonymous' | 'invite' | 'share' | 'how' | 'guide' | 'description' | 'go'
+
+interface SpotlightRebateSettings {
+  mode: 'stage' | 'side' | 'inline'
+  rotate: boolean
+  interval_ms: number
+  page_size: number
+  invite_enabled: boolean
+  invite_image: string
+  invite_path: string
+  copy: Record<string, Partial<Record<RebateCopyKey, string>>>
+}
+
 export interface RebateBarSettings {
   enabled: boolean
   position: 'above' | 'middle' | 'below'
@@ -9,6 +22,7 @@ export interface RebateBarSettings {
   show_avatar: boolean
   show_time: boolean
   show_more: boolean
+  spotlight?: Partial<SpotlightRebateSettings>
 }
 
 export interface RebateEntry {
@@ -24,16 +38,53 @@ export interface RebatePage {
   total: number
 }
 
-// Keep the server's cached 12-row first page. The dock presents three at a time.
-export const rebatePageSize = 12
-const dockSize = 3
-const dockPagesPerBatch = rebatePageSize / dockSize
+export function spotlightRebateMode(settings?: RebateBarSettings, legacyDock?: boolean) {
+  const mode = settings?.spotlight?.mode
+  if (mode === 'stage' || mode === 'side' || mode === 'inline') return mode
+  return legacyDock === false ? 'inline' : 'stage'
+}
 
-export const rebateDockBatch = (page: number) => Math.ceil(page / dockPagesPerBatch)
+export function rebateCopy(settings: RebateBarSettings, locale: string, key: RebateCopyKey) {
+  const value = settings.spotlight?.copy?.[locale]?.[key]
+  return typeof value === 'string' ? value.trim() : ''
+}
+
+// Match the server's path checks, including encoded separators and traversal.
+function validInvitePath(path?: string): path is string {
+  if (typeof path !== 'string' || !path.startsWith('/') || /\s/.test(path)) return false
+  try {
+    const decoded = decodeURIComponent(path)
+    return !/\/\/|[\\%\p{Cc}]/u.test(decoded) && !decoded.split(/[/?#&=]/).some(part => part === '.' || part === '..')
+  } catch {
+    return false
+  }
+}
+
+const inviteImagePath = /^\/uploads\/([\p{L}\p{N}_-]+\/)*[\p{L}\p{N}_-]+(\.[\p{L}\p{N}_-]+)*\.(png|jpe?g|gif|webp)$/iu
+
+export function rebateInvitation(settings: RebateBarSettings) {
+  const path = settings.spotlight?.invite_path
+  const image = settings.spotlight?.invite_image
+  return {
+    path: validInvitePath(path) ? path : '/me/affiliate',
+    image: typeof image === 'string' && image.startsWith('/uploads/') && inviteImagePath.test(image) ? image : '',
+  }
+}
+
+// Each configured view divides the server's cached 12-row batches exactly.
+export const rebatePageSize = 12
+export const rebateDockSize = (settings?: RebateBarSettings) => {
+  const size = settings?.spotlight?.page_size
+  return size && [1, 2, 3, 4, 6, 12].includes(size) ? size : 3
+}
+
+export const rebateDockBatch = (page: number, settings?: RebateBarSettings) =>
+  Math.ceil(page * rebateDockSize(settings) / rebatePageSize)
 
 export const rebateDockView = (feed: RebatePage & { page: number }, requested: number) => {
-  const first = (feed.page - 1) * dockPagesPerBatch + 1
-  const pages = feed.settings.show_more ? Math.ceil(feed.total / dockSize) : 1
+  const dockSize = rebateDockSize(feed.settings)
+  const first = (feed.page - 1) * rebatePageSize / dockSize + 1
+  const pages = feed.settings.show_more ? Math.max(1, Math.ceil(feed.total / dockSize)) : 1
   // At a batch boundary keep the current rows until the new request succeeds.
   const last = first + Math.ceil(feed.items.length / dockSize) - 1
   const page = Math.max(first, Math.min(requested, last, pages))
@@ -42,7 +93,7 @@ export const rebateDockView = (feed: RebatePage & { page: number }, requested: n
 }
 
 // Public data only. Never fall back to a buyer name, email or commission identifier.
-export const normalizeRebatePage = (data?: RebatePage | null): RebatePage | null => {
+export const normalizeRebatePage = (data?: RebatePage | null, options?: { spotlight?: boolean }): RebatePage | null => {
   if (data?.settings?.enabled !== true || !Array.isArray(data.items)) return null
   const { settings } = data
   const items: RebateEntry[] = []
@@ -56,7 +107,11 @@ export const normalizeRebatePage = (data?: RebatePage | null): RebatePage | null
     }
     items.push(entry)
   }
-  return items.length ? { settings, items, total: data.total } : null
+  if (!items.length) {
+    if (!options?.spotlight || settings.spotlight?.invite_enabled === false || spotlightRebateMode(settings) === 'inline') return null
+    return { settings, items, total: 0 }
+  }
+  return { settings, items, total: data.total }
 }
 
 export const rebateGroupSize = (style: RebateBarSettings['style'], width: number) => {

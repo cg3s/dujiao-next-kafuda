@@ -6,11 +6,15 @@ import { useRebateSummary } from '../src/templates/spotlight/utils/useRebateSumm
 import {
   normalizeRebatePage,
   rebateAmount,
+  rebateCopy,
   rebateDockBatch,
+  rebateDockSize,
   rebateDockView,
   rebateGroup,
   rebateGroupSize,
+  rebateInvitation,
   rebateRelativeTime,
+  spotlightRebateMode,
   type RebatePage,
 } from '../src/utils/rebateBar.ts'
 
@@ -40,6 +44,61 @@ test('the public bar retains only anonymous fields and respects time visibility'
   assert.deepEqual(withoutTime?.items, [{ alias: 'K7ZT', amount: '1.28', currency: 'CNY' }])
 })
 
+test('Spotlight prefers the saved mode and only consults the template switch for old responses', () => {
+  assert.equal(spotlightRebateMode(page.settings), 'stage')
+  assert.equal(spotlightRebateMode(page.settings, false), 'inline')
+  for (const mode of ['stage', 'side', 'inline'] as const) {
+    const settings = { ...page.settings, spotlight: { mode } }
+    assert.equal(spotlightRebateMode(settings, true), mode)
+    assert.equal(spotlightRebateMode(settings, false), mode)
+  }
+})
+
+test('only Spotlight summary and side modes can show an independent invitation without records', () => {
+  const empty = { ...page, items: [], total: 0 }
+  const options = { spotlight: true }
+  assert.equal(normalizeRebatePage(null, options), null)
+  for (const mode of ['stage', 'side'] as const) {
+    const settings = { ...page.settings, spotlight: { mode, invite_enabled: true } }
+    const data = { ...empty, settings }
+    assert.deepEqual(normalizeRebatePage(data, options), data)
+    assert.equal(normalizeRebatePage(data), null)
+    assert.equal(normalizeRebatePage({ ...data, settings: { ...settings, enabled: false } }, options), null)
+    const noInvite = { ...settings, spotlight: { mode, invite_enabled: false } }
+    assert.equal(normalizeRebatePage({ ...data, settings: noInvite }, options), null)
+    assert.deepEqual(normalizeRebatePage({ ...page, settings: noInvite }, options)?.items, page.items)
+  }
+  const inline = { ...page.settings, spotlight: { mode: 'inline' as const, invite_enabled: true } }
+  assert.equal(normalizeRebatePage({ ...empty, settings: inline }, options), null)
+})
+
+test('rebate copy is plain text and missing fields never borrow a different language', () => {
+  const settings = { ...page.settings, spotlight: { copy: {
+    'zh-CN': { title: '   本站返利   ', earned: '   ' },
+    'en-US': { earned: 'earned', invite: 'Invite <friends>' },
+  } } }
+  assert.equal(rebateCopy(settings, 'zh-CN', 'title'), '本站返利')
+  assert.equal(rebateCopy(settings, 'zh-CN', 'earned'), '')
+  assert.equal(rebateCopy(settings, 'zh-TW', 'title'), '')
+  assert.equal(rebateCopy(settings, 'en-US', 'invite'), 'Invite <friends>')
+  assert.equal(rebateCopy(page.settings, 'en-US', 'title'), '')
+})
+
+test('invitation targets are local and the image must be an uploaded bitmap', () => {
+  const path = '/me/affiliate?from=home#guide'
+  const image = '/uploads/邀请/2026-12/icon.2.WEBP'
+  const read = (invite_path: string, invite_image: string) =>
+    rebateInvitation({ ...page.settings, spotlight: { invite_path, invite_image } })
+  assert.deepEqual(read(path, image), { path, image })
+  for (const invalid of ['javascript:alert(1)', 'https://example.org', '//example.org', '/\\outside', '/%2Fevil',
+    '/%255Coutside', '/%0a', '/%ZZ', '/some dir', '/here/%2e%2e/there', '/login?to=//evil']) {
+    assert.deepEqual(read(invalid, image), { path: '/me/affiliate', image })
+  }
+  for (const invalid of ['//example.org/i.png', '/other/i.png', '/uploads/../i.png', '/uploads/p.svg', '/uploads/i.jpg?q=x']) {
+    assert.deepEqual(read(path, invalid), { path, image: '' })
+  }
+})
+
 test('the carousel uses container width and wraps without duplicating an entry on the same screen', () => {
   assert.deepEqual([360, 600, 1080].map(w => rebateGroupSize('strip', w)), [1, 1, 2])
   assert.deepEqual([360, 600, 1080].map(w => rebateGroupSize('cards', w)), [1, 2, 3])
@@ -55,7 +114,7 @@ test('the Spotlight dock reuses 12-row server pages and never wraps or skips on 
   const first = { ...page, items: items.slice(0, 12), total: 16, page: 1 }
   const last = { ...first, items: items.slice(12), page: 2 }
   const pages = [1, 2, 3, 4, 5, 6]
-  assert.deepEqual(pages.map(rebateDockBatch), [1, 1, 1, 1, 2, 2])
+  assert.deepEqual(pages.map(n => rebateDockBatch(n)), [1, 1, 1, 1, 2, 2])
   assert.deepEqual(pages.flatMap(n => rebateDockView(n <= 4 ? first : last, n).items), items)
   assert.deepEqual(rebateDockView(last, 6), { page: 6, pages: 6, items: items.slice(-1) })
   assert.deepEqual(rebateDockView(first, 5), rebateDockView(first, 4))
@@ -63,6 +122,26 @@ test('the Spotlight dock reuses 12-row server pages and never wraps or skips on 
   assert.equal(rebateDockView({ ...page, page: 1 }, 1).pages, 1)
   const restricted = { ...first, settings: { ...first.settings, show_more: false } }
   assert.deepEqual(rebateDockView(restricted, 2), { page: 1, pages: 1, items: items.slice(0, 3) })
+})
+
+test('each supported Spotlight row count handles switching batches and hiding pagination', () => {
+  const items = Array.from({ length: 25 }, (_, i) => ({ ...entry, amount: String(i + 1) }))
+  for (const page_size of [1, 2, 3, 4, 6, 12]) {
+    const settings = { ...page.settings, spotlight: { page_size } }
+    const pages = Math.ceil(items.length / page_size)
+    const displayed = Array.from({ length: pages }, (_, i) => {
+      const batch = rebateDockBatch(i + 1, settings)
+      const feed = { settings, items: items.slice((batch - 1) * 12, batch * 12), page: batch, total: items.length }
+      const view = rebateDockView(feed, i + 1)
+      assert.equal(view.pages, pages)
+      assert.equal(view.page, i + 1)
+      return view.items
+    })
+    assert.deepEqual(displayed.flat(), items)
+    const restricted = { ...page, items, page: 1, settings: { ...settings, show_more: false } }
+    assert.deepEqual(rebateDockView(restricted, 2), { page: 1, pages: 1, items: items.slice(0, page_size) })
+  }
+  assert.equal(rebateDockSize({ ...page.settings, spotlight: { page_size: 5 } }), 3)
 })
 
 test('the Spotlight summary pauses, continues across identical refreshes and ignores history pages', async t => {
@@ -114,17 +193,51 @@ test('time follows confirmed_at using the server clock and amount follows the or
   assert.match(rebateAmount(entry, 'zh-CN'), /[¥￥]1\.28/)
 })
 
+test('Spotlight rotation and speed override inline effects and update without installing duplicate timers', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  const scope = effectScope()
+  t.after(() => scope.stop())
+  const second = { ...entry, alias: 'BWT5' }
+  const batch = (rotate: boolean, interval_ms: number) => ({
+    ...page, page: 1, items: [entry, second], total: 2,
+    settings: { ...page.settings, effect: 'none' as const, spotlight: { rotate, interval_ms } },
+  })
+  const feed = shallowRef(batch(true, 3500))
+  const summary = scope.run(() => useRebateSummary(() => feed.value, () => false))!
+  t.mock.timers.tick(3499)
+  assert.equal(summary.entry.value, entry)
+  t.mock.timers.tick(1)
+  assert.equal(summary.entry.value, second)
+  feed.value = batch(true, 30000)
+  await nextTick()
+  t.mock.timers.tick(29999)
+  assert.equal(summary.entry.value, second)
+  t.mock.timers.tick(1)
+  assert.equal(summary.entry.value, entry)
+  feed.value = batch(true, 1)
+  await nextTick()
+  t.mock.timers.tick(9999)
+  assert.equal(summary.entry.value, entry)
+  t.mock.timers.tick(1)
+  assert.equal(summary.entry.value, second)
+  feed.value = batch(false, 3000)
+  await nextTick()
+  t.mock.timers.tick(3000)
+  assert.equal(summary.rotating.value, false)
+  assert.equal(summary.entry.value, entry)
+})
+
 test('all home templates provide three placements and all supported languages label the public controls', () => {
   const read = (path: string) => readFileSync(new URL('../src/' + path, import.meta.url), 'utf8')
   for (const folder of ['views', 'templates/spotlight', 'templates/atelier', 'templates/aurora', 'templates/vault']) {
     const home = read(folder + '/Home.vue')
-    assert.equal(home.match(/useRebateBar\(\)/g)?.length, 1)
+    assert.equal(home.match(/useRebateBar\(/g)?.length, 1)
     for (const pos of ['above', 'middle', 'below']) assert.ok(home.includes("rebateBar?.position === '" + pos + "'"))
   }
   for (const locale of ['zh-CN', 'zh-TW', 'en-US']) {
     const messages = JSON.parse(read('i18n/locales/' + locale + '.json')).home.rebate
     for (const key of ['title', 'alias', 'earned', 'all', 'collapse', 'notice', 'pause', 'resume']) assert.ok(messages[key])
-    for (const key of ['short', 'dockTitle', 'invite', 'share', 'how', 'guide', 'go', 'back', 'anonymous']) assert.ok(messages[key])
+    for (const key of ['short', 'dockTitle', 'invite', 'share', 'how', 'guide', 'description', 'go', 'back', 'anonymous']) assert.ok(messages[key])
     assert.match(messages.alias, /\{alias\}/)
   }
 })
