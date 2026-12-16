@@ -256,12 +256,12 @@ body.spotlight-tokens {
 }
 
 @media (max-width: 1023px) {
-  /* Leave room for the side-mode trigger next to a wide logo. */
-  .sp-header a:has(+ #sp-rebate-anchor:not(:empty)) > img {
-    min-width: 0;
-    flex-shrink: 1;
-    object-position: left;
-  }
+  .sp-header-brand { overflow: hidden; }
+  .sp-header-brand:has(img) > span { max-width: 42%; }
+}
+
+@media (max-width: 370px) {
+  .sp-orders { gap: 4px; padding-inline: 8px; font-size: 12px; }
 }
 
 .sp-home-showcase {
@@ -410,7 +410,7 @@ body.spotlight-tokens {
 }
 
 .sp-header {
-  height: 78px;
+  height: var(--sp-header-height, 78px);
   background: var(--sp-bg-nav);
   backdrop-filter: blur(18px) saturate(160%);
   -webkit-backdrop-filter: blur(18px) saturate(160%);
@@ -713,10 +713,17 @@ body.spotlight-tokens:has([aria-modal="true"]) {
   overflow: hidden;
 }
 
-/* A fixed menu should meet the viewport edge, including the reserved desktop scrollbar gutter. */
-html:has(body.spotlight-tokens .sp-menu) {
-  overflow: hidden;
-  scrollbar-gutter: auto;
+body.spotlight-tokens { --sp-header-height: 78px; }
+@media (max-width: 1023px) {
+  body.spotlight-tokens { --sp-header-height: 64px; }
+  html:has(body.spotlight-tokens .sp-menu[data-state="open"]) { overflow: hidden; }
+}
+
+/* Also cover late or partially loaded launchers without changing the site's chat settings. */
+body.spotlight-tokens:has(.sp-menu[data-state="open"]) :is(#tidio-chat, #tidio-chat-iframe, #tidio) {
+  display: none !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
 }
 
 .sp-detail-panel {

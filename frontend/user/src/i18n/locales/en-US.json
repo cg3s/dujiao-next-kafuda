@@ -2634,7 +2634,11 @@
       "member": "Member",
       "loginRegister": "Sign in / Join",
       "signOut": "Sign out",
-      "fromPrice": "From {price}",
+      "languages": {
+        "zh-CN": "简体中文",
+        "zh-TW": "繁體中文",
+        "en-US": "English"
+      },
       "ongoing": "Live",
       "support": "Live chat",
       "darkMode": "Dark mode",
@@ -2642,9 +2646,7 @@
       "exploreCount": "{count} items",
       "exploreHint": "Jump by category or browse the full catalog",
       "viewAllCatalog": "View all products",
-      "groupProducts": "Featured Products",
-      "groupServices": "Orders & Services",
-      "groupHelp": "Guides & Updates"
+      "groupServices": "Account and services"
     },
     "stage": {
       "switchImage": "View image {n}",

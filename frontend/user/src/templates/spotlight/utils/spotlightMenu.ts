@@ -1,17 +1,28 @@
-import { amountToCents, centsToAmount } from '../../../utils/money.ts'
-import { getProductRoutePath, isProductSmsRoute } from '../../../utils/productRoute.ts'
-import { formatSpotlightCardPrice, spotlightStartingPrice } from './spotlightShowcase.ts'
+interface MenuContext {
+  desktop: boolean
+  hasOffers: boolean
+  cartCount: number
+  hasCartableProducts: boolean
+  showAll: boolean
+  hasProductNav: boolean
+}
 
-export function spotlightMenuPrice(product: any, currency: string) {
-  const { price, hasMultiple } = spotlightStartingPrice(product)
-  const cents = amountToCents(price)
-  if (cents === null || cents < 0 || (cents === 0 && getProductRoutePath(product))) {
-    return { amount: '', starting: false }
-  }
+export function spotlightMenuEntries(ctx: MenuContext) {
   return {
-    amount: formatSpotlightCardPrice(centsToAmount(cents), currency),
-    starting: hasMultiple || isProductSmsRoute(product),
+    desktop: ctx.desktop,
+    headerCart: ctx.desktop && ctx.cartCount > 0,
+    headerOffers: ctx.desktop && ctx.hasOffers,
+    menuCart: !ctx.desktop && (ctx.cartCount > 0 || ctx.hasCartableProducts),
+    menuOffers: !ctx.desktop && ctx.hasOffers,
+    menuProducts: !ctx.desktop && ctx.showAll && !ctx.hasProductNav,
   }
+}
+
+// Custom campaign links with parameters still have their own destination.
+const builtInPaths = new Set(['/sms', '/invoice', '/cart', '/products', '/promotions', '/guest/orders', '/me/orders'])
+
+export function isExtraMenuLink(path: string) {
+  return !builtInPaths.has(path.replace(/\/+$/, ''))
 }
 
 // Keep nicknames recognizable without putting an email or numeric login on the menu.

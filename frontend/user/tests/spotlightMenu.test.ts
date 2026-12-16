@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { spotlightMenuName, spotlightMenuPrice } from '../src/templates/spotlight/utils/spotlightMenu.ts'
+import { isExtraMenuLink, spotlightMenuEntries, spotlightMenuName } from '../src/templates/spotlight/utils/spotlightMenu.ts'
 
 test('menu keeps nicknames and masks numeric logins and email fallbacks', () => {
   assert.equal(spotlightMenuName(null), '')
@@ -10,21 +10,39 @@ test('menu keeps nicknames and masks numeric logins and email fallbacks', () => 
   assert.equal(spotlightMenuName({ email: 'demo@example.invalid' }), 'd•••@example.invalid')
 })
 
-test('menu shows the lowest active price and distinguishes fixed and starting prices', () => {
-  const skus = [
-    { is_active: true, price_amount: '128' },
-    { is_active: false, price_amount: '1' },
-    { is_active: true, price_amount: '87.00' },
-  ]
-  assert.deepEqual(spotlightMenuPrice({ skus }, 'CNY'), { amount: '¥87', starting: true })
-  assert.deepEqual(spotlightMenuPrice({ skus: skus.slice(0, 2) }, 'USD'), { amount: '$128', starting: false })
-  assert.deepEqual(spotlightMenuPrice({ price_amount: '0.00' }, 'CNY'), { amount: '¥0', starting: false })
+const defaults = {
+  desktop: true, hasOffers: true, cartCount: 2, hasCartableProducts: true, showAll: true, hasProductNav: true,
+}
+
+test('cart and offers have a single home on each viewport', () => {
+  for (const desktop of [true, false]) {
+    for (const hasOffers of [true, false]) {
+      for (const cartCount of [0, 2]) {
+        for (const hasCartableProducts of [true, false]) {
+          const entries = spotlightMenuEntries({ ...defaults, desktop, hasOffers, cartCount, hasCartableProducts })
+          assert.equal(entries.headerCart, desktop && cartCount > 0)
+          assert.equal(entries.menuCart, !desktop && (cartCount > 0 || hasCartableProducts))
+          assert.equal(entries.headerOffers, desktop && hasOffers)
+          assert.equal(entries.menuOffers, !desktop && hasOffers)
+        }
+      }
+    }
+  }
 })
 
-test('menu labels variable SMS pricing but skips unpriced direct links and invalid prices', () => {
-  const item = { route_path: '/sms?service=demo' }
-  assert.deepEqual(spotlightMenuPrice({ ...item, price_amount: '4.50' }, 'CNY'), { amount: '¥4.50', starting: true })
-  for (const price_amount of ['0', 'invalid', '-1', undefined]) {
-    assert.deepEqual(spotlightMenuPrice({ ...item, price_amount }, 'CNY'), { amount: '', starting: false })
+test('mobile menu adds the catalog only when the page lacks it and the entry is enabled', () => {
+  const mobile = { ...defaults, desktop: false }
+  assert.equal(spotlightMenuEntries(mobile).menuProducts, false)
+  assert.equal(spotlightMenuEntries({ ...mobile, hasProductNav: false }).menuProducts, true)
+  assert.equal(spotlightMenuEntries({ ...mobile, hasProductNav: false, showAll: false }).menuProducts, false)
+  assert.equal(spotlightMenuEntries({ ...defaults, hasProductNav: false }).menuProducts, false)
+})
+
+test('custom links do not duplicate built-in actions or discard specific campaign targets', () => {
+  for (const target of ['/products', '/cart/', '/sms', '/invoice', '/promotions', '/me/orders', '/guest/orders/']) {
+    assert.equal(isExtraMenuLink(target), false)
+  }
+  for (const target of ['/about', '/products/demo', '/promotions?campaign=example', 'https://example.invalid/cart']) {
+    assert.equal(isExtraMenuLink(target), true)
   }
 })

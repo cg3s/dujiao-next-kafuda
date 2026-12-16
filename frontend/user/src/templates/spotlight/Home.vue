@@ -352,7 +352,7 @@ const rebateBar = computed(() => rebateMode.value === 'inline' && rebateFeed.val
 
 const orderedCatalogProducts = computed(() =>
   orderSpotlightProducts(
-    spotlightCatalogState.products,
+    spotlightCatalogState.products.filter(item => isProductEntryVisible(item, Boolean(appStore.config?.sms_verify_enabled))),
     spotlightConfig.value.pinned_product_slugs,
   ),
 )
@@ -835,11 +835,7 @@ const applyDefaultOrRouteSelection = () => {
     return
   }
   if (route.name === 'home' && list.length > 0) {
-    const showcaseCandidates = list.filter(
-      (item: any) =>
-        isProductEntryVisible(item, Boolean(appStore.config?.sms_verify_enabled)) &&
-        !getProductRoutePath(item),
-    )
+    const showcaseCandidates = list.filter((item: any) => !getProductRoutePath(item))
     const configuredDefault = String(spotlightConfig.value.default_product_slug || '').trim()
     const picked = selectDefaultSpotlightProduct(
       showcaseCandidates.length > 0 ? showcaseCandidates : list,

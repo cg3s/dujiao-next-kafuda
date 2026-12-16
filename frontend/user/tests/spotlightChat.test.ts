@@ -11,68 +11,104 @@ function setup(t: TestContext) {
     show: () => { calls.push('show') },
     open: () => { calls.push('open') },
   }
-  const host: { tidioChatApi?: typeof api } = {}
+  const host: { tidioChatApi?: Partial<typeof api> } = {}
+  const widget = { style: { display: '', visibility: '' }, hidden: false, checkVisibility: () => false }
   const doc = Object.assign(new EventTarget(), {
-    getElementById: (): { checkVisibility(): boolean } | null => null,
+    body: {},
+    getElementById: (id: string) => id === 'tidio-chat-iframe' ? widget : null,
   })
+  let observer: (() => void) | undefined
+  class Observer {
+    constructor(callback: () => void) { observer = callback }
+    observe(element: unknown, options: unknown) {
+      assert.equal(element, doc.body)
+      assert.deepEqual(options, { childList: true })
+    }
+    disconnect() { observer = undefined }
+  }
   const drawer = ref(false)
   const scope = effectScope()
-  Object.assign(globalThis, { window: host, document: doc })
+  Object.assign(globalThis, { window: host, document: doc, MutationObserver: Observer })
   t.after(() => {
     scope.stop()
     Reflect.deleteProperty(globalThis, 'window')
     Reflect.deleteProperty(globalThis, 'document')
+    Reflect.deleteProperty(globalThis, 'MutationObserver')
   })
   const chat = scope.run(() => useSpotlightChat(drawer))!
-  return { ...chat, drawer, scope, calls, api, host, doc, ready: () => doc.dispatchEvent(new Event('tidioChat-ready')) }
+  const ready = () => doc.dispatchEvent(new Event('tidioChat-ready'))
+  return { ...chat, drawer, scope, calls, api, host, widget, ready, observer: () => observer }
 }
 
-test('the menu restores its launcher on close or unmount and opens chat only on request', t => {
-  const { drawer, scope, api, calls, host, ready, chatAvailable, openChat } = setup(t)
+test('opening or dismissing the menu never changes the site widget, and chat starts after the menu closes', async t => {
+  const { drawer, scope, api, calls, host, ready, chatAvailable, openChat, observer } = setup(t)
   host.tidioChatApi = api
   drawer.value = true
   ready()
   assert.equal(chatAvailable.value, true)
-  assert.deepEqual(calls, ['hide'])
   drawer.value = false
   ready()
-  assert.deepEqual(calls, ['hide', 'show'])
+  assert.equal(observer(), undefined)
+  assert.equal(chatAvailable.value, false)
   drawer.value = true
-  openChat()
+  const pending = openChat()
   assert.equal(drawer.value, false)
   assert.equal(chatAvailable.value, false)
-  assert.deepEqual(calls, ['hide', 'show', 'hide', 'show', 'open'])
+  assert.deepEqual(calls, [])
+  await pending
+  assert.deepEqual(calls, ['open'])
   drawer.value = true
   scope.stop()
   ready()
-  assert.deepEqual(calls.slice(5), ['hide', 'show'])
+  assert.equal(observer(), undefined)
+  assert.equal(chatAvailable.value, false)
+  assert.deepEqual(calls, ['open'])
 })
 
-test('a late widget becomes available while the drawer is open, including offline support', t => {
-  const { drawer, host, api, calls, chatAvailable, ready } = setup(t)
+test('late widgets with just open(), null status or unusable hide() remain accessible behind the CSS mask', async t => {
+  const { drawer, host, api, calls, chatAvailable, ready, openChat, observer } = setup(t)
   drawer.value = true
   assert.equal(chatAvailable.value, false)
+  host.tidioChatApi = { hide: api.hide }
+  ready()
+  assert.equal(chatAvailable.value, false)
+  host.tidioChatApi = { open: api.open }
+  observer()?.()
+  assert.equal(chatAvailable.value, true)
   host.tidioChatApi = api
   api.getStatus = () => null
-  ready()
-  assert.deepEqual(calls, [])
-  api.getStatus = () => 'offline'
+  api.hide = () => { throw new Error('unavailable') }
   ready()
   assert.equal(chatAvailable.value, true)
-  assert.deepEqual(calls, ['hide'])
+  await openChat()
+  assert.deepEqual(calls, ['open'])
 })
 
-test('hidden or unavailable widgets do not create a dead link or get forced visible on close', t => {
-  const { drawer, host, api, doc, calls, chatAvailable } = setup(t)
+test('explicitly hidden or removed widgets are never forced visible or opened', async t => {
+  const { drawer, host, api, widget, calls, chatAvailable, openChat } = setup(t)
   host.tidioChatApi = api
-  doc.getElementById = () => ({ checkVisibility: () => false })
+  widget.style.display = 'none'
   drawer.value = true
   assert.equal(chatAvailable.value, false)
   drawer.value = false
-  doc.getElementById = () => null
-  api.hide = () => { throw new Error('failed to load') }
+  assert.equal(widget.style.display, 'none')
+  widget.style.display = ''
   drawer.value = true
+  delete host.tidioChatApi
+  await openChat()
+  assert.equal(drawer.value, true)
   assert.equal(chatAvailable.value, false)
-  drawer.value = false
   assert.deepEqual(calls, [])
+})
+
+test('a failed SDK is not offered again until it recovers or is replaced', async t => {
+  const { drawer, host, api, chatAvailable, ready, openChat } = setup(t)
+  host.tidioChatApi = { open: async () => { throw new Error('not ready') } }
+  drawer.value = true
+  await openChat()
+  drawer.value = true
+  assert.equal(chatAvailable.value, false)
+  host.tidioChatApi.open = api.open
+  ready()
+  assert.equal(chatAvailable.value, true)
 })

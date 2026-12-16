@@ -2,14 +2,14 @@
   <div class="spotlight-scope">
     <!-- Minimal Airy Header (3-Zone Consistent Structure Across All Routes) -->
     <header class="sp-header sticky top-0 z-50">
-      <div class="sp-container flex h-full items-center justify-between gap-3">
+      <div class="sp-container flex h-full items-center justify-between gap-1.5 lg:gap-3">
         <!-- Left: Brand Anchor -->
         <RouterLink
           to="/"
-          class="inline-flex min-w-0 items-center gap-2.5 text-[16px] font-semibold tracking-[-0.025em] text-foreground transition-opacity hover:opacity-80"
+          class="sp-header-brand inline-flex min-w-0 items-center gap-2.5 text-[16px] font-semibold tracking-[-0.025em] text-foreground transition-opacity hover:opacity-80"
           :title="brandSiteName"
         >
-          <SiteBrand :name="brandSiteName" image-class="h-7 max-w-[132px] shrink-0 object-contain">
+          <SiteBrand :name="brandSiteName" image-class="h-6 min-w-0 max-w-[112px] object-contain object-left lg:h-7 lg:max-w-[132px]">
             <template #fallback>
               <span
                 class="grid h-7 w-7 shrink-0 place-items-center rounded-[9px] bg-foreground text-xs font-bold text-background shadow-xs"
@@ -91,6 +91,7 @@
               {{ t('nav.home') }}
             </RouterLink>
             <RouterLink
+              v-if="showAllProductsPill"
               to="/products"
               class="sp-pill-item inline-flex h-9 shrink-0 items-center px-3.5 text-[13px] font-medium"
               active-class="is-active font-semibold"
@@ -100,106 +101,42 @@
           </nav>
         </div>
 
-        <!-- Right: Language, Theme, Smart Cart, Orders, Drawer -->
-        <div class="flex shrink-0 items-center gap-1.5">
-          <!-- Language Switcher -->
-          <Popover v-model:open="langOpen">
-            <PopoverTrigger as-child>
-              <button
-                type="button"
-                class="hidden h-9 items-center gap-1.5 rounded-full px-2.5 sm:inline-flex text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-                :aria-label="t('navbar.selectLanguage')"
-              >
-                <Languages class="h-4 w-4" />
-                <span>{{ currentLocaleShort }}</span>
-              </button>
-            </PopoverTrigger>
-            <PopoverContent align="end" class="z-[10000] w-36 rounded-2xl border bg-card p-1.5 shadow-[var(--sp-shadow-float)]">
-              <button
-                v-for="lang in languages"
-                :key="lang.code"
-                type="button"
-                class="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs transition-colors hover:bg-secondary"
-                :class="appStore.locale === lang.code ? 'font-semibold text-foreground' : 'text-muted-foreground'"
-                @click="changeLanguage(lang.code)"
-              >
-                <span>{{ lang.name }}</span>
-                <span v-if="appStore.locale === lang.code" class="h-1.5 w-1.5 rounded-full bg-foreground" />
-              </button>
-            </PopoverContent>
-          </Popover>
-
-          <!-- Theme Toggle -->
-          <button
-            type="button"
-            class="hidden h-9 w-9 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground sm:grid"
-            :aria-label="t('resellerConsole.common.toggleTheme')"
-            @click="toggleTheme"
-          >
-            <Sun v-if="theme === 'dark'" class="h-4 w-4" />
-            <Moon v-else class="h-4 w-4" />
-          </button>
-
-          <!-- Smart Cart (only shown when cart has items or store has cartable products) -->
+        <div class="ml-auto flex shrink-0 items-center gap-1.5">
           <RouterLink
-            v-if="showCartEntry"
-            to="/cart"
-            class="relative hidden h-9 w-9 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground sm:grid"
-            :aria-label="t('navbar.cart')"
-            :title="t('navbar.cart')"
+            v-if="entries.headerOffers" to="/promotions"
+            class="inline-flex h-10 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-medium transition-colors hover:bg-secondary"
+            active-class="bg-secondary" :aria-label="t('spotlight.promotions.title')"
           >
-            <ShoppingBag class="h-4 w-4" />
-            <span
-              v-if="cartCount > 0"
-              class="absolute right-0.5 top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-foreground px-1 font-mono text-[10px] font-bold leading-none text-background"
-            >
+            <span class="relative">
+              <TicketPercent class="size-[18px]" />
+              <span class="absolute -right-1 -top-1 size-1.5 rounded-full bg-[var(--sp-emerald)] ring-2 ring-background" aria-hidden="true" />
+            </span>
+            {{ t('spotlight.promotions.shortTitle') }}
+          </RouterLink>
+          <RouterLink
+            v-if="entries.headerCart" to="/cart"
+            class="relative grid size-10 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+            :aria-label="t('navbar.cart')" :title="t('navbar.cart')"
+          >
+            <ShoppingBag class="size-[18px]" />
+            <span class="absolute top-0.5 right-0 grid h-4 min-w-4 place-items-center rounded-full bg-foreground px-1 text-[10px] font-semibold tabular-nums text-background">
               {{ cartCount > 99 ? '99+' : cartCount }}
             </span>
           </RouterLink>
-
-          <RouterLink
-            to="/promotions"
-            class="inline-flex h-9 w-9 items-center justify-center gap-1.5 rounded-full text-xs font-medium transition-colors hover:bg-secondary hover:text-foreground lg:w-auto lg:px-2.5"
-            :class="hasOffers ? 'text-foreground' : 'text-muted-foreground'"
-            active-class="!bg-secondary !text-foreground"
-            :aria-label="t('spotlight.promotions.title')"
-            :title="t('spotlight.promotions.title')"
-          >
-            <span class="relative">
-              <TicketPercent class="h-4 w-4" />
-              <span
-                v-if="hasOffers"
-                class="absolute -right-1 -top-1 h-1.5 w-1.5 rounded-full bg-[var(--sp-emerald)] ring-2 ring-background"
-                aria-hidden="true"
-              />
-            </span>
-            <span class="hidden lg:inline">{{ t('spotlight.promotions.shortTitle') }}</span>
-          </RouterLink>
-
-          <!-- My Orders Pill -->
           <RouterLink
             :to="ordersRoute"
-            class="inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-xs font-medium text-foreground shadow-[var(--sp-shadow-pill)] transition-colors hover:border-hairline-strong hover:bg-secondary/60 sm:px-3.5"
-            :title="t('spotlight.nav.myOrders')"
+            class="sp-orders inline-flex min-h-10 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-[13px] font-medium whitespace-nowrap shadow-[var(--sp-shadow-pill)] transition-colors hover:bg-secondary/60 lg:px-3.5"
           >
-            <ReceiptText class="h-3.5 w-3.5 text-muted-foreground" />
-            <span class="hidden sm:inline">{{ t('spotlight.nav.myOrders') }}</span>
+            <ReceiptText class="size-4 text-[var(--sp-ink-2)]" />
+            {{ userAuthStore.isAuthenticated ? t('spotlight.nav.myOrders') : t('spotlight.nav.guestOrders') }}
           </RouterLink>
-
           <SpotlightMenuDrawer
-            v-model:open="drawerOpen"
-            :brand-name="brandSiteName"
-            :products="drawerProductItems"
-            :show-all="showAllProductsPill"
-            :has-offers="hasOffers"
-            :orders-route="ordersRoute"
-            :show-cart="showCartEntry"
+            v-model:open="menuOpen"
+            :entries="entries"
             :cart-count="cartCount"
             :chat-available="chatAvailable"
-            :languages="languages"
             @update:open="exploreOpen = false"
             @chat="openChat"
-            @select-product="handleHeaderSelectProduct"
           />
         </div>
       </div>
@@ -267,20 +204,17 @@
 <script setup lang="ts">
 import SiteBrand from '../../../components/SiteBrand.vue'
 import { computed, onMounted, onUnmounted, provide, reactive, ref, watch } from 'vue'
+import { useMediaQuery } from '@vueuse/core'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import {
   ArrowUpRight,
   ChevronDown,
-  Languages,
   LayoutGrid,
-  Moon,
   ReceiptText,
   ShoppingBag,
-  Sun,
   TicketPercent,
 } from 'lucide-vue-next'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import BackToTop from '../../../components/BackToTop.vue'
 import StorefrontBanner from '../../../components/StorefrontBanner.vue'
 import { isStorefrontGlobalBannerRoute } from '../../../utils/storefrontBanner'
@@ -292,10 +226,9 @@ import WeChatContact from '@/components/WeChatContact.vue'
 import { useFooterConfig } from '../../../composables/useFooterConfig'
 import { isSingleItemDirectType } from '../../../utils/directPurchase'
 import { getFirstImageUrl, getImageUrl } from '../../../utils/image'
-import { useTheme } from '../../../utils/theme'
 import SpotlightExplorePopover from '../components/SpotlightExplorePopover.vue'
 import SpotlightMenuDrawer from '../components/SpotlightMenuDrawer.vue'
-import { spotlightMenuPrice } from '../utils/spotlightMenu'
+import { spotlightMenuEntries } from '../utils/spotlightMenu'
 import { useSpotlightChat } from '../utils/useSpotlightChat'
 import { useSpotlightOffers } from '../utils/useSpotlightOffers'
 import {
@@ -326,8 +259,7 @@ const router = useRouter()
 const appStore = useAppStore()
 const cartStore = useCartStore()
 const userAuthStore = useUserAuthStore()
-const { getLocalizedText, siteCurrency } = useLocalized()
-const { theme, toggleTheme } = useTheme()
+const { getLocalizedText } = useLocalized()
 const {
   currentYear,
   brandSiteName,
@@ -336,11 +268,11 @@ const {
   footerLinks,
 } = useFooterConfig({ includeNotice: true })
 
-const drawerOpen = ref(false)
-const { chatAvailable, openChat } = useSpotlightChat(drawerOpen)
+const desktop = useMediaQuery('(min-width: 1024px)')
+const menuOpen = ref(false)
+const { chatAvailable, openChat } = useSpotlightChat(menuOpen)
 const showGlobalBanner = computed(() => isStorefrontGlobalBannerRoute(route.name, route.path))
 const exploreOpen = ref(false)
-const langOpen = ref(false)
 
 const headerShowcase = reactive<SpotlightHeaderShowcaseState>({
   active: false,
@@ -419,21 +351,9 @@ const isCatalogOrExploreActive = computed(() =>
   exploreOpen.value || route.name === 'products' || route.name === 'category-products',
 )
 
-const drawerProductItems = computed(() =>
-  orderedCatalogProducts.value.slice(0, 6).map((item) => {
-    const pill = mapProductPill(item)
-    const { amount, starting } = spotlightMenuPrice(item, siteCurrency.value)
-    return {
-      ...pill,
-      active: isProductPillActive(pill.slug, pill.routePath),
-      priceLabel: starting ? t('spotlight.nav.fromPrice', { price: amount }) : amount,
-    }
-  }),
-)
-
 const handleHeaderSelectProduct = (slug: string) => {
   exploreOpen.value = false
-  drawerOpen.value = false
+  menuOpen.value = false
   const matched = orderedCatalogProducts.value.find(
     (item: any) => String(item?.slug || '').trim().toLowerCase() === String(slug || '').trim().toLowerCase(),
   )
@@ -450,7 +370,7 @@ const handleHeaderSelectProduct = (slug: string) => {
 }
 
 const toggleExplorePopover = () => {
-  drawerOpen.value = false
+  menuOpen.value = false
   if (orderedCatalogProducts.value.length <= headerMaxProducts.value) {
     handleViewAllCatalog()
     return
@@ -460,23 +380,8 @@ const toggleExplorePopover = () => {
 
 const handleViewAllCatalog = () => {
   exploreOpen.value = false
-  drawerOpen.value = false
+  menuOpen.value = false
   void router.push('/products')
-}
-
-const languages = [
-  { code: 'zh-CN', name: '简体中文', short: '中' },
-  { code: 'zh-TW', name: '繁體中文', short: '繁' },
-  { code: 'en-US', name: 'English', short: 'EN' },
-]
-
-const currentLocaleShort = computed(() => {
-  return languages.find((item) => item.code === appStore.locale)?.short || '中'
-})
-
-const changeLanguage = (code: string) => {
-  appStore.setLocale(code)
-  langOpen.value = false
 }
 
 const cartCount = computed(() => cartStore.totalItems)
@@ -486,7 +391,14 @@ const hasCartableProducts = computed(() => {
     (item: any) => !isSingleItemDirectType(item?.fulfillment_type),
   )
 })
-const showCartEntry = computed(() => cartCount.value > 0 || hasCartableProducts.value)
+const entries = computed(() => spotlightMenuEntries({
+  desktop: desktop.value,
+  hasOffers: hasOffers.value,
+  cartCount: cartCount.value,
+  hasCartableProducts: hasCartableProducts.value,
+  showAll: showAllProductsPill.value,
+  hasProductNav: isShowcaseRoute.value || route.name === 'products',
+}))
 
 const ordersRoute = computed(() => (userAuthStore.isAuthenticated ? '/me/orders' : '/guest/orders'))
 
@@ -495,10 +407,10 @@ const smsEnabled = computed(() => Boolean(appStore.config?.sms_verify_enabled))
 const visibleFooterLinks = computed(() => footerLinks.value.slice(0, 4))
 
 watch(
-  () => route.fullPath,
+  [() => route.fullPath, desktop],
   () => {
     exploreOpen.value = false
-    drawerOpen.value = false
+    menuOpen.value = false
   },
 )
 
