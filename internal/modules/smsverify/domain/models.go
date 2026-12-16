@@ -76,6 +76,10 @@ type ActivationOrder struct {
 	PhoneNumber          string       `gorm:"type:varchar(64);not null;default:''" json:"phone_number"`
 	SMSCode              string       `gorm:"type:varchar(64);not null;default:''" json:"sms_code"`
 	CostAmount           money.Amount `gorm:"type:decimal(20,4);not null;default:0" json:"cost_amount"`
+	OriginalAmount       money.Amount `gorm:"type:decimal(20,2);not null;default:0" json:"original_amount"`
+	CouponID             uint         `gorm:"index;not null;default:0" json:"coupon_id,omitempty"`
+	CouponCode           string       `gorm:"type:varchar(64);not null;default:''" json:"coupon_code,omitempty"`
+	CouponDiscount       money.Amount `gorm:"type:decimal(20,2);not null;default:0" json:"coupon_discount"`
 	SaleAmount           money.Amount `gorm:"type:decimal(20,2);not null;default:0" json:"sale_amount"`
 	Currency             string       `gorm:"type:varchar(16);not null;default:'CNY'" json:"currency"`
 	UpstreamActivationID string       `gorm:"type:varchar(128);index;not null;default:''" json:"upstream_activation_id,omitempty"`

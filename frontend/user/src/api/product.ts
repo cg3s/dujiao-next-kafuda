@@ -29,7 +29,10 @@ export const tutorialAPI = {
 export const smsVerifyAPI = {
     listServices: () => api.get('/public/sms/services'),
     listCountries: (serviceCode: string) => api.get(`/public/sms/services/${encodeURIComponent(serviceCode)}/countries`),
-    createOrder: (payload: { service_code: string; country_code: string }) => userApi.post('/sms/orders', payload),
+    previewOrder: (payload: { service_code: string; country_code: string; coupon_code?: string }) =>
+        userApi.post('/sms/orders/preview', payload),
+    createOrder: (payload: { service_code: string; country_code: string; coupon_code?: string }) =>
+        userApi.post('/sms/orders', payload),
     listOrders: (params?: { page?: number; page_size?: number }) => userApi.get('/sms/orders', { params }),
     getOrder: (orderNo: string) => userApi.get(`/sms/orders/${encodeURIComponent(orderNo)}`),
     cancelOrder: (orderNo: string) => userApi.post(`/sms/orders/${encodeURIComponent(orderNo)}/cancel`, {}),

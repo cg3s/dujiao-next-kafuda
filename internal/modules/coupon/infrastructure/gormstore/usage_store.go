@@ -2,6 +2,7 @@ package gormstore
 
 import (
 	"github.com/dujiao-next/internal/persistence/gormutil"
+	"strings"
 	"time"
 
 	couponcontract "github.com/dujiao-next/internal/modules/coupon/contract"
@@ -45,8 +46,24 @@ func (r *UsageStore) CountByUser(couponID, userID uint) (int64, error) {
 
 // ListByOrderID 获取订单使用记录
 func (r *UsageStore) ListByOrderID(orderID uint) ([]coupondomain.CouponUsage, error) {
+	if orderID == 0 {
+		return []coupondomain.CouponUsage{}, nil
+	}
 	var usages []coupondomain.CouponUsage
-	if err := r.db.Where("deleted_at IS NULL AND order_id = ?", orderID).Find(&usages).Error; err != nil {
+	if err := r.db.Where("deleted_at IS NULL AND order_id = ? AND (reference = '' OR reference IS NULL)", orderID).Find(&usages).Error; err != nil {
+		return nil, err
+	}
+	return usages, nil
+}
+
+// ListByReference 按扩展业务单号引用获取使用记录（如接码订单 sms_verify:<order_no>）
+func (r *UsageStore) ListByReference(reference string) ([]coupondomain.CouponUsage, error) {
+	ref := strings.TrimSpace(reference)
+	if ref == "" {
+		return []coupondomain.CouponUsage{}, nil
+	}
+	var usages []coupondomain.CouponUsage
+	if err := r.db.Where("deleted_at IS NULL AND reference = ?", ref).Find(&usages).Error; err != nil {
 		return nil, err
 	}
 	return usages, nil
@@ -72,8 +89,22 @@ func (r *UsageStore) ListByUser(filter couponcontract.UsageListFilter) ([]coupon
 
 // DeleteByOrderID 删除订单使用记录
 func (r *UsageStore) DeleteByOrderID(orderID uint) error {
+	if orderID == 0 {
+		return nil
+	}
 	return r.db.Model(&coupondomain.CouponUsage{}).
-		Where("order_id = ? AND deleted_at IS NULL", orderID).
+		Where("order_id = ? AND (reference = '' OR reference IS NULL) AND deleted_at IS NULL", orderID).
+		Update("deleted_at", time.Now()).Error
+}
+
+// DeleteByReference 按扩展业务单号引用软删除使用记录
+func (r *UsageStore) DeleteByReference(reference string) error {
+	ref := strings.TrimSpace(reference)
+	if ref == "" {
+		return nil
+	}
+	return r.db.Model(&coupondomain.CouponUsage{}).
+		Where("reference = ? AND deleted_at IS NULL", ref).
 		Update("deleted_at", time.Now()).Error
 }
 

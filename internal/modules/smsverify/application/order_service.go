@@ -24,6 +24,7 @@ type OrderService struct {
 	catalog *CatalogService
 	wallet  contract.WalletPort
 	queue   contract.PollQueue
+	coupons contract.CouponPort
 	nowFn   func() time.Time
 }
 
@@ -44,6 +45,11 @@ func NewOrderService(
 	}
 }
 
+// SetCouponPort injects coupon preview, consume, and release support.
+func (s *OrderService) SetCouponPort(port contract.CouponPort) {
+	s.coupons = port
+}
+
 // SetNowFunc overrides clock for deterministic tests.
 func (s *OrderService) SetNowFunc(fn func() time.Time) {
 	if fn != nil {
@@ -58,9 +64,73 @@ func (s *OrderService) now() time.Time {
 	return time.Now()
 }
 
-// CreateOrder deducts wallet balance, acquires an upstream number OUTSIDE any DB transaction,
-// and immediately refunds idempotently if upstream acquisition fails.
-func (s *OrderService) CreateOrder(ctx context.Context, userID uint, serviceCode, countryCode string) (*domain.ActivationOrder, error) {
+// PreviewOrder calculates server-verified pricing for an SMS offer with an optional coupon code.
+func (s *OrderService) PreviewOrder(userID uint, serviceCode, countryCode, couponCode string) (*contract.OrderPreview, error) {
+	if userID == 0 {
+		return nil, contract.ErrOrderStatusInvalid
+	}
+	if !s.config.IsEnabled() {
+		return nil, contract.ErrDisabled
+	}
+
+	svcName, offer, found, err := s.catalog.FindOffer(serviceCode, countryCode)
+	if err != nil {
+		return nil, err
+	}
+	if !found || offer.Stock <= 0 {
+		return nil, contract.ErrServiceUnavailable
+	}
+
+	saleDec, err := decimal.NewFromString(offer.SaleAmount)
+	if err != nil || saleDec.LessThanOrEqual(decimal.Zero) {
+		return nil, contract.ErrServiceUnavailable
+	}
+	originalDec := saleDec.Round(2)
+	discountDec := decimal.Zero
+	payDec := originalDec
+	appliedCode := ""
+
+	trimmedCode := strings.TrimSpace(couponCode)
+	if trimmedCode != "" {
+		if s.coupons == nil {
+			return nil, contract.ErrCouponInvalid
+		}
+		quote, err := s.coupons.Preview(userID, trimmedCode, money.FromDecimal(originalDec))
+		if err != nil {
+			return nil, err
+		}
+		if quote != nil {
+			appliedCode = quote.CouponCode
+			discountDec = quote.DiscountAmount.Decimal.Round(2)
+			if discountDec.IsNegative() {
+				discountDec = decimal.Zero
+			}
+			if discountDec.GreaterThan(originalDec) {
+				discountDec = originalDec
+			}
+			payDec = originalDec.Sub(discountDec).Round(2)
+			if payDec.IsNegative() {
+				payDec = decimal.Zero
+			}
+		}
+	}
+
+	return &contract.OrderPreview{
+		ServiceCode:    strings.ToLower(strings.TrimSpace(serviceCode)),
+		ServiceName:    svcName,
+		CountryCode:    strings.ToLower(strings.TrimSpace(countryCode)),
+		CountryName:    offer.CountryName,
+		OriginalAmount: originalDec.StringFixed(2),
+		CouponCode:     appliedCode,
+		CouponDiscount: discountDec.StringFixed(2),
+		PayAmount:      payDec.StringFixed(2),
+		Currency:       offer.Currency,
+	}, nil
+}
+
+// CreateOrder validates optional coupon, deducts net wallet balance, acquires an upstream number
+// OUTSIDE any DB transaction, and immediately refunds wallet & releases coupon if acquisition fails.
+func (s *OrderService) CreateOrder(ctx context.Context, userID uint, serviceCode, countryCode, couponCode string) (*domain.ActivationOrder, error) {
 	if userID == 0 || s.wallet == nil {
 		return nil, contract.ErrOrderStatusInvalid
 	}
@@ -87,36 +157,81 @@ func (s *OrderService) CreateOrder(ctx context.Context, userID uint, serviceCode
 	}
 	costDec, _ := decimal.NewFromString(offer.CostAmount)
 
+	originalDec := saleDec.Round(2)
+	discountDec := decimal.Zero
+	payDec := originalDec
+	var couponID uint
+	appliedCode := ""
+
 	now := s.now()
 	orderNo := serial.Generate("SMS")
+
+	trimmedCode := strings.TrimSpace(couponCode)
+	if trimmedCode != "" {
+		if s.coupons == nil {
+			return nil, contract.ErrCouponInvalid
+		}
+		quote, err := s.coupons.Consume(userID, trimmedCode, orderNo, money.FromDecimal(originalDec))
+		if err != nil {
+			return nil, err
+		}
+		if quote != nil {
+			couponID = quote.CouponID
+			appliedCode = quote.CouponCode
+			discountDec = quote.DiscountAmount.Decimal.Round(2)
+			if discountDec.IsNegative() {
+				discountDec = decimal.Zero
+			}
+			if discountDec.GreaterThan(originalDec) {
+				discountDec = originalDec
+			}
+			payDec = originalDec.Sub(discountDec).Round(2)
+			if payDec.IsNegative() {
+				payDec = decimal.Zero
+			}
+		}
+	}
+
 	order := &domain.ActivationOrder{
-		OrderNo:       orderNo,
-		UserID:        userID,
-		ServiceCode:   strings.ToLower(strings.TrimSpace(serviceCode)),
-		ServiceName:   svcName,
-		CountryCode:   strings.ToLower(strings.TrimSpace(countryCode)),
-		CountryName:   offer.CountryName,
-		CostAmount:    money.FromDecimal(costDec),
-		SaleAmount:    money.FromDecimal(saleDec.Round(2)),
-		Currency:      setting.Currency,
-		Status:        domain.OrderStatusAcquiring,
-		CancelAfterAt: now.Add(time.Duration(setting.CancelMinSeconds) * time.Second),
-		ExpiresAt:     now.Add(time.Duration(setting.ExpireSeconds) * time.Second),
-		CreatedAt:     now,
-		UpdatedAt:     now,
+		OrderNo:        orderNo,
+		UserID:         userID,
+		ServiceCode:    strings.ToLower(strings.TrimSpace(serviceCode)),
+		ServiceName:    svcName,
+		CountryCode:    strings.ToLower(strings.TrimSpace(countryCode)),
+		CountryName:    offer.CountryName,
+		CostAmount:     money.FromDecimal(costDec),
+		OriginalAmount: money.FromDecimal(originalDec),
+		CouponID:       couponID,
+		CouponCode:     appliedCode,
+		CouponDiscount: money.FromDecimal(discountDec),
+		SaleAmount:     money.FromDecimal(payDec),
+		Currency:       setting.Currency,
+		Status:         domain.OrderStatusAcquiring,
+		CancelAfterAt:  now.Add(time.Duration(setting.CancelMinSeconds) * time.Second),
+		ExpiresAt:      now.Add(time.Duration(setting.ExpireSeconds) * time.Second),
+		CreatedAt:      now,
+		UpdatedAt:      now,
 	}
 	if err := s.store.CreateOrder(order); err != nil {
+		if order.CouponID > 0 && s.coupons != nil {
+			_ = s.coupons.Release(order.OrderNo)
+		}
 		return nil, err
 	}
 
-	debitRef := "smsverify:debit:" + orderNo
-	if err := s.wallet.Debit(userID, order.SaleAmount, order.Currency, debitRef, buildSMSWalletRemark("接码消费", order.ServiceName, order.CountryName, orderNo)); err != nil {
-		_, _ = s.store.TransitionOrderStatus(order.ID, []string{domain.OrderStatusAcquiring}, map[string]interface{}{
-			"status":         domain.OrderStatusCancelled,
-			"failure_reason": "wallet_debit_failed",
-			"updated_at":     s.now(),
-		})
-		return nil, contract.ErrInsufficientBalance
+	if order.SaleAmount.Decimal.GreaterThan(decimal.Zero) {
+		debitRef := "smsverify:debit:" + orderNo
+		if err := s.wallet.Debit(userID, order.SaleAmount, order.Currency, debitRef, buildSMSWalletRemark("接码消费", order.ServiceName, order.CountryName, orderNo)); err != nil {
+			_, _ = s.store.TransitionOrderStatus(order.ID, []string{domain.OrderStatusAcquiring}, map[string]interface{}{
+				"status":         domain.OrderStatusCancelled,
+				"failure_reason": "wallet_debit_failed",
+				"updated_at":     s.now(),
+			})
+			if order.CouponID > 0 && s.coupons != nil {
+				_ = s.coupons.Release(order.OrderNo)
+			}
+			return nil, contract.ErrInsufficientBalance
+		}
 	}
 
 	// Upstream network call strictly OUTSIDE DB transactions (SQLite MaxOpenConns=1 safe).
@@ -162,8 +277,8 @@ func (s *OrderService) CreateOrder(ctx context.Context, userID uint, serviceCode
 	return order, nil
 }
 
-// refundOrderAtomic transitions order status atomically and issues an idempotent wallet refund
-// ONLY for the single caller whose status transition wins (prevents double refund under races).
+// refundOrderAtomic transitions order status atomically, releases any consumed coupon, and issues
+// an idempotent wallet refund ONLY for the single caller whose status transition wins.
 func (s *OrderService) refundOrderAtomic(order *domain.ActivationOrder, allowedFrom []string, reason string) error {
 	now := s.now()
 	refundRef := "smsverify:refund:" + order.OrderNo
@@ -177,7 +292,18 @@ func (s *OrderService) refundOrderAtomic(order *domain.ActivationOrder, allowedF
 	if err != nil || !won {
 		return err
 	}
-	return s.wallet.Refund(order.UserID, order.SaleAmount, order.Currency, refundRef, buildSMSWalletRemark("接码退款", order.ServiceName, order.CountryName, order.OrderNo))
+	var firstErr error
+	if order.CouponID > 0 && s.coupons != nil {
+		if relErr := s.coupons.Release(order.OrderNo); relErr != nil {
+			firstErr = relErr
+		}
+	}
+	if order.SaleAmount.Decimal.GreaterThan(decimal.Zero) {
+		if refErr := s.wallet.Refund(order.UserID, order.SaleAmount, order.Currency, refundRef, buildSMSWalletRemark("接码退款", order.ServiceName, order.CountryName, order.OrderNo)); refErr != nil && firstErr == nil {
+			firstErr = refErr
+		}
+	}
+	return firstErr
 }
 
 func buildSMSWalletRemark(action, serviceName, countryName, orderNo string) string {
@@ -325,6 +451,9 @@ func (s *OrderService) AdminRefundOrder(ctx context.Context, orderID uint, remar
 	}
 	if order.Status == domain.OrderStatusRefunded {
 		return order, nil
+	}
+	if order.Status == domain.OrderStatusCancelled && order.FailureReason == "wallet_debit_failed" {
+		return nil, contract.ErrOrderStatusInvalid
 	}
 	if order.Status == domain.OrderStatusWaitingCode && order.UpstreamActivationID != "" {
 		if gw, _, err := s.config.BuildGateway(); err == nil {

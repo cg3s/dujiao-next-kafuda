@@ -306,7 +306,15 @@
                   </span>
                 </template>
                 <template v-else>
-                  <span class="font-mono text-muted-foreground">{{ formatPrice(row.sale_amount, row.currency) }}</span>
+                  <div class="flex flex-wrap items-center gap-1.5 font-mono text-muted-foreground">
+                    <span>{{ formatPrice(row.sale_amount, row.currency) }}</span>
+                    <span
+                      v-if="hasPositiveMoneyValue(row.coupon_discount)"
+                      class="rounded bg-emerald-500/12 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400"
+                    >
+                      {{ t('smsVerify.couponBadgeShort', { amount: formatPrice(row.coupon_discount, row.currency) }) }}
+                    </span>
+                  </div>
                   <span class="font-medium text-primary">{{ t('smsVerify.tapToViewDetail') }} →</span>
                 </template>
               </div>
@@ -447,10 +455,107 @@
                 <span class="text-muted-foreground">{{ t('smsVerify.yourBalance') }}</span>
                 <span class="font-mono font-semibold text-foreground">{{ formatPrice(walletBalance, currency) }}</span>
               </div>
+
+              <!-- Coupon Input & Quick Personal Vouchers -->
+              <div
+                v-if="userAuthStore.isAuthenticated"
+                class="space-y-2 rounded-xl border border-border/80 bg-secondary/35 p-3"
+              >
+                <div class="flex items-center justify-between gap-2">
+                  <span class="inline-flex items-center gap-1.5 font-semibold text-foreground">
+                    <Ticket class="h-3.5 w-3.5 text-primary" />
+                    <span>{{ t('smsVerify.couponLabel') }}</span>
+                  </span>
+                  <div v-if="payableSummary?.hasDiscount" class="flex items-center gap-2">
+                    <span class="rounded-full bg-emerald-500/15 px-2 py-0.5 font-mono text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+                      {{ t('smsVerify.couponApplied', { amount: formatPrice(payableSummary.discountAmount, payableSummary.currency) }) }}
+                    </span>
+                    <button
+                      type="button"
+                      class="text-[11px] font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                      @click="clearCoupon"
+                    >
+                      {{ t('smsVerify.couponRemove') }}
+                    </button>
+                  </div>
+                </div>
+
+                <div class="flex items-center gap-1.5">
+                  <Input
+                    v-model="couponInput"
+                    class="h-8 bg-card font-mono text-xs"
+                    :placeholder="t('smsVerify.couponPlaceholder')"
+                    :disabled="!selectedCountry || couponApplying"
+                    @keyup.enter="applyCoupon()"
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    class="h-8 shrink-0 px-3 text-xs font-semibold"
+                    :disabled="!selectedCountry || !couponInput.trim() || couponApplying"
+                    @click="applyCoupon()"
+                  >
+                    {{ couponApplying ? t('common.loading') : t('smsVerify.couponApply') }}
+                  </Button>
+                </div>
+
+                <div v-if="couponError" class="text-[11px] leading-snug text-destructive">
+                  {{ couponError }}
+                </div>
+
+                <div v-if="myCoupons.length > 0" class="space-y-1.5 pt-0.5">
+                  <div class="text-[11px] font-medium text-muted-foreground">{{ t('smsVerify.couponMyAvailable') }}</div>
+                  <div class="flex flex-wrap gap-1.5">
+                    <button
+                      v-for="item in myCoupons"
+                      :key="item.id"
+                      type="button"
+                      class="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium transition-colors"
+                      :class="
+                        appliedCouponCode === item.code
+                          ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                          : 'border-border bg-card text-foreground hover:border-primary/50 hover:bg-primary/5'
+                      "
+                      :disabled="!selectedCountry || couponApplying"
+                      @click="toggleQuickCoupon(item.code)"
+                    >
+                      <span class="font-mono font-semibold">{{ item.code }}</span>
+                      <span class="text-muted-foreground">·</span>
+                      <span>
+                        {{
+                          item.type === 'percent'
+                            ? t('smsVerify.couponPercentShort', { percent: item.value })
+                            : t('smsVerify.couponFixedShort', { amount: formatPrice(item.value, currency) })
+                        }}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <template v-if="payableSummary?.hasDiscount">
+                <div class="flex justify-between">
+                  <span class="text-muted-foreground">{{ t('smsVerify.originalAmount') }}</span>
+                  <span class="font-mono text-muted-foreground line-through">
+                    {{ formatPrice(payableSummary.originalAmount, payableSummary.currency) }}
+                  </span>
+                </div>
+                <div class="flex justify-between">
+                  <span class="text-muted-foreground">
+                    {{ t('smsVerify.couponDiscount') }}
+                    <span v-if="payableSummary.appliedCode" class="font-mono">({{ payableSummary.appliedCode }})</span>
+                  </span>
+                  <span class="font-mono font-semibold text-emerald-600 dark:text-emerald-400">
+                    -{{ formatPrice(payableSummary.discountAmount, payableSummary.currency) }}
+                  </span>
+                </div>
+              </template>
+
               <div class="flex items-baseline justify-between border-t border-border pt-3">
                 <span class="text-sm font-bold text-foreground">{{ t('smsVerify.totalPayable') }}</span>
                 <span class="font-mono text-2xl font-extrabold text-primary">
-                  {{ selectedCountry ? formatPrice(selectedCountry.sale_amount, selectedCountry.currency) : '-' }}
+                  {{ payableSummary ? formatPrice(payableSummary.payAmount, payableSummary.currency) : '-' }}
                 </span>
               </div>
             </div>
@@ -467,10 +572,14 @@
             <template v-else>
               <Button
                 class="w-full"
-                :disabled="!selectedService || !selectedCountry || submitting"
+                :disabled="!selectedService || !selectedCountry || submitting || couponApplying"
                 @click="handleAcquireNumber"
               >
-                {{ submitting ? t('common.loading') : t('smsVerify.acquireButton') }}
+                {{
+                  submitting
+                    ? t('common.loading')
+                    : (payableSummary?.isZeroPayable ? t('smsVerify.couponFreeAcquire') : t('smsVerify.acquireButton'))
+                }}
               </Button>
             </template>
 
@@ -529,7 +638,17 @@
                   </td>
                   <td class="py-2.5 px-3 font-mono">{{ row.phone_number || '-' }}</td>
                   <td class="py-2.5 px-3 font-mono font-bold text-emerald-600 dark:text-emerald-400">{{ row.sms_code || '-' }}</td>
-                  <td class="py-2.5 px-3 font-mono">{{ formatPrice(row.sale_amount, row.currency) }}</td>
+                  <td class="py-2.5 px-3 font-mono">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      <span>{{ formatPrice(row.sale_amount, row.currency) }}</span>
+                      <span
+                        v-if="hasPositiveMoneyValue(row.coupon_discount)"
+                        class="rounded bg-emerald-500/12 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400"
+                      >
+                        {{ t('smsVerify.couponBadgeShort', { amount: formatPrice(row.coupon_discount, row.currency) }) }}
+                      </span>
+                    </div>
+                  </td>
                   <td class="py-2.5 pl-3 text-right">
                     <span class="rounded-full px-2 py-0.5 text-[11px] font-semibold" :class="statusBadgeClass(row.status)">
                       {{ t(`smsVerify.status.${row.status}`) }}
@@ -771,8 +890,22 @@
             </template>
             <span v-else>{{ t('smsVerify.selectServiceAndCountry') }}</span>
           </div>
-          <div class="mt-0.5 font-mono text-lg font-extrabold leading-none text-primary">
-            {{ selectedCountry ? formatPrice(selectedCountry.sale_amount, selectedCountry.currency) : '-' }}
+          <div class="mt-0.5 flex items-baseline gap-1.5 font-mono leading-none">
+            <span class="text-lg font-extrabold text-primary">
+              {{ payableSummary ? formatPrice(payableSummary.payAmount, payableSummary.currency) : '-' }}
+            </span>
+            <span
+              v-if="payableSummary?.hasDiscount"
+              class="text-[11px] text-muted-foreground line-through"
+            >
+              {{ formatPrice(payableSummary.originalAmount, payableSummary.currency) }}
+            </span>
+            <span
+              v-if="payableSummary?.hasDiscount"
+              class="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400"
+            >
+              -{{ formatPrice(payableSummary.discountAmount, payableSummary.currency) }}
+            </span>
           </div>
         </div>
 
@@ -788,10 +921,14 @@
           v-else
           size="sm"
           class="h-10 shrink-0 rounded-xl px-4 text-xs font-bold"
-          :disabled="!selectedService || !selectedCountry || submitting"
+          :disabled="!selectedService || !selectedCountry || submitting || couponApplying"
           @click="handleAcquireNumber"
         >
-          {{ submitting ? t('common.loading') : t('smsVerify.mobileAcquireShort') }}
+          {{
+            submitting
+              ? t('common.loading')
+              : (payableSummary?.isZeroPayable ? t('smsVerify.mobileFreeAcquireShort') : t('smsVerify.mobileAcquireShort'))
+          }}
         </Button>
       </div>
     </div>
@@ -1046,9 +1183,11 @@ import {
   Phone,
   RefreshCw,
   ShieldCheck,
+  Ticket,
   X,
 } from 'lucide-vue-next'
-import { smsVerifyAPI, walletAPI } from '../api'
+import { enterpriseAPI, smsVerifyAPI, walletAPI } from '../api'
+import type { UserPersonalCouponData } from '../api'
 import { useUserAuthStore } from '../stores/userAuth'
 import { useLocalized } from '../composables/useProduct'
 import {
@@ -1057,12 +1196,15 @@ import {
   countLiveSmsOrders,
   findActiveWaitingOrder,
   formatSmsCountdown,
+  hasPositiveMoneyValue,
   isSmsOrderLive,
   normalizeSmsCopyValue,
   resolveMobileBottomBarMode,
+  resolveSmsPayableSummary,
   shouldAutoOpenMobileSheet,
   shouldShowDesktopDockedBar,
 } from '../utils/smsOrderView'
+import type { SmsCouponPreviewLike } from '../utils/smsOrderView'
 import EmptyState from '../components/EmptyState.vue'
 import SmsServiceIcon from '../components/sms/SmsServiceIcon.vue'
 import SmsCountryFlag from '../components/sms/SmsCountryFlag.vue'
@@ -1098,6 +1240,9 @@ interface SmsOrder {
   country_name: string
   phone_number: string
   sms_code: string
+  original_amount?: string
+  coupon_code?: string
+  coupon_discount?: string
   sale_amount: string
   currency: string
   status: string
@@ -1121,6 +1266,12 @@ const submitting = ref(false)
 const cancelling = ref(false)
 const refreshingOrder = ref(false)
 const actionError = ref('')
+const couponInput = ref('')
+const appliedCouponCode = ref('')
+const couponPreview = ref<SmsCouponPreviewLike | null>(null)
+const couponApplying = ref(false)
+const couponError = ref('')
+const myCoupons = ref<UserPersonalCouponData[]>([])
 const activeOrder = ref<SmsOrder | null>(null)
 const history = ref<SmsOrder[]>([])
 const copiedField = ref('')
@@ -1140,6 +1291,16 @@ const desktopCardScrolledPast = ref(false)
 let pollTimer: number | null = null
 let tickTimer: number | null = null
 let highlightTimer: number | null = null
+let couponPreviewSeq = 0
+
+const payableSummary = computed(() =>
+  resolveSmsPayableSummary({
+    selectedServiceCode: selectedService.value?.service_code,
+    selectedCountry: selectedCountry.value,
+    couponPreview: couponPreview.value,
+    fallbackCurrency: currency.value,
+  }),
+)
 
 const isMobileViewport = (): boolean => typeof window !== 'undefined' && window.innerWidth < 1024
 
@@ -1378,23 +1539,93 @@ const loadWalletAndHistory = async (autoResumeMobileSheet = false) => {
   }
 }
 
+const loadMyCoupons = async () => {
+  if (!userAuthStore.isAuthenticated) {
+    myCoupons.value = []
+    return
+  }
+  try {
+    const res = await enterpriseAPI.myCoupons({ status: 'available', page: 1, page_size: 20 })
+    const rows = Array.isArray(res.data?.data) ? (res.data.data as UserPersonalCouponData[]) : []
+    myCoupons.value = rows.filter((item) => item && item.status === 'available' && item.is_active)
+  } catch {
+    myCoupons.value = []
+  }
+}
+
+const clearCoupon = () => {
+  couponPreviewSeq += 1
+  couponInput.value = ''
+  appliedCouponCode.value = ''
+  couponPreview.value = null
+  couponError.value = ''
+}
+
+const applyCoupon = async (overrideCode?: string) => {
+  const code = String(overrideCode ?? couponInput.value).trim()
+  if (!code) {
+    clearCoupon()
+    return
+  }
+  if (!selectedService.value || !selectedCountry.value || !userAuthStore.isAuthenticated) return
+  couponInput.value = code
+  couponApplying.value = true
+  couponError.value = ''
+  actionError.value = ''
+  const seq = ++couponPreviewSeq
+  try {
+    const res = await smsVerifyAPI.previewOrder({
+      service_code: selectedService.value.service_code,
+      country_code: selectedCountry.value.country_code,
+      coupon_code: code,
+    })
+    if (seq !== couponPreviewSeq) return
+    const preview = res.data?.data as SmsCouponPreviewLike | undefined
+    if (preview) {
+      couponPreview.value = preview
+      appliedCouponCode.value = String(preview.coupon_code || code).trim()
+    }
+  } catch (err: any) {
+    if (seq !== couponPreviewSeq) return
+    couponPreview.value = null
+    appliedCouponCode.value = ''
+    couponError.value = err?.message || t('smsVerify.couponInvalidFallback')
+  } finally {
+    if (seq === couponPreviewSeq) {
+      couponApplying.value = false
+    }
+  }
+}
+
+const toggleQuickCoupon = (code: string) => {
+  if (appliedCouponCode.value === code) {
+    clearCoupon()
+    return
+  }
+  void applyCoupon(code)
+}
+
 const handleAcquireNumber = async () => {
   if (!selectedService.value || !selectedCountry.value || submitting.value) return
   actionError.value = ''
+  couponError.value = ''
   submitting.value = true
+  const codeToSend = (appliedCouponCode.value || couponInput.value.trim()) || undefined
   try {
     const res = await smsVerifyAPI.createOrder({
       service_code: selectedService.value.service_code,
       country_code: selectedCountry.value.country_code,
+      coupon_code: codeToSend,
     })
     const created = res.data?.data as SmsOrder | undefined
     if (created) {
+      clearCoupon()
       activeOrder.value = created
       dismissedOrderNo.value = ''
       dismissedReceivedOrderNo.value = ''
       syncOrderIntoHistory(created)
       await presentActiveOrder()
-      await loadWalletAndHistory(false)
+      await Promise.all([loadWalletAndHistory(false), loadMyCoupons()])
     }
   } catch (err: any) {
     actionError.value = err?.message || t('smsVerify.acquireFailed')
@@ -1413,7 +1644,7 @@ const refreshActiveOrder = async () => {
       activeOrder.value = fresh
       syncOrderIntoHistory(fresh)
       if (!isSmsOrderLive(fresh.status)) {
-        await loadWalletAndHistory(false)
+        await Promise.all([loadWalletAndHistory(false), loadMyCoupons()])
       }
     }
   } catch {
@@ -1434,7 +1665,7 @@ const handleCancelOrder = async () => {
       activeOrder.value = cancelled
       syncOrderIntoHistory(cancelled)
     }
-    await loadWalletAndHistory(false)
+    await Promise.all([loadWalletAndHistory(false), loadMyCoupons()])
   } catch (err: any) {
     actionError.value = err?.message || t('smsVerify.cancelFailed')
   } finally {
@@ -1481,9 +1712,22 @@ watch(activeOrder, async () => {
   updateDesktopDockVisibility()
 })
 
+watch(
+  [() => selectedService.value?.service_code, () => selectedCountry.value?.country_code],
+  ([svcCode, countryCode]) => {
+    if (!svcCode || !countryCode) {
+      couponPreview.value = null
+      return
+    }
+    if (appliedCouponCode.value) {
+      void applyCoupon(appliedCouponCode.value)
+    }
+  },
+)
+
 onMounted(async () => {
   await loadServices()
-  await loadWalletAndHistory(true)
+  await Promise.all([loadWalletAndHistory(true), loadMyCoupons()])
   tickTimer = window.setInterval(() => {
     nowMs.value = Date.now()
   }, 1000)

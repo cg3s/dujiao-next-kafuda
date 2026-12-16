@@ -109,3 +109,61 @@ export const computeExpiryProgressPercent = (
 export const normalizeSmsCopyValue = (raw?: string | null): string => {
   return String(raw || '').trim()
 }
+
+export interface SmsCouponPreviewLike {
+  service_code: string
+  country_code: string
+  original_amount: string
+  coupon_code?: string
+  coupon_discount: string
+  pay_amount: string
+  currency: string
+}
+
+export interface SmsPayableSummary {
+  originalAmount: string
+  discountAmount: string
+  payAmount: string
+  currency: string
+  appliedCode: string
+  hasDiscount: boolean
+  isZeroPayable: boolean
+}
+
+export const hasPositiveMoneyValue = (raw?: string | number | null): boolean => {
+  const num = Number(raw ?? 0)
+  return Number.isFinite(num) && num > 0
+}
+
+export const resolveSmsPayableSummary = (params: {
+  selectedServiceCode?: string | null
+  selectedCountry?: { country_code: string; sale_amount: string; currency: string } | null
+  couponPreview?: SmsCouponPreviewLike | null
+  fallbackCurrency?: string
+}): SmsPayableSummary | null => {
+  const country = params.selectedCountry
+  if (!country) return null
+  const preview = params.couponPreview
+  const previewMatches =
+    Boolean(preview) &&
+    String(preview!.service_code || '').toLowerCase() === String(params.selectedServiceCode || '').toLowerCase() &&
+    String(preview!.country_code || '').toLowerCase() === String(country.country_code || '').toLowerCase()
+
+  const originalAmount = previewMatches ? preview!.original_amount : country.sale_amount
+  const discountAmount = previewMatches ? preview!.coupon_discount : '0.00'
+  const payAmount = previewMatches ? preview!.pay_amount : country.sale_amount
+  const currency = (previewMatches ? preview!.currency : country.currency) || params.fallbackCurrency || 'CNY'
+  const appliedCode = previewMatches ? String(preview!.coupon_code || '').trim() : ''
+  const hasDiscount = hasPositiveMoneyValue(discountAmount)
+  const isZeroPayable = Number(payAmount) <= 0
+
+  return {
+    originalAmount,
+    discountAmount,
+    payAmount,
+    currency,
+    appliedCode,
+    hasDiscount,
+    isZeroPayable,
+  }
+}

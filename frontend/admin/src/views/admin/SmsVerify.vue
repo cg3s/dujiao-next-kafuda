@@ -1104,7 +1104,18 @@ onMounted(() => {
                 </TableCell>
                 <TableCell class="font-mono text-xs">{{ ord.phone_number || '-' }}</TableCell>
                 <TableCell class="font-mono text-xs font-semibold text-emerald-600">{{ ord.sms_code || '-' }}</TableCell>
-                <TableCell class="font-mono text-xs">{{ ord.sale_amount }} {{ ord.currency }}</TableCell>
+                <TableCell class="font-mono text-xs">
+                  <div>{{ ord.sale_amount }} {{ ord.currency }}</div>
+                  <div
+                    v-if="ord.coupon_code && Number(ord.coupon_discount || 0) > 0"
+                    class="mt-0.5 flex flex-wrap items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400"
+                  >
+                    <span>{{ ord.coupon_code }} (-{{ ord.coupon_discount }})</span>
+                    <span v-if="ord.original_amount" class="text-muted-foreground line-through">
+                      {{ ord.original_amount }}
+                    </span>
+                  </div>
+                </TableCell>
                 <TableCell class="text-xs">{{ ord.status }}</TableCell>
                 <TableCell class="text-right">
                   <Button

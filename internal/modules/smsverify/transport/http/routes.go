@@ -16,6 +16,7 @@ func RegisterUserRoutes(user gin.IRoutes, handler *Handler, createLimits ...gin.
 	if user == nil || handler == nil {
 		return
 	}
+	user.POST("/sms/orders/preview", handler.UserPreviewOrder)
 	user.POST("/sms/orders", append(createLimits, handler.UserCreateOrder)...)
 	user.GET("/sms/orders", handler.UserListOrders)
 	user.GET("/sms/orders/:order_no", handler.UserGetOrder)

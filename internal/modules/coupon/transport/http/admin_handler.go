@@ -42,7 +42,8 @@ type CreateCouponRequest struct {
 	PerItemDiscount        *bool    `json:"per_item_discount"`
 	PaymentRoles           []string `json:"payment_roles"`
 	MemberLevels           []uint   `json:"member_levels"`
-	ScopeRefIDs            []uint   `json:"scope_ref_ids" binding:"required"`
+	ScopeType              string   `json:"scope_type"`
+	ScopeRefIDs            []uint   `json:"scope_ref_ids"`
 	ScopeSKUIDs            []uint   `json:"scope_sku_ids"`
 	StartsAt               string   `json:"starts_at"`
 	EndsAt                 string   `json:"ends_at"`
@@ -70,6 +71,7 @@ func buildCreateCouponInputFromRequest(req CreateCouponRequest) (couponapp.Creat
 		PerItemDiscount:        req.PerItemDiscount,
 		PaymentRoles:           req.PaymentRoles,
 		MemberLevels:           req.MemberLevels,
+		ScopeType:              req.ScopeType,
 		ScopeRefIDs:            req.ScopeRefIDs,
 		ScopeSKUIDs:            req.ScopeSKUIDs,
 		StartsAt:               startsAt,

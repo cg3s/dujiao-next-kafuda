@@ -46,8 +46,10 @@ type UsageRepository interface {
 	Create(usage *coupondomain.CouponUsage) error
 	CountByUser(couponID, userID uint) (int64, error)
 	ListByOrderID(orderID uint) ([]coupondomain.CouponUsage, error)
+	ListByReference(reference string) ([]coupondomain.CouponUsage, error)
 	ListByUser(filter UsageListFilter) ([]coupondomain.CouponUsage, int64, error)
 	DeleteByOrderID(orderID uint) error
+	DeleteByReference(reference string) error
 }
 
 // SKUDirectory 解析规格所属商品，用于校验优惠券规格范围。

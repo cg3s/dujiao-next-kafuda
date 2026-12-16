@@ -60,6 +60,7 @@ const form = reactive({
   code: '',
   type: 'percent',
   value: 0,
+  scope_type: 'product',
   min_amount: 0,
   max_discount: 0,
   usage_limit: 0,
@@ -131,6 +132,7 @@ const resetForm = () => {
   form.code = ''
   form.type = 'percent'
   form.value = 0
+  form.scope_type = 'product'
   form.min_amount = 0
   form.max_discount = 0
   form.usage_limit = 0
@@ -483,8 +485,9 @@ const openEditModal = (coupon: AdminCoupon) => {
   form.code = coupon.code || ''
   form.type = coupon.type || 'percent'
   form.value = coupon.value || 0
-  selectedScopeIDs.value = normalizeScopeIDs(coupon.scope_ref_ids)
-  selectedSkuIDs.value = normalizeScopeIDs(coupon.scope_sku_ids)
+  form.scope_type = coupon.scope_type === 'all' ? 'all' : 'product'
+  selectedScopeIDs.value = form.scope_type === 'all' ? [] : normalizeScopeIDs(coupon.scope_ref_ids)
+  selectedSkuIDs.value = form.scope_type === 'all' ? [] : normalizeScopeIDs(coupon.scope_sku_ids)
   form.min_amount = coupon.min_amount || 0
   form.max_discount = coupon.max_discount || 0
   form.usage_limit = coupon.usage_limit || 0
@@ -510,12 +513,13 @@ const closeModal = () => {
 const handleSubmit = async () => {
   error.value = ''
   if (!validate({ ...form } as Record<string, unknown>)) return
-  const scopeIDs = normalizeScopeIDs(selectedScopeIDs.value)
-  if (!scopeIDs.length) {
+  const isAllScope = form.scope_type === 'all'
+  const scopeIDs = isAllScope ? [] : normalizeScopeIDs(selectedScopeIDs.value)
+  if (!isAllScope && !scopeIDs.length) {
     error.value = t('admin.coupons.errors.scopeRequired')
     return
   }
-  if (uncoveredScopeProductIDs.value.length) {
+  if (!isAllScope && uncoveredScopeProductIDs.value.length) {
     error.value = t('admin.coupons.errors.scopeSkuUncovered', {
       ids: uncoveredScopeProductIDs.value.map((id) => `#${id}`).join(', '),
     })
@@ -527,8 +531,9 @@ const handleSubmit = async () => {
       code: form.code.trim(),
       type: form.type,
       value: Number(form.value),
+      scope_type: isAllScope ? 'all' : 'product',
       scope_ref_ids: scopeIDs,
-      scope_sku_ids: normalizeScopeIDs(selectedSkuIDs.value),
+      scope_sku_ids: isAllScope ? [] : normalizeScopeIDs(selectedSkuIDs.value),
       min_amount: Number(form.min_amount || 0),
       max_discount: Number(form.max_discount || 0),
       usage_limit: Number(form.usage_limit || 0),
@@ -569,8 +574,11 @@ const handleDelete = async (coupon: AdminCoupon) => {
   }
 }
 
-const formatScope = (scope?: unknown) => {
-  const ids = normalizeScopeIDs(scope)
+const formatScope = (coupon: Pick<AdminCoupon, 'scope_type' | 'scope_ref_ids'>) => {
+  if (coupon?.scope_type === 'all') {
+    return t('admin.coupons.modal.scopeAllBadge')
+  }
+  const ids = normalizeScopeIDs(coupon?.scope_ref_ids)
   if (!ids.length) return '-'
   return ids
     .map((id) => {
@@ -758,8 +766,8 @@ watch(
             <TableCell class="min-w-[90px] px-6 py-4 text-xs text-muted-foreground">{{ discountTypeLabel(coupon.type) }}</TableCell>
             <TableCell class="min-w-[90px] px-6 py-4 text-foreground font-mono">{{ coupon.value }}</TableCell>
             <TableCell class="min-w-[90px] px-6 py-4 text-xs text-muted-foreground">
-              <div class="break-words">{{ formatScope(coupon.scope_ref_ids) }}</div>
-              <div v-if="formatScopeSKUs(coupon.scope_sku_ids)" class="break-words">
+              <div class="break-words">{{ formatScope(coupon) }}</div>
+              <div v-if="coupon.scope_type !== 'all' && formatScopeSKUs(coupon.scope_sku_ids)" class="break-words">
                 {{ t('admin.coupons.modal.scopeSkuList') }}：{{ formatScopeSKUs(coupon.scope_sku_ids) }}
               </div>
             </TableCell>
@@ -839,8 +847,36 @@ watch(
               </div>
             </div>
             <div class="md:col-span-2">
-              <label class="mb-1.5 block text-xs font-medium text-muted-foreground">{{ t('admin.coupons.modal.scope') }} *</label>
-              <div class="space-y-2">
+              <div class="mb-2 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <label class="block text-xs font-medium text-muted-foreground">
+                  {{ t('admin.coupons.modal.scopeType') }} *
+                </label>
+                <div class="inline-flex rounded-lg border border-border bg-muted/40 p-0.5 text-xs">
+                  <button
+                    type="button"
+                    class="rounded-md px-3 py-1 font-medium transition-colors"
+                    :class="form.scope_type === 'product' ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'"
+                    @click="form.scope_type = 'product'"
+                  >
+                    {{ t('admin.coupons.modal.scopeTypeProduct') }}
+                  </button>
+                  <button
+                    type="button"
+                    class="rounded-md px-3 py-1 font-medium transition-colors"
+                    :class="form.scope_type === 'all' ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'"
+                    @click="form.scope_type = 'all'"
+                  >
+                    {{ t('admin.coupons.modal.scopeTypeAll') }}
+                  </button>
+                </div>
+              </div>
+              <div
+                v-if="form.scope_type === 'all'"
+                class="rounded-lg border border-primary/25 bg-primary/5 px-3 py-2.5 text-xs text-foreground"
+              >
+                {{ t('admin.coupons.modal.scopeAllHint') }}
+              </div>
+              <div v-else class="space-y-2">
                 <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
                   <Input
                     v-model="productKeyword"

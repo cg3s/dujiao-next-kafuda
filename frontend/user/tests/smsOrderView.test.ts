@@ -9,9 +9,11 @@ import {
   countLiveSmsOrders,
   findActiveWaitingOrder,
   formatSmsCountdown,
+  hasPositiveMoneyValue,
   isSmsOrderLive,
   normalizeSmsCopyValue,
   resolveMobileBottomBarMode,
+  resolveSmsPayableSummary,
   shouldAutoOpenMobileSheet,
   shouldShowDesktopDockedBar,
   shouldShowLiveMiniBar,
@@ -181,6 +183,77 @@ test('countdown, expiry progress bar, and copy value normalization handle edge c
 
   assert.equal(normalizeSmsCopyValue('  +66 81 234 5678  '), '+66 81 234 5678')
   assert.equal(normalizeSmsCopyValue(''), '')
+})
+
+test('resolveSmsPayableSummary applies matching coupon preview and ignores stale preview on country switch', () => {
+  const country = { country_code: '187', sale_amount: '3.00', currency: 'CNY' }
+
+  const base = resolveSmsPayableSummary({
+    selectedServiceCode: 'dr',
+    selectedCountry: country,
+    couponPreview: null,
+  })
+  assert.deepEqual(base, {
+    originalAmount: '3.00',
+    discountAmount: '0.00',
+    payAmount: '3.00',
+    currency: 'CNY',
+    appliedCode: '',
+    hasDiscount: false,
+    isZeroPayable: false,
+  })
+
+  const discounted = resolveSmsPayableSummary({
+    selectedServiceCode: 'dr',
+    selectedCountry: country,
+    couponPreview: {
+      service_code: 'dr',
+      country_code: '187',
+      original_amount: '3.00',
+      coupon_code: 'ALL1',
+      coupon_discount: '1.00',
+      pay_amount: '2.00',
+      currency: 'CNY',
+    },
+  })
+  assert.equal(discounted?.hasDiscount, true)
+  assert.equal(discounted?.payAmount, '2.00')
+  assert.equal(discounted?.appliedCode, 'ALL1')
+  assert.equal(discounted?.isZeroPayable, false)
+
+  const zeroPay = resolveSmsPayableSummary({
+    selectedServiceCode: 'dr',
+    selectedCountry: country,
+    couponPreview: {
+      service_code: 'dr',
+      country_code: '187',
+      original_amount: '3.00',
+      coupon_code: 'FREE5',
+      coupon_discount: '3.00',
+      pay_amount: '0.00',
+      currency: 'CNY',
+    },
+  })
+  assert.equal(zeroPay?.hasDiscount, true)
+  assert.equal(zeroPay?.isZeroPayable, true)
+
+  const switched = resolveSmsPayableSummary({
+    selectedServiceCode: 'dr',
+    selectedCountry: { country_code: '6', sale_amount: '5.50', currency: 'CNY' },
+    couponPreview: {
+      service_code: 'dr',
+      country_code: '187',
+      original_amount: '3.00',
+      coupon_code: 'FREE5',
+      coupon_discount: '3.00',
+      pay_amount: '0.00',
+      currency: 'CNY',
+    },
+  })
+  assert.equal(switched?.hasDiscount, false)
+  assert.equal(switched?.payAmount, '5.50')
+  assert.equal(hasPositiveMoneyValue('1.00'), true)
+  assert.equal(hasPositiveMoneyValue('0.00'), false)
 })
 
 test('all smsVerify i18n keys used by SmsVerify.vue exist in zh-CN, zh-TW, and en-US locales', () => {

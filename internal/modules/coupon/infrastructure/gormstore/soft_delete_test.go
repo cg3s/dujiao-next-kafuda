@@ -119,3 +119,44 @@ func TestCouponUsageStoreSoftDeleteHidesUsageFromEveryReadPath(t *testing.T) {
 		t.Fatal("deleted usage must retain a non-nil deleted_at marker")
 	}
 }
+
+func TestCouponUsageStoreReferenceIsolatedFromOrderID(t *testing.T) {
+	db := newCouponStoreTestDB(t)
+	store := gormstore.NewUsageStore(db)
+
+	orderUsage := &coupondomain.CouponUsage{
+		CouponID:       10,
+		UserID:         20,
+		OrderID:        30,
+		DiscountAmount: money.FromDecimal(decimal.NewFromInt(5)),
+	}
+	smsUsage := &coupondomain.CouponUsage{
+		CouponID:       10,
+		UserID:         20,
+		OrderID:        0,
+		Reference:      "sms_verify:SMS202612160001",
+		DiscountAmount: money.FromDecimal(decimal.NewFromInt(3)),
+	}
+	if err := store.Create(orderUsage); err != nil {
+		t.Fatalf("create order usage: %v", err)
+	}
+	if err := store.Create(smsUsage); err != nil {
+		t.Fatalf("create sms usage: %v", err)
+	}
+
+	if got, err := store.CountByUser(10, 20); err != nil || got != 2 {
+		t.Fatalf("CountByUser = (%d, %v), want 2", got, err)
+	}
+	if err := store.DeleteByReference("sms_verify:SMS202612160001"); err != nil {
+		t.Fatalf("delete by reference: %v", err)
+	}
+	if got, err := store.ListByReference("sms_verify:SMS202612160001"); err != nil || len(got) != 0 {
+		t.Fatalf("ListByReference after delete = (%v, %v), want empty", got, err)
+	}
+	if got, err := store.ListByOrderID(30); err != nil || len(got) != 1 {
+		t.Fatalf("ListByOrderID(30) should stay intact, got (%v, %v)", got, err)
+	}
+	if got, err := store.CountByUser(10, 20); err != nil || got != 1 {
+		t.Fatalf("CountByUser after reference delete = (%d, %v), want 1", got, err)
+	}
+}

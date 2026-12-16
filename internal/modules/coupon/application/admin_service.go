@@ -44,6 +44,7 @@ type CreateCouponInput struct {
 	PerItemDiscount        *bool
 	PaymentRoles           []string
 	MemberLevels           []uint
+	ScopeType              string
 	ScopeRefIDs            []uint
 	ScopeSKUIDs            []uint
 	StartsAt               *time.Time
@@ -64,6 +65,7 @@ type UpdateCouponInput struct {
 	PerItemDiscount        *bool
 	PaymentRoles           []string
 	MemberLevels           []uint
+	ScopeType              string
 	ScopeRefIDs            []uint
 	ScopeSKUIDs            []uint
 	StartsAt               *time.Time
@@ -96,16 +98,23 @@ func (s *AdminService) Create(input CreateCouponInput) (*coupondomain.Coupon, er
 		return nil, couponcontract.ErrInvalid
 	}
 
-	scopeRefIDs, err := encodeScopeRefIDs(input.ScopeRefIDs)
+	scopeType, err := normalizeCouponScopeType(input.ScopeType)
 	if err != nil {
 		return nil, err
 	}
-	scopeSKUIDs, err := encodeScopeSKUIDs(input.ScopeSKUIDs)
-	if err != nil {
-		return nil, err
-	}
-	if err := s.validateScopeSKUs(input.ScopeRefIDs, input.ScopeSKUIDs); err != nil {
-		return nil, err
+	var scopeRefIDs, scopeSKUIDs string
+	if scopeType == constants.ScopeTypeProduct {
+		scopeRefIDs, err = encodeScopeRefIDs(input.ScopeRefIDs)
+		if err != nil {
+			return nil, err
+		}
+		scopeSKUIDs, err = encodeScopeSKUIDs(input.ScopeSKUIDs)
+		if err != nil {
+			return nil, err
+		}
+		if err := s.validateScopeSKUs(input.ScopeRefIDs, input.ScopeSKUIDs); err != nil {
+			return nil, err
+		}
 	}
 	paymentRoles, err := normalizeCouponPaymentRoles(input.PaymentRoles)
 	if err != nil {
@@ -143,7 +152,7 @@ func (s *AdminService) Create(input CreateCouponInput) (*coupondomain.Coupon, er
 		PerItemDiscount:        perItemDiscount,
 		PaymentRoles:           paymentRoles,
 		MemberLevels:           memberLevels,
-		ScopeType:              constants.ScopeTypeProduct,
+		ScopeType:              scopeType,
 		ScopeRefIDs:            scopeRefIDs,
 		ScopeSKUIDs:            scopeSKUIDs,
 		StartsAt:               input.StartsAt,
@@ -195,16 +204,27 @@ func (s *AdminService) Update(id uint, input UpdateCouponInput) (*coupondomain.C
 		}
 	}
 
-	scopeRefIDs, err := encodeScopeRefIDs(input.ScopeRefIDs)
+	rawScopeType := input.ScopeType
+	if strings.TrimSpace(rawScopeType) == "" && existing.ScopeType == constants.ScopeTypeAll && len(input.ScopeRefIDs) == 0 {
+		rawScopeType = constants.ScopeTypeAll
+	}
+	scopeType, err := normalizeCouponScopeType(rawScopeType)
 	if err != nil {
 		return nil, err
 	}
-	scopeSKUIDs, err := encodeScopeSKUIDs(input.ScopeSKUIDs)
-	if err != nil {
-		return nil, err
-	}
-	if err := s.validateScopeSKUs(input.ScopeRefIDs, input.ScopeSKUIDs); err != nil {
-		return nil, err
+	var scopeRefIDs, scopeSKUIDs string
+	if scopeType == constants.ScopeTypeProduct {
+		scopeRefIDs, err = encodeScopeRefIDs(input.ScopeRefIDs)
+		if err != nil {
+			return nil, err
+		}
+		scopeSKUIDs, err = encodeScopeSKUIDs(input.ScopeSKUIDs)
+		if err != nil {
+			return nil, err
+		}
+		if err := s.validateScopeSKUs(input.ScopeRefIDs, input.ScopeSKUIDs); err != nil {
+			return nil, err
+		}
 	}
 	paymentRoles, err := normalizeCouponPaymentRoles(input.PaymentRoles)
 	if err != nil {
@@ -242,7 +262,7 @@ func (s *AdminService) Update(id uint, input UpdateCouponInput) (*coupondomain.C
 	existing.PerItemDiscount = perItemDiscount
 	existing.PaymentRoles = paymentRoles
 	existing.MemberLevels = memberLevels
-	existing.ScopeType = constants.ScopeTypeProduct
+	existing.ScopeType = scopeType
 	existing.ScopeRefIDs = scopeRefIDs
 	existing.ScopeSKUIDs = scopeSKUIDs
 	existing.StartsAt = input.StartsAt
@@ -276,6 +296,17 @@ func (s *AdminService) Delete(id uint) error {
 // List 获取优惠券列表
 func (s *AdminService) List(filter couponcontract.ListFilter) ([]coupondomain.Coupon, int64, error) {
 	return s.repo.List(filter)
+}
+
+func normalizeCouponScopeType(raw string) (string, error) {
+	trimmed := strings.ToLower(strings.TrimSpace(raw))
+	if trimmed == "" {
+		return constants.ScopeTypeProduct, nil
+	}
+	if trimmed != constants.ScopeTypeProduct && trimmed != constants.ScopeTypeAll {
+		return "", couponcontract.ErrScopeInvalid
+	}
+	return trimmed, nil
 }
 
 func encodeScopeRefIDs(ids []uint) (string, error) {

@@ -21,6 +21,21 @@ var (
 	ErrCancelRejected       = errors.New("sms verify cancel rejected by upstream")
 	ErrOrderStatusInvalid   = errors.New("sms verify order status invalid")
 	ErrInvalidConfig        = errors.New("sms verify invalid config")
+
+	ErrCouponInvalid               = errors.New("sms verify coupon invalid")
+	ErrCouponNotFound              = errors.New("sms verify coupon not found")
+	ErrCouponInactive              = errors.New("sms verify coupon inactive")
+	ErrCouponNotStarted            = errors.New("sms verify coupon not started")
+	ErrCouponExpired               = errors.New("sms verify coupon expired")
+	ErrCouponUsageLimit            = errors.New("sms verify coupon usage limit")
+	ErrCouponPerUserLimit          = errors.New("sms verify coupon per user limit")
+	ErrCouponMinAmount             = errors.New("sms verify coupon min amount")
+	ErrCouponScopeInvalid          = errors.New("sms verify coupon scope invalid")
+	ErrCouponPaymentRoleNotAllowed = errors.New("sms verify coupon payment role not allowed")
+	ErrCouponPaymentRoleGuestOnly  = errors.New("sms verify coupon payment role guest only")
+	ErrCouponPaymentRoleMemberOnly = errors.New("sms verify coupon payment role member only")
+	ErrCouponMemberLevelNotAllowed = errors.New("sms verify coupon member level not allowed")
+	ErrCouponOwnerMismatch         = errors.New("sms verify coupon owner mismatch")
 )
 
 const (
@@ -69,6 +84,34 @@ type WalletPort interface {
 // PollQueue enqueues delayed status polling tasks for active SMS orders.
 type PollQueue interface {
 	EnqueuePollOrder(orderID uint, delay time.Duration) error
+}
+
+// CouponQuote describes a validated coupon discount for an SMS activation order.
+type CouponQuote struct {
+	CouponID       uint
+	CouponCode     string
+	DiscountAmount money.Amount
+	FinalAmount    money.Amount
+}
+
+// CouponPort validates, atomically consumes, and idempotently releases coupons for SMS orders.
+type CouponPort interface {
+	Preview(userID uint, couponCode string, originalAmount money.Amount) (*CouponQuote, error)
+	Consume(userID uint, couponCode string, orderNo string, originalAmount money.Amount) (*CouponQuote, error)
+	Release(orderNo string) error
+}
+
+// OrderPreview describes server-calculated pricing for an SMS offer with optional coupon.
+type OrderPreview struct {
+	ServiceCode    string `json:"service_code"`
+	ServiceName    string `json:"service_name"`
+	CountryCode    string `json:"country_code"`
+	CountryName    string `json:"country_name"`
+	OriginalAmount string `json:"original_amount"`
+	CouponCode     string `json:"coupon_code,omitempty"`
+	CouponDiscount string `json:"coupon_discount"`
+	PayAmount      string `json:"pay_amount"`
+	Currency       string `json:"currency"`
 }
 
 // CatalogCountryOffer represents a priced country option for a service.

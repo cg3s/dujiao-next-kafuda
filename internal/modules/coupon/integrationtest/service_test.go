@@ -348,3 +348,35 @@ func TestCouponServiceApplyCouponRespectsScopeSKUIDs(t *testing.T) {
 		t.Fatalf("expected ErrScopeInvalid for unmatched sku, got %v", err)
 	}
 }
+
+func TestCouponAdminServiceSupportsScopeTypeAll(t *testing.T) {
+	_, db := newCouponServiceForTest(t)
+	store := coupongormstore.New(db)
+	adminSvc := couponapp.NewAdminService(store)
+
+	created, err := adminSvc.Create(couponapp.CreateCouponInput{
+		Code:      "SITEWIDE10",
+		Type:      constants.CouponTypeFixed,
+		Value:     money.FromDecimal(decimal.RequireFromString("10.00")),
+		ScopeType: constants.ScopeTypeAll,
+	})
+	if err != nil {
+		t.Fatalf("create all-scope coupon: %v", err)
+	}
+	if created.ScopeType != constants.ScopeTypeAll || created.ScopeRefIDs != "" {
+		t.Fatalf("expected scope_type=all with empty scope_ref_ids, got scope_type=%q scope_ref_ids=%q", created.ScopeType, created.ScopeRefIDs)
+	}
+
+	// Updating without scope_type preserves all-scope when scope_ref_ids is empty.
+	updated, err := adminSvc.Update(created.ID, couponapp.UpdateCouponInput{
+		Code:  "SITEWIDE10",
+		Type:  constants.CouponTypeFixed,
+		Value: money.FromDecimal(decimal.RequireFromString("12.00")),
+	})
+	if err != nil {
+		t.Fatalf("update all-scope coupon: %v", err)
+	}
+	if updated.ScopeType != constants.ScopeTypeAll {
+		t.Fatalf("expected preserved scope_type=all, got %q", updated.ScopeType)
+	}
+}

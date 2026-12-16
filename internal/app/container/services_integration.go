@@ -172,7 +172,15 @@ func (c *Container) initIntegrationServices() {
 		telegramNotifyService,
 	)
 	c.wireQuefaLifecycle()
-	c.SmsVerify = smsverifywiring.New(gormdb.DB, c.Config.App.SecretKey, c.WalletService, c.QueueClient)
+	c.SmsVerify = smsverifywiring.New(smsverifywiring.Dependencies{
+		DB:               gormdb.DB,
+		AppSecretKey:     c.Config.App.SecretKey,
+		WalletService:    c.WalletService,
+		QueueClient:      c.QueueClient,
+		CouponStore:      c.CouponRepo,
+		CouponUsageStore: c.CouponUsageRepo,
+		UserStore:        c.UserStore,
+	})
 	c.VCard = vcardwiring.New(gormdb.DB)
 	c.Enterprise = enterprisewiring.New(enterprisewiring.Dependencies{
 		DB:                 gormdb.DB,
