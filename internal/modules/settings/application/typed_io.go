@@ -5,10 +5,12 @@ import (
 
 	"github.com/dujiao-next/internal/config"
 	"github.com/dujiao-next/internal/constants"
+	settingscontract "github.com/dujiao-next/internal/modules/settings/contract"
 	settingsintegration "github.com/dujiao-next/internal/modules/settings/schema/integration"
 	settingsmessaging "github.com/dujiao-next/internal/modules/settings/schema/messaging"
 	settingssecurity "github.com/dujiao-next/internal/modules/settings/schema/security"
 	settingsstorefront "github.com/dujiao-next/internal/modules/settings/schema/storefront"
+	"github.com/dujiao-next/internal/shared/jsonmap"
 )
 
 // GetDashboardSetting 获取仪表盘设置（优先 settings，空时回退默认）。
@@ -38,6 +40,24 @@ func (s *Service) GetDashboardLowStockThreshold() int {
 		return defaultThreshold
 	}
 	return int(setting.Alert.LowStockThreshold)
+}
+
+// GetRebateBarSetting 老站未配置或配置损坏时保持关闭，可通过后台重新保存。
+func (s *Service) GetRebateBarSetting() (settingscontract.RebateBarSetting, error) {
+	value, err := s.GetByKey(constants.SettingKeyAffiliateRebateBar)
+	if err != nil || value == nil {
+		return settingscontract.DefaultRebateBarSetting(), err
+	}
+	setting, _ := settingscontract.DecodeRebateBarSetting(value)
+	return setting, nil
+}
+
+func (s *Service) UpdateRebateBarSetting(value jsonmap.JSON) (settingscontract.RebateBarSetting, error) {
+	stored, err := s.Update(constants.SettingKeyAffiliateRebateBar, value)
+	if err != nil {
+		return settingscontract.DefaultRebateBarSetting(), err
+	}
+	return settingscontract.DecodeRebateBarSetting(stored)
 }
 
 // GetAffiliateSetting 获取推广返利设置（优先 settings，空时回退默认）。

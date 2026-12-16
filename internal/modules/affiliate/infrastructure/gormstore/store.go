@@ -8,6 +8,7 @@ import (
 	"github.com/dujiao-next/internal/constants"
 	affiliatecontract "github.com/dujiao-next/internal/modules/affiliate/contract"
 	affiliatedomain "github.com/dujiao-next/internal/modules/affiliate/domain"
+	"github.com/dujiao-next/internal/persistence/gormutil"
 	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -242,6 +243,64 @@ func (r *Store) UpdateCommission(commission *affiliatedomain.Commission) error {
 		Where("id = ? AND deleted_at IS NULL", commission.ID).
 		Select("*").
 		Updates(commission).Error
+}
+
+// ListPublicRebates 按首次确认时间倒序展示主站有效返利，不读取订单号、邮箱或提现账号。
+func (r *Store) ListPublicRebates(page, pageSize int) ([]affiliatecontract.PublicRebate, int64, error) {
+	// 每个推广人每单生成一笔佣金。部分提现会拆行并沿用原 available_at，
+	// 按原事件合并后再分页，保留最早有效行的 ID 获取原始时间和稳定排序。
+	parts := r.db.Table("affiliate_commissions").
+		Select("MIN(id) AS first_id, SUM(commission_amount) AS amount").
+		Where("deleted_at IS NULL AND available_at IS NOT NULL AND commission_amount > 0").
+		Where("status IN ?", []string{constants.AffiliateCommissionStatusAvailable, constants.AffiliateCommissionStatusWithdrawn}).
+		Group("affiliate_profile_id, order_id")
+
+	// SQLite 将含时区偏移的时间存为文本，直接比较可能把东八区的旧记录排在 UTC 新记录前。
+	order := "c.available_at DESC, c.id DESC"
+	now := time.Now()
+	if gormutil.DialectName(r.db) == "sqlite" {
+		parts = parts.Where("julianday(available_at) <= julianday(?)", now.Format(time.RFC3339Nano))
+		order = "julianday(c.available_at) DESC, c.id DESC"
+	} else {
+		parts = parts.Where("available_at <= ?", now)
+	}
+
+	// 全额退款或取消时，已提现和提现审核中的佣金不会被结算流程撤销，公屏仍应隐藏。
+	query := r.db.Table("(?) AS rebates", parts).
+		Joins("JOIN affiliate_commissions c ON c.id = rebates.first_id").
+		Joins("JOIN affiliate_profiles p ON p.id = c.affiliate_profile_id AND p.deleted_at IS NULL AND p.status = ?", constants.AffiliateProfileStatusActive).
+		Joins("JOIN users u ON u.id = p.user_id AND u.deleted_at IS NULL AND u.status = ?", constants.UserStatusActive).
+		Joins("JOIN orders o ON o.id = c.order_id AND o.deleted_at IS NULL AND o.reseller_id IS NULL").
+		Where("o.status IN ?", []string{
+			constants.OrderStatusPaid, constants.OrderStatusFulfilling, constants.OrderStatusPartiallyDelivered,
+			constants.OrderStatusDelivered, constants.OrderStatusCompleted, constants.OrderStatusPartiallyRefunded,
+		}).
+		Where("(o.refunded_amount = 0 OR o.refunded_amount < o.total_amount)")
+
+	// 正常分页只聚合一次，并保证记录与总数来自同一快照。
+	var batch []struct {
+		affiliatecontract.PublicRebate
+		Total int64
+	}
+	err := applyPagination(query.Session(&gorm.Session{}), page, pageSize).
+		Select("c.affiliate_profile_id, c.order_id, rebates.amount, c.available_at AS confirmed_at, o.currency, COUNT(*) OVER () AS total").
+		Order(order).Scan(&batch).Error
+	if err != nil {
+		return nil, 0, err
+	}
+	if len(batch) == 0 {
+		// 越界的分页没有窗口值，仍需返回正确总数。
+		var total int64
+		if page > 1 {
+			err = query.Count(&total).Error
+		}
+		return []affiliatecontract.PublicRebate{}, total, err
+	}
+	rows := make([]affiliatecontract.PublicRebate, len(batch))
+	for i := range batch {
+		rows[i] = batch[i].PublicRebate
+	}
+	return rows, batch[0].Total, nil
 }
 
 // ListCommissions 查询佣金记录

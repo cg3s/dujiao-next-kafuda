@@ -108,8 +108,10 @@
       </div>
     </section>
 
+    <HomeRebateBar v-if="rebateBar?.position === 'above'" :feed="rebateBar" class="au-container mt-6" />
     <!-- System Banner Top Slot (renders only when admin configures active home_hero banners) -->
     <StorefrontBanner position="home_hero" default-style="slim" class="au-container mt-6" />
+    <HomeRebateBar v-if="rebateBar?.position === 'middle'" :feed="rebateBar" class="au-container mt-6" />
 
     <!-- Business Overview Bento Row -->
     <AuroraBentoOverview
@@ -145,6 +147,8 @@
         />
       </div>
     </section>
+
+    <HomeRebateBar v-if="rebateBar?.position === 'below'" :feed="rebateBar" class="au-container mt-6" />
 
     <!-- Brand Soul & Interactive Live Direct Engine Showcase -->
     <AuroraSoulShowcase />
@@ -214,6 +218,8 @@ import { isSingleItemDirectType } from '../../utils/directPurchase'
 import { getProductRoutePath } from '../../utils/productRoute'
 import ProductQuickBuy from '../../components/ProductQuickBuy.vue'
 import StorefrontBanner from '../../components/StorefrontBanner.vue'
+import HomeRebateBar from '../../components/HomeRebateBar.vue'
+import { useRebateBar } from '../../composables/useRebateBar'
 import AuroraPricingMatrix from './components/AuroraPricingMatrix.vue'
 import AuroraBentoOverview from './components/AuroraBentoOverview.vue'
 import AuroraProductCard from './components/AuroraProductCard.vue'
@@ -224,6 +230,7 @@ import { buildAuroraBentoCategories, buildAuroraPricingMatrixTabs, type AuroraMa
 const { t } = useI18n()
 const router = useRouter()
 const appStore = useAppStore()
+const rebateBar = useRebateBar()
 const { getLocalizedText, siteCurrency, formatPrice } = useLocalized()
 
 const loading = ref(true)

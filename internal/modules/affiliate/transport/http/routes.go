@@ -2,9 +2,10 @@ package affiliatehttp
 
 import "github.com/gin-gonic/gin"
 
-// RegisterPublicRoutes 注册公开推广点击路由。
+// RegisterPublicRoutes 注册公开推广入口。
 func RegisterPublicRoutes(public gin.IRoutes, handler *Handler) {
 	public.POST("/affiliate/click", handler.TrackAffiliateClick)
+	public.GET("/affiliate/rebate-bar", handler.GetPublicRebateBar)
 }
 
 // RegisterUserRoutes 注册需登录的推广返利路由。

@@ -179,3 +179,118 @@ func TestStoreWithinTransactionRollsBack(t *testing.T) {
 		t.Fatalf("transaction committed %d profile rows", count)
 	}
 }
+
+func TestListPublicRebatesMergesWithdrawalsBeforePagination(t *testing.T) {
+	store, db := openTestStore(t)
+	user := &userdomain.User{Email: "rebates@example.com", PasswordHash: "x", Status: constants.UserStatusActive}
+	if err := db.Create(user).Error; err != nil {
+		t.Fatal(err)
+	}
+	profile := createTestProfile(t, store, user.ID, "REBATES")
+	orders := []orderdomain.Order{
+		{OrderNo: "first", Status: constants.OrderStatusCompleted, Currency: "CNY"},
+		{OrderNo: "second", Status: constants.OrderStatusPartiallyRefunded, Currency: "USD",
+			TotalAmount: money.FromDecimal(decimal.NewFromInt(30)), RefundedAmount: money.FromDecimal(decimal.NewFromInt(4))},
+		{OrderNo: "older", Status: constants.OrderStatusPaid, Currency: "CNY"},
+	}
+	if err := db.Create(&orders).Error; err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Truncate(time.Second)
+	confirmed := now.Add(-time.Hour)
+	older := now.Add(-2 * time.Hour).In(time.FixedZone("+08:00", 8*3600))
+	withdraw := uint(21)
+	add := func(order int, kind, status string, cents int64, available time.Time, request *uint) {
+		t.Helper()
+		if err := store.CreateCommission(&affiliatedomain.Commission{
+			AffiliateProfileID: profile.ID, OrderID: orders[order].ID, CommissionType: kind, Status: status,
+			CommissionAmount: money.FromDecimal(decimal.New(cents, -2)), AvailableAt: &available, WithdrawRequestID: request,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add(0, constants.AffiliateCommissionTypeOrder, constants.AffiliateCommissionStatusWithdrawn, 10, confirmed, &withdraw)
+	add(1, constants.AffiliateCommissionTypeOrder, constants.AffiliateCommissionStatusAvailable, 26, confirmed, nil)
+	add(2, constants.AffiliateCommissionTypeOrder, constants.AffiliateCommissionStatusAvailable, 40, older, nil)
+	// 提现拆分出的新行不能把旧订单置顶，审核冻结中的金额也不能从原返利中扣除。
+	add(0, "sp123", constants.AffiliateCommissionStatusAvailable, 20, confirmed, &withdraw)
+	add(0, "sp456", constants.AffiliateCommissionStatusAvailable, 30, confirmed, nil)
+	add(0, "sp789", constants.AffiliateCommissionStatusRejected, 15, confirmed, nil)
+	add(0, "sp999", constants.AffiliateCommissionStatusAvailable, 80, now.Add(time.Hour), nil)
+	for i, test := range []struct {
+		order  int
+		amount string
+		at     time.Time
+	}{{1, "0.26", confirmed}, {0, "0.60", confirmed}, {2, "0.40", older}} {
+		rows, total, err := store.ListPublicRebates(i+1, 1)
+		if err != nil || total != 3 || len(rows) != 1 {
+			t.Fatalf("page %d: rows=%+v total=%d err=%v", i+1, rows, total, err)
+		}
+		row := rows[0]
+		order := orders[test.order]
+		if row.OrderID != order.ID || row.AffiliateProfileID != profile.ID || row.Currency != order.Currency ||
+			row.Amount.String() != test.amount || !row.ConfirmedAt.Equal(test.at) {
+			t.Fatalf("page %d: got %+v, want order %s, amount %s, confirmed %s", i+1, row, order.OrderNo, test.amount, test.at)
+		}
+	}
+	if rows, total, err := store.ListPublicRebates(4, 1); err != nil || total != 3 || len(rows) != 0 {
+		t.Fatalf("unexpected extra page: rows=%+v total=%d err=%v", rows, total, err)
+	}
+}
+
+func TestListPublicRebatesExcludesIneligibleRecords(t *testing.T) {
+	type fixture struct {
+		user       userdomain.User
+		profile    affiliatedomain.Profile
+		order      orderdomain.Order
+		commission affiliatedomain.Commission
+	}
+	now := time.Now().UTC()
+	past, future := now.Add(-time.Hour), now.Add(time.Hour)
+	one := money.FromDecimal(decimal.NewFromInt(1))
+	resellerID := uint(31)
+	for _, test := range []struct {
+		name string
+		edit func(*fixture)
+	}{
+		{"deleted user", func(f *fixture) { f.user.DeletedAt = &now }},
+		{"disabled user", func(f *fixture) { f.user.Status = constants.UserStatusDisabled }},
+		{"disabled profile", func(f *fixture) { f.profile.Status = constants.AffiliateProfileStatusDisabled }},
+		{"deleted profile", func(f *fixture) { f.profile.DeletedAt = &now }},
+		{"deleted order", func(f *fixture) { f.order.DeletedAt = &now }},
+		{"reseller order", func(f *fixture) { f.order.ResellerID = &resellerID }},
+		{"pending payment", func(f *fixture) { f.order.Status = constants.OrderStatusPendingPayment }},
+		{"canceled order", func(f *fixture) { f.order.Status = constants.OrderStatusCanceled }},
+		{"refunded after withdrawal", func(f *fixture) {
+			f.order.Status = constants.OrderStatusRefunded
+			f.commission.Status = constants.AffiliateCommissionStatusWithdrawn
+		}},
+		{"fully refunded by children", func(f *fixture) { f.order.RefundedAmount = one }},
+		{"soft-deleted", func(f *fixture) { f.commission.DeletedAt = &now }},
+		{"pending", func(f *fixture) { f.commission.Status = constants.AffiliateCommissionStatusPendingConfirm }},
+		{"rejected", func(f *fixture) { f.commission.Status = constants.AffiliateCommissionStatusRejected }},
+		{"missing confirmation", func(f *fixture) { f.commission.AvailableAt = nil }},
+		{"future confirmation", func(f *fixture) { f.commission.AvailableAt = &future }},
+		{"zero amount", func(f *fixture) { f.commission.CommissionAmount = money.FromDecimal(decimal.Zero) }},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			store, db := openTestStore(t)
+			f := fixture{
+				user:    userdomain.User{ID: 1, Email: "rebate@example.com", PasswordHash: "x", Status: constants.UserStatusActive},
+				profile: affiliatedomain.Profile{ID: 1, UserID: 1, AffiliateCode: "AFF", Status: constants.AffiliateProfileStatusActive},
+				order:   orderdomain.Order{ID: 1, OrderNo: "ORD", TotalAmount: one, Status: constants.OrderStatusCompleted, Currency: "CNY"},
+				commission: affiliatedomain.Commission{AffiliateProfileID: 1, OrderID: 1, CommissionType: constants.AffiliateCommissionTypeOrder,
+					Status: constants.AffiliateCommissionStatusAvailable, CommissionAmount: one, AvailableAt: &past},
+			}
+			test.edit(&f)
+			for _, row := range []any{&f.user, &f.profile, &f.order, &f.commission} {
+				if err := db.Create(row).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			if rows, total, err := store.ListPublicRebates(1, 20); err != nil || total != 0 || len(rows) != 0 {
+				t.Fatalf("unexpected public rebates: rows=%+v total=%d err=%v", rows, total, err)
+			}
+		})
+	}
+}

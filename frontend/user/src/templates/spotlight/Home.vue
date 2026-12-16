@@ -56,8 +56,10 @@
         </div>
       </div>
 
+      <HomeRebateBar v-if="rebateBar?.position === 'above'" :feed="rebateBar" class="mb-4" />
       <!-- System Banner Top Slot (renders only when admin configures active home_hero banners) -->
       <StorefrontBanner v-if="isHomeRoute" position="home_hero" default-style="slim" class="mb-4 lg:mb-6" />
+      <HomeRebateBar v-if="rebateBar?.position === 'middle'" :feed="rebateBar" class="mb-4 lg:mb-6" />
 
       <!-- Initial Loading Skeleton (prevents silver-card / login-CTA hydration flash) -->
       <div
@@ -161,6 +163,8 @@
             @open-details="openDetailDrawer()"
           />
         </div>
+
+        <HomeRebateBar v-if="rebateBar?.position === 'below'" :feed="rebateBar" />
 
         <!-- Optional Inline Fallback (only when merchant explicitly sets details_display_mode = 'inline') -->
         <div v-if="hasInlineDetailsFallback" id="sp-details" class="scroll-mt-24 space-y-8">
@@ -273,6 +277,8 @@ import { resolveSpotlightTags } from './utils/spotlightProductTags'
 import AnnouncementModal from '../../components/AnnouncementModal.vue'
 import EmptyState from '../../components/EmptyState.vue'
 import StorefrontBanner from '../../components/StorefrontBanner.vue'
+import HomeRebateBar from '../../components/HomeRebateBar.vue'
+import { useRebateBar } from '../../composables/useRebateBar'
 import SpotlightStage from './components/SpotlightStage.vue'
 import SpotlightBuyCard from './components/SpotlightBuyCard.vue'
 import SpotlightDetailDrawer from './components/SpotlightDetailDrawer.vue'
@@ -321,6 +327,7 @@ const isCatalogRoute = computed(() =>
   route.name === 'products' || route.name === 'category-products',
 )
 const isHomeRoute = computed(() => route.name === 'home')
+const rebateBar = useRebateBar()
 const isProductDetailRoute = computed(() => route.name === 'product-detail')
 
 const spotlightConfig = computed<Record<string, any>>(

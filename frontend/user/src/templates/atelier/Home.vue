@@ -6,6 +6,7 @@
       @category-name="seoCategoryName = $event"
     >
       <template #showcase>
+        <HomeRebateBar v-if="rebateBar?.position === 'above'" :feed="rebateBar" class="mb-5" />
         <!-- 12 列不对称 Bento 展位：仅当后台真实配置了 Banner 或存在最新公告/文章时展示，零虚构数据 -->
         <section v-if="showHeroSection || showNewsPanel" class="grid grid-cols-1 gap-4 lg:grid-cols-12">
           <!-- 左 7 列（或无动态时通栏 12 列）：真实 Banner 轮播主推卡 -->
@@ -155,8 +156,10 @@
             </ol>
           </aside>
         </section>
+        <HomeRebateBar v-if="rebateBar?.position === 'middle'" :feed="rebateBar" class="mt-5" />
       </template>
     </AtelierCatalog>
+    <HomeRebateBar v-if="rebateBar?.position === 'below'" :feed="rebateBar" class="mx-auto mt-6 max-w-[1240px] px-4 sm:px-6" />
 
     <!-- System Banner Bottom Slot -->
     <StorefrontBanner position="home_bottom" default-style="slim" class="mx-auto mt-8 max-w-[1280px] px-4 sm:px-6" />
@@ -186,10 +189,13 @@ import { useAnnouncement, type HomeAnnouncement } from '../../composables/useAnn
 import AtelierCatalog from './components/AtelierCatalog.vue'
 import AnnouncementModal from '../../components/AnnouncementModal.vue'
 import StorefrontBanner from '../../components/StorefrontBanner.vue'
+import HomeRebateBar from '../../components/HomeRebateBar.vue'
+import { useRebateBar } from '../../composables/useRebateBar'
 
 const { t } = useI18n()
 const { getLocalizedText } = useLocalized()
 const appStore = useAppStore()
+const rebateBar = useRebateBar()
 const route = useRoute()
 
 const { isListMode, blogEnabled, noticeEnabled } = useNavConfig()

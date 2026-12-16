@@ -1,7 +1,9 @@
 <template>
   <div>
     <!-- 站长配置的横幅轮播（两种模式共用，顶部展示） -->
+    <HomeRebateBar v-if="rebateBar?.position === 'above'" :feed="rebateBar" class="mx-auto max-w-[1180px] px-4 pt-6 sm:px-6" />
     <VaultBannerHero />
+    <HomeRebateBar v-if="rebateBar?.position === 'middle'" :feed="rebateBar" class="mx-auto max-w-[1180px] px-4 pt-6 sm:px-6" />
 
     <!-- ==================== 列表模式 ==================== -->
     <template v-if="isListMode">
@@ -75,6 +77,7 @@
           </main>
         </div>
       </section>
+      <HomeRebateBar v-if="rebateBar?.position === 'below'" :feed="rebateBar" class="mx-auto max-w-[1180px] px-4 pb-6 sm:px-6" />
     </template>
 
     <!-- ==================== 卡片模式（默认） ==================== -->
@@ -127,6 +130,7 @@
         </div>
       </section>
 
+      <HomeRebateBar v-if="rebateBar?.position === 'below'" :feed="rebateBar" class="mx-auto max-w-[1180px] px-4 pb-6 sm:px-6" />
       <!-- 最新动态 -->
       <section v-if="latestVisible && posts.length" class="mx-auto w-full max-w-[1180px] px-4 py-9 sm:px-6">
         <div class="mb-[22px] flex flex-wrap items-end justify-between gap-4">
@@ -188,12 +192,15 @@ import VaultBannerHero from './components/VaultBannerHero.vue'
 import ProductQuickBuy from '../../components/ProductQuickBuy.vue'
 import AnnouncementModal from '../../components/AnnouncementModal.vue'
 import StorefrontBanner from '../../components/StorefrontBanner.vue'
+import HomeRebateBar from '../../components/HomeRebateBar.vue'
+import { useRebateBar } from '../../composables/useRebateBar'
 import { useAnnouncement, type HomeAnnouncement } from '../../composables/useAnnouncement'
 
 const route = useRoute()
 const { t } = useI18n()
 const { getLocalizedText } = useLocalized()
 const appStore = useAppStore()
+const rebateBar = useRebateBar()
 
 const isListMode = computed(() => appStore.config?.template_mode === 'list')
 

@@ -327,6 +327,19 @@ export interface AdminAffiliateSetting {
   withdraw_channels: string[]
 }
 
+export interface AffiliateRebateBarSetting {
+  enabled: boolean
+  position: 'above' | 'middle' | 'below'
+  style: 'strip' | 'cards' | 'list'
+  effect: 'up' | 'left' | 'fade' | 'none'
+  interval_ms: number
+  color: 'green' | 'blue' | 'purple' | 'gold'
+  radius: number
+  show_avatar: boolean
+  show_time: boolean
+  show_more: boolean
+}
+
 export interface ComplianceStatus {
   acknowledged: boolean
   acknowledged_at?: string
@@ -611,6 +624,8 @@ export const adminAPI = {
   testNotificationCenterSettings: (data: Record<string, unknown>) => api.post('/admin/settings/notification-center/test', data),
   getAffiliateSettings: () => api.get('/admin/settings/affiliate'),
   updateAffiliateSettings: (data: AdminAffiliateSetting) => api.put('/admin/settings/affiliate', data),
+  getAffiliateRebateBar: () => api.get('/admin/settings/affiliate/rebate-bar'),
+  updateAffiliateRebateBar: (data: AffiliateRebateBarSetting) => api.put('/admin/settings/affiliate/rebate-bar', data),
   getPublicConfig: () => api.get('/public/config'),
   getImageCaptcha: () => api.get('/public/captcha/image'),
   getSystemVersion: () => api.get('/admin/system/version'),

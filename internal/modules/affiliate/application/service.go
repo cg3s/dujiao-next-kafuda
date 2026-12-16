@@ -1,6 +1,8 @@
 package application
 
 import (
+	"crypto/rand"
+	"sync"
 	"time"
 
 	affiliatecontract "github.com/dujiao-next/internal/modules/affiliate/contract"
@@ -22,6 +24,13 @@ type Service struct {
 	productRepo affiliatecontract.ProductReader
 	skuRepo     affiliatecontract.SKUReader
 	settings    affiliatecontract.SettingsReader
+	aliasKey    [32]byte
+	rebates     struct {
+		sync.Mutex
+		expires time.Time
+		rows    []affiliatecontract.PublicRebate
+		total   int64
+	}
 }
 
 // NewService 创建推广返利服务
@@ -33,7 +42,7 @@ func NewService(
 	skuRepo affiliatecontract.SKUReader,
 	settings affiliatecontract.SettingsReader,
 ) *Service {
-	return &Service{
+	svc := &Service{
 		repo:        repo,
 		userRepo:    userRepo,
 		orderRepo:   orderRepo,
@@ -41,4 +50,7 @@ func NewService(
 		skuRepo:     skuRepo,
 		settings:    settings,
 	}
+	// 代号仅用于公屏展示，不持久化用户标识，进程重启后自动轮换。
+	rand.Read(svc.aliasKey[:])
+	return svc
 }

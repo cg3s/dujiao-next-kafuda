@@ -296,6 +296,16 @@
     "backPrevious": "Go Back"
   },
   "home": {
+    "rebate": {
+      "title": "Referral rewards",
+      "alias": "User {alias}",
+      "earned": "earned",
+      "all": "View all",
+      "collapse": "Collapse",
+      "pause": "Pause rotation",
+      "resume": "Resume rotation",
+      "notice": "Only confirmed, anonymized rewards are shown."
+    },
     "hero": {
       "title": "Dujiao-Next",
       "subtitle": "Professional Products and Services Provider",

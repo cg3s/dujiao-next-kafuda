@@ -2,6 +2,7 @@ package settingsapp
 
 import (
 	"github.com/dujiao-next/internal/constants"
+	settingscontract "github.com/dujiao-next/internal/modules/settings/contract"
 	settingsintegration "github.com/dujiao-next/internal/modules/settings/schema/integration"
 	settingsmessaging "github.com/dujiao-next/internal/modules/settings/schema/messaging"
 	settingssecurity "github.com/dujiao-next/internal/modules/settings/schema/security"
@@ -48,6 +49,14 @@ var defaultSettingRegistry = MustNewRegistry(
 	Definition{
 		Key:       constants.SettingKeyAffiliateConfig,
 		Normalize: settingsintegration.NormalizeAffiliateSettingJSON,
+	},
+	Definition{
+		Key:       constants.SettingKeyAffiliateRebateBar,
+		Normalize: settingscontract.NormalizeRebateBarJSON,
+		Validate: func(value jsonmap.JSON) error {
+			_, err := settingscontract.DecodeRebateBarSetting(value)
+			return err
+		},
 	},
 	Definition{
 		Key:       constants.SettingKeyTelegramBotConfig,

@@ -1,7 +1,8 @@
 <template>
   <div class="home-page min-h-screen bg-background text-foreground">
+    <HomeRebateBar v-if="rebateBar?.position === 'above'" :feed="rebateBar" class="container mx-auto px-4 pt-24" />
     <!-- Hero：banner，卡片模式下右侧并排最新动态 -->
-    <section v-if="showHeroSection" class="relative z-10 pt-24">
+    <section v-if="showHeroSection" class="relative z-10" :class="rebateBar?.position === 'above' ? 'pt-5' : 'pt-24'">
       <div class="container mx-auto grid gap-4 px-4 lg:grid-cols-12">
         <div v-if="bannerLoading" class="theme-skeleton" :class="[bannerSizeClass, showNewsPanel ? 'lg:col-span-8' : 'lg:col-span-12']"></div>
         <div
@@ -92,12 +93,14 @@
       </div>
     </section>
 
+    <HomeRebateBar v-if="rebateBar?.position === 'middle'" :feed="rebateBar" class="container mx-auto px-4" :class="showHeroSection ? 'pt-5' : 'pt-24'" />
     <ProductCatalog
       class="pb-14"
-      :class="showHeroSection ? 'pt-5 lg:pt-6' : 'pt-24'"
+      :class="showHeroSection || (rebateBar && rebateBar.position !== 'below') ? 'pt-5 lg:pt-6' : 'pt-24'"
       :layout="isListMode ? 'list' : 'grid'"
       @category-name="seoCategoryName = $event"
     />
+    <HomeRebateBar v-if="rebateBar?.position === 'below'" :feed="rebateBar" class="container mx-auto px-4 pb-8" />
 
 
     <!-- 大屏且有 banner 时最新动态已并入 hero 右侧，这里只给小屏 / 无 banner 时兜底 -->
@@ -157,6 +160,8 @@ import { Bell, ChevronRight, Newspaper } from 'lucide-vue-next'
 import { postAPI } from '../api'
 import { Badge } from '../components/ui/badge'
 import StorefrontBanner from '../components/StorefrontBanner.vue'
+import HomeRebateBar from '../components/HomeRebateBar.vue'
+import { useRebateBar } from '../composables/useRebateBar'
 import { getImageUrl } from '../utils/image'
 import { useLocalized } from '../composables/useProduct'
 import { useBannerCarousel } from '../composables/useBannerCarousel'
@@ -170,6 +175,7 @@ const router = useRouter()
 const { t } = useI18n()
 const { getLocalizedText } = useLocalized()
 const appStore = useAppStore()
+const rebateBar = useRebateBar()
 
 const templateMode = computed(() => appStore.config?.template_mode || 'card')
 const navBuiltin = computed(() => (appStore.config?.nav_config as { builtin?: Record<string, boolean> } | undefined)?.builtin)

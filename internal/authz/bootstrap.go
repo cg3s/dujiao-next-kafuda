@@ -320,6 +320,8 @@ func BuiltinRoleSeeds() []RoleSeed {
 				{Object: "/admin/settings/invoice-lookup", Action: "*"},
 				{Object: "/admin/settings/invoice-lookup/test", Action: "POST"},
 				{Object: "/admin/settings/affiliate", Action: "*"},
+				{Object: "/admin/settings/affiliate/rebate-bar", Action: "GET"},
+				{Object: "/admin/settings/affiliate/rebate-bar", Action: "PUT"},
 				{Object: "/admin/settings/telegram-bot", Action: "*"},
 				{Object: "/admin/settings/telegram-bot/runtime-status", Action: "GET"},
 				{Object: "/admin/vcards/settings", Action: "GET"},

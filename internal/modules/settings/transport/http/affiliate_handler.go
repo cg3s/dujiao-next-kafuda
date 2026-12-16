@@ -5,8 +5,10 @@ import (
 
 	ginutil "github.com/dujiao-next/internal/platform/http/ginutil"
 
+	settingscontract "github.com/dujiao-next/internal/modules/settings/contract"
 	settingsintegration "github.com/dujiao-next/internal/modules/settings/schema/integration"
 	"github.com/dujiao-next/internal/platform/http/response"
+	"github.com/dujiao-next/internal/shared/jsonmap"
 
 	"github.com/gin-gonic/gin"
 )
@@ -15,6 +17,8 @@ import (
 type AffiliateAdminService interface {
 	GetAffiliateSetting() (settingsintegration.AffiliateSetting, error)
 	UpdateAffiliateSetting(setting settingsintegration.AffiliateSetting) (settingsintegration.AffiliateSetting, error)
+	GetRebateBarSetting() (settingscontract.RebateBarSetting, error)
+	UpdateRebateBarSetting(value jsonmap.JSON) (settingscontract.RebateBarSetting, error)
 }
 
 // AffiliateHandler 处理后台推广返利设置请求。
@@ -27,6 +31,33 @@ func NewAffiliateHandler(affiliate AffiliateAdminService) *AffiliateHandler {
 		panic("settings affiliate handler: affiliate is nil")
 	}
 	return &AffiliateHandler{affiliate: affiliate}
+}
+
+func (h *AffiliateHandler) GetRebateBar(c *gin.Context) {
+	setting, err := h.affiliate.GetRebateBarSetting()
+	if err != nil {
+		ginutil.RespondError(c, response.CodeInternal, "error.settings_fetch_failed", err)
+		return
+	}
+	response.Success(c, setting)
+}
+
+func (h *AffiliateHandler) UpdateRebateBar(c *gin.Context) {
+	var req jsonmap.JSON
+	if err := c.ShouldBindJSON(&req); err != nil {
+		ginutil.RespondBindError(c, err)
+		return
+	}
+	setting, err := h.affiliate.UpdateRebateBarSetting(req)
+	if errors.Is(err, settingscontract.ErrInvalidRebateBar) {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", nil)
+		return
+	}
+	if err != nil {
+		ginutil.RespondError(c, response.CodeInternal, "error.settings_save_failed", err)
+		return
+	}
+	response.Success(c, setting)
 }
 
 // GetAffiliate 获取推广返利设置。

@@ -2,6 +2,10 @@ import { api, userApi } from './client'
 import type { AffiliateWithdrawApplyPayload } from './types'
 
 export const affiliateAPI = {
+    rebateBar: (page: number, pageSize: number) => api.get('/public/affiliate/rebate-bar', {
+        params: { page, page_size: pageSize },
+        silentBusinessError: true,
+    }),
     trackClick: (data: { affiliate_code: string; visitor_key?: string; landing_path?: string; referrer?: string }) =>
         api.post('/public/affiliate/click', data),
     open: () => userApi.post('/affiliate/open'),

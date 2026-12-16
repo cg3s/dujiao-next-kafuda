@@ -296,6 +296,16 @@
     "backPrevious": "返回上一页"
   },
   "home": {
+    "rebate": {
+      "title": "全站返利动态",
+      "alias": "用户 {alias}",
+      "earned": "获得返利",
+      "all": "查看全部",
+      "collapse": "收起",
+      "pause": "暂停轮播",
+      "resume": "继续轮播",
+      "notice": "仅展示已确认的匿名返利记录"
+    },
     "hero": {
       "title": "Dujiao-Next · D&N",
       "subtitle": "专业的产品与服务提供商",

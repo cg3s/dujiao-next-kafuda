@@ -1,17 +1,91 @@
 package application
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base32"
+	"fmt"
 	"math"
 	"strings"
+	"time"
 
 	affiliatecontract "github.com/dujiao-next/internal/modules/affiliate/contract"
 	affiliatedomain "github.com/dujiao-next/internal/modules/affiliate/domain"
+	settingscontract "github.com/dujiao-next/internal/modules/settings/contract"
 
 	"github.com/dujiao-next/internal/constants"
 	"github.com/dujiao-next/internal/shared/money"
 
 	"github.com/shopspring/decimal"
 )
+
+const RebateBarPageSize = 12
+
+// GetPublicRebateBar 独立读取两个开关，任何一个关闭都不向访客暴露历史记录。
+func (s *Service) GetPublicRebateBar(page, pageSize int) (RebateBar, error) {
+	out := RebateBar{Settings: settingscontract.DefaultRebateBarSetting(), Items: []RebateBarItem{}}
+	if s == nil || s.settings == nil || s.repo == nil {
+		return out, nil
+	}
+	config, err := s.settings.GetRebateBarSetting()
+	if err != nil || !config.Enabled {
+		return out, err
+	}
+	affiliate, err := s.settings.GetAffiliateSetting()
+	if err != nil || !affiliate.Enabled {
+		return out, err
+	}
+	out.Settings = config
+	if !config.ShowMore {
+		if page > 1 {
+			return out, nil
+		}
+		pageSize = min(pageSize, RebateBarPageSize)
+	}
+	rows, total, err := s.publicRebates(page, pageSize)
+	if err != nil {
+		return out, err
+	}
+	out.Total = total
+	if !config.ShowMore {
+		out.Total = int64(len(rows))
+	}
+	for _, row := range rows {
+		// 每笔原始返利一个匿名代号，不支持通过代号跨单追踪用户。
+		mac := hmac.New(sha256.New, s.aliasKey[:])
+		fmt.Fprintf(mac, "%d:%d", row.AffiliateProfileID, row.OrderID)
+		item := RebateBarItem{
+			Alias:  base32.StdEncoding.EncodeToString(mac.Sum(nil))[:4],
+			Amount: row.Amount, Currency: row.Currency,
+		}
+		if config.ShowTime {
+			at := row.ConfirmedAt.UTC().Truncate(time.Minute)
+			item.ConfirmedAt = &at
+		}
+		out.Items = append(out.Items, item)
+	}
+	return out, nil
+}
+
+// 只缓存首页默认页的汇总结果，避免并发轮询反复聚合整张佣金表。
+// 开关与字段可见性始终按本次请求的配置判断。
+func (s *Service) publicRebates(page, pageSize int) ([]affiliatecontract.PublicRebate, int64, error) {
+	if page != 1 || pageSize != RebateBarPageSize {
+		return s.repo.ListPublicRebates(page, pageSize)
+	}
+	cache := &s.rebates
+	cache.Lock()
+	defer cache.Unlock()
+	if time.Now().Before(cache.expires) {
+		return cache.rows, cache.total, nil
+	}
+	rows, total, err := s.repo.ListPublicRebates(page, pageSize)
+	if err != nil {
+		return nil, 0, err
+	}
+	cache.rows, cache.total, cache.expires = rows, total, time.Now().Add(15*time.Second)
+	return rows, total, nil
+}
 
 // GetUserDashboard 获取用户返利中心数据
 func (s *Service) GetUserDashboard(userID uint) (Dashboard, error) {

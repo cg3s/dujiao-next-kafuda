@@ -1,11 +1,48 @@
 package settingsapp
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/dujiao-next/internal/constants"
+	settingscontract "github.com/dujiao-next/internal/modules/settings/contract"
 	settingsintegration "github.com/dujiao-next/internal/modules/settings/schema/integration"
+	"github.com/dujiao-next/internal/shared/jsonmap"
 )
+
+func TestRebateBarSettingsAreValidatedBeforeWriting(t *testing.T) {
+	repo := newMockSettingRepo()
+	svc := NewService(repo)
+	raw := jsonmap.JSON{
+		"enabled": true, "position": " above ", "style": "list", "effect": "left",
+		"interval_ms": 3000, "color": "purple", "radius": 0,
+		"show_avatar": false, "show_time": true, "show_more": false,
+	}
+	want, err := svc.UpdateRebateBarSetting(raw)
+	if err != nil || !want.Enabled || want.Position != "above" || want.ShowMore || want.Radius != 0 {
+		t.Fatalf("save settings: %+v %v", want, err)
+	}
+	for key, values := range map[string][]any{
+		"position": {"footer"}, "style": {"inline"}, "effect": {"bounce"}, "color": {"url()"},
+		"interval_ms": {0, 2999, 3001, 12500}, "radius": {-1, 25, 0.5},
+		"enabled": {"true", 1, nil}, "show_time": {nil}, "extra": {"value"},
+	} {
+		for _, v := range values {
+			data := settingscontract.NormalizeRebateBarJSON(raw)
+			data[key] = v
+			if _, err := svc.UpdateRebateBarSetting(data); !errors.Is(err, settingscontract.ErrInvalidRebateBar) {
+				t.Fatalf("accepted %s=%v: %v", key, v, err)
+			}
+		}
+	}
+	if got, err := svc.GetRebateBarSetting(); err != nil || got != want {
+		t.Fatalf("expected previous configuration: %+v %v", got, err)
+	}
+	repo.store[constants.SettingKeyAffiliateRebateBar] = jsonmap.JSON{"enabled": true}
+	if got, err := svc.GetRebateBarSetting(); err != nil || got != settingscontract.DefaultRebateBarSetting() {
+		t.Fatalf("malformed storage must fail closed: %+v %v", got, err)
+	}
+}
 
 func TestGetAffiliateSettingFallback(t *testing.T) {
 	repo := newMockSettingRepo()

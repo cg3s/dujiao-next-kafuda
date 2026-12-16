@@ -1,11 +1,28 @@
 package application
 
 import (
+	"time"
+
 	affiliatedomain "github.com/dujiao-next/internal/modules/affiliate/domain"
+	settingscontract "github.com/dujiao-next/internal/modules/settings/contract"
 	"github.com/dujiao-next/internal/shared/money"
 
 	"github.com/shopspring/decimal"
 )
+
+// RebateBarItem 公开接口仅返回此白名单，禁止直接序列化佣金或关联模型。
+type RebateBarItem struct {
+	Alias       string       `json:"alias"`
+	Amount      money.Amount `json:"amount"`
+	Currency    string       `json:"currency"`
+	ConfirmedAt *time.Time   `json:"confirmed_at,omitempty"`
+}
+
+type RebateBar struct {
+	Settings settingscontract.RebateBarSetting `json:"settings"`
+	Items    []RebateBarItem                   `json:"items"`
+	Total    int64                             `json:"total"`
+}
 
 // TrackClickInput 推广点击记录输入。
 type TrackClickInput struct {

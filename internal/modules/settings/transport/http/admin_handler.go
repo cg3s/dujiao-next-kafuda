@@ -71,6 +71,7 @@ var dedicatedSettingEndpoints = map[string]string{
 	constants.SettingKeyTelegramAuthConfig:       "/admin/settings/telegram-auth",
 	constants.SettingKeyGoogleAuthConfig:         "/admin/settings/google-auth",
 	constants.SettingKeyAffiliateConfig:          "/admin/settings/affiliate",
+	constants.SettingKeyAffiliateRebateBar:       "/admin/settings/affiliate/rebate-bar",
 	constants.SettingKeyOrderEmailTemplateConfig: "/admin/settings/order-email-template",
 	constants.SettingKeyTelegramBotConfig:        "/admin/settings/telegram-bot",
 	constants.SettingKeyNotificationCenterConfig: "/admin/settings/notification-center",

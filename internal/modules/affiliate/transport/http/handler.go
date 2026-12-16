@@ -2,6 +2,7 @@ package affiliatehttp
 
 import (
 	"errors"
+	"math"
 	"strings"
 
 	affiliatedomain "github.com/dujiao-next/internal/modules/affiliate/domain"
@@ -10,6 +11,7 @@ import (
 
 	affiliateapp "github.com/dujiao-next/internal/modules/affiliate/application"
 	affiliatepresenter "github.com/dujiao-next/internal/modules/affiliate/transport/presenter"
+	resellercontract "github.com/dujiao-next/internal/modules/reseller/contract"
 	"github.com/dujiao-next/internal/platform/http/response"
 
 	"github.com/gin-gonic/gin"
@@ -18,6 +20,7 @@ import (
 
 // Service 是前台推广返利端口。
 type Service interface {
+	GetPublicRebateBar(page, pageSize int) (affiliateapp.RebateBar, error)
 	TrackClick(input affiliateapp.TrackClickInput) error
 	OpenAffiliate(userID uint) (*affiliatedomain.Profile, error)
 	GetUserDashboard(userID uint) (affiliateapp.Dashboard, error)
@@ -50,6 +53,26 @@ func NewHandler(svc Service) *Handler {
 		panic("affiliate handler: service is nil")
 	}
 	return &Handler{svc: svc}
+}
+
+// GetPublicRebateBar 返回主站访客可见的匿名返利动态。
+func (h *Handler) GetPublicRebateBar(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	if tenant, ok := resellercontract.TenantFromContext(c.Request.Context()); ok && tenant.IsReseller() {
+		ginutil.RespondError(c, response.CodeForbidden, "error.affiliate_not_supported_on_reseller_site", nil)
+		return
+	}
+	page, pageSize := ginutil.ParsePaginationWithBounds(c, "page", "page_size", affiliateapp.RebateBarPageSize, 24)
+	if page > math.MaxInt32/pageSize {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", nil)
+		return
+	}
+	bar, err := h.svc.GetPublicRebateBar(page, pageSize)
+	if err != nil {
+		ginutil.RespondError(c, response.CodeInternal, "error.settings_fetch_failed", err)
+		return
+	}
+	response.Success(c, bar)
 }
 
 // TrackAffiliateClick 记录推广点击

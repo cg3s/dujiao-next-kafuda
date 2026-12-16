@@ -1,0 +1,70 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import {
+  normalizeRebatePage,
+  rebateAmount,
+  rebateGroup,
+  rebateGroupSize,
+  rebateRelativeTime,
+  type RebatePage,
+} from '../src/utils/rebateBar.ts'
+
+const entry = { alias: 'K7ZT', amount: '1.28', currency: 'CNY', confirmed_at: '2026-12-16T06:30:00Z' }
+const page: RebatePage = {
+  settings: {
+    enabled: true, position: 'middle', style: 'strip', effect: 'up', interval_ms: 4500, color: 'green',
+    radius: 16, show_avatar: true, show_time: true, show_more: true,
+  },
+  items: [entry],
+  total: 1,
+}
+
+test('the public bar hides empty, disabled, or unusable responses', () => {
+  assert.equal(normalizeRebatePage(null), null)
+  assert.equal(normalizeRebatePage({ ...page, items: [] }), null)
+  assert.equal(normalizeRebatePage({ ...page, settings: { ...page.settings, enabled: false } }), null)
+  for (const bad of [{ alias: 'name@example.com' }, { currency: 'invalid' }, { amount: '-1' }, { amount: '0.00' }]) {
+    assert.equal(normalizeRebatePage({ ...page, items: [{ ...entry, ...bad }] }), null)
+  }
+})
+
+test('the public bar retains only anonymous fields and respects time visibility', () => {
+  const extended = { ...entry, order_no: 'private', email: 'private' }
+  assert.deepEqual(normalizeRebatePage({ ...page, items: [extended] }), page)
+  const withoutTime = normalizeRebatePage({ ...page, settings: { ...page.settings, show_time: false } })
+  assert.deepEqual(withoutTime?.items, [{ alias: 'K7ZT', amount: '1.28', currency: 'CNY' }])
+})
+
+test('the carousel uses container width and wraps without duplicating an entry on the same screen', () => {
+  assert.deepEqual([360, 600, 1080].map(w => rebateGroupSize('strip', w)), [1, 1, 2])
+  assert.deepEqual([360, 600, 1080].map(w => rebateGroupSize('cards', w)), [1, 2, 3])
+  assert.equal(rebateGroupSize('list', 360), 3)
+  const rows = ['ABCD', 'BCDE', 'CDEF'].map(alias => ({ ...entry, alias }))
+  assert.deepEqual(rebateGroup(rows, 2, 2), [rows[2], rows[0]])
+  assert.deepEqual(rebateGroup([entry], 0, 3), [entry])
+  assert.deepEqual(rebateGroup([], 0, 3), [])
+})
+
+test('time follows confirmed_at using the server clock and amount follows the original currency', () => {
+  const now = Date.parse('2026-12-16T14:32:00+08:00')
+  assert.equal(rebateRelativeTime(entry.confirmed_at, now, 'zh-CN'), '2分钟前')
+  assert.equal(rebateRelativeTime(entry.confirmed_at, now, 'en-US'), '2 minutes ago')
+  assert.equal(rebateRelativeTime(entry.confirmed_at, now - 180000, 'en-US'), 'now')
+  assert.equal(rebateAmount({ ...entry, currency: 'USD' }, 'en-US'), '$1.28')
+  assert.match(rebateAmount(entry, 'zh-CN'), /[¥￥]1\.28/)
+})
+
+test('all home templates provide three placements and all supported languages label the public controls', () => {
+  const read = (path: string) => readFileSync(new URL('../src/' + path, import.meta.url), 'utf8')
+  for (const folder of ['views', 'templates/spotlight', 'templates/atelier', 'templates/aurora', 'templates/vault']) {
+    const home = read(folder + '/Home.vue')
+    assert.equal(home.match(/useRebateBar\(\)/g)?.length, 1)
+    for (const pos of ['above', 'middle', 'below']) assert.ok(home.includes("rebateBar?.position === '" + pos + "'"))
+  }
+  for (const locale of ['zh-CN', 'zh-TW', 'en-US']) {
+    const messages = JSON.parse(read('i18n/locales/' + locale + '.json')).home.rebate
+    for (const key of ['title', 'alias', 'earned', 'all', 'collapse', 'notice', 'pause', 'resume']) assert.ok(messages[key])
+    assert.match(messages.alias, /\{alias\}/)
+  }
+})

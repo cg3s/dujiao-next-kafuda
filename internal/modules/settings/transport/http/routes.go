@@ -31,6 +31,8 @@ func RegisterAdminGoogleAuthRoutes(admin gin.IRoutes, handler *GoogleAuthHandler
 func RegisterAdminAffiliateRoutes(admin gin.IRoutes, handler *AffiliateHandler) {
 	admin.GET("/settings/affiliate", handler.GetAffiliate)
 	admin.PUT("/settings/affiliate", handler.UpdateAffiliate)
+	admin.GET("/settings/affiliate/rebate-bar", handler.GetRebateBar)
+	admin.PUT("/settings/affiliate/rebate-bar", handler.UpdateRebateBar)
 }
 
 func RegisterAdminOrderEmailTemplateRoutes(admin gin.IRoutes, handler *OrderEmailTemplateHandler) {

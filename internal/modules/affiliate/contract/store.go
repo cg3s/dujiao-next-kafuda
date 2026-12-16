@@ -8,7 +8,9 @@ import (
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
 
 	"github.com/dujiao-next/internal/modules/affiliate/domain"
+	settingscontract "github.com/dujiao-next/internal/modules/settings/contract"
 	settingsintegration "github.com/dujiao-next/internal/modules/settings/schema/integration"
+	"github.com/dujiao-next/internal/shared/money"
 	"github.com/shopspring/decimal"
 )
 
@@ -31,6 +33,7 @@ type SKUReader interface {
 // SettingsReader 是 Affiliate 所需的动态设置读取端口。
 type SettingsReader interface {
 	GetAffiliateSetting() (settingsintegration.AffiliateSetting, error)
+	GetRebateBarSetting() (settingscontract.RebateBarSetting, error)
 }
 
 type ProfileListFilter struct {
@@ -52,6 +55,15 @@ type CommissionListFilter struct {
 	Keyword            string
 	CreatedFrom        *time.Time
 	CreatedTo          *time.Time
+}
+
+// PublicRebate 是公屏单笔返利的内部投影，两个 ID 仅用于生成匿名代号。
+type PublicRebate struct {
+	AffiliateProfileID uint `json:"-"`
+	OrderID            uint `json:"-"`
+	Amount             money.Amount
+	ConfirmedAt        time.Time
+	Currency           string
 }
 
 type WithdrawListFilter struct {
@@ -92,6 +104,7 @@ type Store interface {
 	CreateCommission(commission *domain.Commission) error
 	UpdateCommission(commission *domain.Commission) error
 	ListCommissions(filter CommissionListFilter) ([]domain.Commission, int64, error)
+	ListPublicRebates(page, pageSize int) ([]PublicRebate, int64, error)
 	ListCommissionsByOrder(orderID uint, statuses []string) ([]domain.Commission, error)
 	ListCommissionsByOrderForUpdate(orderID uint, statuses []string) ([]domain.Commission, error)
 	ListCommissionsByWithdrawIDForUpdate(withdrawID uint) ([]domain.Commission, error)

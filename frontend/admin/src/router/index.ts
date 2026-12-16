@@ -280,6 +280,12 @@ const routes = [
         meta: { permission: 'GET:/admin/affiliates/withdraws' },
       },
       {
+        path: 'affiliates/rebate-bar',
+        name: 'affiliate-rebate-bar',
+        component: () => import('@/views/admin/AffiliateRebateBar.vue'),
+        meta: { permission: 'GET:/admin/settings/affiliate/rebate-bar' },
+      },
+      {
         path: 'resellers/operations',
         name: 'resellers-operations',
         component: () => import('@/views/admin/ResellerOperationsDashboard.vue'),
