@@ -56,15 +56,17 @@
         </div>
       </div>
 
-      <HomeRebateBar v-if="rebateBar?.position === 'above'" :feed="rebateBar" class="mb-4" />
-      <!-- System Banner Top Slot (renders only when admin configures active home_hero banners) -->
-      <StorefrontBanner v-if="isHomeRoute" position="home_hero" default-style="slim" class="mb-4 lg:mb-6" />
-      <HomeRebateBar v-if="rebateBar?.position === 'middle'" :feed="rebateBar" class="mb-4 lg:mb-6" />
+      <div class="sp-home-notices" :style="{ '--notice-radius': rebateBar && rebateBar.position !== 'below' ? rebateBar.settings.radius + 'px' : undefined }">
+        <HomeRebateBar v-if="rebateBar?.position === 'above'" :feed="rebateBar" />
+        <StorefrontBanner v-if="isHomeRoute" position="home_hero" default-style="slim" />
+        <HomeRebateBar v-if="rebateBar?.position === 'middle'" :feed="rebateBar" />
+      </div>
 
       <!-- Initial Loading Skeleton (prevents silver-card / login-CTA hydration flash) -->
       <div
         v-if="showStageSkeleton"
-        class="grid grid-cols-1 items-center gap-8 lg:grid-cols-[minmax(0,1fr)_430px] lg:gap-16 xl:gap-24"
+        class="grid grid-cols-1"
+        :class="isHomeRoute ? 'sp-home-showcase' : 'items-center gap-8 lg:grid-cols-[minmax(0,1fr)_430px] lg:gap-16 xl:gap-24'"
         aria-hidden="true"
       >
         <div class="flex flex-col items-center justify-center py-4 lg:py-8">
@@ -93,9 +95,11 @@
         action-to="/products"
       />
 
-      <!-- Clean Single-Screen Split Showcase Stage + Zero-Clutter Purchase Card -->
       <div v-else class="space-y-12">
-        <div class="grid grid-cols-1 items-center gap-3 sm:gap-6 lg:grid-cols-[minmax(0,1fr)_430px] lg:gap-16 xl:gap-24">
+        <div
+          class="grid grid-cols-1"
+          :class="isHomeRoute ? 'sp-home-showcase' : 'items-center gap-3 sm:gap-6 lg:grid-cols-[minmax(0,1fr)_430px] lg:gap-16 xl:gap-24'"
+        >
           <SpotlightStage
             :stage-key="activeStageKey"
             :product-title="activeTitle"

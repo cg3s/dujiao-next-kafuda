@@ -50,7 +50,7 @@ const choiceGroups = computed(() => [
         <legend v-if="planGroups.length > 1 || group.key === 'credits'" class="mb-1.5 text-xs font-medium text-muted-foreground">
           {{ t(`hostedRecharge.${group.key}`) }}
         </legend>
-        <div class="flex flex-wrap gap-1.5">
+        <div class="recharge-options flex flex-wrap gap-1.5" :data-group="group.key" :data-count="group.plans.length">
           <button
             v-for="plan in group.plans"
             :key="plan.value"

@@ -1,11 +1,31 @@
 <template>
   <div
-    class="group/stage relative flex flex-col items-center justify-center py-2 sm:py-5 lg:py-10"
+    class="sp-stage-visual group/stage relative flex flex-col items-center justify-center py-2 sm:py-5 lg:py-10"
+    :style="{ '--stage-tint': accent.accent, '--stage-night': accent.accentDark }"
     @touchstart.passive="onTouchStart"
     @touchend.passive="onTouchEnd"
   >
     <!-- Soft Ambient Radial Halo (tinted to active SKU metallic palette) -->
     <div class="sp-stage-halo" :style="{ background: accent.halo }" aria-hidden="true" />
+
+    <svg
+      class="sp-stage-orbits pointer-events-none absolute hidden"
+      viewBox="0 0 640 620"
+      fill="none"
+      aria-hidden="true"
+    >
+      <g transform="rotate(-28 320 286)" stroke="currentColor">
+        <ellipse cx="320" cy="286" rx="363" ry="206" stroke-opacity=".24" />
+        <ellipse cx="320" cy="286" rx="384" ry="232" stroke-opacity=".18" stroke-dasharray="2 6" />
+        <ellipse cx="320" cy="286" rx="340" ry="184" stroke-opacity=".22" />
+        <g fill="currentColor" stroke="none">
+          <circle cx="70" cy="137" r="4" />
+          <circle cx="591" cy="149" r="3.5" />
+          <circle cx="486" cy="450" r="4" />
+        </g>
+      </g>
+      <path fill="currentColor" d="M114 133q1 10 10 11-9 1-10 11-1-10-10-11 9-1 10-11Zm413 343q1 8 8 9-7 1-8 9-1-8-8-9 7-1 8-9Z" />
+    </svg>
 
     <!-- Card Deck Area with Subtle Prev/Next Controls -->
     <div class="relative z-10 flex items-center justify-center">

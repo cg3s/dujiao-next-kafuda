@@ -176,6 +176,224 @@ body.spotlight-tokens {
   margin-inline: auto;
 }
 
+/* Keep the configured reading order. Only join a text pill and a collapsed strip. */
+.sp-home-notices:not(:empty) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  margin-bottom: 20px;
+}
+
+.sp-home-notices .sf-pill-copy {
+  --ui-radius-lg: 18px;
+  padding: 14px 22px;
+  border-color: var(--sp-line);
+  background:
+    radial-gradient(ellipse 45% 190% at 94% 5%, color-mix(in srgb, var(--sp-accent) 14%, transparent), transparent),
+    linear-gradient(100deg, var(--sp-accent-soft) -70%, var(--sp-bg-surface) 60%);
+}
+
+@media (min-width: 960px) {
+  .sp-home-notices .sf-pill-copy::before {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    inset: 0 0 0 60%;
+    background: repeating-radial-gradient(ellipse 82% 195% at 105% 170%, var(--sp-accent-soft) 0 1px, transparent 1.5px 16px);
+    mask-image: linear-gradient(100deg, transparent, #000 70%);
+  }
+}
+
+.sp-home-notices .sf-pill-image {
+  width: 72px;
+  height: 46px;
+  object-fit: contain;
+  border: 0;
+}
+
+.sp-home-notices .sf-pill-title {
+  font-size: 16px;
+  letter-spacing: -.02em;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.sp-home-notices .sf-pill-subtitle {
+  margin-top: 3px;
+  font-size: 13px;
+  color: var(--sp-ink-2);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.sp-home-notices .rebate-bar[data-layout="strip"] {
+  min-height: 54px;
+  padding: 7px 22px;
+  background: linear-gradient(98deg, color-mix(in srgb, var(--rebate) 8%, var(--sp-bg-surface)), var(--sp-bg-surface) 80%);
+}
+
+.sp-home-notices .rebate-bar[data-layout="strip"] .record {
+  justify-content: flex-start;
+  padding-left: 22px;
+  border-color: color-mix(in srgb, var(--rebate) 20%, transparent);
+}
+
+.sp-home-notices .rebate-bar[data-layout="strip"] :is(.label, time) {
+  color: var(--sp-ink-2);
+}
+
+.sp-home-notices .rebate-bar[data-layout="strip"] .earning strong {
+  font-size: 19px;
+}
+
+.sp-home-notices:has(.sf-pill-copy):has([data-layout="strip"]) {
+  gap: 0;
+  overflow: clip;
+  border: 1px solid var(--sp-line);
+  border-radius: var(--notice-radius);
+  background: var(--sp-bg-surface);
+  box-shadow: var(--sp-shadow-card);
+}
+
+.sp-home-notices:has(.sf-pill-copy):has([data-layout="strip"]) > * + * {
+  border-top: 1px solid var(--sp-line);
+}
+
+.sp-home-notices:has(.sf-pill-copy):has([data-layout="strip"]) :is(.sf-pill-copy, .rebate-bar) {
+  --ui-radius-lg: 0px;
+  --ui-shadow-1: none;
+  border: 0;
+  border-radius: 0;
+}
+
+.sp-home-showcase {
+  isolation: isolate;
+  background: var(--sp-bg-surface);
+  border: 1px solid var(--sp-line);
+  border-radius: 28px;
+  box-shadow: var(--sp-shadow-card);
+}
+
+.sp-home-showcase > .sp-card {
+  border: 0;
+  box-shadow: none;
+  padding: 28px 30px;
+  container: order-card / inline-size;
+}
+
+.sp-home-showcase .sp-stage-visual {
+  --stage-color: var(--stage-tint);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 27px 27px 0 0;
+  padding: 36px 0 20px;
+  background:
+    radial-gradient(ellipse 85% 72% at 18% 2%, color-mix(in srgb, var(--stage-color) 13%, transparent), transparent),
+    radial-gradient(ellipse 80% 80% at 100% 98%, var(--sp-accent-soft), transparent),
+    var(--sp-bg-page);
+}
+
+.dark .sp-home-showcase .sp-stage-visual {
+  --stage-color: var(--stage-night);
+}
+
+.sp-home-showcase .sp-stage-halo {
+  width: 108%;
+  height: 100%;
+  opacity: .76;
+}
+
+.sp-home-showcase .sp-stage-orbits {
+  display: block;
+  top: 46%;
+  left: 50%;
+  width: 105%;
+  transform: translate(-50%, -50%);
+  color: color-mix(in srgb, var(--stage-color) 72%, transparent);
+}
+
+.sp-home-showcase .sp-pass-card {
+  width: min(336px, 78vw);
+}
+
+/* Balance short fixed sets without stretching arbitrary merchant-defined labels. */
+.sp-home-showcase .recharge-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(79px, 100%), 1fr));
+  gap: 8px;
+}
+
+.sp-home-showcase .recharge-options[data-group="credits"][data-count="6"] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.sp-home-showcase .recharge-options button {
+  --ui-radius-sm: 11px;
+  min-width: 0;
+  padding-inline: 5px;
+  overflow-wrap: anywhere;
+}
+
+.sp-home-showcase .recharge-options button[aria-pressed="true"] {
+  background: var(--sp-card-accent-soft);
+  color: var(--sp-ink);
+  font-weight: 650;
+  border-color: var(--sp-card-accent);
+  box-shadow: inset 0 0 0 .5px var(--sp-card-accent);
+}
+
+@container order-card (min-width: 380px) {
+  .sp-home-showcase .recharge-options[data-group="credits"][data-count="6"] {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+@container order-card (max-width: 340px) {
+  .sp-home-showcase .recharge-options[data-count="4"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 640px) and (max-width: 1023px) {
+  .sp-home-showcase .sp-pass-card { width: 404px; }
+  .sp-home-showcase .sp-stage-orbits { max-width: 580px; }
+  .sp-home-notices .sf-pill-subtitle { font-size: 12px; }
+}
+
+@media (min-width: 1024px) {
+  .sp-home-showcase { grid-template-columns: minmax(0, 1fr) clamp(442px, 38vw, 470px); }
+  .sp-home-showcase .sp-stage-visual {
+    border-radius: 27px 0 0 27px;
+    padding: 48px 0 32px;
+    container: pass-stage / inline-size;
+  }
+  .sp-home-showcase .sp-pass-card { width: min(464px, 77cqw); }
+}
+
+@media (max-width: 699px) {
+  .sp-home-notices:not(:empty) { margin-bottom: 14px; }
+  .sp-home-notices .sf-pill-copy { padding: 12px; gap: 6px; }
+  .sp-home-notices .sf-pill-copy > div:first-child { gap: 5px; }
+  .sp-home-notices .sf-pill-image { width: 44px; height: 34px; }
+  .sp-home-notices .sf-pill-title { font-size: 13px; }
+  .sp-home-notices .sf-pill-subtitle { display: block; margin: 0; }
+  .sp-home-notices .sf-pill-title + .sf-pill-subtitle { display: none; }
+  .sp-home-notices .rebate-bar[data-layout="strip"] { padding: 6px 14px 12px; gap: 4px; }
+  .sp-home-notices .rebate-bar[data-layout="strip"] .record { padding-left: 0; }
+  .sp-home-notices .rebate-bar[data-layout="strip"] .earning strong { font-size: 16px; }
+  .sp-home-showcase > .sp-card { padding: 20px 16px; }
+  .sp-home-showcase .sp-stage-orbits { width: 128%; top: 44%; }
+}
+
+@media (max-width: 440px) {
+  .sp-home-notices .sf-pill-action { padding: 0; width: 32px; justify-content: center; }
+  .sp-home-notices .sf-pill-action span { display: none; }
+  .sp-home-notices .sf-pill-copy > div:first-child { gap: 9px; }
+}
+
 @media (min-width: 768px) {
   .sp-stage-container {
     width: min(1120px, calc(100% - 80px));

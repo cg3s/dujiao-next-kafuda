@@ -16,7 +16,7 @@
         class="group relative overflow-hidden rounded-2xl border border-border/90 shadow-sm backdrop-blur-md transition-shadow duration-200"
         :class="[
           activeCopy.hasCopy
-            ? 'flex items-center justify-between gap-3 bg-card/95 px-3 py-2 sm:px-4 sm:py-2.5'
+            ? 'sf-pill-copy flex items-center justify-between gap-3 bg-card/95 px-3 py-2 sm:px-4 sm:py-2.5'
             : 'h-14 sm:h-16 bg-neutral-900',
           activeLink.kind !== 'none' ? 'cursor-pointer hover:shadow-md' : '',
         ]"
@@ -34,15 +34,15 @@
               v-if="activeImageUrl"
               :src="activeImageUrl"
               :alt="activeCopy.title || ''"
-              class="h-9 w-14 shrink-0 rounded-xl border border-border/60 object-cover"
+              class="sf-pill-image h-9 w-14 shrink-0 rounded-xl border border-border/60 object-cover"
             />
             <div class="min-w-0">
-              <div v-if="activeCopy.title" class="truncate text-xs font-bold text-foreground sm:text-sm">
+              <div v-if="activeCopy.title" class="sf-pill-title truncate text-xs font-bold text-foreground sm:text-sm">
                 {{ activeCopy.title }}
               </div>
               <div
                 v-if="activeCopy.subtitle"
-                class="hidden truncate text-xs text-muted-foreground sm:block"
+                class="sf-pill-subtitle hidden truncate text-xs text-muted-foreground sm:block"
               >
                 {{ activeCopy.subtitle }}
               </div>
@@ -64,7 +64,7 @@
 
             <span
               v-if="activeLink.kind !== 'none'"
-              class="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-primary px-3.5 text-xs font-bold text-primary-foreground shadow-xs transition-transform group-hover:translate-x-0.5"
+              class="sf-pill-action inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-primary px-3.5 text-xs font-bold text-primary-foreground shadow-xs transition-transform group-hover:translate-x-0.5"
             >
               <span>{{ ctaLabel }}</span>
               <ExternalLink v-if="activeLink.kind === 'external'" class="h-3.5 w-3.5" />
