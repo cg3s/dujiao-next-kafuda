@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, ref, useTemplateRef, watch } from 'vue'
+import { computed, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   ArrowRight, ArrowUpRight, ChevronDown, ChevronRight, FileText, Headphones, Languages,
-  LayoutGrid, LogIn, LogOut, Menu, Moon, ShoppingBag, TicketPercent, User, UserPlus, X,
+  LayoutGrid, LogOut, Menu, Moon, ShoppingBag, TicketPercent, X,
 } from 'lucide-vue-next'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useNavConfig } from '../../../composables/useNavConfig'
@@ -27,29 +27,15 @@ const { secondaryNavItems } = useNavConfig()
 const links = computed(() => secondaryNavItems.value.filter(item => isExtraMenuLink(item.path)))
 const languages = ['zh-CN', 'zh-TW', 'en-US']
 const languageName = (code: string) => t('spotlight.nav.languages.' + code)
-const registrationEnabled = computed(() => app.config?.registration_enabled !== false)
 const accountName = computed(() => auth.isAuthenticated
   ? spotlightMenuName(auth.user) || t('spotlight.nav.member')
   : t('spotlight.nav.guest'))
-const accountAction = computed(() => auth.isAuthenticated
-  ? t('navbar.personalCenter')
-  : registrationEnabled.value ? t('spotlight.nav.loginRegister') : t('navbar.login'))
 
 const trigger = useTemplateRef('trigger')
-const account = useTemplateRef('account')
-const expanded = ref(false)
-watch(open, () => { expanded.value = false })
 
 function onOpenFocus(event: Event) {
   // Keep keyboard navigation intact without a focus ring on touch or mouse open.
   if (!trigger.value?.matches(':focus-visible')) event.preventDefault()
-}
-
-function onEscape(event: KeyboardEvent) {
-  if (!expanded.value) return
-  event.preventDefault()
-  expanded.value = false
-  account.value?.focus({ preventScroll: true })
 }
 
 function logout() {
@@ -85,39 +71,22 @@ function logout() {
       align="end" side="bottom" :side-offset="entries.desktop ? 10 : 11"
       :align-offset="entries.desktop ? 0 : -6" :collision-padding="10"
       class="sp-menu z-[10000] flex flex-col overflow-hidden border p-0"
-      @open-auto-focus="onOpenFocus" @escape-key-down="onEscape"
+      @open-auto-focus="onOpenFocus"
     >
       <div class="sp-menu-body min-h-0 overflow-y-auto overscroll-contain">
-        <button
-          ref="account" type="button" class="sp-menu-account" :aria-expanded="expanded"
-          @click="expanded = !expanded"
+        <RouterLink
+          :to="auth.isAuthenticated ? '/me' : '/auth/login'" class="sp-menu-account"
+          @click="open = false"
         >
           <span class="sp-menu-avatar" aria-hidden="true" />
           <span class="truncate text-sm font-semibold">{{ accountName }}</span>
-          <span class="ml-auto shrink-0 text-[13px] font-semibold text-[var(--menu-link)]">{{ accountAction }}</span>
-          <component :is="expanded ? ChevronDown : ArrowRight" class="size-4 shrink-0 text-[var(--menu-link)]" />
-        </button>
+          <span class="ml-auto shrink-0 text-[13px] font-semibold text-[var(--menu-link)]">
+            {{ auth.isAuthenticated ? t('navbar.personalCenter') : t('navbar.login') }}
+          </span>
+          <ArrowRight class="size-4 shrink-0 text-[var(--menu-link)]" />
+        </RouterLink>
 
-        <nav v-if="expanded" :aria-label="accountAction">
-          <template v-if="auth.isAuthenticated">
-            <RouterLink to="/me" class="sp-menu-line" @click="open = false">
-              <User />{{ t('navbar.personalCenter') }}<ChevronRight />
-            </RouterLink>
-            <button type="button" class="sp-menu-line sp-menu-logout" @click="logout">
-              <LogOut />{{ t('spotlight.nav.signOut') }}
-            </button>
-          </template>
-          <template v-else>
-            <RouterLink to="/auth/login" class="sp-menu-line" @click="open = false">
-              <LogIn />{{ t('navbar.login') }}<ChevronRight />
-            </RouterLink>
-            <RouterLink v-if="registrationEnabled" to="/auth/register" class="sp-menu-line" @click="open = false">
-              <UserPlus />{{ t('auth.register.create') }}<ChevronRight />
-            </RouterLink>
-          </template>
-        </nav>
-
-        <nav v-else :aria-label="t('spotlight.nav.groupServices')">
+        <nav :aria-label="t('spotlight.nav.groupServices')">
           <RouterLink v-if="entries.menuProducts" to="/products" class="sp-menu-line" @click="open = false">
             <LayoutGrid />{{ t('spotlight.nav.allProducts') }}<ChevronRight />
           </RouterLink>
@@ -150,7 +119,7 @@ function logout() {
         </nav>
       </div>
 
-      <footer class="sp-menu-footer">
+      <div class="sp-menu-footer">
         <label class="relative">
           <Languages />{{ languageName(app.locale) }}<ChevronDown class="size-3.5" />
           <select
@@ -163,6 +132,11 @@ function logout() {
         </label>
         <button type="button" role="switch" :aria-checked="theme === 'dark'" @click="toggleTheme">
           <Moon />{{ t('spotlight.nav.darkMode') }}<span class="sp-menu-switch" aria-hidden="true" />
+        </button>
+      </div>
+      <footer v-if="auth.isAuthenticated" class="sp-menu-exit">
+        <button type="button" class="sp-menu-line sp-menu-logout" @click="logout">
+          <LogOut />{{ t('spotlight.nav.signOut') }}
         </button>
       </footer>
     </PopoverContent>
@@ -244,7 +218,10 @@ function logout() {
 .sp-menu-line .sp-menu-live { background: var(--sp-emerald-soft); color: var(--sp-emerald); }
 .sp-menu-line :is(.sp-menu-count,.sp-menu-live) + svg:last-child { margin-left: 0; }
 .sp-menu-line.router-link-active { background: var(--menu-tint); }
-.sp-menu-logout, .sp-menu-logout svg { color: var(--sp-danger); }
+.sp-menu-exit { flex-shrink: 0; margin: 0 12px; padding: 4px 0 8px; border-top: 1px solid var(--sp-line); }
+.sp-menu-logout { justify-content: center; gap: 8px; color: var(--sp-danger); }
+.sp-menu-logout svg { color: inherit; }
+.sp-menu-footer:has(+ .sp-menu-exit) { padding-block: 5px; }
 .sp-menu-footer {
   flex-shrink: 0;
   display: flex;
@@ -275,6 +252,7 @@ function logout() {
 }
 @media (hover: hover) {
   .sp-menu-line:hover, .sp-menu-footer button:hover, .sp-menu-footer label:hover { background: var(--sp-bg-subtle); }
+  .sp-menu-logout:hover { background: var(--sp-danger-soft); }
 }
 @media (min-width: 1024px) {
   .sp-menu { width: 307px; }

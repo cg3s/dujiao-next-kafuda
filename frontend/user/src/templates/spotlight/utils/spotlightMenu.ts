@@ -19,7 +19,10 @@ export function spotlightMenuEntries(ctx: MenuContext) {
 }
 
 // Custom campaign links with parameters still have their own destination.
-const builtInPaths = new Set(['/sms', '/invoice', '/cart', '/products', '/promotions', '/guest/orders', '/me/orders'])
+const builtInPaths = new Set([
+  '/sms', '/invoice', '/cart', '/products', '/promotions', '/guest/orders', '/me/orders',
+  '/auth/login', '/auth/register', '/me',
+])
 
 export function isExtraMenuLink(path: string) {
   return !builtInPaths.has(path.replace(/\/+$/, ''))

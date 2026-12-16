@@ -38,6 +38,13 @@ test('mobile menu adds the catalog only when the page lacks it and the entry is 
   assert.equal(spotlightMenuEntries({ ...defaults, hasProductNav: false }).menuProducts, false)
 })
 
+test('account routes cannot reappear as separate menu rows', () => {
+  for (const target of ['/auth/login', '/auth/register/', '/me', '/me/']) {
+    assert.equal(isExtraMenuLink(target), false)
+  }
+  assert.equal(isExtraMenuLink('/me/profile'), true)
+})
+
 test('custom links do not duplicate built-in actions or discard specific campaign targets', () => {
   for (const target of ['/products', '/cart/', '/sms', '/invoice', '/promotions', '/me/orders', '/guest/orders/']) {
     assert.equal(isExtraMenuLink(target), false)
