@@ -2511,6 +2511,7 @@
     "mobileAcquireShort": "立即支付取號",
     "selectServiceAndCountry": "請先選擇服務與國家",
     "sheetCollapse": "收起",
+    "desktopDockExpand": "展開",
     "sheetPaidReady": "已支付 {amount} · 專屬號碼已就緒",
     "sheetCodeReadyBanner": "簡訊驗證碼已到達，點擊下方按鈕一鍵複製",
     "sheetRefundedBanner": "該訂單已結束，費用已按規則原路退回錢包",

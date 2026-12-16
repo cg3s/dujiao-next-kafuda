@@ -1,5 +1,5 @@
 <template>
-  <div class="pb-36 lg:pb-16">
+  <div class="pb-24 lg:pb-16">
     <!-- Hero -->
     <section class="relative overflow-hidden border-b border-border bg-secondary/40">
       <div class="mx-auto max-w-[1240px] px-4 py-4 sm:py-6 lg:py-10 sm:px-6">
@@ -404,7 +404,10 @@
           </section>
 
           <!-- Step 3: Confirm & Pay -->
-          <aside class="rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-4 lg:sticky lg:top-24 lg:col-span-4">
+          <aside
+            class="rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-4 lg:sticky lg:col-span-4 transition-[top] duration-200"
+            :class="showDesktopDockedBar ? 'lg:top-[154px]' : 'lg:top-24'"
+          >
             <div class="flex items-center gap-2 border-b border-border pb-3">
               <span class="inline-flex h-6 w-6 items-center justify-center rounded-full bg-primary text-xs font-extrabold text-primary-foreground">3</span>
               <h2 class="text-sm font-bold text-foreground">{{ t('smsVerify.step3Title') }}</h2>
@@ -540,14 +543,141 @@
       </template>
     </div>
 
-    <!-- Mobile Sticky Bottom Dock: Live Minimized Floating Bar + Quick Checkout Bar -->
+    <!-- Desktop Scroll-Compact Docked Live Bar (slides in below navbar when top card scrolls out) -->
+    <Transition
+      enter-active-class="transition duration-200 ease-out"
+      enter-from-class="-translate-y-3 opacity-0"
+      enter-to-class="translate-y-0 opacity-100"
+      leave-active-class="transition duration-150 ease-in"
+      leave-from-class="translate-y-0 opacity-100"
+      leave-to-class="-translate-y-3 opacity-0"
+    >
+      <div
+        v-if="!loading && !disabled && showDesktopDockedBar && activeOrder"
+        class="hidden lg:block fixed left-1/2 top-[78px] z-30 w-[min(1240px,calc(100%-3rem))] -translate-x-1/2"
+      >
+        <div
+          class="flex items-center justify-between gap-4 rounded-2xl border-2 bg-card/95 px-4 py-2.5 shadow-xl backdrop-blur-md"
+          :class="activeOrder.status === 'received' ? 'border-emerald-500/50' : 'border-primary/45'"
+        >
+          <!-- Left: Service + Country + Phone + Copy -->
+          <div class="flex min-w-0 items-center gap-3">
+            <div class="relative shrink-0">
+              <span
+                v-if="isActiveOrderLive"
+                class="absolute -inset-1 rounded-xl bg-primary/25 animate-ping"
+              />
+              <SmsServiceIcon
+                class="relative"
+                :service-name="activeOrder.service_name"
+                :service-code="activeOrder.service_code"
+                size="sm"
+              />
+            </div>
+
+            <div class="flex min-w-0 items-center gap-2">
+              <SmsCountryFlag
+                :country-name="activeOrder.country_name"
+                :country-code="activeOrder.country_code"
+                size="xs"
+              />
+              <span class="truncate font-mono text-sm font-extrabold text-foreground select-all">
+                {{ activeOrder.phone_number || '-' }}
+              </span>
+              <Button
+                v-if="activeOrder.phone_number"
+                size="sm"
+                variant="outline"
+                class="h-7 shrink-0 px-2.5 text-xs"
+                @click="copyText(activeOrder.phone_number, 'phone')"
+              >
+                <Check v-if="copiedField === 'phone'" class="h-3.5 w-3.5 text-emerald-500" />
+                <Copy v-else class="h-3.5 w-3.5" />
+                <span class="ml-1">{{ copiedField === 'phone' ? t('common.copied') : t('common.copy') }}</span>
+              </Button>
+            </div>
+          </div>
+
+          <div class="h-6 w-px shrink-0 bg-border" />
+
+          <!-- Center: Live SMS Code + Copy -->
+          <div class="flex min-w-0 flex-1 items-center justify-center gap-2.5">
+            <span class="shrink-0 text-xs font-medium text-muted-foreground">{{ t('smsVerify.codeLabel') }}</span>
+            <template v-if="activeOrder.sms_code">
+              <span class="font-mono text-lg font-extrabold tracking-wider text-emerald-600 dark:text-emerald-400 select-all">
+                {{ activeOrder.sms_code }}
+              </span>
+              <Button
+                size="sm"
+                class="h-7 shrink-0 bg-emerald-600 px-2.5 text-xs text-white hover:bg-emerald-700"
+                @click="copyText(activeOrder.sms_code, 'code')"
+              >
+                <Check v-if="copiedField === 'code'" class="h-3.5 w-3.5" />
+                <Copy v-else class="h-3.5 w-3.5" />
+                <span class="ml-1">{{ copiedField === 'code' ? t('common.copied') : t('common.copy') }}</span>
+              </Button>
+            </template>
+            <span v-else class="inline-flex items-center gap-1.5 truncate text-xs font-semibold text-primary">
+              <span class="h-2 w-2 shrink-0 rounded-full bg-primary animate-pulse" />
+              <span class="truncate">{{ t(`smsVerify.status.${activeOrder.status}`) }}</span>
+            </span>
+          </div>
+
+          <div class="h-6 w-px shrink-0 bg-border" />
+
+          <!-- Right: Countdown + Refresh + Expand + Dismiss -->
+          <div class="flex shrink-0 items-center gap-2">
+            <span
+              v-if="isActiveOrderLive"
+              class="rounded-full bg-primary/12 px-2.5 py-1 font-mono text-xs font-bold text-primary"
+            >
+              {{ formatCountdown(expiresRemainingSec) }}
+            </span>
+
+            <Button
+              v-if="isActiveOrderLive"
+              size="sm"
+              variant="outline"
+              class="h-7 px-2.5 text-xs"
+              :disabled="refreshingOrder"
+              @click="refreshActiveOrder"
+            >
+              <RefreshCw class="h-3.5 w-3.5 mr-1" :class="refreshingOrder ? 'animate-spin' : ''" />
+              <span>{{ t('smsVerify.refreshStatus') }}</span>
+            </Button>
+
+            <Button
+              size="sm"
+              variant="secondary"
+              class="h-7 px-2.5 text-xs font-semibold"
+              @click="focusDesktopActiveCard"
+            >
+              <ChevronUp class="h-3.5 w-3.5 mr-1" />
+              <span>{{ t('smsVerify.desktopDockExpand') }}</span>
+            </Button>
+
+            <button
+              v-if="activeOrder.status === 'received'"
+              type="button"
+              class="rounded-lg p-1 text-muted-foreground hover:bg-secondary hover:text-foreground"
+              :aria-label="t('smsVerify.sheetCollapse')"
+              @click="dismissCompletedMiniBar"
+            >
+              <X class="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      </div>
+    </Transition>
+
+    <!-- Mobile Sticky Bottom Single Slot (Option A: strictly one bar at a time — live order OR quick checkout) -->
     <div
-      v-if="!loading && !disabled && !mobileSheetOpen && (showMobileMiniBar || showMobileCheckoutBar)"
+      v-if="!loading && !disabled && mobileBottomBarMode !== 'none'"
       class="fixed inset-x-0 bottom-0 z-[46] pointer-events-none pl-3 pr-16 sm:px-4 pb-[calc(env(safe-area-inset-bottom,0px)+10px)] pt-3 bg-gradient-to-t from-background via-background/95 to-transparent space-y-2 lg:hidden"
     >
       <!-- Inline Mobile Error Banner (e.g., insufficient balance when paying from sticky bar) -->
       <div
-        v-if="actionError && showMobileCheckoutBar"
+        v-if="actionError && mobileBottomBarMode === 'checkout'"
         class="pointer-events-auto flex items-center justify-between gap-2 rounded-xl border border-destructive/35 bg-card px-3 py-2 text-xs text-destructive shadow-md"
       >
         <span class="leading-snug">{{ actionError }}</span>
@@ -560,59 +690,73 @@
         </button>
       </div>
 
-      <!-- Persistent Minimized Live Bar -->
-      <button
-        v-if="showMobileMiniBar && activeOrder"
-        type="button"
-        class="pointer-events-auto flex w-full items-center justify-between gap-2.5 rounded-2xl border-2 bg-card px-3.5 py-2.5 text-left shadow-xl transition-transform active:scale-[0.99]"
-        :class="activeOrder.status === 'received' ? 'border-emerald-500/60' : 'border-primary/60'"
-        @click="openMobileSheet"
-      >
-        <div class="flex min-w-0 items-center gap-2.5">
-          <div class="relative shrink-0">
-            <span
-              v-if="isActiveOrderLive"
-              class="absolute -inset-1 rounded-xl bg-primary/25 animate-ping"
-            />
-            <SmsServiceIcon
-              class="relative"
-              :service-name="activeOrder.service_name"
-              :service-code="activeOrder.service_code"
-              size="sm"
-            />
-          </div>
-          <div class="min-w-0">
-            <div class="flex items-center gap-1.5 text-xs font-bold text-foreground">
-              <SmsCountryFlag
-                :country-name="activeOrder.country_name"
-                :country-code="activeOrder.country_code"
-                size="xs"
-              />
-              <span class="truncate font-mono">{{ activeOrder.phone_number || activeOrder.service_name }}</span>
-            </div>
-            <div
-              class="truncate font-mono text-xs font-semibold"
-              :class="activeOrder.status === 'received' ? 'text-emerald-600 dark:text-emerald-400' : 'text-primary'"
-            >
-              {{
-                activeOrder.status === 'received'
-                  ? t('smsVerify.miniBarReceived', { code: activeOrder.sms_code || '-' })
-                  : t('smsVerify.miniBarWaiting', { time: formatCountdown(expiresRemainingSec) })
-              }}
-            </div>
-          </div>
-        </div>
-        <span
-          class="shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold shadow-xs"
-          :class="activeOrder.status === 'received' ? 'bg-emerald-600 text-white' : 'bg-primary text-primary-foreground'"
-        >
-          {{ activeOrder.status === 'received' ? t('smsVerify.miniBarViewCopy') : t('smsVerify.miniBarView') }}
-        </span>
-      </button>
-
-      <!-- Sticky Quick Checkout Bar -->
+      <!-- Slot Mode 1: Persistent Minimized Live Bar -->
       <div
-        v-if="showMobileCheckoutBar"
+        v-if="mobileBottomBarMode === 'live' && activeOrder"
+        class="pointer-events-auto flex w-full items-center justify-between gap-2 rounded-2xl border-2 bg-card px-3.5 py-2.5 shadow-xl"
+        :class="activeOrder.status === 'received' ? 'border-emerald-500/60' : 'border-primary/60'"
+      >
+        <button
+          type="button"
+          class="flex min-w-0 flex-1 items-center justify-between gap-2.5 text-left transition-transform active:scale-[0.99]"
+          @click="openMobileSheet"
+        >
+          <div class="flex min-w-0 items-center gap-2.5">
+            <div class="relative shrink-0">
+              <span
+                v-if="isActiveOrderLive"
+                class="absolute -inset-1 rounded-xl bg-primary/25 animate-ping"
+              />
+              <SmsServiceIcon
+                class="relative"
+                :service-name="activeOrder.service_name"
+                :service-code="activeOrder.service_code"
+                size="sm"
+              />
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5 text-xs font-bold text-foreground">
+                <SmsCountryFlag
+                  :country-name="activeOrder.country_name"
+                  :country-code="activeOrder.country_code"
+                  size="xs"
+                />
+                <span class="truncate font-mono">{{ activeOrder.phone_number || activeOrder.service_name }}</span>
+              </div>
+              <div
+                class="truncate font-mono text-xs font-semibold"
+                :class="activeOrder.status === 'received' ? 'text-emerald-600 dark:text-emerald-400' : 'text-primary'"
+              >
+                {{
+                  activeOrder.status === 'received'
+                    ? t('smsVerify.miniBarReceived', { code: activeOrder.sms_code || '-' })
+                    : t('smsVerify.miniBarWaiting', { time: formatCountdown(expiresRemainingSec) })
+                }}
+              </div>
+            </div>
+          </div>
+          <span
+            class="shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold shadow-xs"
+            :class="activeOrder.status === 'received' ? 'bg-emerald-600 text-white' : 'bg-primary text-primary-foreground'"
+          >
+            {{ activeOrder.status === 'received' ? t('smsVerify.miniBarViewCopy') : t('smsVerify.miniBarView') }}
+          </span>
+        </button>
+
+        <button
+          v-if="activeOrder.status === 'received'"
+          type="button"
+          class="shrink-0 rounded-lg p-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground"
+          :aria-label="t('smsVerify.sheetCollapse')"
+          @click="dismissCompletedMiniBar"
+        >
+          <X class="h-4 w-4" />
+        </button>
+      </div>
+
+      <!-- Slot Mode 2: Sticky Quick Checkout Bar -->
+      <div
+        v-else-if="mobileBottomBarMode === 'checkout'"
         class="pointer-events-auto flex items-center justify-between gap-3 rounded-2xl border border-border bg-card/95 px-3.5 py-2.5 shadow-xl backdrop-blur-md"
       >
         <div class="min-w-0">
@@ -895,6 +1039,7 @@ import {
   ArrowUpRight,
   Check,
   ChevronDown,
+  ChevronUp,
   Copy,
   ListOrdered,
   MessageSquare,
@@ -914,8 +1059,9 @@ import {
   formatSmsCountdown,
   isSmsOrderLive,
   normalizeSmsCopyValue,
+  resolveMobileBottomBarMode,
   shouldAutoOpenMobileSheet,
-  shouldShowLiveMiniBar,
+  shouldShowDesktopDockedBar,
 } from '../utils/smsOrderView'
 import EmptyState from '../components/EmptyState.vue'
 import SmsServiceIcon from '../components/sms/SmsServiceIcon.vue'
@@ -984,10 +1130,12 @@ const nowMs = ref(Date.now())
 const mobileTab = ref<'buy' | 'orders'>('buy')
 const mobileSheetOpen = ref(false)
 const dismissedOrderNo = ref('')
+const dismissedReceivedOrderNo = ref('')
 
-// Desktop active order highlight & smooth scroll
+// Desktop active order highlight, smooth scroll, and compact docked sticky bar
 const activeOrderCardRef = ref<HTMLElement | null>(null)
 const activeOrderHighlighted = ref(false)
+const desktopCardScrolledPast = ref(false)
 
 let pollTimer: number | null = null
 let tickTimer: number | null = null
@@ -1031,11 +1179,23 @@ const allOrdersForMobile = computed<SmsOrder[]>(() => {
 
 const liveOrderCount = computed(() => countLiveSmsOrders(allOrdersForMobile.value))
 
-const showMobileMiniBar = computed(() => shouldShowLiveMiniBar(activeOrder.value, mobileSheetOpen.value))
+const mobileBottomBarMode = computed(() =>
+  resolveMobileBottomBarMode({
+    order: activeOrder.value,
+    sheetOpen: mobileSheetOpen.value,
+    mobileTab: mobileTab.value,
+    isAuthenticated: userAuthStore.isAuthenticated,
+    dismissedReceivedOrderNo: dismissedReceivedOrderNo.value,
+  }),
+)
 
-const showMobileCheckoutBar = computed(() => {
-  return mobileTab.value === 'buy' || !userAuthStore.isAuthenticated
-})
+const showDesktopDockedBar = computed(() =>
+  shouldShowDesktopDockedBar({
+    order: activeOrder.value,
+    cardScrolledPast: desktopCardScrolledPast.value,
+    dismissedReceivedOrderNo: dismissedReceivedOrderNo.value,
+  }),
+)
 
 const cancelRemainingSec = computed(() => {
   return computeRemainingSeconds(activeOrder.value?.cancel_after_at, nowMs.value)
@@ -1097,12 +1257,21 @@ const minimizeMobileSheet = () => {
   mobileSheetOpen.value = false
 }
 
+const dismissCompletedMiniBar = () => {
+  if (activeOrder.value && activeOrder.value.status === 'received') {
+    dismissedReceivedOrderNo.value = activeOrder.value.order_no
+  }
+}
+
 const openMobileOrdersTab = () => {
   minimizeMobileSheet()
   mobileTab.value = 'orders'
 }
 
 const startNewAcquisition = () => {
+  if (activeOrder.value && activeOrder.value.status === 'received') {
+    dismissedReceivedOrderNo.value = activeOrder.value.order_no
+  }
   minimizeMobileSheet()
   mobileTab.value = 'buy'
 }
@@ -1110,6 +1279,9 @@ const startNewAcquisition = () => {
 const selectHistoryOrder = async (row: SmsOrder) => {
   activeOrder.value = row
   actionError.value = ''
+  if (row.status === 'received') {
+    dismissedReceivedOrderNo.value = row.order_no
+  }
   await presentActiveOrder()
 }
 
@@ -1219,6 +1391,7 @@ const handleAcquireNumber = async () => {
     if (created) {
       activeOrder.value = created
       dismissedOrderNo.value = ''
+      dismissedReceivedOrderNo.value = ''
       syncOrderIntoHistory(created)
       await presentActiveOrder()
       await loadWalletAndHistory(false)
@@ -1276,10 +1449,20 @@ const handleVisibilityChange = () => {
   }
 }
 
+const updateDesktopDockVisibility = () => {
+  if (!activeOrder.value || !activeOrderCardRef.value || isMobileViewport()) {
+    desktopCardScrolledPast.value = false
+    return
+  }
+  const rect = activeOrderCardRef.value.getBoundingClientRect()
+  desktopCardScrolledPast.value = rect.bottom < 92
+}
+
 const handleWindowResize = () => {
   if (!isMobileViewport() && mobileSheetOpen.value) {
     mobileSheetOpen.value = false
   }
+  updateDesktopDockVisibility()
 }
 
 const handleKeydown = (e: KeyboardEvent) => {
@@ -1291,6 +1474,11 @@ const handleKeydown = (e: KeyboardEvent) => {
 watch(mobileSheetOpen, (open) => {
   if (typeof document === 'undefined') return
   document.body.style.overflow = open && isMobileViewport() ? 'hidden' : ''
+})
+
+watch(activeOrder, async () => {
+  await nextTick()
+  updateDesktopDockVisibility()
 })
 
 onMounted(async () => {
@@ -1305,8 +1493,11 @@ onMounted(async () => {
     }
   }, 5000)
   document.addEventListener('visibilitychange', handleVisibilityChange)
+  window.addEventListener('scroll', updateDesktopDockVisibility, { passive: true })
   window.addEventListener('resize', handleWindowResize)
   window.addEventListener('keydown', handleKeydown)
+  await nextTick()
+  updateDesktopDockVisibility()
 })
 
 onUnmounted(() => {
@@ -1318,6 +1509,7 @@ onUnmounted(() => {
     document.removeEventListener('visibilitychange', handleVisibilityChange)
   }
   if (typeof window !== 'undefined') {
+    window.removeEventListener('scroll', updateDesktopDockVisibility)
     window.removeEventListener('resize', handleWindowResize)
     window.removeEventListener('keydown', handleKeydown)
   }

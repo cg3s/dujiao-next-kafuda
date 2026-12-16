@@ -2511,6 +2511,7 @@
     "mobileAcquireShort": "Pay & Get Number",
     "selectServiceAndCountry": "Select service & region",
     "sheetCollapse": "Minimize",
+    "desktopDockExpand": "Expand",
     "sheetPaidReady": "Paid {amount} · Your number is ready",
     "sheetCodeReadyBanner": "SMS code received! Tap below to copy",
     "sheetRefundedBanner": "Session closed — balance refunded to your wallet",

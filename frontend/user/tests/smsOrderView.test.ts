@@ -11,7 +11,9 @@ import {
   formatSmsCountdown,
   isSmsOrderLive,
   normalizeSmsCopyValue,
+  resolveMobileBottomBarMode,
   shouldAutoOpenMobileSheet,
+  shouldShowDesktopDockedBar,
   shouldShowLiveMiniBar,
 } from '../src/utils/smsOrderView.ts'
 
@@ -52,9 +54,114 @@ test('mobile sheet auto-open and minimized live mini-bar transitions prevent los
   // Minimized mini-bar stays visible when sheet is closed for live or freshly received orders
   assert.equal(shouldShowLiveMiniBar(waiting, false), true)
   assert.equal(shouldShowLiveMiniBar(received, false), true)
+  assert.equal(shouldShowLiveMiniBar(received, false, 'SMS-LIVE'), false)
   assert.equal(shouldShowLiveMiniBar(waiting, true), false)
   assert.equal(shouldShowLiveMiniBar(refunded, false), false)
   assert.equal(shouldShowLiveMiniBar(null, false), false)
+
+  // Option A single-slot bottom bar never stacks live bar and checkout bar together
+  assert.equal(
+    resolveMobileBottomBarMode({
+      order: waiting,
+      sheetOpen: false,
+      mobileTab: 'buy',
+      isAuthenticated: true,
+      dismissedReceivedOrderNo: '',
+    }),
+    'live',
+  )
+  assert.equal(
+    resolveMobileBottomBarMode({
+      order: received,
+      sheetOpen: false,
+      mobileTab: 'buy',
+      isAuthenticated: true,
+      dismissedReceivedOrderNo: '',
+    }),
+    'live',
+  )
+  assert.equal(
+    resolveMobileBottomBarMode({
+      order: received,
+      sheetOpen: false,
+      mobileTab: 'buy',
+      isAuthenticated: true,
+      dismissedReceivedOrderNo: 'SMS-LIVE',
+    }),
+    'checkout',
+  )
+  assert.equal(
+    resolveMobileBottomBarMode({
+      order: waiting,
+      sheetOpen: false,
+      mobileTab: 'orders',
+      isAuthenticated: true,
+      dismissedReceivedOrderNo: '',
+    }),
+    'none',
+  )
+  assert.equal(
+    resolveMobileBottomBarMode({
+      order: waiting,
+      sheetOpen: true,
+      mobileTab: 'buy',
+      isAuthenticated: true,
+      dismissedReceivedOrderNo: '',
+    }),
+    'none',
+  )
+  assert.equal(
+    resolveMobileBottomBarMode({
+      order: null,
+      sheetOpen: false,
+      mobileTab: 'buy',
+      isAuthenticated: false,
+      dismissedReceivedOrderNo: '',
+    }),
+    'checkout',
+  )
+
+  // Desktop scroll-compact docked bar appears only after top card scrolls past for active/un-dismissed received orders
+  assert.equal(
+    shouldShowDesktopDockedBar({
+      order: waiting,
+      cardScrolledPast: false,
+      dismissedReceivedOrderNo: '',
+    }),
+    false,
+  )
+  assert.equal(
+    shouldShowDesktopDockedBar({
+      order: waiting,
+      cardScrolledPast: true,
+      dismissedReceivedOrderNo: '',
+    }),
+    true,
+  )
+  assert.equal(
+    shouldShowDesktopDockedBar({
+      order: received,
+      cardScrolledPast: true,
+      dismissedReceivedOrderNo: '',
+    }),
+    true,
+  )
+  assert.equal(
+    shouldShowDesktopDockedBar({
+      order: received,
+      cardScrolledPast: true,
+      dismissedReceivedOrderNo: 'SMS-LIVE',
+    }),
+    false,
+  )
+  assert.equal(
+    shouldShowDesktopDockedBar({
+      order: refunded,
+      cardScrolledPast: true,
+      dismissedReceivedOrderNo: '',
+    }),
+    false,
+  )
 })
 
 test('countdown, expiry progress bar, and copy value normalization handle edge cases', () => {

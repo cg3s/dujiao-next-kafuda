@@ -42,9 +42,44 @@ export const shouldAutoOpenMobileSheet = (
 export const shouldShowLiveMiniBar = (
   order: SmsOrderViewLike | null | undefined,
   sheetOpen: boolean,
+  dismissedReceivedOrderNo = '',
 ): boolean => {
   if (!order || sheetOpen) return false
-  return isSmsOrderLive(order.status) || order.status === 'received'
+  if (isSmsOrderLive(order.status)) return true
+  if (order.status === 'received') {
+    return order.order_no !== dismissedReceivedOrderNo
+  }
+  return false
+}
+
+export type MobileBottomBarMode = 'none' | 'live' | 'checkout'
+
+export const resolveMobileBottomBarMode = (params: {
+  order: SmsOrderViewLike | null | undefined
+  sheetOpen: boolean
+  mobileTab: 'buy' | 'orders'
+  isAuthenticated: boolean
+  dismissedReceivedOrderNo: string
+}): MobileBottomBarMode => {
+  if (params.sheetOpen) return 'none'
+  if (params.isAuthenticated && params.mobileTab === 'orders') return 'none'
+  if (shouldShowLiveMiniBar(params.order, params.sheetOpen, params.dismissedReceivedOrderNo)) {
+    return 'live'
+  }
+  return 'checkout'
+}
+
+export const shouldShowDesktopDockedBar = (params: {
+  order: SmsOrderViewLike | null | undefined
+  cardScrolledPast: boolean
+  dismissedReceivedOrderNo: string
+}): boolean => {
+  if (!params.order || !params.cardScrolledPast) return false
+  if (isSmsOrderLive(params.order.status)) return true
+  if (params.order.status === 'received') {
+    return params.order.order_no !== params.dismissedReceivedOrderNo
+  }
+  return false
 }
 
 export const formatSmsCountdown = (seconds: number): string => {
