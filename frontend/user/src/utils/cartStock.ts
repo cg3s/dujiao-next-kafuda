@@ -112,10 +112,12 @@ export const refreshCartStockSnapshots = async (cartStore: CartStoreLike) => {
     if (!product) continue
 
     const activeSkus = resolveActiveSkus(product)
-    if (activeSkus.length === 0) continue
-
     const matchedSku = resolveMatchedSku(item, activeSkus)
-    if (!matchedSku) continue
+    const invoiceEnabled = product.invoice_enabled !== false
+    if (!matchedSku) {
+      cartStore.patchItem(item.productId, item.skuId, { invoiceEnabled })
+      continue
+    }
 
     const manualStockTotal = normalizeManualStockTotal(matchedSku?.manual_stock_total)
     const manualStockLocked = normalizeStockNumber(matchedSku?.manual_stock_locked)
@@ -127,6 +129,7 @@ export const refreshCartStockSnapshots = async (cartStore: CartStoreLike) => {
     const stockRangeMax = normalizeStockNumber(matchedSku?.stock_range_max)
 
     cartStore.patchItem(item.productId, item.skuId, {
+      invoiceEnabled,
       ...resolveCartPricingSnapshot(product, matchedSku),
       skuCode: String(matchedSku?.sku_code || item.skuCode || ''),
       skuSpecValues: (matchedSku?.spec_values && typeof matchedSku.spec_values === 'object')

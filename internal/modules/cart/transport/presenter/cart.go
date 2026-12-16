@@ -14,6 +14,7 @@ type CartProductResp struct {
 	Images              jsonslice.Strings `json:"images"`
 	Tags                jsonslice.Strings `json:"tags"`
 	PurchaseType        string            `json:"purchase_type"`
+	InvoiceEnabled      bool              `json:"invoice_enabled"`
 	MinPurchaseQuantity int               `json:"min_purchase_quantity"`
 	MaxPurchaseQuantity int               `json:"max_purchase_quantity"`
 	FulfillmentType     string            `json:"fulfillment_type"`

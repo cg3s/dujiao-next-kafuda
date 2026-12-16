@@ -46,6 +46,7 @@ var (
 	ErrRiskPendingProductLimit   = errors.New("risk: pending product quantity limit")
 	ErrRiskOrderRateLimited      = errors.New("risk: order rate limited")
 	ErrInvoiceDisabled           = errors.New("invoice disabled")
+	ErrProductInvoiceDisabled    = errors.New("product invoice disabled")
 	ErrInvoiceInfoInvalid        = errors.New("invoice info invalid")
 	ErrInvoiceMinAmountNotMet    = errors.New("invoice min amount not met")
 	ErrOrderInvoiceStatusInvalid = errors.New("order invoice status invalid")
@@ -174,6 +175,7 @@ type OrderPreview struct {
 	DiscountAmount           money.Amount       `json:"discount_amount"`
 	PromotionDiscountAmount  money.Amount       `json:"promotion_discount_amount"`
 	WholesaleDiscountAmount  money.Amount       `json:"wholesale_discount_amount"`
+	InvoiceAllowed           bool               `json:"invoice_allowed"`
 	InvoiceRequested         bool               `json:"invoice_requested"`
 	InvoiceFeeRatePercent    money.Amount       `json:"invoice_fee_rate_percent"`
 	InvoiceFeeAmount         money.Amount       `json:"invoice_fee_amount"`
@@ -407,6 +409,7 @@ var userOrderCommonErrorRules = []mappedError{
 	{target: manualform.ErrTypeInvalid, code: response.CodeBadRequest, key: "error.manual_form_type_invalid"},
 	{target: manualform.ErrOptionInvalid, code: response.CodeBadRequest, key: "error.manual_form_option_invalid"},
 	{target: ErrInvoiceDisabled, code: response.CodeBadRequest, key: "error.invoice_disabled"},
+	{target: ErrProductInvoiceDisabled, code: response.CodeBadRequest, key: "error.product_invoice_disabled"},
 	{target: ErrInvoiceInfoInvalid, code: response.CodeBadRequest, key: "error.invoice_info_invalid"},
 	{target: ErrInvoiceMinAmountNotMet, code: response.CodeBadRequest, key: "error.invoice_min_amount_not_met"},
 }
@@ -447,6 +450,7 @@ var guestOrderCommonErrorRules = []mappedError{
 	{target: manualform.ErrTypeInvalid, code: response.CodeBadRequest, key: "error.manual_form_type_invalid"},
 	{target: manualform.ErrOptionInvalid, code: response.CodeBadRequest, key: "error.manual_form_option_invalid"},
 	{target: ErrInvoiceDisabled, code: response.CodeBadRequest, key: "error.invoice_disabled"},
+	{target: ErrProductInvoiceDisabled, code: response.CodeBadRequest, key: "error.product_invoice_disabled"},
 	{target: ErrInvoiceInfoInvalid, code: response.CodeBadRequest, key: "error.invoice_info_invalid"},
 	{target: ErrInvoiceMinAmountNotMet, code: response.CodeBadRequest, key: "error.invoice_min_amount_not_met"},
 }

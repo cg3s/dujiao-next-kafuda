@@ -90,6 +90,7 @@ func (v *publicProductView) toProductResp() productpresenter.Product {
 		Images:               v.Product.Images,
 		Tags:                 v.Product.Tags,
 		PurchaseType:         v.Product.PurchaseType,
+		InvoiceEnabled:       v.Product.AllowsInvoice(),
 		MinPurchaseQuantity:  v.Product.MinPurchaseQuantity,
 		MaxPurchaseQuantity:  v.Product.MaxPurchaseQuantity,
 		StockDisplayMode:     productDisplay.Mode,

@@ -38,6 +38,7 @@ type Product struct {
 	ManualStockLocked    int                 `gorm:"not null;default:0" json:"manual_stock_locked"`                       // 手动库存占用量（待支付）
 	ManualStockSold      int                 `gorm:"not null;default:0" json:"manual_stock_sold"`                         // 手动库存已售量（支付成功后累加）
 	PaymentChannelIDs    string              `gorm:"type:text" json:"payment_channel_ids"`                                // 允许的支付渠道ID（jsonmap.JSON数组字符串，空表示不限制）
+	InvoiceEnabled       *bool               `gorm:"not null;default:true" json:"invoice_enabled"`                        // 指针区分创建时未指定和显式关闭
 	AffiliateRatePercent *money.Amount       `gorm:"type:decimal(6,2)" json:"affiliate_rate_percent,omitempty"`           // 推广返利比例（%）：NULL 继承全站，0 表示不参与
 	AutoStockAvailable   int64               `gorm:"-" json:"auto_stock_available"`                                       // 自动发货库存可用量（仅结构，不写入数据库）
 	AutoStockTotal       int64               `gorm:"-" json:"auto_stock_total"`                                           // 自动发货库存总量（仅结构，不写入数据库）
@@ -58,4 +59,9 @@ type Product struct {
 // TableName 指定表名
 func (Product) TableName() string {
 	return "products"
+}
+
+// AllowsInvoice 只判断商品限制，未指定时沿用站点开票规则。
+func (p *Product) AllowsInvoice() bool {
+	return p != nil && (p.InvoiceEnabled == nil || *p.InvoiceEnabled)
 }

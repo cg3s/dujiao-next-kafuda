@@ -177,6 +177,10 @@
             </div>
           </section>
 
+          <p v-else-if="showInvoiceSplitHint" class="au-card px-5 py-4 text-sm leading-relaxed text-muted-foreground">
+            {{ t('invoice.splitOrderHint') }}
+          </p>
+
           <!-- Guest / Login Mode -->
           <section v-if="!userAuthStore.isAuthenticated" class="au-card p-5 space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
@@ -380,7 +384,7 @@ const {
   checkoutItemCurrency, checkoutItemPriceParts, checkoutItemOriginalPriceParts, checkoutItemHasPriceDiscount,
   manualFormProducts, manualFormData, submitAttempted, getManualFieldLabel, getManualFieldPlaceholder, manualFieldError,
   couponCode, availablePersonalCoupons, selectPersonalCoupon, isResellerTenant,
-  invoiceEnabled, invoiceRequested, invoiceTitle, invoiceTaxNo,
+  invoiceEnabled, showInvoiceSplitHint, invoiceRequested, invoiceTitle, invoiceTaxNo,
   invoiceTitleSuggestions, invoiceTitleSearching, invoiceTitleDropdownOpen, invoiceTitleActiveIndex,
   handleInvoiceTitleInput, handleInvoiceTitleFocus, handleInvoiceTitleBlur, handleInvoiceTitleKeydown, selectInvoiceTitleSuggestion,
   invoiceEmail, invoiceSyncEmail, canSyncInvoiceEmail, invoiceRemark, invoiceRatePercent, previewInvoiceFee,

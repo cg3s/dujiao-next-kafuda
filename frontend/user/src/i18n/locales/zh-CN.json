@@ -2246,8 +2246,8 @@
       "trustOfficial": "正价开通",
       "trustBill": "账单可查",
       "trustWarranty": "售后质保",
-      "trustInvoice": "支持开票",
-      "invoiceBanner": "需要发票？结算时勾选，开票附加费 {rate}%",
+      "trustInvoice": "部分商品可开票",
+      "invoiceBanner": "支持开票的商品可在结算时申请，附加费 {rate}%",
       "learnMore": "了解",
       "purchaseNotes": "完整购买须知"
     },
@@ -2366,13 +2366,14 @@
         },
         "enterpriseTrust": {
           "tag": "04 · 无忧兜底",
-          "title": "失败全额退款，支持企业电子发票",
-          "desc": "账号受限或风控未开通？零风险试错，本页免费重提或 100% 原路/余额退回。个人与企业采购均支持结算一键勾选电子发票，合规报销无压力。",
+          "title": "开通失败全额退款",
+          "desc": "账号受限或风控未开通？零风险试错，本页免费重提或 100% 原路/余额退回。",
+          "invoiceDesc": "订单内所有商品均支持开票时，可在结算时申请电子发票。",
           "metric": "100% 失败退款",
           "terminalTitle": "资金兜底与合规保障",
           "log1": "on_activation_failed -> AUTO_REFUND_100%",
           "log2": "duplicate_charge_guard = STRICT_IDEMPOTENT",
-          "log3": "e_invoice_support = VAT_PDF_READY",
+          "log3": "e_invoice_support = ELIGIBLE_ORDERS_ONLY",
           "log4": "human_support = DEDICATED_CONCIERGE"
         }
       },
@@ -2402,13 +2403,14 @@
   "invoice": {
     "pageBadge": "企业报销与开票服务",
     "pageTitle": "开票费用计算器与规则说明",
-    "pageSubtitle": "支持在结算时自助勾选开票，系统按商品折后净额实时加收 {rate}% 开票附加费，电子发票发送至指定邮箱。",
+    "pageSubtitle": "订单内所有商品均支持开票时，可在结算时申请电子发票。系统按商品折后净额加收 {rate}% 开票附加费，发票将发送至指定邮箱。",
     "rateHighlightLabel": "当前开票附加费率",
     "rateUnit": "按折后净额计收",
     "statusActive": "开票服务已开启",
     "statusDisabled": "当前暂未开启结账开票",
     "jumpToNotes": "查看购买与开票须知",
     "checkoutToggle": "需要开具电子发票",
+    "splitOrderHint": "此订单含不支持开票的商品。如需电子发票，请将支持开票的商品单独下单。",
     "viewPolicyAndCalc": "费用试算与开票规则",
     "checkoutHint": "勾选后将按商品净额加收 {rate}% 开票附加费，发票开具后发送至您填写的邮箱。",
     "surchargeLabel": "开票附加费 ({rate}%)",
@@ -2466,7 +2468,7 @@
       "refundDesc": "未开票订单全额退款时附加费一并退回；已开票订单须由财务先作废发票后方可办理退款。",
       "thresholdTitle": "起开金额",
       "thresholdMinDesc": "单笔订单商品净额需满 {min} 方可申请开票。",
-      "thresholdAnyDesc": "不设最低起开金额限制，任意正常订单均可在结算时勾选开票。"
+      "thresholdAnyDesc": "支持开票的商品不设最低起开金额。"
     },
     "workflow": {
       "title": "4 步完成开票",

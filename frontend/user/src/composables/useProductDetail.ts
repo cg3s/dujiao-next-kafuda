@@ -693,6 +693,7 @@ export function useProductDetail(options: {
     maxPurchaseQuantity: isDirect.value ? 1 : (normalizeOptionalLimitNumber(product.value.max_purchase_quantity) ?? undefined),
     purchaseType: product.value.purchase_type,
     fulfillmentType: product.value.fulfillment_type,
+    invoiceEnabled: product.value.invoice_enabled !== false,
     manualFormSchema: isDirect.value ? undefined : (product.value.manual_form_schema || {}),
     paymentChannelIds: Array.isArray(product.value.payment_channel_ids) && product.value.payment_channel_ids.length > 0 ? product.value.payment_channel_ids : undefined,
     quantity: isDirect.value ? 1 : quantity.value,

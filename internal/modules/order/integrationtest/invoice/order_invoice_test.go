@@ -19,6 +19,7 @@ import (
 	"github.com/dujiao-next/internal/app/container"
 	orderwiring "github.com/dujiao-next/internal/bootstrap/order"
 	"github.com/dujiao-next/internal/constants"
+	"github.com/dujiao-next/internal/i18n"
 	categorydomain "github.com/dujiao-next/internal/modules/catalog/category/domain"
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
 	productgormstore "github.com/dujiao-next/internal/modules/catalog/product/store/gormstore"
@@ -37,6 +38,7 @@ import (
 	reseller "github.com/dujiao-next/internal/modules/reseller/contract"
 	settingsapp "github.com/dujiao-next/internal/modules/settings/application"
 	settingsstore "github.com/dujiao-next/internal/modules/settings/infrastructure/gormstore"
+	"github.com/dujiao-next/internal/platform/http/response"
 	"github.com/dujiao-next/internal/shared/jsonmap"
 	"github.com/dujiao-next/internal/shared/money"
 
@@ -190,6 +192,12 @@ func TestOrderInvoiceSurchargeStatusAndRefundProtection(t *testing.T) {
 	})
 
 	// 1. Disabled by default -> reject invoice request.
+	plain, err := svc.PreviewGuestOrder(orderapp.CreateGuestOrderInput{
+		Items: []orderapp.CreateOrderItem{{ProductID: prod.ID, SKUID: sku.ID, Quantity: 1}},
+	})
+	if err != nil || !plain.InvoiceAllowed || plain.InvoiceRequested {
+		t.Fatalf("product eligibility must be independent of the site switch: %+v, %v", plain, err)
+	}
 	if _, err := svc.PreviewOrder(orderapp.CreateOrderInput{
 		UserID:           user.ID,
 		Items:            []orderapp.CreateOrderItem{{ProductID: prod.ID, SKUID: sku.ID, Quantity: 1}},
@@ -218,7 +226,7 @@ func TestOrderInvoiceSurchargeStatusAndRefundProtection(t *testing.T) {
 	if err != nil {
 		t.Fatalf("preview order with invoice: %v", err)
 	}
-	if !preview.InvoiceRequested || !preview.InvoiceFeeAmount.Decimal.Equal(decimal.RequireFromString("15.80")) || !preview.TotalAmount.Decimal.Equal(decimal.RequireFromString("173.80")) {
+	if !preview.InvoiceAllowed || !preview.InvoiceRequested || !preview.InvoiceFeeAmount.Decimal.Equal(decimal.RequireFromString("15.80")) || !preview.TotalAmount.Decimal.Equal(decimal.RequireFromString("173.80")) {
 		t.Fatalf("unexpected preview amounts: requested=%v fee=%s total=%s", preview.InvoiceRequested, preview.InvoiceFeeAmount.String(), preview.TotalAmount.String())
 	}
 
@@ -274,6 +282,88 @@ func TestOrderInvoiceSurchargeStatusAndRefundProtection(t *testing.T) {
 	if reloadedFromText.InvoiceInfoJSON["title"] != "示例科技有限公司" || reloadedFromText.InvoiceInfoJSON["email"] != "finance@example.com" {
 		t.Fatalf("expected invoice_info_json decoded from TEXT column, got %#v", reloadedFromText.InvoiceInfoJSON)
 	}
+
+	// Disabling the product affects new checkouts, not the existing paid invoice request.
+	if err := db.Model(&prod).Update("invoice_enabled", false).Error; err != nil {
+		t.Fatal(err)
+	}
+	t.Run("product invoice restrictions", func(t *testing.T) {
+		other := prod
+		other.ID, other.Slug, other.InvoiceEnabled = 0, "allows-invoice", new(true)
+		if err := db.Create(&other).Error; err != nil {
+			t.Fatal(err)
+		}
+		otherSKU := sku
+		otherSKU.ID, otherSKU.ProductID = 0, other.ID
+		if err := db.Create(&otherSKU).Error; err != nil {
+			t.Fatal(err)
+		}
+		allowed := orderhttp.OrderItemRequest{ProductID: other.ID, SKUID: otherSKU.ID, Quantity: 1}
+		blocked := orderhttp.OrderItemRequest{ProductID: prod.ID, SKUID: sku.ID, Quantity: 1}
+		handlers := orderwiring.New(&container.Container{OrderStore: orderStore, OrderService: svc})
+		post := func(handler gin.HandlerFunc, items []orderhttp.OrderItemRequest, requestInvoice bool, lang string) []byte {
+			t.Helper()
+			payload, err := json.Marshal(orderhttp.CreateGuestOrderRequest{
+				Email: "guest@example.com", OrderPassword: "order-password", Items: items,
+				InvoiceRequested: requestInvoice, InvoiceInfo: jsonmap.JSON{"title": "Example", "email": "billing@example.com"},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			rec := httptest.NewRecorder()
+			ctx, _ := gin.CreateTestContext(rec)
+			ctx.Set("user_id", user.ID)
+			ctx.Request = httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(payload))
+			ctx.Request.Header.Set("X-Lang", lang)
+			handler(ctx)
+			return rec.Body.Bytes()
+		}
+		for _, tc := range []struct {
+			items []orderhttp.OrderItemRequest
+			want  bool
+		}{
+			{[]orderhttp.OrderItemRequest{allowed}, true},
+			{[]orderhttp.OrderItemRequest{blocked}, false},
+			{[]orderhttp.OrderItemRequest{allowed, blocked}, false},
+		} {
+			body := post(handlers.Preview.PreviewGuestOrder, tc.items, false, "zh-CN")
+			var preview struct {
+				Code int `json:"status_code"`
+				Data struct {
+					InvoiceAllowed *bool `json:"invoice_allowed"`
+				} `json:"data"`
+			}
+			if err := json.Unmarshal(body, &preview); err != nil || preview.Code != 0 || preview.Data.InvoiceAllowed == nil || *preview.Data.InvoiceAllowed != tc.want {
+				t.Fatalf("expected invoice_allowed=%v on plain preview, got %s", tc.want, body)
+			}
+			if tc.want {
+				continue
+			}
+			for _, endpoint := range []struct {
+				handler gin.HandlerFunc
+				locale  string
+			}{
+				{handlers.Preview.PreviewGuestOrder, "zh-CN"}, {handlers.Create.CreateGuestOrder, "zh-TW"}, {handlers.Create.CreateGuestOrderAndPay, "en-US"},
+				{handlers.Preview.PreviewOrder, "en-US"}, {handlers.Create.CreateOrder, "zh-CN"}, {handlers.Create.CreateOrderAndPay, "zh-TW"},
+			} {
+				body := post(endpoint.handler, tc.items, true, endpoint.locale)
+				var result response.Response
+				if err := json.Unmarshal(body, &result); err != nil || result.StatusCode != response.CodeBadRequest || result.Msg != i18n.T(endpoint.locale, "error.product_invoice_disabled") {
+					t.Fatalf("expected translated product invoice rejection, got %s", body)
+				}
+			}
+		}
+		mixed, err := svc.CreateOrder(orderapp.CreateOrderInput{
+			UserID: user.ID,
+			Items: []orderapp.CreateOrderItem{
+				{ProductID: prod.ID, SKUID: sku.ID, Quantity: 1},
+				{ProductID: other.ID, SKUID: otherSKU.ID, Quantity: 1},
+			},
+		})
+		if err != nil || len(mixed.Children) != 2 || mixed.InvoiceRequested || !mixed.InvoiceFeeAmount.Decimal.IsZero() || !mixed.TotalAmount.Decimal.Equal(decimal.NewFromInt(316)) {
+			t.Fatalf("mixed checkout without invoice: %+v, %v", mixed, err)
+		}
+	})
 
 	// 6. Mark order paid, mark invoice issued -> refund must be blocked until voided!
 	paidAt := time.Now()

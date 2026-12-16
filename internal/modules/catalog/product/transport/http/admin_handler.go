@@ -243,6 +243,7 @@ type CreateProductRequest struct {
 	ManualStockTotal    *int                         `json:"manual_stock_total"`
 	SKUs                []ProductSKURequest          `json:"skus"`
 	PaymentChannelIDs   []uint                       `json:"payment_channel_ids"`
+	InvoiceEnabled      *bool                        `json:"invoice_enabled"`
 	// AffiliateRatePercent 为商品级返利比例：未携带表示保留现有比例，null 表示继承全站，0 表示不参与返利。
 	AffiliateRatePercent json.RawMessage `json:"affiliate_rate_percent"`
 	// IsAffiliateEnabled 是已废弃的旧开关，仅在未携带 affiliate_rate_percent 时生效：
@@ -394,6 +395,7 @@ func toCreateProductInput(req *CreateProductRequest) (productwrite.CreateProduct
 		ManualStockTotal:        req.ManualStockTotal,
 		SKUs:                    skus,
 		PaymentChannelIDs:       req.PaymentChannelIDs,
+		InvoiceEnabled:          req.InvoiceEnabled,
 		AffiliateRatePercent:    rate.amount,
 		AffiliateRatePercentSet: rate.set,
 		IsActive:                req.IsActive,

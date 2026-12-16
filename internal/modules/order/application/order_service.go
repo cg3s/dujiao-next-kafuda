@@ -354,6 +354,7 @@ type OrderPreview struct {
 	DiscountAmount           money.Amount       `json:"discount_amount"`
 	PromotionDiscountAmount  money.Amount       `json:"promotion_discount_amount"`
 	WholesaleDiscountAmount  money.Amount       `json:"wholesale_discount_amount"`
+	InvoiceAllowed           bool               `json:"invoice_allowed"`
 	InvoiceRequested         bool               `json:"invoice_requested"`
 	InvoiceFeeRatePercent    money.Amount       `json:"invoice_fee_rate_percent"`
 	InvoiceFeeAmount         money.Amount       `json:"invoice_fee_amount"`
@@ -461,7 +462,7 @@ func (s *OrderService) previewOrder(input orderCreateParams) (*OrderPreview, err
 	} else if isResellerOrderContext(input.Tenant) {
 		return nil, ErrResellerProductNotListed
 	}
-	invoice, err := s.resolveOrderInvoice(input.InvoiceRequested, input.InvoiceInfo, result.TotalAmount, false)
+	invoice, err := s.resolveOrderInvoice(input.InvoiceRequested, input.InvoiceInfo, result, false)
 	if err != nil {
 		return nil, err
 	}
@@ -496,6 +497,7 @@ func (s *OrderService) previewOrder(input orderCreateParams) (*OrderPreview, err
 		DiscountAmount:           money.FromDecimal(result.DiscountAmount),
 		PromotionDiscountAmount:  money.FromDecimal(result.PromotionDiscountAmount),
 		WholesaleDiscountAmount:  money.FromDecimal(result.WholesaleDiscountAmount),
+		InvoiceAllowed:           invoice.Allowed,
 		InvoiceRequested:         invoice.Requested,
 		InvoiceFeeRatePercent:    money.FromDecimal(invoice.RatePercent),
 		InvoiceFeeAmount:         money.FromDecimal(invoice.FeeAmount),
@@ -528,7 +530,7 @@ func (s *OrderService) createOrder(input orderCreateParams) (*orderdomain.Order,
 	}
 
 	// 开票附加费在事务外读取配置并在商品折后净额基础上计算（不影响优惠券门槛、返利基数与直充成本底线）。
-	invoice, err := s.resolveOrderInvoice(input.InvoiceRequested, input.InvoiceInfo, result.TotalAmount, true)
+	invoice, err := s.resolveOrderInvoice(input.InvoiceRequested, input.InvoiceInfo, result, true)
 	if err != nil {
 		return nil, err
 	}
@@ -654,6 +656,9 @@ func (s *OrderService) createOrder(input orderCreateParams) (*orderdomain.Order,
 			}
 			if product == nil || !product.IsActive || productdomain.NormalizeFulfillmentType(product.FulfillmentType) != plan.Item.FulfillmentType {
 				return ErrProductNotAvailable
+			}
+			if invoice.Requested && !product.AllowsInvoice() {
+				return ErrProductInvoiceDisabled
 			}
 			if plan.Item.SKUID > 0 {
 				sku, err := productSKURepo.GetByID(plan.Item.SKUID)
@@ -871,6 +876,9 @@ func (s *OrderService) createOrder(input orderCreateParams) (*orderdomain.Order,
 		}
 		if errors.Is(err, ErrProductNotAvailable) {
 			return nil, ErrProductNotAvailable
+		}
+		if errors.Is(err, ErrProductInvoiceDisabled) {
+			return nil, ErrProductInvoiceDisabled
 		}
 		if errors.Is(err, ErrCardSecretInsufficient) {
 			return nil, ErrCardSecretInsufficient

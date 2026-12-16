@@ -2246,8 +2246,8 @@
       "trustOfficial": "Official Plans",
       "trustBill": "Verifiable Receipts",
       "trustWarranty": "Warranty Support",
-      "trustInvoice": "Invoicing Available",
-      "invoiceBanner": "Need an invoice? Check it at checkout (+{rate}% fee)",
+      "trustInvoice": "Invoices on eligible items",
+      "invoiceBanner": "Request an invoice at checkout for eligible items (+{rate}% fee)",
       "learnMore": "Details",
       "purchaseNotes": "Purchase Notes"
     },
@@ -2366,13 +2366,14 @@
         },
         "enterpriseTrust": {
           "tag": "04 · FULL PROTECTION",
-          "title": "100% refund on failure & corporate e-invoicing.",
-          "desc": "If an account hits regional or eligibility limits, retry free on-page or get a full refund automatically. Need reimbursement? Toggle official e-invoicing right at checkout.",
+          "title": "Full refund if activation fails",
+          "desc": "If an account hits regional or eligibility limits, retry free on-page or get a full refund automatically.",
+          "invoiceDesc": "You can request an electronic invoice at checkout if every item is eligible.",
           "metric": "100% Refund Guarantee",
           "terminalTitle": "Protection & Compliance",
           "log1": "on_activation_failed -> AUTO_REFUND_100%",
           "log2": "duplicate_charge_guard = STRICT_IDEMPOTENT",
-          "log3": "e_invoice_support = VAT_PDF_READY",
+          "log3": "e_invoice_support = ELIGIBLE_ORDERS_ONLY",
           "log4": "human_support = DEDICATED_CONCIERGE"
         }
       },
@@ -2402,13 +2403,14 @@
   "invoice": {
     "pageBadge": "Corporate Invoicing",
     "pageTitle": "Invoice Calculator & Policy",
-    "pageSubtitle": "Request an electronic invoice right at checkout with a transparent {rate}% surcharge on net product subtotal, delivered directly to your inbox.",
+    "pageSubtitle": "If every item in your order is eligible, you can request an electronic invoice at checkout. A {rate}% fee applies to the discounted subtotal. Your invoice will be sent by email.",
     "rateHighlightLabel": "Current Invoice Surcharge",
     "rateUnit": "of net subtotal",
     "statusActive": "Invoicing Active",
     "statusDisabled": "Invoicing Currently Disabled",
     "jumpToNotes": "Jump to Purchase Notes",
     "checkoutToggle": "Request Electronic Invoice",
+    "splitOrderHint": "Some items in your order are ineligible for invoicing. To receive an electronic invoice, place a separate order for eligible items.",
     "viewPolicyAndCalc": "Calculator & Policy",
     "checkoutHint": "Adds a {rate}% invoice surcharge to the net product subtotal. Electronic invoices are sent to your email.",
     "surchargeLabel": "Invoice Surcharge ({rate}%)",
@@ -2466,7 +2468,7 @@
       "refundDesc": "Full refunds on unissued orders refund the surcharge too. Issued invoices must be voided before refunding.",
       "thresholdTitle": "Minimum Threshold",
       "thresholdMinDesc": "Minimum net order amount of {min} is required to request an invoice.",
-      "thresholdAnyDesc": "No minimum order amount required — any eligible order can request an invoice."
+      "thresholdAnyDesc": "There is no minimum order amount for eligible items."
     },
     "workflow": {
       "title": "4-Step Invoicing Flow",

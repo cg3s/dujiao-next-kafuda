@@ -19,6 +19,7 @@ func normalizeOrderAmount(amount decimal.Decimal) decimal.Decimal {
 }
 
 type resolvedOrderInvoice struct {
+	Allowed     bool // 整单商品是否均支持开票，独立于站点开关和起开金额
 	Requested   bool
 	RatePercent decimal.Decimal
 	FeeAmount   decimal.Decimal
@@ -38,9 +39,18 @@ func trimInvoiceRuneLimit(raw interface{}, maxRunes int) string {
 	return string([]rune(trimmed)[:maxRunes])
 }
 
-func (s *OrderService) resolveOrderInvoice(requested bool, rawInfo jsonmap.JSON, netGoodsAmount decimal.Decimal, strictInfo bool) (resolvedOrderInvoice, error) {
+func (s *OrderService) resolveOrderInvoice(requested bool, rawInfo jsonmap.JSON, result *orderBuildResult, strictInfo bool) (resolvedOrderInvoice, error) {
+	// 发票和附加费按父订单计算，不能对混合订单中的部分商品单独开票。
+	for i := range result.Plans {
+		if !result.Plans[i].Product.AllowsInvoice() {
+			if requested {
+				return resolvedOrderInvoice{}, ErrProductInvoiceDisabled
+			}
+			return resolvedOrderInvoice{}, nil
+		}
+	}
 	if !requested {
-		return resolvedOrderInvoice{}, nil
+		return resolvedOrderInvoice{Allowed: true}, nil
 	}
 	if s.settingService == nil {
 		return resolvedOrderInvoice{}, ErrInvoiceDisabled
@@ -49,6 +59,7 @@ func (s *OrderService) resolveOrderInvoice(requested bool, rawInfo jsonmap.JSON,
 	if err != nil || !cfg.Enabled {
 		return resolvedOrderInvoice{}, ErrInvoiceDisabled
 	}
+	netGoodsAmount := result.TotalAmount
 	minAmount := decimal.NewFromFloat(cfg.MinAmount).Round(2)
 	if minAmount.GreaterThan(decimal.Zero) && netGoodsAmount.LessThan(minAmount) {
 		return resolvedOrderInvoice{}, ErrInvoiceMinAmountNotMet
@@ -86,6 +97,7 @@ func (s *OrderService) resolveOrderInvoice(requested bool, rawInfo jsonmap.JSON,
 		"remark": remark,
 	}
 	return resolvedOrderInvoice{
+		Allowed:     true,
 		Requested:   true,
 		RatePercent: rate,
 		FeeAmount:   fee,

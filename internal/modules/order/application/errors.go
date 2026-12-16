@@ -44,6 +44,7 @@ var (
 	ErrResellerMarkupExceeded          = resellercontract.ErrMarkupExceeded
 	ErrResellerPricingModeInvalid      = resellercontract.ErrPricingModeInvalid
 	ErrInvoiceDisabled                 = errors.New("invoice disabled")
+	ErrProductInvoiceDisabled          = errors.New("product invoice disabled")
 	ErrInvoiceInfoInvalid              = errors.New("invoice info invalid")
 	ErrInvoiceMinAmountNotMet          = errors.New("invoice min amount not met")
 	ErrOrderInvoiceIssuedRefundBlocked = errors.New("order invoice issued refund blocked")

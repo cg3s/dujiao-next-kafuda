@@ -29,6 +29,7 @@ export interface CartItem {
     maxPurchaseQuantity?: number
     purchaseType?: string
     fulfillmentType?: string
+    invoiceEnabled?: boolean
     manualFormSchema?: any
     paymentChannelIds?: number[]
 }
@@ -98,6 +99,7 @@ const loadCartItems = (): CartItem[] => {
                     ...(item as CartItem),
                     productId: Math.trunc(productId),
                     skuId: normalizeSkuId(row.skuId),
+                    invoiceEnabled: (row.invoiceEnabled ?? row.invoice_enabled) !== false,
                     skuManualStockTotal: normalizeOptionalStockNumber(row.skuManualStockTotal ?? row.sku_manual_stock_total, true),
                     skuManualStockLocked: normalizeOptionalStockNumber(row.skuManualStockLocked ?? row.sku_manual_stock_locked),
                     skuManualStockSold: normalizeOptionalStockNumber(row.skuManualStockSold ?? row.sku_manual_stock_sold),
@@ -166,6 +168,7 @@ export const useCartStore = defineStore('cart', () => {
             existing.maxPurchaseQuantity = normalizedItem.maxPurchaseQuantity
             existing.purchaseType = normalizedItem.purchaseType
             existing.fulfillmentType = normalizedItem.fulfillmentType
+            existing.invoiceEnabled = normalizedItem.invoiceEnabled
             existing.manualFormSchema = normalizedItem.manualFormSchema
             existing.skuId = normalizedItem.skuId
             existing.skuCode = normalizedItem.skuCode

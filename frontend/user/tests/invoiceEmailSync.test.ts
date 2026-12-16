@@ -138,24 +138,120 @@ test('checkout invoice details and order invoice downloads', { timeout: 20_000 }
     }
   })
 
-  const mountCheckout = async () => {
+  const channel = { id: 12, provider_type: 'epay', channel_type: 'alipay' }
+  const mountCheckout = async (mode?: 'cart' | 'buynow') => {
     const router = createRouter({
       history: createMemoryHistory(),
-      routes: [{ name: 'checkout', path: '/checkout', component: {} }],
+      routes: [
+        { name: 'checkout', path: '/checkout', component: {} },
+        { name: 'payment', path: '/pay', component: {} },
+      ],
     })
-    await router.push('/checkout')
+    await router.push(mode === 'buynow' ? '/checkout?mode=buynow' : '/checkout')
     let checkout!: ReturnType<typeof CheckoutFactory>
     const pinia = createPinia()
+    const { useAppStore } = await vite.ssrLoadModule('/src/stores/app.ts')
     const app = renderer.createApp({
       setup() {
+        if (mode) useAppStore().config = { invoice_config: { enabled: true }, payment_channels: [channel] }
         checkout = useCheckout()
         return () => h('div')
       },
     })
     app.use(pinia).use(router).use(i18n).use(createHead()).mount({})
     await nextTick()
-    return { checkout, app }
+    return { checkout, app, pinia }
   }
+
+  const item = { productId: 1, skuId: 7, slug: 'demo', title: 'Demo', priceAmount: '100.00', quantity: 1, purchaseType: 'guest' }
+
+  await t.test('mixed cart clears the invoice choice and never sends invoice data with preview or payment', async (scenario) => {
+    const { useCartStore } = await vite.ssrLoadModule('/src/stores/cart.ts')
+    const { refreshCartStockSnapshots } = await vite.ssrLoadModule('/src/utils/cartStock.ts')
+    const requests: Array<{ path: string; body: Record<string, unknown> }> = []
+    scenario.mock.method(globalThis, 'fetch', async (path: string, opts: RequestInit) => {
+      if (path.includes('/public/products/')) {
+        return Response.json({ status_code: 0, data: { invoice_enabled: !path.endsWith('/blocked') } })
+      }
+      requests.push({ path, body: JSON.parse(String(opts.body)) })
+      return Response.json({ status_code: 0, data: path.endsWith('/preview')
+        ? { invoice_allowed: false, total_amount: '200.00' } : { order_no: 'ORDER-1' } })
+    })
+    const { checkout, app, pinia } = await mountCheckout('cart')
+    scenario.after(() => { app.unmount(); storage.removeItem('cart_items') })
+    const cart = useCartStore(pinia)
+    assert.equal(checkout.invoiceEnabled.value, false)
+    cart.addItem(item)
+    assert.equal(checkout.invoiceEnabled.value, true, 'legacy item defaults to enabled')
+    checkout.invoiceRequested.value = true
+    checkout.invoiceTitle.value = 'Example'
+    cart.addItem({ ...item, productId: 2, slug: 'blocked' })
+    await refreshCartStockSnapshots(cart)
+    assert.equal(checkout.invoiceEnabled.value, false)
+    assert.equal(checkout.showInvoiceSplitHint.value, true)
+    assert.equal(checkout.invoiceRequested.value, false)
+    cart.addItem({ ...item, invoiceEnabled: false })
+    assert.equal(checkout.showInvoiceSplitHint.value, false, 'no split suggested when all products are blocked')
+    cart.addItem({ ...item, invoiceEnabled: true })
+    assert.equal(checkout.showInvoiceSplitHint.value, true, 'merging a SKU updates its invoice eligibility')
+    checkout.guestEmail.value = 'buyer@example.test'
+    checkout.guestPassword.value = 'demo-password'
+    checkout.handleSelectChannel(channel)
+    await checkout.handleSubmit()
+    assert.deepEqual(requests.map(r => r.path), ['/api/v1/guest/orders/preview', '/api/v1/guest/orders/create-and-pay'])
+    for (const { body } of requests) {
+      assert.equal('invoice_requested' in body, false)
+      assert.equal('invoice_info' in body, false)
+    }
+  })
+
+  await t.test('buy-now preview overrides stale product flags until the selection changes, with the site switch taking priority', async (scenario) => {
+    const { useBuyNowStore } = await vite.ssrLoadModule('/src/stores/buyNow.ts')
+    const { useAppStore } = await vite.ssrLoadModule('/src/stores/app.ts')
+    const previews: Array<Record<string, unknown>> = []
+    scenario.mock.method(globalThis, 'fetch', async (path: string, opts: RequestInit) => {
+      assert.equal(path, '/api/v1/guest/orders/preview')
+      const body = JSON.parse(String(opts.body))
+      previews.push(body)
+      const fee = body.invoice_requested ? '5.00' : '0.00'
+      return Response.json({ status_code: 0, data: {
+        invoice_allowed: body.items[0].product_id === 1, invoice_requested: !!body.invoice_requested,
+        invoice_fee_amount: fee, total_amount: body.invoice_requested ? '105.00' : '100.00',
+      } })
+    })
+    const { checkout, app, pinia } = await mountCheckout('buynow')
+    scenario.after(() => app.unmount())
+    const buyNow = useBuyNowStore(pinia)
+    const waitForPreview = async (count: number) => {
+      for (let n = 0; n < 100 && (previews.length < count || checkout.previewLoading.value); n++) {
+        await new Promise(resolve => setTimeout(resolve, 10))
+      }
+      assert.equal(previews.length, count)
+    }
+    buyNow.setItem({ ...item, invoiceEnabled: false })
+    assert.equal(checkout.invoiceEnabled.value, false)
+    await waitForPreview(1)
+    assert.equal(checkout.invoiceEnabled.value, true)
+    checkout.invoiceRequested.value = true
+    checkout.invoiceTitle.value = 'Example'
+    await waitForPreview(2)
+    assert.equal(previews[1]?.invoice_requested, true)
+    assert.equal(checkout.previewInvoiceFee.value, '5.00')
+    assert.equal(checkout.previewTotal.value, '105.00')
+    useAppStore(pinia).config.invoice_config.enabled = false
+    assert.equal(checkout.invoiceEnabled.value, false)
+    assert.equal(checkout.invoiceRequested.value, false)
+    assert.equal(checkout.previewInvoiceFee.value, '0')
+    assert.equal(checkout.previewTotal.value, '100.00')
+    useAppStore(pinia).config.invoice_config.enabled = true
+    buyNow.setItem({ ...item, productId: 2, invoiceEnabled: true })
+    await waitForPreview(3)
+    assert.equal(checkout.invoiceEnabled.value, false)
+    assert.equal(checkout.showInvoiceSplitHint.value, false)
+    buyNow.setItem(item)
+    assert.equal(checkout.invoiceEnabled.value, true)
+    assert.equal(checkout.invoiceRequested.value, false)
+  })
 
   await t.test('guest mode syncs guestEmail live and supports manual override', async () => {
     storage.removeItem('user_token')
@@ -262,6 +358,7 @@ test('all three storefront locale files define invoice sync and download labels'
     const raw = readFileSync(new URL(`../src/i18n/locales/${locale}.json`, import.meta.url), 'utf8')
     const data = JSON.parse(raw)
     assert.ok(data.invoice?.downloadFile, `${locale}: missing invoice.downloadFile`)
+    assert.ok(data.invoice?.splitOrderHint, `${locale}: missing invoice.splitOrderHint`)
     assert.ok(data.invoice?.downloading, `${locale}: missing invoice.downloading`)
     assert.ok(data.invoice?.fileMissing, `${locale}: missing invoice.fileMissing`)
     assert.ok(data.invoice?.downloadFailed, `${locale}: missing invoice.downloadFailed`)

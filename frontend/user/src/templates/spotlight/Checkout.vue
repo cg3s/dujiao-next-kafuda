@@ -241,6 +241,9 @@
               </div>
             </div>
           </section>
+          <p v-else-if="showInvoiceSplitHint" class="sp-card px-6 py-4 text-sm leading-relaxed text-muted-foreground">
+            {{ t('invoice.splitOrderHint') }}
+          </p>
         </div>
 
         <!-- Right Sticky Payment & Summary Card (430px) -->
@@ -404,7 +407,7 @@ const {
   checkoutItemCurrency, checkoutItemPriceParts, checkoutItemOriginalPriceParts, checkoutItemHasPriceDiscount,
   manualFormProducts, manualFormData, submitAttempted, getManualFieldLabel, getManualFieldPlaceholder, manualFieldError,
   couponCode, availablePersonalCoupons, selectPersonalCoupon, isResellerTenant,
-  invoiceEnabled, invoiceRequested, invoiceTitle, invoiceTaxNo,
+  invoiceEnabled, showInvoiceSplitHint, invoiceRequested, invoiceTitle, invoiceTaxNo,
   invoiceTitleSuggestions, invoiceTitleSearching, invoiceTitleDropdownOpen, invoiceTitleActiveIndex,
   handleInvoiceTitleInput, handleInvoiceTitleFocus, handleInvoiceTitleBlur, handleInvoiceTitleKeydown, selectInvoiceTitleSuggestion,
   invoiceEmail, invoiceSyncEmail, canSyncInvoiceEmail, invoiceRemark, invoiceRatePercent, previewInvoiceFee,

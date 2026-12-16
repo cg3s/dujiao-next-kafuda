@@ -288,6 +288,7 @@ import {
 } from 'lucide-vue-next'
 import { useFooterConfig } from '../../../composables/useFooterConfig'
 
+const props = defineProps<{ invoiceEnabled: boolean }>()
 const { t } = useI18n()
 const { brandSiteName: brandName } = useFooterConfig()
 
@@ -360,13 +361,16 @@ const pillars = computed(() => [
     icon: CheckCircle2,
     tag: t('aurora.soul.pillars.enterpriseTrust.tag'),
     title: t('aurora.soul.pillars.enterpriseTrust.title'),
-    desc: t('aurora.soul.pillars.enterpriseTrust.desc'),
+    desc: [
+      t('aurora.soul.pillars.enterpriseTrust.desc'),
+      props.invoiceEnabled ? t('aurora.soul.pillars.enterpriseTrust.invoiceDesc') : '',
+    ].filter(Boolean).join(' '),
     metric: t('aurora.soul.pillars.enterpriseTrust.metric'),
     terminalTitle: t('aurora.soul.pillars.enterpriseTrust.terminalTitle'),
     logs: [
       t('aurora.soul.pillars.enterpriseTrust.log1'),
       t('aurora.soul.pillars.enterpriseTrust.log2'),
-      t('aurora.soul.pillars.enterpriseTrust.log3'),
+      ...(props.invoiceEnabled ? [t('aurora.soul.pillars.enterpriseTrust.log3')] : []),
       t('aurora.soul.pillars.enterpriseTrust.log4'),
     ],
   },

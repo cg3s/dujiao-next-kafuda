@@ -116,7 +116,18 @@ export function useCheckout() {
       minAmount: Number(raw?.min_amount ?? 0) || 0,
     }
   })
-  const invoiceEnabled = computed(() => invoiceConfig.value.enabled)
+  // The invoice covers the entire order. Use product snapshots until the current
+  // selection has a server verdict, including when an old cart is re-opened.
+  const previewInvoiceAllowed = ref<boolean>()
+  watch(
+    () => cartItems.value.map(item => [item.productId, item.invoiceEnabled]),
+    () => { previewInvoiceAllowed.value = undefined },
+    { flush: 'sync' },
+  )
+  const invoiceEnabled = computed(() => invoiceConfig.value.enabled && cartItems.value.length > 0
+    && (previewInvoiceAllowed.value ?? cartItems.value.every(item => item.invoiceEnabled !== false)))
+  const showInvoiceSplitHint = computed(() => invoiceConfig.value.enabled && !invoiceEnabled.value
+    && cartProductQuantities.value.size > 1 && cartItems.value.some(item => item.invoiceEnabled !== false))
   const invoiceRequested = ref(false)
   const invoiceTitle = ref('')
   const invoiceTaxNo = ref('')
@@ -306,7 +317,8 @@ export function useCheckout() {
     if (Number.isFinite(fromPreview) && fromPreview > 0) return fromPreview
     return invoiceConfig.value.surchargeRatePercent
   })
-  const previewInvoiceFee = computed(() => preview.value?.invoice_fee_amount ?? '0')
+  const previewInvoiceFee = computed(() => invoiceEnabled.value && invoiceRequested.value
+    ? preview.value?.invoice_fee_amount ?? '0' : '0')
   const submitting = ref(false)
   const error = ref('')
   const preview = ref<any>(null)
@@ -1040,6 +1052,15 @@ export function useCheckout() {
     orderPaymentChannels.value = []
   }
 
+  watch(invoiceEnabled, enabled => {
+    if (!enabled) invoiceRequested.value = false
+  }, { flush: 'sync' })
+
+  watch(invoiceRequested, requested => {
+    error.value = ''
+    if (!requested && preview.value?.invoice_requested) resetPreview()
+  }, { flush: 'sync' })
+
   const loadPreview = async (orderPayload?: ReturnType<typeof buildOrderPayload>) => {
     if (!isCurrentSession()) return false
     if (directCheckoutError.value || !canPreviewBuyer.value || syncingStock.value || cartItems.value.length === 0
@@ -1070,6 +1091,8 @@ export function useCheckout() {
       if (hasDirectItems.value && !isValidAmount(result?.total_amount)) {
         throw new Error(t('checkout.previewFailed'))
       }
+      previewInvoiceAllowed.value = typeof result?.invoice_allowed === 'boolean' ? result.invoice_allowed : undefined
+      if (!isCurrentRequest()) return false
       preview.value = result
       return true
     } catch (err: any) {
@@ -1562,6 +1585,7 @@ export function useCheckout() {
     isResellerTenant,
     // invoice
     invoiceEnabled,
+    showInvoiceSplitHint,
     invoiceRequested,
     invoiceTitle,
     invoiceTaxNo,

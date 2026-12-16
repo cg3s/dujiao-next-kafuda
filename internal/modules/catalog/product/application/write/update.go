@@ -230,6 +230,10 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 		if current == nil || current.FulfillmentType != originalFulfillmentType {
 			return productcontract.ErrFulfillmentInvalid
 		}
+		product.InvoiceEnabled = current.InvoiceEnabled
+		if input.InvoiceEnabled != nil {
+			product.InvoiceEnabled = input.InvoiceEnabled
+		}
 		product.KafudaPricing = nil
 		if isDirect {
 			product.KafudaPricing = input.KafudaPricing

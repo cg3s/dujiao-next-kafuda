@@ -550,6 +550,56 @@ func TestAdminProductListFiltersByActiveState(t *testing.T) {
 	}
 }
 
+func TestProductInvoiceSwitchRoundTrip(t *testing.T) {
+	h, db := setupAdminProductHandlerTest(t)
+	category := categorydomain.Category{Slug: "invoices", NameJSON: jsonmap.JSON{"zh-CN": "发票"}}
+	if err := db.Create(&category).Error; err != nil {
+		t.Fatal(err)
+	}
+	router := gin.New()
+	producthttp.RegisterAdminRoutes(router.Group("/admin"), h)
+
+	check := func(method, path, body string, allowed bool) uint {
+		t.Helper()
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		var got struct {
+			StatusCode int `json:"status_code"`
+			Data       struct {
+				ID             uint  `json:"id"`
+				InvoiceEnabled *bool `json:"invoice_enabled"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || got.StatusCode != 0 ||
+			got.Data.ID == 0 || got.Data.InvoiceEnabled == nil || *got.Data.InvoiceEnabled != allowed {
+			t.Fatalf("%s %s expected invoice_enabled=%t, got %s", method, path, allowed, w.Body.String())
+		}
+		return got.Data.ID
+	}
+	body := func(slug, field string) string {
+		return fmt.Sprintf(`{"category_id":%d,"slug":%q,"title":{"zh-CN":"商品"},"price_amount":10,"purchase_type":"guest","fulfillment_type":"manual"%s}`, category.ID, slug, field)
+	}
+	other := check(http.MethodPost, "/admin/products", body("default", ""), true)
+	id := check(http.MethodPost, "/admin/products", body("limited", `,"invoice_enabled":false`), false)
+	path := fmt.Sprintf("/admin/products/%d", id)
+	check(http.MethodPut, path, body("limited", ""), false) // 旧后台保存时不得重新开启。
+	check(http.MethodPut, path, body("limited", `,"invoice_enabled":true`), true)
+	check(http.MethodGet, path, "", true)
+	check(http.MethodPut, path, body("limited", `,"invoice_enabled":false`), false)
+	check(http.MethodGet, path, "", false)
+	check(http.MethodGet, fmt.Sprintf("/admin/products/%d", other), "", true)
+
+	var product productdomain.Product
+	if err := db.First(&product, id).Error; err != nil {
+		t.Fatal(err)
+	}
+	public := producthttp.NewPublicHandler(staticPublicProductQueries{product: product}, nil, nil, nil, nil, nil, emptyRelatedPostReader{}, nil)
+	producthttp.RegisterPublicRoutes(router, public)
+	check(http.MethodGet, "/products/limited", "", false)
+}
+
 // 返利比例字段遵循三态语义：未携带保留原值，显式 null 清除为继承，数值表示覆盖。
 // 旧后台页面与只改价格的脚本不会发送该字段，此时不能把「不参与返利」的商品改成发佣金。
 func TestUpdateProductAffiliateRateTriState(t *testing.T) {

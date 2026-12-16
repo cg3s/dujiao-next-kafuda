@@ -20,6 +20,9 @@ import (
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
 	ordergormstore "github.com/dujiao-next/internal/modules/order/infrastructure/gormstore"
 	promotiongormstore "github.com/dujiao-next/internal/modules/promotion/infrastructure/gormstore"
+	settingsapp "github.com/dujiao-next/internal/modules/settings/application"
+	settingsstore "github.com/dujiao-next/internal/modules/settings/infrastructure/gormstore"
+	"github.com/dujiao-next/internal/shared/jsonmap"
 	"github.com/shopspring/decimal"
 )
 
@@ -40,7 +43,7 @@ func (orderProductChangeCatalog) SKUOptions(context.Context) ([]kafudacontract.S
 }
 
 func TestCreateOrderRejectsProductChangesAfterSnapshot(t *testing.T) {
-	for _, change := range []string{"direct_conversion", "product_disabled", "product_deleted", "sku_disabled", "sku_deleted"} {
+	for _, change := range []string{"direct_conversion", "product_disabled", "product_deleted", "sku_disabled", "sku_deleted", "invoice_disabled"} {
 		t.Run(change, func(t *testing.T) {
 			f := newCouponLimitRaceFixture(t, "product-change-"+change, 0, 0)
 			if err := f.db.AutoMigrate(&cardsecretdomain.Secret{}); err != nil {
@@ -71,6 +74,10 @@ func TestCreateOrderRejectsProductChangesAfterSnapshot(t *testing.T) {
 					if err := products.Delete(fmt.Sprint(f.product.ID)); err != nil {
 						t.Fatal(err)
 					}
+				case "invoice_disabled":
+					if err := f.db.Model(&f.product).Update("invoice_enabled", false).Error; err != nil {
+						t.Fatal(err)
+					}
 				case "sku_disabled":
 					if err := f.db.Model(&f.sku).Update("is_active", false).Error; err != nil {
 						t.Fatal(err)
@@ -81,10 +88,26 @@ func TestCreateOrderRejectsProductChangesAfterSnapshot(t *testing.T) {
 					}
 				}
 			}}
-			svc := orderapplication.NewOrderService(orderapplication.OrderServiceOptions{OrderStore: hooked, UserStore: usergormstore.New(f.db), ProductStore: products, ProductSKUStore: skus, CouponStore: f.couponRepo, CouponUsageStore: f.usageRepo, PromotionRepo: promotiongormstore.New(f.db), Queue: f.queue, ExpireMinutes: 15})
-			_, err := svc.CreateOrder(f.input(f.users[0].ID))
-			if !errors.Is(err, orderapplication.ErrProductNotAvailable) {
-				t.Fatalf("expected stale snapshot rejection, got %v", err)
+			opts := orderapplication.OrderServiceOptions{OrderStore: hooked, UserStore: usergormstore.New(f.db), ProductStore: products, ProductSKUStore: skus, CouponStore: f.couponRepo, CouponUsageStore: f.usageRepo, PromotionRepo: promotiongormstore.New(f.db), Queue: f.queue, ExpireMinutes: 15}
+			input := f.input(f.users[0].ID)
+			wantErr := orderapplication.ErrProductNotAvailable
+			if change == "invoice_disabled" {
+				if err := f.db.AutoMigrate(&settingsstore.SettingRecord{}); err != nil {
+					t.Fatal(err)
+				}
+				opts.SettingService = settingsapp.NewService(settingsstore.New(f.db))
+				if _, err := opts.SettingService.Update(constants.SettingKeySiteConfig, map[string]any{
+					"invoice_config": map[string]any{"enabled": true, "surcharge_rate_percent": 10},
+				}); err != nil {
+					t.Fatal(err)
+				}
+				input.InvoiceRequested = true
+				input.InvoiceInfo = jsonmap.JSON{"title": "Example", "email": "billing@example.com"}
+				wantErr = orderapplication.ErrProductInvoiceDisabled
+			}
+			_, err := orderapplication.NewOrderService(opts).CreateOrder(input)
+			if !errors.Is(err, wantErr) {
+				t.Fatalf("expected stale snapshot rejection %v, got %v", wantErr, err)
 			}
 			for _, model := range []interface{}{&orderdomain.Order{}, &orderdomain.OrderItem{}, &coupondomain.CouponUsage{}} {
 				var count int64

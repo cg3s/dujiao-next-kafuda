@@ -151,7 +151,7 @@
     <HomeRebateBar v-if="rebateBar?.position === 'below'" :feed="rebateBar" class="au-container mt-6" />
 
     <!-- Brand Soul & Interactive Live Direct Engine Showcase -->
-    <AuroraSoulShowcase />
+    <AuroraSoulShowcase :invoice-enabled="invoiceEnabled" />
 
     <!-- Latest Updates / Notice Strip -->
     <section v-if="notices.length" class="au-container au-reveal mt-12">
@@ -277,7 +277,7 @@ const trustBadges = computed(() => {
     t('aurora.hero.trustOfficial'),
     t('aurora.hero.trustBill'),
     t('aurora.hero.trustWarranty'),
-    t('aurora.hero.trustInvoice'),
+    ...(invoiceEnabled.value ? [t('aurora.hero.trustInvoice')] : []),
   ]
 })
 

@@ -496,6 +496,43 @@ func TestAutoMigrateOwnsKafudaGPTSchema(t *testing.T) {
 	}
 }
 
+func TestAutoMigrateProductInvoiceSwitch(t *testing.T) {
+	db := setupSKUMigrationTestDB(t)
+	pool, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = pool.Close() })
+	// 使用与旧版商品表相同的 GORM 建表方式，在内存库中模拟新增开关前的结构。
+	if err := db.AutoMigrate(&productdomain.Product{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Migrator().DropColumn(&productdomain.Product{}, "InvoiceEnabled"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("INSERT INTO products (id, category_id, slug, title_json) VALUES (1, 1, 'legacy', '{}')").Error; err != nil {
+		t.Fatal(err)
+	}
+	checkMigration := func(want bool) {
+		t.Helper()
+		if err := AutoMigrate(); err != nil {
+			t.Fatal(err)
+		}
+		var product productdomain.Product
+		if err := db.First(&product, 1).Error; err != nil {
+			t.Fatal(err)
+		}
+		if product.InvoiceEnabled == nil || product.AllowsInvoice() != want {
+			t.Fatalf("expected invoice_enabled=%t after migration", want)
+		}
+	}
+	checkMigration(true)
+	if err := db.Model(&productdomain.Product{}).Where("id = ?", 1).Update("invoice_enabled", false).Error; err != nil {
+		t.Fatal(err)
+	}
+	checkMigration(false)
+}
+
 func TestAutoMigrateAddsDirectCostConfirmationWithoutChangingLegacyPrices(t *testing.T) {
 	db := setupSKUMigrationTestDB(t)
 	pool, err := db.DB()

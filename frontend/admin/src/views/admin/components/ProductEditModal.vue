@@ -289,6 +289,7 @@ const form = reactive({
   skus: [] as SKUFormItem[],
   category_id: null as number | null,
   payment_channel_ids: [] as number[],
+  invoice_enabled: true,
   affiliate_mode: 'disabled' as AffiliateMode,
   affiliate_rate_percent: '' as number | '',
   is_active: true,
@@ -744,6 +745,7 @@ const resetForm = () => {
     skus: [],
     category_id: null,
     payment_channel_ids: [],
+    invoice_enabled: true,
     affiliate_mode: 'disabled',
     affiliate_rate_percent: '',
     is_active: true,
@@ -800,6 +802,7 @@ const populateForm = (product: AdminProduct) => {
     skus: resolveEditableSKURows(product),
     category_id: Number(product.category_id || 0) || null,
     payment_channel_ids: parsePaymentChannelIDs(product.payment_channel_ids),
+    invoice_enabled: product.invoice_enabled ?? true,
     affiliate_mode: resolveAffiliateMode(product.affiliate_rate_percent),
     affiliate_rate_percent: resolveAffiliateMode(product.affiliate_rate_percent) === 'custom' ? parseOptionalRate(product.affiliate_rate_percent) : '',
     is_active: product.is_active ?? true,
@@ -1301,6 +1304,7 @@ const handleSubmit = async () => {
       manual_stock_total: productStockUnchanged ? undefined : effectiveManualStockTotal,
       skus: editingDirect && skuPayload.length === 0 ? undefined : skuPayload,
       payment_channel_ids: form.payment_channel_ids.length > 0 ? form.payment_channel_ids : [],
+      invoice_enabled: form.invoice_enabled,
       affiliate_rate_percent: resolveAffiliateRateForSubmit(),
       is_active: editingDirect && form.is_active === originalDirectProductActive ? undefined : form.is_active,
       sort_order: Number(form.sort_order) || 0,
@@ -1960,6 +1964,16 @@ watch(
               </div>
             </div>
             <p class="mt-1 text-xs text-muted-foreground">{{ t('admin.products.form.paymentChannelsTip') }}</p>
+          </div>
+
+          <div class="col-span-1 md:col-span-2 flex items-start justify-between gap-4 rounded-xl border border-border bg-muted/20 p-4">
+            <div>
+              <Label for="invoice_enabled">{{ t('admin.products.form.invoiceEnabled') }}</Label>
+              <p id="invoice_enabled_tip" class="mt-1 text-xs leading-relaxed text-muted-foreground">
+                {{ t('admin.products.form.invoiceEnabledTip') }}
+              </p>
+            </div>
+            <Switch id="invoice_enabled" v-model="form.invoice_enabled" aria-describedby="invoice_enabled_tip" class="mt-0.5" />
           </div>
 
           <div class="col-span-1">

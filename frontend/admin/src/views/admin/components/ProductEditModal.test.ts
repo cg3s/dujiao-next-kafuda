@@ -10,6 +10,7 @@ const api = vi.hoisted(() => ({
   syncKafudaCatalog: vi.fn(),
   getQuefaCatalog: vi.fn(),
   syncQuefaCatalog: vi.fn(),
+  createProduct: vi.fn(),
   updateProduct: vi.fn(),
 }))
 const notifyError = vi.hoisted(() => vi.fn())
@@ -188,6 +189,53 @@ describe('ProductEditModal product loading', () => {
     second.resolve(productResponse(1, 'PH'))
     await flushRequests()
     expect(host.querySelector('form')).not.toBeNull()
+  })
+})
+
+describe('ProductEditModal electronic invoices', () => {
+  const invoiceSwitch = () => host.querySelector<HTMLButtonElement>('#invoice_enabled')!
+
+  it.each([
+    { saved: undefined, toggle: true, expected: false },
+    { saved: false, toggle: false, expected: false },
+    { saved: false, toggle: true, expected: true },
+  ])('submits $expected when saved is $saved and toggle is $toggle', async ({ saved, toggle, expected }) => {
+    const product = productResponse(1, 'PH')
+    if (saved !== undefined) Object.assign(product.data.data, { invoice_enabled: saved })
+    api.getProduct.mockResolvedValue(product)
+    const context = mountModal()
+    context.productId = 1
+    context.open = true
+    await flushRequests()
+    expect(invoiceSwitch().getAttribute('aria-checked')).toBe(String(saved ?? true))
+    if (toggle) invoiceSwitch().click()
+    await nextTick()
+    const payload = submitUpdate()
+    expect(payload.invoice_enabled).toBe(expected)
+    expect(payload).not.toHaveProperty('skus')
+  })
+
+  it('resets to enabled for a new product and can create it with invoices disabled', async () => {
+    const context = mountModal()
+    context.open = true
+    await flushRequests()
+    invoiceSwitch().click()
+    context.open = false
+    await nextTick()
+    context.open = true
+    await flushRequests()
+    expect(invoiceSwitch().getAttribute('aria-checked')).toBe('true')
+
+    const enter = () => new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+    host.querySelector('[role="combobox"]')!.dispatchEvent(enter())
+    await flushRequests()
+    const category = [...document.querySelectorAll('[role="option"]')].find(el => el.textContent?.trim() === 'category')
+    category!.dispatchEvent(enter())
+    await flushRequests()
+    invoiceSwitch().click()
+    await nextTick()
+    host.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }))
+    expect(api.createProduct).toHaveBeenCalledWith(expect.objectContaining({ invoice_enabled: false }))
   })
 })
 

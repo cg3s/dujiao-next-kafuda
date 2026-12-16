@@ -86,6 +86,7 @@ func (h *UserHandler) GetCart(c *gin.Context) {
 			Images:              item.Product.Images,
 			Tags:                item.Product.Tags,
 			PurchaseType:        item.Product.PurchaseType,
+			InvoiceEnabled:      item.Product.AllowsInvoice(),
 			MinPurchaseQuantity: item.Product.MinPurchaseQuantity,
 			MaxPurchaseQuantity: item.Product.MaxPurchaseQuantity,
 			FulfillmentType:     productFT,
