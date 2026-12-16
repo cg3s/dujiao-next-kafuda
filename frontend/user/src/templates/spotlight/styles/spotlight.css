@@ -713,6 +713,12 @@ body.spotlight-tokens:has([aria-modal="true"]) {
   overflow: hidden;
 }
 
+/* A fixed menu should meet the viewport edge, including the reserved desktop scrollbar gutter. */
+html:has(body.spotlight-tokens .sp-menu) {
+  overflow: hidden;
+  scrollbar-gutter: auto;
+}
+
 .sp-detail-panel {
   transition: transform .2s ease;
 }

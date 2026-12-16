@@ -186,20 +186,21 @@
             <span class="hidden sm:inline">{{ t('spotlight.nav.myOrders') }}</span>
           </RouterLink>
 
-          <!-- Drawer Trigger -->
-          <button
-            type="button"
-            class="relative grid h-9 w-9 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-            :aria-label="t('navbar.more')"
-            @click="openMenuDrawer"
-          >
-            <Menu class="h-4 w-4" />
-            <span
-              v-if="userAuthStore.isAuthenticated"
-              class="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-emerald-500 ring-2 ring-background"
-              aria-hidden="true"
-            />
-          </button>
+          <SpotlightMenuDrawer
+            v-model:open="drawerOpen"
+            :brand-name="brandSiteName"
+            :products="drawerProductItems"
+            :show-all="showAllProductsPill"
+            :has-offers="hasOffers"
+            :orders-route="ordersRoute"
+            :show-cart="showCartEntry"
+            :cart-count="cartCount"
+            :chat-available="chatAvailable"
+            :languages="languages"
+            @update:open="exploreOpen = false"
+            @chat="openChat"
+            @select-product="handleHeaderSelectProduct"
+          />
         </div>
       </div>
     </header>
@@ -215,244 +216,6 @@
       @select-product="handleHeaderSelectProduct"
       @view-all="handleViewAllCatalog"
     />
-
-    <!-- Slide-Over 4-Section Navigation & Account Drawer (High z-index + safe bottom clearance) -->
-    <Teleport to="body">
-      <Transition
-        enter-active-class="transition duration-200 ease-out"
-        enter-from-class="opacity-0"
-        enter-to-class="opacity-100"
-        leave-active-class="transition duration-150 ease-in"
-        leave-from-class="opacity-100"
-        leave-to-class="opacity-0"
-      >
-        <div
-          v-if="drawerOpen"
-          class="fixed inset-0 z-[10000] bg-black/35 backdrop-blur-xs"
-          @click="drawerOpen = false"
-        />
-      </Transition>
-
-      <Transition
-        enter-active-class="transition duration-220 ease-out"
-        enter-from-class="translate-x-full"
-        enter-to-class="translate-x-0"
-        leave-active-class="transition duration-180 ease-in"
-        leave-from-class="translate-x-0"
-        leave-to-class="translate-x-full"
-      >
-        <aside
-          v-if="drawerOpen"
-          role="dialog"
-          aria-modal="true"
-          :aria-label="brandSiteName"
-          class="fixed bottom-0 right-0 top-0 z-[10001] flex w-80 max-w-[86vw] flex-col overflow-y-auto border-l border-border bg-card p-5 pb-24 shadow-2xl"
-        >
-          <div class="flex items-center justify-between border-b border-border pb-4">
-            <span class="text-sm font-semibold text-foreground">{{ brandSiteName }}</span>
-            <button
-              type="button"
-              class="grid h-8 w-8 place-items-center rounded-full bg-secondary text-foreground transition-colors hover:bg-secondary/80"
-              :aria-label="t('common.close')"
-              @click="drawerOpen = false"
-            >
-              <X class="h-4 w-4" />
-            </button>
-          </div>
-
-          <nav class="mt-4 flex-1 space-y-5">
-            <!-- Section 1: Featured Products -->
-            <div class="space-y-1">
-              <div class="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                {{ t('spotlight.nav.groupProducts') }}
-              </div>
-              <button
-                v-for="item in drawerProductItems"
-                :key="item.slug"
-                type="button"
-                class="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-sm transition-colors hover:bg-secondary"
-                :class="isProductPillActive(item.slug, item.routePath)
-                  ? 'bg-secondary font-semibold text-foreground'
-                  : 'font-medium text-muted-foreground hover:text-foreground'"
-                @click="handleHeaderSelectProduct(item.slug)"
-              >
-                <span class="inline-flex min-w-0 items-center gap-2.5">
-                  <img
-                    v-if="item.image"
-                    v-adaptive-icon
-                    :src="item.image"
-                    alt=""
-                    class="h-4.5 w-4.5 shrink-0 rounded-[5px] object-contain"
-                  />
-                  <span
-                    v-else
-                    class="grid h-4.5 w-4.5 shrink-0 place-items-center rounded-[5px] bg-foreground/10 text-[10px] font-bold text-foreground/80"
-                  >
-                    {{ item.monogram }}
-                  </span>
-                  <span class="truncate">{{ item.title }}</span>
-                </span>
-                <span class="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
-                  {{ item.priceLabel }}
-                </span>
-              </button>
-
-              <RouterLink
-                to="/products"
-                class="flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-                exact-active-class="!bg-secondary !font-semibold !text-foreground"
-                @click="drawerOpen = false"
-              >
-                <LayoutGrid class="h-4 w-4 opacity-75" />
-                <span>{{ t('spotlight.nav.allProducts') }}</span>
-              </RouterLink>
-              <RouterLink
-                to="/promotions"
-                class="flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-                active-class="!bg-secondary !font-semibold !text-foreground"
-                @click="drawerOpen = false"
-              >
-                <TicketPercent class="h-4 w-4 opacity-75" />
-                <span>{{ t('spotlight.promotions.title') }}</span>
-                <span v-if="hasOffers" class="h-1.5 w-1.5 rounded-full bg-[var(--sp-emerald)]" aria-hidden="true" />
-              </RouterLink>
-            </div>
-
-            <!-- Section 2: Orders & Self-Service -->
-            <div class="space-y-1 border-t border-border/70 pt-4">
-              <div class="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                {{ t('spotlight.nav.groupServices') }}
-              </div>
-
-              <RouterLink
-                :to="ordersRoute"
-                class="flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-                active-class="!bg-secondary !font-semibold !text-foreground"
-                @click="drawerOpen = false"
-              >
-                <ReceiptText class="h-4 w-4 opacity-75" />
-                <span>{{ t('spotlight.nav.myOrders') }}</span>
-              </RouterLink>
-
-              <RouterLink
-                v-if="showCartEntry"
-                to="/cart"
-                class="flex items-center justify-between rounded-xl px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-                active-class="!bg-secondary !font-semibold !text-foreground"
-                @click="drawerOpen = false"
-              >
-                <span class="inline-flex items-center gap-3">
-                  <ShoppingBag class="h-4 w-4 opacity-75" />
-                  <span>{{ t('navbar.cart') }}</span>
-                </span>
-                <span v-if="cartCount > 0" class="rounded-full bg-foreground px-2 py-0.5 font-mono text-[11px] font-semibold text-background">
-                  {{ cartCount }}
-                </span>
-              </RouterLink>
-
-              <RouterLink
-                v-if="invoiceEnabled"
-                to="/invoice"
-                class="flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-                active-class="!bg-secondary !font-semibold !text-foreground"
-                @click="drawerOpen = false"
-              >
-                <FileText class="h-4 w-4 opacity-75" />
-                <span>{{ t('spotlight.nav.invoice') }}</span>
-              </RouterLink>
-            </div>
-
-            <!-- Section 3: Guides & Updates -->
-            <div v-if="helpNavItems.length > 0" class="space-y-1 border-t border-border/70 pt-4">
-              <div class="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                {{ t('spotlight.nav.groupHelp') }}
-              </div>
-              <template v-for="item in helpNavItems" :key="item.key">
-                <RouterLink
-                  v-if="item.type === 'route'"
-                  :to="item.path"
-                  class="flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-                  active-class="!bg-secondary !font-semibold !text-foreground"
-                  @click="drawerOpen = false"
-                >
-                  <component :is="item.icon" class="h-4 w-4 opacity-75" />
-                  <span>{{ item.label }}</span>
-                </RouterLink>
-                <a
-                  v-else
-                  :href="item.path"
-                  :target="item.target"
-                  rel="noopener noreferrer"
-                  class="flex items-center justify-between rounded-xl px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-                  @click="drawerOpen = false"
-                >
-                  <span class="inline-flex items-center gap-3">
-                    <component :is="item.icon" class="h-4 w-4 opacity-75" />
-                    <span>{{ item.label }}</span>
-                  </span>
-                  <ArrowUpRight class="h-3.5 w-3.5 opacity-60" />
-                </a>
-              </template>
-            </div>
-          </nav>
-
-          <!-- Section 4: Preferences & Account -->
-          <div class="mt-4 space-y-2.5 border-t border-border pt-4">
-            <button
-              type="button"
-              class="flex w-full items-center justify-between rounded-xl border border-border bg-background px-3.5 py-2.5 text-xs font-medium text-foreground transition-colors hover:bg-secondary"
-              @click="toggleTheme"
-            >
-              <span>{{ t('resellerConsole.common.toggleTheme') }}</span>
-              <Sun v-if="theme === 'dark'" class="h-4 w-4" />
-              <Moon v-else class="h-4 w-4" />
-            </button>
-
-            <div class="sp-pill-rail flex sm:hidden" role="group" :aria-label="t('navbar.selectLanguage')">
-              <button
-                v-for="lang in languages"
-                :key="lang.code"
-                type="button"
-                class="sp-pill-item h-8 flex-1 text-xs font-medium"
-                :class="{ 'is-active': appStore.locale === lang.code }"
-                :aria-pressed="appStore.locale === lang.code"
-                @click="changeLanguage(lang.code)"
-              >
-                {{ lang.name }}
-              </button>
-            </div>
-
-            <template v-if="userAuthStore.isAuthenticated">
-              <RouterLink
-                to="/me"
-                class="sp-btn-primary flex h-10 w-full items-center justify-center gap-2 text-xs font-semibold"
-                @click="drawerOpen = false"
-              >
-                <User class="h-3.5 w-3.5" />
-                <span>{{ userDisplayName }}</span>
-              </RouterLink>
-              <button
-                type="button"
-                class="flex h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-border text-xs font-medium text-muted-foreground transition-colors hover:border-destructive/40 hover:text-destructive"
-                @click="handleLogout"
-              >
-                <LogOut class="h-3.5 w-3.5" />
-                <span>{{ t('navbar.logout') }}</span>
-              </button>
-            </template>
-            <RouterLink
-              v-else
-              to="/auth/login"
-              class="sp-btn-primary flex h-10 w-full items-center justify-center gap-2 text-xs font-semibold"
-              @click="drawerOpen = false"
-            >
-              <User class="h-3.5 w-3.5" />
-              <span>{{ t('navbar.login') }}</span>
-            </RouterLink>
-          </div>
-        </aside>
-      </Transition>
-    </Teleport>
 
     <!-- Main Content -->
     <main class="flex flex-1 flex-col">
@@ -509,18 +272,13 @@ import { useI18n } from 'vue-i18n'
 import {
   ArrowUpRight,
   ChevronDown,
-  FileText,
   Languages,
   LayoutGrid,
-  LogOut,
-  Menu,
   Moon,
   ReceiptText,
   ShoppingBag,
   Sun,
   TicketPercent,
-  User,
-  X,
 } from 'lucide-vue-next'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import BackToTop from '../../../components/BackToTop.vue'
@@ -530,13 +288,15 @@ import { useAppStore } from '../../../stores/app'
 import { useCartStore } from '../../../stores/cart'
 import { useUserAuthStore } from '../../../stores/userAuth'
 import { useLocalized } from '../../../composables/useProduct'
-import { useNavConfig, type NavItem } from '../../../composables/useNavConfig'
 import WeChatContact from '@/components/WeChatContact.vue'
 import { useFooterConfig } from '../../../composables/useFooterConfig'
 import { isSingleItemDirectType } from '../../../utils/directPurchase'
 import { getFirstImageUrl, getImageUrl } from '../../../utils/image'
 import { useTheme } from '../../../utils/theme'
 import SpotlightExplorePopover from '../components/SpotlightExplorePopover.vue'
+import SpotlightMenuDrawer from '../components/SpotlightMenuDrawer.vue'
+import { spotlightMenuPrice } from '../utils/spotlightMenu'
+import { useSpotlightChat } from '../utils/useSpotlightChat'
 import { useSpotlightOffers } from '../utils/useSpotlightOffers'
 import {
   ensureSpotlightCatalogLoaded,
@@ -550,7 +310,6 @@ import {
 } from '../utils/spotlightContext'
 import {
   buildSpotlightMonogram,
-  spotlightStartingPrice,
   buildSpotlightProductRoute,
   orderSpotlightProducts,
 } from '../utils/spotlightShowcase'
@@ -567,9 +326,8 @@ const router = useRouter()
 const appStore = useAppStore()
 const cartStore = useCartStore()
 const userAuthStore = useUserAuthStore()
-const { getLocalizedText, siteCurrency, formatPrice } = useLocalized()
+const { getLocalizedText, siteCurrency } = useLocalized()
 const { theme, toggleTheme } = useTheme()
-const { secondaryNavItems } = useNavConfig()
 const {
   currentYear,
   brandSiteName,
@@ -579,6 +337,7 @@ const {
 } = useFooterConfig({ includeNotice: true })
 
 const drawerOpen = ref(false)
+const { chatAvailable, openChat } = useSpotlightChat(drawerOpen)
 const showGlobalBanner = computed(() => isStorefrontGlobalBannerRoute(route.name, route.path))
 const exploreOpen = ref(false)
 const langOpen = ref(false)
@@ -621,23 +380,17 @@ const mapProductPill = (item: any) => {
   const image =
     getFirstImageUrl(item?.images) || (item?.category?.icon ? getImageUrl(item.category.icon) : '')
   const routePath = getProductRoutePath(item)
-  const { price } = spotlightStartingPrice(item)
   return {
     slug: String(item?.slug || ''),
     routePath,
     title,
     image,
     monogram: buildSpotlightMonogram(title),
-    priceLabel: routePath && Number(price) <= 0 ? '' : formatPrice(price, siteCurrency.value),
   }
 }
 
 const headerProductItems = computed(() =>
   orderedCatalogProducts.value.slice(0, headerMaxProducts.value).map(mapProductPill),
-)
-
-const drawerProductItems = computed(() =>
-  orderedCatalogProducts.value.slice(0, 6).map(mapProductPill),
 )
 
 const isShowcaseRoute = computed(() =>
@@ -664,6 +417,18 @@ const isProductPillActive = (slug: string, routePath?: string) => {
 
 const isCatalogOrExploreActive = computed(() =>
   exploreOpen.value || route.name === 'products' || route.name === 'category-products',
+)
+
+const drawerProductItems = computed(() =>
+  orderedCatalogProducts.value.slice(0, 6).map((item) => {
+    const pill = mapProductPill(item)
+    const { amount, starting } = spotlightMenuPrice(item, siteCurrency.value)
+    return {
+      ...pill,
+      active: isProductPillActive(pill.slug, pill.routePath),
+      priceLabel: starting ? t('spotlight.nav.fromPrice', { price: amount }) : amount,
+    }
+  }),
 )
 
 const handleHeaderSelectProduct = (slug: string) => {
@@ -699,11 +464,6 @@ const handleViewAllCatalog = () => {
   void router.push('/products')
 }
 
-const openMenuDrawer = () => {
-  exploreOpen.value = false
-  drawerOpen.value = true
-}
-
 const languages = [
   { code: 'zh-CN', name: '简体中文', short: '中' },
   { code: 'zh-TW', name: '繁體中文', short: '繁' },
@@ -719,11 +479,6 @@ const changeLanguage = (code: string) => {
   langOpen.value = false
 }
 
-const handleLogout = () => {
-  drawerOpen.value = false
-  userAuthStore.logout()
-}
-
 const cartCount = computed(() => cartStore.totalItems)
 const hasCartableProducts = computed(() => {
   if (!spotlightCatalogState.loaded) return false
@@ -734,19 +489,8 @@ const hasCartableProducts = computed(() => {
 const showCartEntry = computed(() => cartCount.value > 0 || hasCartableProducts.value)
 
 const ordersRoute = computed(() => (userAuthStore.isAuthenticated ? '/me/orders' : '/guest/orders'))
-const userDisplayName = computed(() => {
-  const user = userAuthStore.user as Record<string, any> | null
-  return String(user?.display_name || user?.nickname || user?.email || t('navbar.personalCenter'))
-})
 
 const smsEnabled = computed(() => Boolean(appStore.config?.sms_verify_enabled))
-const invoiceEnabled = computed(() => Boolean(appStore.config?.invoice_config?.enabled))
-
-const helpNavItems = computed<NavItem[]>(() =>
-  secondaryNavItems.value.filter(
-    (item) => item.path !== '/invoice' && item.path !== '/sms',
-  ),
-)
 
 const visibleFooterLinks = computed(() => footerLinks.value.slice(0, 4))
 
@@ -763,20 +507,12 @@ watch(() => userAuthStore.user?.id, () => {
   void ensureSpotlightCatalogLoaded()
 })
 
-const closeMenuOnEscape = (event: KeyboardEvent) => {
-  if (event.key !== 'Escape') return
-  drawerOpen.value = false
-  langOpen.value = false
-}
-
 onMounted(() => {
-  window.addEventListener('keydown', closeMenuOnEscape)
   document.body.classList.add('spotlight-tokens')
   void ensureSpotlightCatalogLoaded()
 })
 
 onUnmounted(() => {
-  window.removeEventListener('keydown', closeMenuOnEscape)
   document.body.classList.remove('spotlight-tokens')
 })
 </script>
