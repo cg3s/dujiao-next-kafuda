@@ -56,6 +56,9 @@
         </div>
       </div>
 
+      <!-- System Banner (Option A: Slim top activity card on homepage only; 0-height when unconfigured) -->
+      <StorefrontBanner v-if="isHomeRoute" variant="slim" class="mb-4 lg:mb-6" />
+
       <!-- Initial Loading Skeleton (prevents silver-card / login-CTA hydration flash) -->
       <div
         v-if="showStageSkeleton"
@@ -266,6 +269,7 @@ import { useSpotlightOffers } from './utils/useSpotlightOffers'
 import { resolveSpotlightTags } from './utils/spotlightProductTags'
 import AnnouncementModal from '../../components/AnnouncementModal.vue'
 import EmptyState from '../../components/EmptyState.vue'
+import StorefrontBanner from '../../components/StorefrontBanner.vue'
 import SpotlightStage from './components/SpotlightStage.vue'
 import SpotlightBuyCard from './components/SpotlightBuyCard.vue'
 import SpotlightDetailDrawer from './components/SpotlightDetailDrawer.vue'
@@ -313,6 +317,7 @@ const headerShowcase = inject(SPOTLIGHT_HEADER_SHOWCASE_KEY, null)
 const isCatalogRoute = computed(() =>
   route.name === 'products' || route.name === 'category-products',
 )
+const isHomeRoute = computed(() => route.name === 'home')
 const isProductDetailRoute = computed(() => route.name === 'product-detail')
 
 const spotlightConfig = computed<Record<string, any>>(

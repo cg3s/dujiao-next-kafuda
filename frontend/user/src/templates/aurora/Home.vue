@@ -108,6 +108,9 @@
       </div>
     </section>
 
+    <!-- System Banner Carousel (renders only when admin configures active home_hero banners) -->
+    <StorefrontBanner variant="standard" class="au-container mt-6" />
+
     <!-- Business Overview Bento Row -->
     <AuroraBentoOverview
       :categories="bentoCategories"
@@ -207,6 +210,7 @@ import { useLocalized } from '../../composables/useProduct'
 import { isSingleItemDirectType } from '../../utils/directPurchase'
 import { getProductRoutePath } from '../../utils/productRoute'
 import ProductQuickBuy from '../../components/ProductQuickBuy.vue'
+import StorefrontBanner from '../../components/StorefrontBanner.vue'
 import AuroraPricingMatrix from './components/AuroraPricingMatrix.vue'
 import AuroraBentoOverview from './components/AuroraBentoOverview.vue'
 import AuroraProductCard from './components/AuroraProductCard.vue'
