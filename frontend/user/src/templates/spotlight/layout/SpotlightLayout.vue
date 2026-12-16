@@ -360,17 +360,6 @@
                 <FileText class="h-4 w-4 opacity-75" />
                 <span>{{ t('spotlight.nav.invoice') }}</span>
               </RouterLink>
-
-              <RouterLink
-                v-if="smsEnabled"
-                to="/sms"
-                class="flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-                active-class="!bg-secondary !font-semibold !text-foreground"
-                @click="drawerOpen = false"
-              >
-                <ShieldCheck class="h-4 w-4 opacity-75" />
-                <span>{{ t('spotlight.nav.sms') }}</span>
-              </RouterLink>
             </div>
 
             <!-- Section 3: Guides & Updates -->
@@ -527,7 +516,6 @@ import {
   Menu,
   Moon,
   ReceiptText,
-  ShieldCheck,
   ShoppingBag,
   Sun,
   TicketPercent,
