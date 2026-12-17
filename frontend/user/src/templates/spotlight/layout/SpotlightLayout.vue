@@ -114,6 +114,17 @@
             {{ t('spotlight.promotions.shortTitle') }}
           </RouterLink>
           <RouterLink
+            v-if="entries.headerLottery" to="/lottery"
+            class="inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[13px] font-medium transition-colors hover:bg-secondary"
+            active-class="bg-secondary"
+          >
+            <Gift class="size-[18px] text-[var(--sp-accent)]" aria-hidden="true" />
+            {{ t('lottery.navLabel') }}
+            <span v-if="entries.lotteryBadge" class="min-w-4 rounded-full bg-[var(--sp-accent)] px-1 text-center text-[11px] font-semibold leading-4 text-white tabular-nums">
+              <span class="sr-only">{{ t('lottery.remainingChances') }}</span>{{ entries.lotteryBadge }}
+            </span>
+          </RouterLink>
+          <RouterLink
             v-if="entries.headerCart" to="/cart"
             class="relative grid size-10 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
             :aria-label="t('navbar.cart')" :title="t('navbar.cart')"
@@ -210,6 +221,7 @@ import { useI18n } from 'vue-i18n'
 import {
   ArrowUpRight,
   ChevronDown,
+  Gift,
   LayoutGrid,
   ReceiptText,
   ShoppingBag,
@@ -224,6 +236,8 @@ import { useUserAuthStore } from '../../../stores/userAuth'
 import { useLocalized } from '../../../composables/useProduct'
 import WeChatContact from '@/components/WeChatContact.vue'
 import { useFooterConfig } from '../../../composables/useFooterConfig'
+import { provideLotteryEntry } from '../../../composables/useLotteryEntry'
+import { lotteryAPI } from '../../../api/lottery'
 import { isSingleItemDirectType } from '../../../utils/directPurchase'
 import { getFirstImageUrl, getImageUrl } from '../../../utils/image'
 import SpotlightExplorePopover from '../components/SpotlightExplorePopover.vue'
@@ -269,6 +283,7 @@ const {
 
 const desktop = useMediaQuery('(min-width: 1024px)')
 const menuOpen = ref(false)
+const lotteryChances = provideLotteryEntry(() => userAuthStore.token, lotteryAPI.getEntry)
 const { chatAvailable, openChat } = useSpotlightChat(menuOpen)
 const showGlobalBanner = computed(() => isStorefrontGlobalBannerRoute(route.name, route.path))
 const exploreOpen = ref(false)
@@ -388,6 +403,7 @@ const hasCartableProducts = computed(() => {
 const entries = computed(() => spotlightMenuEntries({
   desktop: desktop.value,
   hasOffers: hasOffers.value,
+  lotteryChances: lotteryChances.value,
   cartCount: cartCount.value,
   hasCartableProducts: hasCartableProducts.value,
   showAll: showAllProductsPill.value,

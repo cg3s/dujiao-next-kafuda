@@ -38,6 +38,20 @@ test('mobile menu adds the catalog only when the page lacks it and the entry is 
   assert.equal(spotlightMenuEntries({ ...defaults, hasProductNav: false }).menuProducts, false)
 })
 
+test('the lottery has a single entry independent of promotions, with a badge only for usable chances', () => {
+  for (const desktop of [false, true]) {
+    for (const hasOffers of [false, true]) {
+      for (const lotteryChances of [null, 0, 3, 100]) {
+        const entries = spotlightMenuEntries({ ...defaults, desktop, hasOffers, lotteryChances })
+        assert.equal(entries.headerLottery, desktop && lotteryChances !== null)
+        assert.equal(entries.menuLottery, !desktop && lotteryChances !== null)
+        assert.equal(entries.lotteryBadge, lotteryChances === 100 ? '99+' : lotteryChances ? '3' : '')
+      }
+    }
+  }
+  assert.equal(isExtraMenuLink('/lottery/'), false)
+})
+
 test('account routes cannot reappear as separate menu rows', () => {
   for (const target of ['/auth/login', '/auth/register/', '/me', '/me/']) {
     assert.equal(isExtraMenuLink(target), false)

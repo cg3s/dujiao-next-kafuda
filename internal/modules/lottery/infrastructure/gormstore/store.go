@@ -87,13 +87,26 @@ func (s *Store) ListCampaigns(filter lotterycontract.CampaignListFilter) ([]lott
 	return rows, total, nil
 }
 
-func (s *Store) ListActiveCampaigns(now time.Time) ([]lotterydomain.Campaign, error) {
-	var rows []lotterydomain.Campaign
-	err := s.db.Where("deleted_at IS NULL AND status = ?", lotterydomain.CampaignStatusActive).
+func (s *Store) activeCampaigns(now time.Time) *gorm.DB {
+	return s.db.Model(&lotterydomain.Campaign{}).
+		Where("deleted_at IS NULL AND status = ?", lotterydomain.CampaignStatusActive).
 		Where("(starts_at IS NULL OR starts_at <= ?)", now).
 		Where("(ends_at IS NULL OR ends_at >= ?)", now).
-		Order("sort_order DESC, id DESC").
-		Find(&rows).Error
+		Order("sort_order DESC, id DESC")
+}
+
+func (s *Store) GetActiveEntryCampaign(now time.Time) (*lotterydomain.Campaign, error) {
+	var campaign lotterydomain.Campaign
+	result := s.activeCampaigns(now).Select("id", "show_entry", "ends_at").Limit(1).Find(&campaign)
+	if result.Error != nil || result.RowsAffected == 0 {
+		return nil, result.Error
+	}
+	return &campaign, nil
+}
+
+func (s *Store) ListActiveCampaigns(now time.Time) ([]lotterydomain.Campaign, error) {
+	var rows []lotterydomain.Campaign
+	err := s.activeCampaigns(now).Find(&rows).Error
 	if err != nil {
 		return nil, err
 	}
@@ -109,8 +122,16 @@ func (s *Store) ListActiveCampaigns(now time.Time) ([]lotterydomain.Campaign, er
 
 func (s *Store) CreateCampaignWithPrizes(campaign *lotterydomain.Campaign, prizes []lotterydomain.Prize) error {
 	return s.db.Transaction(func(tx *gorm.DB) error {
+		showEntry := campaign.ShowEntry
 		if err := tx.Create(campaign).Error; err != nil {
 			return err
+		}
+		// GORM replaces false with the column's true default on insert. Restore
+		// the explicitly hidden entry before the campaign can become visible.
+		if !showEntry {
+			if err := tx.Model(campaign).UpdateColumn("show_entry", false).Error; err != nil {
+				return err
+			}
 		}
 		for i := range prizes {
 			prizes[i].CampaignID = campaign.ID
@@ -447,17 +468,27 @@ func (s *Store) ListGrantsByUser(userID, campaignID uint, page, pageSize int) ([
 }
 
 func (s *Store) CountRemainingChances(campaignID, userID uint, now time.Time) (int, error) {
-	var sum int64
-	err := s.db.Model(&lotterydomain.Grant{}).
-		Select("COALESCE(SUM(total_chances - used_chances - revoked_chances), 0)").
-		Where("campaign_id = ? AND user_id = ?", campaignID, userID).
-		Where("(total_chances - used_chances - revoked_chances) > 0").
-		Where("(expires_at IS NULL OR expires_at > ?)", now).
-		Scan(&sum).Error
-	if err != nil {
-		return 0, err
+	total, _, err := s.CountEntryChances(campaignID, userID, "", now)
+	return total, err
+}
+
+// Count both balances in one query so a concurrent draw cannot make the order
+// balance exceed the user's total. Order grants store the paid order number in remark.
+func (s *Store) CountEntryChances(campaignID, userID uint, orderNo string, now time.Time) (int, int, error) {
+	const remaining = "total_chances - used_chances - revoked_chances"
+	fields := "COALESCE(SUM(" + remaining + "), 0) AS total"
+	var args []any
+	if orderNo != "" {
+		fields += ", COALESCE(SUM(CASE WHEN source = ? AND remark = ? THEN " + remaining + " ELSE 0 END), 0) AS for_order"
+		args = []any{lotterydomain.GrantSourceOrder, orderNo}
 	}
-	return int(sum), nil
+	var counts struct{ Total, ForOrder int }
+	err := s.db.Model(&lotterydomain.Grant{}).Select(fields, args...).
+		Where("campaign_id = ? AND user_id = ?", campaignID, userID).
+		Where("("+remaining+") > 0").
+		Where("(expires_at IS NULL OR expires_at > ?)", now).
+		Scan(&counts).Error
+	return counts.Total, counts.ForOrder, err
 }
 
 func (s *Store) ConsumeOneChance(campaignID, userID uint, now time.Time) (uint, error) {

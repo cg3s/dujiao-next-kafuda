@@ -1,0 +1,37 @@
+<script setup lang="ts">
+import { computed, watch } from 'vue'
+import { ArrowRight, Gift } from 'lucide-vue-next'
+import { useI18n } from 'vue-i18n'
+import { useLotteryEntry } from '../../../composables/useLotteryEntry'
+
+const props = defineProps<{ orderNo: string }>()
+const { t } = useI18n()
+const lottery = useLotteryEntry()
+const chances = computed(() => lottery?.orderChances.value ?? 0)
+
+watch(() => props.orderNo, (number, _, onCleanup) => {
+  if (!lottery) return
+  lottery.orderNo.value = number
+  onCleanup(() => {
+    if (lottery.orderNo.value === number) lottery.orderNo.value = ''
+  })
+}, { immediate: true })
+</script>
+
+<template>
+  <RouterLink
+    v-if="chances > 0" to="/lottery"
+    class="group flex flex-wrap items-center gap-3 rounded-[22px] border border-[var(--sp-line)] bg-[var(--sp-accent-soft)] p-4 transition-colors hover:border-[var(--sp-accent)] sm:gap-4 sm:px-6 sm:py-5"
+  >
+    <span class="grid size-10 shrink-0 place-items-center rounded-2xl bg-card text-[var(--sp-accent)] shadow-sm">
+      <Gift aria-hidden="true" class="size-5" />
+    </span>
+    <span class="min-w-0 flex-1 basis-40 text-sm font-semibold sm:text-base">
+      {{ t('lottery.orderReward', { count: chances }, chances) }}
+    </span>
+    <span class="ml-auto inline-flex items-center gap-1.5 rounded-full bg-foreground px-4 py-2 text-sm font-semibold text-background">
+      {{ t('lottery.drawButton') }}
+      <ArrowRight aria-hidden="true" class="size-4 motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5" />
+    </span>
+  </RouterLink>
+</template>

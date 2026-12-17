@@ -2723,6 +2723,7 @@
   },
   "lottery": {
     "navLabel": "幸運抽獎",
+    "orderReward": "本筆訂單贈送的抽獎機會還剩 {count} 次",
     "badge": "下單有禮 · 幸運九宮格",
     "emptyTitle": "目前暫無進行中的抽獎活動",
     "emptyDesc": "敬請期待下一期抽獎活動，先去選購心儀商品吧。",

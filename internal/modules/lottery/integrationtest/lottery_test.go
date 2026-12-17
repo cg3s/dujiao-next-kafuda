@@ -1,8 +1,12 @@
 package integrationtest
 
 import (
+	"encoding/json"
 	"fmt"
+	"net/http/httptest"
+	"strings"
 	"testing"
+	"time"
 
 	lotterywiring "github.com/dujiao-next/internal/bootstrap/lottery"
 	"github.com/dujiao-next/internal/constants"
@@ -13,12 +17,16 @@ import (
 	lotteryapp "github.com/dujiao-next/internal/modules/lottery/application"
 	lotterycontract "github.com/dujiao-next/internal/modules/lottery/contract"
 	lotterydomain "github.com/dujiao-next/internal/modules/lottery/domain"
+	lotteryhttp "github.com/dujiao-next/internal/modules/lottery/transport/http"
 	walletapp "github.com/dujiao-next/internal/modules/wallet/application"
 	walletdomain "github.com/dujiao-next/internal/modules/wallet/domain"
 	walletgormstore "github.com/dujiao-next/internal/modules/wallet/infrastructure/gormstore"
+	"github.com/dujiao-next/internal/platform/http/response"
 	"github.com/dujiao-next/internal/shared/jsonmap"
+	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
 	"github.com/shopspring/decimal"
+	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 )
 
@@ -89,6 +97,107 @@ func baseEightPrizes(weights [8]int) []lotteryapp.PrizeInput {
 		{SlotIndex: 6, Name: jsonmap.JSON{"zh-CN": "谢谢参与4"}, PrizeType: lotterydomain.PrizeTypeThanks, Weight: weights[6], TotalStock: -1},
 		{SlotIndex: 7, Name: jsonmap.JSON{"zh-CN": "谢谢参与5"}, PrizeType: lotterydomain.PrizeTypeThanks, Weight: weights[7], TotalStock: -1},
 	}
+}
+
+func TestLotteryEntryRoutes(t *testing.T) {
+	db, svc, _, user := setupLotteryTest(t)
+	router := gin.New()
+	handler := lotteryhttp.NewHandler(svc)
+	lotteryhttp.RegisterPublicRoutes(router.Group("/public"), handler)
+	var signedIn uint
+	lotteryhttp.RegisterUserRoutes(router.Group("", func(c *gin.Context) {
+		if signedIn != 0 {
+			c.Set("user_id", signedIn)
+		}
+	}), handler)
+	request := func(path string, code int) string {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
+		require.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
+		var body struct {
+			Code int             `json:"status_code"`
+			Data json.RawMessage `json:"data"`
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+		require.Equal(t, code, body.Code)
+		return string(body.Data)
+	}
+	require.Equal(t, "null", request("/public/lottery/entry", response.CodeOK))
+	request("/lottery/entry", response.CodeUnauthorized)
+	signedIn = user.ID
+	require.Equal(t, "null", request("/lottery/entry", response.CodeOK))
+	request("/lottery/entry?order_no="+strings.Repeat("x", 129), response.CodeBadRequest)
+
+	end := time.Now().UTC().Truncate(time.Second).Add(time.Hour)
+	campaign, err := svc.CreateCampaign(lotteryapp.CampaignInput{
+		Slug: "entry", Title: jsonmap.JSON{"en-US": "Entry"}, Status: lotterydomain.CampaignStatusActive,
+		ChancesPerOrder: 3, EndsAt: &end, Prizes: baseEightPrizes([8]int{0, 0, 0, 1}),
+	})
+	require.NoError(t, err)
+	require.NoError(t, svc.OnOrderPaid(101, user.ID, decimal.NewFromInt(50), "ORD-101"))
+	require.NoError(t, svc.OnOrderPaid(102, user.ID, decimal.NewFromInt(50), "ORD-102"))
+	require.NoError(t, svc.OnOrderRefunded(102))
+	require.NoError(t, svc.OnOrderPaid(103, user.ID+1, decimal.NewFromInt(50), "ORD-103"))
+	_, err = svc.Draw(lotteryapp.DrawInput{CampaignID: campaign.ID, UserID: user.ID, IdempotencyKey: "entry-draw"})
+	require.NoError(t, err)
+	expired := end.Add(-2 * time.Hour)
+	require.NoError(t, db.Create(&lotterydomain.Grant{
+		CampaignID: campaign.ID, UserID: user.ID, Source: lotterydomain.GrantSourceOrder,
+		SourceRef: "order:104", Remark: "ORD-104", TotalChances: 5, ExpiresAt: &expired,
+	}).Error)
+	// A matching manual remark and a full page of newer grants must not affect the order count.
+	for i := range 21 {
+		require.NoError(t, db.Create(&lotterydomain.Grant{
+			CampaignID: campaign.ID, UserID: user.ID, Source: lotterydomain.GrantSourceAdmin,
+			SourceRef: fmt.Sprintf("admin:%d", i), Remark: "ORD-101", TotalChances: 1,
+		}).Error)
+	}
+	want := func(total, order int) string {
+		return fmt.Sprintf(`{"campaign_id":%d,"show_entry":true,"ends_at":%q,"remaining_chances":%d,"order_chances":%d}`,
+			campaign.ID, end.Format(time.RFC3339), total, order)
+	}
+	require.JSONEq(t, want(0, 0), request("/public/lottery/entry?order_no=ORD-101", response.CodeOK))
+	require.JSONEq(t, want(23, 2), request("/lottery/entry?order_no=%20ORD-101%20", response.CodeOK))
+	for _, no := range []string{"", "ORD-101-1", "ORD-102", "ORD-103", "ORD-104"} {
+		require.JSONEq(t, want(23, 0), request("/lottery/entry?order_no="+no, response.CodeOK))
+	}
+}
+
+func TestLotteryEntryFollowsActiveCampaignPriorityAndVisibility(t *testing.T) {
+	_, svc, _, user := setupLotteryTest(t)
+	in := lotteryapp.CampaignInput{
+		Slug: "visible", Title: jsonmap.JSON{"en-US": "Entry"}, Status: lotterydomain.CampaignStatusActive,
+		ChancesPerOrder: 1, Prizes: baseEightPrizes([8]int{0, 0, 0, 1}),
+	}
+	first, err := svc.CreateCampaign(in)
+	require.NoError(t, err)
+	require.NoError(t, svc.OnOrderPaid(201, user.ID, decimal.NewFromInt(50), "ORD-201"))
+	in.Slug, in.SortOrder, in.ShowEntry = "hidden", 2, new(false)
+	hidden, err := svc.CreateCampaign(in)
+	require.NoError(t, err)
+	require.False(t, hidden.ShowEntry)
+	active, err := svc.GetActivePublicCampaign()
+	require.NoError(t, err)
+	require.Equal(t, hidden.ID, active.ID)
+	require.False(t, active.ShowEntry)
+	for _, uid := range []uint{0, user.ID} {
+		entry, err := svc.GetEntry(uid, "ORD-201")
+		require.NoError(t, err)
+		require.Nil(t, entry)
+	}
+	in.ShowEntry = new(true)
+	_, err = svc.UpdateCampaign(hidden.ID, in)
+	require.NoError(t, err)
+	entry, err := svc.GetEntry(user.ID, "ORD-201")
+	require.NoError(t, err)
+	require.Equal(t, &lotteryapp.EntryView{CampaignID: hidden.ID, ShowEntry: true}, entry)
+	in.StartsAt = new(time.Now().UTC().Add(time.Hour))
+	_, err = svc.UpdateCampaign(hidden.ID, in)
+	require.NoError(t, err)
+	entry, err = svc.GetEntry(user.ID, "ORD-201")
+	require.NoError(t, err)
+	require.Equal(t, &lotteryapp.EntryView{CampaignID: first.ID, ShowEntry: true, RemainingChances: 1, OrderChances: 1}, entry)
 }
 
 func TestLotteryOrderGrantRefundAndAllRewardTypes(t *testing.T) {

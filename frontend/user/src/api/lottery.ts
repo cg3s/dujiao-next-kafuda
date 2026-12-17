@@ -1,5 +1,13 @@
 import { api, userApi } from './client'
 
+export interface LotteryEntry {
+  campaign_id: number
+  show_entry: boolean
+  ends_at?: string | null
+  remaining_chances: number
+  order_chances: number
+}
+
 export interface LotteryPrizePublic {
   id: number
   slot_index: number
@@ -92,6 +100,18 @@ export interface LotteryDrawResult {
 }
 
 export const lotteryAPI = {
+  // A background badge lookup must not redirect a shopper away from checkout
+  // when their session expires. The member endpoint still requires authentication.
+  async getEntry(token: string, orderNo?: string): Promise<LotteryEntry | null> {
+    const response = token
+      ? await api.get('/lottery/entry', {
+          headers: { Authorization: `Bearer ${token}` },
+          params: { order_no: orderNo || undefined },
+          silentBusinessError: true,
+        })
+      : await api.get('/public/lottery/entry', { silentBusinessError: true })
+    return response.data?.data ?? null
+  },
   getActive: () => api.get('/public/lottery/active'),
   getUserCampaign: (id: number | 'active' = 'active') => userApi.get(`/lottery/campaigns/${id}`),
   draw: (campaignId: number, idempotencyKey: string) =>

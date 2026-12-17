@@ -2,7 +2,7 @@
 import { computed, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  ArrowRight, ArrowUpRight, ChevronDown, ChevronRight, FileText, Headphones, Languages,
+  ArrowRight, ArrowUpRight, ChevronDown, ChevronRight, FileText, Gift, Headphones, Languages,
   LayoutGrid, LogOut, Menu, Moon, ShoppingBag, TicketPercent, X,
 } from 'lucide-vue-next'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -101,6 +101,13 @@ function logout() {
           <RouterLink v-if="entries.menuOffers" to="/promotions" class="sp-menu-line" @click="open = false">
             <TicketPercent />{{ t('spotlight.promotions.title') }}
             <span class="sp-menu-live">{{ t('spotlight.nav.ongoing') }}</span>
+            <ChevronRight />
+          </RouterLink>
+          <RouterLink v-if="entries.menuLottery" to="/lottery" class="sp-menu-line" @click="open = false">
+            <Gift class="text-[var(--menu-link)]!" aria-hidden="true" />{{ t('lottery.navLabel') }}
+            <span v-if="entries.lotteryBadge" class="sp-menu-count tabular-nums">
+              <span class="sr-only">{{ t('lottery.remainingChances') }}</span>{{ entries.lotteryBadge }}
+            </span>
             <ChevronRight />
           </RouterLink>
           <button v-if="chatAvailable" type="button" class="sp-menu-line sp-menu-chat" @click="emit('chat')">

@@ -2723,6 +2723,7 @@
   },
   "lottery": {
     "navLabel": "Lucky Draw",
+    "orderReward": "You have {count} draw left from this order | You have {count} draws left from this order",
     "badge": "Order & Win · Lucky 9-Grid",
     "emptyTitle": "No Active Lucky Draw Right Now",
     "emptyDesc": "Stay tuned for our next event, or browse our store while you wait.",

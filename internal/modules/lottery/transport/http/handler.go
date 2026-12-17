@@ -54,6 +54,34 @@ func respondLotteryError(c *gin.Context, err error) {
 	}
 }
 
+func (h *Handler) PublicEntry(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	h.respondEntry(c, 0, "")
+}
+
+func (h *Handler) UserEntry(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	userID, ok := ginutil.GetUserID(c)
+	if !ok {
+		return
+	}
+	orderNo := strings.TrimSpace(c.Query("order_no"))
+	if len(orderNo) > 128 || strings.ContainsRune(orderNo, '\x00') {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", nil)
+		return
+	}
+	h.respondEntry(c, userID, orderNo)
+}
+
+func (h *Handler) respondEntry(c *gin.Context, userID uint, orderNo string) {
+	view, err := h.service.GetEntry(userID, orderNo)
+	if err != nil {
+		respondLotteryError(c, err)
+		return
+	}
+	response.Success(c, view)
+}
+
 // PublicGetActiveCampaign returns the currently active lottery campaign (or null if none).
 func (h *Handler) PublicGetActiveCampaign(c *gin.Context) {
 	view, err := h.service.GetActivePublicCampaign()

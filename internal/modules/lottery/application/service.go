@@ -147,6 +147,15 @@ type UserCampaignView struct {
 	MyRecentRecords  []lotterydomain.Record `json:"my_recent_records"`
 }
 
+// EntryView only includes what the storefront needs to render a lottery link.
+type EntryView struct {
+	CampaignID       uint       `json:"campaign_id"`
+	ShowEntry        bool       `json:"show_entry"`
+	EndsAt           *time.Time `json:"ends_at,omitempty"`
+	RemainingChances int        `json:"remaining_chances"`
+	OrderChances     int        `json:"order_chances"`
+}
+
 type DrawInput struct {
 	CampaignID     uint
 	UserID         uint
@@ -593,6 +602,23 @@ func (s *Service) OnOrderRefunded(orderID uint) error {
 	}
 	_, err := s.store.RevokeUnusedGrantsBySource(lotterydomain.GrantSourceOrder, fmt.Sprintf("order:%d", orderID), time.Now().UTC())
 	return err
+}
+
+func (s *Service) GetEntry(userID uint, orderNo string) (*EntryView, error) {
+	now := time.Now().UTC()
+	campaign, err := s.store.GetActiveEntryCampaign(now)
+	// A hidden top campaign must not expose a different campaign from /lottery.
+	if err != nil || campaign == nil || !campaign.ShowEntry {
+		return nil, err
+	}
+	entry := &EntryView{CampaignID: campaign.ID, ShowEntry: true, EndsAt: campaign.EndsAt}
+	if userID != 0 {
+		entry.RemainingChances, entry.OrderChances, err = s.store.CountEntryChances(campaign.ID, userID, strings.TrimSpace(orderNo), now)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return entry, nil
 }
 
 func (s *Service) GetActivePublicCampaign() (*PublicCampaignView, error) {

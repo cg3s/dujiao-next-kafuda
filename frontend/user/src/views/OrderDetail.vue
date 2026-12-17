@@ -89,6 +89,7 @@
             />
           </template>
         </OrderDetailOverview>
+        <slot v-if="!adminAssist" name="order-reward" :order="order" />
 
         <div v-if="showRefundRecordsCard" class="theme-float rounded-[22px] bg-card p-5 md:p-6">
           <h2 class="mb-4 text-[17px] font-bold">{{ t('orderDetail.refundRecordsTitle') }}</h2>

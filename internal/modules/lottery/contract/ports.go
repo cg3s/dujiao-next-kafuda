@@ -42,6 +42,7 @@ type Store interface {
 	GetCampaignBySlug(slug string) (*lotterydomain.Campaign, error)
 	ListCampaigns(filter CampaignListFilter) ([]lotterydomain.Campaign, int64, error)
 	ListActiveCampaigns(now time.Time) ([]lotterydomain.Campaign, error)
+	GetActiveEntryCampaign(now time.Time) (*lotterydomain.Campaign, error)
 	CreateCampaignWithPrizes(campaign *lotterydomain.Campaign, prizes []lotterydomain.Prize) error
 	UpdateCampaignWithPrizes(campaign *lotterydomain.Campaign, prizes []lotterydomain.Prize) error
 	SoftDeleteCampaign(id uint, now time.Time) error
@@ -59,6 +60,7 @@ type Store interface {
 	RevokeUnusedGrantsBySource(source, sourceRef string, now time.Time) (int64, error)
 	ListGrantsByUser(userID, campaignID uint, page, pageSize int) ([]lotterydomain.Grant, int64, error)
 	CountRemainingChances(campaignID, userID uint, now time.Time) (int, error)
+	CountEntryChances(campaignID, userID uint, orderNo string, now time.Time) (remaining, forOrder int, err error)
 	CountUserDraws(campaignID, userID uint, since *time.Time) (int64, error)
 
 	ListRecords(filter RecordListFilter) ([]lotterydomain.Record, int64, error)

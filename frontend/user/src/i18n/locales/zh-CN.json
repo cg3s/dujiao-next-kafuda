@@ -2723,6 +2723,7 @@
   },
   "lottery": {
     "navLabel": "幸运抽奖",
+    "orderReward": "本单赠送的抽奖机会还剩 {count} 次",
     "badge": "下单有礼 · 幸运九宫格",
     "emptyTitle": "当前暂无进行中的抽奖活动",
     "emptyDesc": "敬请期待下一期抽奖活动，先去选购心仪商品吧。",

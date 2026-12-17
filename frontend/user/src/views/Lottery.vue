@@ -26,11 +26,13 @@ import type {
 } from '../api/lottery'
 import { useAppStore } from '../stores/app'
 import { useUserAuthStore } from '../stores/userAuth'
+import { useLotteryEntry } from '../composables/useLotteryEntry'
 
 const { t, locale } = useI18n()
 const router = useRouter()
 const appStore = useAppStore()
 const userAuthStore = useUserAuthStore()
+const lotteryEntry = useLotteryEntry()
 
 // Clockwise mapping of the 9-grid cells (center cell is null).
 const GRID_LAYOUT: Array<number | null> = [0, 1, 2, 7, null, 3, 6, 5, 4]
@@ -197,6 +199,7 @@ const handleCenterAction = async () => {
   try {
     const res = await lotteryAPI.draw(campaign.value.id, generateIdempotencyKey())
     const draw = res.data?.data as LotteryDrawResult
+    void lotteryEntry?.refresh()
     await runSpinAnimation(draw.slot_index)
 
     remainingChances.value = Number(draw.remaining_chances || 0)

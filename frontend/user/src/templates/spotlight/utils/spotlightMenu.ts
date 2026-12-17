@@ -3,6 +3,7 @@ import { isSmsRoutePath } from '../../../utils/smsRoute.ts'
 interface MenuContext {
   desktop: boolean
   hasOffers: boolean
+  lotteryChances?: number | null
   cartCount: number
   hasCartableProducts: boolean
   showAll: boolean
@@ -10,10 +11,14 @@ interface MenuContext {
 }
 
 export function spotlightMenuEntries(ctx: MenuContext) {
+  const chances = ctx.lotteryChances ?? 0
   return {
     desktop: ctx.desktop,
     headerCart: ctx.desktop && ctx.cartCount > 0,
     headerOffers: ctx.desktop && ctx.hasOffers,
+    headerLottery: ctx.desktop && ctx.lotteryChances != null,
+    menuLottery: !ctx.desktop && ctx.lotteryChances != null,
+    lotteryBadge: chances > 99 ? '99+' : chances > 0 ? String(chances) : '',
     menuCart: !ctx.desktop && (ctx.cartCount > 0 || ctx.hasCartableProducts),
     menuOffers: !ctx.desktop && ctx.hasOffers,
     menuProducts: !ctx.desktop && ctx.showAll && !ctx.hasProductNav,
@@ -22,7 +27,7 @@ export function spotlightMenuEntries(ctx: MenuContext) {
 
 // Custom campaign links with parameters still have their own destination.
 const builtInPaths = new Set([
-  '/invoice', '/cart', '/products', '/promotions', '/guest/orders', '/me/orders',
+  '/invoice', '/cart', '/products', '/promotions', '/lottery', '/guest/orders', '/me/orders',
   '/auth/login', '/auth/register', '/me',
 ])
 
