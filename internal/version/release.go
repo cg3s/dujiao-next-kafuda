@@ -7,19 +7,18 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 	"time"
 )
 
 const (
-	// repoOwner GitHub 仓库所有者，用于检测最新发布版本
-	repoOwner = "dujiao-next"
-	// repoName GitHub 仓库名称
-	repoName = "dujiao-next"
-
-	githubAPIBaseURL = "https://api.github.com"
-	releaseUserAgent = "dujiao-next-update-checker"
+	// 检测更新和一键升级共用固定仓库，不接受客户端指定的发布源。
+	releaseRepository = "cg3s/dujiao-next-kafuda"
+	ReleasesURL       = "https://github.com/" + releaseRepository + "/releases"
+	latestReleaseURL  = "https://api.github.com/repos/" + releaseRepository + "/releases/latest"
+	releaseUserAgent  = "dujiao-next-update-checker"
 )
 
 // releasePayload GitHub Releases API 响应中本检测器关心的字段
@@ -73,7 +72,6 @@ type CheckResult struct {
 var ErrRateLimited = errors.New("github api rate limit exceeded")
 
 // CheckLatestRelease 通过 GitHub Releases API 获取最新发行版并与当前版本比较。
-// 仓库地址固定为 dujiao-next/dujiao-next，不接受外部传入，避免 SSRF。
 func CheckLatestRelease(ctx context.Context) (*CheckResult, error) {
 	release, err := FetchLatestRelease(ctx)
 	if err != nil {
@@ -94,7 +92,7 @@ func CheckLatestRelease(ctx context.Context) (*CheckResult, error) {
 		ReleaseURL:     release.HTMLURL,
 		ReleaseName:    release.Name,
 		ReleaseNotes:   release.Body,
-		Source:         fmt.Sprintf("https://github.com/%s/%s/releases", repoOwner, repoName),
+		Source:         ReleasesURL,
 	}
 	if !release.PublishedAt.IsZero() {
 		t := release.PublishedAt
@@ -105,8 +103,16 @@ func CheckLatestRelease(ctx context.Context) (*CheckResult, error) {
 
 // FetchLatestRelease 拉取最新发行版原始信息（含附件列表），供一键升级下载对应平台归档。
 func FetchLatestRelease(ctx context.Context) (*Release, error) {
-	url := fmt.Sprintf("%s/repos/%s/%s/releases/latest", githubAPIBaseURL, repoOwner, repoName)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	client := &http.Client{
+		Timeout: 10 * time.Second,
+		// 仓库转移或改名后必须重新确认发布源。
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	return fetchLatestRelease(ctx, client)
+}
+
+func fetchLatestRelease(ctx context.Context, client *http.Client) (*Release, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, latestReleaseURL, nil)
 	if err != nil {
 		return nil, fmt.Errorf("create request: %w", err)
 	}
@@ -114,7 +120,6 @@ func FetchLatestRelease(ctx context.Context) (*Release, error) {
 	req.Header.Set("User-Agent", releaseUserAgent)
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
 
-	client := &http.Client{Timeout: 10 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("request github api: %w", err)
@@ -130,7 +135,7 @@ func FetchLatestRelease(ctx context.Context) (*Release, error) {
 		return nil, ErrRateLimited
 	}
 	if resp.StatusCode == http.StatusNotFound {
-		return nil, fmt.Errorf("github release not found for %s/%s", repoOwner, repoName)
+		return nil, fmt.Errorf("github release not found for %s", releaseRepository)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil, fmt.Errorf("github api returned %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
@@ -141,14 +146,25 @@ func FetchLatestRelease(ctx context.Context) (*Release, error) {
 		return nil, fmt.Errorf("decode release: %w", err)
 	}
 
+	tag := strings.TrimSpace(payload.TagName)
+	if _, err := parseSemver(tag); err != nil {
+		return nil, fmt.Errorf("invalid release tag: %w", err)
+	}
+	if payload.Draft || payload.Prerelease || !matchesReleaseURL(payload.HTMLURL, "/tag/"+tag) {
+		return nil, errors.New("unexpected GitHub release source or status")
+	}
 	release := &Release{
-		TagName:     strings.TrimSpace(payload.TagName),
+		TagName:     tag,
 		Name:        payload.Name,
 		HTMLURL:     payload.HTMLURL,
 		Body:        payload.Body,
 		PublishedAt: payload.PublishedAt,
 	}
 	for _, a := range payload.Assets {
+		if a.Name == "" || a.Name == "." || a.Name == ".." || strings.ContainsAny(a.Name, "/\\") ||
+			!matchesReleaseURL(a.BrowserDownloadURL, "/download/"+tag+"/"+a.Name) {
+			return nil, errors.New("unexpected GitHub release asset source")
+		}
 		release.Assets = append(release.Assets, Asset{
 			Name:        a.Name,
 			DownloadURL: a.BrowserDownloadURL,
@@ -156,6 +172,13 @@ func FetchLatestRelease(ctx context.Context) (*Release, error) {
 		})
 	}
 	return release, nil
+}
+
+// GitHub 可能对版本号中的加号等字符进行转义，按解码后的路径精确匹配。
+func matchesReleaseURL(raw, suffix string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && u.Scheme == "https" && u.Host == "github.com" && u.User == nil &&
+		u.Path == "/"+releaseRepository+"/releases"+suffix && u.RawQuery == "" && u.Fragment == ""
 }
 
 // semver 一个解析后的版本号。prerelease 为空表示正式版。

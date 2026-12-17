@@ -153,6 +153,11 @@ Chinese, and English. Do not hard-code user-facing strings on either side.
 
 ## Quick Start (Deploy)
 
+For the Kafuda build, use the [manual binary installation](#manual-binary-installation) below.
+The admin panel checks this fork's releases for updates. If your installed version still
+checks the upstream repository, upgrade manually once to switch sources. The upstream
+installer and Docker example on this page install the original distribution.
+
 ### Official one-click installer (Ubuntu / Debian)
 
 On a fresh Ubuntu 22.04+ or Debian 12+ server, download and run the official
@@ -197,7 +202,11 @@ uninstall creates and verifies a `0600` recovery archive under
 
 ### Manual binary installation
 
-Download the latest `dujiao-next_*.tar.gz` from [Releases](https://github.com/dujiao-next/dujiao-next/releases):
+Download the latest archive for your platform from [Kafuda Releases](https://github.com/cg3s/dujiao-next-kafuda/releases)
+and verify its SHA-256 checksum against the release's `*_checksums.txt` file.
+For an existing installation, back up the application and database, preserve your
+configuration and data, and replace only the binary while the service is stopped.
+The following commands are for a fresh installation.
 
 ```bash
 tar -xzf dujiao-next_*.tar.gz

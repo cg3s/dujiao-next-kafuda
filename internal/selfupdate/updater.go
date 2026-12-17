@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"time"
@@ -280,11 +281,14 @@ func isChecksumAsset(name string) bool {
 
 // validateDownloadURL 校验下载地址协议与主机白名单
 func validateDownloadURL(u *url.URL) error {
-	if u.Scheme != "https" {
-		return fmt.Errorf("refuse non-https download url: %s", u.Scheme)
+	if u.Scheme != "https" || u.User != nil {
+		return errors.New("refuse invalid download URL")
 	}
-	if !allowedDownloadHosts[u.Hostname()] {
+	if !allowedDownloadHosts[u.Host] {
 		return fmt.Errorf("refuse download from untrusted host: %s", u.Hostname())
+	}
+	if u.Host == "github.com" && (!strings.HasPrefix(u.String(), version.ReleasesURL+"/download/") || path.Clean(u.Path) != u.Path) {
+		return errors.New("refuse download outside the configured release repository")
 	}
 	return nil
 }

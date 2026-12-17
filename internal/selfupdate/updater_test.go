@@ -90,7 +90,10 @@ func TestValidateDownloadURL(t *testing.T) {
 		raw     string
 		wantErr bool
 	}{
-		{"https://github.com/dujiao-next/dujiao-next/releases/download/v1/x.tar.gz", false},
+		{"https://github.com/cg3s/dujiao-next-kafuda/releases/download/v0.3.26/x.tar.gz", false},
+		{"https://github.com/dujiao-next/dujiao-next/releases/download/v1/x.tar.gz", true},
+		{"https://github.com/cg3s/dujiao-next-kafuda/releases/download/../other", true},
+		{"https://github.com/cg3s/dujiao-next-kafuda-other/releases/download/v0.3.26/x.tar.gz", true},
 		{"https://objects.githubusercontent.com/foo", false},
 		{"https://release-assets.githubusercontent.com/foo", false},
 		// 非 HTTPS 一律拒绝

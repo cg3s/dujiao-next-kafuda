@@ -115,8 +115,8 @@ const authStore = useAdminAuthStore()
 const site = useSiteBrandStore()
 const isDark = ref(false)
 const siteUrl = ref('')
+const appVersion = ref('')
 
-// 版本检测与一键升级的完整交互都在 SystemUpdateDialog 内，这里只负责开关
 const updateCheckOpen = ref(false)
 
 const navSearch = ref('')
@@ -786,6 +786,7 @@ onMounted(() => {
   const brandBeforeLoad = site.brand
   adminAPI.getPublicConfig().then((res) => {
     const payload = res.data?.data
+    if (typeof payload?.app_version === 'string') appVersion.value = payload.app_version.trim()
     // A settings save may have completed while the initial request was in flight.
     if (site.brand === brandBeforeLoad) site.applyConfig(payload)
     const url = payload?.brand?.site_url
@@ -1022,6 +1023,6 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <SystemUpdateDialog v-model:open="updateCheckOpen" />
+    <SystemUpdateDialog v-model:open="updateCheckOpen" :app-version="appVersion" />
   </div>
 </template>

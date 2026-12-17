@@ -47,6 +47,7 @@ import (
 	"github.com/dujiao-next/internal/platform/http/response"
 	"github.com/dujiao-next/internal/shared/jsonmap"
 	"github.com/dujiao-next/internal/shared/money"
+	"github.com/dujiao-next/internal/version"
 
 	"github.com/casbin/casbin/v3/util"
 	"github.com/gin-gonic/gin"
@@ -297,6 +298,35 @@ func openKafudaHTTPTestDB(t *testing.T) *gorm.DB {
 		t.Fatal(err)
 	}
 	return db
+}
+
+func TestSystemUpdateCapabilityReportsRunningVersion(t *testing.T) {
+	const secret = "system-capability-test-admin-jwt-secret"
+	openKafudaHTTPTestDB(t)
+	cfg := &config.Config{
+		App: config.AppConfig{SecretKey: secret}, JWT: config.JWTConfig{SecretKey: secret}, Server: config.ServerConfig{Mode: gin.TestMode},
+	}
+	deps, err := container.NewContainer(cfg)
+	require.NoError(t, err)
+	admin := &admindomain.Admin{Username: "release-admin", PasswordHash: "test-hash"}
+	require.NoError(t, deps.AdminStore.Create(admin))
+	require.NoError(t, deps.AuthzService.SetAdminRoles(admin.ID, []string{"system_admin"}))
+	router := SetupRouter(cfg, deps)
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/system/update/capability", nil)
+	req.Header.Set("Authorization", "Bearer "+signAdminRouteToken(t, secret, admin))
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	var result struct {
+		StatusCode int `json:"status_code"`
+		Data       struct {
+			CurrentVersion string `json:"current_version"`
+			Source         string `json:"source"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &result))
+	require.Equal(t, response.CodeOK, result.StatusCode)
+	require.Equal(t, version.Version, result.Data.CurrentVersion)
+	require.Equal(t, version.ReleasesURL, result.Data.Source)
 }
 
 func TestKafudaAdminRoutesEnforceScopedPermissions(t *testing.T) {

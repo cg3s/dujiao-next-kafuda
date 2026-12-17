@@ -5,10 +5,11 @@ import i18n from '@/i18n'
 import { useSiteBrandStore } from '@/stores/siteBrand'
 import AdminLayout from './AdminLayout.vue'
 
-const getPublicConfig = vi.hoisted(() => vi.fn())
-vi.mock('@/api/admin', () => ({ adminAPI: { getPublicConfig } }))
+const { getPublicConfig, getUpdateCapability, checkSystemUpdate } = vi.hoisted(() => ({
+  getPublicConfig: vi.fn(), getUpdateCapability: vi.fn(), checkSystemUpdate: vi.fn(),
+}))
+vi.mock('@/api/admin', () => ({ adminAPI: { getPublicConfig, getUpdateCapability, checkSystemUpdate } }))
 vi.mock('@/stores/auth', () => ({ useAdminAuthStore: () => ({ hasPermission: () => false }) }))
-vi.mock('@/components/SystemUpdateDialog.vue', () => ({ default: { render: () => null } }))
 vi.mock('vue-router', () => ({
   useRoute: () => ({ path: '/', query: {} }),
   RouterLink: { render: () => null },
@@ -28,6 +29,59 @@ afterEach(() => {
   localStorage.clear()
   i18n.global.locale.value = 'zh-CN'
   vi.clearAllMocks()
+})
+
+const releases = 'https://github.com/cg3s/dujiao-next-kafuda/releases'
+
+it('shows the running version while checking and after a release API rate limit', async () => {
+  getPublicConfig.mockResolvedValueOnce({ data: { data: { app_version: 'v0.3.24' } } })
+  let resolveCapability!: (value: unknown) => void
+  let rejectCheck!: (reason: unknown) => void
+  getUpdateCapability.mockReturnValueOnce(new Promise(resolve => { resolveCapability = resolve }))
+  checkSystemUpdate.mockReturnValueOnce(new Promise((_, reject) => { rejectCheck = reject }))
+  const app = mountLayout()
+  try {
+    await nextTick()
+    host.querySelector<HTMLButtonElement>('button[title="检测更新"]')!.click()
+    await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')?.textContent).toContain('检测中'))
+    const dialog = document.querySelector('[role="dialog"]')!
+    expect(dialog.textContent).toContain('当前版本')
+    expect(dialog.textContent).toContain('v0.3.24')
+    resolveCapability({ data: { data: {
+      current_version: 'v0.3.25', source: releases, capability: { can_update: true }, state: { status: 'idle' },
+    } } })
+    rejectCheck({ response: { status: 429 } })
+    await vi.waitFor(() => expect(dialog.textContent).toContain('GitHub 请求次数已超限'))
+    expect(dialog.textContent).toContain('v0.3.25')
+    expect(dialog.textContent).not.toContain('最新版本')
+    expect(dialog.textContent).not.toContain('一键升级')
+    expect(dialog.querySelector('a')?.href).toBe(releases)
+    expect(getPublicConfig).toHaveBeenCalledTimes(1)
+  } finally {
+    app.unmount()
+  }
+})
+
+it('keeps the running and latest versions distinct and links to the specific release', async () => {
+  getPublicConfig.mockResolvedValueOnce({ data: { data: { app_version: 'v0.3.24' } } })
+  getUpdateCapability.mockResolvedValueOnce({ data: { data: {
+    current_version: 'v0.3.25', source: releases, capability: { can_update: true }, state: { status: 'idle' },
+  } } })
+  const release = releases + '/tag/v0.3.26'
+  checkSystemUpdate.mockResolvedValueOnce({ data: { data: {
+    current_version: 'v0.3.25', latest_version: 'v0.3.26', has_update: true, release_url: release,
+  } } })
+  const app = mountLayout()
+  try {
+    await nextTick()
+    host.querySelector<HTMLButtonElement>('button[title="检测更新"]')!.click()
+    await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')?.textContent).toContain('一键升级'))
+    const dialog = document.querySelector('[role="dialog"]')!
+    expect([...dialog.querySelectorAll('dd')].map(el => el.textContent)).toEqual(['v0.3.25', 'v0.3.26'])
+    expect(dialog.querySelector('a')?.href).toBe(release)
+  } finally {
+    app.unmount()
+  }
 })
 
 it('shares localized branding between the expanded, collapsed and mobile menus', async () => {

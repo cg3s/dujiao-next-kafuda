@@ -11,14 +11,14 @@ import {
   RefreshCw,
   RotateCcw,
 } from 'lucide-vue-next'
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { adminAPI } from '@/api/admin'
 import { renderReleaseNotes } from '@/utils/releaseNotes'
 import { confirmAction } from '@/utils/confirm'
 import { notifyError, notifySuccess } from '@/utils/notify'
 
-const props = defineProps<{ open: boolean }>()
+const props = defineProps<{ open: boolean; appVersion?: string }>()
 const emit = defineEmits<{ 'update:open': [value: boolean] }>()
 
 const { t } = useI18n()
@@ -90,6 +90,17 @@ interface UpdateState {
 const checkLoading = ref(false)
 const checkResult = ref<UpdateCheckResult | null>(null)
 const checkError = ref('')
+
+// 本机版本不依赖 GitHub 请求。先用站点配置，在弹窗打开时用运行中进程的信息刷新。
+const runtimeVersion = ref('')
+const releaseSource = ref('')
+const currentVersion = computed(() =>
+  checkResult.value?.current_version || runtimeVersion.value || props.appVersion || t('admin.updateCheck.unknownVersion'),
+)
+const releaseURL = computed(() => {
+  const url = checkResult.value?.release_url || checkResult.value?.source || releaseSource.value
+  return url.startsWith('https://github.com/') ? url : ''
+})
 
 const capability = ref<UpdateCapability | null>(null)
 const updateState = ref<UpdateState | null>(null)
@@ -195,8 +206,15 @@ async function loadCheck() {
 async function loadCapability() {
   try {
     const res = await adminAPI.getUpdateCapability()
-    const payload = res.data?.data as { capability: UpdateCapability; state: UpdateState } | undefined
+    const payload = res.data?.data as {
+      capability: UpdateCapability
+      state: UpdateState
+      current_version?: string
+      source?: string
+    } | undefined
     if (payload) {
+      runtimeVersion.value = payload.current_version || ''
+      releaseSource.value = payload.source || ''
       capability.value = payload.capability
       updateState.value = payload.state
       // 打开面板时后端可能仍在跑上一次触发的升级，直接接上进度
@@ -376,6 +394,19 @@ onBeforeUnmount(stopPolling)
       </DialogHeader>
 
       <div class="space-y-3 text-sm">
+        <DialogDescription as="dl" class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+          <dt>{{ t('admin.updateCheck.currentLabel') }}</dt>
+          <dd class="font-medium text-foreground">{{ currentVersion }}</dd>
+          <template v-if="checkResult">
+            <dt>{{ t('admin.updateCheck.latestLabel') }}</dt>
+            <dd class="text-foreground">{{ checkResult.latest_version || t('admin.updateCheck.unknownVersion') }}</dd>
+            <template v-if="checkResult.published_at">
+              <dt>{{ t('admin.updateCheck.publishedLabel') }}</dt>
+              <dd class="text-foreground">{{ formatPublishedAt(checkResult.published_at) }}</dd>
+            </template>
+          </template>
+        </DialogDescription>
+
         <div v-if="checkLoading" class="flex items-center gap-2 py-4 text-muted-foreground">
           <RefreshCw class="h-4 w-4 animate-spin" />
           <span>{{ t('admin.updateCheck.checking') }}</span>
@@ -396,20 +427,9 @@ onBeforeUnmount(stopPolling)
               {{ t('admin.updateCheck.hasUpdate', { version: checkResult.latest_version || t('admin.updateCheck.unknownVersion') }) }}
             </span>
             <span v-else>
-              {{ t('admin.updateCheck.latest', { version: checkResult.current_version || t('admin.updateCheck.unknownVersion') }) }}
+              {{ t('admin.updateCheck.latest', { version: currentVersion }) }}
             </span>
           </div>
-
-          <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-muted-foreground">
-            <dt>{{ t('admin.updateCheck.currentLabel') }}</dt>
-            <dd class="text-foreground">{{ checkResult.current_version || t('admin.updateCheck.unknownVersion') }}</dd>
-            <dt>{{ t('admin.updateCheck.latestLabel') }}</dt>
-            <dd class="text-foreground">{{ checkResult.latest_version || t('admin.updateCheck.unknownVersion') }}</dd>
-            <template v-if="checkResult.published_at">
-              <dt>{{ t('admin.updateCheck.publishedLabel') }}</dt>
-              <dd class="text-foreground">{{ formatPublishedAt(checkResult.published_at) }}</dd>
-            </template>
-          </dl>
 
           <div
             v-if="checkResult.release_notes"
@@ -509,8 +529,8 @@ onBeforeUnmount(stopPolling)
         </Button>
 
         <a
-          v-if="checkResult?.release_url"
-          :href="checkResult.release_url"
+          v-if="releaseURL"
+          :href="releaseURL"
           target="_blank"
           rel="noopener noreferrer"
           class="inline-flex h-9 items-center justify-center gap-1.5 rounded-md border px-3 text-sm font-medium hover:bg-accent"

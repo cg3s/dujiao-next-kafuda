@@ -1,6 +1,55 @@
 package version
 
-import "testing"
+import (
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+)
+
+type releaseTransport func(*http.Request) (*http.Response, error)
+
+func (f releaseTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	return f(req)
+}
+
+func TestPinnedReleaseSource(t *testing.T) {
+	const source = "https://github.com/cg3s/dujiao-next-kafuda/releases"
+	const archive = "dujiao-next_v0.3.26_Linux_x86_64.tar.gz"
+	const sums = "dujiao-next_0.3.26_checksums.txt"
+	const fixture = `{
+		"tag_name":"v0.3.26","html_url":"` + source + `/tag/v0.3.26",
+		"assets":[
+			{"name":"` + archive + `","browser_download_url":"` + source + `/download/v0.3.26/` + archive + `"},
+			{"name":"` + sums + `","browser_download_url":"` + source + `/download/v0.3.26/` + sums + `"}
+		]
+	}`
+	fetch := func(body string) (*Release, error) {
+		t.Helper()
+		client := &http.Client{Transport: releaseTransport(func(req *http.Request) (*http.Response, error) {
+			if req.Method != http.MethodGet || req.URL.String() != "https://api.github.com/repos/cg3s/dujiao-next-kafuda/releases/latest" {
+				t.Fatalf("wrong release request: %s %s", req.Method, req.URL)
+			}
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+		})}
+		return fetchLatestRelease(t.Context(), client)
+	}
+	got, err := fetch(fixture)
+	if err != nil || got.HTMLURL != ReleasesURL+"/tag/v0.3.26" || len(got.Assets) != 2 ||
+		got.Assets[0].Name != archive || got.Assets[1].Name != sums {
+		t.Fatalf("unexpected release: %+v, %v", got, err)
+	}
+	for name, bad := range map[string]string{
+		"other repository":   strings.Replace(fixture, source, "https://github.com/dujiao-next/dujiao-next/releases", 1),
+		"foreign asset":      strings.Replace(fixture, source+"/download", "https://github.com/other/project/releases/download", 1),
+		"wrong checksum tag": strings.Replace(fixture, "download/v0.3.26/"+sums, "download/v0.3.25/"+sums, 1),
+		"unpublished":        strings.Replace(fixture, `"tag_name"`, `"draft":true,"tag_name"`, 1),
+	} {
+		if _, err := fetch(bad); err == nil {
+			t.Errorf("accepted %s", name)
+		}
+	}
+}
 
 func TestIsNewerVersion(t *testing.T) {
 	cases := []struct {
