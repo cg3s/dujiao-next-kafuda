@@ -21,6 +21,7 @@ import (
 	fulfillmentdomain "github.com/dujiao-next/internal/modules/fulfillment/domain"
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
 	ordergorm "github.com/dujiao-next/internal/modules/order/infrastructure/gormstore"
+	"github.com/dujiao-next/internal/platform/http/response"
 	"github.com/dujiao-next/internal/shared/jsonmap"
 	avanfinityworkflow "github.com/dujiao-next/internal/workflows/avanfinity/application"
 	"github.com/gin-gonic/gin"
@@ -154,6 +155,39 @@ func newDirectTestGateway() *fakeDirectGateway {
 	}
 }
 
+func TestDirectOpenFeeSharesConfig(t *testing.T) {
+	_, db := setup(t)
+	store := avanfinitygorm.New(db)
+	opts := avanfinityapp.DirectConfigServiceOptions{Store: store}
+	svc := avanfinityapp.NewDirectConfigService(t.Context(), opts)
+	router := gin.New()
+	avanfinityhttp.RegisterDirectAdminRoutes(router.Group("/admin"), &avanfinityhttp.DirectAdminHandler{Config: svc})
+	request := func(method, payload string, expectedCode int) int {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, httptest.NewRequest(method, "/admin/avanfinity/direct/config", strings.NewReader(payload)))
+		var body struct {
+			Code int `json:"status_code"`
+			Data struct {
+				OpenFeeShares int `json:"open_fee_shares"`
+			} `json:"data"`
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+		require.Equal(t, expectedCode, body.Code)
+		return body.Data.OpenFeeShares
+	}
+	require.Equal(t, 3, request("GET", "", response.CodeOK))
+	require.Equal(t, 2, request("PUT", `{"open_fee_shares":2}`, response.CodeOK))
+	require.Equal(t, 2, request("PUT", `{"max_cost_cents":3000}`, response.CodeOK))
+	for _, invalid := range []string{`{"open_fee_shares":0}`, `{"open_fee_shares":4}`, `{"open_fee_shares":1.5}`} {
+		request("PUT", invalid, response.CodeBadRequest)
+	}
+	restored := avanfinityapp.NewDirectConfigService(t.Context(), opts).Snapshot()
+	require.Equal(t, 2, restored.Config.OpenFeeShares)
+	require.Equal(t, int64(3000), restored.Config.MaxCostCents)
+	require.False(t, restored.Config.SalesEnabled)
+}
+
 func TestDirectConfigEncryptSyncRepriceAndLifecycle(t *testing.T) {
 	_, db := setup(t)
 	if err := db.AutoMigrate(
@@ -207,7 +241,7 @@ func TestDirectConfigEncryptSyncRepriceAndLifecycle(t *testing.T) {
 	})
 	cfgSvc.SetOnApply(func(snap avanfinityapp.DirectConfigSnapshot) {
 		applied = snap.Config
-		catalogSvc.ApplyRuntime(snap.Gateway, snap.Config.ProductCode, snap.Config.CatalogTTL())
+		catalogSvc.ApplyRuntime(snap.Gateway, snap.Config)
 		commerceSvc.UpdatePolicy(snap.Config.SalesEnabled && snap.Gateway != nil, snap.Config.ProductCode, snap.Config.MaxCostCents)
 	})
 
@@ -227,6 +261,7 @@ func TestDirectConfigEncryptSyncRepriceAndLifecycle(t *testing.T) {
 	}
 	rawSetting, err := store.GetDirectSetting(ctx, avanfinitydomain.DefaultDirectProfile)
 	check(t, err)
+	require.Equal(t, 3, rawSetting.OpenFeeShares)
 	if strings.Contains(rawSetting.EncryptedCredentials, appID) || strings.Contains(rawSetting.EncryptedCredentials, appSecret) {
 		t.Fatal("credentials stored in plaintext")
 	}
@@ -304,8 +339,21 @@ func TestDirectConfigEncryptSyncRepriceAndLifecycle(t *testing.T) {
 		t.Fatalf("buyer projection must mask avanfinity as gpt_direct")
 	}
 	initialPrice := created.SKUs[0].PriceAmount.Decimal
-	if !initialPrice.IsPositive() {
-		t.Fatalf("expected auto-calculated positive sale price, got %s", initialPrice)
+	require.Equal(t, "158.11", created.SKUs[0].CostPriceAmount.String())
+	require.Equal(t, "174.00", initialPrice.StringFixed(2))
+	// Only a new sync applies a different share count to the saved SKU.
+	for _, tc := range []struct {
+		shares      int
+		cost, price string
+	}{{1, "165.31", "182.00"}, {2, "159.91", "176.00"}, {3, "158.11", "174.00"}} {
+		_, err = cfgSvc.Update(ctx, avanfinityapp.DirectConfigPatch{OpenFeeShares: &tc.shares})
+		check(t, err)
+		_, err = catalogSvc.Sync(ctx)
+		check(t, err)
+		var sku productdomain.ProductSKU
+		check(t, db.First(&sku, created.SKUs[0].ID).Error)
+		require.Equal(t, tc.cost, sku.CostPriceAmount.String())
+		require.Equal(t, tc.price, sku.PriceAmount.String())
 	}
 
 	// Re-sync with higher quote -> SKU price automatically reprices atomically!
@@ -408,6 +456,14 @@ func TestDirectConfigEncryptSyncRepriceAndLifecycle(t *testing.T) {
 		Quotes:             map[string]avanfinitycontract.PreflightQuote{"plus": {Currency: "USD", AmountMinor: 2000}},
 		QuoteEstimatesUSD:  map[string]string{"plus": "20.00"},
 	}
+	// With the full $1.50 opening fee the debit is $25.96. Incorrectly sharing
+	// that fee here would let a $24.96 debit slip through the $25 cap.
+	_, reason, err := avanfinityapp.BuildCheckedSubmission(avanfinitydomain.DirectSnapshot{
+		Plan: "plus", Country: "US", Currency: "USD", ProductCode: cardCode, MaxCostCents: 2500,
+	}, &avanfinitydomain.DirectAttempt{}, "", gw.plans, gw.cards, gw.preflightResp)
+	require.ErrorIs(t, err, avanfinitycontract.ErrCostLimitExceeded)
+	require.Equal(t, avanfinitydomain.DirectReasonCostLimitExceeded, reason)
+
 	charged := int64(2596)
 	gw.createResp = &avanfinitycontract.DirectOrderSnapshot{
 		ID:               "11111111-2222-3333-4444-555555555555",
@@ -428,6 +484,7 @@ func TestDirectConfigEncryptSyncRepriceAndLifecycle(t *testing.T) {
 	if gw.lastCreateReq == nil || gw.lastCreateReq.AutoCard.ProductCode != "AV_CARD_01" || gw.lastCreateReq.IdempotencyKey == "" {
 		t.Fatalf("unexpected upstream create request: %+v", gw.lastCreateReq)
 	}
+	require.Equal(t, "1.5000", gw.lastCreateReq.AutoCard.ExpectedOpenFee)
 	var refreshedParent orderdomain.Order
 	check(t, db.First(&refreshedParent, parent.ID).Error)
 	if refreshedParent.Status != constants.OrderStatusCompleted {
@@ -483,7 +540,7 @@ func TestDirectCatalogCostBreakdownSnapshot(t *testing.T) {
 	fx := fakeFX{rates: map[string]float64{"USD": 7.2}, updatedAt: time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC)}
 	store := avanfinitygorm.New(db)
 	svc := avanfinityapp.NewDirectCatalogService(store, gw, "", time.Hour).WithPricingFX(fx)
-	svc.ApplyRuntime(gw, gw.cards[0].Code, time.Hour)
+	svc.ApplyRuntime(gw, avanfinityapp.DirectRuntimeConfig{ProductCode: gw.cards[0].Code, OpenFeeShares: 3})
 	router := gin.New()
 	avanfinityhttp.RegisterDirectAdminRoutes(router.Group("/admin"), &avanfinityhttp.DirectAdminHandler{
 		Catalog: svc, IsConfigured: func() bool { return true },
@@ -509,10 +566,10 @@ func TestDirectCatalogCostBreakdownSnapshot(t *testing.T) {
 	rows := request("POST", "/sync")
 	require.Equal(t, "KR", rows[0].Country)
 	// Funding is 22.55 USD, the funding fee rounds up to 0.3411 USD.
-	// Individually rounded display amounts sum to 151.82, not the pricing total.
-	require.Equal(t, new(151.81), rows[0].Total)
+	// Individually rounded display amounts sum to 147.02, not the pricing total.
+	require.Equal(t, new(147.01), rows[0].Total)
 	require.JSONEq(t, `{
-		"base_cny":"140.72","service_fee_cny":"1.44","open_fee_cny":"7.20","funding_fee_cny":"2.46",
+		"base_cny":"140.72","service_fee_cny":"1.44","open_fee_cny":"2.40","open_fee_shares":3,"funding_fee_cny":"2.46",
 		"fx_currency":"USD","fx_rate":7.2,"fx_amount":"19.54416048","fx_source":"test-fx","fx_updated_at":"2026-12-17T00:00:00Z"
 	}`, string(rows[0].Details))
 	require.Nil(t, rows[1].Details)
@@ -520,7 +577,7 @@ func TestDirectCatalogCostBreakdownSnapshot(t *testing.T) {
 
 	// A later read must not recompute historical fees with new rates or card settings.
 	fx.rates["USD"] = 9
-	svc.ApplyRuntime(gw, "", time.Hour)
+	svc.ApplyRuntime(gw, avanfinityapp.DirectRuntimeConfig{OpenFeeShares: 1})
 	require.Equal(t, rows, request("GET", ""))
 
 	// Existing snapshots predate the breakdown. Keep the total without inventing fees.
@@ -533,13 +590,28 @@ func TestDirectCatalogCostBreakdownSnapshot(t *testing.T) {
 	require.Nil(t, old[0].Details)
 }
 
+func TestDirectCatalogCreditsKeepFullOpeningFee(t *testing.T) {
+	gw := newDirectTestGateway()
+	gw.plans.Plans[0].Key = "credits_500"
+	gw.quotes[0].Plan = "credits_500"
+	now := time.Now()
+	pricing := avanfinityapp.DirectCatalogPricing{ProductCode: gw.cards[0].Code, OpenFeeShares: 3}
+	cat := avanfinityapp.BuildDirectCatalog("test", gw.plans, gw.cards, gw.quotes, pricing, map[string]float64{"USD": 7.2}, now, now.Add(time.Hour))
+	quote, ok := cat.FindOption("credits_500", "US")
+	require.True(t, ok)
+	require.Equal(t, new(165.31), quote.EstimatedCostCNY)
+	require.Equal(t, 1, quote.CostBreakdown.OpenFeeShares)
+	require.Equal(t, "10.80", quote.CostBreakdown.OpenFeeCNY.String())
+}
+
 func TestDirectCatalogAppliedZeroFees(t *testing.T) {
 	gw := newDirectTestGateway()
 	gw.plans.Plans[0].ServiceFee = "0"
 	gw.cards[0].OpenFee, gw.cards[0].Rate = "0", "0"
 	now := time.Now().UTC()
 	for _, code := range []string{"", gw.cards[0].Code} {
-		cat := avanfinityapp.BuildDirectCatalog("test", gw.plans, gw.cards, gw.quotes, code, map[string]float64{"USD": 7.2}, now, now.Add(time.Hour))
+		pricing := avanfinityapp.DirectCatalogPricing{ProductCode: code}
+		cat := avanfinityapp.BuildDirectCatalog("test", gw.plans, gw.cards, gw.quotes, pricing, map[string]float64{"USD": 7.2}, now, now.Add(time.Hour))
 		quote, ok := cat.FindOption("plus", "US")
 		require.True(t, ok)
 		require.Equal(t, new(144.0), quote.EstimatedCostCNY)
@@ -548,9 +620,11 @@ func TestDirectCatalogAppliedZeroFees(t *testing.T) {
 		require.NotNil(t, details.ServiceFeeCNY)
 		require.Equal(t, "0.00", details.ServiceFeeCNY.String())
 		if code == "" {
+			require.Zero(t, details.OpenFeeShares)
 			require.Nil(t, details.OpenFeeCNY)
 			require.Nil(t, details.FundingFeeCNY)
 		} else {
+			require.Equal(t, 3, details.OpenFeeShares)
 			require.NotNil(t, details.OpenFeeCNY)
 			require.NotNil(t, details.FundingFeeCNY)
 			require.Equal(t, "0.00", details.OpenFeeCNY.String())
@@ -589,7 +663,7 @@ func TestBuildDirectCatalogPricesByPlanCountryAndCurrency(t *testing.T) {
 		plans.Regions = append(plans.Regions, avanfinitydomain.Region{Country: tc.country, Currency: tc.currency})
 		quotes = append(quotes, avanfinitydomain.Reference{Plan: "plus", Country: tc.country, Currency: tc.currency, Amount: tc.local, USD: tc.usd})
 	}
-	cat := avanfinityapp.BuildDirectCatalog("test", plans, nil, quotes, "", map[string]float64{"USD": 7.2, "PHP": 0.11}, now, now.Add(time.Hour))
+	cat := avanfinityapp.BuildDirectCatalog("test", plans, nil, quotes, avanfinityapp.DirectCatalogPricing{}, map[string]float64{"USD": 7.2, "PHP": 0.11}, now, now.Add(time.Hour))
 	for _, tc := range cases {
 		opt, ok := cat.FindOption("plus", tc.country)
 		if !ok || opt.EstimatedLocalMinor == nil || *opt.EstimatedLocalMinor != tc.minor || opt.EstimatedCostCNY == nil || *opt.EstimatedCostCNY != tc.cny {
@@ -642,7 +716,7 @@ func TestBuildDirectCatalogAvailabilityWithoutObservedQuotes(t *testing.T) {
 		plans,
 		cards,
 		observed,
-		"AV_CARD_01",
+		avanfinityapp.DirectCatalogPricing{ProductCode: "AV_CARD_01"},
 		map[string]float64{"USD": 7.2},
 		now,
 		now.Add(time.Hour),

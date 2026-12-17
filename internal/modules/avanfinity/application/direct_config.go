@@ -18,6 +18,7 @@ const (
 	DirectConfigSourceDatabase = "database"
 	DirectConfigSourceError    = "error"
 
+	defaultDirectOpenFeeShares   = 3
 	defaultDirectCatalogTTL      = 3600
 	defaultDirectPollInterval    = 10
 	defaultDirectPollReviewAfter = 86400
@@ -39,6 +40,7 @@ type DirectRuntimeConfig struct {
 	AppSecret                     string
 	AppIDSuffix                   string
 	ProductCode                   string
+	OpenFeeShares                 int
 	MaxCostCents                  int64
 	SalesEnabled                  bool
 	CatalogTTLSeconds             int
@@ -102,6 +104,7 @@ type DirectConfigPatch struct {
 	AppSecret                     *string `json:"app_secret"`
 	ClearCredentials              *bool   `json:"clear_credentials"`
 	ProductCode                   *string `json:"product_code"`
+	OpenFeeShares                 *int    `json:"open_fee_shares"`
 	MaxCostCents                  *int64  `json:"max_cost_cents"`
 	SalesEnabled                  *bool   `json:"sales_enabled"`
 	CatalogTTLSeconds             *int    `json:"catalog_ttl_seconds"`
@@ -198,6 +201,7 @@ func (s *DirectConfigService) RefreshIfStale(ctx context.Context) {
 func defaultDirectRuntimeConfig() DirectRuntimeConfig {
 	return DirectRuntimeConfig{
 		APIBaseURL:             d.DefaultDirectAPIBaseURL,
+		OpenFeeShares:          defaultDirectOpenFeeShares,
 		CatalogTTLSeconds:      defaultDirectCatalogTTL,
 		PollIntervalSeconds:    defaultDirectPollInterval,
 		PollReviewAfterSeconds: defaultDirectPollReviewAfter,
@@ -221,6 +225,9 @@ func (s *DirectConfigService) loadSnapshot(ctx context.Context) DirectConfigSnap
 	}
 	cfg.AppIDSuffix = strings.TrimSpace(row.AppIDSuffix)
 	cfg.ProductCode = strings.TrimSpace(row.ProductCode)
+	if row.OpenFeeShares != 0 {
+		cfg.OpenFeeShares = row.OpenFeeShares
+	}
 	cfg.MaxCostCents = row.MaxCostCents
 	cfg.SalesEnabled = row.SalesEnabled
 	if row.CatalogTTLSeconds >= 10 {
@@ -327,6 +334,12 @@ func (s *DirectConfigService) Update(ctx context.Context, patch DirectConfigPatc
 	if patch.ProductCode != nil {
 		cfg.ProductCode = strings.TrimSpace(*patch.ProductCode)
 	}
+	if patch.OpenFeeShares != nil {
+		if *patch.OpenFeeShares < 1 || *patch.OpenFeeShares > 3 {
+			return DirectConfigSnapshot{}, ErrDirectConfigInvalid
+		}
+		cfg.OpenFeeShares = *patch.OpenFeeShares
+	}
 	if patch.MaxCostCents != nil {
 		if *patch.MaxCostCents < 0 || *patch.MaxCostCents > 100000000 {
 			return DirectConfigSnapshot{}, ErrDirectConfigInvalid
@@ -387,6 +400,7 @@ func (s *DirectConfigService) Update(ctx context.Context, patch DirectConfigPatc
 		EncryptedCredentials:          encrypted,
 		AppIDSuffix:                   cfg.AppIDSuffix,
 		ProductCode:                   cfg.ProductCode,
+		OpenFeeShares:                 cfg.OpenFeeShares,
 		MaxCostCents:                  cfg.MaxCostCents,
 		SalesEnabled:                  cfg.SalesEnabled,
 		CatalogTTLSeconds:             cfg.CatalogTTLSeconds,

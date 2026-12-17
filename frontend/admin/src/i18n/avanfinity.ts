@@ -6,7 +6,7 @@ export const avanfinityMessages = {
     "direct": {
       "tab": "正式直充配置",
       "title": "Avanfinity 正式直充配置",
-      "subtitle": "管理 Avanfinity GPT Direct 正式商户凭据、自动开卡卡头、单笔美元成本止损上限、开售开关与目录同步参数。保存后即刻生效。",
+      "subtitle": "管理 Avanfinity GPT Direct 正式商户凭据、自动开卡卡头、单笔美元成本止损上限、开售开关与目录同步参数。",
       "sourceDatabase": "当前生效：后台数据库配置",
       "sourceDefault": "当前生效：系统默认配置",
       "sourceError": "当前状态：配置读取或解密异常（已安全停售）",
@@ -77,6 +77,7 @@ export const avanfinityMessages = {
         "productCodeHint": "必须选择未受限且在 Avanfinity 目录中允许开卡的卡头，否则无法开售。",
         "maxCostCents": "单笔成本上限（USD cents）",
         "maxCostHint": "包含服务费 + 开卡费 + 充值费 + 新卡充值的总美元上限（单位：美分，当前约 ${usd} USD）。需大于 0 才可开售。",
+        "openFeeSharesHint": "保存后，下次同步目录时，订阅成本和自动售价按所选账号数均摊开卡费。点数商品、服务费和充值费仍按全额计算。实际扣费和单笔成本上限按全额校验。",
         "salesEnabled": "启用 Avanfinity 直充新购",
         "salesEnabledHint": "默认关闭；仅控制新订单下单，关闭后已支付订单的授权与查单仍会正常完成。"
       },
@@ -352,7 +353,7 @@ export const avanfinityMessages = {
     "direct": {
       "tab": "正式直充設定",
       "title": "Avanfinity 正式直充設定",
-      "subtitle": "管理 Avanfinity GPT Direct 正式商戶憑證、自動開卡卡頭、單筆美元成本止損上限、開售開關與目錄同步參數。儲存後即刻生效。",
+      "subtitle": "管理 Avanfinity GPT Direct 正式商戶憑證、自動開卡卡頭、單筆美元成本止損上限、開售開關與目錄同步參數。",
       "sourceDatabase": "目前生效：後台資料庫設定",
       "sourceDefault": "目前生效：系統預設設定",
       "sourceError": "目前狀態：設定讀取或解密異常（已安全停售）",
@@ -423,6 +424,7 @@ export const avanfinityMessages = {
         "productCodeHint": "必須選擇未受限且在 Avanfinity 目錄中允許開卡的卡頭，否則無法開售。",
         "maxCostCents": "單筆成本上限（USD cents）",
         "maxCostHint": "包含服務費 + 開卡費 + 儲值費 + 新卡儲值的總美元上限（單位：美分，目前約 ${usd} USD）。需大於 0 才可開售。",
+        "openFeeSharesHint": "儲存後，下次同步目錄時，訂閱成本和自動售價依所選帳號數均攤開卡費。點數商品、服務費及儲值費仍按全額計算。實際扣款與單筆成本上限按全額檢核。",
         "salesEnabled": "啟用 Avanfinity 直充新購",
         "salesEnabledHint": "預設關閉；僅控制新訂單下單，關閉後已付款訂單的授權與查單仍會正常完成。"
       },
@@ -698,7 +700,7 @@ export const avanfinityMessages = {
     "direct": {
       "tab": "Live Direct Config",
       "title": "Avanfinity Direct Configuration",
-      "subtitle": "Manage production Avanfinity GPT Direct merchant credentials, auto-card product, per-order USD cost cap, sales switch, and catalog sync intervals. Saved changes apply immediately.",
+      "subtitle": "Manage production Avanfinity GPT Direct merchant credentials, auto-card product, per-order USD cost cap, sales switch, and catalog sync intervals.",
       "sourceDatabase": "Active: Admin database",
       "sourceDefault": "Active: Default settings",
       "sourceError": "Status: Config load/decrypt error (sales fail-closed)",
@@ -769,6 +771,7 @@ export const avanfinityMessages = {
         "productCodeHint": "Must match an unrestricted card product from the Avanfinity catalog.",
         "maxCostCents": "Max Cost Cap (USD cents)",
         "maxCostHint": "Total USD cap including service fee, card opening fee, funding fee, and card load (currently ~${usd} USD). Must be > 0 to enable sales.",
+        "openFeeSharesHint": "After saving, the next catalog sync splits the card opening fee across these accounts for estimated subscription costs and automatic pricing. Credit packs, service fees, funding fees, actual charges and per-order cost checks still use full amounts.",
         "salesEnabled": "Enable Avanfinity Direct Sales",
         "salesEnabledHint": "Disabled by default. Controls new checkouts only; already-paid orders continue fulfillment and polling."
       },

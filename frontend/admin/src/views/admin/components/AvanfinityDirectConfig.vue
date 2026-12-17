@@ -12,6 +12,7 @@ import { useAdminAuthStore } from '@/stores/auth'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Switch } from '@/components/ui/switch'
 import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -67,6 +68,7 @@ const form = reactive({
   app_secret: '',
   clear_credentials: false,
   product_code: '',
+  open_fee_shares: 3,
   max_cost_cents: 0,
   sales_enabled: false,
   catalog_ttl_seconds: 3600,
@@ -148,6 +150,7 @@ const applyConfigData = (data: AvanfinityDirectConfigData) => {
   form.app_secret = ''
   form.clear_credentials = false
   form.product_code = data.product_code || ''
+  form.open_fee_shares = data.open_fee_shares === 1 || data.open_fee_shares === 2 ? data.open_fee_shares : 3
   form.max_cost_cents = Number(data.max_cost_cents || 0)
   form.sales_enabled = Boolean(data.sales_enabled)
   form.catalog_ttl_seconds = Number(data.catalog_ttl_seconds || 3600)
@@ -194,6 +197,7 @@ const buildPayload = (): AvanfinityDirectConfigUpdatePayload => {
   const payload: AvanfinityDirectConfigUpdatePayload = {
     api_base_url: form.api_base_url.trim(),
     product_code: form.product_code.trim(),
+    open_fee_shares: form.open_fee_shares,
     max_cost_cents: Math.max(0, Math.trunc(Number(form.max_cost_cents) || 0)),
     sales_enabled: form.sales_enabled,
     catalog_ttl_seconds: Math.trunc(Number(form.catalog_ttl_seconds) || 3600),
@@ -554,6 +558,31 @@ onMounted(reload)
         </div>
       </div>
 
+      <div class="flex flex-col gap-3 rounded-md border bg-muted/30 p-4 lg:flex-row lg:items-center lg:justify-between">
+        <div class="space-y-1">
+          <h3 id="avanfinity-open-fee-shares-label" class="text-sm font-medium">{{ t('kafuda.config.policy.openFeeShares') }}</h3>
+          <p id="avanfinity-open-fee-shares-hint" class="text-xs leading-relaxed text-muted-foreground">
+            {{ t('avanfinity.direct.policy.openFeeSharesHint') }}
+          </p>
+        </div>
+        <RadioGroup
+          id="avanfinity-open-fee-shares"
+          v-model="form.open_fee_shares"
+          orientation="horizontal"
+          aria-labelledby="avanfinity-open-fee-shares-label"
+          aria-describedby="avanfinity-open-fee-shares-hint"
+          :disabled="!canUpdate || loading || saving"
+          class="shrink-0 grid-cols-3 gap-1.5 sm:flex sm:gap-2"
+        >
+          <Label v-for="count in [1, 2, 3]" :key="count"
+            class="flex flex-col items-center gap-2 rounded-md border px-1 py-2 text-center text-xs sm:flex-row sm:px-3"
+            :class="[form.open_fee_shares === count ? 'border-primary bg-primary/5 text-primary' : 'bg-background', canUpdate && 'cursor-pointer']">
+            <RadioGroupItem :value="count" />
+            {{ t('kafuda.config.policy.openFeeSharesChoice', { count }) }}
+          </Label>
+        </RadioGroup>
+      </div>
+
       <div class="border-t pt-4">
         <div class="flex items-start justify-between gap-4 rounded-md border p-4">
           <div class="space-y-1">
@@ -619,6 +648,7 @@ onMounted(reload)
 
     <KafudaCatalogSnapshot
       v-if="canReadCatalog"
+      show-open-fee-shares
       :title="t('avanfinity.direct.catalogTitle')"
       :catalog="catalog"
       :loading="catalogLoading"

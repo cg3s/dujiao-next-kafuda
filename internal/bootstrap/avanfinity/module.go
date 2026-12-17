@@ -58,7 +58,7 @@ func NewModule(db *gorm.DB, appKey string, workerReady func(context.Context) boo
 	fxRates := kafuda.NewFXClient("", nil)
 	pricedStore := &pricedDirectStore{DirectStore: store, db: db}
 	catalog := app.NewDirectCatalogService(pricedStore, initial.Gateway, d.DefaultDirectProfile, initial.Config.CatalogTTL()).WithPricingFX(fxRates)
-	catalog.ApplyRuntime(initial.Gateway, initial.Config.ProductCode, initial.Config.CatalogTTL())
+	catalog.ApplyRuntime(initial.Gateway, initial.Config)
 	commerce := app.NewDirectCommerceService(app.DirectCommerceOptions{
 		Catalog:      catalog,
 		SalesEnabled: initial.Config.SalesEnabled && initial.Gateway != nil && !initial.LoadError,
@@ -93,7 +93,7 @@ func (m *Module) applySnapshot(snap app.DirectConfigSnapshot) {
 	commerce := m.Commerce
 	m.mu.Unlock()
 	if catalog != nil {
-		catalog.ApplyRuntime(snap.Gateway, snap.Config.ProductCode, snap.Config.CatalogTTL())
+		catalog.ApplyRuntime(snap.Gateway, snap.Config)
 	}
 	if commerce != nil {
 		commerce.UpdatePolicy(

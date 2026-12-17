@@ -220,6 +220,7 @@ func (h *DirectAdminHandler) buildConfigResponse(ctx context.Context, snap app.D
 		"app_id_suffix":                    cfg.AppIDSuffix,
 		"key_ready":                        h.Config != nil && h.Config.KeyReady(),
 		"product_code":                     cfg.ProductCode,
+		"open_fee_shares":                  cfg.OpenFeeShares,
 		"max_cost_cents":                   cfg.MaxCostCents,
 		"sales_enabled":                    cfg.SalesEnabled,
 		"catalog_ttl_seconds":              cfg.CatalogTTLSeconds,

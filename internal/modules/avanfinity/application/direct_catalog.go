@@ -18,12 +18,18 @@ import (
 
 const DefaultVisitCatalogSyncMinInterval = time.Hour
 
+// DirectCatalogPricing affects storefront estimates only, never the card debit or cost cap.
+type DirectCatalogPricing struct {
+	ProductCode   string
+	OpenFeeShares int
+}
+
 type DirectCatalogService struct {
 	store          c.DirectStore
 	fxRates        c.FXRateProvider
 	configMu       sync.RWMutex
 	gateway        c.DirectGateway
-	productCode    string
+	pricing        DirectCatalogPricing
 	profile        string
 	ttl            time.Duration
 	refreshMu      sync.Mutex
@@ -43,14 +49,14 @@ func (s *DirectCatalogService) WithPricingFX(provider c.FXRateProvider) *DirectC
 	return s
 }
 
-func (s *DirectCatalogService) ApplyRuntime(gateway c.DirectGateway, productCode string, ttl time.Duration) {
+func (s *DirectCatalogService) ApplyRuntime(gateway c.DirectGateway, cfg DirectRuntimeConfig) {
 	if s == nil {
 		return
 	}
 	s.configMu.Lock()
 	s.gateway = gateway
-	s.productCode = strings.TrimSpace(productCode)
-	s.ttl = ttl
+	s.pricing = DirectCatalogPricing{ProductCode: strings.TrimSpace(cfg.ProductCode), OpenFeeShares: cfg.OpenFeeShares}
+	s.ttl = cfg.CatalogTTL()
 	s.configMu.Unlock()
 	if s.refreshMu.TryLock() {
 		s.nextRefresh = time.Time{}
@@ -59,11 +65,11 @@ func (s *DirectCatalogService) ApplyRuntime(gateway c.DirectGateway, productCode
 	}
 }
 
-func (s *DirectCatalogService) runtime() (c.DirectGateway, string, time.Duration) {
+func (s *DirectCatalogService) runtime() (c.DirectGateway, DirectCatalogPricing, time.Duration) {
 	s.configMu.RLock()
-	gw, code, ttl := s.gateway, s.productCode, s.ttl
+	gw, pricing, ttl := s.gateway, s.pricing, s.ttl
 	s.configMu.RUnlock()
-	return gw, code, ttl
+	return gw, pricing, ttl
 }
 
 func (s *DirectCatalogService) Cached(ctx context.Context) (*d.DirectCatalog, error) {
@@ -78,9 +84,12 @@ func (s *DirectCatalogService) Cached(ctx context.Context) (*d.DirectCatalog, er
 // database transaction, computes per-(plan, country) CNY estimated costs using the
 // selected card product's fee formula, and atomically persists the snapshot.
 func (s *DirectCatalogService) Sync(ctx context.Context) (*d.DirectCatalog, error) {
-	gateway, selectedCardCode, ttl := s.runtime()
+	gateway, pricing, ttl := s.runtime()
 	if gateway == nil || s.profile == "" || ttl <= 0 {
 		return nil, d.ErrDirectInvalidCatalog
+	}
+	if pricing.OpenFeeShares < 0 || pricing.OpenFeeShares > 3 {
+		return nil, ErrDirectConfigInvalid
 	}
 	started := time.Now().UTC()
 	plansData, err := gateway.Plans(ctx)
@@ -107,7 +116,7 @@ func (s *DirectCatalogService) Sync(ctx context.Context) (*d.DirectCatalog, erro
 		}
 	}
 
-	catalog := BuildDirectCatalog(s.profile, plansData, cardsData, observedQuotes, selectedCardCode, rates, started, started.Add(ttl))
+	catalog := BuildDirectCatalog(s.profile, plansData, cardsData, observedQuotes, pricing, rates, started, started.Add(ttl))
 	for _, opt := range catalog.Options {
 		opt.CostBreakdown.SetFXMetadata(s.fxRates, fxUpdatedAt)
 	}
@@ -141,7 +150,7 @@ func BuildDirectCatalog(
 	plansData c.LivePlansData,
 	cardsData []c.LiveCardProduct,
 	observed []d.Reference,
-	selectedCardCode string,
+	pricing DirectCatalogPricing,
 	ratesToCNY map[string]float64,
 	syncedAt, expiresAt time.Time,
 ) *d.DirectCatalog {
@@ -150,7 +159,7 @@ func BuildDirectCatalog(
 	for _, raw := range cardsData {
 		card := toDomainCardProduct(raw)
 		cards = append(cards, card)
-		if selectedCardCode != "" && card.ProductCode == selectedCardCode && !card.Restricted {
+		if pricing.ProductCode != "" && card.ProductCode == pricing.ProductCode && !card.Restricted {
 			copied := card
 			activeCard = &copied
 		}
@@ -178,9 +187,15 @@ func BuildDirectCatalog(
 		}
 		enabledAny = true
 		productKind := "gpt"
+		shares := pricing.OpenFeeShares
+		if shares == 0 {
+			shares = defaultDirectOpenFeeShares
+		}
 		if strings.HasPrefix(plan.Key, "credits_") {
 			productKind = "gpt_credits"
+			shares = 1
 		}
+		n := decimal.NewFromInt(int64(shares))
 		serviceFeeDec, serviceFeeErr := decimal.NewFromString(strings.TrimSpace(plan.ServiceFee))
 		for _, region := range plansData.Regions {
 			opt := d.DirectCatalogOption{
@@ -225,11 +240,11 @@ func BuildDirectCatalog(
 				// Selected card cannot fund this plan (e.g. funding exceeds card maxAmount).
 				opt.Available = false
 			} else if usdToCNY > 0 && !math.IsInf(usdToCNY, 0) {
-				// Round the combined cost only once. The displayed components
-				// are independently rounded and must never drive SKU repricing.
+				// Divide only the opening fee. Keep thirds exact through FX conversion
+				// and round the combined cost independently of the displayed amounts.
 				rate := decimal.NewFromFloat(usdToCNY)
-				totalCostUSD := amountUSD.Add(serviceFeeDec).Add(openFee).Add(fundingFee)
-				val, _ := totalCostUSD.Mul(rate).Round(2).Float64()
+				perOrderUSD := amountUSD.Add(serviceFeeDec).Add(fundingFee)
+				val, _ := perOrderUSD.Mul(n).Add(openFee).Mul(rate).DivRound(n, 2).Float64()
 				if val > 0 && !math.IsInf(val, 0) {
 					opt.EstimatedCostCNY = &val
 					opt.CostBreakdown = &money.CostBreakdown{
@@ -242,7 +257,8 @@ func BuildDirectCatalog(
 						opt.CostBreakdown.ServiceFeeCNY = new(money.FromDecimal(serviceFeeDec.Mul(rate)))
 					}
 					if activeCard != nil {
-						opt.CostBreakdown.OpenFeeCNY = new(money.FromDecimal(openFee.Mul(rate)))
+						opt.CostBreakdown.OpenFeeCNY = new(money.FromDecimal(openFee.Mul(rate).DivRound(n, 2)))
+						opt.CostBreakdown.OpenFeeShares = shares
 						opt.CostBreakdown.FundingFeeCNY = new(money.FromDecimal(fundingFee.Mul(rate)))
 					}
 				}

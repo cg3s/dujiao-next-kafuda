@@ -574,6 +574,7 @@ export interface AvanfinityDirectConfigData {
   app_id_suffix: string
   key_ready: boolean
   product_code: string
+  open_fee_shares?: number
   max_cost_cents: number
   sales_enabled: boolean
   catalog_ttl_seconds: number
@@ -601,6 +602,7 @@ export interface AvanfinityDirectConfigUpdatePayload {
   app_secret?: string
   clear_credentials?: boolean
   product_code?: string
+  open_fee_shares?: number
   max_cost_cents?: number
   sales_enabled?: boolean
   catalog_ttl_seconds?: number

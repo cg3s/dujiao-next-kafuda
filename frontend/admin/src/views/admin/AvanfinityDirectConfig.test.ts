@@ -12,8 +12,9 @@ const adminAPI = vi.hoisted(() => ({
   syncAvanfinityDirectCatalog: vi.fn(),
 }))
 
+const hasPermission = vi.hoisted(() => vi.fn((_permission: string) => true))
 vi.mock('@/api/admin', () => ({ adminAPI }))
-vi.mock('@/stores/auth', () => ({ useAdminAuthStore: () => ({ hasPermission: () => true }) }))
+vi.mock('@/stores/auth', () => ({ useAdminAuthStore: () => ({ hasPermission }) }))
 vi.mock('@/utils/notify', () => ({ notifySuccess: vi.fn(), notifyError: vi.fn() }))
 
 const flush = async () => {
@@ -23,6 +24,9 @@ const flush = async () => {
 
 let host: HTMLElement
 let teardown: (() => void) | undefined
+
+const findButton = (text: string) =>
+  Array.from(host.querySelectorAll('button')).find(b => b.textContent?.trim() === text)
 
 async function mountConfig() {
   host = document.createElement('div')
@@ -110,10 +114,11 @@ const catalogFixture = (cost = 185.5) => ({
 describe('AvanfinityDirectConfig', () => {
   beforeEach(() => {
     vi.resetAllMocks()
+    hasPermission.mockReturnValue(true)
     adminAPI.getAvanfinityDirectConfig.mockResolvedValue(configFixture())
     adminAPI.getAvanfinityDirectCatalog.mockResolvedValue(catalogFixture())
     adminAPI.updateAvanfinityDirectConfig.mockImplementation(async (payload: Record<string, unknown>) =>
-      configFixture({ product_code: payload.product_code, sales_enabled: payload.sales_enabled, version: 3 }),
+      configFixture({ product_code: payload.product_code, sales_enabled: payload.sales_enabled, open_fee_shares: payload.open_fee_shares, version: 3 }),
     )
     adminAPI.syncAvanfinityDirectCatalog.mockResolvedValue(catalogFixture(192))
   })
@@ -128,9 +133,6 @@ describe('AvanfinityDirectConfig', () => {
     expect(host.textContent).toContain(i18n.global.t('avanfinity.direct.salesBlockReasons.sales_disabled'))
     expect(host.textContent).toContain('AV-PLUS-US')
 
-    const findButton = (text: string) =>
-      Array.from(host.querySelectorAll('button')).find(b => b.textContent?.trim() === text)
-
     // Pick the second card from the cards table.
     findButton(i18n.global.t('avanfinity.direct.actions.useCard'))!.click()
     await nextTick()
@@ -142,6 +144,7 @@ describe('AvanfinityDirectConfig', () => {
     expect(adminAPI.updateAvanfinityDirectConfig).toHaveBeenCalledTimes(1)
     const payload = adminAPI.updateAvanfinityDirectConfig.mock.calls[0]?.[0] as Record<string, unknown>
     expect(payload.product_code).toBe('AV_CARD_02')
+    expect(payload.open_fee_shares).toBe(3)
     expect(payload).not.toHaveProperty('app_id')
     expect(payload).not.toHaveProperty('app_secret')
 
@@ -150,6 +153,47 @@ describe('AvanfinityDirectConfig', () => {
     await flush()
     expect(adminAPI.syncAvanfinityDirectCatalog).toHaveBeenCalledTimes(1)
     expect(host.textContent).toContain('192.00')
+  })
+
+  it('saves the share count without relabeling the snapshot until catalog sync', async () => {
+    const snapshot = (count: number, amount: string) => {
+      const option = catalogFixture().data.data.options[0]!
+      return { data: { data: { enabled: true, stale: false, options: [
+        { ...option, cost_breakdown: { open_fee_cny: amount, open_fee_shares: count } },
+        { ...option, sku_code: 'AV-CREDITS-US', plan: 'credits_250', cost_breakdown: { open_fee_cny: '7.20', open_fee_shares: 1 } },
+      ] } } }
+    }
+    adminAPI.getAvanfinityDirectCatalog.mockResolvedValue(snapshot(3, '2.40'))
+    adminAPI.syncAvanfinityDirectCatalog.mockResolvedValue(snapshot(2, '3.60'))
+    await mountConfig()
+    const choices = host.querySelectorAll<HTMLButtonElement>('#avanfinity-open-fee-shares [role="radio"]')
+    expect(choices).toHaveLength(3)
+    expect(choices[2]!.getAttribute('aria-checked')).toBe('true')
+    choices[1]!.click()
+    await flush()
+    findButton(i18n.global.t('avanfinity.direct.actions.save'))!.click()
+    await flush()
+    expect(adminAPI.updateAvanfinityDirectConfig).toHaveBeenCalledWith(expect.objectContaining({ open_fee_shares: 2 }))
+    expect(choices[1]!.getAttribute('aria-checked')).toBe('true')
+    expect(adminAPI.syncAvanfinityDirectCatalog).not.toHaveBeenCalled()
+    const fees = () => [...host.querySelectorAll('section[aria-labelledby="kafuda-catalog-title"] tbody td:nth-child(7)')]
+      .map(cell => cell.textContent?.trim())
+    const share = (count: number) => i18n.global.t('kafuda.config.catalog.sharedOpenFee', { count })
+    const full = i18n.global.t('kafuda.config.catalog.fullOpenFee')
+    expect(fees()).toEqual([`2.40 ${share(3)}`, `7.20 ${full}`])
+    adminAPI.getAvanfinityDirectConfig.mockResolvedValue(configFixture({ open_fee_shares: 2 }))
+    findButton(i18n.global.t('avanfinity.direct.actions.syncCatalog'))!.click()
+    await flush()
+    expect(fees()).toEqual([`3.60 ${share(2)}`, `7.20 ${full}`])
+  })
+
+  it('respects a saved full fee and read-only access', async () => {
+    hasPermission.mockImplementation(permission => permission !== 'PUT:/admin/avanfinity/direct/config')
+    adminAPI.getAvanfinityDirectConfig.mockResolvedValue(configFixture({ open_fee_shares: 1 }))
+    await mountConfig()
+    const choices = host.querySelectorAll<HTMLButtonElement>('#avanfinity-open-fee-shares [role="radio"]')
+    expect(choices[0]!.getAttribute('aria-checked')).toBe('true')
+    expect([...choices].every(choice => choice.disabled)).toBe(true)
   })
 
   it('shows the exact USD conversion, rounded CNY components and the independent snapshot total', async () => {
@@ -183,7 +227,7 @@ describe('AvanfinityDirectConfig', () => {
     expect(rows[1]!.textContent).toContain('19.54 USD')
     expect(rows[1]!.textContent).toContain('19.54416048 USD')
     const cells = (index: number) => [...rows[index]!.querySelectorAll('td')].map(cell => cell.textContent?.trim())
-    expect(cells(0).slice(4, 9)).toEqual(['140.72', '0.00', '2.14', '1.06', '143.93 CNY'])
+    expect(cells(0).slice(4, 9)).toEqual(['140.72', '0.00', `2.14 ${i18n.global.t('kafuda.config.catalog.fullOpenFee')}`, '1.06', '143.93 CNY'])
     expect(cells(2).slice(3, 9)).toEqual(['—', '—', '—', '—', '—', '—'])
   })
 
