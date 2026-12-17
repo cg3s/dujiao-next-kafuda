@@ -911,7 +911,16 @@ const salePriceForDisplay = (sku: SKUFormItem) => {
   let defaultPercent = activeDirectPercent.value
   let cap = activeDirectMaxMarkup.value
   if (isDirect.value) {
-    supply = directEstimatedCostCNY.value[directSKUKey(sku)]
+    const key = directSKUKey(sku)
+    const upstreamCost = directEstimatedCostCNY.value[key]
+    if (upstreamCost !== undefined) {
+      supply = upstreamCost
+    } else if (directAvailability.value[key] && sku.cost_price_amount !== '') {
+      const manualCost = Number(sku.cost_price_amount)
+      if (Number.isFinite(manualCost) && manualCost > 0) {
+        supply = manualCost
+      }
+    }
   } else if (isQuefa.value) {
     const key = quefaSKUKey(sku)
     const item = quefaProductsByCode.value.get(key)

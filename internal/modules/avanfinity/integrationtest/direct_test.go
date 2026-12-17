@@ -234,8 +234,8 @@ func TestDirectConfigEncryptSyncRepriceAndLifecycle(t *testing.T) {
 	if !cat.Enabled || len(cat.Options) != 4 {
 		t.Fatalf("expected 4 options (2 plans x 2 regions), got %d", len(cat.Options))
 	}
-	if opt, ok := cat.FindOption("pro_5x", "JP"); !ok || opt.Available {
-		t.Fatalf("unquoted pro_5x/JP should be present but unavailable: %+v", opt)
+	if opt, ok := cat.FindOption("pro_5x", "JP"); !ok || !opt.Available || opt.AmountUSD != "100.00" || opt.EstimatedLocalMinor != nil || opt.EstimatedCostCNY == nil || *opt.EstimatedCostCNY <= 0 {
+		t.Fatalf("pro_5x/JP without observed quote should fall back to plan expected USD baseline and stay available: %+v", opt)
 	}
 	plusUS, ok := cat.FindOption("plus", "US")
 	if !ok || !plusUS.Available || plusUS.EstimatedCostCNY == nil || *plusUS.EstimatedCostCNY <= 0 {
@@ -432,6 +432,77 @@ func TestClassifyUpstreamOrderConservativeRules(t *testing.T) {
 	}, now, now, time.Hour)
 	if declined.RechargeStage != avanfinitydomain.DirectStageManualDelivery || !declined.ReleaseActive {
 		t.Fatalf("unexpected declined classification: %+v", declined)
+	}
+}
+
+func TestBuildDirectCatalogAvailabilityWithoutObservedQuotes(t *testing.T) {
+	now := time.Now().UTC()
+	plans := avanfinitycontract.LivePlansData{
+		Version: 20261217,
+		Plans: []avanfinitycontract.LivePlanItem{
+			{Key: "go", Label: "Go", Enabled: true, Currency: "USD", ServiceFee: "0.50", Expected: nil},
+			{Key: "pro_5x", Label: "Pro 5x", Enabled: true, Currency: "USD", ServiceFee: "2.00", Expected: i64(10000)},
+			{Key: "pro_25x", Label: "Pro 25x", Enabled: true, Currency: "USD", ServiceFee: "5.00", Expected: i64(50000)},
+		},
+		Regions: []avanfinitydomain.Region{
+			{Country: "PH", Currency: "PHP"},
+			{Country: "US", Currency: "USD"},
+			{Country: "JP", Currency: "JPY"},
+		},
+	}
+	cards := []avanfinitycontract.LiveCardProduct{
+		{
+			Code:       "AV_CARD_01",
+			Name:       "Standard Card",
+			OpenFee:    "1.50",
+			Rate:       "0.02",
+			Min:        "5.00",
+			Max:        "500.00",
+			CanOpen:    true,
+			Restricted: false,
+		},
+	}
+	observed := []avanfinitydomain.Reference{
+		{Plan: "go", Country: "PH", Currency: "PHP", Amount: "267.86", USD: "4.60", ObservedAt: "2026-12-17T00:00:00Z"},
+	}
+	catalog := avanfinityapp.BuildDirectCatalog(
+		avanfinitydomain.DefaultDirectProfile,
+		plans,
+		cards,
+		observed,
+		"AV_CARD_01",
+		map[string]float64{"USD": 7.2},
+		now,
+		now.Add(time.Hour),
+	)
+
+	// Go PH has observed quote; Go US/JP have no observed quote and no expectedAmountMinor,
+	// yet remain available upstream without fabricating cross-region low costs.
+	goPH, ok := catalog.FindOption("go", "PH")
+	if !ok || !goPH.Available || goPH.EstimatedLocalMinor == nil || *goPH.EstimatedLocalMinor != 26786 || goPH.EstimatedCostCNY == nil || *goPH.EstimatedCostCNY <= 0 {
+		t.Fatalf("expected quoted go/PH with local price and CNY cost, got %+v", goPH)
+	}
+	for _, country := range []string{"US", "JP"} {
+		opt, ok := catalog.FindOption("go", country)
+		if !ok || !opt.Available || opt.EstimatedLocalMinor != nil || opt.EstimatedCostCNY != nil {
+			t.Fatalf("expected unquoted go/%s to remain available with empty cost estimate, got %+v", country, opt)
+		}
+	}
+
+	// Pro 5x uses plan expectedAmountMinor across all regions, setting EstimatedLocalMinor only for USD.
+	proUS, ok := catalog.FindOption("pro_5x", "US")
+	if !ok || !proUS.Available || proUS.AmountUSD != "100.00" || proUS.EstimatedLocalMinor == nil || *proUS.EstimatedLocalMinor != 10000 || proUS.EstimatedCostCNY == nil || *proUS.EstimatedCostCNY <= 0 {
+		t.Fatalf("expected pro_5x/US to use expected USD baseline with local minor, got %+v", proUS)
+	}
+	proJP, ok := catalog.FindOption("pro_5x", "JP")
+	if !ok || !proJP.Available || proJP.AmountUSD != "100.00" || proJP.EstimatedLocalMinor != nil || proJP.EstimatedCostCNY == nil || *proJP.EstimatedCostCNY <= 0 {
+		t.Fatalf("expected pro_5x/JP to use expected USD baseline without fake JPY minor, got %+v", proJP)
+	}
+
+	// Pro 25x ($500 + $3 funding = $503) exceeds selected card max ($500) -> unavailable.
+	pro25US, ok := catalog.FindOption("pro_25x", "US")
+	if !ok || pro25US.Available {
+		t.Fatalf("expected pro_25x/US exceeding card maxAmount to be unavailable, got %+v", pro25US)
 	}
 }
 

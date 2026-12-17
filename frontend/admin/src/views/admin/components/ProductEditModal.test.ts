@@ -1029,4 +1029,81 @@ describe('ProductEditModal Avanfinity Direct SKU edits', () => {
       }),
     ]))
   })
+
+  it('allows entering a manual cost to price and activate an available Avanfinity SKU without upstream quote', async () => {
+    api.getProduct.mockResolvedValue({
+      data: {
+        data: {
+          id: 22,
+          slug: 'chatgpt-go-avanfinity',
+          title: { 'zh-CN': 'ChatGPT Go Avanfinity' },
+          category_id: 1,
+          fulfillment_type: 'avanfinity',
+          avanfinity_pricing: { percent: '10', max_markup: '40' },
+          skus: [{
+            id: 221,
+            sku_code: 'AV-GO-PH',
+            spec_values: { plan: 'go', country: 'PH', 'zh-CN': 'Go (PH)' },
+            price_amount: 40,
+            cost_price_amount: 36.06,
+            direct_cost_configured: true,
+            direct_catalog_revision: 1,
+            is_active: true,
+          }],
+        },
+      },
+    })
+    api.getAvanfinityDirectCatalog.mockResolvedValue({
+      data: {
+        data: {
+          enabled: true,
+          stale: false,
+          options: [
+            { sku_code: 'AV-GO-PH', plan: 'go', country: 'PH', label: 'Go', available: true, catalog_revision: 1, estimated_cost_cny: 36.06 },
+            { sku_code: 'AV-GO-US', plan: 'go', country: 'US', label: 'Go', available: true, catalog_revision: 1 },
+          ],
+        },
+      },
+    })
+
+    const context = mountModal()
+    context.productId = 22
+    context.open = true
+    await flushRequests()
+
+    const codeInputs = [...host.querySelectorAll<HTMLInputElement>('input[placeholder="admin.products.form.skuCodePlaceholder"]')]
+    const usIndex = codeInputs.findIndex(input => input.value === 'AV-GO-US')
+    expect(usIndex).toBeGreaterThanOrEqual(0)
+
+    const priceInputs = [...host.querySelectorAll<HTMLInputElement>('input[aria-label="admin.products.form.skuPrice"]')]
+    const costInputs = [...host.querySelectorAll<HTMLInputElement>('input[placeholder="admin.products.form.skuCostPricePlaceholder"]')]
+    const usCost = costInputs[usIndex]!
+    const usPrice = priceInputs[usIndex]!
+    const usSwitch = usPrice.closest('.rounded-lg')?.querySelector<HTMLButtonElement>('button[role="switch"]')
+
+    expect(usCost.disabled).toBe(false)
+    expect(usPrice.value).toBe('0')
+    expect(usSwitch?.disabled).toBe(true)
+
+    usCost.value = '60'
+    usCost.dispatchEvent(new Event('input', { bubbles: true }))
+    await nextTick()
+
+    expect(usPrice.value).toBe('66')
+    expect(usSwitch?.disabled).toBe(false)
+
+    usSwitch!.click()
+    await nextTick()
+    expect(usSwitch?.getAttribute('aria-checked')).toBe('true')
+
+    const payload = submitUpdate()
+    expect(payload.skus).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        sku_code: 'AV-GO-US',
+        cost_price_amount: 60,
+        is_active: true,
+        direct_catalog_revision: 1,
+      }),
+    ]))
+  })
 })

@@ -471,6 +471,38 @@ func TestPriceKafudaInputsUsesCatalogCostEvenWithStaleFormValues(t *testing.T) {
 	}
 }
 
+func TestPriceKafudaInputsFallsBackToManualCostWhenAutomaticPricingLacksQuote(t *testing.T) {
+	options := []kafudacontract.SKUOption{
+		{Plan: "go", Country: "US", Available: true, AutomaticPricing: true},
+		{Plan: "go", Country: "JP", Available: true, AutomaticPricing: false},
+	}
+	rule := &productdomain.DirectPricing{
+		Percent:   decimal.NewFromInt(10),
+		MaxMarkup: decimal.NewFromInt(150),
+	}
+	inputs := []ProductSKUInput{
+		{
+			SpecValuesJSON:    map[string]interface{}{"plan": "go", "country": "US"},
+			CostPriceAmount:   decimal.NewFromInt(60),
+			CostPriceProvided: true,
+			PriceAmount:       decimal.Zero,
+		},
+		{
+			SpecValuesJSON:    map[string]interface{}{"plan": "go", "country": "JP"},
+			CostPriceAmount:   decimal.NewFromInt(60),
+			CostPriceProvided: true,
+			PriceAmount:       decimal.NewFromInt(100),
+		},
+	}
+	priceKafudaInputs(rule, inputs, options)
+	if !inputs[0].PriceAmount.Equal(decimal.NewFromInt(66)) {
+		t.Fatalf("expected auto-priced manual cost SKU = 66, got %s", inputs[0].PriceAmount)
+	}
+	if !inputs[1].PriceAmount.Equal(decimal.NewFromInt(100)) {
+		t.Fatalf("expected manual-pricing SKU price preserved at 100, got %s", inputs[1].PriceAmount)
+	}
+}
+
 func TestPrepareDirectSKUsDefaultsAndCustomEdits(t *testing.T) {
 	option := kafudacontract.SKUOption{
 		CatalogRevision: 2,

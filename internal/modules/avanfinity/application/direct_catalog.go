@@ -182,6 +182,7 @@ func BuildDirectCatalog(
 				Country:       region.Country,
 				Currency:      region.Currency,
 				ServiceFeeUSD: plan.ServiceFee,
+				Available:     true,
 			}
 			exp := defaultCurrencyExponent(region.Currency)
 			opt.LocalExponent = &exp
@@ -205,17 +206,22 @@ func BuildDirectCatalog(
 				}
 			}
 
-			// Fallback: plan expectedAmountMinor when plan currency matches region currency.
-			if !hasUSD && plan.Expected != nil && *plan.Expected > 0 && strings.EqualFold(plan.Currency, region.Currency) {
-				minor := *plan.Expected
-				opt.EstimatedLocalMinor = &minor
-				major := decimal.New(minor, -int32(exp))
-				if strings.EqualFold(region.Currency, "USD") {
+			// Fallback: plan expectedAmountMinor provides a safe baseline across regions
+			// even before an observed quote exists for a specific checkout country.
+			if !hasUSD && plan.Expected != nil && *plan.Expected > 0 {
+				planCurrency := strings.ToUpper(strings.TrimSpace(plan.Currency))
+				planExp := defaultCurrencyExponent(planCurrency)
+				if strings.EqualFold(planCurrency, region.Currency) {
+					minor := *plan.Expected
+					opt.EstimatedLocalMinor = &minor
+				}
+				major := decimal.New(*plan.Expected, -int32(planExp))
+				if planCurrency == "USD" {
 					amountUSD = major
 					hasUSD = true
 					opt.AmountUSD = amountUSD.StringFixed(2)
-				} else if usdToCNY > 0 && ratesToCNY != nil && ratesToCNY[region.Currency] > 0 {
-					localCNY := major.Mul(decimal.NewFromFloat(ratesToCNY[region.Currency]))
+				} else if usdToCNY > 0 && ratesToCNY != nil && ratesToCNY[planCurrency] > 0 {
+					localCNY := major.Mul(decimal.NewFromFloat(ratesToCNY[planCurrency]))
 					amountUSD = localCNY.Div(decimal.NewFromFloat(usdToCNY)).Round(4)
 					if amountUSD.IsPositive() {
 						hasUSD = true
@@ -224,15 +230,17 @@ func BuildDirectCatalog(
 				}
 			}
 
-			if hasUSD && usdToCNY > 0 {
+			if hasUSD {
 				totalCostUSD, costOK := estimateTotalCostUSD(amountUSD, serviceFeeDec, activeCard)
-				if costOK {
+				if !costOK {
+					// Selected card cannot fund this plan (e.g. funding exceeds card maxAmount).
+					opt.Available = false
+				} else if usdToCNY > 0 {
 					cnyDec := totalCostUSD.Mul(decimal.NewFromFloat(usdToCNY)).Round(2)
 					if cnyDec.IsPositive() {
 						val, _ := cnyDec.Float64()
 						if val > 0 && !math.IsNaN(val) && !math.IsInf(val, 0) {
 							opt.EstimatedCostCNY = &val
-							opt.Available = true
 						}
 					}
 				}
