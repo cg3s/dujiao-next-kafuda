@@ -25,10 +25,18 @@ describe('Avanfinity simulation', () => {
   })
   it('opens disabled, then enables only the simulator with a versioned update', async () => {
     const config = { version: 0, enabled: false, budget_usd: '1000.0000', held_usd: '0', spent_usd: '0' }
-    requests.get.mockImplementation(async () => ({ data: { data: {
-      config, mode: 'mock', fulfillment_type: 'avanfinity', live_writes_enabled: false,
-      sales_enabled: false, fresh: false, options: [], products: [], orders: [],
-    } } }))
+    requests.get.mockImplementation(async (url: string) => {
+      if (url === '/admin/avanfinity/direct/config') {
+        return { data: { data: { api_base_url: 'https://www.avanfinity.com', config_source: 'default', version: 0, sales_enabled: false, configured: false, catalog_stale: true, catalog_options_count: 0, cards: [] } } }
+      }
+      if (url === '/admin/avanfinity/direct/catalog') {
+        return { data: { data: { options: [], cards: [], stale: true, configured: false } } }
+      }
+      return { data: { data: {
+        config, mode: 'mock', fulfillment_type: 'avanfinity', live_writes_enabled: false,
+        sales_enabled: false, fresh: false, options: [], products: [], orders: [],
+      } } }
+    })
     requests.put.mockImplementation(async () => { config.enabled = true; config.version++ })
     const host = document.createElement('div')
     document.body.appendChild(host)
@@ -37,6 +45,9 @@ describe('Avanfinity simulation', () => {
     try {
       await flush()
       const button = (key: string) => Array.from(host.querySelectorAll('button')).find(b => b.textContent?.trim() === i18n.global.t('avanfinity.' + key))
+      // Switch to Simulator tab from default Live Direct Config tab
+      button('live.simulator')!.click()
+      await flush()
       expect(button('create')).toBeUndefined()
       expect(button('sync')?.disabled).toBe(true)
       expect(requests.post).not.toHaveBeenCalled()

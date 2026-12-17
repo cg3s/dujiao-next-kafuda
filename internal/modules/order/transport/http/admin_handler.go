@@ -211,22 +211,23 @@ type AdminOrderDeliveryAssist struct {
 
 // AdminHandler 处理后台订单 HTTP。
 type AdminHandler struct {
-	orders          OrderQuery
-	users           UserDirectory
-	coupons         CouponLookup
-	promotions      PromotionLookup
-	payments        PaymentDirectory
-	channels        PaymentChannelDirectory
-	accounting      AccountingPolicy
-	refundExpired   func(*orderdomain.Order) (bool, error)
-	direct          AdminDirectStatusReader
-	completeDirect  func(childID, attemptID, adminID uint, confirmed bool) error
-	releaseDirect   func(childID, attemptID, adminID uint, confirmed bool) error
-	reconcileDirect func(context.Context, uint, uint, uint, uint64) error
-	confirmUpstream func(childID, attemptID, adminID uint, confirmed bool) error
-	deliveryAssist  AdminOrderDeliveryAssist
-	invoiceDelivery AdminInvoiceDelivery
-	invoiceLookup   AdminInvoiceLookup
+	orders              OrderQuery
+	users               UserDirectory
+	coupons             CouponLookup
+	promotions          PromotionLookup
+	payments            PaymentDirectory
+	channels            PaymentChannelDirectory
+	accounting          AccountingPolicy
+	refundExpired       func(*orderdomain.Order) (bool, error)
+	direct              AdminDirectStatusReader
+	completeDirect      func(childID, attemptID, adminID uint, confirmed bool) error
+	releaseDirect       func(childID, attemptID, adminID uint, confirmed bool) error
+	reconcileDirect     func(context.Context, uint, uint, uint, uint64) error
+	reconcileDirectUUID func(context.Context, uint, uint, uint, string) error
+	confirmUpstream     func(childID, attemptID, adminID uint, confirmed bool) error
+	deliveryAssist      AdminOrderDeliveryAssist
+	invoiceDelivery     AdminInvoiceDelivery
+	invoiceLookup       AdminInvoiceLookup
 }
 
 // SetDeliveryAssist 注入管理员代客访问/操作订单交付页所需的端口。
@@ -240,6 +241,13 @@ func (h *AdminHandler) SetDeliveryAssist(assist AdminOrderDeliveryAssist) {
 func (h *AdminHandler) SetInvoiceDelivery(delivery AdminInvoiceDelivery) {
 	if h != nil {
 		h.invoiceDelivery = delivery
+	}
+}
+
+// SetAvanfinityReconcile 注入 Avanfinity UUID 对账核验回调。
+func (h *AdminHandler) SetAvanfinityReconcile(fn func(context.Context, uint, uint, uint, string) error) {
+	if h != nil {
+		h.reconcileDirectUUID = fn
 	}
 }
 
@@ -372,12 +380,20 @@ func (h *AdminHandler) AdminReconcileDirect(c *gin.Context) {
 	if !bindAdminActionJSON(c, &input, true) {
 		return
 	}
-	upstreamID, err := strconv.ParseUint(input.UpstreamID, 10, 64)
-	if err != nil || upstreamID == 0 {
-		ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", nil)
+	trimmedID := strings.TrimSpace(input.UpstreamID)
+	if upstreamID, err := strconv.ParseUint(trimmedID, 10, 64); err == nil && upstreamID > 0 {
+		if h.reconcileDirect == nil {
+			ginutil.RespondError(c, response.CodeNotFound, "error.order_not_found", nil)
+			return
+		}
+		respondDirectManualAction(c, h.reconcileDirect(c.Request.Context(), childID, input.AttemptID, adminID, upstreamID))
 		return
 	}
-	respondDirectManualAction(c, h.reconcileDirect(c.Request.Context(), childID, input.AttemptID, adminID, upstreamID))
+	if h.reconcileDirectUUID != nil && len(trimmedID) == 36 {
+		respondDirectManualAction(c, h.reconcileDirectUUID(c.Request.Context(), childID, input.AttemptID, adminID, trimmedID))
+		return
+	}
+	ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", nil)
 }
 
 func (h *AdminHandler) applyDirectManualAction(c *gin.Context, action func(childID, attemptID, adminID uint, confirmed bool) error) {

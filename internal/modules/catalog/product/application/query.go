@@ -72,7 +72,7 @@ func (s *Service) ListPublic(categoryID, search string, page, pageSize int) ([]p
 func (s *Service) ListForChannel(categoryID string, exact bool, page, pageSize int) ([]productdomain.Product, int64, error) {
 	return s.listPublic(productcontract.ListFilter{
 		Page: page, PageSize: pageSize, CategoryID: categoryID,
-		ExcludeFulfillmentTypes: []string{constants.FulfillmentTypeKafudaGPT, constants.FulfillmentTypeQuefaHosted},
+		ExcludeFulfillmentTypes: []string{constants.FulfillmentTypeKafudaGPT, constants.FulfillmentTypeAvanfinity, constants.FulfillmentTypeQuefaHosted},
 	}, exact)
 }
 
@@ -114,7 +114,7 @@ func (s *Service) ListPublicForTenant(tenant reseller.TenantContext, resellerRep
 		OnlyActive:              true,
 		WithCategory:            true,
 		ExcludeProductIDs:       hiddenIDs,
-		ExcludeFulfillmentTypes: []string{constants.FulfillmentTypeKafudaGPT, constants.FulfillmentTypeQuefaHosted},
+		ExcludeFulfillmentTypes: []string{constants.FulfillmentTypeKafudaGPT, constants.FulfillmentTypeAvanfinity, constants.FulfillmentTypeQuefaHosted},
 	}
 	return s.products.List(filter)
 }
@@ -128,7 +128,7 @@ func (s *Service) ListForUpstreamSync(updatedAfter *time.Time, includeInactive b
 		OnlyActive:              !includeInactive,
 		WithCategory:            true,
 		UpdatedAfter:            updatedAfter,
-		ExcludeFulfillmentTypes: []string{constants.FulfillmentTypeKafudaGPT, constants.FulfillmentTypeQuefaHosted},
+		ExcludeFulfillmentTypes: []string{constants.FulfillmentTypeKafudaGPT, constants.FulfillmentTypeAvanfinity, constants.FulfillmentTypeQuefaHosted},
 	}
 	if categoryID != 0 {
 		filter.CategoryIDs = []uint{categoryID}

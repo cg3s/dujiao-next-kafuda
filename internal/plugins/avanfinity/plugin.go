@@ -20,18 +20,25 @@ type Plugin struct{}
 
 func (Plugin) Name() string            { return constants.FulfillmentTypeAvanfinity }
 func (Plugin) FulfillmentType() string { return constants.FulfillmentTypeAvanfinity }
-func (Plugin) Init(db *gorm.DB, cfg *config.Config, _ ordercontract.Store, _ *queue.Client) (any, error) {
+func (Plugin) Init(db *gorm.DB, cfg *config.Config, _ ordercontract.Store, queueClient *queue.Client) (any, error) {
 	var key string
 	if cfg != nil {
 		key = cfg.App.SecretKey
 	}
-	return wiring.NewWithSettings(db, key), nil
+	return wiring.NewModule(db, key, queueClient.AvanfinityWorkerReady), nil
 }
 func (Plugin) AutoMigrateModels() []any   { return gormstore.Models() }
 func (Plugin) PostMigrate(*gorm.DB) error { return nil }
 func (Plugin) RegisterAdminRoutes(authorized gin.IRoutes, instance any) {
-	svc, _ := instance.(*app.Service)
-	transport.RegisterAdminRoutes(authorized, svc)
+	switch v := instance.(type) {
+	case *wiring.Module:
+		if v != nil {
+			transport.RegisterAdminRoutes(authorized, v.Service)
+			transport.RegisterDirectAdminRoutes(authorized, wiring.NewDirectAdminHandler(v))
+		}
+	case *app.Service:
+		transport.RegisterAdminRoutes(authorized, v)
+	}
 }
 func (Plugin) RBACRules() []directfulfillment.RBACRule {
 	rules := []directfulfillment.RBACRule{
@@ -41,6 +48,13 @@ func (Plugin) RBACRules() []directfulfillment.RBACRule {
 		{Role: "integration", Object: "/admin/avanfinity/live/webhook", Action: "PUT"},
 		{Role: "integration", Object: "/admin/avanfinity/live/webhook/events", Action: "GET"},
 		{Role: "integration", Object: "/admin/avanfinity/live/webhook/retry", Action: "POST"},
+		{Role: "integration", Object: "/admin/avanfinity/direct/config", Action: "GET"},
+		{Role: "integration", Object: "/admin/avanfinity/direct/config", Action: "PUT"},
+		{Role: "integration", Object: "/admin/avanfinity/direct/config/test", Action: "POST"},
+		{Role: "integration", Object: "/admin/avanfinity/direct/catalog", Action: "GET"},
+		{Role: "integration", Object: "/admin/avanfinity/direct/catalog/sync", Action: "POST"},
+		{Role: "operations", Object: "/admin/avanfinity/direct/catalog", Action: "GET"},
+		{Role: "operations", Object: "/admin/avanfinity/direct/catalog/sync", Action: "POST"},
 	}
 	for _, path := range []string{"config", "plans", "products", "quotes", "balance", "orders", "orders/:id"} {
 		rules = append(rules, directfulfillment.RBACRule{Role: "integration", Object: "/admin/avanfinity/live/" + path, Action: "GET"})

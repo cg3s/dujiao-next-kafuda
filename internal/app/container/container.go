@@ -2,6 +2,7 @@ package container
 
 import (
 	"github.com/dujiao-next/internal/authz"
+	avanfinitywiring "github.com/dujiao-next/internal/bootstrap/avanfinity"
 	enterprisewiring "github.com/dujiao-next/internal/bootstrap/enterprise"
 	kafudawiring "github.com/dujiao-next/internal/bootstrap/kafudagpt"
 	quefawiring "github.com/dujiao-next/internal/bootstrap/quefa"
@@ -93,6 +94,7 @@ import (
 // Container 声明应用运行期共享的依赖表面；具体构造过程按职责拆分在同包装配文件中。
 type Container struct {
 	KafudaGPT     *kafudawiring.Module
+	Avanfinity    *avanfinitywiring.Module
 	Quefa         *quefawiring.Module
 	SmsVerify     *smsverifywiring.Module
 	Enterprise    *enterprisewiring.Module

@@ -1,0 +1,167 @@
+import { createApp, nextTick } from 'vue'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import i18n from '@/i18n'
+import { avanfinityMessages } from '@/i18n/avanfinity'
+import AvanfinityDirectConfig from './components/AvanfinityDirectConfig.vue'
+
+const adminAPI = vi.hoisted(() => ({
+  getAvanfinityDirectConfig: vi.fn(),
+  updateAvanfinityDirectConfig: vi.fn(),
+  testAvanfinityDirectConfig: vi.fn(),
+  getAvanfinityDirectCatalog: vi.fn(),
+  syncAvanfinityDirectCatalog: vi.fn(),
+}))
+
+vi.mock('@/api/admin', () => ({ adminAPI }))
+vi.mock('@/stores/auth', () => ({ useAdminAuthStore: () => ({ hasPermission: () => true }) }))
+vi.mock('@/utils/notify', () => ({ notifySuccess: vi.fn(), notifyError: vi.fn() }))
+
+const flush = async () => {
+  await new Promise(resolve => setTimeout(resolve, 0))
+  await nextTick()
+}
+
+let host: HTMLElement
+let teardown: (() => void) | undefined
+
+async function mountConfig() {
+  host = document.createElement('div')
+  document.body.appendChild(host)
+  const app = createApp(AvanfinityDirectConfig)
+  app.use(i18n).mount(host)
+  teardown = () => {
+    app.unmount()
+    host.remove()
+  }
+  await flush()
+}
+
+const configFixture = (overrides: Record<string, unknown> = {}) => ({
+  data: {
+    data: {
+      api_base_url: 'https://www.avanfinity.com',
+      has_credentials: true,
+      app_id_suffix: 'a1b2c3',
+      key_ready: true,
+      product_code: 'AV_CARD_01',
+      max_cost_cents: 5000,
+      sales_enabled: false,
+      catalog_ttl_seconds: 3600,
+      catalog_refresh_interval_seconds: 0,
+      poll_interval_seconds: 10,
+      poll_review_after_seconds: 86400,
+      config_source: 'database',
+      version: 2,
+      configured: true,
+      gateway_config_invalid: false,
+      worker_ready: true,
+      sales_block_reason: 'sales_disabled',
+      catalog_stale: false,
+      catalog_enabled: true,
+      catalog_options_count: 1,
+      cards: [
+        {
+          product_code: 'AV_CARD_01',
+          name: 'Avanfinity Primary',
+          open_fee: '1.50',
+          recharge_rate: '0.02',
+          min_amount: '5.00',
+          max_amount: '500.00',
+          restricted: false,
+        },
+        {
+          product_code: 'AV_CARD_02',
+          name: 'Avanfinity Secondary',
+          open_fee: '1.00',
+          recharge_rate: '0.015',
+          min_amount: '5.00',
+          max_amount: '500.00',
+          restricted: false,
+        },
+      ],
+      ...overrides,
+    },
+  },
+})
+
+const catalogFixture = (cost = 185.5) => ({
+  data: {
+    data: {
+      enabled: true,
+      stale: false,
+      configured: true,
+      options: [
+        {
+          sku_code: 'AV-PLUS-US',
+          plan: 'plus',
+          country: 'US',
+          label: 'Plus',
+          currency: 'USD',
+          estimated_local_minor: 2000,
+          estimated_cost_cny: cost,
+          available: true,
+          catalog_revision: 1,
+        },
+      ],
+    },
+  },
+})
+
+describe('AvanfinityDirectConfig', () => {
+  beforeEach(() => {
+    vi.resetAllMocks()
+    adminAPI.getAvanfinityDirectConfig.mockResolvedValue(configFixture())
+    adminAPI.getAvanfinityDirectCatalog.mockResolvedValue(catalogFixture())
+    adminAPI.updateAvanfinityDirectConfig.mockImplementation(async (payload: Record<string, unknown>) =>
+      configFixture({ product_code: payload.product_code, sales_enabled: payload.sales_enabled, version: 3 }),
+    )
+    adminAPI.syncAvanfinityDirectCatalog.mockResolvedValue(catalogFixture(192))
+  })
+
+  afterEach(() => {
+    teardown?.()
+    teardown = undefined
+  })
+
+  it('loads config and catalog, selects a card, omits blank credentials on save, and syncs catalog', async () => {
+    await mountConfig()
+    expect(host.textContent).toContain(i18n.global.t('avanfinity.direct.salesBlockReasons.sales_disabled'))
+    expect(host.textContent).toContain('AV-PLUS-US')
+
+    const findButton = (text: string) =>
+      Array.from(host.querySelectorAll('button')).find(b => b.textContent?.trim() === text)
+
+    // Pick the second card from the cards table.
+    findButton(i18n.global.t('avanfinity.direct.actions.useCard'))!.click()
+    await nextTick()
+
+    // Save without typing app_id / app_secret -> credentials must be omitted.
+    findButton(i18n.global.t('avanfinity.direct.actions.save'))!.click()
+    await flush()
+
+    expect(adminAPI.updateAvanfinityDirectConfig).toHaveBeenCalledTimes(1)
+    const payload = adminAPI.updateAvanfinityDirectConfig.mock.calls[0]?.[0] as Record<string, unknown>
+    expect(payload.product_code).toBe('AV_CARD_02')
+    expect(payload).not.toHaveProperty('app_id')
+    expect(payload).not.toHaveProperty('app_secret')
+
+    // Sync catalog updates snapshot rows.
+    findButton(i18n.global.t('avanfinity.direct.actions.syncCatalog'))!.click()
+    await flush()
+    expect(adminAPI.syncAvanfinityDirectCatalog).toHaveBeenCalledTimes(1)
+    expect(host.textContent).toContain('192.00')
+  })
+
+  it('keeps all avanfinity.direct locale keys aligned across zh-CN, zh-TW, and en-US', () => {
+    const base = avanfinityMessages['zh-CN'].direct
+    const collectKeys = (obj: Record<string, unknown>, prefix = ''): string[] =>
+      Object.entries(obj).flatMap(([k, v]) =>
+        v && typeof v === 'object' ? collectKeys(v as Record<string, unknown>, `${prefix}${k}.`) : [`${prefix}${k}`],
+      ).sort()
+    const expected = collectKeys(base as unknown as Record<string, unknown>)
+    for (const locale of Object.values(avanfinityMessages)) {
+      expect(locale.type).toBeTruthy()
+      expect(collectKeys(locale.direct as unknown as Record<string, unknown>)).toEqual(expected)
+    }
+  })
+})

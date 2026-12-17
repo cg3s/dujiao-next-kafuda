@@ -11,11 +11,21 @@ import { simulator, type SimOrder, type SimProduct, type SimState } from '@/api/
 import { simulationActions, type SimulationAction } from '../../../../shared/avanfinitySimulation'
 import AvanfinityProductEditor from './components/AvanfinityProductEditor.vue'
 import AvanfinityLive from './components/AvanfinityLive.vue'
+import AvanfinityDirectConfig from './components/AvanfinityDirectConfig.vue'
 
 const { t } = useI18n()
 const auth = useAdminAuthStore()
 const can = (path: string, method = 'POST') => auth.hasPermission(method + ':/admin/avanfinity/' + path)
-const showLive = ref(false)
+const canDirect = computed(() => can('direct/config', 'GET'))
+const canLive = computed(() => can('live/config', 'GET'))
+const activeTab = ref<'direct' | 'live' | 'sim'>(canDirect.value ? 'direct' : 'sim')
+const tabItems = computed(() => {
+  const list: Array<{ id: 'direct' | 'live' | 'sim'; label: string }> = []
+  if (canDirect.value) list.push({ id: 'direct', label: t('avanfinity.direct.tab') })
+  if (canLive.value) list.push({ id: 'live', label: t('avanfinity.live.tab') })
+  list.push({ id: 'sim', label: t('avanfinity.live.simulator') })
+  return list
+})
 const state = ref<SimState>()
 const failed = ref(false)
 const busy = ref(false)
@@ -85,7 +95,18 @@ function locked(action: SimulationAction) {
 function advance(order: SimOrder, action: SimulationAction) {
   if (!locked(action)) void run(() => simulator.advance(order, action))
 }
-onMounted(() => run())
+function switchTab(tab: 'direct' | 'live' | 'sim') {
+  if (busy.value || editing.value) return
+  activeTab.value = tab
+  if (tab === 'sim' && !state.value) {
+    void run()
+  }
+}
+onMounted(() => {
+  if (activeTab.value === 'sim') {
+    void run()
+  }
+})
 </script>
 
 <template>
@@ -93,21 +114,22 @@ onMounted(() => run())
     <header class="flex flex-wrap items-center justify-between gap-3">
       <div class="flex flex-wrap items-center gap-3">
         <h1 class="text-2xl font-semibold tracking-tight">{{ t('avanfinity.title') }}</h1>
-        <span v-if="!showLive" class="inline-flex items-center gap-1.5 rounded-full border bg-muted px-3 py-1 text-xs font-medium">
+        <span v-if="activeTab === 'sim'" class="inline-flex items-center gap-1.5 rounded-full border bg-muted px-3 py-1 text-xs font-medium">
           <FlaskConical class="size-3.5" />{{ t('avanfinity.badge') }}
         </span>
       </div>
-      <Button v-if="!showLive" variant="outline" :disabled="busy || editing" @click="run()">
+      <Button v-if="activeTab === 'sim'" variant="outline" :disabled="busy || editing" @click="run()">
         <RefreshCw :class="{ 'animate-spin': busy }" />{{ t('avanfinity.refresh') }}
       </Button>
     </header>
-    <div v-if="can('live/config', 'GET')" class="inline-flex gap-1 rounded-xl bg-muted p-1">
-      <Button v-for="live in [false, true]" :key="String(live)" size="sm" :aria-pressed="live === showLive"
-        :variant="live === showLive ? 'outline' : 'ghost'" :disabled="busy || editing" @click="showLive = live">
-        {{ t(live ? 'avanfinity.live.tab' : 'avanfinity.live.simulator') }}
+    <div v-if="tabItems.length > 1" class="inline-flex flex-wrap gap-1 rounded-xl bg-muted p-1">
+      <Button v-for="tab in tabItems" :key="tab.id" size="sm" :aria-pressed="tab.id === activeTab"
+        :variant="tab.id === activeTab ? 'outline' : 'ghost'" :disabled="busy || editing" @click="switchTab(tab.id)">
+        {{ tab.label }}
       </Button>
     </div>
-    <AvanfinityLive v-if="showLive && can('live/config', 'GET')" />
+    <AvanfinityDirectConfig v-if="activeTab === 'direct' && canDirect" />
+    <AvanfinityLive v-else-if="activeTab === 'live' && canLive" />
     <template v-else>
     <p class="flex items-start gap-2 rounded-xl border bg-muted/40 px-4 py-3 text-sm">
       <ShieldCheck class="mt-0.5 size-4 shrink-0 text-emerald-600" />{{ t('avanfinity.warning') }}

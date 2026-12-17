@@ -86,12 +86,19 @@ type PublicHandler struct {
 	skuMappings  SKUMappingLookup
 	relatedPosts RelatedPostReader
 	direct       DirectAvailability
+	avanfinity   DirectAvailability
 	quefa        QuefaAvailability
 }
 
 func (h *PublicHandler) SetQuefaAvailability(q QuefaAvailability) {
 	if h != nil {
 		h.quefa = q
+	}
+}
+
+func (h *PublicHandler) SetAvanfinityAvailability(a DirectAvailability) {
+	if h != nil {
+		h.avanfinity = a
 	}
 }
 
@@ -235,34 +242,70 @@ func (h *PublicHandler) GetProductBySlug(c *gin.Context) {
 }
 
 func (h *PublicHandler) syncDirectCatalogOnVisit(c *gin.Context, tenant reseller.TenantContext, product *productdomain.Product) bool {
-	if h.direct == nil || product == nil || product.FulfillmentType != constants.FulfillmentTypeKafudaGPT ||
-		!tenant.IsMain || tenant.ResellerID != nil || tenant.Unavailable {
+	if product == nil || !tenant.IsMain || tenant.ResellerID != nil || tenant.Unavailable {
+		return false
+	}
+	var provider DirectAvailability
+	var logKey string
+	switch product.FulfillmentType {
+	case constants.FulfillmentTypeKafudaGPT:
+		provider = h.direct
+		logKey = "kafuda_product_visit_catalog_sync_failed"
+	case constants.FulfillmentTypeAvanfinity:
+		provider = h.avanfinity
+		logKey = "avanfinity_product_visit_catalog_sync_failed"
+	default:
+		return false
+	}
+	if provider == nil {
 		return false
 	}
 	syncCtx, cancel := context.WithTimeout(c.Request.Context(), directCatalogSyncTimeout)
 	defer cancel()
-	synced, err := h.direct.SyncCatalog(syncCtx)
+	synced, err := provider.SyncCatalog(syncCtx)
 	if err != nil {
 		// Never log raw upstream errors here; they may contain sensitive details.
-		ginutil.RequestLog(c).Warnw("kafuda_product_visit_catalog_sync_failed", "product_id", product.ID)
+		ginutil.RequestLog(c).Warnw(logKey, "product_id", product.ID)
 	}
 	return synced
 }
 
 func (h *PublicHandler) directSKURevisions(ctx context.Context, tenant reseller.TenantContext, products []productdomain.Product) map[string]uint64 {
-	if h.direct == nil || !tenant.IsMain || tenant.ResellerID != nil || tenant.Unavailable {
+	if !tenant.IsMain || tenant.ResellerID != nil || tenant.Unavailable {
 		return nil
 	}
+	var needKafuda, needAvanfinity bool
 	for _, product := range products {
-		if product.FulfillmentType == constants.FulfillmentTypeKafudaGPT {
-			revisions, err := h.direct.PurchasableSKURevisions(ctx)
-			if err == nil {
-				return revisions
-			}
-			return nil
+		switch product.FulfillmentType {
+		case constants.FulfillmentTypeKafudaGPT:
+			needKafuda = true
+		case constants.FulfillmentTypeAvanfinity:
+			needAvanfinity = true
 		}
 	}
-	return nil
+	var merged map[string]uint64
+	mergeFrom := func(provider DirectAvailability) {
+		if provider == nil {
+			return
+		}
+		revs, err := provider.PurchasableSKURevisions(ctx)
+		if err != nil || len(revs) == 0 {
+			return
+		}
+		if merged == nil {
+			merged = make(map[string]uint64, len(revs))
+		}
+		for k, v := range revs {
+			merged[k] = v
+		}
+	}
+	if needKafuda {
+		mergeFrom(h.direct)
+	}
+	if needAvanfinity {
+		mergeFrom(h.avanfinity)
+	}
+	return merged
 }
 
 func (h *PublicHandler) loadRelatedPostCards(ctx context.Context, productID uint) ([]productpresenter.RelatedPost, error) {

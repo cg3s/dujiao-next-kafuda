@@ -81,6 +81,10 @@ func (c *Consumer) Register(mux *asynq.ServeMux) {
 		mux.HandleFunc(queue.TaskKafudaRecoverChecks, withPanicRecovery(queue.TaskKafudaRecoverChecks, c.handleKafudaRecoverChecks))
 		mux.HandleFunc(queue.TaskKafudaRefreshCatalog, withPanicRecovery(queue.TaskKafudaRefreshCatalog, c.handleKafudaRefreshCatalog))
 	}
+	if c.Avanfinity != nil {
+		mux.HandleFunc(queue.TaskAvanfinityPollOrders, withPanicRecovery(queue.TaskAvanfinityPollOrders, c.handleAvanfinityPollOrders))
+		mux.HandleFunc(queue.TaskAvanfinityRefreshCatalog, withPanicRecovery(queue.TaskAvanfinityRefreshCatalog, c.handleAvanfinityRefreshCatalog))
+	}
 	if c.Quefa != nil {
 		mux.HandleFunc(queue.TaskQuefaSyncOrder, withPanicRecovery(queue.TaskQuefaSyncOrder, c.handleQuefaSyncOrder))
 		mux.HandleFunc(queue.TaskQuefaPollOrders, withPanicRecovery(queue.TaskQuefaPollOrders, c.handleQuefaPollOrders))

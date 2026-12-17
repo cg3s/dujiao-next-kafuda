@@ -111,10 +111,19 @@ const directReconciliation = computed(() => {
       !recharge.attempt?.active || recharge.attempt.upstream_order_id || !auth.hasPermission('POST:/admin/orders/:id/direct-reconcile')) return null
   return { order, recharge, attempt: recharge.attempt }
 })
+const isAvanfinityDirectOrder = computed(() => {
+  const order = selectedOrder.value
+  if (!order) return false
+  const items = order.items?.length ? order.items : (order.children ?? []).flatMap((c) => c.items ?? [])
+  return items.some((i) => i.fulfillment_type === 'avanfinity')
+})
 const reconcileDirect = async () => {
   const target = directReconciliation.value
   const upstreamID = reconcileOrderID.value.trim()
-  if (!target || directCompleting.value || !/^\d{1,20}$/.test(upstreamID)) return
+  const validID = isAvanfinityDirectOrder.value
+    ? /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(upstreamID)
+    : /^\d{1,20}$/.test(upstreamID)
+  if (!target || directCompleting.value || !validID) return
   const isCurrent = captureOrderContext(target.order.id)
   if (!isCurrent()) return
   directCompleting.value = true
@@ -1216,7 +1225,7 @@ onUnmounted(() => { detailSession++ })
             <dl class="grid gap-3 text-sm sm:grid-cols-2">
               <div><dt class="text-muted-foreground">{{ t('admin.orders.directReview.stage') }}</dt><dd>{{ t(`admin.orders.directReview.stages.${selectedOrder.direct_recharge.stage}`) }}</dd></div>
               <div><dt class="text-muted-foreground">{{ t('admin.orders.directReview.updatedAt') }}</dt><dd>{{ formatDate(selectedOrder.direct_recharge.updated_at) }}</dd></div>
-              <div v-if="selectedOrder.direct_recharge.reason"><dt class="text-muted-foreground">{{ t('admin.orders.directReview.reason') }}</dt><dd>{{ t(`admin.orders.directReview.reasons.${selectedOrder.direct_recharge.reason}`) }}</dd></div>
+              <div v-if="selectedOrder.direct_recharge.reason"><dt class="text-muted-foreground">{{ t('admin.orders.directReview.reason') }}</dt><dd>{{ te(`admin.orders.directReview.reasons.${selectedOrder.direct_recharge.reason}`) ? t(`admin.orders.directReview.reasons.${selectedOrder.direct_recharge.reason}`) : selectedOrder.direct_recharge.reason }}</dd></div>
               <template v-if="selectedOrder.direct_recharge.attempt">
                 <div><dt class="text-muted-foreground">{{ t('admin.orders.directReview.sequence') }}</dt><dd>{{ selectedOrder.direct_recharge.attempt.sequence }} · {{ t(selectedOrder.direct_recharge.attempt.active ? 'admin.orders.directReview.active' : 'admin.orders.directReview.inactive') }}</dd></div>
                 <div v-if="selectedOrder.direct_recharge.attempt.reference"><dt class="text-muted-foreground">{{ t('admin.orders.directReview.reference') }}</dt><dd class="break-all font-mono">{{ selectedOrder.direct_recharge.attempt.reference }}</dd></div>
@@ -1248,10 +1257,18 @@ onUnmounted(() => { detailSession++ })
             </Button>
             <form v-if="directReconciliation" class="mt-4 space-y-2" @submit.prevent="reconcileDirect">
               <label class="block text-sm font-medium" for="direct-reconcile-id">{{ t('admin.orders.directReview.upstreamId') }}</label>
-              <p class="text-xs text-muted-foreground">{{ t('admin.orders.directReview.reconcileHint') }}</p>
+              <p class="text-xs text-muted-foreground">{{ isAvanfinityDirectOrder ? t('admin.orders.directReview.reconcileHintUuid') : t('admin.orders.directReview.reconcileHint') }}</p>
               <div class="flex flex-wrap items-center gap-2">
-                <Input id="direct-reconcile-id" v-model="reconcileOrderID" class="w-full sm:w-56" inputmode="numeric"
-                  maxlength="20" pattern="[0-9]+" required :disabled="directCompleting" />
+                <Input
+                  id="direct-reconcile-id"
+                  v-model="reconcileOrderID"
+                  :class="isAvanfinityDirectOrder ? 'w-full sm:w-80 font-mono text-xs' : 'w-full sm:w-56'"
+                  :inputmode="isAvanfinityDirectOrder ? 'text' : 'numeric'"
+                  :maxlength="isAvanfinityDirectOrder ? 36 : 20"
+                  :pattern="isAvanfinityDirectOrder ? '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}' : '[0-9]+'"
+                  required
+                  :disabled="directCompleting"
+                />
                 <Button type="submit" size="sm" :disabled="directCompleting || !reconcileOrderID">
                   {{ t('admin.orders.directReview.reconcile') }}
                 </Button>

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	avanfinitywiring "github.com/dujiao-next/internal/bootstrap/avanfinity"
 	kafudawiring "github.com/dujiao-next/internal/bootstrap/kafudagpt"
 	quefawiring "github.com/dujiao-next/internal/bootstrap/quefa"
 	"github.com/dujiao-next/internal/cache"
@@ -67,6 +68,9 @@ func NewContainer(cfg *config.Config) (*Container, error) {
 		c.DirectPlugins[plugin.FulfillmentType()] = instance
 		if mod, ok := instance.(*kafudawiring.Module); ok {
 			c.KafudaGPT = mod
+		}
+		if mod, ok := instance.(*avanfinitywiring.Module); ok {
+			c.Avanfinity = mod
 		}
 		if mod, ok := instance.(*quefawiring.Module); ok {
 			c.Quefa = mod

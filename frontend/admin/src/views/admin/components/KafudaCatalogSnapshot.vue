@@ -14,6 +14,7 @@ const props = defineProps<{
   loading: boolean
   syncing: boolean
   error: string
+  title?: string
 }>()
 const emit = defineEmits<{ retry: [] }>()
 
@@ -77,7 +78,7 @@ const localPrice = ({ currency, estimated_local_minor: minor, local_exponent: ex
   <section aria-labelledby="kafuda-catalog-title" class="rounded-lg border bg-card p-6 space-y-4" :aria-busy="loading || syncing">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div class="space-y-1">
-        <h2 id="kafuda-catalog-title" class="text-base font-semibold">{{ t('kafuda.config.catalog.title') }}</h2>
+        <h2 id="kafuda-catalog-title" class="text-base font-semibold">{{ title || t('kafuda.config.catalog.title') }}</h2>
         <p class="text-xs text-muted-foreground">
           {{ catalog?.synced_at ? t('kafuda.lastSync', { time: formatDate(catalog.synced_at) }) : t('kafuda.neverSynced') }}
         </p>

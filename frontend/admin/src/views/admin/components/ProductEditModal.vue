@@ -160,7 +160,8 @@ const defaultDirectSKUCode = (option: { sku_code?: string; plan?: string; countr
       .toUpperCase()
       .replace(/[^A-Z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '')
-  return ['GPT', normalize(option.plan), normalize(option.country)].filter(Boolean).join('-')
+  const prefix = isAvanfinity.value ? 'AV' : 'GPT'
+  return [prefix, normalize(option.plan), normalize(option.country)].filter(Boolean).join('-')
 }
 
 const hasLocalizedSpecText = (spec?: Record<string, string>) =>
@@ -234,7 +235,7 @@ const resolveEditableSKURows = (product: AdminProduct): SKUFormItem[] => {
   const rows = Array.isArray(product.skus) ? product.skus : []
   const isSingleSpecMode = rows.length === 1 && String(rows[0]?.sku_code || '').trim().toUpperCase() === 'DEFAULT'
   if (isSingleSpecMode) return []
-  return rows.map((item) => createSKUFormItem(item, product.fulfillment_type === 'kafuda_gpt_direct'))
+  return rows.map((item) => createSKUFormItem(item, product.fulfillment_type === 'kafuda_gpt_direct' || product.fulfillment_type === 'avanfinity'))
 }
 
 const createSKUFormItem = (raw?: Partial<AdminProductSKU>, direct = false): SKUFormItem => ({
@@ -266,6 +267,8 @@ const form = reactive({
   directSKUManualSort: false,
   kafudaPercent: 10,
   kafudaMaxMarkup: 150,
+  avanfinityPercent: 10,
+  avanfinityMaxMarkup: 150,
   quefaPercent: 10,
   quefaMaxMarkup: 150,
   id: 0,
@@ -708,6 +711,7 @@ const isDirectTypeChangeWarning = computed(() => {
   }
   return isDirect.value || isQuefa.value
     || originalFulfillmentType.value === 'kafuda_gpt_direct'
+    || originalFulfillmentType.value === 'avanfinity'
     || originalFulfillmentType.value === 'quefa_hosted'
 })
 
@@ -722,6 +726,8 @@ const resetForm = () => {
     directSKUManualSort: false,
     kafudaPercent: 10,
     kafudaMaxMarkup: 150,
+    avanfinityPercent: 10,
+    avanfinityMaxMarkup: 150,
     quefaPercent: 10,
     quefaMaxMarkup: 150,
     id: 0,
@@ -780,6 +786,8 @@ const populateForm = (product: AdminProduct) => {
     directSKUManualSort: product.direct_sku_manual_sort ?? false,
     kafudaPercent: Number(product.kafuda_pricing?.percent ?? 0),
     kafudaMaxMarkup: Number(product.kafuda_pricing?.max_markup ?? 150),
+    avanfinityPercent: Number(product.avanfinity_pricing?.percent ?? 0),
+    avanfinityMaxMarkup: Number(product.avanfinity_pricing?.max_markup ?? 150),
     quefaPercent: Number(product.quefa_pricing?.percent ?? 0),
     quefaMaxMarkup: Number(product.quefa_pricing?.max_markup ?? 150),
     title: product.title || { 'zh-CN': '', 'zh-TW': '', 'en-US': '' },
@@ -810,14 +818,30 @@ const populateForm = (product: AdminProduct) => {
     manual_form_schema: parseManualFormSchemaForEdit(product.manual_form_schema),
   })
   originalFulfillmentType.value = product.fulfillment_type || 'manual'
-  if (product.fulfillment_type === 'kafuda_gpt_direct') {
+  if (product.fulfillment_type === 'kafuda_gpt_direct' || product.fulfillment_type === 'avanfinity') {
     originalDirectProductActive = form.is_active
     for (const sku of form.skus) originalDirectSKUs.set(directSKUKey(sku), { ...sku, spec_values: { ...sku.spec_values } })
   }
 }
 
-const isDirect = computed(() => form.fulfillment_type === 'kafuda_gpt_direct')
+const isKafuda = computed(() => form.fulfillment_type === 'kafuda_gpt_direct')
+const isAvanfinity = computed(() => form.fulfillment_type === 'avanfinity')
+const isDirect = computed(() => isKafuda.value || isAvanfinity.value)
 const isQuefa = computed(() => form.fulfillment_type === 'quefa_hosted')
+const activeDirectPercent = computed({
+  get: () => (isAvanfinity.value ? form.avanfinityPercent : form.kafudaPercent),
+  set: (value: number) => {
+    if (isAvanfinity.value) form.avanfinityPercent = value
+    else form.kafudaPercent = value
+  },
+})
+const activeDirectMaxMarkup = computed({
+  get: () => (isAvanfinity.value ? form.avanfinityMaxMarkup : form.kafudaMaxMarkup),
+  set: (value: number) => {
+    if (isAvanfinity.value) form.avanfinityMaxMarkup = value
+    else form.kafudaMaxMarkup = value
+  },
+})
 const productCostAmount = computed({
   get() {
     if ((!isDirect.value && !isQuefa.value) || !form.skus.length) return form.cost_price_amount
@@ -884,8 +908,8 @@ const buildQuefaSpecValues = (
 const salePriceForDisplay = (sku: SKUFormItem) => {
   let supply: number | undefined
   let floor = 0
-  let defaultPercent = form.kafudaPercent
-  let cap = form.kafudaMaxMarkup
+  let defaultPercent = activeDirectPercent.value
+  let cap = activeDirectMaxMarkup.value
   if (isDirect.value) {
     supply = directEstimatedCostCNY.value[directSKUKey(sku)]
   } else if (isQuefa.value) {
@@ -1115,11 +1139,14 @@ const isValidMarkupValue = (value: number) => Number.isFinite(value) && value >=
 const loadDirectCatalog = async (sync: boolean) => {
   const request = ++catalogRequest
   const productId = props.productId
-  const isCurrent = () => request === catalogRequest && props.modelValue && props.productId === productId && isDirect.value
+  const targetType = form.fulfillment_type
+  const isCurrent = () => request === catalogRequest && props.modelValue && props.productId === productId && form.fulfillment_type === targetType && isDirect.value
   catalogBusy.value = true
   catalogError.value = ''
   try {
-    const response = sync ? await adminAPI.syncKafudaCatalog() : await adminAPI.getKafudaCatalog()
+    const response = targetType === 'avanfinity'
+      ? (sync ? await adminAPI.syncAvanfinityDirectCatalog() : await adminAPI.getAvanfinityDirectCatalog())
+      : (sync ? await adminAPI.syncKafudaCatalog() : await adminAPI.getKafudaCatalog())
     if (!isCurrent()) return
     const catalog = response.data.data
     const options: KafudaCatalogOption[] = Array.isArray(catalog.options) ? catalog.options : []
@@ -1189,8 +1216,8 @@ const loadDirectCatalog = async (sync: boolean) => {
   }
 }
 
-watch(() => form.fulfillment_type, () => {
-  if (!isDirect.value) {
+watch(() => form.fulfillment_type, (next, prev) => {
+  if (!isDirect.value || (prev && prev !== next && (prev === 'kafuda_gpt_direct' || prev === 'avanfinity'))) {
     resetDirectCatalog()
   }
   if (!isQuefa.value) {
@@ -1227,13 +1254,13 @@ const handleSubmit = async () => {
       throw new Error(getCategoryLeafTip())
     }
 
-    const markupValues = isDirect.value ? [form.kafudaPercent, form.kafudaMaxMarkup]
+    const markupValues = isDirect.value ? [activeDirectPercent.value, activeDirectMaxMarkup.value]
       : isQuefa.value ? [form.quefaPercent, form.quefaMaxMarkup] : []
     if (!markupValues.every(isValidMarkupValue)) {
       throw new Error(t('quefa.invalidPricing'))
     }
     const normalizedSKUs = normalizeSKUsForSubmit()
-    const editingDirect = isDirect.value && originalDirectProductActive !== undefined
+    const editingDirect = isDirect.value && originalDirectProductActive !== undefined && form.fulfillment_type === originalFulfillmentType.value
     const submittedSKUs = editingDirect ? directSKUChanges(normalizedSKUs) : normalizedSKUs
     const skuPayload = isDirect.value || isQuefa.value
       ? submittedSKUs.map(({ price_amount: _price, ...sku }) => sku)
@@ -1276,9 +1303,13 @@ const handleSubmit = async () => {
 
     const payload = {
       direct_sku_manual_sort: isDirect.value || isQuefa.value ? form.directSKUManualSort : undefined,
-      kafuda_pricing: isDirect.value ? {
+      kafuda_pricing: isKafuda.value ? {
         percent: form.kafudaPercent,
         max_markup: form.kafudaMaxMarkup,
+      } : undefined,
+      avanfinity_pricing: isAvanfinity.value ? {
+        percent: form.avanfinityPercent,
+        max_markup: form.avanfinityMaxMarkup,
       } : undefined,
       quefa_pricing: isQuefa.value ? {
         percent: form.quefaPercent,
@@ -1509,6 +1540,7 @@ watch(
                 <SelectItem value="manual">{{ t('admin.products.fulfillmentType.manual') }}</SelectItem>
                 <SelectItem value="auto">{{ t('admin.products.fulfillmentType.auto') }}</SelectItem>
                 <SelectItem value="kafuda_gpt_direct">{{ t('kafuda.type') }}</SelectItem>
+                <SelectItem value="avanfinity">{{ t('avanfinity.type') }}</SelectItem>
                 <SelectItem value="quefa_hosted">{{ t('quefa.type') }}</SelectItem>
               </SelectContent>
             </Select>
@@ -1673,7 +1705,7 @@ watch(
                 <label class="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
                   <span>{{ t('kafuda.markupLabel') }}</span>
                   <Input
-                    v-model.number="form.kafudaPercent"
+                    v-model.number="activeDirectPercent"
                     type="number"
                     step="0.01"
                     min="0"
@@ -1683,7 +1715,7 @@ watch(
                 </label>
                 <label class="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
                   {{ t('quefa.maxMarkup') }}
-                  <Input v-model.number="form.kafudaMaxMarkup" type="number" min="0" step="0.01" class="h-8 w-24 text-xs" :aria-label="t('quefa.maxMarkup')" />
+                  <Input v-model.number="activeDirectMaxMarkup" type="number" min="0" step="0.01" class="h-8 w-24 text-xs" :aria-label="t('quefa.maxMarkup')" />
                 </label>
                 <Button type="button" size="sm" variant="outline" :disabled="catalogBusy" @click="loadDirectCatalog(true)">{{ t('kafuda.sync') }}</Button>
               </div>
@@ -1819,7 +1851,7 @@ watch(
                       <label v-if="isDirect || isQuefa" class="mt-1 block text-xs">
                         {{ t('kafuda.skuMarkupLabel') }}
                         <Input v-model.number="sku.direct_markup_percent" type="number" min="0" step="0.01"
-                          :placeholder="String(isDirect ? form.kafudaPercent : form.quefaPercent)"
+                          :placeholder="String(isDirect ? activeDirectPercent : form.quefaPercent)"
                           :aria-label="t('kafuda.skuMarkupLabel')" />
                       </label>
                       <p v-if="upstream && !upstream.quote_required" class="mt-1 text-xs text-muted-foreground">

@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 
+	avanfinitycontract "github.com/dujiao-next/internal/modules/avanfinity/contract"
 	productcontract "github.com/dujiao-next/internal/modules/catalog/product/contract"
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
 	kafudacontract "github.com/dujiao-next/internal/modules/kafudagpt/contract"
@@ -55,6 +56,10 @@ type directCatalogForUpdate interface {
 	SKUOptionsForUpdate(kafudacontract.CatalogForUpdate) ([]kafudacontract.SKUOption, error)
 }
 
+type avanfinityCatalogForUpdate interface {
+	SKUOptionsForUpdate(avanfinitycontract.CatalogForUpdate) ([]avanfinitycontract.SKUOption, error)
+}
+
 // directSKUOptions is the pre-transaction reader for creation and policies
 // without a transaction-bound catalog.
 func (s *WriteService) directSKUOptions() ([]kafudacontract.SKUOption, error) {
@@ -66,6 +71,37 @@ func (s *WriteService) directSKUOptions() ([]kafudacontract.SKUOption, error) {
 		return nil, productcontract.ErrProductSKUInvalid
 	}
 	return options, nil
+}
+
+func (s *WriteService) avanfinitySKUOptions() ([]avanfinitycontract.SKUOption, error) {
+	if s.avanfinityCatalog == nil {
+		return nil, productcontract.ErrProductSKUInvalid
+	}
+	options, err := s.avanfinityCatalog.SKUOptions(context.Background())
+	if err != nil {
+		return nil, productcontract.ErrProductSKUInvalid
+	}
+	return options, nil
+}
+
+func avanfinityToDirectOptions(options []avanfinitycontract.SKUOption) []kafudacontract.SKUOption {
+	result := make([]kafudacontract.SKUOption, 0, len(options))
+	for _, opt := range options {
+		result = append(result, kafudacontract.SKUOption{
+			SKUCode:             opt.SKUCode,
+			Plan:                opt.Plan,
+			Country:             opt.Country,
+			Label:               opt.Label,
+			Currency:            opt.Currency,
+			EstimatedLocalMinor: opt.EstimatedLocalMinor,
+			EstimatedCostCNY:    opt.EstimatedCostCNY,
+			LocalExponent:       opt.LocalExponent,
+			Available:           opt.Available,
+			CatalogRevision:     opt.CatalogRevision,
+			AutomaticPricing:    opt.AutomaticPricing,
+		})
+	}
+	return result
 }
 
 var directSpecLocales = []string{"zh-CN", "zh-TW", "en-US"}

@@ -145,4 +145,7 @@ func (c *Container) initIdentityAndCatalogServices() {
 	if c.KafudaGPT != nil {
 		c.ProductWriteService.SetDirectCatalog(c.KafudaGPT.Commerce)
 	}
+	if c.Avanfinity != nil {
+		c.ProductWriteService.SetAvanfinityCatalog(c.Avanfinity.Commerce)
+	}
 }

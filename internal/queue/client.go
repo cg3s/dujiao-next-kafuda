@@ -121,6 +121,52 @@ func (c *Client) EnqueueKafudaRefreshCatalog(ctx context.Context) error {
 	return err
 }
 
+// AvanfinityWorkerReady verifies an active asynq worker and scheduled Avanfinity poll task exist.
+func (c *Client) AvanfinityWorkerReady(_ context.Context) bool {
+	if c == nil || !c.Enabled() || c.inspector == nil {
+		return false
+	}
+	servers, err := c.inspector.Servers()
+	if err != nil || len(servers) == 0 {
+		return false
+	}
+	entries, err := c.inspector.SchedulerEntries()
+	if err != nil {
+		return false
+	}
+	for _, entry := range entries {
+		if entry.Task.Type() == TaskAvanfinityPollOrders {
+			info, err := c.inspector.GetQueueInfo(c.defaultQueue)
+			return err == nil && !info.Paused
+		}
+	}
+	return false
+}
+
+// EnqueueAvanfinityPollOrders wakes the Avanfinity recovery/poll sweep when a worker starts.
+func (c *Client) EnqueueAvanfinityPollOrders(ctx context.Context) error {
+	if !c.Enabled() {
+		return nil
+	}
+	_, err := c.client.EnqueueContext(ctx, NewAvanfinityPollOrdersTask(), asynq.Queue(c.defaultQueue), asynq.Unique(time.Minute))
+	if errors.Is(err, asynq.ErrDuplicateTask) {
+		return nil
+	}
+	return err
+}
+
+// EnqueueAvanfinityRefreshCatalog triggers an initial Avanfinity catalog refresh when a worker starts.
+func (c *Client) EnqueueAvanfinityRefreshCatalog(ctx context.Context) error {
+	if !c.Enabled() {
+		return nil
+	}
+	_, err := c.client.EnqueueContext(ctx, NewAvanfinityRefreshCatalogTask(), asynq.Queue(c.defaultQueue), asynq.Unique(time.Minute))
+	if errors.Is(err, asynq.ErrDuplicateTask) {
+		return nil
+	}
+	return err
+}
+
 // QuefaWorkerReady verifies an active asynq worker and scheduled Quefa poll task exist.
 func (c *Client) QuefaWorkerReady(_ context.Context) bool {
 	if c == nil || !c.Enabled() || c.inspector == nil {

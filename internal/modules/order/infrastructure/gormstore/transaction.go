@@ -4,6 +4,7 @@ import (
 	"strings"
 	"time"
 
+	avanfinitystore "github.com/dujiao-next/internal/modules/avanfinity/infrastructure/gormstore"
 	kafudastore "github.com/dujiao-next/internal/modules/kafudagpt/infrastructure/gormstore"
 	paymentdomain "github.com/dujiao-next/internal/modules/payment/domain"
 	quefastore "github.com/dujiao-next/internal/modules/quefa/infrastructure/gormstore"
@@ -61,6 +62,10 @@ func (tx transaction) Orders() ordercontract.Store {
 }
 
 func (tx transaction) KafudaGPT() ordercontract.KafudaOrderTransaction { return kafudastore.New(tx.db) }
+
+func (tx transaction) Avanfinity() ordercontract.AvanfinityOrderTransaction {
+	return avanfinitystore.New(tx.db)
+}
 
 func (tx transaction) Quefa() ordercontract.QuefaOrderTransaction {
 	return quefastore.UseTransaction(tx.db)

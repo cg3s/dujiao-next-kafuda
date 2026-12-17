@@ -175,7 +175,8 @@ func (s *WriteService) normalizeProductSKUInputs(inputs []ProductSKUInput, fulfi
 	hasUnlimitedStock := false
 
 	for _, input := range inputs {
-		isActive := fulfillmentType != constants.FulfillmentTypeKafudaGPT
+		isPlanDirect := fulfillmentType == constants.FulfillmentTypeKafudaGPT || fulfillmentType == constants.FulfillmentTypeAvanfinity
+		isActive := !isPlanDirect
 		if input.IsActive != nil {
 			isActive = *input.IsActive
 		}
@@ -195,7 +196,7 @@ func (s *WriteService) normalizeProductSKUInputs(inputs []ProductSKUInput, fulfi
 		}
 		costPriceAmount := input.CostPriceAmount.Round(2)
 		catalogRevision := uint64(0)
-		if fulfillmentType == constants.FulfillmentTypeKafudaGPT && input.DirectCatalogRevision != nil {
+		if isPlanDirect && input.DirectCatalogRevision != nil {
 			catalogRevision = *input.DirectCatalogRevision
 		}
 		if costPriceAmount.LessThan(decimal.Zero) {
@@ -247,7 +248,7 @@ func (s *WriteService) normalizeProductSKUInputs(inputs []ProductSKUInput, fulfi
 			SpecValuesJSON:          specValues,
 			PriceAmount:             money.FromDecimal(priceAmount),
 			CostPriceAmount:         money.FromDecimal(costPriceAmount),
-			DirectCostConfigured:    fulfillmentType == constants.FulfillmentTypeKafudaGPT && input.CostPriceProvided,
+			DirectCostConfigured:    isPlanDirect && input.CostPriceProvided,
 			DirectCatalogRevision:   catalogRevision,
 			ManualStockTotal:        manualTotal,
 			KeepManualStock:         keepManualStock,

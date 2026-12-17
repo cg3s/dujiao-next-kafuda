@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	avanfinitycontract "github.com/dujiao-next/internal/modules/avanfinity/contract"
 	cardsecretcontract "github.com/dujiao-next/internal/modules/cardsecret/contract"
 	coupondomain "github.com/dujiao-next/internal/modules/coupon/domain"
 	fulfillmentdomain "github.com/dujiao-next/internal/modules/fulfillment/domain"
@@ -408,17 +409,42 @@ func (s *OrderService) updateUnsubmittedDirectOrderStatus(order *orderdomain.Ord
 		if lockedChild == nil || lockedChild.ParentID == nil || *lockedChild.ParentID != lockedParent.ID ||
 			lockedChild.ResellerID != nil || lockedChild.UserID != lockedParent.UserID || lockedChild.PaidAt == nil ||
 			len(lockedChild.Children) != 0 || len(lockedChild.Items) != 1 ||
-			lockedChild.Items[0].FulfillmentType != constants.FulfillmentTypeKafudaGPT ||
+			(lockedChild.Items[0].FulfillmentType != constants.FulfillmentTypeKafudaGPT && lockedChild.Items[0].FulfillmentType != constants.FulfillmentTypeAvanfinity) ||
 			lockedChild.Status != lockedParent.Status {
 			return ErrOrderStatusInvalid
 		}
-		recharges := tx.KafudaGPT()
-		record, eligible, err := kafudacontract.CanManageUnsubmittedOrderInTx(recharges, lockedChild.ID)
-		if err != nil {
-			return err
-		}
-		if !eligible {
-			return ErrOrderStatusInvalid
+		isAvanfinity := lockedChild.Items[0].FulfillmentType == constants.FulfillmentTypeAvanfinity
+		var markCompleted func() error
+		if isAvanfinity {
+			avRecharges := tx.Avanfinity()
+			avRecord, eligible, err := avanfinitycontract.CanManageUnsubmittedOrderInTx(avRecharges, lockedChild.ID)
+			if err != nil {
+				return err
+			}
+			if !eligible {
+				return ErrOrderStatusInvalid
+			}
+			markCompleted = func() error {
+				if avanfinitycontract.MarkUnsubmittedOrderCompleted(avRecord, now) {
+					return avRecharges.SaveRecharge(avRecord)
+				}
+				return nil
+			}
+		} else {
+			recharges := tx.KafudaGPT()
+			record, eligible, err := kafudacontract.CanManageUnsubmittedOrderInTx(recharges, lockedChild.ID)
+			if err != nil {
+				return err
+			}
+			if !eligible {
+				return ErrOrderStatusInvalid
+			}
+			markCompleted = func() error {
+				if kafudacontract.MarkUnsubmittedOrderCompleted(record, now) {
+					return recharges.SaveRecharge(record)
+				}
+				return nil
+			}
 		}
 		updates := map[string]interface{}{"updated_at": now}
 		if err := orderStore.UpdateStatus(lockedParent.ID, target, updates); err != nil {
@@ -442,10 +468,8 @@ func (s *OrderService) updateUnsubmittedDirectOrderStatus(order *orderdomain.Ord
 					return err
 				}
 			}
-			if kafudacontract.MarkUnsubmittedOrderCompleted(record, now) {
-				if err := recharges.SaveRecharge(record); err != nil {
-					return err
-				}
+			if err := markCompleted(); err != nil {
+				return err
 			}
 		}
 		changed = true

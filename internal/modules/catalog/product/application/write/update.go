@@ -144,9 +144,12 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 	}
 
 	isDirect := fulfillmentType == constants.FulfillmentTypeKafudaGPT
+	isAvanfinity := fulfillmentType == constants.FulfillmentTypeAvanfinity
+	isPlanDirect := isDirect || isAvanfinity
 	isQuefa := fulfillmentType == constants.FulfillmentTypeQuefaHosted
 	var directOptions []kafudacontract.SKUOption
 	var catalogForUpdate directCatalogForUpdate
+	var avanfinityForUpdate avanfinityCatalogForUpdate
 	var catalogReadErr error
 	if isDirect {
 		if !input.KafudaPricing.Valid() {
@@ -155,6 +158,24 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 		catalogForUpdate, _ = s.directCatalog.(directCatalogForUpdate)
 		if catalogForUpdate == nil {
 			directOptions, catalogReadErr = s.directSKUOptions()
+			if catalogReadErr != nil && !directTypeChange {
+				return nil, catalogReadErr
+			}
+		}
+		product.MinPurchaseQuantity, product.MaxPurchaseQuantity = 1, 1
+		product.StockDisplayMode = constants.ProductStockDisplayHidden
+	}
+	if isAvanfinity {
+		if !input.AvanfinityPricing.Valid() {
+			return nil, productcontract.ErrProductPriceInvalid
+		}
+		avanfinityForUpdate, _ = s.avanfinityCatalog.(avanfinityCatalogForUpdate)
+		if avanfinityForUpdate == nil {
+			avOpts, err := s.avanfinitySKUOptions()
+			catalogReadErr = err
+			if err == nil {
+				directOptions = avanfinityToDirectOptions(avOpts)
+			}
 			if catalogReadErr != nil && !directTypeChange {
 				return nil, catalogReadErr
 			}
@@ -188,6 +209,12 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 				return err
 			}
 			priceKafudaInputs(product.KafudaPricing, skuInputs, directOptions)
+		} else if isAvanfinity {
+			skuInputs, err = prepareDirectSKUs(skuInputs, existingSKUMap, directOptions)
+			if err != nil {
+				return err
+			}
+			priceKafudaInputs(product.AvanfinityPricing, skuInputs, directOptions)
 		} else if isQuefa {
 			skuInputs = append([]ProductSKUInput(nil), skuInputs...)
 			if err := priceQuefaInputs(product.QuefaPricing, skuInputs, existingSKUs, collectedQuefaPrices); err != nil {
@@ -197,7 +224,7 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 		normalizedSKUs, priceAmount, manualStockTotal, err = s.normalizeProductSKUInputs(skuInputs, fulfillmentType, existingSKUMap)
 		return err
 	}
-	if !isDirect && !isQuefa && len(input.SKUs) > 0 {
+	if !isPlanDirect && !isQuefa && len(input.SKUs) > 0 {
 		if err := normalizeSKUs(s.skus); err != nil {
 			return nil, err
 		}
@@ -241,8 +268,15 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 				product.KafudaPricing = current.KafudaPricing
 			}
 		}
+		product.AvanfinityPricing = nil
+		if isAvanfinity {
+			product.AvanfinityPricing = input.AvanfinityPricing
+			if product.AvanfinityPricing == nil {
+				product.AvanfinityPricing = current.AvanfinityPricing
+			}
+		}
 		product.DirectSKUManualSort = false
-		if isDirect || isQuefa {
+		if isPlanDirect || isQuefa {
 			product.DirectSKUManualSort = current.DirectSKUManualSort
 			if input.DirectSKUManualSort != nil {
 				product.DirectSKUManualSort = *input.DirectSKUManualSort
@@ -276,6 +310,27 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 				if err != nil {
 					return productcontract.ErrProductSKUInvalid
 				}
+			}
+			if err := normalizeSKUs(skuRepo); err != nil {
+				return err
+			}
+			if input.IsActive == nil {
+				product.IsActive = current.IsActive
+			}
+			if !priceAmount.IsPositive() {
+				product.IsActive = false
+			}
+		}
+		if isAvanfinity {
+			if catalogReadErr != nil {
+				return catalogReadErr
+			}
+			if avanfinityForUpdate != nil && repositories.AvanfinityCatalog != nil {
+				avOpts, err := avanfinityForUpdate.SKUOptionsForUpdate(repositories.AvanfinityCatalog)
+				if err != nil {
+					return productcontract.ErrProductSKUInvalid
+				}
+				directOptions = avanfinityToDirectOptions(avOpts)
 			}
 			if err := normalizeSKUs(skuRepo); err != nil {
 				return err
@@ -360,6 +415,9 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 			}
 			if catalogForUpdate != nil {
 				repositories.Catalog = tx.KafudaGPT()
+			}
+			if avanfinityForUpdate != nil {
+				repositories.AvanfinityCatalog = tx.Avanfinity()
 			}
 			return write(repositories)
 		})

@@ -536,12 +536,86 @@ export interface QuefaOrderStatus {
   completed_at?: string
 }
 
+export interface AvanfinityDirectCardProduct {
+  product_code: string
+  name: string
+  open_fee: string
+  open_quote_version?: string
+  recharge_rate: string
+  min_amount: string
+  max_amount: string
+  can_open: boolean
+  openai_blocked: boolean
+  openai_disabled: boolean
+  google_chatgpt_blocked: boolean
+  restricted: boolean
+}
+
+export interface AvanfinityDirectConfigData {
+  api_base_url: string
+  has_credentials: boolean
+  app_id_suffix: string
+  key_ready: boolean
+  product_code: string
+  max_cost_cents: number
+  sales_enabled: boolean
+  catalog_ttl_seconds: number
+  catalog_refresh_interval_seconds: number
+  poll_interval_seconds: number
+  poll_review_after_seconds: number
+  config_source: string
+  version: number
+  updated_at?: string
+  configured: boolean
+  gateway_config_invalid: boolean
+  worker_ready: boolean
+  sales_block_reason: string
+  catalog_stale: boolean
+  catalog_enabled: boolean
+  catalog_synced_at?: string
+  catalog_expires_at?: string
+  catalog_options_count: number
+  cards: AvanfinityDirectCardProduct[]
+}
+
+export interface AvanfinityDirectConfigUpdatePayload {
+  api_base_url?: string
+  app_id?: string
+  app_secret?: string
+  clear_credentials?: boolean
+  product_code?: string
+  max_cost_cents?: number
+  sales_enabled?: boolean
+  catalog_ttl_seconds?: number
+  catalog_refresh_interval_seconds?: number
+  poll_interval_seconds?: number
+  poll_review_after_seconds?: number
+}
+
+export interface AvanfinityDirectCatalogData {
+  options: KafudaCatalogOption[]
+  cards: AvanfinityDirectCardProduct[]
+  enabled?: boolean
+  pricing_version?: number
+  synced_at?: string
+  expires_at?: string
+  stale: boolean
+  configured: boolean
+  sales_block_reason?: string
+  fx_unavailable?: boolean
+}
+
 export const adminAPI = {
 	getKafudaCatalog: () => api.get('/admin/kafuda-gpt/catalog'),
 	syncKafudaCatalog: () => api.post('/admin/kafuda-gpt/catalog/sync', {}),
   getKafudaConfig: () => api.get('/admin/kafuda-gpt/config'),
   updateKafudaConfig: (data: KafudaConfigUpdatePayload) => api.put('/admin/kafuda-gpt/config', data),
   testKafudaConfig: (data?: KafudaConfigUpdatePayload) => api.post('/admin/kafuda-gpt/config/test', data ?? {}),
+  getAvanfinityDirectCatalog: () => api.get('/admin/avanfinity/direct/catalog'),
+  syncAvanfinityDirectCatalog: () => api.post('/admin/avanfinity/direct/catalog/sync', {}),
+  getAvanfinityDirectConfig: () => api.get('/admin/avanfinity/direct/config'),
+  updateAvanfinityDirectConfig: (data: AvanfinityDirectConfigUpdatePayload) => api.put('/admin/avanfinity/direct/config', data),
+  testAvanfinityDirectConfig: (data?: AvanfinityDirectConfigUpdatePayload) => api.post('/admin/avanfinity/direct/config/test', data ?? {}),
   getQuefaConfig: () => api.get('/admin/quefa/config'),
   updateQuefaConfig: (data: QuefaConfigUpdatePayload) => api.put('/admin/quefa/config', data),
   testQuefaConfig: (data?: QuefaConfigUpdatePayload) => api.post('/admin/quefa/config/test', data ?? {}),

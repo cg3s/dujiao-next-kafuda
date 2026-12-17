@@ -83,6 +83,37 @@ func registerPeriodicTasks(scheduler *asynq.Scheduler, consumer *jobconsumer.Con
 			logger.Infow("scheduler_register_kafuda_refresh_catalog_ok", "entry_id", entryID, "interval", scheduleInterval.String(), "mode", mode)
 		}
 	}
+	if consumer.Avanfinity != nil && consumer.Avanfinity.Records != nil {
+		pollInterval := consumer.Avanfinity.PollInterval(10 * time.Second)
+		task := queue.NewAvanfinityPollOrdersTask()
+		uniqueTTL := min(pollInterval, time.Minute)
+		entryID, err := scheduler.Register("@every "+pollInterval.String(), task, asynq.Queue(queue.DefaultQueue), asynq.Unique(uniqueTTL))
+		if err != nil {
+			logger.Warnw("scheduler_register_avanfinity_poll_orders_failed", "error", err, "interval", pollInterval.String())
+		} else {
+			logger.Infow("scheduler_register_avanfinity_poll_orders_ok", "entry_id", entryID, "interval", pollInterval.String())
+		}
+	}
+	if consumer.Avanfinity != nil && consumer.Avanfinity.Catalog != nil {
+		interval, fixed := consumer.Avanfinity.CatalogRefreshSchedule()
+		mode := "before_expiry"
+		if fixed {
+			mode = "fixed_interval"
+		}
+		scheduleInterval := interval
+		if scheduleInterval <= 0 {
+			scheduleInterval = time.Minute
+			mode = "standby"
+		}
+		task := queue.NewAvanfinityRefreshCatalogTask()
+		uniqueTTL := min(scheduleInterval, time.Minute)
+		entryID, err := scheduler.Register("@every "+scheduleInterval.String(), task, asynq.Queue(queue.DefaultQueue), asynq.Unique(uniqueTTL))
+		if err != nil {
+			logger.Warnw("scheduler_register_avanfinity_refresh_catalog_failed", "error", err, "interval", scheduleInterval.String(), "mode", mode)
+		} else {
+			logger.Infow("scheduler_register_avanfinity_refresh_catalog_ok", "entry_id", entryID, "interval", scheduleInterval.String(), "mode", mode)
+		}
+	}
 	if consumer.Quefa != nil {
 		fallbackPoll := 10 * time.Second
 		if consumer.Config != nil {
@@ -284,8 +315,10 @@ func (s *Service) startScheduler(ctx context.Context) {
 	}
 	recoverConfigured := kafudaRecoveryConfigured(s.consumer)
 	refreshConfigured := kafudaCatalogRefreshActive(s.consumer)
+	avanfinityPollConfigured := s.consumer != nil && s.consumer.Container != nil && s.consumer.Avanfinity != nil && s.consumer.Avanfinity.Records != nil
+	avanfinityRefreshConfigured := s.consumer != nil && s.consumer.Container != nil && s.consumer.Avanfinity != nil && s.consumer.Avanfinity.Catalog != nil && s.consumer.Avanfinity.GatewayRef() != nil
 	quefaRefreshConfigured := quefaCatalogRefreshActive(s.consumer)
-	if !recoverConfigured && !refreshConfigured && !quefaRefreshConfigured {
+	if !recoverConfigured && !refreshConfigured && !avanfinityPollConfigured && !avanfinityRefreshConfigured && !quefaRefreshConfigured {
 		return
 	}
 	// Recover existing work and warm the catalog cache at startup before the first periodic tick.
@@ -299,6 +332,16 @@ func (s *Service) startScheduler(ctx context.Context) {
 	if refreshConfigured {
 		if err := s.consumer.QueueClient.EnqueueKafudaRefreshCatalog(enqueueCtx); err != nil {
 			logger.Warnw("scheduler_enqueue_kafuda_refresh_catalog_failed", "error", err)
+		}
+	}
+	if avanfinityPollConfigured {
+		if err := s.consumer.QueueClient.EnqueueAvanfinityPollOrders(enqueueCtx); err != nil {
+			logger.Warnw("scheduler_enqueue_avanfinity_poll_orders_failed", "error", err)
+		}
+	}
+	if avanfinityRefreshConfigured {
+		if err := s.consumer.QueueClient.EnqueueAvanfinityRefreshCatalog(enqueueCtx); err != nil {
+			logger.Warnw("scheduler_enqueue_avanfinity_refresh_catalog_failed", "error", err)
 		}
 	}
 	if quefaRefreshConfigured {

@@ -38,6 +38,10 @@ const (
 	TaskKafudaRecoverChecks = constants.TaskKafudaRecoverChecks
 	// TaskKafudaRefreshCatalog 定时刷新直充目录。
 	TaskKafudaRefreshCatalog = constants.TaskKafudaRefreshCatalog
+	// TaskAvanfinityPollOrders 定时扫描到期在途 Avanfinity 直充订单与待发通知。
+	TaskAvanfinityPollOrders = constants.TaskAvanfinityPollOrders
+	// TaskAvanfinityRefreshCatalog 定时刷新 Avanfinity 直充目录。
+	TaskAvanfinityRefreshCatalog = constants.TaskAvanfinityRefreshCatalog
 	// TaskQuefaSyncOrder 异步同步单个 Quefa 托管直充订单。
 	TaskQuefaSyncOrder = constants.TaskQuefaSyncOrder
 	// TaskQuefaPollOrders 定时扫描到期在途 Quefa 订单与待发通知。
@@ -211,6 +215,16 @@ func NewKafudaRecoverChecksTask() *asynq.Task {
 // NewKafudaRefreshCatalogTask refreshes the catalog with the worker's configured gateway.
 func NewKafudaRefreshCatalogTask() *asynq.Task {
 	return asynq.NewTask(TaskKafudaRefreshCatalog, nil)
+}
+
+// NewAvanfinityPollOrdersTask scans persisted Avanfinity leases and polls in-flight orders.
+func NewAvanfinityPollOrdersTask() *asynq.Task {
+	return asynq.NewTask(TaskAvanfinityPollOrders, nil)
+}
+
+// NewAvanfinityRefreshCatalogTask refreshes the Avanfinity direct catalog.
+func NewAvanfinityRefreshCatalogTask() *asynq.Task {
+	return asynq.NewTask(TaskAvanfinityRefreshCatalog, nil)
 }
 
 // QuefaSyncOrderPayload carries only the local child order ID (no secrets).

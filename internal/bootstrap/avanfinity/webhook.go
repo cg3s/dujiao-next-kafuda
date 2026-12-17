@@ -2,14 +2,26 @@ package avanfinity
 
 import (
 	"context"
+
 	app "github.com/dujiao-next/internal/modules/avanfinity/application"
 	transport "github.com/dujiao-next/internal/modules/avanfinity/transport/http"
 	"github.com/gin-gonic/gin"
 )
 
+func resolveService(instance any) *app.Service {
+	switch v := instance.(type) {
+	case *Module:
+		if v != nil {
+			return v.Service
+		}
+	case *app.Service:
+		return v
+	}
+	return nil
+}
+
 func RegisterWebhook(group gin.IRoutes, instance any) {
-	svc, _ := instance.(*app.Service)
-	transport.RegisterWebhookRoutes(group, svc)
+	transport.RegisterWebhookRoutes(group, resolveService(instance))
 }
 
 type WebhookWorker struct {
@@ -18,7 +30,7 @@ type WebhookWorker struct {
 }
 
 func NewWebhookWorker(instance any) *WebhookWorker {
-	svc, _ := instance.(*app.Service)
+	svc := resolveService(instance)
 	if svc == nil || svc.Live == nil {
 		return nil
 	}

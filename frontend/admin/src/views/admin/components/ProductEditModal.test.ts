@@ -8,6 +8,8 @@ const api = vi.hoisted(() => ({
   getPaymentChannels: vi.fn(),
   getKafudaCatalog: vi.fn(),
   syncKafudaCatalog: vi.fn(),
+  getAvanfinityDirectCatalog: vi.fn(),
+  syncAvanfinityDirectCatalog: vi.fn(),
   getQuefaCatalog: vi.fn(),
   syncQuefaCatalog: vi.fn(),
   createProduct: vi.fn(),
@@ -931,5 +933,81 @@ describe('ProductEditModal Quefa Hosted SKU auto-sync', () => {
     await nextTick()
 
     expect(tabLabels()).toEqual(['Pro 20x 1M (1)', 'Pro 5x 1M (1)', 'Pro 50x 1M (1)'])
+  })
+})
+
+describe('ProductEditModal Avanfinity Direct SKU edits', () => {
+  it('loads and syncs /admin/avanfinity/direct/catalog and submits avanfinity_pricing without kafuda_pricing', async () => {
+    api.getProduct.mockResolvedValue({
+      data: {
+        data: {
+          id: 21,
+          slug: 'chatgpt-avanfinity',
+          title: { 'zh-CN': 'ChatGPT Avanfinity' },
+          category_id: 1,
+          fulfillment_type: 'avanfinity',
+          avanfinity_pricing: { percent: '10', max_markup: '40' },
+          skus: [{
+            id: 211,
+            sku_code: 'AV-PLUS-US',
+            spec_values: { plan: 'plus', country: 'US', 'zh-CN': 'Plus (US)' },
+            price_amount: 210,
+            cost_price_amount: 190,
+            direct_cost_configured: true,
+            is_active: true,
+          }],
+        },
+      },
+    })
+    api.getAvanfinityDirectCatalog.mockResolvedValue({
+      data: {
+        data: {
+          enabled: true,
+          stale: false,
+          options: [
+            { sku_code: 'AV-PLUS-US', plan: 'plus', country: 'US', label: 'Plus', available: true, catalog_revision: 3, estimated_cost_cny: 190 },
+            { sku_code: 'AV-PLUS-JP', plan: 'plus', country: 'JP', label: 'Plus', available: true, catalog_revision: 4, estimated_cost_cny: 180 },
+          ],
+        },
+      },
+    })
+    api.syncAvanfinityDirectCatalog.mockResolvedValue({
+      data: {
+        data: {
+          enabled: true,
+          stale: false,
+          options: [
+            { sku_code: 'AV-PLUS-US', plan: 'plus', country: 'US', label: 'Plus', available: true, catalog_revision: 5, estimated_cost_cny: 195 },
+            { sku_code: 'AV-PLUS-JP', plan: 'plus', country: 'JP', label: 'Plus', available: true, catalog_revision: 6, estimated_cost_cny: 185 },
+          ],
+        },
+      },
+    })
+
+    const context = mountModal()
+    context.productId = 21
+    context.open = true
+    await flushRequests()
+
+    expect(api.getAvanfinityDirectCatalog).toHaveBeenCalledTimes(1)
+    expect(api.getKafudaCatalog).not.toHaveBeenCalled()
+
+    const syncButton = [...host.querySelectorAll('button')].find(button => button.textContent?.trim() === 'kafuda.sync')
+    expect(syncButton).toBeDefined()
+    syncButton!.click()
+    await flushRequests()
+    expect(api.syncAvanfinityDirectCatalog).toHaveBeenCalledTimes(1)
+
+    const payload = submitUpdate()
+    expect(payload.fulfillment_type).toBe('avanfinity')
+    expect(payload.avanfinity_pricing).toEqual({ percent: 10, max_markup: 40 })
+    expect(payload).not.toHaveProperty('kafuda_pricing')
+    expect(payload.skus).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        id: 211,
+        sku_code: 'AV-PLUS-US',
+        spec_values: expect.objectContaining({ plan: 'plus', country: 'US' }),
+      }),
+    ]))
   })
 })

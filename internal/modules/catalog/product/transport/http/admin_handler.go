@@ -220,6 +220,7 @@ type WholesalePriceRequest struct {
 type CreateProductRequest struct {
 	QuefaPricing        *productdomain.DirectPricing `json:"quefa_pricing"`
 	KafudaPricing       *productdomain.DirectPricing `json:"kafuda_pricing"`
+	AvanfinityPricing   *productdomain.DirectPricing `json:"avanfinity_pricing"`
 	DirectSKUManualSort *bool                        `json:"direct_sku_manual_sort"`
 	CategoryID          uint                         `json:"category_id" binding:"required"`
 	Slug                string                       `json:"slug" binding:"required"`
@@ -371,6 +372,7 @@ func toCreateProductInput(req *CreateProductRequest) (productwrite.CreateProduct
 	return productwrite.CreateProductInput{
 		QuefaPricing:            req.QuefaPricing,
 		KafudaPricing:           req.KafudaPricing,
+		AvanfinityPricing:       req.AvanfinityPricing,
 		DirectSKUManualSort:     req.DirectSKUManualSort,
 		CategoryID:              req.CategoryID,
 		Slug:                    req.Slug,

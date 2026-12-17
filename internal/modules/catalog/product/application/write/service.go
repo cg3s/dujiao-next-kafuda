@@ -1,6 +1,7 @@
 package productwrite
 
 import (
+	avanfinitycontract "github.com/dujiao-next/internal/modules/avanfinity/contract"
 	kafudacontract "github.com/dujiao-next/internal/modules/kafudagpt/contract"
 	ordercontract "github.com/dujiao-next/internal/modules/order/contract"
 	paymentdomain "github.com/dujiao-next/internal/modules/payment/domain"
@@ -49,12 +50,13 @@ type CardSecretStockRepository interface {
 
 // TransactionRepositories 是一次商品写事务内绑定的仓储集合。
 type TransactionRepositories struct {
-	QuefaCatalog quefacontract.PricingCatalog
-	Catalog      kafudacontract.CatalogForUpdate
-	Orders       interface{ CountOrderItemsByProduct(uint) (int64, error) }
-	Products     ProductRepository
-	SKUs         SKURepository
-	CardSecrets  CardSecretStockRepository
+	QuefaCatalog      quefacontract.PricingCatalog
+	Catalog           kafudacontract.CatalogForUpdate
+	AvanfinityCatalog avanfinitycontract.CatalogForUpdate
+	Orders            interface{ CountOrderItemsByProduct(uint) (int64, error) }
+	Products          ProductRepository
+	SKUs              SKURepository
+	CardSecrets       CardSecretStockRepository
 }
 
 // OrderTransactions binds order-history and inventory checks to the same write
@@ -81,18 +83,23 @@ type Options struct {
 
 // WriteService 编排商品创建、更新和 SKU 同步。
 type WriteService struct {
-	orders          interface{ CountOrderItemsByProduct(uint) (int64, error) }
-	cardSecrets     CardSecretStockRepository
-	directCatalog   kafudacontract.CommercePolicy
-	products        ProductRepository
-	skus            SKURepository
-	categories      CategoryRepository
-	paymentChannels PaymentChannelStoresitory
-	transactions    UnitOfWork
+	orders            interface{ CountOrderItemsByProduct(uint) (int64, error) }
+	cardSecrets       CardSecretStockRepository
+	directCatalog     kafudacontract.CommercePolicy
+	avanfinityCatalog avanfinitycontract.CommercePolicy
+	products          ProductRepository
+	skus              SKURepository
+	categories        CategoryRepository
+	paymentChannels   PaymentChannelStoresitory
+	transactions      UnitOfWork
 }
 
 func (s *WriteService) SetDirectCatalog(policy kafudacontract.CommercePolicy) {
 	s.directCatalog = policy
+}
+
+func (s *WriteService) SetAvanfinityCatalog(policy avanfinitycontract.CommercePolicy) {
+	s.avanfinityCatalog = policy
 }
 
 // NewWriteService 创建商品写入应用服务。
@@ -111,6 +118,7 @@ func NewWriteService(options Options) *WriteService {
 type CreateProductInput struct {
 	QuefaPricing         *productdomain.DirectPricing
 	KafudaPricing        *productdomain.DirectPricing
+	AvanfinityPricing    *productdomain.DirectPricing
 	DirectSKUManualSort  *bool
 	CategoryID           uint
 	Slug                 string

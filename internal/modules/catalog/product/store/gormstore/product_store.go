@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/dujiao-next/internal/constants"
+	avanfinity "github.com/dujiao-next/internal/modules/avanfinity/contract"
 	productcontract "github.com/dujiao-next/internal/modules/catalog/product/contract"
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
 	kafuda "github.com/dujiao-next/internal/modules/kafudagpt/contract"
@@ -314,7 +315,7 @@ func (r *ProductStore) QuickUpdate(id string, fields map[string]interface{}) err
 	}
 	if directUpdateErr != nil {
 		// A product can switch to Direct/Quefa after the caller's preflight read.
-		query = query.Where("(fulfillment_type NOT IN ? OR fulfillment_type IS NULL)", []string{constants.FulfillmentTypeKafudaGPT, constants.FulfillmentTypeQuefaHosted})
+		query = query.Where("(fulfillment_type NOT IN ? OR fulfillment_type IS NULL)", []string{constants.FulfillmentTypeKafudaGPT, constants.FulfillmentTypeAvanfinity, constants.FulfillmentTypeQuefaHosted})
 	}
 	result := query.Updates(fields)
 	if result.Error != nil || result.RowsAffected > 0 || directUpdateErr == nil {
@@ -414,6 +415,36 @@ func PrepareKafudaPriceRefresh(tx *gorm.DB) (func([]kafuda.SKUOption) error, err
 	}, nil
 }
 
+var ErrAvanfinityPriceProductsChanged = errors.New("avanfinity products changed while locking catalog")
+
+// PrepareAvanfinityPriceRefresh locks Avanfinity product rows before the catalog,
+// matching checkout and product edit lock order.
+func PrepareAvanfinityPriceRefresh(tx *gorm.DB) (func([]avanfinity.SKUOption) error, error) {
+	products, err := lockDirectProducts(tx, constants.FulfillmentTypeAvanfinity)
+	if err != nil {
+		return nil, err
+	}
+	return func(options []avanfinity.SKUOption) error {
+		var count int64
+		if err := tx.Model(&productdomain.Product{}).Where("fulfillment_type = ? AND deleted_at IS NULL", constants.FulfillmentTypeAvanfinity).Count(&count).Error; err != nil {
+			return err
+		}
+		if count != int64(len(products)) {
+			return ErrAvanfinityPriceProductsChanged
+		}
+		costs := avanfinity.CatalogCostsCNY(options)
+		return refreshDirectPrices(tx, products, func(product productdomain.Product, sku productdomain.ProductSKU) (directPriceUpdate, bool) {
+			plan, country, valid := sku.DirectSelection()
+			cost, ok := costs[avanfinity.OptionKey(plan, country)]
+			if !valid || !ok {
+				return directPriceUpdate{}, false
+			}
+			sale := product.AvanfinityPricing.Price(cost, decimal.Zero, sku.DirectMarkupPercent)
+			return directPriceUpdate{sale: sale, cost: cost}, true
+		})
+	}, nil
+}
+
 func lockDirectProducts(tx *gorm.DB, fulfillmentType string) ([]productdomain.Product, error) {
 	var products []productdomain.Product
 	err := tx.Where("fulfillment_type = ? AND deleted_at IS NULL", fulfillmentType).
@@ -444,7 +475,7 @@ func refreshDirectPrices(tx *gorm.DB, products []productdomain.Product, priceFor
 					cost = next.cost
 					changes["cost_price_amount"] = money.FromDecimal(cost)
 				}
-				if product.FulfillmentType == constants.FulfillmentTypeKafudaGPT && !sku.DirectCostConfigured {
+				if (product.FulfillmentType == constants.FulfillmentTypeKafudaGPT || product.FulfillmentType == constants.FulfillmentTypeAvanfinity) && !sku.DirectCostConfigured {
 					changes["direct_cost_configured"] = true
 				}
 				if len(changes) > 0 {

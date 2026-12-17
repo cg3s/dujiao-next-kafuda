@@ -12,13 +12,33 @@ import (
 
 // HasDirectRecharge checks the immutable line items on an order or its children.
 func (o Order) HasDirectRecharge() bool {
+	return o.HasKafudaDirect() || o.HasAvanfinityDirect()
+}
+
+// HasKafudaDirect checks whether an order or any child item uses Kafuda direct recharge.
+func (o Order) HasKafudaDirect() bool {
 	for _, item := range o.Items {
 		if item.FulfillmentType == constants.FulfillmentTypeKafudaGPT {
 			return true
 		}
 	}
 	for _, child := range o.Children {
-		if child.HasDirectRecharge() {
+		if child.HasKafudaDirect() {
+			return true
+		}
+	}
+	return false
+}
+
+// HasAvanfinityDirect checks whether an order or any child item uses Avanfinity direct recharge.
+func (o Order) HasAvanfinityDirect() bool {
+	for _, item := range o.Items {
+		if item.FulfillmentType == constants.FulfillmentTypeAvanfinity {
+			return true
+		}
+	}
+	for _, child := range o.Children {
+		if child.HasAvanfinityDirect() {
 			return true
 		}
 	}

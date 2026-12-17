@@ -7,6 +7,7 @@ import (
 	"github.com/shopspring/decimal"
 
 	affiliatecontract "github.com/dujiao-next/internal/modules/affiliate/contract"
+	avanfinitycontract "github.com/dujiao-next/internal/modules/avanfinity/contract"
 	cardsecretcontract "github.com/dujiao-next/internal/modules/cardsecret/contract"
 	productcontract "github.com/dujiao-next/internal/modules/catalog/product/contract"
 	couponcontract "github.com/dujiao-next/internal/modules/coupon/contract"
@@ -81,6 +82,7 @@ type ResellerOrderStore interface {
 // 每个方法只暴露相应领域端口，保证事务原子性同时隔离 GORM。
 type Transaction interface {
 	KafudaGPT() KafudaOrderTransaction
+	Avanfinity() AvanfinityOrderTransaction
 	Quefa() QuefaOrderTransaction
 	Orders() Store
 	Products() productcontract.Repository
@@ -99,6 +101,11 @@ type Transaction interface {
 type KafudaOrderTransaction interface {
 	kafudacontract.CheckoutRepository
 	kafudacontract.Transaction
+}
+
+type AvanfinityOrderTransaction interface {
+	avanfinitycontract.CheckoutRepository
+	avanfinitycontract.DirectTransaction
 }
 
 type QuefaOrderTransaction interface {

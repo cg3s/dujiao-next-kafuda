@@ -10,6 +10,7 @@ import (
 
 	adproxyapp "github.com/dujiao-next/internal/modules/adproxy/application"
 	adproxygateway "github.com/dujiao-next/internal/modules/adproxy/infrastructure/adgateway"
+	avanfinitycontract "github.com/dujiao-next/internal/modules/avanfinity/contract"
 	cardsecretapp "github.com/dujiao-next/internal/modules/cardsecret/application"
 	cartapp "github.com/dujiao-next/internal/modules/cart/application"
 	categoryapp "github.com/dujiao-next/internal/modules/catalog/category/application"
@@ -110,12 +111,17 @@ func (c *Container) initApplicationServices() {
 	if c.KafudaGPT != nil {
 		directCatalog = c.KafudaGPT.Commerce
 	}
+	var avanfinityCatalog avanfinitycontract.CommercePolicy
+	if c.Avanfinity != nil {
+		avanfinityCatalog = c.Avanfinity.Commerce
+	}
 	var quefaCatalog quefacontract.CommercePolicy
 	if c.Quefa != nil {
 		quefaCatalog = c.Quefa.Catalog
 	}
 	c.OrderService = orderapp.NewOrderService(orderapp.OrderServiceOptions{
 		DirectCatalog:           directCatalog,
+		AvanfinityCatalog:       avanfinityCatalog,
 		QuefaCatalog:            quefaCatalog,
 		OrderStore:              c.OrderStore,
 		UserStore:               c.UserStore,

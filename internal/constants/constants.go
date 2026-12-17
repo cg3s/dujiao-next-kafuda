@@ -26,7 +26,7 @@ const (
 	FulfillmentTypeManual      = "manual"
 	FulfillmentTypeUpstream    = "upstream"
 	FulfillmentTypeKafudaGPT   = "kafuda_gpt_direct"
-	FulfillmentTypeAvanfinity  = "avanfinity" // Simulation only, excluded from live checkout.
+	FulfillmentTypeAvanfinity  = "avanfinity"
 	FulfillmentTypeQuefaHosted = "quefa_hosted"
 	FulfillmentStatusPending   = "pending"
 	FulfillmentStatusDelivered = "delivered"
@@ -41,7 +41,7 @@ const FulfillmentTypeHostedRecharge = "hosted_recharge"
 // BuyerFulfillmentType converts internal direct recharge types at the storefront boundary.
 func BuyerFulfillmentType(value string) string {
 	switch value {
-	case FulfillmentTypeKafudaGPT:
+	case FulfillmentTypeKafudaGPT, FulfillmentTypeAvanfinity:
 		return FulfillmentTypeGPTDirect
 	case FulfillmentTypeQuefaHosted:
 		return FulfillmentTypeHostedRecharge
@@ -52,7 +52,7 @@ func BuyerFulfillmentType(value string) string {
 
 // IsDirectRechargeFulfillment reports whether value is a zero-inventory direct recharge fulfillment type.
 func IsDirectRechargeFulfillment(value string) bool {
-	return value == FulfillmentTypeKafudaGPT || value == FulfillmentTypeQuefaHosted
+	return value == FulfillmentTypeKafudaGPT || value == FulfillmentTypeAvanfinity || value == FulfillmentTypeQuefaHosted
 }
 
 // 订单开票状态常量
@@ -435,6 +435,8 @@ const (
 	TaskProcurementSyncAccepted       = "procurement:sync_accepted"
 	TaskKafudaRecoverChecks           = "kafuda_gpt:recover_checks"
 	TaskKafudaRefreshCatalog          = "kafuda_gpt:refresh_catalog"
+	TaskAvanfinityPollOrders          = "avanfinity:poll_orders"
+	TaskAvanfinityRefreshCatalog      = "avanfinity:refresh_catalog"
 	TaskQuefaSyncOrder                = "quefa:sync_order"
 	TaskQuefaPollOrders               = "quefa:poll_orders"
 	TaskQuefaRefreshCatalog           = "quefa:refresh_catalog"

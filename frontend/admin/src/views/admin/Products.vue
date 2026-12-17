@@ -701,7 +701,17 @@ watch(
                       {{ product.purchase_type === 'guest' ? t('admin.products.purchaseType.guest') : t('admin.products.purchaseType.member') }}
                     </span>
                     <span class="rounded-full border px-2 py-0.5 text-[11px]" :class="fulfillmentTypeBadgeClass(product)">
-                      {{ product.fulfillment_type === 'auto' ? t('admin.products.fulfillmentType.auto') : t('admin.products.fulfillmentType.manual') }}
+                      {{
+                        product.fulfillment_type === 'kafuda_gpt_direct'
+                          ? t('kafuda.type')
+                          : product.fulfillment_type === 'avanfinity'
+                            ? t('avanfinity.type')
+                            : product.fulfillment_type === 'quefa_hosted'
+                              ? t('quefa.type')
+                              : product.fulfillment_type === 'auto'
+                                ? t('admin.products.fulfillmentType.auto')
+                                : t('admin.products.fulfillmentType.manual')
+                      }}
                     </span>
                     <span
                       v-if="product.is_mapped"

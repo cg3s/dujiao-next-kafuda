@@ -125,6 +125,9 @@ func SetupRouter(cfg *config.Config, c *container.Container) *gin.Engine {
 			settings: c.SettingService,
 		})
 	}
+	if c.Avanfinity != nil && c.Avanfinity.Commerce != nil {
+		publicCatalogHandler.SetAvanfinityAvailability(c.Avanfinity.Commerce)
+	}
 	publicCategoryHandler := categoryhttp.NewPublicHandler(c.CategoryService)
 	adminContentHandler := contenttransport.NewAdminHandler(
 		c.ContentPostService,

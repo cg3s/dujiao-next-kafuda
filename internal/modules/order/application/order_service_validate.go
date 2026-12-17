@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	avanfinitycontract "github.com/dujiao-next/internal/modules/avanfinity/contract"
 	kafudacontract "github.com/dujiao-next/internal/modules/kafudagpt/contract"
 	ordercontract "github.com/dujiao-next/internal/modules/order/contract"
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
@@ -134,13 +135,14 @@ func (s *OrderService) buildOrderResult(input orderCreateParams) (*orderBuildRes
 			return nil, ErrProductNotAvailable
 		}
 		direct := strings.TrimSpace(product.FulfillmentType) == constants.FulfillmentTypeKafudaGPT
+		avanfinityDirect := strings.TrimSpace(product.FulfillmentType) == constants.FulfillmentTypeAvanfinity
 		quefaHosted := strings.TrimSpace(product.FulfillmentType) == constants.FulfillmentTypeQuefaHosted
-		if (direct || quefaHosted) && (!input.StorefrontRequest || (!input.IsGuest && input.UserID == 0) ||
+		if (direct || avanfinityDirect || quefaHosted) && (!input.StorefrontRequest || (!input.IsGuest && input.UserID == 0) ||
 			!input.Tenant.IsMain || input.Tenant.ResellerID != nil || input.Tenant.Unavailable ||
 			len(input.Items) != 1 || item.Quantity != 1) {
 			return nil, ErrProductPurchaseNotAllowed
 		}
-		if (direct || quefaHosted) && item.SKUID == 0 {
+		if (direct || avanfinityDirect || quefaHosted) && item.SKUID == 0 {
 			return nil, ErrProductSKURequired
 		}
 		if err := productdomain.ValidatePurchaseQuantity(product, item.Quantity); err != nil {
@@ -160,6 +162,13 @@ func (s *OrderService) buildOrderResult(input orderCreateParams) (*orderBuildRes
 		var directTerms *kafudacontract.PurchaseTerms
 		if direct {
 			directTerms, err = s.resolveDirectPurchaseTerms(product, sku)
+			if err != nil {
+				return nil, err
+			}
+		}
+		var avanfinityTerms *avanfinitycontract.PurchaseTerms
+		if avanfinityDirect {
+			avanfinityTerms, err = s.resolveAvanfinityPurchaseTerms(product, sku)
 			if err != nil {
 				return nil, err
 			}
@@ -294,7 +303,7 @@ func (s *OrderService) buildOrderResult(input orderCreateParams) (*orderBuildRes
 		if fulfillmentType == "" {
 			fulfillmentType = constants.FulfillmentTypeManual
 		}
-		if fulfillmentType != constants.FulfillmentTypeManual && fulfillmentType != constants.FulfillmentTypeAuto && fulfillmentType != constants.FulfillmentTypeUpstream && !direct && !quefaHosted {
+		if fulfillmentType != constants.FulfillmentTypeManual && fulfillmentType != constants.FulfillmentTypeAuto && fulfillmentType != constants.FulfillmentTypeUpstream && !direct && !avanfinityDirect && !quefaHosted {
 			return nil, ErrFulfillmentInvalid
 		}
 		if fulfillmentType == constants.FulfillmentTypeManual &&
@@ -373,7 +382,7 @@ func (s *OrderService) buildOrderResult(input orderCreateParams) (*orderBuildRes
 			CreatedAt:                    now,
 			UpdatedAt:                    now,
 		}
-		if direct {
+		if direct || avanfinityDirect {
 			// Only plan, country, and localized display names belong in buyer-facing SKU metadata.
 			orderItem.SKUSnapshotJSON["spec_values"] = sku.DirectPublicSpecValues()
 		} else if quefaHosted && sku.SpecValuesJSON != nil {
@@ -389,6 +398,7 @@ func (s *OrderService) buildOrderResult(input orderCreateParams) (*orderBuildRes
 		orderItems = append(orderItems, orderItem)
 		plans = append(plans, childOrderPlan{
 			DirectTerms:        directTerms,
+			AvanfinityTerms:    avanfinityTerms,
 			QuefaTerms:         quefaTerms,
 			Product:            product,
 			SKU:                sku,
@@ -506,6 +516,52 @@ func (s *OrderService) resolveDirectPurchaseTerms(product *productdomain.Product
 		return nil, ErrProductNotAvailable
 	}
 	return terms, nil
+}
+
+func (s *OrderService) resolveAvanfinityPurchaseTerms(product *productdomain.Product, sku *productdomain.ProductSKU) (*avanfinitycontract.PurchaseTerms, error) {
+	if product.IsMapped || s.avanfinityCatalog == nil {
+		return nil, ErrProductNotAvailable
+	}
+	if !sku.DirectPriceValid() {
+		return nil, ErrProductPriceInvalid
+	}
+	plan, country, valid := sku.DirectSelection()
+	if !valid {
+		return nil, ErrProductSKUInvalid
+	}
+	terms, err := s.avanfinityCatalog.PurchaseTerms(context.Background(), plan, country, sku.DirectCatalogRevision)
+	if err != nil || terms == nil || terms.Plan != plan || terms.Country != country {
+		return nil, ErrProductNotAvailable
+	}
+	return terms, nil
+}
+
+func validateAvanfinityCheckout(tx ordercontract.Transaction, plan childOrderPlan, product *productdomain.Product, sku *productdomain.ProductSKU) error {
+	terms := plan.AvanfinityTerms
+	if terms == nil || plan.SKU == nil || product.IsMapped || !sku.DirectCostConfigured ||
+		sku.SKUCode != plan.SKU.SKUCode || sku.DirectCatalogRevision != plan.SKU.DirectCatalogRevision || !sku.PriceAmount.Equal(plan.Item.OriginalUnitPrice.Decimal) ||
+		!sku.CostPriceAmount.Equal(plan.Item.CostPrice.Decimal) || productdomain.ValidatePurchaseQuantity(product, 1) != nil {
+		return ErrProductNotAvailable
+	}
+	currentPlan, currentCountry, valid := sku.DirectSelection()
+	if !valid || currentPlan != terms.Plan || currentCountry != terms.Country {
+		return ErrProductNotAvailable
+	}
+	catalog, err := tx.Avanfinity().GetCatalogForUpdate(terms.PaymentProfile)
+	if err != nil {
+		return err
+	}
+	if catalog == nil || !catalog.Available(terms.Plan, terms.Country, time.Now()) || catalog.Revision(terms.Plan, terms.Country) != sku.DirectCatalogRevision {
+		return ErrProductNotAvailable
+	}
+	if _, ok := catalog.CardAllowed(terms.ProductCode); !ok {
+		return ErrProductNotAvailable
+	}
+	opt, ok := catalog.FindOption(terms.Plan, terms.Country)
+	if !ok || !opt.Available || opt.Product != terms.Product || opt.Currency != terms.Currency {
+		return ErrProductNotAvailable
+	}
+	return nil
 }
 
 func (s *OrderService) resolveQuefaPurchaseTerms(product *productdomain.Product, sku *productdomain.ProductSKU, currency string) (*quefacontract.PurchaseTerms, error) {

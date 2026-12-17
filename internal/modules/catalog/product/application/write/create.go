@@ -4,6 +4,7 @@ import (
 	"strconv"
 
 	"github.com/dujiao-next/internal/constants"
+	avanfinitycontract "github.com/dujiao-next/internal/modules/avanfinity/contract"
 	productcontract "github.com/dujiao-next/internal/modules/catalog/product/contract"
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
 	"github.com/dujiao-next/internal/modules/catalog/product/manualform"
@@ -53,9 +54,12 @@ func (s *WriteService) Create(input CreateProductInput) (*productdomain.Product,
 		return nil, productcontract.ErrProductRoutePathInvalid
 	}
 	isDirect := fulfillmentType == constants.FulfillmentTypeKafudaGPT
+	isAvanfinity := fulfillmentType == constants.FulfillmentTypeAvanfinity
+	isPlanDirect := isDirect || isAvanfinity
 	isQuefa := fulfillmentType == constants.FulfillmentTypeQuefaHosted
 	requestedSKUs := input.SKUs
 	catalogForUpdate, _ := s.directCatalog.(directCatalogForUpdate)
+	avanfinityForUpdate, _ := s.avanfinityCatalog.(avanfinityCatalogForUpdate)
 	if isDirect {
 		if !input.KafudaPricing.Valid() {
 			return nil, productcontract.ErrProductPriceInvalid
@@ -69,6 +73,20 @@ func (s *WriteService) Create(input CreateProductInput) (*productdomain.Product,
 			return nil, err
 		}
 		priceKafudaInputs(input.KafudaPricing, input.SKUs, options)
+	}
+	if isAvanfinity {
+		if !input.AvanfinityPricing.Valid() {
+			return nil, productcontract.ErrProductPriceInvalid
+		}
+		options, err := s.avanfinitySKUOptions()
+		if err != nil {
+			return nil, err
+		}
+		input.SKUs, err = prepareDirectSKUs(input.SKUs, nil, avanfinityToDirectOptions(options))
+		if err != nil {
+			return nil, err
+		}
+		priceKafudaInputs(input.AvanfinityPricing, input.SKUs, avanfinityToDirectOptions(options))
 	}
 
 	priceAmount := input.PriceAmount.Round(2)
@@ -120,7 +138,7 @@ func (s *WriteService) Create(input CreateProductInput) (*productdomain.Product,
 		}
 		costPriceAmount = minActiveCostPrice(normalizedSKUs, fulfillmentType)
 	}
-	if isDirect || isQuefa {
+	if isPlanDirect || isQuefa {
 		minPurchaseQuantity, maxPurchaseQuantity = 1, 1
 		stockDisplayMode = constants.ProductStockDisplayHidden
 		manualStockTotal = 0
@@ -156,13 +174,16 @@ func (s *WriteService) Create(input CreateProductInput) (*productdomain.Product,
 		PaymentChannelIDs:    productdomain.EncodePaymentChannelIDs(paymentChannelIDs),
 		InvoiceEnabled:       input.InvoiceEnabled,
 		AffiliateRatePercent: input.AffiliateRatePercent,
-		IsActive:             isActive && (!isDirect || priceAmount.IsPositive()),
+		IsActive:             isActive && (!isPlanDirect || priceAmount.IsPositive()),
 		SortOrder:            input.SortOrder,
 	}
 	if isDirect {
 		product.KafudaPricing = input.KafudaPricing
 	}
-	if (isDirect || isQuefa) && input.DirectSKUManualSort != nil {
+	if isAvanfinity {
+		product.AvanfinityPricing = input.AvanfinityPricing
+	}
+	if (isPlanDirect || isQuefa) && input.DirectSKUManualSort != nil {
 		product.DirectSKUManualSort = *input.DirectSKUManualSort
 	}
 	if fulfillmentType == constants.FulfillmentTypeManual {
@@ -204,6 +225,27 @@ func (s *WriteService) Create(input CreateProductInput) (*productdomain.Product,
 				return err
 			}
 			priceKafudaInputs(product.KafudaPricing, skuInputs, options)
+			normalizedSKUs, priceAmount, manualStockTotal, err = s.normalizeProductSKUInputs(skuInputs, fulfillmentType, nil)
+			if err != nil {
+				return err
+			}
+			product.PriceAmount = money.FromDecimal(priceAmount)
+			product.CostPriceAmount = money.FromDecimal(minActiveCostPrice(normalizedSKUs, fulfillmentType))
+			product.ManualStockTotal = manualStockTotal
+			product.IsActive = isActive && priceAmount.IsPositive()
+		}
+		if isAvanfinity && avanfinityForUpdate != nil && repositories.AvanfinityCatalog != nil {
+			var avOptions []avanfinitycontract.SKUOption
+			avOptions, err := avanfinityForUpdate.SKUOptionsForUpdate(repositories.AvanfinityCatalog)
+			if err != nil {
+				return productcontract.ErrProductSKUInvalid
+			}
+			directOpts := avanfinityToDirectOptions(avOptions)
+			skuInputs, err := prepareDirectSKUs(requestedSKUs, nil, directOpts)
+			if err != nil {
+				return err
+			}
+			priceKafudaInputs(product.AvanfinityPricing, skuInputs, directOpts)
 			normalizedSKUs, priceAmount, manualStockTotal, err = s.normalizeProductSKUInputs(skuInputs, fulfillmentType, nil)
 			if err != nil {
 				return err

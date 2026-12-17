@@ -4,6 +4,8 @@ import (
 	"time"
 
 	"github.com/dujiao-next/internal/constants"
+	avanfinitycontract "github.com/dujiao-next/internal/modules/avanfinity/contract"
+	avanfinitydomain "github.com/dujiao-next/internal/modules/avanfinity/domain"
 	kafudacontract "github.com/dujiao-next/internal/modules/kafudagpt/contract"
 	ordercontract "github.com/dujiao-next/internal/modules/order/contract"
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
@@ -30,32 +32,61 @@ func validateDirectRefund(tx ordercontract.Transaction, parent *orderdomain.Orde
 	}
 	if child == nil || child.ParentID == nil || *child.ParentID != parent.ID || child.ResellerID != nil ||
 		child.UserID != parent.UserID || child.PaidAt == nil || !child.RefundedAmount.IsZero() || child.Status != parent.Status ||
-		len(child.Children) != 0 || len(child.Items) != 1 || child.Items[0].FulfillmentType != constants.FulfillmentTypeKafudaGPT {
+		len(child.Children) != 0 || len(child.Items) != 1 ||
+		(child.Items[0].FulfillmentType != constants.FulfillmentTypeKafudaGPT && child.Items[0].FulfillmentType != constants.FulfillmentTypeAvanfinity) {
 		return ErrOrderStatusInvalid
 	}
-	recharges := tx.KafudaGPT()
-	if confirmedAttemptID == 0 {
-		_, eligible, err := kafudacontract.CanManageUnsubmittedOrderInTx(recharges, child.ID)
-		if err != nil {
-			return err
-		}
-		if !eligible {
-			return ErrOrderStatusInvalid
+	if child.Items[0].FulfillmentType == constants.FulfillmentTypeAvanfinity {
+		recharges := tx.Avanfinity()
+		if confirmedAttemptID == 0 {
+			_, eligible, err := avanfinitycontract.CanManageUnsubmittedOrderInTx(recharges, child.ID)
+			if err != nil {
+				return err
+			}
+			if !eligible {
+				return ErrOrderStatusInvalid
+			}
+		} else {
+			record, err := recharges.GetRechargeForUpdate(child.ID)
+			if err != nil {
+				return err
+			}
+			if record == nil || record.OrderID != child.ID || record.CurrentAttemptID == nil || *record.CurrentAttemptID != confirmedAttemptID {
+				return ErrOrderStatusInvalid
+			}
+			attempt, err := recharges.GetAttemptForUpdate(confirmedAttemptID)
+			if err != nil {
+				return err
+			}
+			if !avanfinitydomain.CanResolveManualAttempt(record, attempt) {
+				return ErrOrderStatusInvalid
+			}
 		}
 	} else {
-		record, err := recharges.GetRechargeForUpdate(child.ID)
-		if err != nil {
-			return err
-		}
-		if record == nil || record.OrderID != child.ID || record.CurrentAttemptID == nil || *record.CurrentAttemptID != confirmedAttemptID {
-			return ErrOrderStatusInvalid
-		}
-		attempt, err := recharges.GetAttemptForUpdate(confirmedAttemptID)
-		if err != nil {
-			return err
-		}
-		if !kafudacontract.CanResolveManualAttempt(record, attempt) {
-			return ErrOrderStatusInvalid
+		recharges := tx.KafudaGPT()
+		if confirmedAttemptID == 0 {
+			_, eligible, err := kafudacontract.CanManageUnsubmittedOrderInTx(recharges, child.ID)
+			if err != nil {
+				return err
+			}
+			if !eligible {
+				return ErrOrderStatusInvalid
+			}
+		} else {
+			record, err := recharges.GetRechargeForUpdate(child.ID)
+			if err != nil {
+				return err
+			}
+			if record == nil || record.OrderID != child.ID || record.CurrentAttemptID == nil || *record.CurrentAttemptID != confirmedAttemptID {
+				return ErrOrderStatusInvalid
+			}
+			attempt, err := recharges.GetAttemptForUpdate(confirmedAttemptID)
+			if err != nil {
+				return err
+			}
+			if !kafudacontract.CanResolveManualAttempt(record, attempt) {
+				return ErrOrderStatusInvalid
+			}
 		}
 	}
 	_, exists, err := tx.Fulfillments().FindByOrderIDForUpdate(child.ID)

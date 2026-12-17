@@ -7,6 +7,7 @@ import (
 	"time"
 
 	affiliatedomain "github.com/dujiao-next/internal/modules/affiliate/domain"
+	avanfinitycontract "github.com/dujiao-next/internal/modules/avanfinity/contract"
 	productcontract "github.com/dujiao-next/internal/modules/catalog/product/contract"
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
 	couponcontract "github.com/dujiao-next/internal/modules/coupon/contract"
@@ -39,6 +40,7 @@ import (
 // OrderService 订单服务
 type OrderService struct {
 	directCatalog           kafudacontract.CommercePolicy
+	avanfinityCatalog       avanfinitycontract.CommercePolicy
 	quefaCatalog            quefacontract.CommercePolicy
 	orderStore              ordercontract.Store
 	userRepo                usercontract.Store
@@ -104,6 +106,7 @@ type upstreamStockEnsurer interface {
 // OrderServiceOptions 订单服务构造参数
 type OrderServiceOptions struct {
 	DirectCatalog           kafudacontract.CommercePolicy
+	AvanfinityCatalog       avanfinitycontract.CommercePolicy
 	QuefaCatalog            quefacontract.CommercePolicy
 	OrderStore              ordercontract.Store
 	UserStore               usercontract.Store
@@ -147,6 +150,7 @@ func (s *OrderService) SetEnterprisePricing(resolver enterprisecontract.PricingR
 func NewOrderService(opts OrderServiceOptions) *OrderService {
 	return &OrderService{
 		directCatalog:           opts.DirectCatalog,
+		avanfinityCatalog:       opts.AvanfinityCatalog,
 		quefaCatalog:            opts.QuefaCatalog,
 		orderStore:              opts.OrderStore,
 		userRepo:                opts.UserStore,
@@ -217,6 +221,7 @@ type CreateOrderItem struct {
 // childOrderPlan 子订单计划数据
 type childOrderPlan struct {
 	DirectTerms        *kafudacontract.PurchaseTerms
+	AvanfinityTerms    *avanfinitycontract.PurchaseTerms
 	QuefaTerms         *quefacontract.PurchaseTerms
 	Product            *productdomain.Product
 	SKU                *productdomain.ProductSKU
@@ -673,6 +678,11 @@ func (s *OrderService) createOrder(input orderCreateParams) (*orderdomain.Order,
 						return err
 					}
 				}
+				if plan.Item.FulfillmentType == constants.FulfillmentTypeAvanfinity {
+					if err := validateAvanfinityCheckout(tx, plan, product, sku); err != nil {
+						return err
+					}
+				}
 				if plan.Item.FulfillmentType == constants.FulfillmentTypeQuefaHosted {
 					if err := validateQuefaCheckout(plan, product, sku); err != nil {
 						return err
@@ -752,6 +762,31 @@ func (s *OrderService) createOrder(input orderCreateParams) (*orderdomain.Order,
 						PayMode: terms.PayMode, ProductCode: terms.ProductCode, PaymentProfile: terms.PaymentProfile, MaxCostCents: terms.MaxCostCents, AllowedKinds: append([]string(nil), terms.AllowedKinds...),
 						CatalogRevision: plan.SKU.DirectCatalogRevision, Currency: plan.Currency, CostPrice: plan.Item.CostPrice, SellPrice: childOrder.TotalAmount}}
 				if err := tx.KafudaGPT().CreateCheckout(recharge); err != nil {
+					return err
+				}
+			}
+			if plan.Item.FulfillmentType == constants.FulfillmentTypeAvanfinity && plan.AvanfinityTerms != nil {
+				terms := plan.AvanfinityTerms
+				recharge := avanfinitycontract.CheckoutInput{
+					OrderID:   childOrder.ID,
+					CreatedAt: now,
+					Snapshot: avanfinitycontract.CheckoutSnapshot{
+						CatalogRevision: plan.SKU.DirectCatalogRevision,
+						ProductID:       plan.Item.ProductID,
+						SKUID:           plan.Item.SKUID,
+						Plan:            terms.Plan,
+						Product:         terms.Product,
+						Country:         terms.Country,
+						Currency:        terms.Currency,
+						ProductCode:     terms.ProductCode,
+						PaymentProfile:  terms.PaymentProfile,
+						SellCurrency:    plan.Currency,
+						CostPrice:       plan.Item.CostPrice,
+						SellPrice:       childOrder.TotalAmount,
+						MaxCostCents:    terms.MaxCostCents,
+					},
+				}
+				if err := tx.Avanfinity().CreateCheckout(recharge); err != nil {
 					return err
 				}
 			}

@@ -154,7 +154,7 @@ func (r *CategoryStore) CountActiveProducts(categoryID string) (int64, error) {
 
 // CountActiveProductsForChannel 与渠道商品列表保持相同的履约范围。
 func (r *CategoryStore) CountActiveProductsForChannel(categoryID string) (int64, error) {
-	return r.countActiveProducts(categoryID, constants.FulfillmentTypeKafudaGPT, constants.FulfillmentTypeQuefaHosted)
+	return r.countActiveProducts(categoryID, constants.FulfillmentTypeKafudaGPT, constants.FulfillmentTypeAvanfinity, constants.FulfillmentTypeQuefaHosted)
 }
 
 func (r *CategoryStore) countActiveProducts(categoryID string, excludedFulfillmentTypes ...string) (int64, error) {

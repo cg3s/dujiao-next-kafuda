@@ -11,7 +11,10 @@ import (
 )
 
 func Models() []any {
-	return []any{&d.Config{}, &d.Product{}, &d.Order{}, &d.LiveConfig{}, &d.WebhookEvent{}, &d.SyncedOrder{}}
+	return []any{
+		&d.Config{}, &d.Product{}, &d.Order{}, &d.LiveConfig{}, &d.WebhookEvent{}, &d.SyncedOrder{},
+		&d.DirectSetting{}, &d.DirectCatalog{}, &d.DirectRecharge{}, &d.DirectAttempt{},
+	}
 }
 
 type Store struct{ db *gorm.DB }

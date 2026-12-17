@@ -12,6 +12,7 @@ import (
 	productpresenter "github.com/dujiao-next/internal/modules/catalog/product/transport/presenter"
 
 	"github.com/dujiao-next/internal/constants"
+	avanfinitycontract "github.com/dujiao-next/internal/modules/avanfinity/contract"
 	domaincatalog "github.com/dujiao-next/internal/modules/catalog"
 	categorypresenter "github.com/dujiao-next/internal/modules/catalog/category/transport/presenter"
 	kafudacontract "github.com/dujiao-next/internal/modules/kafudagpt/contract"
@@ -157,7 +158,7 @@ func (h *PublicHandler) decoratePublicProduct(product *productdomain.Product, pr
 	item := publicProductView{Product: *product}
 	displaySKUID := resolvePublicDisplaySKUID(product)
 	item.Product.PriceAmount = resolvePublicDisplayPrice(product)
-	direct := product.FulfillmentType == constants.FulfillmentTypeKafudaGPT
+	direct := product.FulfillmentType == constants.FulfillmentTypeKafudaGPT || product.FulfillmentType == constants.FulfillmentTypeAvanfinity
 	quefa := product.FulfillmentType == constants.FulfillmentTypeQuefaHosted
 	var directAvailable map[uint]bool
 	if direct {
@@ -283,7 +284,11 @@ func (v *publicProductView) applyDirectAvailability(revisions map[string]uint64)
 		if !valid {
 			continue
 		}
-		revision, listed := revisions[kafudacontract.SKUCode(plan, country)]
+		skuKey := kafudacontract.SKUCode(plan, country)
+		if v.Product.FulfillmentType == constants.FulfillmentTypeAvanfinity {
+			skuKey = avanfinitycontract.SKUCode(plan, country)
+		}
+		revision, listed := revisions[skuKey]
 		if !listed || revision != sku.DirectCatalogRevision || !sku.IsActive || sku.DeletedAt != nil || !sku.DirectPriceValid() {
 			continue
 		}

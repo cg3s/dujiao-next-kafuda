@@ -6,7 +6,10 @@ import (
 	"time"
 
 	"github.com/dujiao-next/internal/app/container"
+	"github.com/dujiao-next/internal/constants"
 	"github.com/dujiao-next/internal/logger"
+	avanfinitycontract "github.com/dujiao-next/internal/modules/avanfinity/contract"
+	avanfinitydomain "github.com/dujiao-next/internal/modules/avanfinity/domain"
 	kafudaapp "github.com/dujiao-next/internal/modules/kafudagpt/application"
 	kafudacontract "github.com/dujiao-next/internal/modules/kafudagpt/contract"
 	kafudadomain "github.com/dujiao-next/internal/modules/kafudagpt/domain"
@@ -14,6 +17,7 @@ import (
 	orderqueue "github.com/dujiao-next/internal/modules/order/infrastructure/queueadapter"
 	ordertransport "github.com/dujiao-next/internal/modules/order/transport/http"
 	quefacontract "github.com/dujiao-next/internal/modules/quefa/contract"
+	avanfinityworkflow "github.com/dujiao-next/internal/workflows/avanfinity/application"
 	kafudaworkflow "github.com/dujiao-next/internal/workflows/kafudagpt/application"
 )
 
@@ -48,12 +52,19 @@ func New(c *container.Container) Handlers {
 				if c.OrderStore == nil {
 					return ordertransport.ErrOrderNotFound
 				}
+				if isAvanfinityChildOrder(c, childID) {
+					return mapOrderTransportError(avanfinityworkflow.CompleteManualAndNotify(context.Background(), c.OrderStore, avanfinityRecords(c), orderqueue.NewDirectCompletion(c.QueueClient),
+						c.SettingService, c.Config, childID, attemptID, adminID, confirmed, time.Now().UTC()))
+				}
 				return mapOrderTransportError(kafudaworkflow.CompleteManualAndNotify(context.Background(), c.OrderStore, kafudaRecords(c), orderqueue.NewDirectCompletion(c.QueueClient),
 					c.SettingService, c.Config, childID, attemptID, adminID, confirmed, time.Now().UTC()))
 			},
 			func(childID, attemptID, adminID uint, confirmed bool) error {
 				if c.OrderStore == nil {
 					return ordertransport.ErrOrderNotFound
+				}
+				if isAvanfinityChildOrder(c, childID) {
+					return mapOrderTransportError(avanfinityworkflow.ReleaseManual(c.OrderStore, childID, attemptID, adminID, confirmed, time.Now().UTC()))
 				}
 				return mapOrderTransportError(kafudaworkflow.ReleaseManual(c.OrderStore, childID, attemptID, adminID, confirmed, time.Now().UTC()))
 			},
@@ -76,8 +87,19 @@ func New(c *container.Container) Handlers {
 				return nil
 			},
 			func(childID, attemptID, adminID uint, confirmed bool) error {
+				if c.OrderStore == nil {
+					return ordertransport.ErrOrderNotFound
+				}
+				if isAvanfinityChildOrder(c, childID) {
+					records := avanfinityRecords(c)
+					if records == nil {
+						return ordertransport.ErrOrderNotFound
+					}
+					return mapOrderTransportError(avanfinityworkflow.ConfirmUpstreamCompletionAndNotify(context.Background(), c.OrderStore, records,
+						orderqueue.NewDirectCompletion(c.QueueClient), c.SettingService, c.Config, childID, attemptID, adminID, confirmed, time.Now().UTC()))
+				}
 				records := kafudaRecords(c)
-				if c.OrderStore == nil || records == nil {
+				if records == nil {
 					return ordertransport.ErrOrderNotFound
 				}
 				return mapOrderTransportError(kafudaworkflow.ConfirmUpstreamCompletionAndNotify(context.Background(), c.OrderStore, records,
@@ -107,6 +129,24 @@ func New(c *container.Container) Handlers {
 			orderPaymentCreatorAdapter{payments: c.PaymentService},
 		),
 	}
+	handlers.Admin.SetAvanfinityReconcile(func(ctx context.Context, childID, attemptID, adminID uint, upstreamUUID string) error {
+		if c.OrderStore == nil || c.Avanfinity == nil {
+			return ordertransport.ErrOrderNotFound
+		}
+		gw := c.Avanfinity.CurrentGateway(ctx)
+		if gw == nil {
+			return ordertransport.ErrOrderNotFound
+		}
+		completed, err := avanfinityworkflow.ReconcileUnknownOrder(ctx, c.OrderStore, gw, childID, attemptID, upstreamUUID, c.Avanfinity.PollInterval(10*time.Second))
+		if err != nil {
+			return mapOrderTransportError(err)
+		}
+		logger.Infow("avanfinity_unknown_order_reconciled", "child_order_id", childID, "attempt_id", attemptID, "admin_id", adminID)
+		if completed {
+			avanfinityworkflow.EnqueueCompletionEmail(ctx, c.OrderStore, c.Avanfinity.Store, orderqueue.NewDirectCompletion(c.QueueClient), c.SettingService, c.Config, childID)
+		}
+		return nil
+	})
 	handlers.User.SetDirectAuthorizer(newDirectAuthorizer(c))
 	handlers.Guest.SetDirectStatusReader(newGuestDirectStatusReader(c))
 	handlers.Guest.SetDirectAuthorizer(newGuestDirectAuthorizer(c))
@@ -214,74 +254,174 @@ func New(c *container.Container) Handlers {
 
 func mapDirectAuthorizationError(err error) error {
 	switch {
-	case errors.Is(err, kafudacontract.ErrCheckSessionInvalid):
+	case errors.Is(err, kafudacontract.ErrCheckSessionInvalid), errors.Is(err, avanfinitycontract.ErrSessionInvalid):
 		return ordertransport.ErrDirectSessionInvalid
-	case errors.Is(err, kafudaworkflow.ErrBuyerCheckRetry), errors.Is(err, kafudaapp.ErrQuoteExpired):
+	case errors.Is(err, kafudaworkflow.ErrBuyerCheckRetry), errors.Is(err, kafudaapp.ErrQuoteExpired),
+		errors.Is(err, avanfinityworkflow.ErrBuyerCheckRetry), errors.Is(err, avanfinitycontract.ErrQuoteExpired):
 		return ordertransport.ErrDirectRetry
-	case errors.Is(err, kafudadomain.ErrNotFound):
+	case errors.Is(err, kafudadomain.ErrNotFound), errors.Is(err, avanfinitydomain.ErrDirectNotFound):
 		return ordertransport.ErrOrderNotFound
-	case errors.Is(err, kafudadomain.ErrInvalidTransition):
+	case errors.Is(err, kafudadomain.ErrInvalidTransition), errors.Is(err, avanfinitydomain.ErrDirectInvalidTransition):
 		return ordertransport.ErrOrderStatusInvalid
 	case err == kafudaapp.ErrQuotePolicy, err == kafudaapp.ErrQuoteUnavailable, err == kafudaapp.ErrQuoteRegionLocked,
-		err == kafudacontract.ErrMerchantBalanceInsufficient:
+		err == kafudacontract.ErrMerchantBalanceInsufficient,
+		errors.Is(err, avanfinitycontract.ErrQuotePolicy), errors.Is(err, avanfinitycontract.ErrQuoteUnavailable),
+		errors.Is(err, avanfinitycontract.ErrQuoteRegionLocked), errors.Is(err, avanfinitycontract.ErrBalanceInsufficient),
+		errors.Is(err, avanfinitycontract.ErrCostLimitExceeded):
 		return nil
 	default:
 		return mapOrderTransportError(err)
 	}
 }
 
+func isAvanfinityChildOrder(c *container.Container, childID uint) bool {
+	if c == nil || c.OrderStore == nil || childID == 0 {
+		return false
+	}
+	child, err := c.OrderStore.GetByID(childID)
+	if err != nil || child == nil || len(child.Items) != 1 {
+		return false
+	}
+	return child.Items[0].FulfillmentType == constants.FulfillmentTypeAvanfinity
+}
+
+func orderDirectFulfillmentType(order *orderdomain.Order) string {
+	if order == nil || len(order.Children) != 1 || len(order.Children[0].Items) != 1 {
+		return ""
+	}
+	return order.Children[0].Items[0].FulfillmentType
+}
+
 func newDirectAuthorizer(c *container.Container) ordertransport.DirectAuthorizer {
-	if c.OrderStore == nil || c.KafudaGPT == nil || c.KafudaGPT.Records == nil || c.KafudaGPT.Store == nil {
+	hasKafuda := c.KafudaGPT != nil && c.KafudaGPT.Records != nil && c.KafudaGPT.Store != nil
+	hasAvanfinity := c.Avanfinity != nil && c.Avanfinity.Records != nil && c.Avanfinity.Store != nil
+	if c.OrderStore == nil || (!hasKafuda && !hasAvanfinity) {
 		return nil
 	}
-	module := c.KafudaGPT
 	return func(ctx context.Context, orderNo string, userID uint, session string) error {
-		gw := module.CurrentGateway(ctx)
+		order, err := c.OrderStore.GetByOrderNoAndUser(orderNo, userID)
+		if err != nil {
+			return mapOrderTransportError(err)
+		}
+		if order == nil {
+			return ordertransport.ErrOrderNotFound
+		}
+		if orderDirectFulfillmentType(order) == constants.FulfillmentTypeAvanfinity {
+			if !hasAvanfinity {
+				return ordertransport.ErrOrderNotFound
+			}
+			gw := c.Avanfinity.CurrentGateway(ctx)
+			if gw == nil {
+				return ordertransport.ErrDirectRetry
+			}
+			childID, completed, err := avanfinityworkflow.SubmitBuyerSession(ctx, c.OrderStore, c.Avanfinity.Records, gw,
+				orderNo, userID, session, c.Avanfinity.PollInterval(10*time.Second))
+			if completed {
+				avanfinityworkflow.EnqueueCompletionEmail(ctx, c.OrderStore, c.Avanfinity.Store, orderqueue.NewDirectCompletion(c.QueueClient), c.SettingService, c.Config, childID)
+			}
+			return mapDirectAuthorizationError(err)
+		}
+		if !hasKafuda {
+			return ordertransport.ErrOrderNotFound
+		}
+		gw := c.KafudaGPT.CurrentGateway(ctx)
 		if gw == nil {
 			return ordertransport.ErrDirectRetry
 		}
-		childID, completed, err := kafudaworkflow.SubmitBuyerSession(ctx, c.OrderStore, module.Records, gw,
-			orderNo, userID, session, module.PollInterval(c.Config.KafudaPollInterval()))
+		childID, completed, err := kafudaworkflow.SubmitBuyerSession(ctx, c.OrderStore, c.KafudaGPT.Records, gw,
+			orderNo, userID, session, c.KafudaGPT.PollInterval(c.Config.KafudaPollInterval()))
 		if completed {
-			kafudaworkflow.EnqueueCompletionEmail(ctx, c.OrderStore, module.Store, orderqueue.NewDirectCompletion(c.QueueClient), c.SettingService, c.Config, childID)
+			kafudaworkflow.EnqueueCompletionEmail(ctx, c.OrderStore, c.KafudaGPT.Store, orderqueue.NewDirectCompletion(c.QueueClient), c.SettingService, c.Config, childID)
 		}
 		return mapDirectAuthorizationError(err)
 	}
 }
 
 func newGuestDirectAuthorizer(c *container.Container) ordertransport.GuestDirectAuthorizer {
-	if c.OrderStore == nil || c.KafudaGPT == nil || c.KafudaGPT.Records == nil || c.KafudaGPT.Store == nil {
+	hasKafuda := c.KafudaGPT != nil && c.KafudaGPT.Records != nil && c.KafudaGPT.Store != nil
+	hasAvanfinity := c.Avanfinity != nil && c.Avanfinity.Records != nil && c.Avanfinity.Store != nil
+	if c.OrderStore == nil || (!hasKafuda && !hasAvanfinity) {
 		return nil
 	}
-	module := c.KafudaGPT
 	return func(ctx context.Context, orderNo, email, password, session string) error {
-		gw := module.CurrentGateway(ctx)
+		order, err := c.OrderStore.GetByOrderNoAndGuest(orderNo, email, password)
+		if err != nil {
+			return mapOrderTransportError(err)
+		}
+		if order == nil {
+			return ordertransport.ErrOrderNotFound
+		}
+		if orderDirectFulfillmentType(order) == constants.FulfillmentTypeAvanfinity {
+			if !hasAvanfinity {
+				return ordertransport.ErrOrderNotFound
+			}
+			gw := c.Avanfinity.CurrentGateway(ctx)
+			if gw == nil {
+				return ordertransport.ErrDirectRetry
+			}
+			childID, completed, err := avanfinityworkflow.SubmitGuestSession(ctx, c.OrderStore, c.Avanfinity.Records, gw,
+				orderNo, email, password, session, c.Avanfinity.PollInterval(10*time.Second))
+			if completed {
+				avanfinityworkflow.EnqueueCompletionEmail(ctx, c.OrderStore, c.Avanfinity.Store, orderqueue.NewDirectCompletion(c.QueueClient), c.SettingService, c.Config, childID)
+			}
+			return mapDirectAuthorizationError(err)
+		}
+		if !hasKafuda {
+			return ordertransport.ErrOrderNotFound
+		}
+		gw := c.KafudaGPT.CurrentGateway(ctx)
 		if gw == nil {
 			return ordertransport.ErrDirectRetry
 		}
-		childID, completed, err := kafudaworkflow.SubmitGuestSession(ctx, c.OrderStore, module.Records, gw,
-			orderNo, email, password, session, module.PollInterval(c.Config.KafudaPollInterval()))
+		childID, completed, err := kafudaworkflow.SubmitGuestSession(ctx, c.OrderStore, c.KafudaGPT.Records, gw,
+			orderNo, email, password, session, c.KafudaGPT.PollInterval(c.Config.KafudaPollInterval()))
 		if completed {
-			kafudaworkflow.EnqueueCompletionEmail(ctx, c.OrderStore, module.Store, orderqueue.NewDirectCompletion(c.QueueClient), c.SettingService, c.Config, childID)
+			kafudaworkflow.EnqueueCompletionEmail(ctx, c.OrderStore, c.KafudaGPT.Store, orderqueue.NewDirectCompletion(c.QueueClient), c.SettingService, c.Config, childID)
 		}
 		return mapDirectAuthorizationError(err)
 	}
 }
 
 func newAdminDirectAuthorizer(c *container.Container) func(context.Context, string, string) error {
-	if c.OrderStore == nil || c.KafudaGPT == nil || c.KafudaGPT.Records == nil || c.KafudaGPT.Store == nil {
+	hasKafuda := c.KafudaGPT != nil && c.KafudaGPT.Records != nil && c.KafudaGPT.Store != nil
+	hasAvanfinity := c.Avanfinity != nil && c.Avanfinity.Records != nil && c.Avanfinity.Store != nil
+	if c.OrderStore == nil || (!hasKafuda && !hasAvanfinity) {
 		return nil
 	}
-	module := c.KafudaGPT
 	return func(ctx context.Context, orderNo, session string) error {
-		gw := module.CurrentGateway(ctx)
+		order, err := c.OrderStore.GetByOrderNo(orderNo)
+		if err != nil {
+			return mapOrderTransportError(err)
+		}
+		if order == nil {
+			return ordertransport.ErrOrderNotFound
+		}
+		if orderDirectFulfillmentType(order) == constants.FulfillmentTypeAvanfinity {
+			if !hasAvanfinity {
+				return ordertransport.ErrOrderNotFound
+			}
+			gw := c.Avanfinity.CurrentGateway(ctx)
+			if gw == nil {
+				return ordertransport.ErrDirectRetry
+			}
+			childID, completed, err := avanfinityworkflow.SubmitAdminSession(ctx, c.OrderStore, c.Avanfinity.Records, gw,
+				orderNo, session, c.Avanfinity.PollInterval(10*time.Second))
+			if completed {
+				avanfinityworkflow.EnqueueCompletionEmail(ctx, c.OrderStore, c.Avanfinity.Store, orderqueue.NewDirectCompletion(c.QueueClient), c.SettingService, c.Config, childID)
+			}
+			return mapDirectAuthorizationError(err)
+		}
+		if !hasKafuda {
+			return ordertransport.ErrOrderNotFound
+		}
+		gw := c.KafudaGPT.CurrentGateway(ctx)
 		if gw == nil {
 			return ordertransport.ErrDirectRetry
 		}
-		childID, completed, err := kafudaworkflow.SubmitAdminSession(ctx, c.OrderStore, module.Records, gw,
-			orderNo, session, module.PollInterval(c.Config.KafudaPollInterval()))
+		childID, completed, err := kafudaworkflow.SubmitAdminSession(ctx, c.OrderStore, c.KafudaGPT.Records, gw,
+			orderNo, session, c.KafudaGPT.PollInterval(c.Config.KafudaPollInterval()))
 		if completed {
-			kafudaworkflow.EnqueueCompletionEmail(ctx, c.OrderStore, module.Store, orderqueue.NewDirectCompletion(c.QueueClient), c.SettingService, c.Config, childID)
+			kafudaworkflow.EnqueueCompletionEmail(ctx, c.OrderStore, c.KafudaGPT.Store, orderqueue.NewDirectCompletion(c.QueueClient), c.SettingService, c.Config, childID)
 		}
 		return mapDirectAuthorizationError(err)
 	}
@@ -292,6 +432,13 @@ func kafudaRecords(c *container.Container) kafudacontract.Store {
 		return nil
 	}
 	return c.KafudaGPT.Store
+}
+
+func avanfinityRecords(c *container.Container) avanfinitycontract.DirectStore {
+	if c.Avanfinity == nil {
+		return nil
+	}
+	return c.Avanfinity.Store
 }
 
 // NewAdminRefundHandler exposes the focused refund composition for integration
