@@ -117,7 +117,7 @@ func TestConfigServiceFallbackEncryptSaveAndCrossProcessReload(t *testing.T) {
 		ReloadCheckInterval: time.Millisecond,
 	})
 
-	if snap := apiSvc.Snapshot(); snap.Source != kafudaapp.ConfigSourceConfigFile || snap.Configured {
+	if snap := apiSvc.Snapshot(); snap.Source != kafudaapp.ConfigSourceConfigFile || snap.Configured || snap.Config.OpenFeeShares != 3 {
 		t.Fatalf("unexpected initial snapshot: %+v", snap)
 	}
 
@@ -126,6 +126,7 @@ func TestConfigServiceFallbackEncryptSaveAndCrossProcessReload(t *testing.T) {
 		APIBaseURL:              strPtr("https://api.kafuda.example/"),
 		APIKey:                  strPtr(rawAPIKey),
 		ProductCode:             strPtr("XL537872"),
+		OpenFeeShares:           intPtr(2),
 		MaxCostCents:            int64Ptr(2500),
 		AllowedKinds:            strsPtr([]string{"NEW", "new", "  "}),
 		SalesEnabled:            boolPtr(true),
@@ -169,7 +170,7 @@ func TestConfigServiceFallbackEncryptSaveAndCrossProcessReload(t *testing.T) {
 	// Separate worker instance picks up version 2 automatically on RefreshIfStale.
 	time.Sleep(2 * time.Millisecond)
 	workerSnap := workerSvc.RefreshIfStale(ctx)
-	if !workerSnap.Configured || workerSnap.Version != 2 || workerSnap.Config.MaxCostCents != 3000 || workerSnap.Config.APIKey != rawAPIKey {
+	if !workerSnap.Configured || workerSnap.Version != 2 || workerSnap.Config.MaxCostCents != 3000 || workerSnap.Config.APIKey != rawAPIKey || workerSnap.Config.OpenFeeShares != 2 {
 		t.Fatalf("worker did not reload updated DB setting: %+v", workerSnap)
 	}
 
@@ -215,6 +216,8 @@ func TestConfigServiceValidationRejectsInvalidInputs(t *testing.T) {
 		{"url_with_userinfo", kafudaapp.ConfigPatch{APIBaseURL: strPtr("https://user@kafuda.com")}, kafudaapp.ErrConfigBaseURLInvalid},
 		{"key_newline", kafudaapp.ConfigPatch{APIKey: strPtr("abc\ndef")}, kafudaapp.ErrConfigAPIKeyInvalid},
 		{"negative_cost", kafudaapp.ConfigPatch{MaxCostCents: int64Ptr(-1)}, kafudaapp.ErrConfigInvalid},
+		{"zero_shares", kafudaapp.ConfigPatch{OpenFeeShares: intPtr(0)}, kafudaapp.ErrConfigInvalid},
+		{"too_many_shares", kafudaapp.ConfigPatch{OpenFeeShares: intPtr(4)}, kafudaapp.ErrConfigInvalid},
 		{"ttl_too_small", kafudaapp.ConfigPatch{CatalogTTLSeconds: intPtr(5)}, kafudaapp.ErrConfigInvalid},
 		{"refresh_too_small", kafudaapp.ConfigPatch{CatalogRefreshIntervalSeconds: intPtr(3)}, kafudaapp.ErrConfigInvalid},
 		{"poll_too_small", kafudaapp.ConfigPatch{PollIntervalSeconds: intPtr(2)}, kafudaapp.ErrConfigInvalid},

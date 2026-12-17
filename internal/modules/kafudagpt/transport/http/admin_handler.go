@@ -162,6 +162,7 @@ func (h *AdminHandler) buildConfigResponse(ctx context.Context, snap kafudaapp.C
 		"api_base_url":                     cfg.APIBaseURL,
 		"has_api_key":                      cfg.APIKey != "",
 		"product_code":                     cfg.ProductCode,
+		"open_fee_shares":                  cfg.OpenFeeShares,
 		"max_cost_cents":                   cfg.MaxCostCents,
 		"allowed_kinds":                    allowedKinds,
 		"sales_enabled":                    cfg.SalesEnabled,

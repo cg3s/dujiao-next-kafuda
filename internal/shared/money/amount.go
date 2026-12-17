@@ -21,6 +21,7 @@ type CostBreakdown struct {
 	BaseCNY       Amount     `json:"base_cny"`
 	ServiceFeeCNY *Amount    `json:"service_fee_cny,omitempty"`
 	OpenFeeCNY    *Amount    `json:"open_fee_cny,omitempty"`
+	OpenFeeShares int        `json:"open_fee_shares,omitempty"`
 	FundingFeeCNY *Amount    `json:"funding_fee_cny,omitempty"`
 	FXCurrency    string     `json:"fx_currency"`
 	FXAmount      string     `json:"fx_amount"`

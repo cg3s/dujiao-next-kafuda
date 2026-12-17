@@ -257,7 +257,7 @@ func TestCatalogCardCostsDistinguishMissingAndZeroFees(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := (&CatalogService{fxRates: snapshotFX{}}).collectCosts(t.Context(), catalog, code); err != nil {
+		if err := (&CatalogService{fxRates: snapshotFX{}}).collectCosts(t.Context(), catalog, catalogPricing{code, 1}); err != nil {
 			t.Fatal(err)
 		}
 		return catalog
@@ -290,7 +290,7 @@ func TestCatalogCardCostsDistinguishMissingAndZeroFees(t *testing.T) {
 	}
 	onlyCNY.Options = onlyCNY.Options[:1]
 	svc := &CatalogService{fxRates: snapshotFX{rates: map[string]float64{"CNY": 1}}}
-	if err := svc.collectCosts(t.Context(), onlyCNY, "PAID"); !errors.Is(err, kafudacontract.ErrCatalogFXUnavailable) {
+	if err := svc.collectCosts(t.Context(), onlyCNY, catalogPricing{"PAID", 3}); !errors.Is(err, kafudacontract.ErrCatalogFXUnavailable) {
 		t.Fatalf("missing USD rate must abort the sync: %v", err)
 	}
 }
@@ -312,7 +312,7 @@ func TestCatalogCostBreakdownUsesUSDAndPreservesRegionalQuotes(t *testing.T) {
 		t.Fatal(err)
 	}
 	fx := snapshotFX{updatedAt: now.Add(-8 * time.Hour)}
-	if err := (&CatalogService{fxRates: fx}).collectCosts(t.Context(), catalog, "CARD"); err != nil {
+	if err := (&CatalogService{fxRates: fx}).collectCosts(t.Context(), catalog, catalogPricing{"CARD", 1}); err != nil {
 		t.Fatal(err)
 	}
 	options := CatalogSKUOptions(catalog)
@@ -339,6 +339,43 @@ func TestCatalogCostBreakdownUsesUSDAndPreservesRegionalQuotes(t *testing.T) {
 	}
 	if options[1].Currency != "PHP" || *options[1].EstimatedLocalMinor != 98214 || options[3].CostBreakdown != nil {
 		t.Fatalf("lost local quote or priced an unavailable option: %+v", options)
+	}
+}
+
+func TestSubscriptionOpeningFeeSharesUseUnroundedUSDAndDoNotChangeCreditFees(t *testing.T) {
+	data := json.RawMessage(`{
+		"enabled":true,
+		"plans":[
+			{"plan":"plus","label":"Plus","credit":false,"service_price_cents":20,"regions":[
+				{"country":"PH","currency":"PHP","estimated_plan_usd_cents":1533,"estimated_local_minor":98214}]},
+			{"plan":"credit250","label":"Credits","credit":true,"service_price_cents":20,"regions":[
+				{"country":"PH","currency":"PHP","estimated_plan_usd_cents":882,"estimated_local_minor":56500}]}
+		],
+		"auto_card_products":[{"product_code":"CARD","restriction_reason":null,"open_fee_cents":100}]
+	}`)
+	now := time.Now().UTC()
+	catalog, err := ParseCatalog(data, "default", now, now.Add(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := &CatalogService{fxRates: snapshotFX{rates: map[string]float64{"USD": 6.7118599}}}
+	if err := svc.collectCosts(t.Context(), catalog, catalogPricing{"CARD", 3}); err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []struct {
+		shares int
+		open   string
+		total  float64
+	}{{3, "2.24", 106.47}, {1, "6.71", 67.25}} {
+		o := catalog.Options[i]
+		b := o.CostBreakdown
+		if b == nil || b.OpenFeeShares != want.shares || b.OpenFeeCNY.String() != want.open ||
+			b.ServiceFeeCNY.String() != "1.34" || o.EstimatedCostCNY == nil || *o.EstimatedCostCNY != want.total {
+			t.Fatalf("unexpected fee estimate for %s: %+v", o.Plan, b)
+		}
+	}
+	if *catalog.Cards[0].OpenFeeCents != 100 {
+		t.Fatal("pricing must never rewrite the upstream card fee")
 	}
 }
 

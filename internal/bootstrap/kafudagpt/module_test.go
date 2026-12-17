@@ -151,10 +151,15 @@ func TestCatalogSyncIncludesServiceAndConfiguredCardFeesOnceBeforeMarkup(t *test
 		if _, err := module.Catalog.Sync(t.Context()); err != nil {
 			t.Fatal(err)
 		}
-		// (15.37 + 0.20 + 1.00) × 7.2 = 119.30 CNY, then 0%, 10% or 25% and round up.
-		assertPrices(map[string]int64{"legacy": 120, "default": 132, "custom": 150}, "119.30")
+		// (15.37 + 0.20 + 1.00 / 3) × 7.2 = 114.50 CNY, then 0%, 10% or 25% and round up.
+		assertPrices(map[string]int64{"legacy": 115, "default": 126, "custom": 144}, "114.50")
 	}
-	module.Catalog.ApplyRuntime(module.GatewayRef(), "ABSENT", time.Hour)
+	module.Catalog.ApplyRuntime(module.GatewayRef(), "SELECTED", 1, time.Hour)
+	if _, err := module.Catalog.Sync(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	assertPrices(map[string]int64{"legacy": 120, "default": 132, "custom": 150}, "119.30")
+	module.Catalog.ApplyRuntime(module.GatewayRef(), "ABSENT", 3, time.Hour)
 	incomplete, err := module.Catalog.Sync(t.Context())
 	if err != nil || !incomplete.Options[0].FeesIncomplete || incomplete.Options[0].EstimatedCostCNY != nil {
 		t.Fatalf("missing card must leave the new estimate blank: %+v, %v", incomplete, err)
@@ -168,7 +173,7 @@ func TestCatalogSyncUpdatesKafudaPricesAndKeepsLastGoodSnapshotOnFailure(t *test
 	fx := &pricingFX{}
 	store := &pricedCatalogStore{Store: kafudastore.New(db), db: db}
 	catalog := kafudaapp.NewCatalogService(store, gateway, kafudadomain.DefaultProfile, time.Hour).WithPricingFX(fx)
-	catalog.ApplyRuntime(gateway, "CARD", time.Hour)
+	catalog.ApplyRuntime(gateway, "CARD", 3, time.Hour)
 	if _, err := catalog.Sync(t.Context()); err != nil {
 		t.Fatal(err)
 	}

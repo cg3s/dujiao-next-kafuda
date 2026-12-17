@@ -24,7 +24,8 @@ vi.mock('vue-i18n', async (importOriginal) => {
   return {
     ...actual,
     useI18n: () => ({
-      t: (key: string, params?: { time?: string; currency?: string }) => params?.time || key + (params?.currency ?? ''),
+      t: (key: string, params?: { time?: string; currency?: string; count?: number }) =>
+        params?.time || key + (params?.currency ?? (key.endsWith('sharedOpenFee') ? params?.count : '')),
       te: () => true,
       locale: ref('en-US'),
     }),
@@ -183,7 +184,58 @@ describe('KafudaDirect', () => {
     expect(snapshot.textContent).toContain('kafuda.config.catalog.feesIncomplete')
     const costs = [...snapshot.querySelectorAll('tbody tr')].map(tr =>
       [...tr.querySelectorAll('td')].slice(4, 9).map(cell => cell.textContent?.trim()))
-    expect(costs).toEqual([['110.66', '1.44', '7.20', '—', '119.30 CNY'], ['—', '—', '—', '—', '—']])
+    expect(costs).toEqual([['110.66', '1.44', '7.20 kafuda.config.catalog.fullOpenFee', '—', '119.30 CNY'], ['—', '—', '—', '—', '—']])
+  })
+
+  it('saves the selected share count and shows the actual per-row fee until the next sync', async () => {
+    const config = { configured: true, open_fee_shares: 3 }
+    api.getKafudaConfig.mockResolvedValue({ data: { data: config } })
+    api.updateKafudaConfig.mockImplementation(async payload => {
+      config.open_fee_shares = payload.open_fee_shares
+      return { data: { data: config } }
+    })
+    const snapshot = (count: number, amount: string) => ({ data: { data: {
+      stale: false, enabled: true,
+      options: [
+        { sku_code: 'PLUS-US', plan: 'plus', label: 'Plus', country: 'US', available: true,
+          cost_breakdown: { open_fee_cny: amount, open_fee_shares: count } },
+        { sku_code: 'CREDIT-US', plan: 'credit250', label: 'Codex', country: 'US', available: true,
+          cost_breakdown: { open_fee_cny: '7.20', open_fee_shares: 1 } },
+      ],
+    } } })
+    api.getKafudaCatalog.mockResolvedValue(snapshot(3, '2.40'))
+    api.syncKafudaCatalog.mockResolvedValue(snapshot(2, '3.60'))
+    await mountPage()
+    const radios = host.querySelectorAll<HTMLButtonElement>('#kafuda-open-fee-shares [role="radio"]')
+    expect(radios).toHaveLength(3)
+    expect(radios[2]!.getAttribute('aria-checked')).toBe('true')
+    const fees = () => host.querySelectorAll('section[aria-labelledby="kafuda-catalog-title"] tbody tr td:nth-child(7)')
+    expect(fees()[0]!.textContent).toContain('2.40')
+    expect(fees()[0]!.textContent).toContain('kafuda.config.catalog.sharedOpenFee3')
+    expect(fees()[1]!.textContent).toContain('kafuda.config.catalog.fullOpenFee')
+    radios[1]!.click()
+    await flush()
+    findButton('kafuda.config.actions.save')!.click()
+    await flush()
+    expect(api.updateKafudaConfig).toHaveBeenCalledWith(expect.objectContaining({ open_fee_shares: 2 }))
+    expect(radios[1]!.getAttribute('aria-checked')).toBe('true')
+    expect(api.syncKafudaCatalog).not.toHaveBeenCalled()
+    expect(fees()[0]!.textContent).toContain('kafuda.config.catalog.sharedOpenFee3')
+    findButton('kafuda.config.actions.syncCatalog')!.click()
+    await flush()
+    expect(fees()[0]!.textContent).toContain('3.60')
+    expect(fees()[0]!.textContent).toContain('kafuda.config.catalog.sharedOpenFee2')
+    expect(fees()[1]!.textContent).toContain('7.20')
+    expect(fees()[1]!.textContent).toContain('kafuda.config.catalog.fullOpenFee')
+  })
+
+  it('respects read-only access and a saved full-fee policy', async () => {
+    auth.hasPermission.mockImplementation(permission => permission !== 'PUT:/admin/kafuda-gpt/config')
+    api.getKafudaConfig.mockResolvedValue({ data: { data: { open_fee_shares: 1 } } })
+    await mountPage()
+    const radios = host.querySelectorAll<HTMLButtonElement>('#kafuda-open-fee-shares [role="radio"]')
+    expect(radios[0]!.getAttribute('aria-checked')).toBe('true')
+    expect([...radios].every(radio => radio.disabled)).toBe(true)
   })
 
   it('allows retrying a failed snapshot read and respects catalog read permission', async () => {
@@ -280,6 +332,7 @@ describe('KafudaDirect', () => {
     expect(api.updateKafudaConfig).toHaveBeenCalledTimes(1)
     const payload = api.updateKafudaConfig.mock.calls[0]![0]
     expect(payload.product_code).toBe('XL537872')
+    expect(payload.open_fee_shares).toBe(3)
     expect(payload.api_key).toBeUndefined()
     expect(payload.clear_api_key).toBeUndefined()
     expect(notify.notifySuccess).toHaveBeenCalledWith('kafuda.config.alerts.saveSuccess')

@@ -188,7 +188,7 @@ func TestAdminConfigHotReloadsGatewayCatalogAndSalesReadiness(t *testing.T) {
 	if reason, _ := data["sales_block_reason"].(string); reason != "" {
 		t.Fatalf("expected sales ready after catalog sync, got reason %q", reason)
 	}
-	assertBreakdown := func(data map[string]any, opening string, total float64) {
+	assertBreakdown := func(data map[string]any, shares float64, opening string, total float64) {
 		t.Helper()
 		options, _ := data["options"].([]any)
 		if len(options) != 2 {
@@ -203,22 +203,22 @@ func TestAdminConfigHotReloadsGatewayCatalogAndSalesReadiness(t *testing.T) {
 		if row["estimated_cost_cny"] != total || detail["base_cny"] != "80.00" ||
 			detail["fx_currency"] != "USD" || detail["fx_rate"] != 8.0 || detail["fx_amount"] != "10.00" ||
 			detail["fx_source"] != "ExchangeRate-API" || detail["fx_updated_at"] != "2023-11-14T22:13:20Z" ||
-			detail["open_fee_cny"] != opening || detail["service_fee_cny"] != "1.60" || detail["funding_fee_cny"] != nil {
+			detail["open_fee_shares"] != shares || detail["open_fee_cny"] != opening || detail["service_fee_cny"] != "1.60" || detail["funding_fee_cny"] != nil {
 			t.Fatalf("unexpected cost breakdown for selected card: %+v", row)
 		}
 	}
-	assertBreakdown(data, "8.00", 89.60)
+	assertBreakdown(data, 3, "2.67", 84.27)
 	_, cached, _ := call(http.MethodGet, "/admin/kafuda-gpt/catalog", "")
-	assertBreakdown(cached, "8.00", 89.60)
+	assertBreakdown(cached, 3, "2.67", 84.27)
 	// Switching cards leaves the saved snapshot intact until the next sync.
-	code, _, _ = call(http.MethodPut, "/admin/kafuda-gpt/config", `{"product_code":"OTHER"}`)
-	if code != response.CodeOK {
+	code, data, _ = call(http.MethodPut, "/admin/kafuda-gpt/config", `{"product_code":"OTHER","open_fee_shares":2}`)
+	if code != response.CodeOK || data["open_fee_shares"] != 2.0 {
 		t.Fatalf("switch card: %d", code)
 	}
 	_, cached, _ = call(http.MethodGet, "/admin/kafuda-gpt/catalog", "")
-	assertBreakdown(cached, "8.00", 89.60)
+	assertBreakdown(cached, 3, "2.67", 84.27)
 	_, data, _ = call(http.MethodPost, "/admin/kafuda-gpt/catalog/sync", "")
-	assertBreakdown(data, "4.00", 85.60)
+	assertBreakdown(data, 2, "2.00", 83.60)
 
 	// 5. GET config now reports fully ready with cards.
 	code, data, _ = call(http.MethodGet, "/admin/kafuda-gpt/config", "")

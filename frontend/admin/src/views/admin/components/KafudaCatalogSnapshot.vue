@@ -15,6 +15,7 @@ const props = defineProps<{
   syncing: boolean
   error: string
   title?: string
+  showOpenFeeShares?: boolean
 }>()
 const emit = defineEmits<{ retry: [] }>()
 
@@ -104,7 +105,9 @@ const rows = computed(() => filteredOptions.value.map(option => {
   // Keep the exact supplier amount if a different currency or a more precise quote was used.
   const basis = cost?.fx_amount && (code !== cost.fx_currency || Number(local) !== Number(cost.fx_amount))
     ? formatMoney(cost.fx_amount, cost.fx_currency) : ''
-  return { option, quote: local ? formatMoney(local, code) : '—', basis }
+  // Older Kafuda snapshots applied the full fee. Never infer shares from the current form.
+  const shares = props.showOpenFeeShares && cost?.open_fee_cny != null ? cost.open_fee_shares ?? 1 : null
+  return { option, quote: local ? formatMoney(local, code) : '—', basis, shares }
 }))
 </script>
 
@@ -224,7 +227,7 @@ const rows = computed(() => filteredOptions.value.map(option => {
                 </Button>
               </TableCell>
             </TableRow>
-            <TableRow v-for="{ option, quote, basis } in rows" :key="option.sku_code" class="@max-[58rem]:grid @max-[58rem]:grid-cols-2 @max-[58rem]:p-1 @min-[33rem]:@max-[58rem]:grid-cols-4">
+            <TableRow v-for="{ option, quote, basis, shares } in rows" :key="option.sku_code" class="@max-[58rem]:grid @max-[58rem]:grid-cols-2 @max-[58rem]:p-1 @min-[33rem]:@max-[58rem]:grid-cols-4">
               <TableCell class="break-all font-mono @max-[58rem]:self-center @min-[33rem]:@max-[58rem]:col-span-3">{{ option.sku_code }}</TableCell>
               <TableCell class="font-medium" :data-label="t('kafuda.config.catalog.plan')">{{ option.label || option.plan }}</TableCell>
               <TableCell :data-label="t('kafuda.config.catalog.region')">{{ regionLabel(option.country) }}</TableCell>
@@ -240,6 +243,9 @@ const rows = computed(() => filteredOptions.value.map(option => {
                 :class="{ 'text-muted-foreground': option.cost_breakdown?.[col.field] == null }"
               >
                 {{ option.cost_breakdown?.[col.field] ?? '—' }}
+                <span v-if="col.field === 'open_fee_cny' && shares" class="mt-0.5 block text-[11px] text-muted-foreground">
+                  {{ shares === 1 ? t('kafuda.config.catalog.fullOpenFee') : t('kafuda.config.catalog.sharedOpenFee', { count: shares }) }}
+                </span>
               </TableCell>
               <TableCell class="whitespace-nowrap rounded-md bg-primary/5 font-semibold @min-[58rem]:text-right" :data-label="t('kafuda.config.catalog.costCny')">
                 {{ option.estimated_cost_cny == null ? '—' : formatMoney(option.estimated_cost_cny.toFixed(2), 'CNY') }}

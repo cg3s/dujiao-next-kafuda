@@ -21,6 +21,7 @@ const (
 	ConfigSourceError      = "error"
 
 	DefaultAPIBaseURL                    = "https://kafuda.com"
+	DefaultOpenFeeShares                 = 3
 	DefaultCatalogTTLSeconds             = 3600
 	DefaultCatalogRefreshIntervalSeconds = 0
 	DefaultPollReviewAfterSeconds        = 86400
@@ -49,6 +50,7 @@ type RuntimeConfig struct {
 	APIBaseURL                    string
 	APIKey                        string
 	ProductCode                   string
+	OpenFeeShares                 int
 	MaxCostCents                  int64
 	AllowedKinds                  []string
 	SalesEnabled                  bool
@@ -65,6 +67,7 @@ type ConfigPatch struct {
 	APIKey                        *string   `json:"api_key"`
 	ClearAPIKey                   bool      `json:"clear_api_key"`
 	ProductCode                   *string   `json:"product_code"`
+	OpenFeeShares                 *int      `json:"open_fee_shares"`
 	MaxCostCents                  *int64    `json:"max_cost_cents"`
 	AllowedKinds                  *[]string `json:"allowed_kinds"`
 	SalesEnabled                  *bool     `json:"sales_enabled"`
@@ -136,6 +139,9 @@ func (c RuntimeConfig) Validate() error {
 	if c.MaxCostCents < 0 || c.MaxCostCents > 100_000_000 {
 		return ErrConfigInvalid
 	}
+	if c.OpenFeeShares < 1 || c.OpenFeeShares > 3 {
+		return ErrConfigInvalid
+	}
 	for _, kind := range c.AllowedKinds {
 		if !safeKindPattern.MatchString(kind) {
 			return ErrConfigInvalid
@@ -180,6 +186,9 @@ func (c RuntimeConfig) ApplyPatch(patch ConfigPatch) RuntimeConfig {
 	}
 	if patch.ProductCode != nil {
 		next.ProductCode = strings.TrimSpace(*patch.ProductCode)
+	}
+	if patch.OpenFeeShares != nil {
+		next.OpenFeeShares = *patch.OpenFeeShares
 	}
 	if patch.MaxCostCents != nil {
 		next.MaxCostCents = *patch.MaxCostCents
@@ -482,6 +491,7 @@ func (s *ConfigService) Update(ctx context.Context, patch ConfigPatch) (ConfigSn
 		APIBaseURL:                    next.APIBaseURL,
 		APIKeyEncrypted:               encryptedKey,
 		ProductCode:                   next.ProductCode,
+		OpenFeeShares:                 next.OpenFeeShares,
 		MaxCostCents:                  next.MaxCostCents,
 		AllowedKinds:                  append([]string(nil), next.AllowedKinds...),
 		SalesEnabled:                  next.SalesEnabled,
@@ -602,6 +612,9 @@ func (s *ConfigService) currentEditableConfig(ctx context.Context) (RuntimeConfi
 
 func fillAdminDefaults(cfg RuntimeConfig) RuntimeConfig {
 	out := cfg.Clone()
+	if out.OpenFeeShares == 0 {
+		out.OpenFeeShares = DefaultOpenFeeShares
+	}
 	if strings.TrimSpace(out.APIBaseURL) == "" {
 		out.APIBaseURL = DefaultAPIBaseURL
 	}
@@ -624,6 +637,7 @@ func rowToNonSecretConfig(row *kafudadomain.Setting) RuntimeConfig {
 	return RuntimeConfig{
 		APIBaseURL:                    row.APIBaseURL,
 		ProductCode:                   row.ProductCode,
+		OpenFeeShares:                 row.OpenFeeShares,
 		MaxCostCents:                  row.MaxCostCents,
 		AllowedKinds:                  append([]string(nil), row.AllowedKinds...),
 		SalesEnabled:                  row.SalesEnabled,
@@ -661,6 +675,9 @@ func (s *ConfigService) snapshotFromRow(row *kafudadomain.Setting) (ConfigSnapsh
 }
 
 func (s *ConfigService) buildSnapshot(cfg RuntimeConfig, source string, version int64, updatedAt time.Time) ConfigSnapshot {
+	if cfg.OpenFeeShares == 0 {
+		cfg.OpenFeeShares = DefaultOpenFeeShares
+	}
 	snap := ConfigSnapshot{
 		Config:    cfg.Clone(),
 		Source:    source,

@@ -391,6 +391,7 @@ export interface CatalogCostBreakdown {
   base_cny: string
   service_fee_cny?: string
   open_fee_cny?: string
+  open_fee_shares?: number
   funding_fee_cny?: string
   fx_currency: string
   fx_amount: string
@@ -426,6 +427,7 @@ export interface KafudaConfigData {
   api_base_url: string
   has_api_key: boolean
   product_code: string
+  open_fee_shares?: number
   max_cost_cents: number
   allowed_kinds: string[]
   sales_enabled: boolean
@@ -454,6 +456,7 @@ export interface KafudaConfigUpdatePayload {
   api_key?: string
   clear_api_key?: boolean
   product_code?: string
+  open_fee_shares?: number
   max_cost_cents?: number
   allowed_kinds?: string[]
   sales_enabled?: boolean
