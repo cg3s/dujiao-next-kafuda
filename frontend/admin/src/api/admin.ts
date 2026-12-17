@@ -1108,4 +1108,21 @@ export const adminAPI = {
     api.get('/admin/enterprise-domain-requests', { params }),
   deleteEnterpriseDomainRequest: (domain: string) =>
     api.delete(`/admin/enterprise-domain-requests/${encodeURIComponent(domain)}`),
+
+  // 九宫格抽奖管理
+  getLotteries: (params?: Record<string, unknown>) => api.get('/admin/lotteries', { params }),
+  getLottery: (id: number) => api.get(`/admin/lotteries/${id}`),
+  createLottery: (data: Record<string, unknown>) => api.post('/admin/lotteries', data),
+  updateLottery: (id: number, data: Record<string, unknown>) => api.put(`/admin/lotteries/${id}`, data),
+  deleteLottery: (id: number) => api.delete(`/admin/lotteries/${id}`),
+  importLotteryPrizeCodes: (id: number, prizeId: number, data: { codes?: string[]; raw_lines?: string }) =>
+    api.post(`/admin/lotteries/${id}/prizes/${prizeId}/codes/import`, data),
+  getLotteryPrizeCodes: (id: number, prizeId: number, params?: Record<string, unknown>) =>
+    api.get(`/admin/lotteries/${id}/prizes/${prizeId}/codes`, { params }),
+  deleteLotteryPrizeCode: (id: number, prizeId: number, codeId: number) =>
+    api.delete(`/admin/lotteries/${id}/prizes/${prizeId}/codes/${codeId}`),
+  grantLotteryChances: (id: number, data: { user_id?: number; user_email?: string; chances: number; remark?: string }) =>
+    api.post(`/admin/lotteries/${id}/grants`, data),
+  getLotteryRecords: (id: number, params?: Record<string, unknown>) =>
+    api.get(`/admin/lotteries/${id}/records`, { params }),
 }

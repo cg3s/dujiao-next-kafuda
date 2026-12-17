@@ -8,4 +8,7 @@ func (c *Container) wireServiceDependencies() {
 	c.PaymentService.SetProcurementService(c.ProcurementOrderService)
 	c.PaymentService.SetDownstreamCallbackService(c.DownstreamCallbackService)
 	c.FulfillmentService.SetDownstreamCallbackService(c.DownstreamCallbackService)
+	if c.Lottery != nil && c.Lottery.Service != nil {
+		c.OrderRefundService.SetLotteryRefundHook(c.Lottery.Service)
+	}
 }

@@ -64,6 +64,18 @@ func (s *PaymentService) enqueueOrderPaidAsync(order *orderdomain.Order, payment
 		}
 	}
 
+	// 订单支付成功后发放活动抽奖次数（幂等）
+	if s.lotterySvc != nil && order.UserID > 0 {
+		if err := s.lotterySvc.OnOrderPaid(order.ID, order.UserID, order.TotalAmount.Decimal, order.OrderNo); err != nil {
+			log.Warnw("lottery_order_paid_failed",
+				"order_id", order.ID,
+				"user_id", order.UserID,
+				"amount", order.TotalAmount.Decimal.String(),
+				"error", err,
+			)
+		}
+	}
+
 	if s.queue == nil || !s.queue.Enabled() {
 		return
 	}

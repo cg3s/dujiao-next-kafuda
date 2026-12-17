@@ -28,6 +28,7 @@ import (
 	adminauthztransport "github.com/dujiao-next/internal/modules/identity/adminauthorization/transport/http"
 	invitecodetransport "github.com/dujiao-next/internal/modules/identity/invitecode/transport/http"
 	adminusertransport "github.com/dujiao-next/internal/modules/identity/user/transport/http/admin"
+	lotteryhttp "github.com/dujiao-next/internal/modules/lottery/transport/http"
 	memberleveltransport "github.com/dujiao-next/internal/modules/memberlevel/transport/http"
 	notificationtransport "github.com/dujiao-next/internal/modules/notification/transport/http"
 	ordertransport "github.com/dujiao-next/internal/modules/order/transport/http"
@@ -230,5 +231,8 @@ func registerAdminRoutes(
 	}
 	if c.Enterprise != nil && c.Enterprise.AdminHandler != nil {
 		enterprisehttp.RegisterAdminRoutes(authorized, c.Enterprise.AdminHandler)
+	}
+	if c.Lottery != nil && c.Lottery.Handler != nil {
+		lotteryhttp.RegisterAdminRoutes(authorized, c.Lottery.Handler)
 	}
 }

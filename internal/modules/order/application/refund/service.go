@@ -63,6 +63,7 @@ type Service struct {
 	affiliateRefund    affiliateRefundProcessor
 	settingService     *settingsapp.Service
 	resellerAccounting resellerAccountingTransactions
+	lotteryRefund      lotteryOrderRefundHook
 	wallets            *walletapp.Service
 	payments           paymentFeeReader
 }
@@ -84,6 +85,10 @@ type resellerAccountingTransactions interface {
 		refundRecord *orderdomain.OrderRefundRecord,
 		refundedBefore decimal.Decimal,
 	) error
+}
+
+type lotteryOrderRefundHook interface {
+	OnOrderRefunded(orderID uint) error
 }
 
 // OrderStatusEmailRefundDetails 订单状态邮件中的退款信息
@@ -137,6 +142,10 @@ func New(
 
 func (s *Service) SetResellerAccounting(accounting resellerAccountingTransactions) {
 	s.resellerAccounting = accounting
+}
+
+func (s *Service) SetLotteryRefundHook(hook lotteryOrderRefundHook) {
+	s.lotteryRefund = hook
 }
 
 // RefundWindowExpired reports whether the refund time limit has passed for an order.
@@ -419,6 +428,9 @@ func (s *Service) AdminManualRefund(input AdminManualRefundInput) (*orderdomain.
 	}
 	if order == nil {
 		return nil, nil, ErrOrderNotFound
+	}
+	if s.lotteryRefund != nil && order.Status == constants.OrderStatusRefunded {
+		_ = s.lotteryRefund.OnOrderRefunded(order.ID)
 	}
 	return order, createdRecord, nil
 }

@@ -220,6 +220,11 @@ const router = createRouter({
             meta: { requiresUserAuth: true }
         },
         {
+            path: '/lottery',
+            name: 'lottery',
+            component: templateView('Lottery', () => import('../views/Lottery.vue')),
+        },
+        {
             path: '/me/enterprise',
             name: 'personal-center-enterprise',
             component: templateView('PersonalCenter', () => import('../views/PersonalCenter.vue')),

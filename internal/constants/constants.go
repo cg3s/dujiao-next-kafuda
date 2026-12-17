@@ -167,8 +167,14 @@ const (
 	WalletTxnTypeGiftCard        = "gift_card_redeem"
 	WalletTxnTypeSmsVerifyPay    = "sms_verify_pay"
 	WalletTxnTypeSmsVerifyRefund = "sms_verify_refund"
+	WalletTxnTypeLotteryReward   = "lottery_reward"
 	// WalletTxnTypeOrderUnderpaidCredit 记录"支付成功但金额不足以履约订单"时转入用户余额的款项。
 	WalletTxnTypeOrderUnderpaidCredit = "order_underpaid_credit"
+)
+
+// 优惠券来源常量
+const (
+	CouponSourceLotteryReward = "lottery_reward"
 )
 
 // 钱包交易方向常量

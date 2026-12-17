@@ -5,7 +5,7 @@ export const DEFAULT_SMS_PATH = '/sms'
 const reserved = new Set([
   'api', 'uploads', 'health', 'assets', 'admin',
   'promotions', 'products', 'product', 'categories', 'cart', 'checkout', 'pay',
-  'me', 'vcards', 'reseller', 'orders', 'recharge-orders', 'guest', 'blog',
+  'me', 'vcards', 'lottery', 'reseller', 'orders', 'recharge-orders', 'guest', 'blog',
   'notice', 'tutorials', 'invoice', 'about', 'terms', 'privacy', 'auth',
 ])
 

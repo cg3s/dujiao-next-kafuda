@@ -196,5 +196,8 @@ func (s *Service) AdminRefundToWallet(
 	if order == nil {
 		return nil, nil, nil, ErrOrderNotFound
 	}
+	if s.lotteryRefund != nil && order.Status == constants.OrderStatusRefunded {
+		_ = s.lotteryRefund.OnOrderRefunded(order.ID)
+	}
 	return order, transactionResult, refundRecordResult, nil
 }

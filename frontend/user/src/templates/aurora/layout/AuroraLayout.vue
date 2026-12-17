@@ -428,6 +428,7 @@ import AuroraEdgePromoTab from '../components/AuroraEdgePromoTab.vue'
 import StorefrontBanner from '../../../components/StorefrontBanner.vue'
 import { isStorefrontGlobalBannerRoute } from '../../../utils/storefrontBanner'
 import { buildAuroraThemeVars, isSafeAuroraHref, readAuroraConfig, resolveAuroraLocalized } from '../utils/auroraConfig'
+import { lotteryAPI } from '../../../api'
 import '../styles/aurora.css'
 
 const { t } = useI18n()
@@ -478,6 +479,16 @@ const userDisplayName = computed(() => {
 
 const smsEnabled = computed(() => Boolean(appStore.config?.sms_verify_enabled))
 const invoiceEnabled = computed(() => Boolean(appStore.config?.invoice_config?.enabled))
+const lotteryEntryVisible = ref(false)
+
+onMounted(() => {
+  void lotteryAPI.getActive().then((res) => {
+    const data = res.data?.data
+    lotteryEntryVisible.value = Boolean(data && data.show_entry)
+  }).catch(() => {
+    lotteryEntryVisible.value = false
+  })
+})
 
 const navItems = computed(() => {
   const items: Array<{ key: string; type: 'route' | 'link'; path: string; label: string; target?: string }> = primaryNavItems.value
@@ -495,6 +506,14 @@ const navItems = computed(() => {
       type: 'route',
       path: appStore.smsVerifyPath,
       label: t('aurora.nav.sms'),
+    })
+  }
+  if (lotteryEntryVisible.value && !items.some((item) => item.path === '/lottery')) {
+    items.push({
+      key: 'aurora-lottery',
+      type: 'route',
+      path: '/lottery',
+      label: t('lottery.navLabel'),
     })
   }
   return items

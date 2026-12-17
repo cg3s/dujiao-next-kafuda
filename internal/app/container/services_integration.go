@@ -4,6 +4,7 @@ import (
 	"context"
 	catalogmappingbootstrap "github.com/dujiao-next/internal/bootstrap/catalogmapping"
 	enterprisewiring "github.com/dujiao-next/internal/bootstrap/enterprise"
+	lotterywiring "github.com/dujiao-next/internal/bootstrap/lottery"
 	smsverifywiring "github.com/dujiao-next/internal/bootstrap/smsverify"
 	telegrambroadcast "github.com/dujiao-next/internal/bootstrap/telegrambroadcast"
 	vcardwiring "github.com/dujiao-next/internal/bootstrap/vcard"
@@ -107,6 +108,13 @@ func (c *Container) initIntegrationServices() {
 		Queue:       downstreamQueue,
 		Deliverer:   downstreamcallbackclient.New(),
 	})
+	c.Lottery = lotterywiring.New(lotterywiring.Dependencies{
+		DB:             gormdb.DB,
+		WalletService:  c.WalletService,
+		CouponStore:    c.CouponRepo,
+		SettingService: c.SettingService,
+		UserStore:      c.UserStore,
+	})
 	c.PaymentService = paymentapp.NewPaymentService(paymentapp.PaymentServiceOptions{
 		QuefaCollectionMode: func() string {
 			if c.Quefa == nil || c.Quefa.Orders == nil || c.Quefa.Config == nil {
@@ -140,6 +148,7 @@ func (c *Container) initIntegrationServices() {
 		DefaultEmailConfig:      c.Config.Email,
 		ExpireMinutes:           c.Config.Order.PaymentExpireMinutes,
 		AffiliateService:        c.AffiliateService,
+		LotteryService:          c.Lottery.Service,
 		NotificationService:     c.NotificationService,
 		PaymentProviderRegistry: c.PaymentProviderRegistry,
 		ResellerAccounting:      c.ResellerAccountingLedger,

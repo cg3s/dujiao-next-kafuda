@@ -1,11 +1,13 @@
 import { createI18n } from 'vue-i18n'
 import { vcardMessages } from './vcard'
 import { avanfinityMessages } from './avanfinity'
+import { lotteryMessages } from './lottery'
 
 const messages = {
   'zh-CN': {
     vcard: vcardMessages['zh-CN'],
     avanfinity: avanfinityMessages['zh-CN'],
+    lottery: lotteryMessages['zh-CN'],
     quefa: {
       type: 'Quefa 托管直充',
       title: 'Quefa 托管直充配置',
@@ -1124,6 +1126,7 @@ const messages = {
         media: '素材管理',
         coupons: '优惠券',
         promotions: '活动价',
+        lotteries: '九宫格抽奖',
         giftCards: '礼品卡',
         inviteCodes: '邀请码',
         affiliatesSettings: '返利设置',
@@ -5872,6 +5875,7 @@ const messages = {
   'zh-TW': {
     vcard: vcardMessages['zh-TW'],
     avanfinity: avanfinityMessages['zh-TW'],
+    lottery: lotteryMessages['zh-TW'],
     quefa: {
       type: 'Quefa 託管直充',
       title: 'Quefa 託管直充設定',
@@ -6990,6 +6994,7 @@ const messages = {
         media: '素材管理',
         coupons: '優惠券',
         promotions: '活動價',
+        lotteries: '九宮格抽獎',
         giftCards: '禮品卡',
         inviteCodes: '邀請碼',
         affiliatesSettings: '返利設置',
@@ -11738,6 +11743,7 @@ const messages = {
   'en-US': {
     vcard: vcardMessages['en-US'],
     avanfinity: avanfinityMessages['en-US'],
+    lottery: lotteryMessages['en-US'],
     quefa: {
       type: 'Quefa Hosted Recharge',
       title: 'Quefa Hosted Recharge Configuration',
@@ -12856,6 +12862,7 @@ const messages = {
         media: 'Media Library',
         coupons: 'Coupons',
         promotions: 'Promotions',
+        lotteries: 'Lucky Draw',
         giftCards: 'Gift Cards',
         inviteCodes: 'Invite Codes',
         affiliatesSettings: 'Affiliate Settings',

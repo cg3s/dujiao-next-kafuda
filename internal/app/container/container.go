@@ -5,6 +5,7 @@ import (
 	avanfinitywiring "github.com/dujiao-next/internal/bootstrap/avanfinity"
 	enterprisewiring "github.com/dujiao-next/internal/bootstrap/enterprise"
 	kafudawiring "github.com/dujiao-next/internal/bootstrap/kafudagpt"
+	lotterywiring "github.com/dujiao-next/internal/bootstrap/lottery"
 	quefawiring "github.com/dujiao-next/internal/bootstrap/quefa"
 	smsverifywiring "github.com/dujiao-next/internal/bootstrap/smsverify"
 	vcardwiring "github.com/dujiao-next/internal/bootstrap/vcard"
@@ -98,6 +99,7 @@ type Container struct {
 	Quefa         *quefawiring.Module
 	SmsVerify     *smsverifywiring.Module
 	Enterprise    *enterprisewiring.Module
+	Lottery       *lotterywiring.Module
 	VCard         *vcardwiring.Module
 	DirectPlugins map[string]any
 	Config        *config.Config

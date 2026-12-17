@@ -1,0 +1,105 @@
+import { api, userApi } from './client'
+
+export interface LotteryPrizePublic {
+  id: number
+  slot_index: number
+  name: Record<string, string>
+  subtitle?: Record<string, string>
+  icon_url?: string
+  prize_type: 'wallet_balance' | 'coupon' | 'cdk' | 'thanks'
+  reward_amount: string
+  coupon_type?: 'fixed' | 'percent'
+  coupon_min_amount?: string
+  coupon_valid_days?: number
+  is_highlight: boolean
+  in_stock: boolean
+}
+
+export interface LotteryWinnerTickerItem {
+  record_no: string
+  masked_user: string
+  prize_name: Record<string, string>
+  prize_type: string
+  reward_amount: string
+  reward_currency: string
+  created_at: string
+}
+
+export interface LotteryRecordItem {
+  id: number
+  record_no: string
+  campaign_id: number
+  prize_id: number
+  slot_index: number
+  prize_name: Record<string, string>
+  prize_type: 'wallet_balance' | 'coupon' | 'cdk' | 'thanks'
+  reward_amount: string
+  reward_currency: string
+  reward_code?: string
+  status: string
+  created_at: string
+}
+
+export interface LotteryGrantItem {
+  id: number
+  campaign_id: number
+  source: 'order' | 'admin'
+  source_ref: string
+  total_chances: number
+  used_chances: number
+  revoked_chances: number
+  remark?: string
+  expires_at?: string | null
+  created_at: string
+}
+
+export interface LotteryPublicCampaign {
+  id: number
+  slug: string
+  title: Record<string, string>
+  subtitle?: Record<string, string>
+  rules?: Record<string, string>
+  banner_url?: string
+  status: string
+  starts_at?: string | null
+  ends_at?: string | null
+  min_order_amount: string
+  chances_per_order: number
+  order_step_amount: string
+  max_chances_per_order: number
+  daily_draw_limit: number
+  total_draw_limit: number
+  guarantee_after: number
+  show_entry: boolean
+  currency: string
+  prizes: LotteryPrizePublic[]
+  recent_winners: LotteryWinnerTickerItem[]
+}
+
+export interface LotteryUserCampaign extends LotteryPublicCampaign {
+  remaining_chances: number
+  today_draws: number
+  total_draws: number
+  my_recent_records: LotteryRecordItem[]
+}
+
+export interface LotteryDrawResult {
+  record: LotteryRecordItem
+  slot_index: number
+  remaining_chances: number
+  today_draws: number
+  total_draws: number
+}
+
+export const lotteryAPI = {
+  getActive: () => api.get('/public/lottery/active'),
+  getUserCampaign: (id: number | 'active' = 'active') => userApi.get(`/lottery/campaigns/${id}`),
+  draw: (campaignId: number, idempotencyKey: string) =>
+    userApi.post(`/lottery/campaigns/${campaignId}/draw`, {}, {
+      headers: { 'Idempotency-Key': idempotencyKey },
+    }),
+  listRecords: (params?: { campaign_id?: number; page?: number; page_size?: number }) =>
+    userApi.get('/lottery/records', { params }),
+  listGrants: (params?: { campaign_id?: number; page?: number; page_size?: number }) =>
+    userApi.get('/lottery/grants', { params }),
+}

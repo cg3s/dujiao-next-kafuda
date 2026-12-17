@@ -26,6 +26,7 @@ import (
 	externalidentitydomain "github.com/dujiao-next/internal/modules/identity/externalidentity/domain"
 	invitecodedomain "github.com/dujiao-next/internal/modules/identity/invitecode/domain"
 	userdomain "github.com/dujiao-next/internal/modules/identity/user/domain"
+	lotterydomain "github.com/dujiao-next/internal/modules/lottery/domain"
 	memberleveldomain "github.com/dujiao-next/internal/modules/memberlevel/domain"
 	notificationdomain "github.com/dujiao-next/internal/modules/notification/domain"
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
@@ -108,6 +109,11 @@ func AutoMigrate() error {
 		&smsverifydomain.Setting{},
 		&smsverifydomain.CatalogCache{},
 		&smsverifydomain.ActivationOrder{},
+		&lotterydomain.Campaign{},
+		&lotterydomain.Prize{},
+		&lotterydomain.Grant{},
+		&lotterydomain.PrizeCode{},
+		&lotterydomain.Record{},
 	); err != nil {
 		return err
 	}

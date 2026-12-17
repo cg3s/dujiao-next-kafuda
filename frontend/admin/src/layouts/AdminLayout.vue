@@ -51,6 +51,7 @@ import {
   Zap,
   MessageSquare,
   Building2,
+  Sparkles,
 } from 'lucide-vue-next'
 import { Menu } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
@@ -341,6 +342,12 @@ const navGroups = computed<NavGroup[]>(() => {
           to: '/promotions',
           icon: BadgePercent,
           permission: 'GET:/admin/promotions',
+        },
+        {
+          label: t('admin.navItems.lotteries'),
+          to: '/lotteries',
+          icon: Sparkles,
+          permission: 'GET:/admin/lotteries',
         },
         {
           label: t('admin.navItems.wholesalePrices'),

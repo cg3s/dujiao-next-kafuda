@@ -209,6 +209,12 @@ const routes = [
         meta: { permission: 'GET:/admin/promotions' },
       },
       {
+        path: 'lotteries',
+        name: 'lotteries',
+        component: () => import('@/views/admin/Lotteries.vue'),
+        meta: { permission: 'GET:/admin/lotteries' },
+      },
+      {
         path: 'wholesale-prices',
         name: 'wholesale-prices',
         component: () => import('@/views/admin/WholesalePrices.vue'),

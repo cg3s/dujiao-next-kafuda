@@ -16,6 +16,7 @@ import (
 	enterprisehttp "github.com/dujiao-next/internal/modules/enterprise/transport/http"
 	giftcardtransport "github.com/dujiao-next/internal/modules/giftcard/transport/http"
 	userauthtransport "github.com/dujiao-next/internal/modules/identity/userauth/transport/http"
+	lotteryhttp "github.com/dujiao-next/internal/modules/lottery/transport/http"
 	memberleveltransport "github.com/dujiao-next/internal/modules/memberlevel/transport/http"
 	ordertransport "github.com/dujiao-next/internal/modules/order/transport/http"
 	paymenttransport "github.com/dujiao-next/internal/modules/payment/transport/http"
@@ -91,6 +92,9 @@ func registerStorefrontRoutes(
 		memberleveltransport.RegisterPublicRoutes(public, publicMemberLevelHandler)
 		if c.SmsVerify != nil && c.SmsVerify.Handler != nil {
 			smsverifytransport.RegisterPublicRoutes(public, c.SmsVerify.Handler)
+		}
+		if c.Lottery != nil && c.Lottery.Handler != nil {
+			lotteryhttp.RegisterPublicRoutes(public, c.Lottery.Handler)
 		}
 	}
 
@@ -215,6 +219,19 @@ func registerStorefrontRoutes(
 			}
 			enterprisehttp.RegisterUserRoutes(user, c.Enterprise.UserHandler,
 				middleware.RateLimitMiddleware(redisClient, entVerifyLimit, middleware.KeyByUserIDAndIP),
+			)
+		}
+		// 九宫格抽奖（强制登录 + 限流）
+		if c.Lottery != nil && c.Lottery.Handler != nil {
+			lotteryDrawLimit := middleware.RateLimitRule{
+				Prefix:        loginRule.Prefix + ":lottery:draw",
+				WindowSeconds: 60,
+				MaxRequests:   30,
+				BlockSeconds:  60,
+				MessageKey:    "error.rate_limited",
+			}
+			lotteryhttp.RegisterUserRoutes(user, c.Lottery.Handler,
+				middleware.RateLimitMiddleware(redisClient, lotteryDrawLimit, middleware.KeyByUserIDAndIP),
 			)
 		}
 	}

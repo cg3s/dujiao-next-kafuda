@@ -66,6 +66,7 @@ type PaymentService struct {
 	procurementSvc          ProcurementCreator
 	downstreamCallbackSvc   DownstreamCallbackEnqueuer
 	memberLevelSvc          MemberLevelProgressor
+	lotterySvc              LotteryOrderPaidHook
 	paymentProviderRegistry paymentcontract.GatewayRegistry
 	resellerAccounting      resellerAccountingTransactions
 	quefaPaidHook           func(orderID uint)
@@ -75,6 +76,10 @@ type PaymentService struct {
 type MemberLevelProgressor interface {
 	OnOrderPaid(userID uint, amount decimal.Decimal) error
 	OnRechargeCompleted(userID uint, amount decimal.Decimal) error
+}
+
+type LotteryOrderPaidHook interface {
+	OnOrderPaid(orderID, userID uint, totalAmount decimal.Decimal, orderNo string) error
 }
 
 type ProcurementCreator interface {
@@ -128,6 +133,7 @@ type PaymentServiceOptions struct {
 	DefaultEmailConfig      config.EmailConfig
 	ExpireMinutes           int
 	AffiliateService        AffiliatePaymentLifecycle
+	LotteryService          LotteryOrderPaidHook
 	NotificationService     notificationcontract.NotificationEnqueuer
 	PaymentProviderRegistry paymentcontract.GatewayRegistry
 	ResellerAccounting      resellerAccountingTransactions
@@ -152,6 +158,7 @@ func NewPaymentService(opts PaymentServiceOptions) *PaymentService {
 		defaultEmailConfig:      opts.DefaultEmailConfig,
 		expireMinutes:           opts.ExpireMinutes,
 		affiliateSvc:            opts.AffiliateService,
+		lotterySvc:              opts.LotteryService,
 		notificationSvc:         opts.NotificationService,
 		paymentProviderRegistry: opts.PaymentProviderRegistry,
 		resellerAccounting:      opts.ResellerAccounting,

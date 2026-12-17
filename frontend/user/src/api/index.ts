@@ -68,6 +68,7 @@ export { walletAPI, giftCardAPI } from './wallet'
 export { affiliateAPI } from './affiliate'
 export { resellerAPI } from './reseller'
 export { apiCredentialAPI } from './credential'
+export { lotteryAPI } from './lottery'
 
 // Default export for backward compatibility
 export { default } from './client'

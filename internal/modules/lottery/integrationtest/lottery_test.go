@@ -1,0 +1,313 @@
+package integrationtest
+
+import (
+	"fmt"
+	"testing"
+
+	lotterywiring "github.com/dujiao-next/internal/bootstrap/lottery"
+	"github.com/dujiao-next/internal/constants"
+	coupondomain "github.com/dujiao-next/internal/modules/coupon/domain"
+	coupongormstore "github.com/dujiao-next/internal/modules/coupon/infrastructure/gormstore"
+	userdomain "github.com/dujiao-next/internal/modules/identity/user/domain"
+	usergormstore "github.com/dujiao-next/internal/modules/identity/user/infrastructure/gormstore"
+	lotteryapp "github.com/dujiao-next/internal/modules/lottery/application"
+	lotterycontract "github.com/dujiao-next/internal/modules/lottery/contract"
+	lotterydomain "github.com/dujiao-next/internal/modules/lottery/domain"
+	walletapp "github.com/dujiao-next/internal/modules/wallet/application"
+	walletdomain "github.com/dujiao-next/internal/modules/wallet/domain"
+	walletgormstore "github.com/dujiao-next/internal/modules/wallet/infrastructure/gormstore"
+	"github.com/dujiao-next/internal/shared/jsonmap"
+	"github.com/glebarez/sqlite"
+	"github.com/shopspring/decimal"
+	"gorm.io/gorm"
+)
+
+func setupLotteryTest(t *testing.T) (*gorm.DB, *lotteryapp.Service, *walletapp.Service, *userdomain.User) {
+	t.Helper()
+	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
+	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatalf("db handle: %v", err)
+	}
+	// Mirror production SQLite single-writer constraint to catch any transaction self-deadlock.
+	sqlDB.SetMaxOpenConns(1)
+	t.Cleanup(func() { _ = sqlDB.Close() })
+
+	if err := db.AutoMigrate(
+		&userdomain.User{},
+		&walletdomain.Account{},
+		&walletdomain.Transaction{},
+		&coupondomain.Coupon{},
+		&lotterydomain.Campaign{},
+		&lotterydomain.Prize{},
+		&lotterydomain.Grant{},
+		&lotterydomain.PrizeCode{},
+		&lotterydomain.Record{},
+	); err != nil {
+		t.Fatalf("automigrate: %v", err)
+	}
+
+	userStore := usergormstore.New(db)
+	walletRepo := walletgormstore.New(db)
+	walletSvc := walletapp.NewService(walletapp.Options{
+		Repository:   walletRepo,
+		Transactions: walletRepo,
+	})
+	couponStore := coupongormstore.New(db)
+
+	mod := lotterywiring.New(lotterywiring.Dependencies{
+		DB:            db,
+		WalletService: walletSvc,
+		CouponStore:   couponStore,
+		UserStore:     userStore,
+	})
+
+	user := &userdomain.User{
+		Email:        "alice@example.com",
+		PasswordHash: "hashed",
+		DisplayName:  "Alice",
+		Status:       "active",
+	}
+	if err := db.Create(user).Error; err != nil {
+		t.Fatalf("create user: %v", err)
+	}
+	return db, mod.Service, walletSvc, user
+}
+
+func baseEightPrizes(weights [8]int) []lotteryapp.PrizeInput {
+	return []lotteryapp.PrizeInput{
+		{SlotIndex: 0, Name: jsonmap.JSON{"zh-CN": "10元余额"}, PrizeType: lotterydomain.PrizeTypeWalletBalance, RewardAmount: decimal.NewFromInt(10), Weight: weights[0], TotalStock: 5, PerUserLimit: 5, IsBroadcast: true, IsHighlight: true},
+		{SlotIndex: 1, Name: jsonmap.JSON{"zh-CN": "5元专属券"}, PrizeType: lotterydomain.PrizeTypeCoupon, RewardAmount: decimal.NewFromInt(5), CouponType: constants.CouponTypeFixed, CouponValidDays: 15, Weight: weights[1], TotalStock: 5, PerUserLimit: 5, IsBroadcast: true},
+		{SlotIndex: 2, Name: jsonmap.JSON{"zh-CN": "CDK兑换码"}, PrizeType: lotterydomain.PrizeTypeCDK, Weight: weights[2], TotalStock: 5, PerUserLimit: 5, IsBroadcast: true},
+		{SlotIndex: 3, Name: jsonmap.JSON{"zh-CN": "谢谢参与"}, PrizeType: lotterydomain.PrizeTypeThanks, Weight: weights[3], TotalStock: -1},
+		{SlotIndex: 4, Name: jsonmap.JSON{"zh-CN": "谢谢参与2"}, PrizeType: lotterydomain.PrizeTypeThanks, Weight: weights[4], TotalStock: -1},
+		{SlotIndex: 5, Name: jsonmap.JSON{"zh-CN": "谢谢参与3"}, PrizeType: lotterydomain.PrizeTypeThanks, Weight: weights[5], TotalStock: -1},
+		{SlotIndex: 6, Name: jsonmap.JSON{"zh-CN": "谢谢参与4"}, PrizeType: lotterydomain.PrizeTypeThanks, Weight: weights[6], TotalStock: -1},
+		{SlotIndex: 7, Name: jsonmap.JSON{"zh-CN": "谢谢参与5"}, PrizeType: lotterydomain.PrizeTypeThanks, Weight: weights[7], TotalStock: -1},
+	}
+}
+
+func TestLotteryOrderGrantRefundAndAllRewardTypes(t *testing.T) {
+	db, svc, walletSvc, user := setupLotteryTest(t)
+
+	// 1. Validation rejects non-8-slot campaigns.
+	if _, err := svc.CreateCampaign(lotteryapp.CampaignInput{
+		Slug:   "invalid-slots",
+		Title:  jsonmap.JSON{"zh-CN": "Invalid"},
+		Status: lotterydomain.CampaignStatusActive,
+		Prizes: baseEightPrizes([8]int{10, 0, 0, 0, 0, 0, 0, 0})[:4],
+	}); err != lotterycontract.ErrPrizeInvalid {
+		t.Fatalf("expected ErrPrizeInvalid for 4 slots, got %v", err)
+	}
+
+	// 2. Create campaign targeting slot 0 (wallet_balance = 10 CNY) exclusively first.
+	campaign, err := svc.CreateCampaign(lotteryapp.CampaignInput{
+		Slug:               "spring-lucky",
+		Title:              jsonmap.JSON{"zh-CN": "春季九宫格抽奖"},
+		Status:             lotterydomain.CampaignStatusActive,
+		MinOrderAmount:     decimal.NewFromInt(20),
+		ChancesPerOrder:    1,
+		OrderStepAmount:    decimal.NewFromInt(50),
+		MaxChancesPerOrder: 3,
+		ChanceExpireDays:   30,
+		Prizes:             baseEightPrizes([8]int{100, 0, 0, 0, 0, 0, 0, 0}),
+	})
+	if err != nil {
+		t.Fatalf("create campaign: %v", err)
+	}
+
+	// Below minimum order amount -> 0 chances.
+	if err := svc.OnOrderPaid(1001, user.ID, decimal.NewFromInt(15), "ORD-1001"); err != nil {
+		t.Fatalf("OnOrderPaid below min: %v", err)
+	}
+	userView, err := svc.GetUserCampaign(campaign.ID, user.ID)
+	if err != nil || userView.RemainingChances != 0 {
+		t.Fatalf("expected 0 chances for below-min order, got %+v err=%v", userView, err)
+	}
+
+	// Order 120 CNY with step 50 -> floor(120/50) = 2 chances; duplicate call is idempotent.
+	if err := svc.OnOrderPaid(1002, user.ID, decimal.NewFromInt(120), "ORD-1002"); err != nil {
+		t.Fatalf("OnOrderPaid: %v", err)
+	}
+	if err := svc.OnOrderPaid(1002, user.ID, decimal.NewFromInt(120), "ORD-1002"); err != nil {
+		t.Fatalf("OnOrderPaid duplicate: %v", err)
+	}
+	userView, err = svc.GetUserCampaign(campaign.ID, user.ID)
+	if err != nil || userView.RemainingChances != 2 {
+		t.Fatalf("expected 2 chances (idempotent), got %d err=%v", userView.RemainingChances, err)
+	}
+
+	// 3. Draw #1 with idempotency key -> wins 10 CNY wallet balance.
+	draw1, err := svc.Draw(lotteryapp.DrawInput{
+		CampaignID:     campaign.ID,
+		UserID:         user.ID,
+		IdempotencyKey: "spin-req-1",
+		ClientIP:       "127.0.0.1",
+	})
+	if err != nil {
+		t.Fatalf("draw 1 failed: %v", err)
+	}
+	if draw1.SlotIndex != 0 || draw1.Record.PrizeType != lotterydomain.PrizeTypeWalletBalance || draw1.RemainingChances != 1 {
+		t.Fatalf("unexpected draw 1 result: %+v", draw1)
+	}
+	// Replay same idempotency key -> exact same record, remaining stays 1, wallet not double-credited.
+	draw1Replay, err := svc.Draw(lotteryapp.DrawInput{
+		CampaignID:     campaign.ID,
+		UserID:         user.ID,
+		IdempotencyKey: "spin-req-1",
+		ClientIP:       "127.0.0.1",
+	})
+	if err != nil || draw1Replay.Record.ID != draw1.Record.ID || draw1Replay.RemainingChances != 1 {
+		t.Fatalf("idempotency replay mismatch: %+v err=%v", draw1Replay, err)
+	}
+	acct, err := walletSvc.GetAccount(user.ID)
+	if err != nil || !acct.Balance.Decimal.Equal(decimal.NewFromInt(10)) {
+		t.Fatalf("expected wallet balance 10, got %+v err=%v", acct, err)
+	}
+
+	// 4. Refund order 1002 -> revokes the remaining 1 unused chance!
+	if err := svc.OnOrderRefunded(1002); err != nil {
+		t.Fatalf("OnOrderRefunded: %v", err)
+	}
+	if _, err := svc.Draw(lotteryapp.DrawInput{CampaignID: campaign.ID, UserID: user.ID}); err != lotterycontract.ErrNoChances {
+		t.Fatalf("expected ErrNoChances after refund revocation, got %v", err)
+	}
+
+	// 5. Switch weights to slot 1 (personal coupon), manually grant 2 chances, draw -> creates personal coupon.
+	updated, err := svc.UpdateCampaign(campaign.ID, lotteryapp.CampaignInput{
+		Slug:            "spring-lucky",
+		Title:           jsonmap.JSON{"zh-CN": "春季九宫格抽奖"},
+		Status:          lotterydomain.CampaignStatusActive,
+		ChancesPerOrder: 1,
+		Prizes:          baseEightPrizes([8]int{0, 100, 0, 0, 0, 0, 0, 0}),
+	})
+	if err != nil {
+		t.Fatalf("update campaign for coupon: %v", err)
+	}
+	if _, err := svc.GrantChancesManual(lotteryapp.ManualGrantInput{
+		CampaignID: campaign.ID,
+		UserEmail:  user.Email,
+		Chances:    2,
+		Remark:     "qa grant",
+		AdminID:    1,
+	}); err != nil {
+		t.Fatalf("manual grant: %v", err)
+	}
+	draw2, err := svc.Draw(lotteryapp.DrawInput{CampaignID: campaign.ID, UserID: user.ID, IdempotencyKey: "spin-req-2"})
+	if err != nil {
+		t.Fatalf("draw 2 (coupon) failed: %v", err)
+	}
+	if draw2.SlotIndex != 1 || draw2.Record.RewardCode == "" || draw2.Record.CouponID == nil {
+		t.Fatalf("expected personal coupon reward, got %+v", draw2.Record)
+	}
+	var cpn coupondomain.Coupon
+	if err := db.First(&cpn, *draw2.Record.CouponID).Error; err != nil {
+		t.Fatalf("load created coupon: %v", err)
+	}
+	if cpn.OwnerUserID != user.ID || cpn.SourceType != constants.CouponSourceLotteryReward || cpn.Code != draw2.Record.RewardCode {
+		t.Fatalf("unexpected personal coupon fields: %+v", cpn)
+	}
+
+	// 6. Switch weights to slot 2 (CDK), import codes (with duplicate), draw -> claims CDK atomically.
+	var cdkPrizeID uint
+	for _, p := range updated.Prizes {
+		if p.SlotIndex == 2 {
+			cdkPrizeID = p.ID
+		}
+	}
+	imported, skipped, err := svc.ImportPrizeCodes(campaign.ID, cdkPrizeID, []string{"CDK-AAA-111", "CDK-AAA-111", "CDK-BBB-222"})
+	if err != nil || imported != 2 || skipped != 1 {
+		t.Fatalf("unexpected cdk import: imported=%d skipped=%d err=%v", imported, skipped, err)
+	}
+	if _, err := svc.UpdateCampaign(campaign.ID, lotteryapp.CampaignInput{
+		Slug:            "spring-lucky",
+		Title:           jsonmap.JSON{"zh-CN": "春季九宫格抽奖"},
+		Status:          lotterydomain.CampaignStatusActive,
+		ChancesPerOrder: 1,
+		Prizes:          baseEightPrizes([8]int{0, 0, 100, 0, 0, 0, 0, 0}),
+	}); err != nil {
+		t.Fatalf("update campaign for cdk: %v", err)
+	}
+	draw3, err := svc.Draw(lotteryapp.DrawInput{CampaignID: campaign.ID, UserID: user.ID, IdempotencyKey: "spin-req-3"})
+	if err != nil {
+		t.Fatalf("draw 3 (cdk) failed: %v", err)
+	}
+	if draw3.SlotIndex != 2 || draw3.Record.RewardCode != "CDK-AAA-111" || draw3.Record.PrizeCodeID == nil {
+		t.Fatalf("expected CDK-AAA-111 claimed, got %+v", draw3.Record)
+	}
+	// Claimed code cannot be deleted.
+	if err := svc.DeletePrizeCode(campaign.ID, cdkPrizeID, *draw3.Record.PrizeCodeID); err != lotterycontract.ErrCodeClaimed {
+		t.Fatalf("expected ErrCodeClaimed on deleting claimed code, got %v", err)
+	}
+
+	// 7. Public view masks winner email in ticker.
+	pub, err := svc.GetActivePublicCampaign()
+	if err != nil || pub == nil || len(pub.RecentWinners) == 0 {
+		t.Fatalf("expected public campaign with winners, got %+v err=%v", pub, err)
+	}
+	if pub.RecentWinners[0].MaskedUser != "al***@example.com" {
+		t.Fatalf("expected masked winner email al***@example.com, got %q", pub.RecentWinners[0].MaskedUser)
+	}
+}
+
+func TestLotteryGuaranteeAndDailyLimit(t *testing.T) {
+	_, svc, _, user := setupLotteryTest(t)
+
+	// Weight 1 on wallet_balance, weight 100000 on thanks, GuaranteeAfter = 2 -> after 1 thanks draw, draw #2 MUST win!
+	prizes := baseEightPrizes([8]int{1, 0, 0, 0, 0, 0, 0, 0})
+	// Force draw #1 to thanks by setting wallet weight 0 first, then update to GuaranteeAfter=2 & wallet weight 1.
+	prizes[0].Weight = 0
+	prizes[3].Weight = 100
+	campaign, err := svc.CreateCampaign(lotteryapp.CampaignInput{
+		Slug:           "pity-test",
+		Title:          jsonmap.JSON{"zh-CN": "保底测试"},
+		Status:         lotterydomain.CampaignStatusActive,
+		DailyDrawLimit: 2,
+		GuaranteeAfter: 2,
+		Prizes:         prizes,
+	})
+	if err != nil {
+		t.Fatalf("create campaign: %v", err)
+	}
+	if _, err := svc.GrantChancesManual(lotteryapp.ManualGrantInput{
+		CampaignID: campaign.ID,
+		UserID:     user.ID,
+		Chances:    5,
+		AdminID:    1,
+	}); err != nil {
+		t.Fatalf("grant chances: %v", err)
+	}
+
+	first, err := svc.Draw(lotteryapp.DrawInput{CampaignID: campaign.ID, UserID: user.ID})
+	if err != nil || first.Record.PrizeType != lotterydomain.PrizeTypeThanks {
+		t.Fatalf("expected first draw to be thanks, got %+v err=%v", first, err)
+	}
+
+	// Enable wallet_balance with tiny weight=1 vs thanks weight=100000; GuaranteeAfter=2 guarantees non-thanks!
+	prizes[0].Weight = 1
+	prizes[3].Weight = 100000
+	if _, err := svc.UpdateCampaign(campaign.ID, lotteryapp.CampaignInput{
+		Slug:           "pity-test",
+		Title:          jsonmap.JSON{"zh-CN": "保底测试"},
+		Status:         lotterydomain.CampaignStatusActive,
+		DailyDrawLimit: 2,
+		GuaranteeAfter: 2,
+		Prizes:         prizes,
+	}); err != nil {
+		t.Fatalf("update campaign: %v", err)
+	}
+
+	second, err := svc.Draw(lotteryapp.DrawInput{CampaignID: campaign.ID, UserID: user.ID})
+	if err != nil || second.Record.PrizeType != lotterydomain.PrizeTypeWalletBalance {
+		t.Fatalf("expected guaranteed win on 2nd draw, got %+v err=%v", second, err)
+	}
+
+	// 3rd draw same day hits DailyDrawLimit = 2.
+	if _, err := svc.Draw(lotteryapp.DrawInput{CampaignID: campaign.ID, UserID: user.ID}); err != lotterycontract.ErrDailyLimitReached {
+		t.Fatalf("expected ErrDailyLimitReached on 3rd draw, got %v", err)
+	}
+}
