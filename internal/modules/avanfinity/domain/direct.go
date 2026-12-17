@@ -132,18 +132,19 @@ func (DirectSetting) TableName() string { return "avanfinity_direct_settings" }
 // DirectCatalogOption represents one (plan, country) sellable candidate derived from
 // Avanfinity plans, checkoutCountries, card product fees, and observed-quotes.
 type DirectCatalogOption struct {
-	Plan                string   `json:"plan"`
-	Label               string   `json:"label"`
-	Product             string   `json:"product"` // "gpt" or "gpt_credits"
-	Country             string   `json:"country"`
-	Currency            string   `json:"currency"`
-	ServiceFeeUSD       string   `json:"service_fee_usd,omitempty"`
-	AmountUSD           string   `json:"amount_usd,omitempty"`
-	EstimatedLocalMinor *int64   `json:"estimated_local_minor,omitempty"`
-	LocalExponent       *int     `json:"local_exponent,omitempty"`
-	EstimatedCostCNY    *float64 `json:"estimated_cost_cny,omitempty"`
-	ObservedAt          string   `json:"observed_at,omitempty"`
-	Available           bool     `json:"available"`
+	Plan                string               `json:"plan"`
+	Label               string               `json:"label"`
+	Product             string               `json:"product"` // "gpt" or "gpt_credits"
+	Country             string               `json:"country"`
+	Currency            string               `json:"currency"`
+	ServiceFeeUSD       string               `json:"service_fee_usd,omitempty"`
+	AmountUSD           string               `json:"amount_usd,omitempty"`
+	EstimatedLocalMinor *int64               `json:"estimated_local_minor,omitempty"`
+	LocalExponent       *int                 `json:"local_exponent,omitempty"`
+	EstimatedCostCNY    *float64             `json:"estimated_cost_cny,omitempty"`
+	CostBreakdown       *money.CostBreakdown `json:"cost_breakdown,omitempty"`
+	ObservedAt          string               `json:"observed_at,omitempty"`
+	Available           bool                 `json:"available"`
 }
 
 // DirectCardProduct captures the merchant card product metadata from GET /products.

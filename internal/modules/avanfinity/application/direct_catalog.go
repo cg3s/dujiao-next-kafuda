@@ -12,6 +12,7 @@ import (
 
 	c "github.com/dujiao-next/internal/modules/avanfinity/contract"
 	d "github.com/dujiao-next/internal/modules/avanfinity/domain"
+	"github.com/dujiao-next/internal/shared/money"
 	"github.com/shopspring/decimal"
 )
 
@@ -97,15 +98,19 @@ func (s *DirectCatalogService) Sync(ctx context.Context) (*d.DirectCatalog, erro
 	}
 
 	var rates map[string]float64
+	var fxUpdatedAt time.Time
 	if s.fxRates != nil {
 		var fxErr error
-		rates, _, fxErr = s.fxRates.RatesToCNY(ctx)
+		rates, fxUpdatedAt, fxErr = s.fxRates.RatesToCNY(ctx)
 		if fxErr != nil {
 			return nil, c.ErrCatalogFXUnavailable
 		}
 	}
 
 	catalog := BuildDirectCatalog(s.profile, plansData, cardsData, observedQuotes, selectedCardCode, rates, started, started.Add(ttl))
+	for _, opt := range catalog.Options {
+		opt.CostBreakdown.SetFXMetadata(s.fxRates, fxUpdatedAt)
+	}
 	if err := s.store.SaveCatalog(ctx, catalog); err != nil {
 		return nil, fmt.Errorf("%w: %w", c.ErrCatalogWriteFailed, err)
 	}
@@ -176,7 +181,7 @@ func BuildDirectCatalog(
 		if strings.HasPrefix(plan.Key, "credits_") {
 			productKind = "gpt_credits"
 		}
-		serviceFeeDec, _ := decimal.NewFromString(strings.TrimSpace(plan.ServiceFee))
+		serviceFeeDec, serviceFeeErr := decimal.NewFromString(strings.TrimSpace(plan.ServiceFee))
 		for _, region := range plansData.Regions {
 			opt := d.DirectCatalogOption{
 				Plan:          plan.Key,
@@ -215,16 +220,30 @@ func BuildDirectCatalog(
 			}
 			opt.AmountUSD = amountUSD.StringFixed(2)
 			opt.ObservedAt = ref.ObservedAt
-			totalCostUSD, costOK := estimateTotalCostUSD(amountUSD, serviceFeeDec, activeCard)
-			if !costOK {
+			openFee, fundingFee, costOK := estimateCardFeesUSD(amountUSD, activeCard)
+			if !costOK || serviceFeeDec.IsNegative() {
 				// Selected card cannot fund this plan (e.g. funding exceeds card maxAmount).
 				opt.Available = false
-			} else if usdToCNY > 0 {
-				cnyDec := totalCostUSD.Mul(decimal.NewFromFloat(usdToCNY)).Round(2)
-				if cnyDec.IsPositive() {
-					val, _ := cnyDec.Float64()
-					if val > 0 && !math.IsNaN(val) && !math.IsInf(val, 0) {
-						opt.EstimatedCostCNY = &val
+			} else if usdToCNY > 0 && !math.IsInf(usdToCNY, 0) {
+				// Round the combined cost only once. The displayed components
+				// are independently rounded and must never drive SKU repricing.
+				rate := decimal.NewFromFloat(usdToCNY)
+				totalCostUSD := amountUSD.Add(serviceFeeDec).Add(openFee).Add(fundingFee)
+				val, _ := totalCostUSD.Mul(rate).Round(2).Float64()
+				if val > 0 && !math.IsInf(val, 0) {
+					opt.EstimatedCostCNY = &val
+					opt.CostBreakdown = &money.CostBreakdown{
+						BaseCNY:    money.FromDecimal(amountUSD.Mul(rate)),
+						FXCurrency: "USD",
+						FXAmount:   strings.TrimSpace(ref.USD),
+						FXRate:     usdToCNY,
+					}
+					if serviceFeeErr == nil {
+						opt.CostBreakdown.ServiceFeeCNY = new(money.FromDecimal(serviceFeeDec.Mul(rate)))
+					}
+					if activeCard != nil {
+						opt.CostBreakdown.OpenFeeCNY = new(money.FromDecimal(openFee.Mul(rate)))
+						opt.CostBreakdown.FundingFeeCNY = new(money.FromDecimal(fundingFee.Mul(rate)))
 					}
 				}
 			}
@@ -243,31 +262,26 @@ func BuildDirectCatalog(
 	}
 }
 
-// estimateTotalCostUSD follows Avanfinity's exact pricing formula:
+// estimateCardFeesUSD returns the open and funding fees for the selected card.
 // funding = ceil2(max(card.Min, amountUSD + 3)) (must be <= card.Max)
 // fundingFee = ceil4(funding * card.RechargeRate)
-// totalCostUSD = amountUSD + serviceFee + card.OpenFee + fundingFee
-// When no card product is selected yet, uses amountUSD + serviceFee as baseline estimate.
-func estimateTotalCostUSD(amountUSD, serviceFee decimal.Decimal, card *d.DirectCardProduct) (decimal.Decimal, bool) {
-	if !amountUSD.IsPositive() || serviceFee.IsNegative() {
-		return decimal.Zero, false
-	}
+func estimateCardFeesUSD(amountUSD decimal.Decimal, card *d.DirectCardProduct) (decimal.Decimal, decimal.Decimal, bool) {
 	if card == nil {
-		return amountUSD.Add(serviceFee), true
+		return decimal.Zero, decimal.Zero, true
 	}
 	openFee, err1 := decimal.NewFromString(strings.TrimSpace(card.OpenFee))
 	rate, err2 := decimal.NewFromString(strings.TrimSpace(card.RechargeRate))
 	minAmt, err3 := decimal.NewFromString(strings.TrimSpace(card.MinAmount))
 	maxAmt, err4 := decimal.NewFromString(strings.TrimSpace(card.MaxAmount))
 	if err1 != nil || err2 != nil || err3 != nil || err4 != nil || openFee.IsNegative() || rate.IsNegative() || rate.GreaterThan(decimal.NewFromInt(1)) {
-		return decimal.Zero, false
+		return decimal.Zero, decimal.Zero, false
 	}
 	funding := decimal.Max(minAmt, amountUSD.Add(decimal.NewFromInt(3))).RoundCeil(2)
 	if maxAmt.IsPositive() && funding.GreaterThan(maxAmt) {
-		return decimal.Zero, false
+		return decimal.Zero, decimal.Zero, false
 	}
 	fundingFee := funding.Mul(rate).RoundCeil(4)
-	return amountUSD.Add(serviceFee).Add(openFee).Add(fundingFee), true
+	return openFee, fundingFee, true
 }
 
 func defaultCurrencyExponent(code string) int {

@@ -23,7 +23,11 @@ vi.mock('vue-i18n', async (importOriginal) => {
   const { ref } = await import('vue')
   return {
     ...actual,
-    useI18n: () => ({ t: (key: string, params?: { time?: string }) => params?.time || key, te: () => true, locale: ref('en-US') }),
+    useI18n: () => ({
+      t: (key: string, params?: { time?: string; currency?: string }) => params?.time || key + (params?.currency ?? ''),
+      te: () => true,
+      locale: ref('en-US'),
+    }),
   }
 })
 
@@ -97,6 +101,8 @@ describe('KafudaDirect', () => {
     expect(snapshot.textContent).toContain('kafuda.config.catalog.fxUnavailable')
     expect(snapshot.textContent).toContain('982.14 PHP')
     expect(snapshot.textContent).toContain('123.45 CNY')
+    expect(snapshot.textContent).toContain('kafuda.config.catalog.legacyCost')
+    expect(snapshot.textContent).not.toContain('kafuda.config.catalog.fxTitle')
     expect(snapshot.textContent).toContain('2800 JPY')
     expect(snapshot.textContent).toContain('8.00 USD')
     expect(snapshot.textContent).toContain('Philippines')
@@ -128,6 +134,36 @@ describe('KafudaDirect', () => {
     expect(skuCodes()).toEqual(['GPT-GO-CL'])
     expect(snapshot.textContent).toContain('kafuda.config.status.catalogFresh')
     expect(snapshot.textContent).toContain('6714 CLP')
+    expect(snapshot.textContent).not.toContain('kafuda.config.catalog.legacyCost')
+  })
+
+  it('uses only actual conversion currencies, folds long rate lists and marks unapplied fees', async () => {
+    api.getKafudaConfig.mockResolvedValue({ data: { data: { configured: true } } })
+    const options = ['AUD', 'BRL', 'CAD', 'EUR', 'USD', 'USD', 'CNY', 'JPY'].map((currency, index) => ({
+      sku_code: `PLUS-${index}`, plan: 'plus', label: 'Plus', country: 'PH', available: true,
+      currency: index === 4 ? 'PHP' : currency, estimated_local_minor: index === 4 ? 98214 : currency === 'JPY' ? 20 : 2000,
+      estimated_cost_cny: 20,
+      cost_breakdown: { base_cny: '20.00', fx_amount: '20.00', fx_currency: currency, fx_rate: 1 },
+    }))
+    api.getKafudaCatalog.mockResolvedValue({ data: { data: { options, stale: false, enabled: true } } })
+    await mountPage()
+
+    const snapshot = host.querySelector('section[aria-labelledby="kafuda-catalog-title"]')!
+    const currencies = () => [...snapshot.querySelectorAll('[title^="kafuda.config.catalog.fxRate"]')]
+      .map(element => element.textContent?.trim().slice(-3))
+    expect(currencies()).toEqual(['USD', 'AUD', 'BRL', 'CAD', 'EUR'])
+    findButton('kafuda.config.catalog.fxMore')!.click()
+    await flush()
+    expect(currencies()).toEqual(['USD', 'AUD', 'BRL', 'CAD', 'EUR', 'JPY'])
+    findButton('kafuda.config.catalog.fxLess')!.click()
+    await flush()
+    expect(currencies()).toHaveLength(5)
+    expect(snapshot.textContent?.match(/kafuda\.config\.catalog\.fxAmount/g)).toHaveLength(1)
+    const fallback = snapshot.querySelectorAll('tbody tr')[4]!
+    expect(fallback.textContent).toContain('982.14 PHP')
+    expect(fallback.textContent).toContain('kafuda.config.catalog.fxAmount')
+    expect([...fallback.querySelectorAll('td')].slice(4, 9).map(cell => cell.textContent?.trim()))
+      .toEqual(['20.00', '—', '—', '—', '20.00 CNY'])
   })
 
   it('allows retrying a failed snapshot read and respects catalog read permission', async () => {

@@ -31,3 +31,13 @@ func TestParseFXCNYResponse(t *testing.T) {
 		t.Fatal("expected error for non-success FX payload")
 	}
 }
+
+func TestFXMetadataDoesNotExposeCustomEndpointOrInventUpdateTime(t *testing.T) {
+	if source := NewFXClient("https://rates.example.test/private", nil).FXSource(); source != "" {
+		t.Fatalf("unexpected custom provider label: %s", source)
+	}
+	_, stamp, err := parseFXCNYResponse([]byte(`{"result":"success","base_code":"CNY","rates":{"USD":0.14}}`))
+	if err != nil || !stamp.IsZero() {
+		t.Fatalf("missing FX timestamp was replaced by fetch time: %v, %v", stamp, err)
+	}
+}

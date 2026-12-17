@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Search } from 'lucide-vue-next'
-import type { KafudaCatalogData, KafudaCatalogOption } from '@/api/admin'
+import { ArrowLeftRight, ChevronDown, Info, Search } from 'lucide-vue-next'
+import type { CatalogCostBreakdown, KafudaCatalogData, KafudaCatalogOption } from '@/api/admin'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -24,6 +24,30 @@ const activePlan = ref('')
 const statusOptions = ['all', 'available', 'unavailable'] as const
 const statusFilter = ref<typeof statusOptions[number]>('all')
 const options = computed(() => props.catalog?.options ?? [])
+const costColumns = [
+  { field: 'base_cny', label: 'baseCny' },
+  { field: 'service_fee_cny', label: 'serviceFee' },
+  { field: 'open_fee_cny', label: 'openFee' },
+  { field: 'funding_fee_cny', label: 'fundingFee' },
+] as const
+const hasLegacyCost = computed(() => options.value.some(option => option.estimated_cost_cny != null && !option.cost_breakdown))
+
+const rateLimit = 5
+const ratesExpanded = ref(false)
+const snapshotRates = computed(() => {
+  const rates = new Map<string, CatalogCostBreakdown>()
+  for (const { cost_breakdown: cost } of options.value) {
+    if (!cost?.fx_currency || cost.fx_currency === 'CNY' || !(cost.fx_rate > 0)) continue
+    rates.set(cost.fx_currency, cost)
+  }
+  return [...rates.values()].sort((a, b) =>
+    Number(b.fx_currency === 'USD') - Number(a.fx_currency === 'USD') || a.fx_currency.localeCompare(b.fx_currency),
+  )
+})
+const visibleRates = computed(() => ratesExpanded.value ? snapshotRates.value : snapshotRates.value.slice(0, rateLimit))
+const rateText = ({ fx_currency, fx_rate }: CatalogCostBreakdown, exact = false) =>
+  t('kafuda.config.catalog.fxRate', { currency: fx_currency, rate: exact ? fx_rate : Number(fx_rate.toPrecision(8)) })
+watch(options, () => { ratesExpanded.value = false })
 
 const planGroups = computed(() => {
   const groups = new Map<string, { label: string; count: number }>()
@@ -63,19 +87,29 @@ const resetFilters = () => {
   statusFilter.value = 'all'
 }
 
-const localPrice = ({ currency, estimated_local_minor: minor, local_exponent: exponent }: KafudaCatalogOption) => {
+const localAmount = ({ currency, estimated_local_minor: minor, local_exponent: exponent }: KafudaCatalogOption) => {
   const code = currency?.trim().toUpperCase()
-  if (!code || !/^[A-Z]{3}$/.test(code) || minor == null || minor <= 0) return '-'
+  if (!code || !/^[A-Z]{3}$/.test(code) || minor == null || minor <= 0) return
   // Kafuda defaults to two decimals when the catalog omits the exponent, except for zero-decimal currencies.
   const digits = exponent != null && Number.isInteger(exponent) && exponent >= 0 && exponent <= 6
     ? exponent
     : new Intl.NumberFormat(locale.value, { style: 'currency', currency: code }).resolvedOptions().maximumFractionDigits === 0 ? 0 : 2
-  return formatMoney((minor / 10 ** digits).toFixed(digits), code)
+  return (minor / 10 ** digits).toFixed(digits)
 }
+
+const rows = computed(() => filteredOptions.value.map(option => {
+  const local = localAmount(option)
+  const code = option.currency?.trim().toUpperCase()
+  const cost = option.cost_breakdown
+  // Keep the exact supplier amount if a different currency or a more precise quote was used.
+  const basis = cost?.fx_amount && (code !== cost.fx_currency || Number(local) !== Number(cost.fx_amount))
+    ? formatMoney(cost.fx_amount, cost.fx_currency) : ''
+  return { option, quote: local ? formatMoney(local, code) : '—', basis }
+}))
 </script>
 
 <template>
-  <section aria-labelledby="kafuda-catalog-title" class="rounded-lg border bg-card p-6 space-y-4" :aria-busy="loading || syncing">
+  <section aria-labelledby="kafuda-catalog-title" class="@container min-w-0 space-y-4 rounded-lg border bg-card p-4 sm:p-6" :aria-busy="loading || syncing">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div class="space-y-1">
         <h2 id="kafuda-catalog-title" class="text-base font-semibold">{{ title || t('kafuda.config.catalog.title') }}</h2>
@@ -103,6 +137,30 @@ const localPrice = ({ currency, estimated_local_minor: minor, local_exponent: ex
     </p>
 
     <template v-if="options.length">
+      <div v-if="snapshotRates.length" class="space-y-2 rounded-lg border bg-muted/40 p-3 text-xs">
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-muted-foreground">
+          <h3 class="flex items-center gap-2 font-semibold text-foreground">
+            <ArrowLeftRight class="size-4 text-primary" aria-hidden="true" />
+            {{ t('kafuda.config.catalog.fxTitle') }}
+          </h3>
+          <span v-if="snapshotRates[0]?.fx_source">{{ t('kafuda.config.catalog.fxSource', { source: snapshotRates[0].fx_source }) }}</span>
+          <span v-if="snapshotRates[0]?.fx_updated_at">{{ t('kafuda.config.catalog.fxUpdated', { time: formatDate(snapshotRates[0].fx_updated_at) }) }}</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span v-for="rate in visibleRates" :key="rate.fx_currency" :title="rateText(rate, true)" class="rounded-md border bg-card px-2 py-1 font-medium tabular-nums">
+            {{ rateText(rate) }}
+          </span>
+          <Button v-if="snapshotRates.length > rateLimit" type="button" size="sm" variant="ghost" class="h-6 text-xs" :aria-expanded="ratesExpanded" @click="ratesExpanded = !ratesExpanded">
+            {{ ratesExpanded ? t('kafuda.config.catalog.fxLess') : t('kafuda.config.catalog.fxMore', { count: snapshotRates.length }) }}
+            <ChevronDown class="size-3.5" :class="{ 'rotate-180': ratesExpanded }" aria-hidden="true" />
+          </Button>
+        </div>
+      </div>
+      <p v-if="hasLegacyCost" class="flex items-start gap-1.5 text-xs text-muted-foreground">
+        <Info class="mt-px size-3.5 shrink-0" aria-hidden="true" />
+        {{ t('kafuda.config.catalog.legacyCost') }}
+      </p>
+
       <div role="group" :aria-label="t('kafuda.skuPlans')" class="flex flex-wrap gap-1.5">
         <Button type="button" size="sm" class="rounded-full" :variant="activePlan === '' ? 'default' : 'outline'" :aria-pressed="activePlan === ''" @click="activePlan = ''">
           {{ t('kafuda.config.catalog.all') }} ({{ options.length }})
@@ -141,36 +199,49 @@ const localPrice = ({ currency, estimated_local_minor: minor, local_exponent: ex
         </div>
       </div>
 
-      <div class="rounded-md border">
-        <Table>
-          <TableHeader>
+      <div class="overflow-hidden rounded-lg border">
+        <Table class="text-xs tabular-nums @max-[58rem]:block">
+          <TableHeader class="whitespace-nowrap bg-muted/50 @max-[58rem]:sr-only">
             <TableRow>
               <TableHead>{{ t('kafuda.config.catalog.skuCode') }}</TableHead>
               <TableHead>{{ t('kafuda.config.catalog.plan') }}</TableHead>
               <TableHead>{{ t('kafuda.config.catalog.region') }}</TableHead>
-              <TableHead>{{ t('kafuda.config.catalog.localPrice') }}</TableHead>
-              <TableHead>{{ t('kafuda.config.catalog.costCny') }}</TableHead>
-              <TableHead>{{ t('kafuda.config.catalog.status') }}</TableHead>
+              <TableHead class="text-right">{{ t('kafuda.config.catalog.localPrice') }}</TableHead>
+              <TableHead v-for="col in costColumns" :key="col.field" class="text-right">{{ t(`kafuda.config.catalog.${col.label}`) }}</TableHead>
+              <TableHead class="text-right text-foreground">{{ t('kafuda.config.catalog.costCny') }}</TableHead>
+              <TableHead class="text-center">{{ t('kafuda.config.catalog.status') }}</TableHead>
             </TableRow>
           </TableHeader>
-          <TableBody>
-            <TableRow v-if="!filteredOptions.length">
-              <TableCell colspan="6" class="py-6 text-center text-muted-foreground">
+          <TableBody class="@max-[58rem]:block">
+            <TableRow v-if="!rows.length" class="@max-[58rem]:block">
+              <TableCell :colspan="6 + costColumns.length" class="py-6 text-center text-muted-foreground @max-[58rem]:block">
                 <p>{{ t('kafuda.config.catalog.noMatches') }}</p>
                 <Button type="button" size="sm" variant="outline" class="mt-2" @click="resetFilters">
                   {{ t('kafuda.config.catalog.reset') }}
                 </Button>
               </TableCell>
             </TableRow>
-            <TableRow v-for="option in filteredOptions" :key="option.sku_code">
-              <TableCell class="whitespace-nowrap font-mono text-xs">{{ option.sku_code }}</TableCell>
-              <TableCell class="font-medium">{{ option.label || option.plan }}</TableCell>
-              <TableCell>{{ regionLabel(option.country) }}</TableCell>
-              <TableCell class="whitespace-nowrap font-mono text-xs">{{ localPrice(option) }}</TableCell>
-              <TableCell class="whitespace-nowrap font-mono text-xs">
-                {{ formatMoney(option.estimated_cost_cny?.toFixed(2), 'CNY') }}
+            <TableRow v-for="{ option, quote, basis } in rows" :key="option.sku_code" class="@max-[58rem]:grid @max-[58rem]:grid-cols-2 @max-[58rem]:p-1 @min-[33rem]:@max-[58rem]:grid-cols-4">
+              <TableCell class="break-all font-mono @max-[58rem]:self-center @min-[33rem]:@max-[58rem]:col-span-3">{{ option.sku_code }}</TableCell>
+              <TableCell class="font-medium" :data-label="t('kafuda.config.catalog.plan')">{{ option.label || option.plan }}</TableCell>
+              <TableCell :data-label="t('kafuda.config.catalog.region')">{{ regionLabel(option.country) }}</TableCell>
+              <TableCell class="@min-[58rem]:text-right" :data-label="t('kafuda.config.catalog.localPrice')">
+                <span class="whitespace-nowrap">{{ quote }}</span>
+                <span v-if="basis" class="mt-0.5 block wrap-anywhere text-[11px] text-muted-foreground">{{ t('kafuda.config.catalog.fxAmount', { amount: basis }) }}</span>
               </TableCell>
-              <TableCell>
+              <TableCell
+                v-for="col in costColumns"
+                :key="col.field"
+                class="@min-[58rem]:text-right"
+                :data-label="t(`kafuda.config.catalog.${col.label}`)"
+                :class="{ 'text-muted-foreground': option.cost_breakdown?.[col.field] == null }"
+              >
+                {{ option.cost_breakdown?.[col.field] ?? '—' }}
+              </TableCell>
+              <TableCell class="whitespace-nowrap rounded-md bg-primary/5 font-semibold @min-[58rem]:text-right" :data-label="t('kafuda.config.catalog.costCny')">
+                {{ option.estimated_cost_cny == null ? '—' : formatMoney(option.estimated_cost_cny.toFixed(2), 'CNY') }}
+              </TableCell>
+              <TableCell class="text-center @max-[58rem]:col-start-2 @max-[58rem]:row-start-1 @max-[58rem]:text-right @min-[33rem]:@max-[58rem]:col-start-4">
                 <Badge :variant="option.available ? 'default' : 'outline'">
                   {{ t(option.available ? 'kafuda.config.catalog.available' : 'kafuda.config.catalog.unavailable') }}
                 </Badge>
@@ -179,8 +250,21 @@ const localPrice = ({ currency, estimated_local_minor: minor, local_exponent: ex
           </TableBody>
         </Table>
       </div>
+      <p class="text-xs leading-relaxed text-muted-foreground">{{ t('kafuda.config.catalog.costNote') }}</p>
     </template>
     <p v-else-if="loading || syncing" class="py-6 text-center text-sm text-muted-foreground" role="status">{{ t('admin.common.loading') }}</p>
     <p v-else-if="!error" class="py-6 text-center text-sm text-muted-foreground">{{ t('kafuda.config.catalog.empty') }}</p>
   </section>
 </template>
+
+<style scoped>
+@container (width < 58rem) {
+  [data-label]::before {
+    display: block;
+    margin-bottom: 0.125rem;
+    color: hsl(var(--muted-foreground));
+    font-weight: 400;
+    content: attr(data-label);
+  }
+}
+</style>

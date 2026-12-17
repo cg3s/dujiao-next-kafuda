@@ -13,6 +13,8 @@ import (
 
 	kafudacontract "github.com/dujiao-next/internal/modules/kafudagpt/contract"
 	kafudadomain "github.com/dujiao-next/internal/modules/kafudagpt/domain"
+	"github.com/dujiao-next/internal/shared/money"
+	"github.com/shopspring/decimal"
 )
 
 type CatalogService struct {
@@ -292,12 +294,17 @@ func ParseCatalog(data json.RawMessage, profile string, syncedAt, expiresAt time
 // EstimateCostCNY converts a supplier option's estimated_local_minor amount to CNY
 // using ratesToCNY (where each entry is CNY per 1 unit of the keyed currency).
 func EstimateCostCNY(currency string, localMinor int64, localExponent *int, ratesToCNY map[string]float64) (float64, bool) {
+	cost, detail := estimateCost(currency, localMinor, localExponent, ratesToCNY)
+	return cost, detail != nil
+}
+
+func estimateCost(currency string, localMinor int64, localExponent *int, ratesToCNY map[string]float64) (float64, *money.CostBreakdown) {
 	if localMinor <= 0 {
-		return 0, false
+		return 0, nil
 	}
 	code := strings.ToUpper(strings.TrimSpace(currency))
 	if code == "" {
-		return 0, false
+		return 0, nil
 	}
 	rate := 0.0
 	if code == "CNY" {
@@ -306,7 +313,7 @@ func EstimateCostCNY(currency string, localMinor int64, localExponent *int, rate
 		rate = ratesToCNY[code]
 	}
 	if rate <= 0 || math.IsNaN(rate) || math.IsInf(rate, 0) {
-		return 0, false
+		return 0, nil
 	}
 	exp := defaultCurrencyExponent(code)
 	if localExponent != nil && *localExponent >= 0 && *localExponent <= 6 {
@@ -315,9 +322,14 @@ func EstimateCostCNY(currency string, localMinor int64, localExponent *int, rate
 	major := float64(localMinor) / math.Pow10(exp)
 	cny := math.Round(major*rate*100) / 100
 	if cny <= 0 || math.IsNaN(cny) || math.IsInf(cny, 0) {
-		return 0, false
+		return 0, nil
 	}
-	return cny, true
+	return cny, &money.CostBreakdown{
+		BaseCNY:    money.FromDecimal(decimal.NewFromFloat(cny)),
+		FXCurrency: code,
+		FXAmount:   decimal.New(localMinor, -int32(exp)).StringFixed(int32(exp)),
+		FXRate:     rate,
+	}
 }
 
 func defaultCurrencyExponent(code string) int {
@@ -334,10 +346,11 @@ func (s *CatalogService) collectCosts(ctx context.Context, catalog *kafudadomain
 		return nil
 	}
 	var rates map[string]float64
+	var updatedAt time.Time
 	for _, option := range catalog.Options {
 		if option.Available && !strings.EqualFold(strings.TrimSpace(option.Currency), "CNY") {
 			var err error
-			rates, _, err = s.fxRates.RatesToCNY(ctx)
+			rates, updatedAt, err = s.fxRates.RatesToCNY(ctx)
 			if err != nil {
 				return kafudacontract.ErrCatalogFXUnavailable
 			}
@@ -349,13 +362,15 @@ func (s *CatalogService) collectCosts(ctx context.Context, catalog *kafudadomain
 		if !option.Available {
 			continue
 		}
-		cost, ok := EstimateCostCNY(option.Currency, *option.EstimatedLocalMinor, option.LocalExponent, rates)
-		if !ok {
-			cost, ok = EstimateCostCNY("USD", *option.EstimatedUSDCents, nil, rates)
+		cost, detail := estimateCost(option.Currency, *option.EstimatedLocalMinor, option.LocalExponent, rates)
+		if detail == nil {
+			cost, detail = estimateCost("USD", *option.EstimatedUSDCents, nil, rates)
 		}
-		if !ok {
+		if detail == nil {
 			return kafudacontract.ErrCatalogFXUnavailable
 		}
+		detail.SetFXMetadata(s.fxRates, updatedAt)
+		option.CostBreakdown = detail
 		option.EstimatedCostCNY = &cost
 	}
 	return nil

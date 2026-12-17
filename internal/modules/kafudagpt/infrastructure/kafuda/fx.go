@@ -46,6 +46,14 @@ func NewFXClient(endpoint string, client *http.Client) *FXClient {
 	}
 }
 
+// FXSource exposes the public provider name without leaking a custom endpoint.
+func (f *FXClient) FXSource() string {
+	if f != nil && f.endpoint == defaultFXCNYURL {
+		return "ExchangeRate-API"
+	}
+	return ""
+}
+
 // RatesToCNY returns a map where each entry is CNY per 1 unit of the keyed ISO-4217 currency.
 func (f *FXClient) RatesToCNY(ctx context.Context) (map[string]float64, time.Time, error) {
 	if f == nil {
@@ -126,7 +134,7 @@ func parseFXCNYResponse(body []byte) (map[string]float64, time.Time, error) {
 		}
 		toCNY[upper] = 1.0 / perCNY
 	}
-	updatedAt := time.Now().UTC()
+	var updatedAt time.Time
 	if wire.TimeLastUpdateUnix > 0 {
 		updatedAt = time.Unix(wire.TimeLastUpdateUnix, 0).UTC()
 	}

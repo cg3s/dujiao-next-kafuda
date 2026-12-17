@@ -387,6 +387,18 @@ export interface KafudaCardProduct {
   min_amount_cents: number
 }
 
+export interface CatalogCostBreakdown {
+  base_cny: string
+  service_fee_cny?: string
+  open_fee_cny?: string
+  funding_fee_cny?: string
+  fx_currency: string
+  fx_amount: string
+  fx_rate: number
+  fx_source?: string
+  fx_updated_at?: string
+}
+
 export interface KafudaCatalogOption {
   sku_code: string
   plan: string
@@ -398,6 +410,7 @@ export interface KafudaCatalogOption {
   estimated_local_minor?: number | null
   local_exponent?: number | null
   estimated_cost_cny?: number | null
+  cost_breakdown?: CatalogCostBreakdown | null
 }
 
 export interface KafudaCatalogData {

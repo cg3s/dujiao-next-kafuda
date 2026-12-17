@@ -291,12 +291,18 @@ func (h *AdminHandler) catalog(c *gin.Context, sync bool) {
 }
 
 func catalogNeedsFX(options []kafudacontract.SKUOption) bool {
+	// Legacy snapshots may need a display-only conversion. Never mix today's
+	// rates into a snapshot that already records the rates used at sync time.
+	missing := false
 	for _, opt := range options {
+		if opt.CostBreakdown != nil {
+			return false
+		}
 		if opt.EstimatedCostCNY == nil && opt.EstimatedLocalMinor != nil && *opt.EstimatedLocalMinor > 0 && opt.Currency != "" {
-			return true
+			missing = true
 		}
 	}
-	return false
+	return missing
 }
 
 func respondCatalogFailure(c *gin.Context, err error) {

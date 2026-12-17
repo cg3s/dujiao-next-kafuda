@@ -5,6 +5,7 @@ package money
 import (
 	"database/sql/driver"
 	"encoding/json"
+	"time"
 
 	"github.com/shopspring/decimal"
 )
@@ -12,6 +13,34 @@ import (
 // Amount stores monetary values at two-decimal precision.
 type Amount struct {
 	decimal.Decimal
+}
+
+// CostBreakdown records the conversion used by a cost estimate. The total is
+// rounded independently of these display amounts. A nil fee was not applied.
+type CostBreakdown struct {
+	BaseCNY       Amount     `json:"base_cny"`
+	ServiceFeeCNY *Amount    `json:"service_fee_cny,omitempty"`
+	OpenFeeCNY    *Amount    `json:"open_fee_cny,omitempty"`
+	FundingFeeCNY *Amount    `json:"funding_fee_cny,omitempty"`
+	FXCurrency    string     `json:"fx_currency"`
+	FXAmount      string     `json:"fx_amount"`
+	FXRate        float64    `json:"fx_rate"`
+	FXSource      string     `json:"fx_source,omitempty"`
+	FXUpdatedAt   *time.Time `json:"fx_updated_at,omitempty"`
+}
+
+// SetFXMetadata captures the provider's publication time, not the catalog sync time.
+func (b *CostBreakdown) SetFXMetadata(provider any, updatedAt time.Time) {
+	if b == nil || b.FXCurrency == "CNY" {
+		return
+	}
+	if source, ok := provider.(interface{ FXSource() string }); ok {
+		b.FXSource = source.FXSource()
+	}
+	if !updatedAt.IsZero() {
+		stamp := updatedAt.UTC()
+		b.FXUpdatedAt = &stamp
+	}
 }
 
 // FromDecimal creates an Amount rounded to two decimal places.

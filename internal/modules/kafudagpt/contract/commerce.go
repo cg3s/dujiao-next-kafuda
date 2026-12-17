@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dujiao-next/internal/shared/money"
 	"github.com/shopspring/decimal"
 )
 
@@ -19,16 +20,17 @@ var (
 )
 
 type SKUOption struct {
-	AutomaticPricing    bool     `json:"-"`
-	CatalogRevision     uint64   `json:"catalog_revision"`
-	SKUCode             string   `json:"sku_code"`
-	Plan                string   `json:"plan"`
-	Country             string   `json:"country"`
-	Label               string   `json:"label"`
-	Currency            string   `json:"currency,omitempty"`
-	EstimatedLocalMinor *int64   `json:"estimated_local_minor,omitempty"`
-	LocalExponent       *int     `json:"local_exponent,omitempty"`
-	EstimatedCostCNY    *float64 `json:"estimated_cost_cny,omitempty"`
+	AutomaticPricing    bool                 `json:"-"`
+	CatalogRevision     uint64               `json:"catalog_revision"`
+	SKUCode             string               `json:"sku_code"`
+	Plan                string               `json:"plan"`
+	Country             string               `json:"country"`
+	Label               string               `json:"label"`
+	Currency            string               `json:"currency,omitempty"`
+	EstimatedLocalMinor *int64               `json:"estimated_local_minor,omitempty"`
+	LocalExponent       *int                 `json:"local_exponent,omitempty"`
+	EstimatedCostCNY    *float64             `json:"estimated_cost_cny,omitempty"`
+	CostBreakdown       *money.CostBreakdown `json:"cost_breakdown,omitempty"`
 	// Available reflects supplier listing state. Purchasing also requires a fresh catalog.
 	Available bool `json:"available"`
 }

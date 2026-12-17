@@ -152,6 +152,41 @@ describe('AvanfinityDirectConfig', () => {
     expect(host.textContent).toContain('192.00')
   })
 
+  it('shows the exact USD conversion, rounded CNY components and the independent snapshot total', async () => {
+    const synced = '2026-12-17T07:23:00Z'
+    const updated = '2026-12-16T23:20:00Z'
+    const option = catalogFixture().data.data.options[0]!
+    const cost = {
+      base_cny: '140.72', service_fee_cny: '0.00', open_fee_cny: '2.14', funding_fee_cny: '1.06',
+      fx_amount: '19.54416048', fx_currency: 'USD', fx_rate: 7.20000012,
+      fx_source: 'ExchangeRate-API', fx_updated_at: updated,
+    }
+    adminAPI.getAvanfinityDirectCatalog.mockResolvedValue({ data: { data: {
+      enabled: true, stale: false, synced_at: synced, options: [
+        { ...option, sku_code: 'AV-PLUS-PH', country: 'PH', currency: 'PHP', estimated_local_minor: 98214, estimated_cost_cny: 143.93, cost_breakdown: cost },
+        { ...option, estimated_local_minor: 1954, estimated_cost_cny: 143.93, cost_breakdown: cost },
+        { ...option, sku_code: 'AV-PLUS-CA', country: 'CA', currency: 'CAD', estimated_local_minor: null, estimated_cost_cny: null },
+      ],
+    } } })
+    await mountConfig()
+    const snapshot = host.querySelector('section[aria-labelledby="kafuda-catalog-title"]')!
+    expect(snapshot.textContent).toContain(new Date(synced).toLocaleString())
+    expect(snapshot.textContent).toContain(new Date(updated).toLocaleString())
+    expect(snapshot.textContent).toContain('ExchangeRate-API')
+    expect(snapshot.textContent?.match(/1 USD = 7\.2000001 CNY/g)).toHaveLength(1)
+    expect(snapshot.querySelector('[title="1 USD = 7.20000012 CNY"]')).not.toBeNull()
+    expect(snapshot.textContent).not.toContain('1 PHP =')
+    expect(snapshot.textContent).not.toContain(i18n.global.t('kafuda.config.catalog.legacyCost'))
+    const rows = snapshot.querySelectorAll('tbody tr')
+    expect(rows[0]!.textContent).toContain('982.14 PHP')
+    expect(rows[0]!.textContent).toContain('19.54416048 USD')
+    expect(rows[1]!.textContent).toContain('19.54 USD')
+    expect(rows[1]!.textContent).toContain('19.54416048 USD')
+    const cells = (index: number) => [...rows[index]!.querySelectorAll('td')].map(cell => cell.textContent?.trim())
+    expect(cells(0).slice(4, 9)).toEqual(['140.72', '0.00', '2.14', '1.06', '143.93 CNY'])
+    expect(cells(2).slice(3, 9)).toEqual(['—', '—', '—', '—', '—', '—'])
+  })
+
   it('keeps all avanfinity.direct locale keys aligned across zh-CN, zh-TW, and en-US', () => {
     const base = avanfinityMessages['zh-CN'].direct
     const collectKeys = (obj: Record<string, unknown>, prefix = ''): string[] =>

@@ -212,6 +212,67 @@ func TestParseCatalogPreservesLocalMinorAndEstimateCostCNY(t *testing.T) {
 	}
 }
 
+type snapshotFX struct {
+	updatedAt time.Time
+}
+
+func (snapshotFX) FXSource() string { return "test-fx" }
+
+func (f snapshotFX) RatesToCNY(context.Context) (map[string]float64, time.Time, error) {
+	return map[string]float64{"JPY": 0.048, "USD": 7.2}, f.updatedAt, nil
+}
+
+func TestCatalogCostBreakdownUsesActualConversionCurrency(t *testing.T) {
+	data := json.RawMessage(`{
+		"enabled":true,
+		"plans":[{"plan":"plus","label":"Plus","credit":false,"regions":[
+			{"country":"JP","currency":"JPY","estimated_plan_usd_cents":1707,"estimated_local_minor":2727},
+			{"country":"PH","currency":"PHP","estimated_plan_usd_cents":1537,"estimated_local_minor":98214},
+			{"country":"CN","currency":"CNY","estimated_plan_usd_cents":2000,"estimated_local_minor":15000},
+			{"country":"US","currency":"USD","estimated_local_minor":2000}
+		]}],
+		"auto_card_products":[]
+	}`)
+	now := time.Now().UTC()
+	catalog, err := ParseCatalog(data, "default", now, now.Add(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fx := snapshotFX{updatedAt: now.Add(-8 * time.Hour)}
+	if err := (&CatalogService{fxRates: fx}).collectCosts(t.Context(), catalog); err != nil {
+		t.Fatal(err)
+	}
+	options := CatalogSKUOptions(catalog)
+	for i, tc := range []struct {
+		currency, amount, base string
+		rate, total            float64
+	}{
+		{"JPY", "2727", "130.90", 0.048, 130.90},
+		{"USD", "15.37", "110.66", 7.2, 110.66},
+		{"CNY", "150.00", "150.00", 1, 150},
+	} {
+		opt := options[i]
+		b := opt.CostBreakdown
+		if b == nil || b.FXCurrency != tc.currency || b.FXAmount != tc.amount || b.FXRate != tc.rate ||
+			b.BaseCNY.String() != tc.base || opt.EstimatedCostCNY == nil || *opt.EstimatedCostCNY != tc.total {
+			t.Fatalf("wrong conversion for %s: %+v", opt.Country, b)
+		}
+		if b.ServiceFeeCNY != nil || b.OpenFeeCNY != nil || b.FundingFeeCNY != nil {
+			t.Fatalf("unexpected additional fees: %+v", b)
+		}
+		if tc.currency == "CNY" {
+			if b.FXSource != "" || b.FXUpdatedAt != nil {
+				t.Fatalf("CNY must not use foreign exchange metadata: %+v", b)
+			}
+		} else if b.FXSource != fx.FXSource() || b.FXUpdatedAt == nil || !b.FXUpdatedAt.Equal(fx.updatedAt) {
+			t.Fatalf("incorrect rate source or time: %+v", b)
+		}
+	}
+	if options[1].Currency != "PHP" || *options[1].EstimatedLocalMinor != 98214 || options[3].CostBreakdown != nil {
+		t.Fatalf("lost local quote during fallback or priced an unavailable option: %+v", options)
+	}
+}
+
 func TestSyncOnDemandSkipsWithinMinIntervalAndHonorsRateLimit(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx := t.Context()

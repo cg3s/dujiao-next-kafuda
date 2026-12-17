@@ -46,17 +46,18 @@ func (e *DirectAPIError) Error() string {
 // SKUOption mirrors kafudagpt's SKUOption JSON contract so ProductEditModal and
 // product write services share the exact same admin management flow.
 type SKUOption struct {
-	SKUCode             string   `json:"sku_code"`
-	Plan                string   `json:"plan"`
-	Country             string   `json:"country"`
-	Label               string   `json:"label"`
-	Currency            string   `json:"currency,omitempty"`
-	EstimatedLocalMinor *int64   `json:"estimated_local_minor,omitempty"`
-	EstimatedCostCNY    *float64 `json:"estimated_cost_cny,omitempty"`
-	LocalExponent       *int     `json:"local_exponent,omitempty"`
-	Available           bool     `json:"available"`
-	CatalogRevision     uint64   `json:"catalog_revision"`
-	AutomaticPricing    bool     `json:"-"`
+	SKUCode             string               `json:"sku_code"`
+	Plan                string               `json:"plan"`
+	Country             string               `json:"country"`
+	Label               string               `json:"label"`
+	Currency            string               `json:"currency,omitempty"`
+	EstimatedLocalMinor *int64               `json:"estimated_local_minor,omitempty"`
+	EstimatedCostCNY    *float64             `json:"estimated_cost_cny,omitempty"`
+	CostBreakdown       *money.CostBreakdown `json:"cost_breakdown,omitempty"`
+	LocalExponent       *int                 `json:"local_exponent,omitempty"`
+	Available           bool                 `json:"available"`
+	CatalogRevision     uint64               `json:"catalog_revision"`
+	AutomaticPricing    bool                 `json:"-"`
 }
 
 func OptionKey(plan, country string) string {

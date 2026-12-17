@@ -2,6 +2,8 @@ package integrationtest
 
 import (
 	"context"
+	"encoding/json"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +13,7 @@ import (
 	avanfinitycontract "github.com/dujiao-next/internal/modules/avanfinity/contract"
 	avanfinitydomain "github.com/dujiao-next/internal/modules/avanfinity/domain"
 	avanfinitygorm "github.com/dujiao-next/internal/modules/avanfinity/infrastructure/gormstore"
+	avanfinityhttp "github.com/dujiao-next/internal/modules/avanfinity/transport/http"
 	categorydomain "github.com/dujiao-next/internal/modules/catalog/category/domain"
 	productwrite "github.com/dujiao-next/internal/modules/catalog/product/application/write"
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
@@ -20,7 +23,9 @@ import (
 	ordergorm "github.com/dujiao-next/internal/modules/order/infrastructure/gormstore"
 	"github.com/dujiao-next/internal/shared/jsonmap"
 	avanfinityworkflow "github.com/dujiao-next/internal/workflows/avanfinity/application"
+	"github.com/gin-gonic/gin"
 	"github.com/shopspring/decimal"
+	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 )
 
@@ -65,11 +70,14 @@ func (f *fakeDirectGateway) GetOrder(context.Context, string) (*avanfinitycontra
 }
 
 type fakeFX struct {
-	rates map[string]float64
+	rates     map[string]float64
+	updatedAt time.Time
 }
 
+func (fakeFX) FXSource() string { return "test-fx" }
+
 func (f fakeFX) RatesToCNY(context.Context) (map[string]float64, time.Time, error) {
-	return f.rates, time.Now().UTC(), nil
+	return f.rates, f.updatedAt, nil
 }
 
 type testPricedDirectStore struct {
@@ -462,6 +470,95 @@ func TestClassifyUpstreamOrderConservativeRules(t *testing.T) {
 	}
 }
 
+func TestDirectCatalogCostBreakdownSnapshot(t *testing.T) {
+	_, db := setup(t)
+	gw := newDirectTestGateway()
+	gw.plans.Plans = gw.plans.Plans[:1]
+	gw.plans.Plans[0].ServiceFee = "0.20"
+	gw.plans.Regions[0] = avanfinitydomain.Region{Country: "KR", Currency: "KRW"}
+	gw.quotes = []avanfinitydomain.Reference{
+		{Plan: "plus", Country: "KR", Currency: "KRW", Amount: "26364", USD: "19.54416048"},
+	}
+	gw.cards[0].OpenFee, gw.cards[0].Rate = "1", "0.015123"
+	fx := fakeFX{rates: map[string]float64{"USD": 7.2}, updatedAt: time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC)}
+	store := avanfinitygorm.New(db)
+	svc := avanfinityapp.NewDirectCatalogService(store, gw, "", time.Hour).WithPricingFX(fx)
+	svc.ApplyRuntime(gw, gw.cards[0].Code, time.Hour)
+	router := gin.New()
+	avanfinityhttp.RegisterDirectAdminRoutes(router.Group("/admin"), &avanfinityhttp.DirectAdminHandler{
+		Catalog: svc, IsConfigured: func() bool { return true },
+	})
+	type row struct {
+		Country string          `json:"country"`
+		Total   *float64        `json:"estimated_cost_cny"`
+		Details json.RawMessage `json:"cost_breakdown"`
+	}
+	request := func(method, path string) []row {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, httptest.NewRequest(method, "/admin/avanfinity/direct/catalog"+path, nil))
+		var body struct {
+			Data struct {
+				Options []row `json:"options"`
+			} `json:"data"`
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+		require.Len(t, body.Data.Options, 2)
+		return body.Data.Options
+	}
+	rows := request("POST", "/sync")
+	require.Equal(t, "KR", rows[0].Country)
+	// Funding is 22.55 USD, the funding fee rounds up to 0.3411 USD.
+	// Individually rounded display amounts sum to 151.82, not the pricing total.
+	require.Equal(t, new(151.81), rows[0].Total)
+	require.JSONEq(t, `{
+		"base_cny":"140.72","service_fee_cny":"1.44","open_fee_cny":"7.20","funding_fee_cny":"2.46",
+		"fx_currency":"USD","fx_rate":7.2,"fx_amount":"19.54416048","fx_source":"test-fx","fx_updated_at":"2026-12-17T00:00:00Z"
+	}`, string(rows[0].Details))
+	require.Nil(t, rows[1].Details)
+	require.Nil(t, rows[1].Total)
+
+	// A later read must not recompute historical fees with new rates or card settings.
+	fx.rates["USD"] = 9
+	svc.ApplyRuntime(gw, "", time.Hour)
+	require.Equal(t, rows, request("GET", ""))
+
+	// Existing snapshots predate the breakdown. Keep the total without inventing fees.
+	legacy, err := svc.Cached(t.Context())
+	check(t, err)
+	legacy.Options[0].CostBreakdown = nil
+	check(t, store.SaveCatalog(t.Context(), legacy))
+	old := request("GET", "")
+	require.Equal(t, rows[0].Total, old[0].Total)
+	require.Nil(t, old[0].Details)
+}
+
+func TestDirectCatalogAppliedZeroFees(t *testing.T) {
+	gw := newDirectTestGateway()
+	gw.plans.Plans[0].ServiceFee = "0"
+	gw.cards[0].OpenFee, gw.cards[0].Rate = "0", "0"
+	now := time.Now().UTC()
+	for _, code := range []string{"", gw.cards[0].Code} {
+		cat := avanfinityapp.BuildDirectCatalog("test", gw.plans, gw.cards, gw.quotes, code, map[string]float64{"USD": 7.2}, now, now.Add(time.Hour))
+		quote, ok := cat.FindOption("plus", "US")
+		require.True(t, ok)
+		require.Equal(t, new(144.0), quote.EstimatedCostCNY)
+		details := quote.CostBreakdown
+		require.NotNil(t, details)
+		require.NotNil(t, details.ServiceFeeCNY)
+		require.Equal(t, "0.00", details.ServiceFeeCNY.String())
+		if code == "" {
+			require.Nil(t, details.OpenFeeCNY)
+			require.Nil(t, details.FundingFeeCNY)
+		} else {
+			require.NotNil(t, details.OpenFeeCNY)
+			require.NotNil(t, details.FundingFeeCNY)
+			require.Equal(t, "0.00", details.OpenFeeCNY.String())
+			require.Equal(t, "0.00", details.FundingFeeCNY.String())
+		}
+	}
+}
+
 func TestBuildDirectCatalogPricesByPlanCountryAndCurrency(t *testing.T) {
 	now := time.Now().UTC()
 	plans := avanfinitycontract.LivePlansData{
@@ -574,7 +671,7 @@ func TestBuildDirectCatalogAvailabilityWithoutObservedQuotes(t *testing.T) {
 
 	// Pro 25x ($500 + $3 funding = $503) exceeds selected card max ($500) -> unavailable.
 	pro25US, ok := catalog.FindOption("pro_25x", "US")
-	if !ok || pro25US.Available {
+	if !ok || pro25US.Available || pro25US.CostBreakdown != nil {
 		t.Fatalf("expected pro_25x/US exceeding card maxAmount to be unavailable, got %+v", pro25US)
 	}
 }

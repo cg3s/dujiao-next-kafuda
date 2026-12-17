@@ -97,6 +97,7 @@ func CatalogSKUOptions(catalog *d.DirectCatalog) []c.SKUOption {
 			Currency:            entry.Currency,
 			EstimatedLocalMinor: entry.EstimatedLocalMinor,
 			EstimatedCostCNY:    entry.EstimatedCostCNY,
+			CostBreakdown:       entry.CostBreakdown,
 			LocalExponent:       entry.LocalExponent,
 			Available:           catalog.Enabled && entry.Available,
 			CatalogRevision:     catalog.Revision(entry.Plan, entry.Country),
