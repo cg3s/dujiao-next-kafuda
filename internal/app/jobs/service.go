@@ -155,6 +155,15 @@ func registerPeriodicTasks(scheduler *asynq.Scheduler, consumer *jobconsumer.Con
 			logger.Infow("scheduler_register_quefa_refresh_catalog_ok", "entry_id", entryID, "interval", scheduleInterval.String(), "mode", mode)
 		}
 	}
+	if consumer.SmsVerify != nil && consumer.SmsVerify.Catalog != nil {
+		task := queue.NewSmsVerifyRefreshCatalogTask()
+		entryID, err := scheduler.Register("@every 30s", task, asynq.Queue(queue.DefaultQueue), asynq.Unique(30*time.Second))
+		if err != nil {
+			logger.Warnw("scheduler_register_smsverify_refresh_catalog_failed", "error", err)
+		} else {
+			logger.Infow("scheduler_register_smsverify_refresh_catalog_ok", "entry_id", entryID)
+		}
+	}
 	if consumer.AffiliateService != nil {
 		task := queue.NewAffiliateConfirmCommissionsTask()
 		entryID, err := scheduler.Register("@every 1m", task, asynq.Queue(queue.DefaultQueue))

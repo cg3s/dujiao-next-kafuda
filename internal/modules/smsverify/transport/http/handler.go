@@ -132,17 +132,19 @@ func toBuyerOrderView(o *domain.ActivationOrder) BuyerOrderView {
 
 // PublicListServices lists available services and min prices.
 func (h *Handler) PublicListServices(c *gin.Context) {
-	items, err := h.catalog.ListPublicServices()
+	items, syncedAt, err := h.catalog.ListPublicServicesWithMeta()
 	if err != nil {
 		respondSmsError(c, err)
 		return
 	}
 	cfg, _ := h.config.GetAdminConfig()
+	c.Header("Cache-Control", "public, max-age=30, stale-while-revalidate=60")
 	response.Success(c, gin.H{
 		"enabled":            true,
 		"cancel_min_seconds": cfg.CancelMinSeconds,
 		"expire_seconds":     cfg.ExpireSeconds,
 		"currency":           cfg.Currency,
+		"synced_at":          syncedAt,
 		"items":              items,
 	})
 }
@@ -150,12 +152,16 @@ func (h *Handler) PublicListServices(c *gin.Context) {
 // PublicListServiceCountries lists country offers for a service.
 func (h *Handler) PublicListServiceCountries(c *gin.Context) {
 	code := strings.TrimSpace(c.Param("code"))
-	items, err := h.catalog.ListServiceCountries(code)
+	items, syncedAt, err := h.catalog.ListServiceCountriesWithMeta(code)
 	if err != nil {
 		respondSmsError(c, err)
 		return
 	}
-	response.Success(c, gin.H{"items": items})
+	c.Header("Cache-Control", "public, max-age=30, stale-while-revalidate=60")
+	response.Success(c, gin.H{
+		"synced_at": syncedAt,
+		"items":     items,
+	})
 }
 
 // UserPreviewOrder previews net payable price and coupon discount for an SMS activation offer.
@@ -276,6 +282,7 @@ func (h *Handler) AdminUpdateConfig(c *gin.Context) {
 		respondSmsError(c, err)
 		return
 	}
+	h.catalog.InvalidateCache()
 	_, _ = h.catalog.RecomputeFromCache()
 	response.Success(c, view)
 }

@@ -1205,6 +1205,12 @@ import {
   shouldShowDesktopDockedBar,
 } from '../utils/smsOrderView'
 import type { SmsCouponPreviewLike } from '../utils/smsOrderView'
+import {
+  SMS_CATALOG_AUTO_REFRESH_MS,
+  smsCatalogCache,
+  type SmsCountryOffer,
+  type SmsServiceItem,
+} from '../utils/smsCatalogCache'
 import EmptyState from '../components/EmptyState.vue'
 import SmsServiceIcon from '../components/sms/SmsServiceIcon.vue'
 import SmsCountryFlag from '../components/sms/SmsCountryFlag.vue'
@@ -1214,23 +1220,6 @@ import { Input } from '@/components/ui/input'
 const { t } = useI18n()
 const userAuthStore = useUserAuthStore()
 const { formatPrice, siteCurrency } = useLocalized()
-
-interface SmsServiceItem {
-  service_code: string
-  service_name: string
-  featured_key?: string
-  min_price: string
-  currency: string
-  total_stock: number
-}
-
-interface SmsCountryOffer {
-  country_code: string
-  country_name: string
-  sale_amount: string
-  currency: string
-  stock: number
-}
 
 interface SmsOrder {
   order_no: string
@@ -1290,8 +1279,10 @@ const desktopCardScrolledPast = ref(false)
 
 let pollTimer: number | null = null
 let tickTimer: number | null = null
+let catalogRefreshTimer: number | null = null
 let highlightTimer: number | null = null
 let couponPreviewSeq = 0
+let countryRequestSeq = 0
 
 const payableSummary = computed(() =>
   resolveSmsPayableSummary({
@@ -1481,38 +1472,143 @@ const copyText = async (val: string, field: string) => {
   }
 }
 
-const loadServices = async () => {
-  loading.value = true
-  try {
-    const res = await smsVerifyAPI.listServices()
-    const d = res.data?.data
-    currency.value = String(d?.currency || siteCurrency.value || 'CNY')
-    services.value = Array.isArray(d?.items) ? d.items : []
-    disabled.value = false
-    if (services.value.length > 0 && !selectedService.value) {
-      await selectService(services.value[0]!)
-    }
-  } catch {
-    disabled.value = true
-  } finally {
-    loading.value = false
+const fetchRemoteServices = async () => {
+  const res = await smsVerifyAPI.listServices()
+  const d = res.data?.data
+  return {
+    currency: String(d?.currency || siteCurrency.value || 'CNY'),
+    synced_at: d?.synced_at ? String(d.synced_at) : null,
+    items: Array.isArray(d?.items) ? (d.items as SmsServiceItem[]) : [],
   }
 }
 
-const selectService = async (svc: SmsServiceItem) => {
-  selectedService.value = svc
-  selectedCountry.value = null
-  countriesLoading.value = true
+const fetchRemoteCountries = async (serviceCode: string) => {
+  const res = await smsVerifyAPI.listCountries(serviceCode)
+  const d = res.data?.data
+  return {
+    synced_at: d?.synced_at ? String(d.synced_at) : null,
+    items: Array.isArray(d?.items) ? (d.items as SmsCountryOffer[]) : [],
+  }
+}
+
+const applyServicesSnapshot = (snap: { currency: string; items: SmsServiceItem[] }) => {
+  currency.value = snap.currency || siteCurrency.value || 'CNY'
+  services.value = snap.items
+  disabled.value = false
+  if (selectedService.value) {
+    const updated = snap.items.find((s) => s.service_code === selectedService.value?.service_code)
+    if (updated) {
+      selectedService.value = updated
+    } else if (snap.items.length > 0) {
+      selectedService.value = snap.items[0] || null
+    } else {
+      selectedService.value = null
+      countries.value = []
+      selectedCountry.value = null
+    }
+  }
+}
+
+const applyCountriesSnapshot = (items: SmsCountryOffer[], preserveSelection: boolean) => {
+  countries.value = items
+  if (preserveSelection && selectedCountry.value) {
+    const matched = items.find((c) => c.country_code === selectedCountry.value?.country_code)
+    if (matched) {
+      selectedCountry.value = matched
+      return
+    }
+  }
+  selectedCountry.value = items.length > 0 ? items[0] || null : null
+}
+
+const loadServices = async (options: { force?: boolean; silent?: boolean } = {}) => {
+  const cached = !options.force ? smsCatalogCache.readServices() : null
+  if (cached && !options.silent) {
+    applyServicesSnapshot(cached.data)
+    loading.value = false
+    if (services.value.length > 0 && !selectedService.value) {
+      await selectService(services.value[0]!)
+    }
+    if (!cached.isStale) {
+      return
+    }
+    // Cached snapshot is soft-stale: refresh silently in the background.
+    void loadServices({ force: true, silent: true })
+    return
+  }
+
+  if (!options.silent) {
+    loading.value = true
+  }
   try {
-    const res = await smsVerifyAPI.listCountries(svc.service_code)
-    countries.value = Array.isArray(res.data?.data?.items) ? res.data.data.items : []
-    if (countries.value.length > 0) {
-      selectedCountry.value = countries.value[0] || null
+    const snap = await smsCatalogCache.fetchServices(fetchRemoteServices, { force: options.force })
+    applyServicesSnapshot(snap)
+    if (services.value.length > 0 && !selectedService.value) {
+      await selectService(services.value[0]!, { silent: options.silent })
     }
   } catch {
-    countries.value = []
+    if (!options.silent && services.value.length === 0) {
+      disabled.value = true
+    }
   } finally {
+    if (!options.silent) {
+      loading.value = false
+    }
+  }
+}
+
+const selectService = async (
+  svc: SmsServiceItem,
+  options: { force?: boolean; silent?: boolean; preserveCountry?: boolean } = {},
+) => {
+  const sameService = selectedService.value?.service_code === svc.service_code
+  const preserveCountry = options.preserveCountry ?? (sameService && Boolean(options.silent))
+  selectedService.value = svc
+  if (!preserveCountry) {
+    selectedCountry.value = null
+  }
+  const seq = ++countryRequestSeq
+
+  const cached = !options.force ? smsCatalogCache.readCountries(svc.service_code) : null
+  if (cached && !options.silent) {
+    applyCountriesSnapshot(cached.data.items, preserveCountry)
     countriesLoading.value = false
+    if (!cached.isStale) {
+      return
+    }
+    // Soft-stale cache: silently refresh in background while keeping UI snappy.
+    void selectService(svc, { force: true, silent: true, preserveCountry: true })
+    return
+  }
+
+  if (!options.silent) {
+    countriesLoading.value = true
+  }
+  try {
+    const snap = await smsCatalogCache.fetchCountries(svc.service_code, fetchRemoteCountries, {
+      force: options.force,
+    })
+    if (seq !== countryRequestSeq || selectedService.value?.service_code !== svc.service_code) {
+      return
+    }
+    applyCountriesSnapshot(snap.items, preserveCountry)
+  } catch {
+    if (!options.silent && seq === countryRequestSeq) {
+      countries.value = []
+      selectedCountry.value = null
+    }
+  } finally {
+    if (!options.silent && seq === countryRequestSeq) {
+      countriesLoading.value = false
+    }
+  }
+}
+
+const silentRefreshCatalog = async () => {
+  if (disabled.value || loading.value) return
+  await loadServices({ force: true, silent: true })
+  if (selectedService.value) {
+    await selectService(selectedService.value, { force: true, silent: true, preserveCountry: true })
   }
 }
 
@@ -1674,9 +1770,14 @@ const handleCancelOrder = async () => {
 }
 
 const handleVisibilityChange = () => {
-  if (document.visibilityState === 'visible' && isActiveOrderLive.value) {
+  if (document.visibilityState !== 'visible') return
+  if (isActiveOrderLive.value) {
     nowMs.value = Date.now()
     void refreshActiveOrder()
+  }
+  const cached = smsCatalogCache.readServices()
+  if (!cached || cached.isStale) {
+    void silentRefreshCatalog()
   }
 }
 
@@ -1736,6 +1837,11 @@ onMounted(async () => {
       void refreshActiveOrder()
     }
   }, 5000)
+  catalogRefreshTimer = window.setInterval(() => {
+    if (document.visibilityState === 'visible') {
+      void silentRefreshCatalog()
+    }
+  }, SMS_CATALOG_AUTO_REFRESH_MS)
   document.addEventListener('visibilitychange', handleVisibilityChange)
   window.addEventListener('scroll', updateDesktopDockVisibility, { passive: true })
   window.addEventListener('resize', handleWindowResize)
@@ -1747,6 +1853,7 @@ onMounted(async () => {
 onUnmounted(() => {
   if (tickTimer !== null) clearInterval(tickTimer)
   if (pollTimer !== null) clearInterval(pollTimer)
+  if (catalogRefreshTimer !== null) clearInterval(catalogRefreshTimer)
   if (highlightTimer !== null) clearTimeout(highlightTimer)
   if (typeof document !== 'undefined') {
     document.body.style.overflow = ''

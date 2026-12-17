@@ -50,6 +50,8 @@ const (
 	TaskQuefaRefreshCatalog = constants.TaskQuefaRefreshCatalog
 	// TaskSmsVerifyPollOrder 轮询接码订单验证码状态。
 	TaskSmsVerifyPollOrder = constants.TaskSmsVerifyPollOrder
+	// TaskSmsVerifyRefreshCatalog 定时刷新接码上游服务与地区目录缓存。
+	TaskSmsVerifyRefreshCatalog = constants.TaskSmsVerifyRefreshCatalog
 	// TaskDownstreamCallback 下游回调通知任务
 	TaskDownstreamCallback = constants.TaskDownstreamCallback
 	// TaskReconciliationRun 对账执行任务
@@ -110,6 +112,11 @@ func NewSmsVerifyPollOrderTask(payload SmsVerifyPollOrderPayload) (*asynq.Task, 
 		return nil, err
 	}
 	return asynq.NewTask(TaskSmsVerifyPollOrder, body), nil
+}
+
+// NewSmsVerifyRefreshCatalogTask 创建定时刷新接码目录缓存任务
+func NewSmsVerifyRefreshCatalogTask() *asynq.Task {
+	return asynq.NewTask(TaskSmsVerifyRefreshCatalog, nil)
 }
 
 // NotificationDispatchPayload 通知中心分发任务载荷

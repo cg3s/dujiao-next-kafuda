@@ -15,42 +15,44 @@ import (
 
 // AdminConfigView is the safe admin representation (never exposes plaintext API key).
 type AdminConfigView struct {
-	Enabled          bool     `json:"enabled"`
-	Provider         string   `json:"provider"`
-	APIBaseURL       string   `json:"api_base_url"`
-	HasAPIKey        bool     `json:"has_api_key"`
-	UpstreamCurrency string   `json:"upstream_currency"`
-	ExchangeRate     string   `json:"exchange_rate"`
-	Currency         string   `json:"currency"`
-	MarkupMode       string   `json:"markup_mode"`
-	MarkupPercent    string   `json:"markup_percent"`
-	MarkupAmount     string   `json:"markup_amount"`
-	MinPrice         string   `json:"min_price"`
-	CancelMinSeconds int      `json:"cancel_min_seconds"`
-	ExpireSeconds    int      `json:"expire_seconds"`
-	ServiceAllowlist []string `json:"service_allowlist"`
-	CountryAllowlist []string `json:"country_allowlist"`
-	UpdatedAt        string   `json:"updated_at,omitempty"`
+	Enabled                       bool     `json:"enabled"`
+	Provider                      string   `json:"provider"`
+	APIBaseURL                    string   `json:"api_base_url"`
+	HasAPIKey                     bool     `json:"has_api_key"`
+	UpstreamCurrency              string   `json:"upstream_currency"`
+	ExchangeRate                  string   `json:"exchange_rate"`
+	Currency                      string   `json:"currency"`
+	MarkupMode                    string   `json:"markup_mode"`
+	MarkupPercent                 string   `json:"markup_percent"`
+	MarkupAmount                  string   `json:"markup_amount"`
+	MinPrice                      string   `json:"min_price"`
+	CancelMinSeconds              int      `json:"cancel_min_seconds"`
+	ExpireSeconds                 int      `json:"expire_seconds"`
+	CatalogRefreshIntervalSeconds int      `json:"catalog_refresh_interval_seconds"`
+	ServiceAllowlist              []string `json:"service_allowlist"`
+	CountryAllowlist              []string `json:"country_allowlist"`
+	UpdatedAt                     string   `json:"updated_at,omitempty"`
 }
 
 // UpdateConfigInput carries admin config updates. Blank APIKey keeps existing encrypted key.
 type UpdateConfigInput struct {
-	Enabled          bool     `json:"enabled"`
-	Provider         string   `json:"provider"`
-	APIBaseURL       string   `json:"api_base_url"`
-	APIKey           string   `json:"api_key"`
-	ClearAPIKey      bool     `json:"clear_api_key"`
-	UpstreamCurrency string   `json:"upstream_currency"`
-	ExchangeRate     string   `json:"exchange_rate"`
-	Currency         string   `json:"currency"`
-	MarkupMode       string   `json:"markup_mode"`
-	MarkupPercent    string   `json:"markup_percent"`
-	MarkupAmount     string   `json:"markup_amount"`
-	MinPrice         string   `json:"min_price"`
-	CancelMinSeconds int      `json:"cancel_min_seconds"`
-	ExpireSeconds    int      `json:"expire_seconds"`
-	ServiceAllowlist []string `json:"service_allowlist"`
-	CountryAllowlist []string `json:"country_allowlist"`
+	Enabled                       bool     `json:"enabled"`
+	Provider                      string   `json:"provider"`
+	APIBaseURL                    string   `json:"api_base_url"`
+	APIKey                        string   `json:"api_key"`
+	ClearAPIKey                   bool     `json:"clear_api_key"`
+	UpstreamCurrency              string   `json:"upstream_currency"`
+	ExchangeRate                  string   `json:"exchange_rate"`
+	Currency                      string   `json:"currency"`
+	MarkupMode                    string   `json:"markup_mode"`
+	MarkupPercent                 string   `json:"markup_percent"`
+	MarkupAmount                  string   `json:"markup_amount"`
+	MinPrice                      string   `json:"min_price"`
+	CancelMinSeconds              int      `json:"cancel_min_seconds"`
+	ExpireSeconds                 int      `json:"expire_seconds"`
+	CatalogRefreshIntervalSeconds *int     `json:"catalog_refresh_interval_seconds,omitempty"`
+	ServiceAllowlist              []string `json:"service_allowlist"`
+	CountryAllowlist              []string `json:"country_allowlist"`
 }
 
 // ConfigService manages encrypted smsverify provider configuration.
@@ -82,21 +84,22 @@ func defaultExchangeRateFor(upstreamCurrency, settlementCurrency string) decimal
 
 func defaultSetting() *domain.Setting {
 	return &domain.Setting{
-		Profile:              domain.DefaultProfile,
-		Enabled:              false,
-		Provider:             domain.ProviderSMSMan,
-		APIBaseURL:           "",
-		UpstreamCurrency:     "USD",
-		ExchangeRate:         money.FromDecimal(decimal.RequireFromString("7.30")),
-		Currency:             "CNY",
-		MarkupMode:           domain.MarkupModePercent,
-		MarkupPercent:        money.FromDecimal(decimal.NewFromInt(30)),
-		MarkupAmount:         money.FromDecimal(decimal.Zero),
-		MinPrice:             money.FromDecimal(decimal.NewFromInt(1)),
-		CancelMinSeconds:     120,
-		ExpireSeconds:        900,
-		ServiceAllowlistJSON: jsonmap.JSON{"codes": []interface{}{"openai", "google", "claude"}},
-		CountryAllowlistJSON: jsonmap.JSON{"codes": []interface{}{}},
+		Profile:                       domain.DefaultProfile,
+		Enabled:                       false,
+		Provider:                      domain.ProviderSMSMan,
+		APIBaseURL:                    "",
+		UpstreamCurrency:              "USD",
+		ExchangeRate:                  money.FromDecimal(decimal.RequireFromString("7.30")),
+		Currency:                      "CNY",
+		MarkupMode:                    domain.MarkupModePercent,
+		MarkupPercent:                 money.FromDecimal(decimal.NewFromInt(30)),
+		MarkupAmount:                  money.FromDecimal(decimal.Zero),
+		MinPrice:                      money.FromDecimal(decimal.NewFromInt(1)),
+		CancelMinSeconds:              120,
+		ExpireSeconds:                 900,
+		CatalogRefreshIntervalSeconds: domain.DefaultCatalogRefreshIntervalSeconds,
+		ServiceAllowlistJSON:          jsonmap.JSON{"codes": []interface{}{"openai", "google", "claude"}},
+		CountryAllowlistJSON:          jsonmap.JSON{"codes": []interface{}{}},
 	}
 }
 
@@ -117,6 +120,7 @@ func (s *ConfigService) LoadSetting() (*domain.Setting, error) {
 	if rec.ExpireSeconds < 180 {
 		rec.ExpireSeconds = 900
 	}
+	rec.CatalogRefreshIntervalSeconds = normalizeCatalogRefreshIntervalSeconds(rec.CatalogRefreshIntervalSeconds)
 	if strings.TrimSpace(rec.Currency) == "" {
 		rec.Currency = "CNY"
 	}
@@ -131,6 +135,22 @@ func (s *ConfigService) LoadSetting() (*domain.Setting, error) {
 	}
 	rec.MarkupMode = normalizeMarkupMode(rec.MarkupMode)
 	return rec, nil
+}
+
+func normalizeCatalogRefreshIntervalSeconds(raw int) int {
+	if raw < 0 {
+		return -1
+	}
+	if raw == 0 {
+		return domain.DefaultCatalogRefreshIntervalSeconds
+	}
+	if raw < domain.MinCatalogRefreshIntervalSeconds {
+		return domain.MinCatalogRefreshIntervalSeconds
+	}
+	if raw > domain.MaxCatalogRefreshIntervalSeconds {
+		return domain.MaxCatalogRefreshIntervalSeconds
+	}
+	return raw
 }
 
 func normalizeMarkupMode(raw string) string {
@@ -199,22 +219,23 @@ func toAdminConfigView(rec *domain.Setting) AdminConfigView {
 		updated = rec.UpdatedAt.UTC().Format(time.RFC3339)
 	}
 	return AdminConfigView{
-		Enabled:          rec.Enabled,
-		Provider:         rec.Provider,
-		APIBaseURL:       rec.APIBaseURL,
-		HasAPIKey:        strings.TrimSpace(rec.APIKeyEncrypted) != "",
-		UpstreamCurrency: rec.UpstreamCurrency,
-		ExchangeRate:     rec.ExchangeRate.Decimal.Round(4).StringFixed(4),
-		Currency:         rec.Currency,
-		MarkupMode:       normalizeMarkupMode(rec.MarkupMode),
-		MarkupPercent:    rec.MarkupPercent.Decimal.Round(2).StringFixed(2),
-		MarkupAmount:     rec.MarkupAmount.Decimal.Round(2).StringFixed(2),
-		MinPrice:         rec.MinPrice.Decimal.Round(2).StringFixed(2),
-		CancelMinSeconds: rec.CancelMinSeconds,
-		ExpireSeconds:    rec.ExpireSeconds,
-		ServiceAllowlist: extractCodes(rec.ServiceAllowlistJSON),
-		CountryAllowlist: extractCodes(rec.CountryAllowlistJSON),
-		UpdatedAt:        updated,
+		Enabled:                       rec.Enabled,
+		Provider:                      rec.Provider,
+		APIBaseURL:                    rec.APIBaseURL,
+		HasAPIKey:                     strings.TrimSpace(rec.APIKeyEncrypted) != "",
+		UpstreamCurrency:              rec.UpstreamCurrency,
+		ExchangeRate:                  rec.ExchangeRate.Decimal.Round(4).StringFixed(4),
+		Currency:                      rec.Currency,
+		MarkupMode:                    normalizeMarkupMode(rec.MarkupMode),
+		MarkupPercent:                 rec.MarkupPercent.Decimal.Round(2).StringFixed(2),
+		MarkupAmount:                  rec.MarkupAmount.Decimal.Round(2).StringFixed(2),
+		MinPrice:                      rec.MinPrice.Decimal.Round(2).StringFixed(2),
+		CancelMinSeconds:              rec.CancelMinSeconds,
+		ExpireSeconds:                 rec.ExpireSeconds,
+		CatalogRefreshIntervalSeconds: normalizeCatalogRefreshIntervalSeconds(rec.CatalogRefreshIntervalSeconds),
+		ServiceAllowlist:              extractCodes(rec.ServiceAllowlistJSON),
+		CountryAllowlist:              extractCodes(rec.CountryAllowlistJSON),
+		UpdatedAt:                     updated,
 	}
 }
 
@@ -321,6 +342,11 @@ func (s *ConfigService) UpdateConfig(input UpdateConfigInput) (AdminConfigView, 
 		expireSec = 3600
 	}
 
+	refreshIntervalSec := normalizeCatalogRefreshIntervalSeconds(rec.CatalogRefreshIntervalSeconds)
+	if input.CatalogRefreshIntervalSeconds != nil {
+		refreshIntervalSec = normalizeCatalogRefreshIntervalSeconds(*input.CatalogRefreshIntervalSeconds)
+	}
+
 	encryptedKey := rec.APIKeyEncrypted
 	if input.ClearAPIKey {
 		encryptedKey = ""
@@ -346,6 +372,7 @@ func (s *ConfigService) UpdateConfig(input UpdateConfigInput) (AdminConfigView, 
 	rec.MinPrice = money.FromDecimal(minPrice)
 	rec.CancelMinSeconds = cancelMin
 	rec.ExpireSeconds = expireSec
+	rec.CatalogRefreshIntervalSeconds = refreshIntervalSec
 	rec.ServiceAllowlistJSON = jsonmap.JSON{"codes": normalizeCodes(input.ServiceAllowlist)}
 	rec.CountryAllowlistJSON = jsonmap.JSON{"codes": normalizeCodes(input.CountryAllowlist)}
 

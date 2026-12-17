@@ -88,6 +88,7 @@ const form = reactive({
   min_price: '1.00',
   cancel_min_seconds: 120,
   expire_seconds: 900,
+  catalog_refresh_interval_seconds: 300,
   country_allowlist_text: '',
 })
 
@@ -391,6 +392,10 @@ const loadConfig = async () => {
     form.min_price = String(d.min_price ?? '1.00')
     form.cancel_min_seconds = Number(d.cancel_min_seconds || 120)
     form.expire_seconds = Number(d.expire_seconds || 900)
+    form.catalog_refresh_interval_seconds =
+      d.catalog_refresh_interval_seconds === undefined || d.catalog_refresh_interval_seconds === null
+        ? 300
+        : Number(d.catalog_refresh_interval_seconds)
     selectedServiceCodes.value = Array.isArray(d.service_allowlist)
       ? d.service_allowlist.map((v: unknown) => String(v).trim().toLowerCase()).filter(Boolean)
       : []
@@ -451,6 +456,9 @@ const saveConfig = async () => {
       min_price: String(form.min_price || '1.00').trim(),
       cancel_min_seconds: Number(form.cancel_min_seconds || 120),
       expire_seconds: Number(form.expire_seconds || 900),
+      catalog_refresh_interval_seconds: Number.isFinite(Number(form.catalog_refresh_interval_seconds))
+        ? Math.trunc(Number(form.catalog_refresh_interval_seconds))
+        : 300,
       service_allowlist: selectedServiceCodes.value,
       country_allowlist: splitCSV(form.country_allowlist_text),
     }
@@ -688,7 +696,7 @@ onMounted(() => {
               <Label class="text-xs text-muted-foreground">{{ t('admin.smsVerify.minPrice') }}</Label>
               <Input v-model="form.min_price" placeholder="1.00" class="font-mono" />
             </div>
-            <div class="grid grid-cols-2 gap-3">
+            <div class="grid grid-cols-3 gap-3">
               <div class="space-y-1.5">
                 <Label class="text-xs text-muted-foreground">{{ t('admin.smsVerify.cancelMinSeconds') }}</Label>
                 <Input v-model.number="form.cancel_min_seconds" type="number" min="30" max="600" />
@@ -696,6 +704,16 @@ onMounted(() => {
               <div class="space-y-1.5">
                 <Label class="text-xs text-muted-foreground">{{ t('admin.smsVerify.expireSeconds') }}</Label>
                 <Input v-model.number="form.expire_seconds" type="number" min="180" max="3600" />
+              </div>
+              <div class="space-y-1.5">
+                <Label class="text-xs text-muted-foreground">{{ t('admin.smsVerify.catalogRefreshIntervalSeconds') }}</Label>
+                <Input
+                  v-model.number="form.catalog_refresh_interval_seconds"
+                  type="number"
+                  min="-1"
+                  max="86400"
+                  :title="t('admin.smsVerify.catalogRefreshIntervalHint')"
+                />
               </div>
             </div>
           </div>

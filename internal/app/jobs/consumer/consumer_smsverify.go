@@ -27,3 +27,18 @@ func (c *Consumer) handleSmsVerifyPollOrder(ctx context.Context, task *asynq.Tas
 	}
 	return nil
 }
+
+func (c *Consumer) handleSmsVerifyRefreshCatalog(ctx context.Context, _ *asynq.Task) error {
+	if c == nil || c.SmsVerify == nil || c.SmsVerify.Catalog == nil {
+		return nil
+	}
+	refreshed, err := c.SmsVerify.Catalog.RefreshCatalogIfDue(ctx)
+	if err != nil {
+		logger.Warnw("smsverify_refresh_catalog_failed", "error", err)
+		return nil
+	}
+	if refreshed {
+		logger.Infow("smsverify_refresh_catalog_ok")
+	}
+	return nil
+}

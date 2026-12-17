@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/dujiao-next/internal/modules/smsverify/contract"
@@ -30,14 +31,131 @@ type cachedRawEntry struct {
 	Stock       int    `json:"stock"`
 }
 
+const defaultCatalogMemoryTTL = 30 * time.Second
+
+type cachedOfferLookup struct {
+	serviceName string
+	offer       contract.CatalogCountryOffer
+}
+
+type catalogMemorySnapshot struct {
+	loadedAt       time.Time
+	syncedAt       *time.Time
+	items          []contract.CatalogServiceItem
+	publicServices []contract.CatalogServiceItem
+	countriesBySvc map[string][]contract.CatalogCountryOffer
+	offersByKey    map[string]cachedOfferLookup
+}
+
 // CatalogService manages upstream catalog sync, currency exchange + markup pricing, and buyer-safe queries.
 type CatalogService struct {
-	store  contract.Store
-	config *ConfigService
+	store     contract.Store
+	config    *ConfigService
+	memMu     sync.RWMutex
+	mem       *catalogMemorySnapshot
+	memTTL    time.Duration
+	refreshMu sync.Mutex
 }
 
 func NewCatalogService(store contract.Store, config *ConfigService) *CatalogService {
-	return &CatalogService{store: store, config: config}
+	return &CatalogService{
+		store:  store,
+		config: config,
+		memTTL: defaultCatalogMemoryTTL,
+	}
+}
+
+// InvalidateCache clears the in-process catalog snapshot cache so the next read reloads from storage.
+func (s *CatalogService) InvalidateCache() {
+	if s == nil {
+		return
+	}
+	s.memMu.Lock()
+	s.mem = nil
+	s.memMu.Unlock()
+}
+
+func buildMemorySnapshot(items []contract.CatalogServiceItem, syncedAt *time.Time, loadedAt time.Time) *catalogMemorySnapshot {
+	pubServices := make([]contract.CatalogServiceItem, 0, len(items))
+	countriesBySvc := make(map[string][]contract.CatalogCountryOffer, len(items))
+	offersByKey := make(map[string]cachedOfferLookup)
+	for _, svc := range items {
+		code := strings.ToLower(strings.TrimSpace(svc.ServiceCode))
+		pubServices = append(pubServices, contract.CatalogServiceItem{
+			ServiceCode: svc.ServiceCode,
+			ServiceName: svc.ServiceName,
+			FeaturedKey: svc.FeaturedKey,
+			MinPrice:    svc.MinPrice,
+			Currency:    svc.Currency,
+			TotalStock:  svc.TotalStock,
+		})
+		offers := make([]contract.CatalogCountryOffer, 0, len(svc.Countries))
+		for _, c := range svc.Countries {
+			offers = append(offers, contract.CatalogCountryOffer{
+				CountryCode: c.CountryCode,
+				CountryName: c.CountryName,
+				SaleAmount:  c.SaleAmount,
+				Currency:    c.Currency,
+				Stock:       c.Stock,
+			})
+			cc := strings.ToLower(strings.TrimSpace(c.CountryCode))
+			if code != "" && cc != "" {
+				offersByKey[code+"\x00"+cc] = cachedOfferLookup{
+					serviceName: svc.ServiceName,
+					offer:       c,
+				}
+			}
+		}
+		if code != "" {
+			countriesBySvc[code] = offers
+		}
+	}
+	var syncedCopy *time.Time
+	if syncedAt != nil {
+		t := *syncedAt
+		syncedCopy = &t
+	}
+	return &catalogMemorySnapshot{
+		loadedAt:       loadedAt,
+		syncedAt:       syncedCopy,
+		items:          items,
+		publicServices: pubServices,
+		countriesBySvc: countriesBySvc,
+		offersByKey:    offersByKey,
+	}
+}
+
+func (s *CatalogService) setMemorySnapshot(items []contract.CatalogServiceItem, syncedAt *time.Time) {
+	if s == nil {
+		return
+	}
+	snap := buildMemorySnapshot(items, syncedAt, time.Now())
+	s.memMu.Lock()
+	s.mem = snap
+	s.memMu.Unlock()
+}
+
+func (s *CatalogService) getMemorySnapshot() (*catalogMemorySnapshot, error) {
+	ttl := s.memTTL
+	if ttl <= 0 {
+		ttl = defaultCatalogMemoryTTL
+	}
+	s.memMu.RLock()
+	cached := s.mem
+	s.memMu.RUnlock()
+	if cached != nil && time.Since(cached.loadedAt) < ttl {
+		return cached, nil
+	}
+
+	items, syncedAt, err := s.loadCachedCatalogFromStore()
+	if err != nil {
+		return nil, err
+	}
+	snap := buildMemorySnapshot(items, syncedAt, time.Now())
+	s.memMu.Lock()
+	s.mem = snap
+	s.memMu.Unlock()
+	return snap, nil
 }
 
 func computeSalePrice(cost, exchangeRate decimal.Decimal, markupMode string, markupPercent, markupAmount, minPrice decimal.Decimal) decimal.Decimal {
@@ -387,6 +505,7 @@ func (s *CatalogService) SyncCatalog(ctx context.Context) (*AdminCatalogSnapshot
 	if err := s.persistCatalogCache(rawEntries, items, availableServices, availableCountries, &now); err != nil {
 		return nil, err
 	}
+	s.setMemorySnapshot(items, &now)
 	return &AdminCatalogSnapshot{
 		Items:              items,
 		AvailableServices:  availableServices,
@@ -437,6 +556,7 @@ func (s *CatalogService) RecomputeFromCache() (*AdminCatalogSnapshot, error) {
 	if err := s.persistCatalogCache(rawEntries, items, availableServices, availableCountries, cache.SyncedAt); err != nil {
 		return nil, err
 	}
+	s.setMemorySnapshot(items, cache.SyncedAt)
 	return &AdminCatalogSnapshot{
 		Items:              items,
 		AvailableServices:  availableServices,
@@ -464,12 +584,57 @@ func decodeSliceField[T any](m jsonmap.JSON, key string) []T {
 	return out
 }
 
-func (s *CatalogService) loadCachedCatalog() ([]contract.CatalogServiceItem, *time.Time, error) {
+func (s *CatalogService) loadCachedCatalogFromStore() ([]contract.CatalogServiceItem, *time.Time, error) {
 	cache, err := s.store.GetCatalogCache(domain.DefaultProfile)
 	if err != nil || cache == nil || cache.ServicesJSON == nil {
 		return []contract.CatalogServiceItem{}, nil, err
 	}
 	return decodeSliceField[contract.CatalogServiceItem](cache.ServicesJSON, "items"), cache.SyncedAt, nil
+}
+
+func (s *CatalogService) loadCachedCatalog() ([]contract.CatalogServiceItem, *time.Time, error) {
+	snap, err := s.getMemorySnapshot()
+	if err != nil {
+		return []contract.CatalogServiceItem{}, nil, err
+	}
+	return snap.items, snap.syncedAt, nil
+}
+
+// RefreshCatalogIfDue checks the configured auto-refresh interval and syncs upstream catalog
+// when enabled, configured, and due. Safe for frequent scheduler ticks and concurrent calls.
+func (s *CatalogService) RefreshCatalogIfDue(ctx context.Context) (bool, error) {
+	if s == nil || s.config == nil || s.store == nil {
+		return false, nil
+	}
+	if !s.refreshMu.TryLock() {
+		return false, nil
+	}
+	defer s.refreshMu.Unlock()
+
+	setting, err := s.config.LoadSetting()
+	if err != nil || setting == nil || !setting.Enabled {
+		return false, err
+	}
+	if setting.Provider != domain.ProviderMock && strings.TrimSpace(setting.APIKeyEncrypted) == "" {
+		return false, nil
+	}
+	intervalSec := normalizeCatalogRefreshIntervalSeconds(setting.CatalogRefreshIntervalSeconds)
+	if intervalSec < 0 {
+		return false, nil
+	}
+	interval := time.Duration(intervalSec) * time.Second
+
+	cache, err := s.store.GetCatalogCache(domain.DefaultProfile)
+	if err != nil {
+		return false, err
+	}
+	if cache != nil && cache.SyncedAt != nil && time.Since(*cache.SyncedAt) < interval {
+		return false, nil
+	}
+	if _, err := s.SyncCatalog(ctx); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // GetAdminCatalog returns the cached catalog items for backward compatibility.
@@ -501,74 +666,62 @@ func (s *CatalogService) GetAdminCatalogSnapshot() (*AdminCatalogSnapshot, error
 	}, nil
 }
 
+// ListPublicServicesWithMeta returns white-labeled service summaries from the in-memory cache
+// together with the last upstream sync timestamp.
+func (s *CatalogService) ListPublicServicesWithMeta() ([]contract.CatalogServiceItem, *time.Time, error) {
+	if !s.config.IsEnabled() {
+		return nil, nil, contract.ErrDisabled
+	}
+	snap, err := s.getMemorySnapshot()
+	if err != nil {
+		return nil, nil, err
+	}
+	out := make([]contract.CatalogServiceItem, len(snap.publicServices))
+	copy(out, snap.publicServices)
+	return out, snap.syncedAt, nil
+}
+
 // ListPublicServices returns white-labeled service summaries (without cost prices).
 func (s *CatalogService) ListPublicServices() ([]contract.CatalogServiceItem, error) {
+	items, _, err := s.ListPublicServicesWithMeta()
+	return items, err
+}
+
+// ListServiceCountriesWithMeta returns buyer-safe country offers (strips cost_amount) from the in-memory cache.
+func (s *CatalogService) ListServiceCountriesWithMeta(serviceCode string) ([]contract.CatalogCountryOffer, *time.Time, error) {
 	if !s.config.IsEnabled() {
-		return nil, contract.ErrDisabled
+		return nil, nil, contract.ErrDisabled
 	}
-	items, _, err := s.loadCachedCatalog()
+	code := strings.ToLower(strings.TrimSpace(serviceCode))
+	snap, err := s.getMemorySnapshot()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	out := make([]contract.CatalogServiceItem, 0, len(items))
-	for _, svc := range items {
-		out = append(out, contract.CatalogServiceItem{
-			ServiceCode: svc.ServiceCode,
-			ServiceName: svc.ServiceName,
-			FeaturedKey: svc.FeaturedKey,
-			MinPrice:    svc.MinPrice,
-			Currency:    svc.Currency,
-			TotalStock:  svc.TotalStock,
-		})
+	cached, ok := snap.countriesBySvc[code]
+	if !ok {
+		return nil, snap.syncedAt, contract.ErrServiceUnavailable
 	}
-	return out, nil
+	out := make([]contract.CatalogCountryOffer, len(cached))
+	copy(out, cached)
+	return out, snap.syncedAt, nil
 }
 
 // ListServiceCountries returns buyer-safe country offers (strips cost_amount).
 func (s *CatalogService) ListServiceCountries(serviceCode string) ([]contract.CatalogCountryOffer, error) {
-	if !s.config.IsEnabled() {
-		return nil, contract.ErrDisabled
-	}
-	code := strings.ToLower(strings.TrimSpace(serviceCode))
-	items, _, err := s.loadCachedCatalog()
-	if err != nil {
-		return nil, err
-	}
-	for _, svc := range items {
-		if svc.ServiceCode == code {
-			offers := make([]contract.CatalogCountryOffer, 0, len(svc.Countries))
-			for _, c := range svc.Countries {
-				offers = append(offers, contract.CatalogCountryOffer{
-					CountryCode: c.CountryCode,
-					CountryName: c.CountryName,
-					SaleAmount:  c.SaleAmount,
-					Currency:    c.Currency,
-					Stock:       c.Stock,
-				})
-			}
-			return offers, nil
-		}
-	}
-	return nil, contract.ErrServiceUnavailable
+	items, _, err := s.ListServiceCountriesWithMeta(serviceCode)
+	return items, err
 }
 
 // FindOffer resolves cached pricing for (serviceCode, countryCode).
 func (s *CatalogService) FindOffer(serviceCode, countryCode string) (svcName string, offer contract.CatalogCountryOffer, ok bool, err error) {
-	items, _, err := s.loadCachedCatalog()
+	snap, err := s.getMemorySnapshot()
 	if err != nil {
 		return "", contract.CatalogCountryOffer{}, false, err
 	}
 	sc := strings.ToLower(strings.TrimSpace(serviceCode))
 	cc := strings.ToLower(strings.TrimSpace(countryCode))
-	for _, svc := range items {
-		if svc.ServiceCode != sc {
-			continue
-		}
-		for _, c := range svc.Countries {
-			if c.CountryCode == cc {
-				return svc.ServiceName, c, true, nil
-			}
-		}
+	if entry, found := snap.offersByKey[sc+"\x00"+cc]; found {
+		return entry.serviceName, entry.offer, true, nil
 	}
 	return "", contract.CatalogCountryOffer{}, false, nil
 }

@@ -441,6 +441,7 @@ const (
 	TaskQuefaPollOrders               = "quefa:poll_orders"
 	TaskQuefaRefreshCatalog           = "quefa:refresh_catalog"
 	TaskSmsVerifyPollOrder            = "smsverify:poll_order"
+	TaskSmsVerifyRefreshCatalog       = "smsverify:refresh_catalog"
 	TaskUpstreamSyncProducts          = "upstream:sync_products"
 	TaskUpstreamSyncStock             = "upstream:sync_stock"
 	TaskReconciliationRun             = "reconciliation:run"

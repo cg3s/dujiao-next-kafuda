@@ -226,6 +226,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ArrowRight, ChevronRight, PackageOpen, Search, X } from 'lucide-vue-next'
 import { smsVerifyAPI } from '../../api'
+import { smsCatalogCache } from '../../utils/smsCatalogCache'
 import { useAppStore } from '../../stores/app'
 import { useLocalized, useProductLabels } from '../../composables/useProduct'
 import {
@@ -308,9 +309,16 @@ const loadLiveSmsPriceIfNeeded = async () => {
   if (!smsEnabled.value || liveSmsMinPrice.value) return
   if (!allProducts.value.some((item: any) => isProductSmsRoute(item))) return
   try {
-    const res = await smsVerifyAPI.listServices()
-    const payload = res.data?.data
-    const items = Array.isArray(payload?.items) ? payload.items : []
+    const snap = await smsCatalogCache.fetchServices(async () => {
+      const res = await smsVerifyAPI.listServices()
+      const payload = res.data?.data
+      return {
+        currency: String(payload?.currency || siteCurrency.value || 'CNY'),
+        synced_at: payload?.synced_at ? String(payload.synced_at) : null,
+        items: Array.isArray(payload?.items) ? payload.items : [],
+      }
+    })
+    const items = Array.isArray(snap?.items) ? snap.items : []
     let minVal = Number.POSITIVE_INFINITY
     let minStr = ''
     for (const svc of items) {
@@ -322,7 +330,7 @@ const loadLiveSmsPriceIfNeeded = async () => {
     }
     if (minStr) {
       liveSmsMinPrice.value = minStr
-      liveSmsCurrency.value = String(payload?.currency || siteCurrency.value || 'CNY')
+      liveSmsCurrency.value = String(snap?.currency || siteCurrency.value || 'CNY')
     }
   } catch {
     // Non-blocking fallback to configured product price

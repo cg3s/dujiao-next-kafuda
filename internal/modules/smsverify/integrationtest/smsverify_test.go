@@ -744,3 +744,98 @@ func TestSmsVerifyCouponPreviewConsumeAndRollback(t *testing.T) {
 		t.Fatalf("expected FREE5 used_count=0 after cancel, got %d", reloadedFree.UsedCount)
 	}
 }
+
+type countingStore struct {
+	smscontract.Store
+	cacheReads int
+}
+
+func (c *countingStore) GetCatalogCache(profile string) (*smsdomain.CatalogCache, error) {
+	c.cacheReads++
+	return c.Store.GetCatalogCache(profile)
+}
+
+func TestCatalogMemoryCacheAndScheduledAutoRefresh(t *testing.T) {
+	db := setupSmsTestDB(t)
+	baseStore := smsstore.New(db)
+	store := &countingStore{Store: baseStore}
+	configSvc := smsapp.NewConfigService(store, "test-secret-key-32bytes", smsprovider.NewGateway)
+	catalogSvc := smsapp.NewCatalogService(store, configSvc)
+
+	// 1. Default refresh interval is 300s; setting -1 disables scheduled refresh; clamping works.
+	cfg, err := configSvc.GetAdminConfig()
+	if err != nil || cfg.CatalogRefreshIntervalSeconds != 300 {
+		t.Fatalf("expected default catalog_refresh_interval_seconds=300, got %+v err=%v", cfg, err)
+	}
+
+	disabledInterval := -1
+	cfg, err = configSvc.UpdateConfig(smsapp.UpdateConfigInput{
+		Enabled:                       true,
+		Provider:                      smsdomain.ProviderMock,
+		CatalogRefreshIntervalSeconds: &disabledInterval,
+	})
+	if err != nil || cfg.CatalogRefreshIntervalSeconds != -1 {
+		t.Fatalf("expected disabled interval -1, got %+v err=%v", cfg, err)
+	}
+	refreshed, err := catalogSvc.RefreshCatalogIfDue(context.Background())
+	if err != nil || refreshed {
+		t.Fatalf("expected RefreshCatalogIfDue skipped when interval=-1, got refreshed=%v err=%v", refreshed, err)
+	}
+
+	// 2. Enable 60s refresh interval -> first tick refreshes because catalog has never synced.
+	refreshSec := 60
+	cfg, err = configSvc.UpdateConfig(smsapp.UpdateConfigInput{
+		Enabled:                       true,
+		Provider:                      smsdomain.ProviderMock,
+		CatalogRefreshIntervalSeconds: &refreshSec,
+	})
+	if err != nil || cfg.CatalogRefreshIntervalSeconds != 60 {
+		t.Fatalf("expected interval 60, got %+v err=%v", cfg, err)
+	}
+	refreshed, err = catalogSvc.RefreshCatalogIfDue(context.Background())
+	if err != nil || !refreshed {
+		t.Fatalf("expected first RefreshCatalogIfDue to sync, got refreshed=%v err=%v", refreshed, err)
+	}
+
+	// Second tick immediately after -> skipped because SyncedAt is fresh (< 60s).
+	refreshed, err = catalogSvc.RefreshCatalogIfDue(context.Background())
+	if err != nil || refreshed {
+		t.Fatalf("expected second RefreshCatalogIfDue to skip fresh catalog, got refreshed=%v err=%v", refreshed, err)
+	}
+
+	// 3. Public service & country queries hit in-memory cache with zero additional DB reads.
+	readsBefore := store.cacheReads
+	services, syncedAt, err := catalogSvc.ListPublicServicesWithMeta()
+	if err != nil || len(services) == 0 || syncedAt == nil {
+		t.Fatalf("expected cached services with syncedAt, got len=%d syncedAt=%v err=%v", len(services), syncedAt, err)
+	}
+	countries, cSyncedAt, err := catalogSvc.ListServiceCountriesWithMeta(services[0].ServiceCode)
+	if err != nil || len(countries) == 0 || cSyncedAt == nil {
+		t.Fatalf("expected cached countries, got len=%d err=%v", len(countries), err)
+	}
+	if store.cacheReads != readsBefore {
+		t.Fatalf("expected 0 DB reads when served from in-memory cache, got %d", store.cacheReads-readsBefore)
+	}
+
+	// 4. InvalidateCache forces next read to reload from DB.
+	catalogSvc.InvalidateCache()
+	_, _, err = catalogSvc.ListPublicServicesWithMeta()
+	if err != nil {
+		t.Fatalf("reload after invalidate: %v", err)
+	}
+	if store.cacheReads != readsBefore+1 {
+		t.Fatalf("expected 1 DB read after InvalidateCache, got %d", store.cacheReads-readsBefore)
+	}
+
+	// 5. Backdate SyncedAt past 60s -> RefreshCatalogIfDue refreshes again.
+	staleAt := time.Now().Add(-2 * time.Minute)
+	if err := db.Model(&smsdomain.CatalogCache{}).
+		Where("profile = ?", smsdomain.DefaultProfile).
+		Update("synced_at", &staleAt).Error; err != nil {
+		t.Fatalf("backdate synced_at: %v", err)
+	}
+	refreshed, err = catalogSvc.RefreshCatalogIfDue(context.Background())
+	if err != nil || !refreshed {
+		t.Fatalf("expected stale catalog to refresh, got refreshed=%v err=%v", refreshed, err)
+	}
+}

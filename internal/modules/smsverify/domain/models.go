@@ -17,6 +17,10 @@ const (
 	MarkupModePercent = "percent"
 	MarkupModeFixed   = "fixed"
 
+	DefaultCatalogRefreshIntervalSeconds = 300
+	MinCatalogRefreshIntervalSeconds     = 30
+	MaxCatalogRefreshIntervalSeconds     = 86400
+
 	OrderStatusAcquiring   = "acquiring"
 	OrderStatusWaitingCode = "waiting_code"
 	OrderStatusReceived    = "received"
@@ -27,23 +31,24 @@ const (
 
 // Setting stores encrypted SMS verification provider settings and pricing policy.
 type Setting struct {
-	Profile              string       `gorm:"primaryKey;type:varchar(32)" json:"profile"`
-	Enabled              bool         `gorm:"not null;default:false" json:"enabled"`
-	Provider             string       `gorm:"type:varchar(40);not null;default:'smsactivate'" json:"provider"`
-	APIBaseURL           string       `gorm:"type:varchar(500);not null;default:''" json:"api_base_url"`
-	APIKeyEncrypted      string       `gorm:"type:text;not null;default:''" json:"-"`
-	UpstreamCurrency     string       `gorm:"type:varchar(16);not null;default:'USD'" json:"upstream_currency"`
-	ExchangeRate         money.Amount `gorm:"type:decimal(14,6);not null;default:7.300000" json:"exchange_rate"`
-	Currency             string       `gorm:"type:varchar(16);not null;default:'CNY'" json:"currency"`
-	MarkupMode           string       `gorm:"type:varchar(16);not null;default:'percent'" json:"markup_mode"`
-	MarkupPercent        money.Amount `gorm:"type:decimal(10,2);not null;default:30" json:"markup_percent"`
-	MarkupAmount         money.Amount `gorm:"type:decimal(20,2);not null;default:0" json:"markup_amount"`
-	MinPrice             money.Amount `gorm:"type:decimal(20,2);not null;default:1.00" json:"min_price"`
-	CancelMinSeconds     int          `gorm:"not null;default:120" json:"cancel_min_seconds"`
-	ExpireSeconds        int          `gorm:"not null;default:900" json:"expire_seconds"`
-	ServiceAllowlistJSON jsonmap.JSON `gorm:"type:text" json:"service_allowlist,omitempty"`
-	CountryAllowlistJSON jsonmap.JSON `gorm:"type:text" json:"country_allowlist,omitempty"`
-	UpdatedAt            time.Time    `json:"updated_at"`
+	Profile                       string       `gorm:"primaryKey;type:varchar(32)" json:"profile"`
+	Enabled                       bool         `gorm:"not null;default:false" json:"enabled"`
+	Provider                      string       `gorm:"type:varchar(40);not null;default:'smsactivate'" json:"provider"`
+	APIBaseURL                    string       `gorm:"type:varchar(500);not null;default:''" json:"api_base_url"`
+	APIKeyEncrypted               string       `gorm:"type:text;not null;default:''" json:"-"`
+	UpstreamCurrency              string       `gorm:"type:varchar(16);not null;default:'USD'" json:"upstream_currency"`
+	ExchangeRate                  money.Amount `gorm:"type:decimal(14,6);not null;default:7.300000" json:"exchange_rate"`
+	Currency                      string       `gorm:"type:varchar(16);not null;default:'CNY'" json:"currency"`
+	MarkupMode                    string       `gorm:"type:varchar(16);not null;default:'percent'" json:"markup_mode"`
+	MarkupPercent                 money.Amount `gorm:"type:decimal(10,2);not null;default:30" json:"markup_percent"`
+	MarkupAmount                  money.Amount `gorm:"type:decimal(20,2);not null;default:0" json:"markup_amount"`
+	MinPrice                      money.Amount `gorm:"type:decimal(20,2);not null;default:1.00" json:"min_price"`
+	CancelMinSeconds              int          `gorm:"not null;default:120" json:"cancel_min_seconds"`
+	ExpireSeconds                 int          `gorm:"not null;default:900" json:"expire_seconds"`
+	CatalogRefreshIntervalSeconds int          `gorm:"not null;default:300" json:"catalog_refresh_interval_seconds"`
+	ServiceAllowlistJSON          jsonmap.JSON `gorm:"type:text" json:"service_allowlist,omitempty"`
+	CountryAllowlistJSON          jsonmap.JSON `gorm:"type:text" json:"country_allowlist,omitempty"`
+	UpdatedAt                     time.Time    `json:"updated_at"`
 }
 
 // TableName specifies table name.
