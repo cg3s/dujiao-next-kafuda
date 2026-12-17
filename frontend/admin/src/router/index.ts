@@ -391,7 +391,7 @@ const routes = [
         path: 'avanfinity',
         name: 'avanfinity',
         component: () => import('@/views/admin/AvanfinityDirect.vue'),
-        meta: { permission: 'GET:/admin/avanfinity/catalog' },
+        meta: { permission: 'GET:/admin/avanfinity/direct/config' },
       },
       {
         path: 'quefa-hosted',

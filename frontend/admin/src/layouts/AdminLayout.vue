@@ -500,7 +500,7 @@ const navGroups = computed<NavGroup[]>(() => {
           label: t('avanfinity.entry'),
           to: '/avanfinity',
           icon: Zap,
-          permission: 'GET:/admin/avanfinity/catalog',
+          permission: 'GET:/admin/avanfinity/direct/config',
         },
         {
           label: t('admin.navItems.quefaDirect'),

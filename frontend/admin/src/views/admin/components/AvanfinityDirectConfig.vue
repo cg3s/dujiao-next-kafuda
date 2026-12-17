@@ -304,7 +304,7 @@ onMounted(reload)
     <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
       <div class="space-y-1">
         <div class="flex flex-wrap items-center gap-2">
-          <h2 class="text-xl font-semibold tracking-tight">{{ t('avanfinity.direct.title') }}</h2>
+          <h1 class="text-2xl font-semibold tracking-tight">{{ t('avanfinity.direct.title') }}</h1>
           <Badge :variant="status.config_source === 'error' ? 'destructive' : 'secondary'">
             {{ sourceBadgeText }}
           </Badge>
@@ -443,7 +443,7 @@ onMounted(reload)
     <div class="rounded-lg border bg-card p-6 space-y-5">
       <div class="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h3 class="text-base font-semibold">{{ t('avanfinity.direct.connection.title') }}</h3>
+          <h2 class="text-base font-semibold">{{ t('avanfinity.direct.connection.title') }}</h2>
           <p class="mt-1 text-xs text-muted-foreground">{{ t('avanfinity.direct.connection.subtitle') }}</p>
         </div>
         <Badge :variant="status.has_credentials ? 'default' : 'secondary'" class="text-[11px]">
@@ -522,7 +522,7 @@ onMounted(reload)
     <!-- Section 2: Merchant Policy & Sales Switch -->
     <div class="rounded-lg border bg-card p-6 space-y-5">
       <div>
-        <h3 class="text-base font-semibold">{{ t('avanfinity.direct.policy.title') }}</h3>
+        <h2 class="text-base font-semibold">{{ t('avanfinity.direct.policy.title') }}</h2>
         <p class="mt-1 text-xs text-muted-foreground">{{ t('avanfinity.direct.policy.subtitle') }}</p>
       </div>
 
@@ -568,7 +568,7 @@ onMounted(reload)
     <!-- Upstream Cards Table -->
     <div v-if="cards.length > 0" class="rounded-lg border bg-card p-6 space-y-4">
       <div>
-        <h3 class="text-base font-semibold">{{ t('avanfinity.direct.cards.title') }}</h3>
+        <h2 class="text-base font-semibold">{{ t('avanfinity.direct.cards.title') }}</h2>
         <p class="mt-1 text-xs text-muted-foreground">{{ t('avanfinity.direct.cards.subtitle') }}</p>
       </div>
       <div class="overflow-x-auto rounded-md border">
@@ -631,7 +631,7 @@ onMounted(reload)
     <div class="rounded-lg border bg-card p-6 space-y-4">
       <div class="flex items-center justify-between gap-4">
         <div>
-          <h3 class="text-base font-semibold">{{ t('avanfinity.direct.advanced.title') }}</h3>
+          <h2 class="text-base font-semibold">{{ t('avanfinity.direct.advanced.title') }}</h2>
           <p class="mt-1 text-xs text-muted-foreground">{{ t('avanfinity.direct.advanced.subtitle') }}</p>
         </div>
         <Button type="button" variant="ghost" size="sm" @click="showAdvanced = !showAdvanced">
