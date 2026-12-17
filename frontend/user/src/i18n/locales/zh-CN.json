@@ -1392,6 +1392,9 @@
     "removed": "已从购物车移除",
     "undo": "撤销",
     "summaryTitle": "结算信息",
+    "regularSummary": "普通商品结算",
+    "separateCheckout": "单独结算",
+    "separateHint": "直充商品请按规格单独结算，其他商品会保留在购物车中。",
     "itemsCount": "商品数量",
     "totalLabel": "合计",
     "disclaimer": "实际金额以结算页为准（活动价/优惠券在服务端计算）",
@@ -2083,7 +2086,7 @@
     "unavailable": "暂不可购买",
     "notice": "每单限购一个规格，数量为 1。付款后可在订单详情查看直充进度。地区限制、现有订阅以及半价和点数资格以账号检查结果为准。",
     "loginRequired": "请先登录，再继续直充结算。",
-    "checkoutRestricted": "请在主站商品详情选择单一直充规格，通过立即购买结算。"
+    "checkoutRestricted": "请在主站选择一个直充规格单独结算，每单限购 1 件。"
   },
   "hostedRecharge": {
     "label": "自动直充",

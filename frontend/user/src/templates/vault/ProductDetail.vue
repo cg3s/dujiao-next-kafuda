@@ -184,7 +184,7 @@
             <Button v-if="requiresLogin" class="h-12 w-full rounded-full text-[17px] font-bold" @click="goLogin">{{ t('productDetail.loginToBuy') }}</Button>
             <template v-else>
               <Button class="h-12 flex-1 rounded-full text-[17px] font-bold" :disabled="!canPurchase" @click="buyNow"><Zap /> {{ t('productDetail.buyNow') }}</Button>
-              <Button v-if="!isDirect" variant="outline" class="h-12 rounded-full text-[17px] font-bold" :disabled="!canPurchase" @click="addToCart"><ShoppingCart /> {{ t('productDetail.addToCart') }}</Button>
+              <Button variant="outline" class="h-12 rounded-full text-[17px] font-bold" :disabled="!canPurchase" @click="addToCart"><ShoppingCart /> {{ t('productDetail.addToCart') }}</Button>
             </template>
             <div v-if="canShareAffiliateLink" class="w-full space-y-1">
               <Button variant="ghost" class="h-10 w-full rounded-full text-[15px] font-semibold" @click="copyAffiliateLink"><Link2 /> {{ t('productDetail.copyAffiliateLink') }}</Button>
@@ -233,7 +233,6 @@
         :visible="showMobileBar && !!product && !loading"
         :requires-login="requiresLogin"
         :can-purchase="canPurchase"
-        :show-add-to-cart="!isDirect"
         :show-member-price="mobileBarShowMemberPrice"
         :member-price-display="mobileBarMemberPriceDisplay"
         :show-sku-promotion-price="mobileBarShowSkuPromotionPrice"

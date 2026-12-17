@@ -409,13 +409,13 @@ export const findLowestPriceDirectSkuIds = <T extends {
 
 export const directCheckoutRestriction = (
   items: readonly Pick<CartItem, 'fulfillmentType' | 'skuId' | 'quantity' | 'purchaseType'>[],
-  buyNow: boolean,
+  singleItemSelection: boolean,
   authenticated: boolean,
   reseller: boolean,
 ) => {
   const direct = items.find((item) => isSingleItemDirectType(item.fulfillmentType))
   if (!direct) return ''
-  if (!buyNow || reseller || items.length !== 1 || !isPositiveSkuId(direct.skuId) || direct.quantity !== 1) {
+  if (!singleItemSelection || reseller || items.length !== 1 || !isPositiveSkuId(direct.skuId) || direct.quantity !== 1) {
     return 'directPurchase.checkoutRestricted'
   }
   if (authenticated || direct.purchaseType === 'guest') {

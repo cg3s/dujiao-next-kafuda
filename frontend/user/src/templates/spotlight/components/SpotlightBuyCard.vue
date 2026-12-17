@@ -399,7 +399,7 @@ const totalOriginalDisplay = computed(() => {
   return props.formatPrice(spotlightLineTotal(orig, effectiveQty.value), props.siteCurrency)
 })
 
-const showAddToCart = computed(() => !props.isDirect && !props.isHostedRecharge && !props.requiresLogin)
+const showAddToCart = computed(() => !props.requiresLogin)
 const showSecondaryRow = computed(() => showAddToCart.value || Boolean(props.hasDetails))
 
 const wholesaleHints = computed(() => props.wholesaleHints || [])

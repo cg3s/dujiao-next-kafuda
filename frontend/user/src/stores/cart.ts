@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
+import { isSingleItemDirectType } from '../utils/directPurchase'
 
 export interface CartItem {
     productId: number
@@ -41,7 +42,15 @@ const normalizeSkuId = (value: unknown) => {
     return integerValue > 0 ? integerValue : 0
 }
 
-const cartIdentity = (item: Pick<CartItem, 'productId' | 'skuId'>) => `${item.productId}:${normalizeSkuId(item.skuId)}`
+export const cartIdentity = (item: Pick<CartItem, 'productId' | 'skuId'>) => `${item.productId}:${normalizeSkuId(item.skuId)}`
+
+export const isDirectCartItem = (item: CartItem) => isSingleItemDirectType(item.fulfillmentType)
+
+// A stale or malformed direct selection must never fall back to another item.
+export const cartCheckoutItems = (items: CartItem[], directKey?: unknown) =>
+    directKey === undefined
+        ? items.filter(item => !isDirectCartItem(item))
+        : items.filter(item => isDirectCartItem(item) && cartIdentity(item) === directKey)
 
 const normalizeOptionalStockNumber = (value: unknown, allowUnlimited = false): number | undefined => {
     if (value === undefined || value === null || value === '') return undefined
@@ -151,8 +160,8 @@ export const useCartStore = defineStore('cart', () => {
             skuStockQuantityHidden: normalizeOptionalBoolean(item.skuStockQuantityHidden),
             skuStockEnforced: normalizeOptionalBoolean(item.skuStockEnforced),
             skuStockSnapshotAt: normalizeOptionalString(item.skuStockSnapshotAt) || new Date().toISOString(),
-            minPurchaseQuantity: normalizeOptionalLimitNumber(item.minPurchaseQuantity),
-            maxPurchaseQuantity: normalizeOptionalLimitNumber(item.maxPurchaseQuantity),
+            minPurchaseQuantity: isDirectCartItem(item) ? 1 : normalizeOptionalLimitNumber(item.minPurchaseQuantity),
+            maxPurchaseQuantity: isDirectCartItem(item) ? 1 : normalizeOptionalLimitNumber(item.maxPurchaseQuantity),
         }
         const qty = clampCartQuantity(quantity, normalizedItem.maxPurchaseQuantity, normalizedItem.minPurchaseQuantity)
         const identity = cartIdentity(normalizedItem)
@@ -235,8 +244,9 @@ export const useCartStore = defineStore('cart', () => {
         persist()
     }
 
-    const clear = () => {
-        items.value = []
+    const removeItems = (selection: CartItem[]) => {
+        const keys = new Set(selection.map(cartIdentity))
+        items.value = items.value.filter(item => !keys.has(cartIdentity(item)))
         persist()
     }
 
@@ -247,6 +257,6 @@ export const useCartStore = defineStore('cart', () => {
         updateQuantity,
         patchItem,
         removeItem,
-        clear,
+        removeItems,
     }
 })

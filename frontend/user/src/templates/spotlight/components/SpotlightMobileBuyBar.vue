@@ -16,7 +16,7 @@
           <div class="truncate text-xs font-medium text-muted-foreground">
             {{ summaryLabel }}
           </div>
-          <div class="mt-0.5 font-mono text-base font-bold leading-none tabular-nums text-foreground">
+          <div class="mt-0.5 truncate font-mono text-base font-bold leading-none tabular-nums text-foreground">
             {{ priceDisplay }}
           </div>
         </div>
@@ -30,16 +30,27 @@
           <span>{{ t('productDetail.loginToBuy') }}</span>
           <ArrowRight class="h-3.5 w-3.5" />
         </button>
-        <button
-          v-else
-          type="button"
-          :disabled="!canPurchase"
-          class="sp-btn-primary inline-flex h-10 shrink-0 items-center gap-1.5 px-3 text-xs font-semibold"
-          @click="emit('buyNow')"
-        >
-          <span>{{ canPurchase ? t('spotlight.card.buyNow') : (cannotPurchaseReason || t('products.stockStatus.outOfStock')) }}</span>
-          <ArrowRight v-if="canPurchase" class="h-3.5 w-3.5" />
-        </button>
+        <div v-else class="flex shrink-0 items-center gap-2">
+          <button
+            v-if="canPurchase"
+            type="button"
+            class="grid h-10 w-10 place-items-center rounded-full border border-border bg-secondary text-foreground"
+            :aria-label="t('productDetail.addToCart')"
+            :title="t('productDetail.addToCart')"
+            @click="emit('addToCart')"
+          >
+            <ShoppingBag class="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            :disabled="!canPurchase"
+            class="sp-btn-primary inline-flex h-10 items-center gap-1.5 px-3 text-xs font-semibold"
+            @click="emit('buyNow')"
+          >
+            <span>{{ canPurchase ? t('spotlight.card.buyNow') : (cannotPurchaseReason || t('products.stockStatus.outOfStock')) }}</span>
+            <ArrowRight v-if="canPurchase" class="h-3.5 w-3.5" />
+          </button>
+        </div>
       </div>
     </div>
   </Transition>
@@ -48,7 +59,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ArrowRight } from 'lucide-vue-next'
+import { ArrowRight, ShoppingBag } from 'lucide-vue-next'
 
 const props = defineProps<{
   visible: boolean
@@ -61,6 +72,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
+  addToCart: []
   buyNow: []
   goLogin: []
 }>()

@@ -184,8 +184,8 @@
               <Button v-if="requiresLogin" :class="[inkButton, 'w-full']" @click="goLogin">
                 {{ t('productDetail.loginToBuy') }}
               </Button>
-              <div v-else class="grid grid-cols-1 gap-3" :class="{ 'grid-cols-2': !isDirect }">
-                <Button v-if="!isDirect" variant="secondary" class="h-12 rounded-full font-semibold" :disabled="!canPurchase" @click="addToCart">
+              <div v-else class="grid grid-cols-2 gap-3">
+                <Button variant="secondary" class="h-12 rounded-full font-semibold" :disabled="!canPurchase" @click="addToCart">
                   <ShoppingCart />
                   {{ t('productDetail.addToCart') }}
                 </Button>
@@ -248,7 +248,6 @@
           :visible="showMobileBar && !!product && !loading"
           :requires-login="requiresLogin"
           :can-purchase="canPurchase"
-          :show-add-to-cart="!isDirect"
           :show-member-price="mobileBarShowMemberPrice"
           :member-price-display="mobileBarMemberPriceDisplay"
           :show-sku-promotion-price="mobileBarShowSkuPromotionPrice"

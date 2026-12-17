@@ -382,7 +382,7 @@ const cartCount = computed(() => cartStore.totalItems)
 const hasCartableProducts = computed(() => {
   if (!spotlightCatalogState.loaded) return false
   return spotlightCatalogState.products.some(
-    (item: any) => !isSingleItemDirectType(item?.fulfillment_type),
+    (item: any) => !appStore.isResellerTenant || !isSingleItemDirectType(item?.fulfillment_type),
   )
 })
 const entries = computed(() => spotlightMenuEntries({

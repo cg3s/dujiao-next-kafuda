@@ -380,7 +380,6 @@
                   <ArrowRight class="h-4 w-4" />
                 </Button>
                 <Button
-                  v-if="!isDirect"
                   variant="secondary"
                   class="h-10.5 w-full rounded-[11px] border font-semibold"
                   :disabled="!canPurchase"
@@ -424,7 +423,6 @@
         </div>
 
         <ProductMobileBar
-          :show-add-to-cart="!isDirect"
           :visible="showMobileBar && !!product && !loading"
           :requires-login="requiresLogin"
           :can-purchase="canPurchase"

@@ -8,7 +8,7 @@
 
     <header class="mb-5 mt-2">
       <h1 class="mb-1.5 text-[32px] font-extrabold">{{ t('cart.title') }}</h1>
-      <p class="text-muted-foreground">{{ t('cart.subtitle') }}</p>
+      <p class="text-muted-foreground">{{ t(splitCheckout ? 'cart.separateHint' : 'cart.subtitle') }}</p>
     </header>
 
     <VaultCheckoutSteps current="cart" />
@@ -38,7 +38,7 @@
                 <p v-if="itemStockHint(item)" class="mt-1 text-[13px] text-muted-foreground">{{ itemStockHint(item) }}</p>
                 <div class="mt-2 flex flex-wrap gap-1.5">
                   <Badge :variant="item.purchaseType === 'guest' ? 'warning' : 'info'" size="sm" class="rounded-full">{{ item.purchaseType === 'guest' ? t('productPurchase.guest') : t('productPurchase.member') }}</Badge>
-                  <Badge variant="success" size="sm" class="rounded-full">{{ item.fulfillmentType === 'auto' ? t('products.fulfillmentType.auto') : t('products.fulfillmentType.manual') }}</Badge>
+                  <Badge variant="success" size="sm" class="rounded-full">{{ getFulfillmentTypeLabel(item.fulfillmentType) }}</Badge>
                 </div>
               </div>
               <button type="button" class="inline-flex h-10 flex-none items-center gap-1.5 rounded-full border-2 border-hairline-strong px-3 text-muted-foreground transition-colors hover:border-destructive hover:bg-destructive/10 hover:text-destructive" @click="removeWithUndo(item)">
@@ -48,7 +48,11 @@
             </div>
 
             <div class="mt-3.5 flex flex-wrap items-center justify-between gap-3 border-t pt-3.5">
-              <div class="inline-flex items-center overflow-hidden rounded-full border-2 border-hairline-strong">
+              <Button v-if="splitCheckout && isDirectCartItem(item) && itemMaxQuantity(item) > 0" as-child class="h-10 rounded-full">
+                <RouterLink :to="directCheckoutTo(item)">{{ t('cart.separateCheckout') }}</RouterLink>
+              </Button>
+              <span v-else-if="isDirectCartItem(item)" class="text-sm text-muted-foreground">× {{ item.quantity }}</span>
+              <div v-else class="inline-flex items-center overflow-hidden rounded-full border-2 border-hairline-strong">
                 <button type="button" class="grid h-10 w-[38px] place-items-center bg-card text-foreground disabled:opacity-35" :aria-label="t('cart.remove')" :disabled="item.quantity <= itemPurchaseMin(item)" @click="updateQty(item, item.quantity - 1)"><Minus class="h-4 w-4" /></button>
                 <input
                   type="number"
@@ -73,11 +77,11 @@
 
       <!-- 汇总 -->
       <aside class="sticky top-[90px] rounded-xl border bg-card p-[22px]">
-        <h2 class="mb-4 text-lg font-bold">{{ t('cart.summaryTitle') }}</h2>
+        <h2 class="mb-4 text-lg font-bold">{{ summaryTitle }}</h2>
         <div class="grid gap-3">
           <div class="flex items-center justify-between text-sm text-muted-foreground">
             <span>{{ t('cart.itemsCount') }}</span>
-            <span class="font-bold text-foreground">{{ totalItems }}</span>
+            <span class="font-bold text-foreground">{{ summaryCount }}</span>
           </div>
           <div class="flex items-center justify-between border-t pt-3 font-bold text-foreground">
             <span>{{ t('cart.totalLabel') }}</span>
@@ -85,7 +89,7 @@
           </div>
         </div>
         <p class="my-4 rounded-sm border bg-secondary px-3 py-2.5 text-xs leading-relaxed text-muted-foreground">{{ t('cart.disclaimer') }}</p>
-        <Button as-child class="h-11 w-full rounded-full font-bold"><RouterLink to="/checkout">{{ t('cart.checkout') }} <ArrowRight /></RouterLink></Button>
+        <Button v-if="checkoutTo" as-child class="h-11 w-full rounded-full font-bold"><RouterLink :to="checkoutTo">{{ t('cart.checkout') }} <ArrowRight /></RouterLink></Button>
         <Button as-child variant="outline" class="mt-2.5 h-11 w-full rounded-full font-bold"><RouterLink to="/products">{{ t('cart.emptyAction') }}</RouterLink></Button>
       </aside>
     </div>
@@ -104,7 +108,8 @@ const { t } = useI18n()
 
 const {
   getLocalizedText, formatPrice, totalCurrency,
-  cartItems, totalItems, totalAmount,
+  cartItems, totalAmount,
+  summaryTitle, summaryCount, splitCheckout, checkoutTo, directCheckoutTo, isDirectCartItem, getFulfillmentTypeLabel,
   cartItemKey, cartItemImage, itemSkuDisplay, itemSubtotal, itemStockHint, quantityWarning,
   itemPurchaseMin, itemMaxQuantity,
   removeWithUndo, updateQty, handleQtyChange,

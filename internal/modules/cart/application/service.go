@@ -54,17 +54,22 @@ func (s *Service) ListByUser(userID uint) ([]ItemDetail, error) {
 			}
 			product = p
 		}
-		// Direct products are purchased individually through the storefront.
-		// Discard cart rows left by older requests or a fulfillment-type change
-		// before resolving SKUs or applying any inventory/pricing rules.
-		if product != nil && constants.IsDirectRechargeFulfillment(strings.TrimSpace(product.FulfillmentType)) {
+		if product == nil || !product.IsActive {
+			_ = s.cartRepo.DeleteByUserProductSKU(userID, item.ProductID, item.SKUID)
+			continue
+		}
+		fulfillmentType := strings.TrimSpace(product.FulfillmentType)
+		if fulfillmentType == "" {
+			fulfillmentType = constants.FulfillmentTypeManual
+		}
+		direct := constants.IsDirectRechargeFulfillment(fulfillmentType)
+		// Never carry a selection across a change of recharge provider or delivery type.
+		if (direct || constants.IsDirectRechargeFulfillment(item.FulfillmentType)) &&
+			(item.FulfillmentType != fulfillmentType || item.SKUID == 0 || item.Quantity != 1 ||
+				product.IsMapped || productdomain.ValidatePurchaseQuantity(product, 1) != nil) {
 			if err := s.cartRepo.DeleteByUserProductSKU(userID, item.ProductID, item.SKUID); err != nil {
 				return nil, err
 			}
-			continue
-		}
-		if product == nil || !product.IsActive {
-			_ = s.cartRepo.DeleteByUserProductSKU(userID, item.ProductID, item.SKUID)
 			continue
 		}
 
@@ -78,11 +83,11 @@ func (s *Service) ListByUser(userID uint) ([]ItemDetail, error) {
 			sku = resolvedSKU
 		}
 
-		if sku == nil || !sku.IsActive {
+		if sku == nil || !sku.IsActive || (direct && (sku.ID != item.SKUID || sku.ProductID != product.ID || !validRechargeSKU(fulfillmentType, sku))) {
 			_ = s.cartRepo.DeleteByUserProductSKU(userID, item.ProductID, item.SKUID)
 			continue
 		}
-		if strings.TrimSpace(product.FulfillmentType) == constants.FulfillmentTypeManual &&
+		if fulfillmentType == constants.FulfillmentTypeManual &&
 			productdomain.ShouldEnforceManualSKUStock(product, sku) &&
 			productdomain.ManualSKUAvailable(sku) <= 0 {
 			_ = s.cartRepo.DeleteByUserProductSKU(userID, item.ProductID, item.SKUID)
@@ -98,11 +103,6 @@ func (s *Service) ListByUser(userID uint) ([]ItemDetail, error) {
 				return nil, err
 			}
 			unitPrice = discounted
-		}
-
-		fulfillmentType := strings.TrimSpace(product.FulfillmentType)
-		if fulfillmentType == "" {
-			fulfillmentType = constants.FulfillmentTypeManual
 		}
 
 		details = append(details, ItemDetail{
@@ -132,7 +132,22 @@ func (s *Service) UpsertItem(input UpsertItemInput) error {
 	if product == nil || !product.IsActive {
 		return contract.ErrProductUnavailable
 	}
-	if constants.IsDirectRechargeFulfillment(strings.TrimSpace(product.FulfillmentType)) {
+	fulfillmentType := strings.TrimSpace(product.FulfillmentType)
+	if fulfillmentType == "" {
+		fulfillmentType = constants.FulfillmentTypeManual
+	}
+	direct := constants.IsDirectRechargeFulfillment(fulfillmentType)
+	if direct {
+		if product.IsMapped {
+			return contract.ErrProductUnavailable
+		}
+		if input.SKUID == 0 {
+			return contract.ErrSKURequired
+		}
+		if input.Quantity != 1 {
+			return productdomain.ErrMaxPurchaseExceeded
+		}
+	} else if fulfillmentType != constants.FulfillmentTypeManual && fulfillmentType != constants.FulfillmentTypeAuto {
 		return contract.ErrFulfillmentInvalid
 	}
 	if err := productdomain.ValidatePurchaseQuantity(product, input.Quantity); err != nil {
@@ -143,12 +158,8 @@ func (s *Service) UpsertItem(input UpsertItemInput) error {
 		return err
 	}
 
-	fulfillmentType := strings.TrimSpace(product.FulfillmentType)
-	if fulfillmentType == "" {
-		fulfillmentType = constants.FulfillmentTypeManual
-	}
-	if fulfillmentType != constants.FulfillmentTypeManual && fulfillmentType != constants.FulfillmentTypeAuto {
-		return contract.ErrFulfillmentInvalid
+	if direct && (sku.ID != input.SKUID || !validRechargeSKU(fulfillmentType, sku)) {
+		return contract.ErrSKUInvalid
 	}
 	if fulfillmentType == constants.FulfillmentTypeManual &&
 		productdomain.ShouldEnforceManualSKUStock(product, sku) &&
@@ -174,7 +185,22 @@ func (s *Service) RemoveItem(userID, productID, skuID uint) error {
 	if userID == 0 || productID == 0 {
 		return contract.ErrInvalidItem
 	}
+	if skuID == 0 {
+		return s.cartRepo.DeleteByUserAndProduct(userID, productID)
+	}
 	return s.cartRepo.DeleteByUserProductSKU(userID, productID, skuID)
+}
+
+// The cart holds a selection only. Checkout rechecks live availability and price.
+func validRechargeSKU(kind string, sku *productdomain.ProductSKU) bool {
+	if sku.DeletedAt != nil {
+		return false
+	}
+	if kind == constants.FulfillmentTypeQuefaHosted {
+		return sku.QuefaPriceValid()
+	}
+	_, _, valid := sku.DirectSelection()
+	return valid && sku.DirectPriceValid()
 }
 
 func (s *Service) siteCurrency() string {

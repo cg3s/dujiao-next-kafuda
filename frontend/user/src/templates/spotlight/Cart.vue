@@ -13,7 +13,7 @@
               {{ totalItems }}
             </span>
           </h1>
-          <p class="mt-1 text-sm text-muted-foreground">{{ t('cart.subtitle') }}</p>
+          <p class="mt-1 text-sm text-muted-foreground">{{ t(splitCheckout ? 'cart.separateHint' : 'cart.subtitle') }}</p>
         </div>
 
         <CheckoutSteps plain current-step="cart" class="sp-checkout-steps w-full sm:w-[26rem]" />
@@ -74,8 +74,15 @@
               </div>
 
               <div class="mt-auto flex flex-wrap items-end justify-between gap-3 pt-4">
+                <RouterLink
+                  v-if="splitCheckout && isDirectCartItem(item) && itemMaxQuantity(item) > 0"
+                  :to="directCheckoutTo(item)"
+                  class="sp-btn-primary inline-flex h-9 items-center gap-1 px-4 text-xs font-semibold"
+                >
+                  {{ t('cart.separateCheckout') }} <ArrowRight class="h-3.5 w-3.5" />
+                </RouterLink>
                 <div
-                  v-if="itemMaxQuantity(item) > itemPurchaseMin(item)"
+                  v-else-if="!isDirectCartItem(item) && itemMaxQuantity(item) > itemPurchaseMin(item)"
                   class="inline-flex items-center rounded-[12px] border border-border bg-background/60 p-0.5"
                 >
                   <button
@@ -132,11 +139,11 @@
         <!-- Sticky Summary Card -->
         <aside class="sp-card p-6 sm:p-7 lg:sticky lg:top-24">
           <h2 class="border-b border-border/80 pb-3.5 text-sm font-semibold text-foreground">
-            {{ t('cart.summaryTitle') }}
+            {{ summaryTitle }}
           </h2>
           <div class="mt-4 flex items-center justify-between text-xs text-muted-foreground">
             <span>{{ t('cart.itemsCount') }}</span>
-            <span class="font-mono font-semibold tabular-nums text-foreground">{{ totalItems }}</span>
+            <span class="font-mono font-semibold tabular-nums text-foreground">{{ summaryCount }}</span>
           </div>
           <div class="mt-4 flex items-baseline justify-between border-t border-border/80 pt-4">
             <span class="text-sm font-semibold text-foreground">{{ t('cart.totalLabel') }}</span>
@@ -147,7 +154,8 @@
 
           <div class="mt-6 space-y-2.5">
             <RouterLink
-              to="/checkout"
+              v-if="checkoutTo"
+              :to="checkoutTo"
               class="sp-btn-primary inline-flex h-12 w-full items-center justify-center gap-1.5 text-[15px] font-semibold"
             >
               <span>{{ t('cart.checkout') }}</span>
@@ -180,6 +188,7 @@ const { t } = useI18n()
 const {
   getLocalizedText, formatPrice, totalCurrency,
   cartItems, totalItems, totalAmount,
+  summaryTitle, summaryCount, splitCheckout, checkoutTo, directCheckoutTo, isDirectCartItem,
   cartItemKey, cartItemImage, itemSkuDisplay, itemSubtotal, itemStockHint, quantityWarning,
   itemPurchaseMin, itemMaxQuantity,
   removeWithUndo, updateQty, handleQtyChange,

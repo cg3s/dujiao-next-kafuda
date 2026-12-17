@@ -701,8 +701,7 @@ export function useProductDetail(options: {
   })
 
   const addToCart = () => {
-    if (!product.value || isDirect.value) return
-    if (!canPurchase.value) return
+    if (!product.value || !canPurchase.value) return
     purchaseWarning.value = ''
     if (requiresLogin.value) {
       router.push(`/auth/login?redirect=${encodeURIComponent(route.fullPath)}`)
@@ -711,12 +710,10 @@ export function useProductDetail(options: {
     const sku = selectedSku.value
     const available = skuAvailableStock(sku)
     const cartQty = selectedCartQuantity()
-    const nextQuantity = cartQty + quantity.value
-    const productLimit = normalizeOptionalLimitNumber(product.value?.max_purchase_quantity)
-    let effectiveLimit: number | null = productLimit
-    if (available !== null) {
-      effectiveLimit = effectiveLimit === null ? available : Math.min(effectiveLimit, available)
-    }
+    const payload = buildItemPayload(sku)
+    const nextQuantity = cartQty + payload.quantity
+    const productLimit = payload.maxPurchaseQuantity ?? null
+    const effectiveLimit = quantityEffectiveLimit.value
     if (effectiveLimit !== null && nextQuantity > effectiveLimit) {
       if (available !== null && effectiveLimit === available && (productLimit === null || available <= productLimit)) {
         purchaseWarning.value = available > 0
@@ -731,7 +728,7 @@ export function useProductDetail(options: {
         : t('productDetail.addCartLimitExceeded', { count: effectiveLimit })
       return
     }
-    cartStore.addItem(buildItemPayload(sku), quantity.value)
+    cartStore.addItem(payload, payload.quantity)
     toast.success(t('toast.addedToCart'))
   }
 

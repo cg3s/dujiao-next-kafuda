@@ -1,7 +1,13 @@
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '../stores/app'
-import { isDirectFulfillmentType, isHostedRechargeType, isSingleItemDirectType } from '../utils/directPurchase'
+import type { CartItem } from '../stores/cart'
+import { buildSkuDisplayText } from '../utils/sku'
+import {
+  formatDirectSkuRegionLabel, getDirectSkuRegion, isDirectFulfillmentType,
+  isHostedChannel2Sku, isHostedRechargeType, isSingleItemDirectType,
+} from '../utils/directPurchase'
+import { orderPlanLabel } from '../utils/orderPresentation'
 import { amountToCents, centsToAmount } from '../utils/money'
 import { resolveCardDisplayPrice, resolveMemberPriceAmount } from '../utils/productPricing'
 import { resolveProductEntries, type RoutableProduct } from '../utils/productRoute'
@@ -41,6 +47,33 @@ export function useLocalized() {
   return { getLocalizedText, siteCurrency, formatPrice }
 }
 
+export function useCartItemLabels() {
+  const appStore = useAppStore()
+  const { t } = useI18n()
+  const getFulfillmentTypeLabel = (fulfillmentType?: string) => {
+    if (isHostedRechargeType(fulfillmentType)) return t('hostedRecharge.label')
+    if (isDirectFulfillmentType(fulfillmentType)) return t('directPurchase.label')
+    return fulfillmentType === 'auto' ? t('products.fulfillmentType.auto') : t('products.fulfillmentType.manual')
+  }
+  const itemSkuDisplay = (item: CartItem) => {
+    if (isSingleItemDirectType(item.fulfillmentType)) {
+      const sku = { sku_code: item.skuCode, spec_values: item.skuSpecValues }
+      const plan = orderPlanLabel({ fulfillment_type: item.fulfillmentType || '', sku_snapshot: sku }, appStore.locale, t('hostedRecharge.oneMonth'))
+      const region = formatDirectSkuRegionLabel(getDirectSkuRegion(sku), appStore.locale, '')
+      const channel = isHostedRechargeType(item.fulfillmentType) && isHostedChannel2Sku(sku)
+        ? t('hostedRecharge.deliveryTags.channel2') : ''
+      return [plan || t('productDetail.skuFallback'), region, channel].filter(Boolean).join(' · ')
+    }
+    return buildSkuDisplayText({
+      skuCode: item.skuCode,
+      specValues: item.skuSpecValues,
+      fallback: t('productDetail.skuFallback'),
+      locale: appStore.locale,
+    })
+  }
+  return { getFulfillmentTypeLabel, itemSkuDisplay }
+}
+
 export function useProductLabels() {
   const userAuthStore = useUserAuthStore()
   const userProfileStore = useUserProfileStore()
@@ -59,11 +92,7 @@ export function useProductLabels() {
     return purchaseType === 'guest' ? t('productPurchase.guest') : t('productPurchase.member')
   }
 
-  const getFulfillmentTypeLabel = (fulfillmentType: string) => {
-    if (isHostedRechargeType(fulfillmentType)) return t('hostedRecharge.label')
-    if (isDirectFulfillmentType(fulfillmentType)) return t('directPurchase.label')
-    return fulfillmentType === 'auto' ? t('products.fulfillmentType.auto') : t('products.fulfillmentType.manual')
-  }
+  const { getFulfillmentTypeLabel } = useCartItemLabels()
 
   const getStockBadgeVariant = (status: string): 'info' | 'warning' | 'destructive' | 'success' => {
     switch (status) {

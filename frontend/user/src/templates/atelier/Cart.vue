@@ -13,7 +13,7 @@
               {{ totalItems }}
             </span>
           </h1>
-          <p class="mt-1 text-sm text-muted-foreground">{{ t('cart.subtitle') }}</p>
+          <p class="mt-1 text-sm text-muted-foreground">{{ t(splitCheckout ? 'cart.separateHint' : 'cart.subtitle') }}</p>
         </div>
         <AtelierCheckoutSteps current-step="cart" class="w-full sm:w-[22rem]" />
       </div>
@@ -60,10 +60,10 @@
                     <div class="mt-2 flex flex-wrap items-center gap-1.5 text-[11.5px]">
                       <span
                         class="inline-flex h-5 items-center gap-1 rounded-[5px] px-1.5 font-semibold"
-                        :class="item.fulfillmentType === 'auto' ? 'bg-success-soft text-success' : 'bg-secondary text-foreground/75'"
+                        :class="isDirectCartItem(item) || item.fulfillmentType === 'auto' ? 'bg-success-soft text-success' : 'bg-secondary text-foreground/75'"
                       >
-                        <Zap v-if="item.fulfillmentType === 'auto'" class="h-3 w-3 fill-current" aria-hidden="true" />
-                        {{ item.fulfillmentType === 'auto' ? t('products.fulfillmentType.auto') : t('products.fulfillmentType.manual') }}
+                        <Zap v-if="isDirectCartItem(item) || item.fulfillmentType === 'auto'" class="h-3 w-3 fill-current" aria-hidden="true" />
+                        {{ getFulfillmentTypeLabel(item.fulfillmentType) }}
                       </span>
                       <span class="inline-flex h-5 items-center rounded-[5px] bg-secondary px-1.5 font-medium text-muted-foreground">
                         {{ item.purchaseType === 'guest' ? t('productPurchase.guest') : t('productPurchase.member') }}
@@ -84,7 +84,11 @@
                 </div>
 
                 <div class="mt-auto flex flex-wrap items-end justify-between gap-3 pt-4">
-                  <div class="inline-flex items-center gap-1 rounded-[10px] border bg-secondary p-1">
+                  <Button v-if="splitCheckout && isDirectCartItem(item) && itemMaxQuantity(item) > 0" as-child class="h-9 rounded-[10px]">
+                    <RouterLink :to="directCheckoutTo(item)">{{ t('cart.separateCheckout') }}</RouterLink>
+                  </Button>
+                  <span v-else-if="isDirectCartItem(item)" class="text-sm text-muted-foreground">× {{ item.quantity }}</span>
+                  <div v-else class="inline-flex items-center gap-1 rounded-[10px] border bg-secondary p-1">
                     <button
                       type="button"
                       class="grid h-7.5 w-7.5 place-items-center rounded-[7px] bg-card text-foreground shadow-2xs transition-colors hover:bg-background disabled:opacity-30"
@@ -137,11 +141,11 @@
 
         <!-- 右侧吸顶订单摘要 -->
         <aside class="atelier-card h-fit rounded-[16px] bg-card p-6 lg:sticky lg:top-[84px] lg:col-span-4">
-          <h2 class="border-b pb-3.5 text-base font-bold tracking-[-0.015em]">{{ t('cart.summaryTitle') }}</h2>
+          <h2 class="border-b pb-3.5 text-base font-bold tracking-[-0.015em]">{{ summaryTitle }}</h2>
 
           <div class="mt-4 flex items-center justify-between text-sm text-muted-foreground">
             <span>{{ t('cart.itemsCount') }}</span>
-            <span class="font-mono font-semibold text-foreground">{{ totalItems }}</span>
+            <span class="font-mono font-semibold text-foreground">{{ summaryCount }}</span>
           </div>
 
           <div class="mt-4 rounded-[14px] border bg-background px-4 py-3.5">
@@ -154,8 +158,8 @@
           </div>
 
           <div class="mt-5 space-y-2.5">
-            <Button as-child class="h-11.5 w-full rounded-[11px] bg-primary font-semibold text-primary-foreground shadow-xs hover:bg-primary/90">
-              <RouterLink to="/checkout">
+            <Button v-if="checkoutTo" as-child class="h-11.5 w-full rounded-[11px] bg-primary font-semibold text-primary-foreground shadow-xs hover:bg-primary/90">
+              <RouterLink :to="checkoutTo">
                 <span>{{ t('cart.checkout') }}</span>
                 <ArrowRight class="h-4 w-4" />
               </RouterLink>
@@ -188,6 +192,7 @@ const { t } = useI18n()
 const {
   getLocalizedText, formatPrice, totalCurrency,
   cartItems, totalItems, totalAmount,
+  summaryTitle, summaryCount, splitCheckout, checkoutTo, directCheckoutTo, isDirectCartItem, getFulfillmentTypeLabel,
   cartItemKey, cartItemImage, itemSkuDisplay, itemSubtotal, itemStockHint, quantityWarning,
   itemPurchaseMin, itemMaxQuantity,
   removeWithUndo, updateQty, handleQtyChange,

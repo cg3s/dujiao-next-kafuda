@@ -2,6 +2,7 @@ package carthttp
 
 import (
 	"errors"
+	"strings"
 
 	"github.com/dujiao-next/internal/constants"
 	cartapp "github.com/dujiao-next/internal/modules/cart/application"
@@ -71,11 +72,11 @@ func (h *UserHandler) GetCart(c *gin.Context) {
 		if item.Product == nil {
 			continue
 		}
-		productFT := item.Product.FulfillmentType
+		productFT := constants.BuyerFulfillmentType(strings.TrimSpace(item.Product.FulfillmentType))
 		if productFT == constants.FulfillmentTypeUpstream {
 			productFT = constants.FulfillmentTypeManual
 		}
-		cartFT := item.FulfillmentType
+		cartFT := constants.BuyerFulfillmentType(item.FulfillmentType)
 		if cartFT == constants.FulfillmentTypeUpstream {
 			cartFT = constants.FulfillmentTypeManual
 		}

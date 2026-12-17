@@ -476,7 +476,7 @@
     "unavailable": "Currently unavailable",
     "notice": "Choose one plan and region per order. After payment, track recharge progress from the order details. Region restrictions, existing subscriptions, and eligibility for half-price plans or credits are checked for your account.",
     "loginRequired": "Sign in to continue to direct recharge checkout.",
-    "checkoutRestricted": "Use Buy Now on the main storefront to purchase one direct recharge option."
+    "checkoutRestricted": "Check out one direct recharge at a time on the main storefront. Limit one per order."
   },
   "hostedRecharge": {
     "label": "Auto Direct Recharge",
@@ -1599,6 +1599,9 @@
     "removed": "Removed from cart",
     "undo": "Undo",
     "summaryTitle": "Summary",
+    "regularSummary": "Other items",
+    "separateCheckout": "Check out separately",
+    "separateHint": "Check out each direct recharge separately. Other items will stay in your cart.",
     "itemsCount": "Items",
     "totalLabel": "Total",
     "disclaimer": "Final amount is calculated on checkout (promotions/coupons on server)",

@@ -95,7 +95,7 @@
                   {{ t('checkout.guestPurchase') }}
                 </button>
                 <RouterLink
-                  to="/auth/login"
+                  :to="checkoutLoginTo"
                   class="flex h-8 items-center rounded-full px-3.5 text-muted-foreground transition-colors hover:text-foreground"
                 >
                   {{ t('checkout.memberPurchase') }}
@@ -326,7 +326,7 @@ const { t } = useI18n()
 
 const {
   userAuthStore, getLocalizedText, formatPrice, getImageUrl,
-  isBuyNowMode, cartItems, totalItems, cartItemKey, checkoutItemImage, itemSkuDisplay,
+  isBuyNowMode, checkoutLoginTo, cartItems, totalItems, cartItemKey, checkoutItemImage, itemSkuDisplay,
   itemStockExceeded, itemStockHint,
   checkoutItemCurrency, checkoutItemPriceParts, checkoutItemOriginalPriceParts, checkoutItemHasPriceDiscount,
   manualFormProducts, manualFormData, submitAttempted, getManualFieldLabel, getManualFieldPlaceholder, manualFieldError,

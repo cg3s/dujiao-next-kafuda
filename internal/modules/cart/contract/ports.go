@@ -16,6 +16,7 @@ type StoredItem struct {
 type Repository interface {
 	ListByUser(userID uint) ([]StoredItem, error)
 	Upsert(item *domain.Item) error
+	DeleteByUserAndProduct(userID, productID uint) error
 	DeleteByUserProductSKU(userID, productID, skuID uint) error
 }
 

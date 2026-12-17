@@ -476,7 +476,7 @@
     "unavailable": "暫不可購買",
     "notice": "每筆訂單限購一個規格，數量為 1。付款後可在訂單詳情查看直充進度。地區限制、現有訂閱以及半價和點數資格以帳號檢查結果為準。",
     "loginRequired": "請先登入，再繼續直充結帳。",
-    "checkoutRestricted": "請在主站商品詳情選擇單一直充規格，透過立即購買結帳。"
+    "checkoutRestricted": "請在主站選擇一個直充規格單獨結帳，每筆訂單限購 1 件。"
   },
   "hostedRecharge": {
     "label": "自動直充",
@@ -1599,6 +1599,9 @@
     "removed": "已從購物車移除",
     "undo": "撤銷",
     "summaryTitle": "結算資訊",
+    "regularSummary": "一般商品結帳",
+    "separateCheckout": "單獨結帳",
+    "separateHint": "直充商品請依規格單獨結帳，其他商品會保留在購物車中。",
     "itemsCount": "商品數量",
     "totalLabel": "合計",
     "disclaimer": "實際金額以結算頁為準（活動價/優惠券在服務端計算）",

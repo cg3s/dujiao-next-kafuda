@@ -7,7 +7,7 @@
             {{ t('cart.title') }}
             <span v-if="totalItems" class="rounded-full bg-secondary px-2.5 py-0.5 text-sm font-semibold tabular-nums text-muted-foreground">{{ totalItems }}</span>
           </h1>
-          <p class="mt-1 text-sm text-muted-foreground">{{ t('cart.subtitle') }}</p>
+          <p class="mt-1 text-sm text-muted-foreground">{{ t(splitCheckout ? 'cart.separateHint' : 'cart.subtitle') }}</p>
         </div>
         <CheckoutSteps plain current-step="cart" class="w-full sm:w-[26rem]" />
       </div>
@@ -41,9 +41,9 @@
                   <p v-if="itemSkuDisplay(item)" class="mt-1 truncate text-[13px] text-muted-foreground">{{ itemSkuDisplay(item) }}</p>
                   <div class="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                     <span class="inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-0.5 font-medium text-foreground">
-                      <Zap v-if="item.fulfillmentType === 'auto'" class="h-3 w-3 shrink-0 fill-current text-info" aria-hidden="true" />
+                      <Zap v-if="isDirectCartItem(item) || item.fulfillmentType === 'auto'" class="h-3 w-3 shrink-0 fill-current text-info" aria-hidden="true" />
                       <Clock v-else class="h-3 w-3 shrink-0 text-amber-600 dark:text-amber-300" aria-hidden="true" />
-                      {{ item.fulfillmentType === 'auto' ? t('products.fulfillmentType.auto') : t('products.fulfillmentType.manual') }}
+                      {{ getFulfillmentTypeLabel(item.fulfillmentType) }}
                     </span>
                     <span class="rounded-full bg-secondary px-2 py-0.5 font-medium text-foreground">
                       {{ item.purchaseType === 'guest' ? t('productPurchase.guest') : t('productPurchase.member') }}
@@ -63,7 +63,11 @@
               </div>
 
               <div class="mt-auto flex flex-wrap items-end justify-between gap-3 pt-3">
-                <div class="flex items-center rounded-full bg-secondary p-1">
+                <Button v-if="splitCheckout && isDirectCartItem(item) && itemMaxQuantity(item) > 0" as-child class="h-9 rounded-full">
+                  <router-link :to="directCheckoutTo(item)">{{ t('cart.separateCheckout') }}</router-link>
+                </Button>
+                <span v-else-if="isDirectCartItem(item)" class="text-sm text-muted-foreground">× {{ item.quantity }}</span>
+                <div v-else class="flex items-center rounded-full bg-secondary p-1">
                   <button
                     type="button"
                     class="flex h-8 w-8 items-center justify-center rounded-full transition-colors hover:bg-card disabled:opacity-30"
@@ -106,10 +110,10 @@
         </div>
 
         <aside class="theme-float h-fit rounded-[22px] bg-card p-6 md:rounded-[28px] lg:sticky lg:top-24 lg:col-span-4">
-          <h2 class="text-[17px] font-bold">{{ t('cart.summaryTitle') }}</h2>
+          <h2 class="text-[17px] font-bold">{{ summaryTitle }}</h2>
           <div class="mt-4 flex items-center justify-between text-sm text-muted-foreground">
             <span>{{ t('cart.itemsCount') }}</span>
-            <span class="font-semibold tabular-nums text-foreground">{{ totalItems }}</span>
+            <span class="font-semibold tabular-nums text-foreground">{{ summaryCount }}</span>
           </div>
           <div class="mt-4 flex items-baseline justify-between border-t pt-4">
             <span class="text-sm text-muted-foreground">{{ t('cart.totalLabel') }}</span>
@@ -119,8 +123,8 @@
           </div>
 
           <div class="mt-6 space-y-2">
-            <Button as-child class="h-12 w-full rounded-full bg-foreground font-semibold text-background hover:bg-foreground/85">
-              <router-link to="/checkout">{{ t('cart.checkout') }}</router-link>
+            <Button v-if="checkoutTo" as-child class="h-12 w-full rounded-full bg-foreground font-semibold text-background hover:bg-foreground/85">
+              <router-link :to="checkoutTo">{{ t('cart.checkout') }}</router-link>
             </Button>
             <Button as-child variant="secondary" class="h-12 w-full rounded-full font-semibold">
               <router-link to="/products">{{ t('cart.emptyAction') }}</router-link>
@@ -147,6 +151,7 @@ const { t } = useI18n()
 const {
   getLocalizedText, formatPrice, totalCurrency,
   cartItems, totalItems, totalAmount,
+  summaryTitle, summaryCount, splitCheckout, checkoutTo, directCheckoutTo, isDirectCartItem, getFulfillmentTypeLabel,
   cartItemKey, cartItemImage, itemSkuDisplay, itemSubtotal, itemStockHint, quantityWarning,
   itemPurchaseMin, itemMaxQuantity,
   removeWithUndo, updateQty, handleQtyChange,

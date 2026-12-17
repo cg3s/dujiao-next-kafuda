@@ -211,7 +211,6 @@
                   {{ canPurchase ? t('productDetail.buyNow') : (cannotPurchaseReason || t('products.stockStatus.outOfStock')) }}
                 </button>
                 <button
-                  v-if="!isDirect && !isHostedRecharge"
                   type="button"
                   :disabled="!canPurchase"
                   class="inline-flex h-11 items-center justify-center rounded-full border border-border bg-card px-5 text-sm font-semibold text-foreground transition-colors hover:border-primary/40 hover:text-primary disabled:opacity-45"

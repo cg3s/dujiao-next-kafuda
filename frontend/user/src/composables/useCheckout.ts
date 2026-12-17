@@ -1,7 +1,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { useCartStore, type CartItem } from '../stores/cart'
+import { cartCheckoutItems, cartIdentity as cartItemKey, useCartStore, type CartItem } from '../stores/cart'
 import { useBuyNowStore } from '../stores/buyNow'
 import {
   directCheckoutRestriction,
@@ -18,14 +18,14 @@ import { ApiRequestError } from '../api/client'
 import { debounceAsync } from '../utils/debounce'
 import { type PageAlert } from '../utils/alerts'
 import { amountToCents, basisPointsToPercent, centsToAmount, parseInteger, rateToBasisPoints } from '../utils/money'
-import { buildSkuDisplayText, normalizeSkuId } from '../utils/sku'
+import { normalizeSkuId } from '../utils/sku'
 import { refreshCartStockSnapshots, cartItemPurchaseLimit as itemPurchaseLimit, cartItemPurchaseMin as itemPurchaseMin } from '../utils/cartStock'
 import { getImageUrl } from '../utils/image'
 import { getAffiliateCode, getAffiliateVisitorKey } from '../utils/affiliate'
 import { saveGuestOrderAuth } from '../utils/guestOrderAuth'
 import ImageCaptcha from '../components/captcha/ImageCaptcha.vue'
 import TurnstileCaptcha from '../components/captcha/TurnstileCaptcha.vue'
-import { useLocalized, useProductLabels } from './useProduct'
+import { useCartItemLabels, useLocalized, useProductLabels } from './useProduct'
 
 interface ManualFormField {
   key: string
@@ -65,19 +65,21 @@ export function useCheckout() {
 
   const { getLocalizedText, siteCurrency, formatPrice } = useLocalized()
   const { resolveWholesalePriceAmount } = useProductLabels()
+  const { itemSkuDisplay } = useCartItemLabels()
 
   const isBuyNowMode = computed(() => route.query.mode === 'buynow')
   const cartItems = computed<CartItem[]>(() => {
     if (isBuyNowMode.value) {
       return buyNowStore.item ? [buyNowStore.item] : []
     }
-    return cartStore.items
+    return cartCheckoutItems(cartStore.items, route.query.direct)
   })
   const hasDirectItems = computed(() => cartItems.value.some((item) => isSingleItemDirectType(item.fulfillmentType)))
   const hasHostedRechargeItems = computed(() => cartItems.value.some((item) => isHostedRechargeType(item.fulfillmentType)))
   const checkoutLoginTo = computed(() => ({ path: '/auth/login', query: { redirect: route.fullPath } }))
   const directCheckoutError = computed(() => directCheckoutRestriction(
-    cartItems.value, isBuyNowMode.value, userAuthStore.isAuthenticated, appStore.isResellerTenant,
+    cartItems.value, isBuyNowMode.value || typeof route.query.direct === 'string',
+    userAuthStore.isAuthenticated, appStore.isResellerTenant,
   ))
   const totalItems = computed(() => cartItems.value.reduce((sum, item) => sum + item.quantity, 0))
   const couponCode = ref('')
@@ -1056,7 +1058,7 @@ export function useCheckout() {
     if (syncingStock.value) return
     syncingStock.value = true
     try {
-      await refreshCartStockSnapshots(cartStore)
+      await refreshCartStockSnapshots({ items: cartItems.value, patchItem: cartStore.patchItem })
     } finally {
       syncingStock.value = false
     }
@@ -1157,7 +1159,7 @@ export function useCheckout() {
     if (isBuyNowMode.value) {
       buyNowStore.clear()
     } else {
-      cartStore.clear()
+      cartStore.removeItems(cartItems.value)
     }
   }
 
@@ -1381,6 +1383,10 @@ export function useCheckout() {
     if (!isCurrentSession()) return
     await syncCartStockSnapshots()
     if (!isCurrentSession() || submitting.value) return
+    if (!isBuyNowMode.value && !cartItems.value.length && (route.query.direct !== undefined || cartStore.items.length)) {
+      void router.replace('/cart')
+      return
+    }
     debouncedLoadPreview()
     loadWalletBalance()
     void loadAvailablePersonalCoupons()
@@ -1398,20 +1404,6 @@ export function useCheckout() {
     window.removeEventListener('pageshow', checkStoredSession)
     document.removeEventListener('visibilitychange', checkStoredSession)
   })
-
-  const cartItemKey = (item: CartItem) => `${item.productId}:${normalizeSkuId(item.skuId)}`
-
-  const itemSkuDisplay = (item: CartItem) => {
-    if (isDirectFulfillmentType(item.fulfillmentType) && item.skuSpecValues?.plan && item.skuSpecValues?.country) {
-      return t('directPurchase.sku', { plan: item.skuSpecValues.plan, country: item.skuSpecValues.country })
-    }
-    return buildSkuDisplayText({
-      skuCode: item.skuCode,
-      specValues: item.skuSpecValues,
-      fallback: t('productDetail.skuFallback'),
-      locale: appStore.locale,
-    })
-  }
 
   const checkoutItemImage = (item: CartItem) => {
     const rawImage = String(item.image || '').trim()

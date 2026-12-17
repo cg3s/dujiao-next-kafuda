@@ -1,16 +1,14 @@
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useCartStore, type CartItem } from '../stores/cart'
-import { useAppStore } from '../stores/app'
+import { cartCheckoutItems, cartIdentity as cartItemKey, isDirectCartItem, useCartStore, type CartItem } from '../stores/cart'
 import { amountToCents, centsToAmount, parseInteger } from '../utils/money'
-import { buildSkuDisplayText, normalizeSkuId } from '../utils/sku'
 import {
   refreshCartStockSnapshots,
   cartItemPurchaseLimit as itemPurchaseLimit,
   cartItemPurchaseMin as itemPurchaseMin,
 } from '../utils/cartStock'
 import { getImageUrl } from '../utils/image'
-import { useLocalized } from './useProduct'
+import { useCartItemLabels, useLocalized } from './useProduct'
 import { toast } from './useToast'
 
 /**
@@ -19,18 +17,31 @@ import { toast } from './useToast'
  */
 export function useCart() {
   const cartStore = useCartStore()
-  const appStore = useAppStore()
   const { t } = useI18n()
 
   const { getLocalizedText, siteCurrency, formatPrice } = useLocalized()
+  const { getFulfillmentTypeLabel, itemSkuDisplay } = useCartItemLabels()
   const totalCurrency = computed(() => siteCurrency.value || 'CNY')
 
   const cartItems = computed(() => cartStore.items)
   const totalItems = computed(() => cartStore.totalItems)
+  const regularItems = computed(() => cartCheckoutItems(cartItems.value))
+  const splitCheckout = computed(() => cartItems.value.length > 1 && regularItems.value.length < cartItems.value.length)
+  const mixedCart = computed(() => splitCheckout.value && regularItems.value.length > 0)
+  // With only direct items the summary shows the whole cart, but each row checks out separately.
+  const summaryItems = computed(() => mixedCart.value ? regularItems.value : cartItems.value)
+  const summaryCount = computed(() => summaryItems.value.reduce((sum, item) => sum + item.quantity, 0))
+  const summaryTitle = computed(() => t(mixedCart.value ? 'cart.regularSummary' : 'cart.summaryTitle'))
+  const directCheckoutTo = (item: CartItem) => ({ path: '/checkout', query: { direct: cartItemKey(item) } })
+  const checkoutTo = computed(() => {
+    if (regularItems.value.length) return '/checkout'
+    const item = cartItems.value[0]
+    return item && !splitCheckout.value && itemMaxQuantity(item) > 0 ? directCheckoutTo(item) : null
+  })
   const quantityWarnings = ref<Record<string, string>>({})
 
   const totalAmount = computed(() => {
-    const totalCents = cartItems.value.reduce((sum, item) => {
+    const totalCents = summaryItems.value.reduce((sum, item) => {
       const amountCents = amountToCents(item.priceAmount)
       const qty = parseInteger(item.quantity)
       if (amountCents === null || qty === null) return sum
@@ -99,15 +110,6 @@ export function useCart() {
     updateQty(item, value)
     target.value = String(item.quantity)
   }
-
-  const cartItemKey = (item: CartItem) => `${item.productId}:${normalizeSkuId(item.skuId)}`
-
-  const itemSkuDisplay = (item: CartItem) => buildSkuDisplayText({
-    skuCode: item.skuCode,
-    specValues: item.skuSpecValues,
-    fallback: t('productDetail.skuFallback'),
-    locale: appStore.locale,
-  })
 
   const cartItemImage = (item: CartItem) => {
     const rawImage = String(item.image || '').trim()
@@ -194,10 +196,17 @@ export function useCart() {
     getLocalizedText,
     formatPrice,
     totalCurrency,
+    getFulfillmentTypeLabel,
     // state
     cartItems,
     totalItems,
     totalAmount,
+    summaryTitle,
+    summaryCount,
+    splitCheckout,
+    checkoutTo,
+    directCheckoutTo,
+    isDirectCartItem,
     // item display
     cartItemKey,
     cartItemImage,

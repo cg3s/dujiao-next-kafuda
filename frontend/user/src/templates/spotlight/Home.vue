@@ -255,6 +255,7 @@
       :requires-login="requiresLogin"
       :can-purchase="canPurchase"
       :cannot-purchase-reason="cannotPurchaseReason"
+      @add-to-cart="addToCart"
       @buy-now="buyNow"
       @go-login="goLogin"
     />

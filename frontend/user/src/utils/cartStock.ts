@@ -1,5 +1,7 @@
 import { productAPI } from '../api'
+import { ApiRequestError } from '../api/client'
 import type { CartItem } from '../stores/cart'
+import { isDirectSkuAvailable, isSingleItemDirectType } from './directPurchase'
 import { resolveCartPricingSnapshot } from './cartPricingSnapshot'
 import { normalizeSkuId } from './sku'
 
@@ -47,13 +49,14 @@ const resolveActiveSkus = (product: any) => {
   return rows.filter((sku: any) => Boolean(sku?.is_active))
 }
 
-const resolveMatchedSku = (item: CartItem, activeSkus: any[]) => {
+const resolveMatchedSku = (item: CartItem, activeSkus: any[], requireExactId: boolean) => {
   const skuId = normalizeSkuId(item.skuId)
   if (skuId > 0) {
     const matchedById = activeSkus.find((sku: any) => normalizeSkuId(sku?.id) === skuId)
     if (matchedById) return matchedById
   }
 
+  if (requireExactId) return null
   const skuCode = normalizeSkuCode(item.skuCode)
   if (skuCode) {
     const matchedByCode = activeSkus.find((sku: any) => normalizeSkuCode(sku?.sku_code) === skuCode)
@@ -98,8 +101,9 @@ export const refreshCartStockSnapshots = async (cartStore: CartStoreLike) => {
       if (product) {
         productMap.set(slug, product)
       }
-    } catch {
-      // 忽略单个商品刷新失败，避免影响整体页面可用性
+    } catch (error) {
+      // Distinguish a delisted product from a temporary network failure.
+      if (error instanceof ApiRequestError && error.status === 404) productMap.set(slug, null)
     }
   })
 
@@ -109,13 +113,25 @@ export const refreshCartStockSnapshots = async (cartStore: CartStoreLike) => {
     const slug = String(item.slug || '').trim()
     if (!slug) continue
     const product = productMap.get(slug)
-    if (!product) continue
+    if (product === undefined) continue
+    const wasDirect = isSingleItemDirectType(item.fulfillmentType)
+    if (!product || (wasDirect && product.id && Number(product.id) !== item.productId)) {
+      if (wasDirect) cartStore.patchItem(item.productId, item.skuId, { skuStockStatus: 'out_of_stock', skuStockQuantityHidden: true })
+      continue
+    }
 
     const activeSkus = resolveActiveSkus(product)
-    const matchedSku = resolveMatchedSku(item, activeSkus)
+    const fulfillmentType = String(product?.fulfillment_type || item.fulfillmentType || '')
+    const direct = isSingleItemDirectType(fulfillmentType)
+    const matchedSku = resolveMatchedSku(item, activeSkus, direct || wasDirect)
     const invoiceEnabled = product.invoice_enabled !== false
     if (!matchedSku) {
-      cartStore.patchItem(item.productId, item.skuId, { invoiceEnabled })
+      cartStore.patchItem(item.productId, item.skuId, {
+        invoiceEnabled,
+        ...(direct || wasDirect
+          ? { skuStockStatus: 'out_of_stock', skuStockQuantityHidden: true }
+          : {}),
+      })
       continue
     }
 
@@ -140,18 +156,23 @@ export const refreshCartStockSnapshots = async (cartStore: CartStoreLike) => {
       skuManualStockSold: manualStockSold,
       skuAutoStockAvailable: autoStockAvailable,
       skuUpstreamStock: upstreamStock,
-      skuStockStatus: String(matchedSku?.stock_status || ''),
+      skuStockStatus: direct && (!isDirectSkuAvailable(matchedSku) || product.is_sold_out || product.stock_status === 'out_of_stock')
+        ? 'out_of_stock' : String(matchedSku?.stock_status || ''),
       skuStockDisplayMode: String(matchedSku?.stock_display_mode || product?.stock_display_mode || ''),
       skuStockDisplay: String(matchedSku?.stock_display || ''),
       skuStockRangeMin: stockRangeMin > 0 ? stockRangeMin : undefined,
       skuStockRangeMax: stockRangeMax > 0 ? stockRangeMax : undefined,
-      skuStockQuantityHidden: Boolean(matchedSku?.stock_quantity_hidden || product?.stock_quantity_hidden),
+      skuStockQuantityHidden: direct || Boolean(matchedSku?.stock_quantity_hidden || product?.stock_quantity_hidden),
       skuStockEnforced,
       skuStockSnapshotAt: new Date().toISOString(),
-      minPurchaseQuantity: normalizeOptionalLimitNumber(product?.min_purchase_quantity),
-      maxPurchaseQuantity: normalizeOptionalLimitNumber(product?.max_purchase_quantity),
-      fulfillmentType: String(product?.fulfillment_type || item.fulfillmentType || ''),
-      manualFormSchema: product?.manual_form_schema || {},
+      minPurchaseQuantity: direct ? 1 : normalizeOptionalLimitNumber(product?.min_purchase_quantity),
+      maxPurchaseQuantity: direct ? 1 : normalizeOptionalLimitNumber(product?.max_purchase_quantity),
+      fulfillmentType,
+      ...(direct ? {
+        purchaseType: product.purchase_type || item.purchaseType,
+        paymentChannelIds: Array.isArray(product.payment_channel_ids) ? product.payment_channel_ids : item.paymentChannelIds,
+      } : {}),
+      manualFormSchema: direct ? undefined : product?.manual_form_schema || {},
     })
   }
 }

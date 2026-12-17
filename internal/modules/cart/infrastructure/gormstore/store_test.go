@@ -10,11 +10,81 @@ import (
 
 	"github.com/dujiao-next/internal/modules/cart/domain"
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
+	promotioncontract "github.com/dujiao-next/internal/modules/promotion/contract"
+	promotiondomain "github.com/dujiao-next/internal/modules/promotion/domain"
 	"github.com/dujiao-next/internal/shared/jsonmap"
+	"github.com/dujiao-next/internal/shared/money"
 
 	"github.com/glebarez/sqlite"
+	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
 )
+
+type noCartPromotions struct{ promotioncontract.Repository }
+
+func (noCartPromotions) GetAllActiveByProduct(uint, time.Time) ([]promotiondomain.Promotion, error) {
+	return nil, nil
+}
+
+func TestCartServiceZeroSKUCleanupKeepsValidVariantsUntilExplicitRemoval(t *testing.T) {
+	repo, db := setupCartRepositoryTest(t)
+	pool, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = pool.Close() })
+	product := productdomain.Product{
+		Slug: "direct", TitleJSON: jsonmap.JSON{"zh-CN": "direct"},
+		FulfillmentType: constants.FulfillmentTypeQuefaHosted, IsActive: true,
+	}
+	if err := db.Create(&product).Error; err != nil {
+		t.Fatal(err)
+	}
+	svc := cartapp.NewService(repo, productgormstore.NewProductStore(db), productgormstore.NewSKUStore(db), noCartPromotions{}, nil)
+	for _, skuID := range []uint{19, 20} {
+		sku := productdomain.ProductSKU{
+			ID: skuID, ProductID: product.ID, SKUCode: fmt.Sprintf("sku-%d", skuID),
+			IsActive: true, PriceAmount: money.FromDecimal(decimal.NewFromInt(100)),
+		}
+		if err := db.Create(&sku).Error; err != nil {
+			t.Fatal(err)
+		}
+		for range 2 {
+			if err := svc.UpsertItem(cartapp.UpsertItemInput{UserID: 3, ProductID: product.ID, SKUID: skuID, Quantity: 1}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for _, uid := range []uint{3, 4} {
+		if err := repo.Upsert(&domain.Item{UserID: uid, ProductID: product.ID, SKUID: 0, Quantity: 1, FulfillmentType: product.FulfillmentType}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The first read cleans up stale data. The second reads persisted selections again.
+	for range 2 {
+		rows, err := svc.ListByUser(3)
+		if err != nil || len(rows) != 2 || rows[0].SKUID == rows[1].SKUID {
+			t.Fatalf("expected both direct variants: rows=%+v err=%v", rows, err)
+		}
+		for _, row := range rows {
+			if (row.SKUID != 19 && row.SKUID != 20) || row.Quantity != 1 {
+				t.Fatalf("unexpected variant or duplicate quantity: %+v", row)
+			}
+		}
+	}
+	if rows, err := repo.ListByUser(3); err != nil || len(rows) != 2 {
+		t.Fatalf("zero SKU cleanup did not persist: rows=%+v err=%v", rows, err)
+	}
+	if err := svc.RemoveItem(3, product.ID, 0); err != nil {
+		t.Fatal(err)
+	}
+	if rows, err := repo.ListByUser(3); err != nil || len(rows) != 0 {
+		t.Fatalf("explicit product removal left rows=%+v err=%v", rows, err)
+	}
+	if rows, err := repo.ListByUser(4); err != nil || len(rows) != 1 || rows[0].SKUID != 0 {
+		t.Fatalf("other user's cart was changed: rows=%+v err=%v", rows, err)
+	}
+}
 
 func TestCartServiceRemovesLegacyDirectRowsOnlyForCurrentUser(t *testing.T) {
 	for _, active := range []bool{false, true} {

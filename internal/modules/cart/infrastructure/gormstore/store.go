@@ -95,11 +95,8 @@ func (r *Store) DeleteByUserAndProduct(userID, productID uint) error {
 	return r.softDelete(r.db.Where("user_id = ? AND product_id = ? AND deleted_at IS NULL", userID, productID))
 }
 
-// DeleteByUserProductSKU 按用户+商品+SKU删除购物车项
+// DeleteByUserProductSKU 按完整键删除，清理无 SKU 的旧记录时保留同商品的有效规格。
 func (r *Store) DeleteByUserProductSKU(userID, productID, skuID uint) error {
-	if skuID == 0 {
-		return r.DeleteByUserAndProduct(userID, productID)
-	}
 	return r.softDelete(r.db.Where("user_id = ? AND product_id = ? AND sku_id = ? AND deleted_at IS NULL", userID, productID, skuID))
 }
 

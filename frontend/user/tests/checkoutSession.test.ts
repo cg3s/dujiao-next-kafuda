@@ -8,9 +8,11 @@ import { createServer } from 'vite'
 import { createRenderer, h } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import type { useCheckout as CheckoutFactory } from '../src/composables/useCheckout.ts'
+import type { useCart as CartFactory } from '../src/composables/useCart.ts'
 import type { useOrderDetail as OrderDetailFactory } from '../src/composables/useOrderDetail.ts'
 import type { useProductDetail as ProductDetailFactory } from '../src/composables/useProductDetail.ts'
 import type { useBuyNowStore as BuyNowStoreFactory } from '../src/stores/buyNow.ts'
+import type { useCartStore as CartStoreFactory } from '../src/stores/cart.ts'
 
 function memoryStorage() {
   const values = new Map<string, string>()
@@ -56,6 +58,7 @@ test('storefront purchase flows use the correct product selection and browser se
   const { useOrderDetail } = await vite.ssrLoadModule('/src/composables/useOrderDetail.ts')
   const { useAppStore } = await vite.ssrLoadModule('/src/stores/app.ts')
   const { useBuyNowStore } = await vite.ssrLoadModule('/src/stores/buyNow.ts')
+  const { useCartStore, cartIdentity, cartCheckoutItems } = await vite.ssrLoadModule('/src/stores/cart.ts')
   const { default: i18n } = await vite.ssrLoadModule('/src/i18n/index.ts')
 
   await t.test('hosted direct recharge defaults to the first spec and the first available region', async (scenario) => {
@@ -125,17 +128,27 @@ test('storefront purchase flows use the correct product selection and browser se
     detail.selectSkuSpec('plus_1m')
     assert.equal(detail.selectedSkuId.value, 9)
     assert.equal(detail.mobileBarSkuPriceDisplay.value, '125.00 CNY')
+    const cart: ReturnType<typeof CartStoreFactory> = useCartStore()
+    scenario.after(() => localStorage.removeItem('cart_items'))
+    detail.addToCart()
+    detail.addToCart()
+    assert.ok(detail.purchaseWarning.value)
+    assert.deepEqual(cart.items.map(item => [item.fulfillmentType, item.skuId, item.quantity]), [['hosted_recharge', 9, 1]])
 
     detail.selectSkuSpec('pro_1m')
     assert.deepEqual(detail.visibleSkus.value.map((row: { id: number }) => row.id), [4, 3])
     assert.equal(detail.selectedSkuId.value, 4)
     assert.equal(detail.mobileBarSkuPriceDisplay.value, '250.00 CNY')
+    detail.addToCart()
+    assert.deepEqual(cart.items.map(cartIdentity), ['1:9', '1:4'])
     assert.deepEqual(detail.hostedChannelOptions.value, [])
     assert.equal(detail.canPurchase.value, true)
 
     detail.selectSkuSpec('team_1m')
     assert.equal(detail.selectedSkuId.value, 0)
     assert.equal(detail.canPurchase.value, false)
+    detail.addToCart()
+    assert.equal(cart.items.length, 2)
 
     product = { ...product, id: 2, slug: 'single-region', skus: [skus.find(row => row.id === 3)!] }
     await router.push('/products/single-region')
@@ -254,6 +267,14 @@ test('storefront purchase flows use the correct product selection and browser se
     assert.equal(detail.selectedSkuId.value, 2)
     assert.equal(detail.mobileBarSkuPriceDisplay.value, '64.00 CNY')
     assert.equal(detail.canPurchase.value, true)
+    const cart: ReturnType<typeof CartStoreFactory> = useCartStore()
+    scenario.after(() => localStorage.removeItem('cart_items'))
+    detail.addToCart()
+    assert.deepEqual(cart.items.map(item => [item.fulfillmentType, item.skuId, item.quantity]), [['gpt_direct', 2, 1]])
+    detail.selectSkuSpec('Plus')
+    detail.selectedSkuId.value = 7
+    detail.addToCart()
+    assert.deepEqual(cart.items.map(cartIdentity), ['10:2'])
   })
 
   await t.test('direct authorization rejects redirects and hides reflected HTTP errors', async (scenario) => {
@@ -286,8 +307,54 @@ test('storefront purchase flows use the correct product selection and browser se
     assert.equal(sessionWrites.mock.callCount(), 0)
   })
 
+  await t.test('cart summary follows the checkout scope and skips unavailable direct products', async (scenario) => {
+    const { useCart } = await vite.ssrLoadModule('/src/composables/useCart.ts')
+    const { refreshCartStockSnapshots } = await vite.ssrLoadModule('/src/utils/cartStock.ts')
+    const { productAPI } = await vite.ssrLoadModule('/src/api/index.ts')
+    scenario.mock.method(productAPI, 'detail', async (slug: string) => ({
+      data: { data: {
+        fulfillment_type: slug === 'direct' ? 'gpt_direct' : 'hosted_recharge',
+        skus: [{ id: 7, is_active: true, is_sold_out: slug === 'direct', stock_status: 'in_stock' }],
+      } },
+    }))
+    let cart!: ReturnType<typeof CartStoreFactory>
+    let view!: ReturnType<typeof CartFactory>
+    const app = renderer.createApp({ setup() {
+      cart = useCartStore()
+      view = useCart()
+      return () => h('div')
+    } })
+    app.use(createPinia()).use(i18n).use(createHead()).mount({})
+    scenario.after(() => { app.unmount(); localStorage.removeItem('cart_items') })
+    const item = { productId: 1, skuId: 7, slug: 'direct', title: {}, priceAmount: '21.00', quantity: 1, fulfillmentType: 'gpt_direct' }
+    cart.addItem(item, 3)
+    assert.deepEqual(view.checkoutTo.value, { path: '/checkout', query: { direct: '1:7' } })
+    assert.equal(view.summaryCount.value, 1)
+    const hosted = { ...item, productId: 3, slug: 'hosted', fulfillmentType: 'hosted_recharge',
+      skuCode: 'chatgpt_plus_eg_direct_1m', skuSpecValues: { country: 'EG' } }
+    cart.addItem(hosted)
+    assert.equal(view.splitCheckout.value, true)
+    assert.equal(view.checkoutTo.value, null)
+    assert.match(view.itemSkuDisplay(hosted), /Plus/)
+    assert.equal(view.directCheckoutTo(hosted).query.direct, '3:7')
+    await refreshCartStockSnapshots(cart)
+    assert.equal(view.itemMaxQuantity(cart.items[0]!), 0)
+    assert.equal(view.itemMaxQuantity(cart.items[1]!), 1)
+    cart.updateQuantity(3, 5, 7)
+    assert.equal(cart.items[1]?.quantity, 1)
+    cart.addItem({ ...item, productId: 2, slug: 'regular', fulfillmentType: 'manual' }, 3)
+    assert.equal(view.checkoutTo.value, '/checkout')
+    assert.equal(view.totalItems.value, 5)
+    assert.equal(view.summaryCount.value, 3)
+    assert.equal(view.totalAmount.value, '63.00')
+    cart.removeItem(2, 7)
+    cart.removeItem(3, 7)
+    assert.equal(view.checkoutTo.value, null)
+  })
+
   const mountCheckout = async (scenario: TestContext, {
     guest = false, direct = !guest, online = guest, initialPreviewFailure, coupon = '', fillGuestCredentials = guest, previewData,
+    cartRoute, missingSku = false,
   }: {
     guest?: boolean
     direct?: boolean
@@ -296,6 +363,8 @@ test('storefront purchase flows use the correct product selection and browser se
     coupon?: string
     fillGuestCredentials?: boolean
     previewData?: Record<string, unknown>
+    cartRoute?: string
+    missingSku?: boolean
   } = {}) => {
     Object.assign(globalThis, { localStorage: memoryStorage(), sessionStorage: memoryStorage() })
     let reloads = 0
@@ -306,6 +375,7 @@ test('storefront purchase flows use the correct product selection and browser se
     const response = (data: unknown) => Response.json({ status_code: 0, data })
     const requests: string[] = []
     const orderRequests: string[] = []
+    const submittedItems: unknown[] = []
     const previewRequests: unknown[] = []
     const orderPath = guest ? '/api/v1/guest/orders' : '/api/v1/orders'
     const channel = { id: 12, provider_type: 'epay', channel_type: 'alipay' }
@@ -314,6 +384,17 @@ test('storefront purchase flows use the correct product selection and browser se
       const path = new URL(input, 'http://shop.test').pathname
       requests.push(path)
       if (path === unavailablePath) return Response.json({ status_code: 500, msg: 'Test service unavailable' }, { status: 503 })
+      if (path.startsWith('/api/v1/public/products/')) {
+        const slug = path.split('/').at(-1)!
+        const id = Number(slug)
+        return response({
+          id, slug, purchase_type: guest ? 'guest' : 'member',
+          fulfillment_type: id === 2 ? 'manual' : id === 3 ? 'hosted_recharge' : 'gpt_direct',
+          skus: (missingSku ? [8] : [7, 8]).map(id => ({
+            id, is_active: true, stock_status: 'in_stock', manual_stock_total: -1, price_amount: '100.00',
+          })),
+        })
+      }
       if (path === `${orderPath}/preview`) {
         previewRequests.push(JSON.parse(String(opts.body)))
         if (previewRequests.length === 1) {
@@ -327,22 +408,32 @@ test('storefront purchase flows use the correct product selection and browser se
       if (path === '/api/v1/order/payment-channels') return response([channel])
       if (path === `${orderPath}/create-and-pay`) {
         orderRequests.push(path)
+        submittedItems.push(JSON.parse(String(opts.body)).items)
         submitted.resolve(new Headers(opts.headers).get('Authorization') ?? undefined)
         return result.promise
       }
       assert.fail(`Unexpected checkout request: ${path}`)
     })
     const router = createRouter({ history: createMemoryHistory(), routes: [
+      { name: 'cart', path: '/cart', component: {} },
       { name: 'checkout', path: '/checkout', component: {} },
       { name: 'payment', path: '/pay', component: {} },
     ] })
-    await router.push('/checkout?mode=buynow')
+    await router.push(cartRoute ?? '/checkout?mode=buynow')
     let checkout!: ReturnType<typeof CheckoutFactory>
     let buyNow!: ReturnType<typeof BuyNowStoreFactory>
+    let cart!: ReturnType<typeof CartStoreFactory>
     const app = renderer.createApp({ setup() {
       useAppStore().config = { wallet_only_payment: !online, site_currency: 'CNY', payment_channels: [channel] }
       buyNow = useBuyNowStore()
       buyNow.setItem({ productId: 1, skuId: 7, slug: 'demo', title: { 'zh-CN': 'Test product' }, priceAmount: '100.00', quantity: 1, fulfillmentType: direct ? 'gpt_direct' : 'manual', purchaseType: guest ? 'guest' : 'member' })
+      cart = useCartStore()
+      if (cartRoute) {
+        cart.addItem({ ...buyNow.item!, slug: '1', fulfillmentType: 'gpt_direct' })
+        cart.addItem({ ...buyNow.item!, slug: '1', fulfillmentType: 'gpt_direct', skuId: 8 })
+        cart.addItem({ ...buyNow.item!, slug: '2', productId: 2, fulfillmentType: 'manual' }, 2)
+        cart.addItem({ ...buyNow.item!, slug: '3', productId: 3, fulfillmentType: 'hosted_recharge' })
+      }
       checkout = useCheckout()
       return () => h('div')
     } })
@@ -353,7 +444,10 @@ test('storefront purchase flows use the correct product selection and browser se
       checkout.guestEmail.value = 'buyer@example.test'
       checkout.guestPassword.value = 'test-order-password'
     }
-    if (initialPreviewFailure) {
+    if (missingSku || checkout.cartItems.value.length === 0) {
+      await delay(350)
+      assert.equal(checkout.canSubmit.value, false)
+    } else if (initialPreviewFailure) {
       for (let attempt = 0; checkout.checkoutAlert.value?.level !== 'error' && attempt < 500; attempt++) await delay(10)
       assert.equal(checkout.checkoutAlert.value?.level, 'error')
     } else if (!guest || fillGuestCredentials) {
@@ -366,7 +460,7 @@ test('storefront purchase flows use the correct product selection and browser se
       assert.equal(checkout.canSubmit.value, true)
     }
     return {
-      checkout, buyNow, router, channel, submitted: submitted.promise, requests, orderRequests, previewRequests,
+      checkout, buyNow, cart, router, channel, submitted: submitted.promise, submittedItems, requests, orderRequests, previewRequests,
       failRequestsTo: (path: string) => { unavailablePath = path },
       acceptOrder: () => result.resolve(response({ order_no: 'ORDER-1' })),
       replaceBuyer: () => {
@@ -376,6 +470,46 @@ test('storefront purchase flows use the correct product selection and browser se
       reloads: () => reloads,
     }
   }
+
+  for (const [cartRoute, productId, expectedType, count, remaining] of [
+    ['/checkout?direct=1:7', 1, 'gpt_direct', 1, ['1:8', '2:7', '3:7']],
+    ['/checkout?direct=3:7', 3, 'hosted_recharge', 1, ['1:7', '1:8', '2:7']],
+    ['/checkout', 2, 'manual', 2, ['1:7', '1:8', '3:7']],
+  ] as const) {
+    await t.test(`mixed cart submits only ${expectedType} and preserves unrelated selections`, async (scenario) => {
+      const guest = expectedType === 'hosted_recharge'
+      const page = await mountCheckout(scenario, { cartRoute, guest })
+      assert.equal(page.checkout.checkoutLoginTo.value.query.redirect, cartRoute)
+      assert.equal(page.checkout.totalItems.value, count)
+      assert.deepEqual(page.requests.filter(path => path.includes('/public/products/')), [`/api/v1/public/products/${productId}`])
+      const submit = page.checkout.handleSubmit()
+      await page.submitted
+      page.acceptOrder()
+      await submit
+      assert.deepEqual(page.submittedItems, [[{ product_id: productId, sku_id: 7, fulfillment_type: expectedType, quantity: count }]])
+      assert.deepEqual(page.cart.items.map(cartIdentity), remaining)
+      assert.deepEqual(JSON.parse(localStorage.getItem('cart_items')!).map(cartIdentity), remaining)
+      assert.equal(page.buyNow.item?.skuId, 7)
+    })
+  }
+
+  await t.test('an invalid direct cart selection cannot fall back to other cart items', async (scenario) => {
+    const page = await mountCheckout(scenario, { cartRoute: '/checkout?direct=1:99' })
+    assert.equal(page.router.currentRoute.value.path, '/cart')
+    for (const key of ['', null, '1:99', ['1:7', '1:8'], '2:7']) {
+      assert.deepEqual(cartCheckoutItems(page.cart.items, key), [])
+    }
+    assert.deepEqual(page.previewRequests, [])
+    assert.equal(page.cart.items.length, 4)
+  })
+
+  await t.test('a removed direct SKU cannot be replaced by the only other active SKU', async (scenario) => {
+    const page = await mountCheckout(scenario, { cartRoute: '/checkout?direct=1:7', missingSku: true })
+    assert.equal(page.checkout.cartItems.value[0]?.skuId, 7)
+    assert.equal(page.checkout.cartItems.value[0]?.skuStockStatus, 'out_of_stock')
+    assert.deepEqual(page.previewRequests, [])
+    assert.equal(page.cart.items.length, 4)
+  })
 
   await t.test('signed-out member checkout never sends guest previews, even with saved form values', async (scenario) => {
     const { checkout, buyNow, requests, previewRequests, orderRequests, channel } = await mountCheckout(scenario, { guest: true })
