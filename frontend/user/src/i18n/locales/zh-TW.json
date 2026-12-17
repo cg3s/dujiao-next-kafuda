@@ -1,4 +1,101 @@
 {
+  "tickets": {
+    "noCategory": "此商品暫無可選問題，請選擇其他商品或整筆訂單。",
+    "title": "我的工單",
+    "subtitle": "從訂單詳情申請售後，在這裡查看處理進度。",
+    "create": "申請售後",
+    "view": "查看工單",
+    "history": "本單工單",
+    "thread": "工單詳情",
+    "refresh": "重新整理",
+    "back": "返回",
+    "summary": "訂單摘要",
+    "unread": "有新回覆",
+    "unknown": "未記錄",
+    "older": "載入較早的訊息",
+    "empty": "這裡還沒有工單",
+    "paused": "已暫停受理新工單，已有工單仍可繼續溝通。",
+    "useContact": "如需協助，請透過頁尾的聯絡方式洽詢。",
+    "returnOrder": "返回訂單查看售後選項",
+    "followUp": "繼續回報此問題",
+    "another": "其他問題",
+    "related": "關聯工單",
+    "deadline": "如無新回覆，工單將在 {date} 自動關閉。",
+    "guestHint": "您可透過「訪客查單」返回這筆訂單，查看客服回覆。",
+    "safety": "請勿傳送密碼、驗證碼、ChatGPT Session、權杖、金鑰或完整卡號。",
+    "sensitive": "內容可能包含敏感資訊，請移除後再傳送。",
+    "length": "請填寫 5 至 2000 個字元的問題描述。",
+    "replyLength": "請填寫 1 至 2000 個字元的回覆。",
+    "scope": "涉及的商品或子訂單",
+    "whole": "整筆訂單",
+    "category": "遇到了什麼問題？",
+    "description": "問題描述",
+    "submit": "提交工單",
+    "duplicate": "已有同類工單在處理。剛才的描述尚未傳送，請複製需要補充的內容後再開啟原工單。",
+    "conflict": "工單有新進展，請查看最新記錄後再確認操作。",
+    "reply": "傳送回覆",
+    "replyHint": "補充情況或回覆客服…",
+    "unsent": "未傳送的內容",
+    "confirm": "已解決",
+    "reopen": "仍有問題，傳送補充",
+    "withdraw": "撤回工單",
+    "close": "確認關閉",
+    "confirmResolved": "確認問題已解決並關閉工單？關閉後仍可查看處理記錄。",
+    "confirmWithdraw": "確認撤回工單？關閉後將結束本次溝通，未傳送的內容會被清除。",
+    "categories": {
+      "payment": "付款異常",
+      "direct": "直充未到帳或失敗",
+      "delivery": "商品交付問題",
+      "invoice": "發票問題",
+      "refund": "退款諮詢",
+      "other": "其他訂單問題"
+    },
+    "hints": {
+      "payment": "請說明是否已扣款、發生時間及頁面提示。",
+      "direct": "請描述您看到的進度和等待時間，無需提供登入資訊。",
+      "delivery": "請說明缺少哪項商品或遇到了什麼錯誤。",
+      "invoice": "請說明需要查詢進度、重新傳送或更正資訊。",
+      "refund": "請說明退款原因。提交工單不會直接發起退款。",
+      "other": "請描述遇到的情況以及希望如何處理。"
+    },
+    "filters": {
+      "all": "全部",
+      "waiting_customer": "待我補充",
+      "resolved": "待確認",
+      "active": "處理中",
+      "closed": "已結束"
+    },
+    "status": {
+      "pending": "待受理",
+      "processing": "處理中",
+      "waiting_customer": "待您補充",
+      "resolved": "待確認",
+      "closed": "已關閉"
+    },
+    "next": {
+      "pending": "已收到您的工單，正在等待客服接手。",
+      "processing": "客服正在處理，您可以隨時補充情況。",
+      "waiting_customer": "請查看客服的回覆，並補充相關資訊。",
+      "resolved": "客服已提供解決方案。請確認是否解決，或補充情況繼續溝通。",
+      "closed": "本次溝通已結束，您仍可查看記錄。"
+    },
+    "roles": {
+      "staff": "客服",
+      "user": "您",
+      "system": "系統"
+    },
+    "reason": {
+      "confirmed": "已確認解決",
+      "withdrawn": "已撤回",
+      "staff": "客服關閉",
+      "timeout": "已自動關閉"
+    },
+    "invoice": {
+      "pending": "已申請，待開票",
+      "issued": "已開票",
+      "voided": "發票已作廢"
+    }
+  },
   "avanfinityPreview": {
     "title": "直充演練",
     "notice": "僅供管理員預覽。全程使用模擬資料，不會實際扣款或充值。",

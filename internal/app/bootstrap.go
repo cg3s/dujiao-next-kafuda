@@ -8,6 +8,7 @@ import (
 	"github.com/dujiao-next/internal/app/jobs"
 	jobconsumer "github.com/dujiao-next/internal/app/jobs/consumer"
 	avanfinitywiring "github.com/dujiao-next/internal/bootstrap/avanfinity"
+	ticketwiring "github.com/dujiao-next/internal/bootstrap/ticket"
 	"github.com/dujiao-next/internal/config"
 	"github.com/dujiao-next/internal/constants"
 )
@@ -31,6 +32,9 @@ func BuildRunner(cfg *config.Config, mode string) (*Runner, error) {
 		addr := cfg.Server.Host + ":" + cfg.Server.Port
 		httpService := NewHTTPService(addr, engine)
 		services = append(services, httpService)
+		if !cfg.Queue.Enabled && dependencies.Tickets != nil {
+			services = append(services, ticketwiring.NewWorker(dependencies.Tickets))
+		}
 		if worker := avanfinitywiring.NewWebhookWorker(dependencies.DirectPlugins[constants.FulfillmentTypeAvanfinity]); worker != nil {
 			services = append(services, worker)
 		}

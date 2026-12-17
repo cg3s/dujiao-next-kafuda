@@ -1164,7 +1164,17 @@ onUnmounted(() => { detailSession++ })
     <DialogScrollContent class="w-[calc(100vw-1rem)] max-w-5xl p-4 sm:p-6">
       <DialogHeader>
         <div class="flex flex-wrap items-center justify-between gap-2 pr-8">
-          <DialogTitle>{{ t('admin.orders.detailTitle') }}</DialogTitle>
+          <DialogTitle class="mr-auto">{{ t('admin.orders.detailTitle') }}</DialogTitle>
+          <Button
+            v-if="selectedOrder?.order_no && auth.hasPermission('GET:/admin/tickets')"
+            as-child
+            size="sm"
+            variant="outline"
+          >
+            <a :href="adminUrl('/tickets?order_no=' + encodeURIComponent(selectedOrder.order_no))" target="_blank" rel="noopener">
+              {{ t('tickets.related') }}
+            </a>
+          </Button>
           <Button
             v-if="selectedOrder?.order_no && auth.hasPermission('GET:/admin/order-delivery/:order_no')"
             as-child

@@ -50,6 +50,8 @@ import {
   ImageIcon,
   Zap,
   MessageSquare,
+  Headset,
+  MessagesSquare,
   Building2,
   Sparkles,
 } from 'lucide-vue-next'
@@ -180,6 +182,12 @@ const navGroups = computed<NavGroup[]>(() => {
           to: '/orders',
           icon: ListOrdered,
           permission: 'GET:/admin/orders',
+        },
+        {
+          label: t('tickets.title'),
+          to: '/tickets',
+          icon: Headset,
+          permission: 'GET:/admin/tickets',
         },
         {
           label: t('admin.navItems.orderRiskControl'),
@@ -587,6 +595,12 @@ const navGroups = computed<NavGroup[]>(() => {
           to: '/settings/notifications',
           icon: Bell,
           permission: 'GET:/admin/settings/notification-center',
+        },
+        {
+          label: t('tickets.settings'),
+          to: '/settings/tickets',
+          icon: MessagesSquare,
+          permission: 'GET:/admin/settings/tickets',
         },
         {
           label: t('admin.navItems.authz'),

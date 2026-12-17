@@ -1,0 +1,261 @@
+package application
+
+import (
+	"context"
+	"time"
+
+	"github.com/dujiao-next/internal/modules/ticket/contract"
+	"github.com/dujiao-next/internal/modules/ticket/domain"
+)
+
+type TicketView struct {
+	TicketNo      string     `json:"ticket_no"`
+	Related       string     `json:"related_ticket_no,omitempty"`
+	OrderNo       string     `json:"order_no"`
+	TargetType    string     `json:"target_type"`
+	TargetID      uint       `json:"target_id"`
+	Category      string     `json:"category"`
+	Product       string     `json:"product"`
+	Status        string     `json:"status"`
+	Version       uint       `json:"version"`
+	LastSeq       uint       `json:"last_seq"`
+	Unread        bool       `json:"unread"`
+	LastMessageAt time.Time  `json:"last_message_at"`
+	CreatedAt     time.Time  `json:"created_at"`
+	CloseDueAt    *time.Time `json:"close_due_at,omitempty"`
+	ClosedAt      *time.Time `json:"closed_at,omitempty"`
+	CloseReason   string     `json:"close_reason,omitempty"`
+	*StaffFields
+}
+type StaffFields struct {
+	ID              uint       `json:"id"`
+	OrderID         uint       `json:"order_id"`
+	UserID          uint       `json:"user_id"`
+	Priority        string     `json:"priority"`
+	AssigneeID      uint       `json:"assignee_id"`
+	WaitingSince    *time.Time `json:"waiting_since,omitempty"`
+	FirstResponseAt *time.Time `json:"first_response_at,omitempty"`
+}
+
+func view(t domain.Ticket, staff bool) TicketView {
+	v := TicketView{
+		TicketNo: t.TicketNo, Related: t.RelatedTicketNo, OrderNo: t.OrderNo,
+		TargetType: t.TargetType, TargetID: t.TargetID, Category: t.Category, Product: t.Product,
+		Status: t.Status, Version: t.PublicVersion, LastSeq: t.LastSeq, Unread: t.LastStaffSeq > t.ReadSeq,
+		LastMessageAt: t.LastMessageAt, CreatedAt: t.CreatedAt, CloseDueAt: t.CloseDueAt,
+		ClosedAt: t.ClosedAt, CloseReason: t.CloseReason,
+	}
+	if staff {
+		v.StaffFields = &StaffFields{ID: t.ID, OrderID: t.OrderID, UserID: t.UserID, Priority: t.Priority, AssigneeID: t.AssigneeID, WaitingSince: t.WaitingSince, FirstResponseAt: t.FirstResponseAt}
+		v.Version = t.Version
+		v.Unread = t.LastUserSeq > t.ReadSeq
+	}
+	return v
+}
+
+type TargetView struct {
+	Kind    string `json:"target_type"`
+	ID      uint   `json:"target_id"`
+	Name    string `json:"product"`
+	OrderNo string `json:"order_no"`
+	Direct  bool   `json:"direct"`
+}
+
+type ListResult struct {
+	Targets    []TargetView     `json:"targets,omitempty"`
+	Items      []TicketView     `json:"items"`
+	Total      int64            `json:"total"`
+	Unread     int64            `json:"unread_count"`
+	CanCreate  bool             `json:"can_create"`
+	Categories []string         `json:"categories"`
+	Counts     map[string]int64 `json:"counts,omitempty"`
+	Agents     []Agent          `json:"agents,omitempty"`
+	AdminID    uint             `json:"admin_id,omitempty"`
+	Mode       string           `json:"mode"`
+}
+
+func (s *Service) List(a Actor, f contract.Filter) (ListResult, error) {
+	var out ListResult
+	x, err := s.authorize(a)
+	if err != nil {
+		return out, err
+	}
+	f.Scope = x.scope
+	if a.AdminID == 0 {
+		f = contract.Filter{Scope: x.scope, Status: f.Status, Page: f.Page, PageSize: f.PageSize}
+	}
+	if f.Page < 1 || f.Page > 1000000 || f.PageSize < 1 || f.PageSize > 100 {
+		return out, ErrInvalid
+	}
+	p, err := s.Store.List(f)
+	if err != nil {
+		return out, err
+	}
+	out = ListResult{Total: p.Total, Unread: p.Unread, Items: make([]TicketView, 0, len(p.Items)), Categories: []string{}, Mode: x.cfg.Mode}
+	for _, t := range p.Items {
+		out.Items = append(out.Items, view(t, a.AdminID != 0))
+	}
+	if a.AdminID != 0 {
+		out.Counts = p.Counts
+		out.AdminID = a.AdminID
+		out.Agents, err = s.Agents()
+	} else if x.order != nil {
+		out.Categories = x.available(x.order.target("order", 0))
+		out.CanCreate = len(out.Categories) > 0
+		for _, target := range x.order.Targets {
+			out.Targets = append(out.Targets, TargetView{Kind: target.Kind, ID: target.ID, Name: target.Name, OrderNo: target.OrderNo, Direct: target.Direct != ""})
+		}
+	}
+	return out, err
+}
+
+type Ref struct {
+	ID uint
+	No string
+}
+
+func (x access) lookup(db contract.Store, ref Ref) (*domain.Ticket, error) {
+	var t *domain.Ticket
+	var err error
+	if x.actor.AdminID != 0 {
+		if ref.ID == 0 {
+			return nil, ErrMissing
+		}
+		t, err = db.ByID(site, ref.ID)
+	} else {
+		if ref.No == "" || len(ref.No) > 64 {
+			return nil, ErrMissing
+		}
+		t, err = db.ByNo(x.scope, ref.No)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if t == nil {
+		return nil, ErrMissing
+	}
+	return t, nil
+}
+
+type MessageView struct {
+	Seq       uint      `json:"seq"`
+	Body      string    `json:"body"`
+	Role      string    `json:"role"`
+	ActorID   uint      `json:"actor_id,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+}
+type History struct {
+	Messages []MessageView `json:"messages"`
+	More     bool          `json:"has_more"`
+}
+type Detail struct {
+	History
+	Ticket TicketView `json:"ticket"`
+	Order  *Order     `json:"order,omitempty"`
+	Mode   string     `json:"mode"`
+	*StaffDetail
+}
+type StaffDetail struct {
+	Notes  []domain.Note  `json:"notes"`
+	Events []domain.Event `json:"events"`
+	Failed int64          `json:"failed_notifications"`
+}
+
+func (s *Service) history(a Actor, t *domain.Ticket, before uint) (History, error) {
+	if before == 0 || before > t.LastSeq {
+		before = t.LastSeq + 1
+	}
+	rows, err := s.Store.Messages(t.ID, before, 51)
+	out := History{More: len(rows) > 50, Messages: []MessageView{}}
+	if out.More {
+		rows = rows[1:]
+	}
+	for _, r := range rows {
+		m := MessageView{Seq: r.Seq, Role: r.Role, Body: r.Body, CreatedAt: r.CreatedAt}
+		if a.AdminID != 0 {
+			m.ActorID = r.ActorID
+		}
+		out.Messages = append(out.Messages, m)
+	}
+	return out, err
+}
+
+func (s *Service) Messages(a Actor, ref Ref, before uint) (History, error) {
+	x, err := s.authorize(a)
+	if err != nil {
+		return History{}, err
+	}
+	t, err := x.lookup(s.Store, ref)
+	if err != nil {
+		return History{}, err
+	}
+	return s.history(a, t, before)
+}
+
+func (s *Service) Detail(ctx context.Context, a Actor, ref Ref) (Detail, error) {
+	var out Detail
+	x, err := s.authorize(a)
+	if err != nil {
+		return out, err
+	}
+	t, err := x.lookup(s.Store, ref)
+	if err != nil {
+		return out, err
+	}
+	role, id := a.identity()
+	t.ReadSeq, err = s.Store.ReadSeq(t.ID, role, id)
+	if err != nil {
+		return out, err
+	}
+	out.Ticket = view(*t, a.AdminID != 0)
+	out.Mode = x.cfg.Mode
+	out.History, err = s.history(a, t, 0)
+	if err != nil {
+		return out, err
+	}
+	if a.AdminID != 0 {
+		out.StaffDetail = &StaffDetail{}
+		if out.Notes, err = s.Store.Notes(t.ID); err != nil {
+			return out, err
+		}
+		if out.Events, err = s.Store.Events(t.ID); err != nil {
+			return out, err
+		}
+		if out.Failed, err = s.Store.FailedCount(t.ID); err != nil {
+			return out, err
+		}
+	}
+	if x.order == nil {
+		a.OrderNo = t.OrderNo
+		x.order, err = s.Order(a)
+		if err != nil {
+			return out, err
+		}
+	}
+	if x.order != nil && x.order.ID == t.OrderID {
+		out.Order = x.order
+		if target := x.order.target(t.TargetType, t.TargetID); target != nil && target.Direct != "" {
+			out.Order.Region = target.Region
+			if s.Progress != nil {
+				out.Order.DirectStatus = s.Progress(ctx, *target)
+			}
+		}
+	}
+	return out, nil
+}
+
+func (s *Service) MarkRead(a Actor, ref Ref, seq uint) error {
+	x, err := s.authorize(a)
+	if err != nil {
+		return err
+	}
+	t, err := x.lookup(s.Store, ref)
+	if err != nil {
+		return err
+	}
+	if seq == 0 || seq > t.LastSeq {
+		return ErrInvalid
+	}
+	role, id := a.identity()
+	return s.Store.MarkRead(t.ID, role, id, seq)
+}

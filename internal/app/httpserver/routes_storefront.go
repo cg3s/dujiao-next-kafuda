@@ -25,6 +25,7 @@ import (
 	resellertransport "github.com/dujiao-next/internal/modules/reseller/transport/http/user"
 	publicconfigtransport "github.com/dujiao-next/internal/modules/settings/transport/http/public"
 	smsverifytransport "github.com/dujiao-next/internal/modules/smsverify/transport/http"
+	tickethttp "github.com/dujiao-next/internal/modules/ticket/transport/http"
 	vcardhttp "github.com/dujiao-next/internal/modules/vcard/transport/http"
 	wallettransport "github.com/dujiao-next/internal/modules/wallet/transport/http"
 
@@ -79,6 +80,9 @@ func registerStorefrontRoutes(
 
 	// 公开接口
 	public := storefront.Group("/public")
+	if c.Tickets != nil && publicConfigHandler != nil {
+		publicConfigHandler.SetTicketStorefront(c.Tickets.Service.PublicConfig)
+	}
 	{
 		if c.SmsVerify != nil && c.SmsVerify.Config != nil && publicConfigHandler != nil {
 			publicConfigHandler.SetSmsVerifyStorefront(c.SmsVerify.Config.StorefrontConfig)
@@ -147,6 +151,12 @@ func registerStorefrontRoutes(
 	// 用户接口（需鉴权）
 	user := storefront.Group("")
 	user.Use(middleware.UserJWTAuthMiddleware(cfg.UserJWT.SecretKey, c.UserStore))
+	if c.Tickets != nil && c.Tickets.Handler != nil {
+		mainOnly := middleware.RequireMainTenant("error.forbidden")
+		tickethttp.RegisterGuestRoutes(guestRead.Group("", mainOnly), guestWrite.Group("", mainOnly), c.Tickets.Handler)
+		rule := middleware.RateLimitRule{Prefix: loginRule.Prefix + ":ticket:write", WindowSeconds: 60, MaxRequests: 30, BlockSeconds: 60, MessageKey: "error.rate_limited"}
+		tickethttp.RegisterUserRoutes(user.Group("", mainOnly), user.Group("", mainOnly, middleware.RateLimitMiddleware(redisClient, rule, middleware.KeyByUserIDAndIP)), c.Tickets.Handler)
+	}
 	{
 		userauthtransport.RegisterUserProfileRoutes(user, userProfileHandler)
 		auditlogtransport.RegisterUserRoutes(user, userAuditLogHandler)

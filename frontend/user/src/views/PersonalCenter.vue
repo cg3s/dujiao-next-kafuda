@@ -48,6 +48,7 @@
               >
                 <component :is="item.icon" class="h-4 w-4 shrink-0" />
                 <span class="truncate">{{ t(item.label) }}</span>
+                <span v-if="item.key === 'tickets' && tickets.unread" class="rounded-full bg-blue-600 px-1.5 text-[11px] text-white">{{ tickets.unread }}</span>
               </button>
             </div>
 
@@ -66,6 +67,7 @@
                   <span class="flex items-center gap-1.5">
                     <component :is="item.icon" class="h-3.5 w-3.5" />
                     <span>{{ t(item.label) }}</span>
+                    <span v-if="item.key === 'tickets' && tickets.unread" class="rounded-full bg-blue-600 px-1.5 text-[11px] text-white">{{ tickets.unread }}</span>
                   </span>
                 </button>
               </div>
@@ -295,6 +297,7 @@
           <ProfilePanel v-else-if="currentSection === 'profile'" />
           <SecurityPanel v-else-if="currentSection === 'security'" />
           <OrdersPanel v-else-if="currentSection === 'orders'" />
+          <TicketsPanel v-else-if="currentSection === 'tickets'" />
           <WalletPanel v-else-if="currentSection === 'wallet'" />
           <AffiliatePanel v-else-if="currentSection === 'affiliate'" />
           <div v-else-if="currentSection === 'reseller' && canAccessResellerConsole" class="theme-float rounded-[22px] bg-card p-5 md:p-6">
@@ -326,6 +329,7 @@ import EnterprisePanel from './personal/EnterprisePanel.vue'
 import ProfilePanel from './personal/ProfilePanel.vue'
 import SecurityPanel from './personal/SecurityPanel.vue'
 import OrdersPanel from './personal/OrdersPanel.vue'
+import TicketsPanel from './personal/TicketsPanel.vue'
 import WalletPanel from './personal/WalletPanel.vue'
 import GiftCardPanel from './personal/GiftCardPanel.vue'
 import AffiliatePanel from './personal/AffiliatePanel.vue'
@@ -339,6 +343,7 @@ const props = withDefaults(defineProps<{ section?: PersonalSection }>(), {
 })
 
 const {
+  tickets,
   userProfileStore, canAccessResellerConsole, visibleSectionItems, currentSection, globalAlert,
   displayInitial, switchSection, statusLabel, statusVariant, formatMoney, formatDate,
   emailVerifiedLabel, emailVerifiedVariant, discountText, isImagePath, levelName, exclusivePriceItems,

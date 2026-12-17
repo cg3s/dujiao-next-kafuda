@@ -90,6 +90,18 @@ type Handler struct {
 	googleFallback          GoogleAuthFallback
 	overlay                 ResellerOverlay
 	smsVerifyConfigProvider func() (bool, string)
+	ticketConfigProvider    func() map[string]any
+}
+
+func (h *Handler) SetTicketStorefront(fn func() map[string]any) {
+	h.ticketConfigProvider = fn
+}
+
+func (h *Handler) applyTickets(data map[string]any, main bool) {
+	delete(data, "tickets")
+	if main && h.ticketConfigProvider != nil {
+		data["tickets"] = h.ticketConfigProvider()
+	}
 }
 
 // SetSmsVerifyStorefront 注入接码服务的公开开关和访问路径。
@@ -163,6 +175,7 @@ func (h *Handler) GetConfig(c *gin.Context) {
 	var cached map[string]interface{}
 	if hit, err := h.cache.GetJSON(c.Request.Context(), cacheKey, &cached); err == nil && hit {
 		h.applySmsVerifyStorefront(cached)
+		h.applyTickets(cached, tenant.ResellerID == nil && !tenant.Unavailable)
 		cached["server_time"] = time.Now().UnixMilli()
 		cached["app_version"] = version.Version
 		response.Success(c, cached)
@@ -263,6 +276,7 @@ func (h *Handler) GetConfig(c *gin.Context) {
 
 	_ = h.cache.SetJSON(c.Request.Context(), cacheKey, data, publicConfigCacheTTL)
 	h.applySmsVerifyStorefront(data)
+	h.applyTickets(data, tenant.ResellerID == nil && !tenant.Unavailable)
 	data["server_time"] = time.Now().UnixMilli()
 	data["app_version"] = version.Version
 	response.Success(c, data)

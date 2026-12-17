@@ -135,6 +135,17 @@ func BuiltinRoleSeeds() []RoleSeed {
 			Role:     "support",
 			Inherits: []string{"readonly_auditor"},
 			Policies: []Policy{
+				{Object: "/admin/tickets", Action: "GET"},
+				{Object: "/admin/tickets/:id", Action: "GET"},
+				{Object: "/admin/tickets/:id/messages", Action: "GET"},
+				{Object: "/admin/tickets/:id/messages", Action: "POST"},
+				{Object: "/admin/tickets/:id/claim", Action: "POST"},
+				{Object: "/admin/tickets/:id/assign", Action: "POST"},
+				{Object: "/admin/tickets/:id/priority", Action: "POST"},
+				{Object: "/admin/tickets/:id/notes", Action: "POST"},
+				{Object: "/admin/tickets/:id/read", Action: "POST"},
+				{Object: "/admin/tickets/:id/close", Action: "POST"},
+				{Object: "/admin/tickets/:id/retry", Action: "POST"},
 				{Object: "/admin/orders", Action: "GET"},
 				{Object: "/admin/orders/:id", Action: "GET"},
 				{Object: "/admin/orders/:id/fulfillment/download", Action: "GET"},
@@ -308,6 +319,8 @@ func BuiltinRoleSeeds() []RoleSeed {
 			Role:     "system_admin",
 			Inherits: []string{"readonly_auditor"},
 			Policies: []Policy{
+				{Object: "/admin/settings/tickets", Action: "GET"},
+				{Object: "/admin/settings/tickets", Action: "PUT"},
 				// 系统设置
 				{Object: "/admin/settings", Action: "*"},
 				{Object: "/admin/settings/smtp", Action: "*"},

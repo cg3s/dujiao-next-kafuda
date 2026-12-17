@@ -41,6 +41,7 @@ import (
 	siteconnectiondomain "github.com/dujiao-next/internal/modules/siteconnection/domain"
 	smsverifydomain "github.com/dujiao-next/internal/modules/smsverify/domain"
 	broadcastdomain "github.com/dujiao-next/internal/modules/telegram/broadcast/domain"
+	ticketdomain "github.com/dujiao-next/internal/modules/ticket/domain"
 	vcardstore "github.com/dujiao-next/internal/modules/vcard/infrastructure/gormstore"
 	walletdomain "github.com/dujiao-next/internal/modules/wallet/domain"
 	"github.com/dujiao-next/internal/plugin/directfulfillment"
@@ -114,6 +115,14 @@ func AutoMigrate() error {
 		&lotterydomain.Grant{},
 		&lotterydomain.PrizeCode{},
 		&lotterydomain.Record{},
+		&ticketdomain.Ticket{},
+		&ticketdomain.Active{},
+		&ticketdomain.Message{},
+		&ticketdomain.Note{},
+		&ticketdomain.Event{},
+		&ticketdomain.Read{},
+		&ticketdomain.Request{},
+		&ticketdomain.Outbox{},
 	); err != nil {
 		return err
 	}

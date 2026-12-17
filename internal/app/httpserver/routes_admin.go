@@ -41,6 +41,7 @@ import (
 	siteconnectiontransport "github.com/dujiao-next/internal/modules/siteconnection/transport/http"
 	smsverifytransport "github.com/dujiao-next/internal/modules/smsverify/transport/http"
 	broadcasthttp "github.com/dujiao-next/internal/modules/telegram/broadcast/transport/http"
+	tickethttp "github.com/dujiao-next/internal/modules/ticket/transport/http"
 	uploadtransport "github.com/dujiao-next/internal/modules/upload/transport/http"
 	vcardhttp "github.com/dujiao-next/internal/modules/vcard/transport/http"
 	wallettransport "github.com/dujiao-next/internal/modules/wallet/transport/http"
@@ -231,6 +232,9 @@ func registerAdminRoutes(
 	}
 	if c.Enterprise != nil && c.Enterprise.AdminHandler != nil {
 		enterprisehttp.RegisterAdminRoutes(authorized, c.Enterprise.AdminHandler)
+	}
+	if c.Tickets != nil && c.Tickets.Handler != nil {
+		tickethttp.RegisterAdminRoutes(authorized, c.Tickets.Handler)
 	}
 	if c.Lottery != nil && c.Lottery.Handler != nil {
 		lotteryhttp.RegisterAdminRoutes(authorized, c.Lottery.Handler)

@@ -8,6 +8,7 @@ import (
 	lotterywiring "github.com/dujiao-next/internal/bootstrap/lottery"
 	quefawiring "github.com/dujiao-next/internal/bootstrap/quefa"
 	smsverifywiring "github.com/dujiao-next/internal/bootstrap/smsverify"
+	ticketwiring "github.com/dujiao-next/internal/bootstrap/ticket"
 	vcardwiring "github.com/dujiao-next/internal/bootstrap/vcard"
 	"github.com/dujiao-next/internal/config"
 	adproxyapp "github.com/dujiao-next/internal/modules/adproxy/application"
@@ -100,6 +101,7 @@ type Container struct {
 	SmsVerify     *smsverifywiring.Module
 	Enterprise    *enterprisewiring.Module
 	Lottery       *lotterywiring.Module
+	Tickets       *ticketwiring.Module
 	VCard         *vcardwiring.Module
 	DirectPlugins map[string]any
 	Config        *config.Config

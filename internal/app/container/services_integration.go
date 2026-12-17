@@ -7,6 +7,7 @@ import (
 	lotterywiring "github.com/dujiao-next/internal/bootstrap/lottery"
 	smsverifywiring "github.com/dujiao-next/internal/bootstrap/smsverify"
 	telegrambroadcast "github.com/dujiao-next/internal/bootstrap/telegrambroadcast"
+	ticketwiring "github.com/dujiao-next/internal/bootstrap/ticket"
 	vcardwiring "github.com/dujiao-next/internal/bootstrap/vcard"
 	"github.com/dujiao-next/internal/logger"
 	apicredentialapp "github.com/dujiao-next/internal/modules/apicredential/application"
@@ -108,6 +109,20 @@ func (c *Container) initIntegrationServices() {
 		Queue:       downstreamQueue,
 		Deliverer:   downstreamcallbackclient.New(),
 	})
+	tickets := ticketwiring.Dependencies{
+		DB: gormdb.DB, Settings: c.SettingRepo, Orders: c.OrderStore, Users: c.UserStore,
+		Admins: c.AdminStore, Authz: c.AuthzService, Sender: c.EmailSender, Brand: c.EmailBrandResolver,
+	}
+	if c.KafudaGPT != nil {
+		tickets.Kafuda = c.KafudaGPT.Store
+	}
+	if c.Avanfinity != nil {
+		tickets.Avanfinity = c.Avanfinity.Store
+	}
+	if c.Quefa != nil {
+		tickets.Quefa = c.Quefa.Store
+	}
+	c.Tickets = ticketwiring.New(tickets)
 	c.Lottery = lotterywiring.New(lotterywiring.Dependencies{
 		DB:             gormdb.DB,
 		WalletService:  c.WalletService,

@@ -46,6 +46,7 @@
           :invoice-downloading="invoiceDownloading"
           @download="handleDownloadFulfillment" @download-invoice="handleDownloadInvoice">
           <template #actions>
+            <OrderTicketAction :key="order.order_no" :order="order" :guest-auth="auth" />
             <Button v-if="order.status === 'pending_payment'" as-child size="sm" class="rounded-full bg-foreground font-semibold text-background hover:bg-foreground/85">
               <router-link :to="`/pay?guest=1&order_no=${order.order_no}`">{{ t('orders.payNow') }}</router-link>
             </Button>
@@ -106,6 +107,7 @@
 </template>
 
 <script setup lang="ts">
+import OrderTicketAction from '@/components/ticket/OrderTicketAction.vue'
 import { useI18n } from 'vue-i18n'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import OrderDetailOverview from '../components/OrderDetailOverview.vue'

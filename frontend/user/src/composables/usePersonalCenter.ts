@@ -1,7 +1,8 @@
 import { computed, onMounted, ref, type Component } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { Banknote, CreditCard, Building2, Home, ShoppingBag, Wallet, Gift, ShieldCheck, UserCircle, Megaphone, Key } from 'lucide-vue-next'
+import { Banknote, CreditCard, Building2, Home, ShoppingBag, Wallet, Gift, ShieldCheck, UserCircle, Megaphone, Key, MessagesSquare } from 'lucide-vue-next'
+import { useTicketStore } from '../stores/ticket'
 import { orderStatusLabel, orderStatusVariant } from '../utils/status'
 import type { PageAlert } from '../utils/alerts'
 import { useAppStore } from '../stores/app'
@@ -12,7 +13,7 @@ import { useLocalized } from './useProduct'
 import { formatSkuSpecValues } from '../utils/sku'
 import { filterVisiblePersonalSections } from '../utils/tenantFeature'
 
-export type PersonalSection = 'overview' | 'vcards' | 'enterprise' | 'profile' | 'security' | 'orders' | 'wallet' | 'giftCard' | 'affiliate' | 'reseller' | 'api'
+export type PersonalSection = 'overview' | 'vcards' | 'enterprise' | 'profile' | 'security' | 'orders' | 'tickets' | 'wallet' | 'giftCard' | 'affiliate' | 'reseller' | 'api'
 
 export interface PersonalSectionItem {
   key: PersonalSection
@@ -27,6 +28,7 @@ export function usePersonalCenter(sectionGetter: () => PersonalSection) {
   const router = useRouter()
   const { t, locale } = useI18n()
   const appStore = useAppStore()
+  const tickets = useTicketStore()
   const userProfileStore = useUserProfileStore()
 
   const cardsVisible = ref(false)
@@ -34,6 +36,7 @@ export function usePersonalCenter(sectionGetter: () => PersonalSection) {
     { key: 'overview', label: 'personalCenter.tabs.overview', icon: Home },
     { key: 'enterprise', label: 'personalCenter.tabs.enterprise', icon: Building2 },
     { key: 'orders', label: 'personalCenter.tabs.orders', icon: ShoppingBag },
+    { key: 'tickets', label: 'tickets.title', icon: MessagesSquare },
     { key: 'wallet', label: 'personalCenter.tabs.wallet', icon: Wallet },
     { key: 'vcards', label: 'vcard.title', icon: CreditCard },
     { key: 'affiliate', label: 'personalCenter.tabs.affiliate', icon: Megaphone },
@@ -50,6 +53,7 @@ export function usePersonalCenter(sectionGetter: () => PersonalSection) {
     profile: '/me/profile',
     security: '/me/security',
     orders: '/me/orders',
+    tickets: '/me/tickets',
     wallet: '/me/wallet',
     vcards: '/vcards',
     affiliate: '/me/affiliate',
@@ -60,7 +64,10 @@ export function usePersonalCenter(sectionGetter: () => PersonalSection) {
 
   const canAccessResellerConsole = computed(() => appStore.canAccessResellerConsole)
   const visibleSectionItems = computed(() => {
-    const visible = sectionItems.filter(item => item.key !== 'vcards' || (cardsVisible.value && !appStore.isResellerTenant))
+    const visible = sectionItems.filter(item => {
+      if (item.key === 'tickets') return tickets.visible
+      return item.key !== 'vcards' || (cardsVisible.value && !appStore.isResellerTenant)
+    })
     return filterVisiblePersonalSections(visible, {
       isResellerTenant: appStore.isResellerTenant,
       canAccessResellerConsole: canAccessResellerConsole.value,
@@ -202,6 +209,7 @@ export function usePersonalCenter(sectionGetter: () => PersonalSection) {
   }
 
   onMounted(() => {
+    if (sectionGetter() !== 'tickets') void tickets.refresh()
     if (!appStore.isResellerTenant) {
       void userApi.get('/vcards/visibility', { silentBusinessError: true })
         .then(res => { cardsVisible.value = res.data?.data?.visible === true })
@@ -211,6 +219,7 @@ export function usePersonalCenter(sectionGetter: () => PersonalSection) {
   })
 
   return {
+    tickets,
     userProfileStore,
     canAccessResellerConsole,
     visibleSectionItems,

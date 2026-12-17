@@ -30,7 +30,7 @@ function splitGuestAuth(input: GuestAuthInput = {}) {
     }
 }
 
-function withGuestAuth(input: GuestAuthInput, options: Record<string, any> = {}) {
+export function withGuestAuth(input: GuestAuthInput, options: Record<string, any> = {}) {
     const { payload, headers } = splitGuestAuth(input)
     return {
         payload,

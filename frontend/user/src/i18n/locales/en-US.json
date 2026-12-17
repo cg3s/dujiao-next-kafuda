@@ -1,4 +1,101 @@
 {
+  "tickets": {
+    "noCategory": "Choose another item or the entire order to see available topics.",
+    "title": "My tickets",
+    "subtitle": "Get help from an order and follow up here.",
+    "create": "Get help",
+    "view": "View tickets",
+    "history": "Tickets for this order",
+    "thread": "Ticket details",
+    "refresh": "Refresh",
+    "back": "Back",
+    "summary": "Order summary",
+    "unread": "New reply",
+    "unknown": "Not recorded",
+    "older": "Load earlier messages",
+    "empty": "No tickets here yet",
+    "paused": "New tickets are paused. You can still reply to existing tickets.",
+    "useContact": "For help, use the contact options in the footer.",
+    "returnOrder": "See support options on this order",
+    "followUp": "Open a follow-up ticket",
+    "another": "Another issue",
+    "related": "Related ticket",
+    "deadline": "Without a reply, this ticket will close on {date}.",
+    "guestHint": "Use guest order lookup to return to this order and see replies.",
+    "safety": "Do not send passwords, codes, ChatGPT sessions, tokens, keys or full card numbers.",
+    "sensitive": "Please remove any sensitive information before sending.",
+    "length": "Describe the issue in 5–2,000 characters.",
+    "replyLength": "Use 1–2,000 characters in your reply.",
+    "scope": "Item or sub-order",
+    "whole": "Entire order",
+    "category": "What do you need help with?",
+    "description": "Describe the issue",
+    "submit": "Submit ticket",
+    "duplicate": "An existing ticket covers this issue. Your message has not been sent. Copy any new details before opening it.",
+    "conflict": "This ticket has changed. Review the latest activity before trying again.",
+    "reply": "Send reply",
+    "replyHint": "Add details or reply to support…",
+    "unsent": "Unsent message",
+    "confirm": "Resolved",
+    "reopen": "Reopen with reply",
+    "withdraw": "Withdraw ticket",
+    "close": "Confirm closure",
+    "confirmResolved": "Close this ticket as resolved? You can still read the conversation.",
+    "confirmWithdraw": "Withdraw this ticket? This ends the conversation and discards unsent text.",
+    "categories": {
+      "payment": "Payment issue",
+      "direct": "Top-up missing or failed",
+      "delivery": "Delivery issue",
+      "invoice": "Invoice issue",
+      "refund": "Refund inquiry",
+      "other": "Other issue"
+    },
+    "hints": {
+      "payment": "Were you charged? Include the time and any message you saw.",
+      "direct": "What status do you see and how long have you waited? Leave out login details.",
+      "delivery": "Which item is missing or what went wrong?",
+      "invoice": "Do you need a status update, a new copy or a correction?",
+      "refund": "Describe the reason. Submitting a ticket does not initiate a refund.",
+      "other": "Tell us what happened and what outcome you would like."
+    },
+    "filters": {
+      "all": "All",
+      "waiting_customer": "Needs my reply",
+      "resolved": "Review solution",
+      "active": "In progress",
+      "closed": "Closed"
+    },
+    "status": {
+      "pending": "Queued",
+      "processing": "In progress",
+      "waiting_customer": "Your reply needed",
+      "resolved": "Review solution",
+      "closed": "Closed"
+    },
+    "next": {
+      "pending": "We received your ticket. A support agent will pick it up.",
+      "processing": "Support is looking into this. Add details at any time.",
+      "waiting_customer": "Please review the reply and add the requested details.",
+      "resolved": "Support has suggested a solution. Confirm it worked or reply to reopen the ticket.",
+      "closed": "This conversation is closed. You can still read the messages."
+    },
+    "roles": {
+      "staff": "Support",
+      "user": "You",
+      "system": "System"
+    },
+    "reason": {
+      "confirmed": "Confirmed resolved",
+      "withdrawn": "Withdrawn",
+      "staff": "Closed by support",
+      "timeout": "Closed automatically"
+    },
+    "invoice": {
+      "pending": "Invoice requested",
+      "issued": "Invoice issued",
+      "voided": "Invoice voided"
+    }
+  },
   "avanfinityPreview": {
     "title": "Recharge simulation",
     "notice": "Admin preview with synthetic data. No charge or real delivery will occur.",

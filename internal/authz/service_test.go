@@ -201,6 +201,31 @@ func TestBootstrapBuiltinRoles(t *testing.T) {
 	}
 }
 
+func TestTicketManagementAndConfigurationAreSeparate(t *testing.T) {
+	svc := setupAuthzServiceTest(t)
+	if err := svc.BootstrapBuiltinRoles(); err != nil {
+		t.Fatal(err)
+	}
+	for _, role := range []string{"support", "readonly_auditor", "operations", "finance", "system_admin"} {
+		if err := svc.SetAdminRoles(42, []string{role}); err != nil {
+			t.Fatal(err)
+		}
+		for _, tc := range []struct{ method, path, allowedRole string }{
+			{"GET", "/admin/tickets", "support"},
+			{"GET", "/admin/tickets/1", "support"},
+			{"POST", "/admin/tickets/:id/messages", "support"},
+			{"POST", "/admin/tickets/1/notes", "support"},
+			{"GET", "/admin/settings/tickets", "system_admin"},
+			{"PUT", "/admin/settings/tickets", "system_admin"},
+		} {
+			ok, err := svc.EnforceAdmin(42, tc.path, tc.method)
+			if err != nil || ok != (role == tc.allowedRole) {
+				t.Fatalf("%s %s %s allowed=%v, err=%v", role, tc.method, tc.path, ok, err)
+			}
+		}
+	}
+}
+
 func TestDirectReviewUsesExistingOrderReadPermissions(t *testing.T) {
 	svc := setupAuthzServiceTest(t)
 	if err := svc.BootstrapBuiltinRoles(); err != nil {

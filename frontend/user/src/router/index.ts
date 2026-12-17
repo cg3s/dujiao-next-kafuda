@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useUserAuthStore } from '../stores/userAuth'
 import { useAppStore } from '../stores/app'
+import { ticketEnabled } from '../utils/ticket'
 import { useTelegramMiniAppStore } from '../stores/telegramMiniApp'
 import { captureAffiliateFromRoute } from '../utils/affiliate'
 import { getActiveTemplate, templateView } from '../templates/registry'
@@ -253,6 +254,13 @@ const router = createRouter({
             meta: { requiresUserAuth: true }
         },
         {
+            path: '/me/tickets',
+            name: 'personal-center-tickets',
+            component: templateView('PersonalCenter', () => import('../views/PersonalCenter.vue')),
+            props: { section: 'tickets' },
+            meta: { requiresUserAuth: true }
+        },
+        {
             path: '/me/wallet',
             name: 'personal-center-wallet',
             component: templateView('PersonalCenter', () => import('../views/PersonalCenter.vue')),
@@ -426,6 +434,8 @@ router.beforeEach(async (to, _from, next) => {
         if (!userAuthStore.isAuthenticated && !canAdminAssist) {
             const redirect = encodeURIComponent(to.fullPath)
             next(`/auth/login?redirect=${redirect}`)
+        } else if (to.name === 'personal-center-tickets' && !ticketEnabled(appStore.config?.tickets?.mode, appStore.isResellerTenant)) {
+            next('/me/orders')
         } else if (to.meta.resellerConsole && !appStore.canAccessResellerConsole) {
             next('/me/orders')
         } else {

@@ -61,6 +61,7 @@
               </Badge>
               <OrderInvoiceDownload :order="order" :downloading="invoiceDownloading"
                 @download="handleDownloadInvoice" />
+              <OrderTicketAction :key="order.order_no" :order="order" :guest-auth="auth" />
               <Button
                 v-if="order.status === 'pending_payment'"
                 as-child
@@ -132,6 +133,7 @@
 </template>
 
 <script setup lang="ts">
+import OrderTicketAction from '@/components/ticket/OrderTicketAction.vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronLeft } from 'lucide-vue-next'
 import { Alert, AlertDescription } from '@/components/ui/alert'

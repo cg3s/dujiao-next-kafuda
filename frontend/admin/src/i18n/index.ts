@@ -2,12 +2,14 @@ import { createI18n } from 'vue-i18n'
 import { vcardMessages } from './vcard'
 import { avanfinityMessages } from './avanfinity'
 import { lotteryMessages } from './lottery'
+import { ticketMessages } from './tickets'
 
 const messages = {
   'zh-CN': {
     vcard: vcardMessages['zh-CN'],
     avanfinity: avanfinityMessages['zh-CN'],
     lottery: lotteryMessages['zh-CN'],
+    tickets: ticketMessages['zh-CN'],
     quefa: {
       type: 'Quefa 托管直充',
       title: 'Quefa 托管直充配置',
@@ -5884,6 +5886,7 @@ const messages = {
     vcard: vcardMessages['zh-TW'],
     avanfinity: avanfinityMessages['zh-TW'],
     lottery: lotteryMessages['zh-TW'],
+    tickets: ticketMessages['zh-TW'],
     quefa: {
       type: 'Quefa 託管直充',
       title: 'Quefa 託管直充設定',
@@ -11760,6 +11763,7 @@ const messages = {
     vcard: vcardMessages['en-US'],
     avanfinity: avanfinityMessages['en-US'],
     lottery: lotteryMessages['en-US'],
+    tickets: ticketMessages['en-US'],
     quefa: {
       type: 'Quefa Hosted Recharge',
       title: 'Quefa Hosted Recharge Configuration',

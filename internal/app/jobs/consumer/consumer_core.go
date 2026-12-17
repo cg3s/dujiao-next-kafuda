@@ -1,6 +1,8 @@
 package consumer
 
 import (
+	"context"
+
 	"github.com/dujiao-next/internal/app/container"
 	"github.com/dujiao-next/internal/logger"
 	notificationcontract "github.com/dujiao-next/internal/modules/notification/contract"
@@ -89,6 +91,11 @@ func (c *Consumer) Register(mux *asynq.ServeMux) {
 		mux.HandleFunc(queue.TaskQuefaSyncOrder, withPanicRecovery(queue.TaskQuefaSyncOrder, c.handleQuefaSyncOrder))
 		mux.HandleFunc(queue.TaskQuefaPollOrders, withPanicRecovery(queue.TaskQuefaPollOrders, c.handleQuefaPollOrders))
 		mux.HandleFunc(queue.TaskQuefaRefreshCatalog, withPanicRecovery(queue.TaskQuefaRefreshCatalog, c.handleQuefaRefreshCatalog))
+	}
+	if c.Tickets != nil {
+		mux.HandleFunc(queue.TaskTicketMaintenance, withPanicRecovery(queue.TaskTicketMaintenance, func(ctx context.Context, _ *asynq.Task) error {
+			return c.Tickets.Tick(ctx)
+		}))
 	}
 	if c.SmsVerify != nil {
 		mux.HandleFunc(queue.TaskSmsVerifyPollOrder, withPanicRecovery(queue.TaskSmsVerifyPollOrder, c.handleSmsVerifyPollOrder))

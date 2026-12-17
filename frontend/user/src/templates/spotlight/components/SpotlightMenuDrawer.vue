@@ -1,14 +1,15 @@
 <script setup lang="ts">
-import { computed, useTemplateRef } from 'vue'
+import { computed, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   ArrowRight, ArrowUpRight, ChevronDown, ChevronRight, FileText, Gift, Headphones, Languages,
-  LayoutGrid, LogOut, Menu, Moon, ShoppingBag, TicketPercent, X,
+  LayoutGrid, LogOut, Menu, MessagesSquare, Moon, ShoppingBag, TicketPercent, X,
 } from 'lucide-vue-next'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useNavConfig } from '../../../composables/useNavConfig'
 import { useAppStore } from '../../../stores/app'
 import { useUserAuthStore } from '../../../stores/userAuth'
+import { useTicketStore } from '../../../stores/ticket'
 import { useTheme } from '../../../utils/theme'
 import { isExtraMenuLink, spotlightMenuName, type spotlightMenuEntries } from '../utils/spotlightMenu'
 
@@ -22,6 +23,8 @@ const emit = defineEmits<{ chat: [] }>()
 const { t } = useI18n()
 const app = useAppStore()
 const auth = useUserAuthStore()
+const tickets = useTicketStore()
+watch(open, (visible) => { if (visible) void tickets.refresh() })
 const { theme, toggleTheme } = useTheme()
 const { secondaryNavItems } = useNavConfig()
 const links = computed(() => secondaryNavItems.value.filter(item => isExtraMenuLink(item.path, app.smsVerifyPath)))
@@ -108,6 +111,11 @@ function logout() {
             <span v-if="entries.lotteryBadge" class="sp-menu-count tabular-nums">
               <span class="sr-only">{{ t('lottery.remainingChances') }}</span>{{ entries.lotteryBadge }}
             </span>
+            <ChevronRight />
+          </RouterLink>
+          <RouterLink v-if="tickets.visible" to="/me/tickets" class="sp-menu-line" @click="open = false">
+            <MessagesSquare />{{ t('tickets.title') }}
+            <span v-if="tickets.unread" class="sp-menu-count">{{ tickets.unread }}</span>
             <ChevronRight />
           </RouterLink>
           <button v-if="chatAvailable" type="button" class="sp-menu-line sp-menu-chat" @click="emit('chat')">
