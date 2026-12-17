@@ -2112,6 +2112,7 @@
     "createdAtLabel": "Order time",
     "amountTitle": "Amount details",
     "specification": "Product variant",
+    "rechargeRegion": "Top-up region",
     "amountOriginal": "Original amount",
     "amountDiscount": "Coupon amount",
     "amountTotal": "Total amount",

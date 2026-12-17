@@ -1,4 +1,4 @@
-import { formatDirectSkuRegionLabel, getDirectSkuRegion, isDirectCreditSku, isHostedRechargeType, isSingleItemDirectType } from './directPurchase.ts'
+import { formatDirectSkuRegionLabel, getDirectSkuRegion, isDirectCreditSku, isHostedRechargeType, isSingleItemDirectType, UNKNOWN_DIRECT_SKU_REGION } from './directPurchase.ts'
 import { resolveLocalizedSpecName } from './sku.ts'
 import { amountToCents } from './money.ts'
 import {
@@ -142,6 +142,13 @@ export function orderReceipt(order: OrderDisplayData, item?: OrderDisplayItem) {
 }
 
 export type HostedRechargeTier = 'Plus' | 'Pro' | 'Go' | 'credits' | ''
+
+// Only the purchased SKU records the region. A plan or SKU code alone is ambiguous.
+export function orderRechargeRegion(item: OrderDisplayItem, locale: string): string {
+  if (!isSingleItemDirectType(item.fulfillment_type)) return ''
+  const region = getDirectSkuRegion(item.sku_snapshot)
+  return region.toLowerCase() === UNKNOWN_DIRECT_SKU_REGION ? '' : formatDirectSkuRegionLabel(region, locale, '')
+}
 
 // Identify the subscription from the purchased SKU, including older localized snapshots.
 export function hostedRechargeTier(item: OrderDisplayItem | undefined, locale: string): HostedRechargeTier {

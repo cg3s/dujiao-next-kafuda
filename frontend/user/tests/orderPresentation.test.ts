@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { hostedRechargeTier, orderPlanLabel, orderProductGroups, orderReceipt, singleRechargeItem, type OrderDisplayData, type OrderDisplayItem } from '../src/utils/orderPresentation.ts'
+import { hostedRechargeTier, orderPlanLabel, orderProductGroups, orderReceipt, orderRechargeRegion, singleRechargeItem, type OrderDisplayData, type OrderDisplayItem } from '../src/utils/orderPresentation.ts'
 
 const parent = { order_no: 'ORDER', status: 'completed', currency: 'CNY' }
 const voucher = { fulfillment_type: 'auto', quantity: 2, instructions: { 'en-US': 'Redeem your voucher' } }
@@ -18,6 +18,33 @@ test('only one direct item without separate submission, currency or delivery det
   assert.equal(compact({ ...parent, items: [item, voucher] }), undefined)
   assert.equal(compact({ ...parent, children: [child, { ...child, order_no: 'ORDER-02' }] }), undefined)
   assert.equal(compact({ ...parent, children: [{ ...child, currency: 'USD' }] }), undefined)
+})
+
+test('direct order regions use the purchased country in the selected locale independently of plan labels', () => {
+  const sku_snapshot = { spec_values: { country: ' ph ', plan: 'plus_1m', 'zh-CN': 'Plus · 1个月 · 菲律宾' } }
+  for (const fulfillment_type of ['gpt_direct', 'hosted_recharge', 'kafuda_gpt_direct', 'quefa_hosted']) {
+    const item = { fulfillment_type, sku_snapshot }
+    assert.equal(orderRechargeRegion(item, 'zh-CN'), '菲律宾')
+    assert.equal(orderRechargeRegion(item, 'zh-TW'), '菲律賓')
+    assert.equal(orderRechargeRegion(item, 'en-US'), 'Philippines')
+    assert.doesNotMatch(orderPlanLabel(item, 'zh-CN', '1个月'), /菲律宾|PH/)
+  }
+  assert.equal(orderRechargeRegion({ ...voucher, sku_snapshot }, 'zh-CN'), '')
+})
+
+test('missing regions are never inferred from codes, labels or other items', () => {
+  const item = { fulfillment_type: 'hosted_recharge', quantity: 1 }
+  assert.equal(orderRechargeRegion(item, 'zh-CN'), '')
+  for (const country of [undefined, null, '', '  ', '__unknown__', 123]) {
+    const sku_snapshot = { sku_code: 'chatgpt_plus_ph_1m', spec_values: { country, 'zh-CN': 'Plus · 菲律宾' } }
+    assert.equal(orderRechargeRegion({ ...item, sku_snapshot }, 'zh-CN'), '')
+  }
+  const withRegion = { ...item, sku_snapshot: { spec_values: { country: 'EG' } } }
+  const groups = orderProductGroups({ ...parent, items: [withRegion], children: [
+    { ...parent, order_no: 'ORDER-01', items: [item] },
+    { ...parent, order_no: 'ORDER-02', items: [withRegion] },
+  ] })
+  assert.deepEqual(groups.flatMap(group => group.items.map(row => orderRechargeRegion(row, 'zh-CN'))), ['', '埃及'])
 })
 
 test('a full online payment uses one total and hides the payment deadline after purchase', () => {

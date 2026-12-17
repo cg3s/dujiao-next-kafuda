@@ -13,7 +13,7 @@
         <ImageIcon v-else :stroke-width="1.5" class="h-[22px] w-[22px] text-muted-foreground" />
       </div>
       <div class="min-w-0">
-        <div class="font-bold">{{ getLocalizedText(item.title) }}</div>
+        <OrderItemTitle :item="item" :title="getLocalizedText(item.title)" class="font-bold" />
         <div class="mt-0.5 text-[12.5px] text-muted-foreground">{{ t('orderDetail.quantityLabel') }}：{{ item.quantity }}</div>
         <div v-if="orderItemSkuText(item)" class="mt-0.5 text-[12.5px] text-muted-foreground">{{ t('orderDetail.itemSkuLabel') }}：{{ orderItemSkuText(item) }}</div>
         <div class="mt-0.5 text-[12.5px] text-muted-foreground">{{ t('orderDetail.itemFulfillmentLabel') }}：{{ fulfillmentTypeLabelText(item.fulfillment_type) }}</div>
@@ -46,6 +46,7 @@ import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Image as ImageIcon } from 'lucide-vue-next'
 import { Badge } from '@/components/ui/badge'
+import OrderItemTitle from '../../../components/OrderItemTitle.vue'
 import { useOrderDisplayHelpers } from '../../../composables/useOrderDisplayHelpers'
 
 defineProps<{

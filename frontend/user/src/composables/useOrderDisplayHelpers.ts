@@ -8,7 +8,7 @@ import { amountToCents, centsToAmount } from '../utils/money'
 import { buildSkuDisplayTextFromSnapshot } from '../utils/sku'
 import { getImageUrl } from '../utils/image'
 import { copyText } from '../utils/clipboard'
-import { hostedRechargeTier, orderProductGroups, singleRechargeItem } from '../utils/orderPresentation'
+import { hostedRechargeTier, orderPlanLabel, orderProductGroups, orderRechargeRegion, singleRechargeItem } from '../utils/orderPresentation'
 
 interface ManualFormSnapshotField {
   key: string
@@ -254,6 +254,9 @@ export function useOrderDisplayHelpers(order: Ref<any>) {
   }
 
   const orderItemSkuText = (item: any) => {
+    if (item && orderRechargeRegion(item, appStore.locale)) {
+      return orderPlanLabel(item, appStore.locale, t('hostedRecharge.oneMonth'))
+    }
     return buildSkuDisplayTextFromSnapshot(item?.sku_snapshot, {
       locale: appStore.locale,
       fallback: t('productDetail.skuFallback'),

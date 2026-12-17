@@ -21,12 +21,12 @@
       </div>
     </div>
     <div class="mt-3 flex flex-wrap items-center justify-between gap-3 border-t pt-4">
-      <div v-if="summaryItem" class="flex min-w-0 items-center gap-2 sm:gap-3">
+      <div v-if="summaryItem" class="flex min-w-0 flex-[1_1_10rem] items-center gap-2 sm:gap-3">
         <div v-if="orderItemImage(summaryItem)" class="size-11 shrink-0 overflow-hidden rounded-xl bg-secondary sm:size-12">
           <SmartImage :src="orderItemImage(summaryItem)" alt="" img-class="size-full object-contain" />
         </div>
         <div class="min-w-0">
-          <div class="break-words font-semibold tracking-tight sm:text-lg">{{ productTitle }}</div>
+          <OrderItemTitle :item="summaryItem" :title="productTitle" class="font-semibold tracking-tight sm:text-lg" />
           <div class="mt-1 flex flex-wrap gap-x-2 text-xs text-muted-foreground">
             <span>{{ fulfillmentTypeLabelText(summaryItem.fulfillment_type) }}</span>
             <span>× {{ summaryItem.quantity }}</span>
@@ -84,7 +84,7 @@
                 <SmartImage :src="orderItemImage(item)" :alt="getLocalizedText(item.title)" img-class="h-full w-full object-cover" />
               </div>
               <div class="min-w-0 space-y-1 text-xs text-muted-foreground">
-                <div class="text-base font-medium text-foreground">{{ getLocalizedText(item.title) }}</div>
+                <OrderItemTitle :item="item" :title="getLocalizedText(item.title)" class="text-base font-medium text-foreground" />
                 <div v-if="orderItemSkuText(item)">{{ t('orderDetail.itemSkuLabel') }} {{ orderItemSkuText(item) }}</div>
                 <div class="flex flex-wrap gap-x-3 gap-y-1">
                   <span>{{ t('orderDetail.quantityLabel') }} × {{ item.quantity }}</span>
@@ -188,6 +188,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import ResellerCopyButton from './reseller-console/ResellerCopyButton.vue'
 import OrderInvoiceDownload from './OrderInvoiceDownload.vue'
+import OrderItemTitle from './OrderItemTitle.vue'
 import SmartImage from './SmartImage.vue'
 import { useOrderDisplayHelpers } from '../composables/useOrderDisplayHelpers'
 import { orderPlanLabel, orderReceipt, type OrderDisplayData } from '../utils/orderPresentation'

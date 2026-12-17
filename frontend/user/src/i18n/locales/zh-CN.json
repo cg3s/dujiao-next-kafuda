@@ -1905,6 +1905,7 @@
     "createdAtLabel": "下单时间",
     "amountTitle": "金额明细",
     "specification": "商品规格",
+    "rechargeRegion": "充值地区",
     "amountOriginal": "原始金额",
     "amountDiscount": "礼券金额",
     "amountTotal": "实付金额",

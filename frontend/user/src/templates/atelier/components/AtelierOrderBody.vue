@@ -35,7 +35,7 @@
                     <SmartImage :src="orderItemImage(item)" :alt="getLocalizedText(item.title)" img-class="h-full w-full object-cover" />
                   </div>
                   <div class="min-w-0">
-                    <div class="font-semibold text-foreground">{{ getLocalizedText(item.title) }}</div>
+                    <OrderItemTitle :item="item" :title="getLocalizedText(item.title)" class="font-semibold text-foreground" />
                     <div class="mt-0.5 text-xs text-muted-foreground">{{ t('orderDetail.quantityLabel') }}：{{ item.quantity }}</div>
                     <div v-if="orderItemSkuText(item)" class="mt-0.5 text-xs text-muted-foreground">
                       {{ t('orderDetail.itemSkuLabel') }}：{{ orderItemSkuText(item) }}
@@ -249,7 +249,7 @@
               <SmartImage :src="orderItemImage(item)" :alt="getLocalizedText(item.title)" img-class="h-full w-full object-cover" />
             </div>
             <div class="min-w-0">
-              <div class="text-[15px] font-semibold text-foreground">{{ getLocalizedText(item.title) }}</div>
+              <OrderItemTitle :item="item" :title="getLocalizedText(item.title)" class="text-[15px] font-semibold text-foreground" />
               <div class="mt-0.5 text-xs text-muted-foreground">{{ t('orderDetail.quantityLabel') }}：{{ item.quantity }}</div>
               <div v-if="orderItemSkuText(item)" class="mt-0.5 text-xs text-muted-foreground">
                 {{ t('orderDetail.itemSkuLabel') }}：{{ orderItemSkuText(item) }}
@@ -408,6 +408,7 @@ import { Badge, type BadgeVariants } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import SmartImage from '../../../components/SmartImage.vue'
+import OrderItemTitle from '../../../components/OrderItemTitle.vue'
 
 withDefaults(defineProps<{
   order: any
