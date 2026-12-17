@@ -97,12 +97,22 @@ func (s *Store) failed(ticketID uint) *gorm.DB {
 }
 
 func (s *Store) FailedCount(ticketID uint) (int64, error) {
-	var count int64
-	err := s.failed(ticketID).Count(&count).Error
-	return count, err
+	var buyer, ops int64
+	if err := s.failed(ticketID).Count(&buyer).Error; err != nil {
+		return 0, err
+	}
+	if err := s.failedAlerts(ticketID).Count(&ops).Error; err != nil {
+		return 0, err
+	}
+	return buyer + ops, nil
 }
 
 func (s *Store) RetryFailed(ticketID uint, now time.Time) error {
+	if err := s.failedAlerts(ticketID).Updates(map[string]any{
+		"next_attempt_at": now.UTC(), "attempts": 0, "lease_version": gorm.Expr("lease_version + 1"),
+	}).Error; err != nil {
+		return err
+	}
 	return s.failed(ticketID).Updates(map[string]any{
 		"next_attempt_at": now.UTC(), "attempts": 0, "lease_version": gorm.Expr("lease_version + 1"),
 	}).Error

@@ -59,7 +59,7 @@ func setup(t *testing.T) (*gorm.DB, *ticket.Module, *mailer) {
 	conn.SetMaxOpenConns(1)
 	t.Cleanup(func() { _ = conn.Close() })
 	require.NoError(t, db.AutoMigrate(&settingsstore.SettingRecord{}, &admin.Admin{}, &order.Order{}, &order.OrderItem{}, &fulfillment.Fulfillment{},
-		&d.Ticket{}, &d.Active{}, &d.Event{}, &d.Message{}, &d.Note{}, &d.Read{}, &d.Request{}, &d.Outbox{}))
+		&d.OperatorAlert{}, &d.Attachment{}, &d.Ticket{}, &d.Active{}, &d.Event{}, &d.Message{}, &d.Note{}, &d.Read{}, &d.Request{}, &d.Outbox{}))
 	orders := orderstore.New(db, "test-order-secret")
 	station := uint(14)
 	parent := uint(1)

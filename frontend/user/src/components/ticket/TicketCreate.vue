@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, toRef, watch } from 'vue'
+import { computed, ref, shallowRef, toRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronDown, Send, ShieldCheck } from 'lucide-vue-next'
 import { Button } from '../ui/button'
@@ -7,9 +7,19 @@ import { useOrderDisplayHelpers } from '../../composables/useOrderDisplayHelpers
 import { ticketAPI, type TicketScope } from '../../api/ticket'
 import { orderRechargeRegion, type OrderDisplayData, type OrderDisplayItem } from '../../utils/orderPresentation'
 import { isSingleItemDirectType } from '../../utils/directPurchase'
-import { allowedCategories, ticketRequestKey, ticketTargets, ticketTextError, wholeOrder, type TicketCategory, type TicketTargetOption } from '../../utils/ticket'
+import { allowedCategories, ticketRequestKey, ticketTargets, ticketTextError, wholeOrder, type TicketCategory, type TicketHours as SupportHours, type TicketTargetOption } from '../../utils/ticket'
+import TicketImagePicker from './TicketImagePicker.vue'
+import TicketHours from './TicketHours.vue'
 
-const props = defineProps<{ scope: TicketScope; order: OrderDisplayData; categories: TicketCategory[]; targets?: TicketTargetOption[]; related?: string }>()
+const props = defineProps<{
+  scope: TicketScope
+  order: OrderDisplayData
+  categories: TicketCategory[]
+  targets?: TicketTargetOption[]
+  related?: string
+  hours?: SupportHours
+  attachmentsEnabled?: boolean
+}>()
 const emit = defineEmits<{ open: [ticketNo: string] }>()
 const { t, locale } = useI18n()
 const { getLocalizedText, orderItemSkuText, statusLabel, formatMoney, formatDate, groups } = useOrderDisplayHelpers(toRef(props, 'order'))
@@ -18,6 +28,8 @@ const targetIndex = ref(-1)
 const categories = computed(() => allowedCategories(props.categories, targets.value[targetIndex.value]))
 const category = ref<TicketCategory>()
 const body = ref('')
+const images = shallowRef<File[]>([])
+const checking = ref(false)
 const sending = ref(false)
 const error = ref('')
 const duplicate = ref('')
@@ -34,8 +46,15 @@ watch([category, targetIndex], () => {
   error.value = ''
 })
 
+watch(() => props.attachmentsEnabled, enabled => {
+  if (!enabled && images.value.length) {
+    images.value = []
+    error.value = t('tickets.images.disabled')
+  }
+})
+
 async function create() {
-  if (sending.value || !category.value) return
+  if (sending.value || checking.value || !category.value) return
   const invalid = ticketTextError(body.value, true)
   if (invalid) {
     error.value = t('tickets.' + invalid)
@@ -46,7 +65,7 @@ async function create() {
   const { target_type, target_id } = targets.value[targetIndex.value] ?? wholeOrder
   const payload = { category: category.value, target_type, target_id, body: body.value.trim(), related_ticket_no: props.related || undefined }
   try {
-    const result = await ticketAPI(props.scope).create({ ...payload, request_id: requestKey(payload) })
+    const result = await ticketAPI(props.scope).create({ ...payload, request_id: requestKey(payload, images.value) }, images.value)
     if (result.duplicate) duplicate.value = result.ticket_no
     else emit('open', result.ticket_no)
   } catch (e) {
@@ -60,6 +79,7 @@ async function create() {
 <template>
   <form class="flex min-h-0 flex-1 flex-col" @submit.prevent="create">
     <div class="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6">
+      <TicketHours :hours="hours" />
       <details class="rounded-2xl bg-muted/60 p-4 text-sm">
         <summary class="flex cursor-pointer items-center gap-2 font-medium">
           <span class="flex-1 truncate">{{ groups[0]?.items[0] ? product(groups[0].items[0]) : t('orderDetail.title') }}</span>
@@ -106,7 +126,8 @@ async function create() {
           class="mt-2 block w-full resize-y rounded-xl border bg-background p-3 text-base font-normal focus-visible:outline-primary sm:text-sm"
           :placeholder="t('tickets.hints.' + (category || 'other'))" />
       </label>
-      <p class="flex gap-2 text-xs leading-relaxed text-muted-foreground"><ShieldCheck class="size-4 shrink-0" />{{ t('tickets.safety') }}</p>
+      <TicketImagePicker v-if="attachmentsEnabled" v-model="images" v-model:checking="checking" :disabled="sending" />
+      <p class="flex gap-2 text-xs leading-relaxed text-muted-foreground"><ShieldCheck class="size-4 shrink-0" />{{ t(attachmentsEnabled ? 'tickets.images.safety' : 'tickets.safety') }}</p>
       <p v-if="scope.guest" class="text-xs text-muted-foreground">{{ t('tickets.guestHint') }}</p>
     </div>
     <div class="shrink-0 space-y-3 border-t p-4 sm:px-6">
@@ -115,7 +136,7 @@ async function create() {
         <p role="status" class="text-sm">{{ t('tickets.duplicate') }}</p>
         <Button type="button" class="w-full rounded-full" @click="emit('open', duplicate)">{{ t('tickets.view') }} · {{ duplicate }}</Button>
       </template>
-      <Button v-else type="submit" class="h-11 w-full rounded-full" :disabled="sending || !category || !body.trim()">
+      <Button v-else type="submit" class="h-11 w-full rounded-full" :disabled="sending || checking || !category || !body.trim()">
         <Send />{{ t('tickets.submit') }}
       </Button>
     </div>

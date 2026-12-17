@@ -524,6 +524,14 @@ func (s NotificationSceneSetting) IsSceneEnabled(eventType string) bool {
 // TemplateByEvent 获取事件模板
 func (s NotificationTemplatesSetting) TemplateByEvent(eventType string) NotificationSceneTemplate {
 	switch strings.ToLower(strings.TrimSpace(eventType)) {
+	case constants.NotificationEventTicketActivity:
+		// The three activity switches live with ticket settings. Only the
+		// public ticket reference is included in an operator notification.
+		return NotificationSceneTemplate{
+			ZHCN: NotificationLocalizedTemplate{Title: "{{headline}}", Body: "请前往后台工单管理查看工单 {{ticket_no}}。"},
+			ZHTW: NotificationLocalizedTemplate{Title: "{{headline}}", Body: "請前往後台工單管理查看工單 {{ticket_no}}。"},
+			ENUS: NotificationLocalizedTemplate{Title: "{{headline}}", Body: "Open ticket {{ticket_no}} in the support dashboard."},
+		}
 	case constants.NotificationEventWalletRechargeSuccess:
 		return s.WalletRechargeSuccess
 	case constants.NotificationEventOrderPaidSuccess:

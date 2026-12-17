@@ -2,13 +2,14 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { CheckCheck, ChevronLeft, ChevronRight, Clock3, Flag, Inbox, RefreshCw, Search, Settings2, SlidersHorizontal } from 'lucide-vue-next'
-import { ticketAPI, ticketCategories, ticketQueues, ticketStates, type TicketList, type TicketQueue } from '@/api/tickets'
+import { ChartNoAxesColumn, CheckCheck, ChevronLeft, ChevronRight, Clock3, Flag, Inbox, RefreshCw, Search, Settings2, SlidersHorizontal } from 'lucide-vue-next'
+import { ticketAPI, ticketCategories, ticketQueues, ticketStates, type TicketCategory, type TicketList, type TicketQueue } from '@/api/tickets'
 import { useAdminAuthStore } from '@/stores/auth'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { formatDate } from '@/utils/format'
 import TicketConversation from './components/TicketConversation.vue'
+import TicketStatistics from './components/TicketStatistics.vue'
 
 const route = useRoute()
 const auth = useAdminAuthStore()
@@ -21,6 +22,7 @@ const emptyFilters = () => ({
 const filters = reactive(emptyFilters())
 const applied = ref(emptyFilters())
 const expanded = ref(false)
+const statistics = ref(false)
 const page = ref(1)
 const size = 20
 const pages = computed(() => Math.max(1, Math.ceil((data.value?.total ?? 0) / size)))
@@ -68,6 +70,14 @@ function search() {
   load(1, true)
 }
 
+function drillDown(from: string, to: string, category: TicketCategory | '', overdue: boolean) {
+  Object.assign(filters, emptyFilters(), { from, to, category })
+  applied.value = { ...filters }
+  statistics.value = false
+  expanded.value = true
+  switchQueue(overdue ? 'overdue' : 'all')
+}
+
 function switchQueue(next: TicketQueue) {
   queue.value = next
   applied.value.status = ''
@@ -105,13 +115,23 @@ onUnmounted(() => {
         <span class="size-1.5 rounded-full" :class="data.mode === 'open' ? 'bg-emerald-500' : data.mode === 'paused' ? 'bg-amber-500' : 'bg-muted-foreground'" />
         {{ t('tickets.mode.' + data.mode) }}
       </span>
-      <Button variant="outline" size="sm" class="ml-auto" :disabled="busy" @click="load()">
-        <RefreshCw :class="{ 'animate-spin': busy }" />{{ t('admin.common.refresh') }}
-      </Button>
-      <Button v-if="auth.hasPermission('GET:/admin/settings/tickets')" as-child variant="outline" size="sm">
-        <router-link to="/settings/tickets"><Settings2 />{{ t('tickets.settings') }}</router-link>
-      </Button>
+      <span v-if="data?.hours?.enabled" class="text-xs text-muted-foreground">
+        {{ t(data.hours.open ? 'tickets.service.online' : 'tickets.service.offline') }} · {{ data.hours.start }}–{{ data.hours.end }} ({{ data.hours.timezone }})
+      </span>
+      <div class="ml-auto flex flex-wrap items-center gap-2">
+        <Button v-if="auth.hasPermission('GET:/admin/ticket-statistics')" size="sm" :variant="statistics ? 'secondary' : 'outline'"
+          :aria-expanded="statistics" @click="statistics = !statistics">
+          <ChartNoAxesColumn />{{ t('tickets.stats.title') }}
+        </Button>
+        <Button variant="outline" size="sm" :disabled="busy" @click="load()">
+          <RefreshCw :class="{ 'animate-spin': busy }" />{{ t('admin.common.refresh') }}
+        </Button>
+        <Button v-if="auth.hasPermission('GET:/admin/settings/tickets')" as-child variant="outline" size="sm">
+          <router-link to="/settings/tickets"><Settings2 />{{ t('tickets.settings') }}</router-link>
+        </Button>
+      </div>
     </header>
+    <TicketStatistics v-if="statistics" @select="drillDown" />
     <p v-if="data && data.mode !== 'open'" class="rounded-lg border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
       {{ t('tickets.config.' + data.mode) }}
     </p>
@@ -120,7 +140,8 @@ onUnmounted(() => {
         <Button v-for="key in ticketQueues" :key="key" :aria-pressed="queue === key"
           :variant="queue === key ? 'default' : 'ghost'" size="sm" @click="switchQueue(key)">
           {{ t('tickets.queue.' + key) }}
-          <span class="rounded px-1.5 font-mono text-xs" :class="queue === key ? 'bg-primary-foreground/15' : 'bg-muted'">
+          <span class="rounded px-1.5 font-mono text-xs" :class="queue === key ? 'bg-primary-foreground/15'
+            : key === 'overdue' && data?.counts?.overdue ? 'bg-destructive/10 text-destructive' : 'bg-muted'">
             {{ data?.counts?.[key] ?? 0 }}
           </span>
         </Button>
@@ -195,7 +216,9 @@ onUnmounted(() => {
             <span v-if="row.product" class="block break-all text-xs text-muted-foreground">{{ row.order_no }}</span>
             <span class="flex flex-wrap items-center justify-between gap-1 text-xs text-muted-foreground">
               <span>{{ data.agents?.find(a => a.id === row.assignee_id)?.username || (row.assignee_id ? '#' + row.assignee_id : t('tickets.unassigned')) }}</span>
-              <span v-if="row.waiting_since" class="inline-flex items-center gap-1"><Clock3 class="size-3" />{{ elapsed(row.waiting_since) }}</span>
+              <span v-if="row.waiting_since" class="inline-flex items-center gap-1" :class="{ 'font-semibold text-destructive': row.overdue }">
+                <Clock3 class="size-3" />{{ row.overdue ? t('tickets.queue.overdue') + ' · ' : '' }}{{ elapsed(row.waiting_since) }}
+              </span>
             </span>
             <time class="block text-xs text-muted-foreground">{{ formatDate(row.last_message_at) }}</time>
           </button>

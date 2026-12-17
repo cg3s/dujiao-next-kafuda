@@ -27,6 +27,7 @@ type Command struct {
 	Action     string `json:"action"`
 	Priority   string `json:"priority"`
 	AssigneeID uint   `json:"assignee_id"`
+	images     []domain.Attachment
 }
 type Result struct {
 	TicketNo  string `json:"ticket_no"`
@@ -66,11 +67,17 @@ func (x access) replay(db contract.Store, r domain.Request) (*Result, error) {
 }
 
 func (s *Service) Execute(a Actor, ref Ref, op string, c Command) (Result, error) {
-	var out Result
 	x, err := s.authorize(a)
 	if err != nil {
-		return out, err
+		return Result{}, err
 	}
+	return s.execute(x, ref, op, c, nil)
+}
+
+func (s *Service) execute(x access, ref Ref, op string, c Command, raw [][]byte) (Result, error) {
+	var out Result
+	var err error
+	a := x.actor
 	if x.cfg.Mode == "off" {
 		return out, ErrUnavailable
 	}
@@ -81,11 +88,20 @@ func (s *Service) Execute(a Actor, ref Ref, op string, c Command) (Result, error
 	c.Reason = strings.TrimSpace(c.Reason)
 	now := s.now()
 	role, id := a.identity()
-	req := domain.Request{Key: digest([]any{site, role, id, x.scope.OrderID, ref, op, c.RequestID}), Hash: digest(c), CreatedAt: now}
+	req := domain.Request{Key: digest([]any{site, role, id, x.scope.OrderID, ref, op, c.RequestID}), Hash: commandHash(c, raw), CreatedAt: now}
 	if prior, e := x.replay(s.Store, req); e != nil {
 		return out, e
 	} else if prior != nil {
 		return *prior, nil
+	}
+
+	// Image decoding can be expensive. Complete it outside SQLite's write
+	// transaction and skip it entirely for an idempotent retry.
+	if len(raw) != 0 {
+		c.images, err = prepareImages(raw)
+		if err != nil {
+			return out, err
+		}
 	}
 
 	var agents []Agent
@@ -108,6 +124,11 @@ func (s *Service) Execute(a Actor, ref Ref, op string, c Command) (Result, error
 		}
 		if e != nil {
 			return e
+		}
+		if len(c.images) > 0 && op != "notes" {
+			if e = tx.AddAttachments(t.ID, t.LastSeq, 0, c.images); e != nil {
+				return e
+			}
 		}
 		req.TicketID = t.ID
 		return tx.AddRequest(&req)
@@ -195,6 +216,15 @@ func (x access) message(tx contract.Store, t *domain.Ticket, body string, now ti
 	if role == domain.RoleStaff && x.cfg.EmailEnabled {
 		return tx.Enqueue(&domain.Outbox{TicketID: t.ID, Seq: t.LastSeq, Status: t.Status, Channel: "email", NextAttemptAt: &now, CreatedAt: now})
 	}
+	if role == domain.RoleUser {
+		kind := "reply"
+		if t.LastSeq == 1 {
+			kind = "created"
+		}
+		if slices.Contains(x.cfg.OpsEvents, kind) {
+			return tx.QueueAlert(&domain.OperatorAlert{TicketID: t.ID, Seq: t.LastSeq, Kind: kind, NextAttemptAt: &now, CreatedAt: now})
+		}
+	}
 	return nil
 }
 
@@ -262,8 +292,14 @@ func (x access) change(tx contract.Store, t *domain.Ticket, c Command, op string
 		if err := validateText(c.Body, 1, 2000); err != nil {
 			return err
 		}
-		if err := tx.AddNote(&domain.Note{TicketID: t.ID, ActorID: id, Body: c.Body, CreatedAt: now}); err != nil {
+		note := &domain.Note{TicketID: t.ID, ActorID: id, Body: c.Body, CreatedAt: now}
+		if err := tx.AddNote(note); err != nil {
 			return err
+		}
+		if len(c.images) > 0 {
+			if err := tx.AddAttachments(t.ID, 0, note.ID, c.images); err != nil {
+				return err
+			}
 		}
 		event.Action = "note"
 	case "close":
@@ -352,7 +388,7 @@ func (s *Service) Retry(a Actor, ref Ref) error {
 	if err != nil {
 		return err
 	}
-	if x.cfg.Mode == "off" || !x.cfg.EmailEnabled {
+	if x.cfg.Mode == "off" || (!x.cfg.EmailEnabled && len(x.cfg.OpsEvents) == 0) {
 		return ErrUnavailable
 	}
 	t, err := x.lookup(s.Store, ref)

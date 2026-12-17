@@ -7,6 +7,7 @@ import { MessagesSquare, RefreshCw } from 'lucide-vue-next'
 import PanelHeading from '../../components/shared/PanelHeading.vue'
 import TicketList from '../../components/ticket/TicketList.vue'
 import TicketDialog from '../../components/ticket/TicketDialog.vue'
+import TicketHours from '../../components/ticket/TicketHours.vue'
 import { Button } from '../../components/ui/button'
 import { useTicketList } from '../../composables/useTicketList'
 import { useTicketStore } from '../../stores/ticket'
@@ -52,6 +53,7 @@ useEventListener(window, 'storage', event => {
       </template>
     </PanelHeading>
     <p v-if="app.config?.tickets?.mode === 'paused'" role="status" class="text-sm text-muted-foreground">{{ t('tickets.paused') }}</p>
+    <TicketHours :hours="data?.hours" />
     <div class="rounded-2xl border bg-card p-4 sm:p-5">
       <div class="mb-2 flex flex-wrap gap-1.5">
         <button v-for="key in ticketFilters" :key="key" type="button" :aria-pressed="key === filter"

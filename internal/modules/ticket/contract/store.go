@@ -24,6 +24,8 @@ type Scope struct {
 
 type Filter struct {
 	Scope
+	Cutoffs
+	FromDate, ToDate                                     string
 	Status, Queue, Category, Priority, OrderNo, TicketNo string
 	AssigneeID                                           uint
 	From, To                                             *time.Time // [From,To) on created_at
@@ -39,6 +41,8 @@ type Page struct {
 // Reads return (nil, nil) when no matching row exists. Operations on private
 // child records require the caller to authorize the parent ticket first.
 type Store interface {
+	AttachmentStore
+	OperationsStore
 	WithinTransaction(func(Store) error) error
 	List(Filter) (*Page, error)
 	ByID(site string, id uint) (*domain.Ticket, error)

@@ -75,11 +75,12 @@ type Message struct {
 func (Message) TableName() string { return "support_ticket_messages" }
 
 type Note struct {
-	ID        uint      `gorm:"primaryKey" json:"id"`
-	TicketID  uint      `gorm:"not null;index" json:"ticket_id"`
-	ActorID   uint      `gorm:"not null" json:"actor_id"`
-	Body      string    `gorm:"type:text;not null" json:"body"`
-	CreatedAt time.Time `json:"created_at"`
+	Attachments []AttachmentInfo `gorm:"-" json:"attachments,omitempty"`
+	ID          uint             `gorm:"primaryKey" json:"id"`
+	TicketID    uint             `gorm:"not null;index" json:"ticket_id"`
+	ActorID     uint             `gorm:"not null" json:"actor_id"`
+	Body        string           `gorm:"type:text;not null" json:"body"`
+	CreatedAt   time.Time        `json:"created_at"`
 }
 
 func (Note) TableName() string { return "support_ticket_notes" }

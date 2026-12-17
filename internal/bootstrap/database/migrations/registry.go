@@ -123,6 +123,8 @@ func AutoMigrate() error {
 		&ticketdomain.Read{},
 		&ticketdomain.Request{},
 		&ticketdomain.Outbox{},
+		&ticketdomain.Attachment{},
+		&ticketdomain.OperatorAlert{},
 	); err != nil {
 		return err
 	}

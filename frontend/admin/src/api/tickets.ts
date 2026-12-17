@@ -2,16 +2,73 @@ import { api } from './client'
 
 export const ticketCategories = ['payment', 'direct', 'delivery', 'invoice', 'refund', 'other'] as const
 export const ticketStates = ['pending', 'processing', 'waiting_customer', 'resolved', 'closed'] as const
-export const ticketQueues = ['pending', 'mine', 'waiting_customer', 'resolved', 'closed', 'all'] as const
+export const ticketQueues = ['pending', 'mine', 'overdue', 'waiting_customer', 'resolved', 'closed', 'all'] as const
 export type TicketQueue = typeof ticketQueues[number]
-type Category = typeof ticketCategories[number]
+export type TicketCategory = typeof ticketCategories[number]
 type Mode = 'off' | 'open' | 'paused'
 
-export interface TicketSettings {
+export interface TicketImage {
+  id: number
+  mime: 'image/png' | 'image/jpeg'
+  size: number
+  width: number
+  height: number
+}
+
+export interface QuickReply {
+  title: string
+  category: TicketCategory | ''
+  body: string
+}
+
+export interface TicketHours {
+  enabled: boolean
+  timezone: string
+  weekdays: number[]
+  start: string
+  end: string
+}
+
+export const ticketEvents = ['created', 'reply', 'overdue'] as const
+export interface TicketServiceSettings {
+  attachments_enabled: boolean
+  attachment_retention_days: number
+  hours: TicketHours
+  response_minutes: number
+  urgent_minutes: number
+  ops_events: (typeof ticketEvents[number])[]
+  quick_replies: QuickReply[]
+}
+
+interface TicketOptions {
+  attachments_enabled?: boolean
+  quick_replies?: QuickReply[]
+  hours?: TicketHours & { open: boolean; next_open_at?: string }
+}
+
+export interface TicketMetric {
+  total: number
+  waiting: number
+  overdue: number
+  resolved: number
+  reopened: number
+  first_response_minutes: number | null
+  resolution_minutes: number | null
+}
+
+export interface TicketStatistics {
+  from: string
+  to: string
+  timezone: string
+  total: TicketMetric
+  items: (TicketMetric & { category: TicketCategory })[]
+}
+
+export interface TicketSettings extends TicketServiceSettings {
   mode: Mode
   member_enabled: boolean
   guest_enabled: boolean
-  categories: Category[]
+  categories: TicketCategory[]
   auto_close_hours: number
   email_enabled: boolean
   gray: boolean
@@ -28,7 +85,7 @@ export interface Ticket {
   user_id: number
   target_type: 'order' | 'child' | 'item'
   target_id: number
-  category: Category
+  category: TicketCategory
   product: string
   status: typeof ticketStates[number]
   priority: 'normal' | 'urgent'
@@ -39,13 +96,15 @@ export interface Ticket {
   last_message_at: string
   created_at: string
   waiting_since?: string
+  due_at?: string
+  overdue?: boolean
   first_response_at?: string
   close_due_at?: string
   closed_at?: string
   close_reason?: string
 }
 
-export interface TicketList {
+export interface TicketList extends TicketOptions {
   mode: Mode
   items: Ticket[]
   total: number
@@ -55,6 +114,7 @@ export interface TicketList {
 }
 
 export interface TicketMessage {
+  attachments?: TicketImage[]
   seq: number
   body: string
   role: 'user' | 'staff' | 'system'
@@ -67,10 +127,10 @@ interface MessagePage {
   has_more: boolean
 }
 
-export interface TicketDetail extends MessagePage {
+export interface TicketDetail extends MessagePage, TicketOptions {
   mode: Mode
   ticket: Ticket
-  notes: { body: string; actor_id: number; created_at: string }[]
+  notes: { body: string; actor_id: number; created_at: string; attachments?: TicketImage[] }[]
   events: { action: string; role: TicketMessage['role']; actor_id: number; reason?: string; created_at: string; from?: string; to?: string }[]
   failed_notifications: number
   order?: {
@@ -95,8 +155,18 @@ export const ticketAPI = {
     (await api.get(base + '/' + id)).data.data,
   earlier: async (id: number, before_seq: number): Promise<MessagePage> =>
     (await api.get(base + '/' + id + '/messages', { params: { before_seq } })).data.data,
-  submit: (id: number, action: TicketAction, body: Record<string, string | number>) =>
-    api.post(base + '/' + id + '/' + action, body),
+  submit: (id: number, action: TicketAction, body: Record<string, string | number>, images: File[] = []) => {
+    const url = base + '/' + id + '/' + action
+    if (!images.length) return api.post(url, body)
+    const form = new FormData()
+    form.append('payload', JSON.stringify(body))
+    for (const file of images) form.append('images', file, file.type === 'image/png' ? 'image.png' : 'image.jpg')
+    return api.post(url, form)
+  },
+  image: async (id: number, imageID: number): Promise<Blob> =>
+    (await api.get(base + '/' + id + '/attachments/' + imageID, { blob: true })).data,
+  statistics: async (params: { from?: string; to?: string }): Promise<TicketStatistics> =>
+    (await api.get('/admin/ticket-statistics', { params })).data.data,
   read: (id: number, seq: number) => api.post(base + '/' + id + '/read', { seq }),
   retry: (id: number) => api.post(base + '/' + id + '/retry'),
   settings: async (): Promise<TicketSettings> => (await api.get(settings)).data.data,

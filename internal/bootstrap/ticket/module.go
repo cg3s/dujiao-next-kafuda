@@ -32,10 +32,11 @@ type Dependencies struct {
 	Sender   interface {
 		SendCustomEmail(string, string, string) error
 	}
-	Brand      mailbrand.Resolver
-	Kafuda     kf.Store
-	Avanfinity av.DirectStore
-	Quefa      quefa.Store
+	Brand           mailbrand.Resolver
+	NotifyOperators func(context.Context, app.OperatorNotice, []string) ([]string, error)
+	Kafuda          kf.Store
+	Avanfinity      av.DirectStore
+	Quefa           quefa.Store
 }
 
 type Module struct {
@@ -44,7 +45,10 @@ type Module struct {
 }
 
 func New(d Dependencies) *Module {
-	s := app.New(app.Dependencies{Store: gormstore.New(d.DB), Settings: d.Settings, Order: d.order, Progress: d.progress, Agents: d.agents, Notify: d.notify})
+	s := app.New(app.Dependencies{
+		Store: gormstore.New(d.DB), Settings: d.Settings, Order: d.order, Progress: d.progress,
+		Agents: d.agents, Notify: d.notify, NotifyOperators: d.NotifyOperators,
+	})
 	return &Module{Service: s, Handler: tickethttp.New(s)}
 }
 

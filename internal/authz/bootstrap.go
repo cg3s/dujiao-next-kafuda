@@ -136,6 +136,8 @@ func BuiltinRoleSeeds() []RoleSeed {
 			Inherits: []string{"readonly_auditor"},
 			Policies: []Policy{
 				{Object: "/admin/tickets", Action: "GET"},
+				{Object: "/admin/ticket-statistics", Action: "GET"},
+				{Object: "/admin/tickets/:id/attachments/:attachment_id", Action: "GET"},
 				{Object: "/admin/tickets/:id", Action: "GET"},
 				{Object: "/admin/tickets/:id/messages", Action: "GET"},
 				{Object: "/admin/tickets/:id/messages", Action: "POST"},

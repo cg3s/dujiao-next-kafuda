@@ -119,8 +119,16 @@ func (s *Store) List(f contract.Filter) (*contract.Page, error) {
 	}
 	p.Total = p.Counts["all"]
 	if f.AdminID > 0 {
+		var overdue int64
+		if err := q.Session(&gorm.Session{}).Where(overdueSQL, f.Urgent.UTC(), f.Normal.UTC()).Count(&overdue).Error; err != nil {
+			return nil, err
+		}
+		p.Counts["overdue"] = overdue
 		switch f.Queue {
 		case "", "all":
+		case "overdue":
+			q = q.Where(overdueSQL, f.Urgent.UTC(), f.Normal.UTC())
+			p.Total = overdue
 		case "mine":
 			q = q.Where("status = ? AND assignee_id = ?", domain.StatusProcessing, f.AdminID)
 			p.Total = p.Counts["mine"]

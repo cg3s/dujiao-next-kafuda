@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 
 	app "github.com/dujiao-next/internal/modules/ticket/application"
 	"github.com/dujiao-next/internal/modules/ticket/contract"
@@ -25,6 +24,8 @@ func respond(c *gin.Context, data any, err error) {
 	}
 	code, key := response.CodeBadRequest, "error.bad_request"
 	switch {
+	case errors.Is(err, app.ErrAttachmentInvalid):
+		key = "error.ticket_attachment_invalid"
 	case errors.Is(err, app.ErrSensitive):
 		key = "error.ticket_sensitive"
 	case errors.Is(err, app.ErrUnavailable):
@@ -48,7 +49,11 @@ func respond(c *gin.Context, data any, err error) {
 }
 
 func bind(c *gin.Context, v any) bool {
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 64<<10)
+	maxSize := int64(64 << 10)
+	if c.Request.Method == http.MethodPut {
+		maxSize = 1 << 20
+	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxSize)
 	if err := c.ShouldBindJSON(v); err != nil {
 		respond(c, nil, app.ErrInvalid)
 		return false
@@ -58,7 +63,11 @@ func bind(c *gin.Context, v any) bool {
 
 func (h *Handler) settings(c *gin.Context) {
 	if c.Request.Method == http.MethodPut {
-		var cfg app.Config
+		cfg, err := h.s.Config()
+		if err != nil {
+			respond(c, nil, err)
+			return
+		}
 		if !bind(c, &cfg) {
 			return
 		}
@@ -68,6 +77,15 @@ func (h *Handler) settings(c *gin.Context) {
 		}
 	}
 	result, err := h.s.Config()
+	respond(c, result, err)
+}
+
+func (h *Handler) statistics(c *gin.Context) {
+	id, ok := ginutil.GetAdminID(c)
+	if !ok {
+		return
+	}
+	result, err := h.s.Statistics(app.Actor{AdminID: id}, c.Query("from"), c.Query("to"))
 	respond(c, result, err)
 }
 
@@ -133,6 +151,8 @@ func (h *Handler) handle(kind, op string) gin.HandlerFunc {
 		case "detail":
 			result, err := h.s.Detail(c.Request.Context(), a, ref)
 			respond(c, result, err)
+		case "attachment":
+			h.download(c, a, ref)
 		case "history":
 			seq, err := strconv.ParseUint(c.DefaultQuery("before_seq", "0"), 10, 32)
 			if err != nil {
@@ -151,6 +171,10 @@ func (h *Handler) handle(kind, op string) gin.HandlerFunc {
 		case "retry":
 			respond(c, gin.H{}, h.s.Retry(a, ref))
 		default:
+			if c.ContentType() == "multipart/form-data" {
+				h.upload(c, a, ref, op)
+				return
+			}
 			var cmd app.Command
 			if !bind(c, &cmd) {
 				return
@@ -172,18 +196,6 @@ func filter(c *gin.Context) (contract.Filter, error) {
 		}
 		f.AssigneeID = uint(n)
 	}
-	for key, dst := range map[string]**time.Time{"from": &f.From, "to": &f.To} {
-		if raw := c.Query(key); raw != "" {
-			t, e := time.ParseInLocation(time.DateOnly, raw, time.Local)
-			if e != nil {
-				return f, app.ErrInvalid
-			}
-			if key == "to" {
-				t = t.AddDate(0, 0, 1)
-			}
-			t = t.UTC()
-			*dst = &t
-		}
-	}
+	f.FromDate, f.ToDate = c.Query("from"), c.Query("to")
 	return f, nil
 }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onScopeDispose, ref } from 'vue'
+import { computed, nextTick, onMounted, onScopeDispose, ref, shallowRef } from 'vue'
 import { useEventListener } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { Check, ChevronDown, RefreshCw, Send, ShieldCheck } from 'lucide-vue-next'
@@ -10,6 +10,9 @@ import { ticketAPI, type TicketDetail, type TicketScope } from '../../api/ticket
 import { useTicketPolling } from '../../composables/useTicketList'
 import { ticketReplyDraft, ticketRequestKey, ticketTextError, ticketTone } from '../../utils/ticket'
 import { orderStatusLabel } from '../../utils/status'
+import TicketHours from './TicketHours.vue'
+import TicketImage from './TicketImage.vue'
+import TicketImagePicker from './TicketImagePicker.vue'
 
 const props = defineProps<{ ticketNo: string; scope?: TicketScope; canCreate?: boolean }>()
 const emit = defineEmits<{ updated: []; create: [related: string] }>()
@@ -23,6 +26,8 @@ const sending = ref(false)
 const error = ref('')
 const actionError = ref('')
 const draft = ref('')
+const images = shallowRef<File[]>([])
+const checking = ref(false)
 const confirming = ref(false)
 const timeline = ref<HTMLElement>()
 const reply = ticketReplyDraft()
@@ -71,6 +76,11 @@ async function load(toBottom = false) {
       result.has_more = previous.has_more
     }
     if (previous && previous.ticket.version !== result.ticket.version) confirming.value = false
+    if (!result.attachments_enabled && images.value.length) {
+      images.value = []
+      reply.clear()
+      actionError.value = t('tickets.images.disabled')
+    }
     detail.value = result
     error.value = ''
     await nextTick()
@@ -107,7 +117,7 @@ async function older() {
 }
 
 async function submit(close = false) {
-  if (sending.value || loading.value || !ticket.value || ticket.value.status === 'closed') return
+  if (sending.value || checking.value || loading.value || !ticket.value || ticket.value.status === 'closed') return
   const version = ticket.value.version
   const body = draft.value.trim()
   const invalid = !close && ticketTextError(body, false)
@@ -119,8 +129,9 @@ async function submit(close = false) {
   actionError.value = ''
   try {
     if (close) await api.close(props.ticketNo, { version, request_id: closeKey({ version }) })
-    else await api.reply(props.ticketNo, reply.prepare(body, version))
+    else await api.reply(props.ticketNo, reply.prepare(body, version, images.value), images.value)
     reply.clear()
+    images.value = []
     confirming.value = false
     draft.value = ''
     if (!disposed) emit('updated')
@@ -163,6 +174,7 @@ useTicketPolling(() => ticket.value?.status !== 'closed' && !sending.value, !!pr
           {{ formatDate(ticket.closed_at) }} · {{ t('tickets.reason.' + (ticket.close_reason || 'staff')) }}
         </p>
         <p v-if="scope?.guest" class="mt-1 text-xs text-muted-foreground">{{ t('tickets.guestHint') }}</p>
+        <TicketHours v-if="ticket.status !== 'closed'" class="mt-3" :hours="detail.hours" />
         <details class="mt-3 border-t pt-3 text-xs">
           <summary class="flex cursor-pointer items-center gap-2">
             <span class="flex-1 truncate font-medium">{{ ticket.product || t('orderDetail.title') }}</span>
@@ -195,11 +207,15 @@ useTicketPolling(() => ticket.value?.status !== 'closed' && !sending.value, !!pr
           </div>
           <p class="max-w-[90%] whitespace-pre-wrap rounded-2xl px-4 py-3 text-sm leading-relaxed wrap-anywhere"
             :class="message.role === 'user' ? 'rounded-tr-sm bg-primary text-primary-foreground' : 'rounded-tl-sm border bg-card'">{{ message.body }}</p>
+          <div v-if="message.attachments?.length" class="flex flex-wrap gap-1.5" :class="{ 'justify-end': message.role === 'user' }">
+            <TicketImage v-for="(image, index) in message.attachments" :key="image.id" :index="index"
+              :fetch-image="() => api.attachment(ticketNo, image.id)" />
+          </div>
         </li>
       </ol>
     </div>
 
-    <footer class="max-h-[46%] shrink-0 space-y-3 overflow-y-auto border-t px-4 py-3 sm:px-6">
+    <footer class="shrink-0 space-y-3 overflow-y-auto border-t px-4 py-3 sm:px-6" :class="images.length ? 'max-h-[58%]' : 'max-h-[46%]'">
       <p v-if="actionError" role="alert" class="text-sm text-destructive">{{ actionError }}</p>
       <template v-if="ticket.status === 'closed'">
         <p v-if="draft" class="whitespace-pre-wrap text-sm wrap-anywhere">{{ t('tickets.unsent') }} · {{ draft }}</p>
@@ -218,12 +234,13 @@ useTicketPolling(() => ticket.value?.status !== 'closed' && !sending.value, !!pr
         <textarea v-model="draft" rows="2" :disabled="sending" autocomplete="off" :aria-label="t('tickets.reply')"
           class="block w-full resize-none rounded-xl border bg-background p-3 text-base focus-visible:outline-primary sm:text-sm"
           :placeholder="t('tickets.replyHint')" />
-        <p class="text-xs leading-relaxed text-muted-foreground">{{ t('tickets.safety') }}</p>
+        <TicketImagePicker v-if="detail.attachments_enabled" v-model="images" v-model:checking="checking" :disabled="sending" />
+        <p class="text-xs leading-relaxed text-muted-foreground">{{ t(detail.attachments_enabled ? 'tickets.images.safety' : 'tickets.safety') }}</p>
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <Button type="button" variant="ghost" size="sm" class="rounded-full" :disabled="sending || loading" @click="confirming = true">
+          <Button type="button" variant="ghost" size="sm" class="rounded-full" :disabled="sending || checking || loading" @click="confirming = true">
             {{ t(ticket.status === 'resolved' ? 'tickets.confirm' : 'tickets.withdraw') }}
           </Button>
-          <Button type="submit" class="rounded-full" :disabled="sending || loading || !draft.trim()">
+          <Button type="submit" class="rounded-full" :disabled="sending || checking || loading || !draft.trim()">
             <Send />{{ t(ticket.status === 'resolved' ? 'tickets.reopen' : 'tickets.reply') }}
           </Button>
         </div>

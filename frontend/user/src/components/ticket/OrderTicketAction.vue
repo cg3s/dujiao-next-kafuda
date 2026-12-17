@@ -80,7 +80,8 @@ watch(data, (result, previous) => {
         <TicketList v-model:page="page" :data="data" :loading="loading" :error="error" @open="open" @refresh="refresh" />
       </div>
       <TicketCreate v-else-if="screen === 'create'" :scope="scope" :order="order" :categories="data.categories"
-        :targets="data.targets" :related="related" @open="open($event); refresh()" />
+        :targets="data.targets" :related="related" :hours="data.hours" :attachments-enabled="data.attachments_enabled"
+        @open="open($event); refresh()" />
       <TicketThread v-else :key="ticketNo" :scope="scope" :ticket-no="ticketNo" :can-create="canCreate"
         @updated="refresh" @create="create" />
       <div v-if="canCreate && screen !== 'create'" class="shrink-0 border-t px-4 py-2 text-center">

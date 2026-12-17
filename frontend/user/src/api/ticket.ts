@@ -1,6 +1,6 @@
 import { userApi } from './client'
 import { withGuestAuth } from './order'
-import type { TicketCategory, TicketFilter, TicketStatus, TicketTarget, TicketTargetOption } from '../utils/ticket'
+import { ticketMessagePayload, type TicketCategory, type TicketFilter, type TicketHours, type TicketStatus, type TicketTarget, type TicketTargetOption } from '../utils/ticket'
 
 export type TicketScope = {
   orderNo: string
@@ -29,9 +29,15 @@ export interface TicketMessage {
   role: 'user' | 'staff' | 'system'
   body: string
   created_at: string
+  attachments?: { id: number; mime: string; size: number; width: number; height: number }[]
 }
 
-export interface TicketPage {
+interface TicketOptions {
+  attachments_enabled?: boolean
+  hours?: TicketHours
+}
+
+export interface TicketPage extends TicketOptions {
   items: Ticket[]
   total: number
   unread_count: number
@@ -45,7 +51,7 @@ interface MessagePage {
   has_more: boolean
 }
 
-export interface TicketDetail extends MessagePage {
+export interface TicketDetail extends MessagePage, TicketOptions {
   ticket: Ticket
   order?: {
     status: string
@@ -86,11 +92,15 @@ export function ticketAPI(scope?: TicketScope) {
   return {
     list: (page = 1, status: TicketFilter = 'all', pageSize = ticketPageSize) =>
       get<TicketPage>(listPath, { page, page_size: pageSize, status: status === 'all' ? undefined : status }),
-    create: (payload: TicketCreation) => post<{ ticket_no: string; duplicate: boolean }>(listPath, payload),
+    create: (payload: TicketCreation, images: File[] = []) =>
+      post<{ ticket_no: string; duplicate: boolean }>(listPath, ticketMessagePayload(payload, images)),
     detail: (no: string) => get<TicketDetail>(path(no)),
     older: (no: string, before: number) => get<MessagePage>(path(no) + '/messages', { before_seq: before }),
     read: (no: string, seq: number) => post(path(no) + '/read', { seq }),
-    reply: (no: string, payload: { request_id: string; version: number; body: string }) => post(path(no) + '/messages', payload),
+    reply: (no: string, payload: { request_id: string; version: number; body: string }, images: File[] = []) =>
+      post(path(no) + '/messages', ticketMessagePayload(payload, images)),
+    attachment: async (no: string, id: number): Promise<Blob> =>
+      (await userApi.get(path(no) + '/attachments/' + id, { ...options(), blob: true })).data,
     close: (no: string, payload: { request_id: string; version: number }) => post(path(no) + '/close', payload),
   }
 }

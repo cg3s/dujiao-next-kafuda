@@ -13,7 +13,11 @@ import (
 // close a conversation if its customer has replied since the scan.
 func (s *Service) Maintain(ctx context.Context) error {
 	cfg, err := s.Config()
-	if err != nil || cfg.Mode == "off" {
+	if err != nil {
+		return err
+	}
+	// Closing intake must not suspend the configured privacy retention period.
+	if err := s.CleanupAttachments(cfg.AttachmentRetentionDays); err != nil || cfg.Mode == "off" {
 		return err
 	}
 	now := s.now()
@@ -75,6 +79,10 @@ func (s *Service) systemUpdate(t domain.Ticket, action, from string, now time.Ti
 // Deliver leases one notification at a time. SMTP runs after the database
 // transaction, and only the current lease holder can acknowledge delivery.
 func (s *Service) Deliver(ctx context.Context) error {
+	return errors.Join(s.deliverBuyer(ctx), s.deliverOperators(ctx))
+}
+
+func (s *Service) deliverBuyer(ctx context.Context) error {
 	for range 20 {
 		if ctx.Err() != nil {
 			return ctx.Err()

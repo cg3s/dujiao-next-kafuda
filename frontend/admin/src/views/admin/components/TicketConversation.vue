@@ -5,10 +5,13 @@ import { ArrowLeft, ChevronDown, Flag, History, LockKeyhole, MailWarning, Messag
 import { ticketAPI, type TicketAction, type TicketDetail, type TicketList, type TicketMessage } from '@/api/tickets'
 import { useAdminAuthStore } from '@/stores/auth'
 import { formatDate } from '@/utils/format'
+import { unsafeTicketText as unsafe } from '@/utils/tickets'
 import { notifySuccess } from '@/utils/notify'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import TicketOrder from './TicketOrder.vue'
+import TicketComposerTools from './TicketComposerTools.vue'
+import TicketAttachments from './TicketAttachments.vue'
 
 const props = defineProps<{
   id: number
@@ -40,6 +43,12 @@ const failed = ref(false)
 const submitting = ref(false)
 const changed = ref(false)
 const drafts = ref({ messages: '', notes: '' })
+const files = ref<{ messages: File[]; notes: File[] }>({ messages: [], notes: [] })
+const canUpload = computed(() => !!data.value?.attachments_enabled)
+const imageBlocked = computed(() => !canUpload.value && tab.value !== 'events' && files.value[tab.value].length > 0)
+const replies = computed(() => (data.value?.quick_replies ?? [])
+  .filter(item => !item.category || item.category === ticket.value?.category)
+  .sort((a, b) => Number(!a.category) - Number(!b.category)))
 const outcome = ref('processing')
 const operation = ref<'assign' | 'priority' | 'close'>()
 const reason = ref('')
@@ -52,8 +61,6 @@ const canPost = computed(() => editable.value && (
 ))
 const body = computed(() => tab.value === 'events' ? '' : drafts.value[tab.value].trim())
 const blocked = computed(() => submitting.value || changed.value || failed.value)
-const sensitive = /(?:access[_-]?token|refresh[_-]?token|session[_-]?token|authorization|password|api[_-]?key|密码|密碼|验证码|驗證碼|口令|密钥|金鑰|cvv|cvc|otp|verification code)["'\s]*(?:[:=：是为為]|\s)\s*["']?\S+|bearer\s+\S+|eyJ[A-Za-z0-9_-]{15,}\.|sk-[A-Za-z0-9_-]{15,}|(?:\d[ -]?){15}\d/i
-const unsafe = (text: string) => sensitive.test(text.replace(/\bDJ[0-9]{16,24}\b/gi, ''))
 const agentName = (id: number) => props.agents.find(a => a.id === id)?.username || (id ? '#' + id : t('tickets.unassigned'))
 const actorName = (row: { role: TicketMessage['role']; actor_id: number }) =>
   row.role === 'staff' ? agentName(row.actor_id) : t('tickets.' + row.role)
@@ -102,7 +109,7 @@ async function refresh(poll = false) {
     const next = await ticketAPI.detail(props.id)
     if (disposed || serial !== request || next.ticket.id !== props.id) return
     if (poll && ticket.value?.version !== next.ticket.version &&
-        (drafts.value.messages.trim() || drafts.value.notes.trim() || operation.value)) {
+        (drafts.value.messages.trim() || drafts.value.notes.trim() || files.value.messages.length || files.value.notes.length || operation.value)) {
       // Keep the draft bound to its original version until the agent checks the update.
       changed.value = true
       return
@@ -148,22 +155,26 @@ function showOperation(key?: typeof operation.value) {
   assignee.value = 0
 }
 
-const attempts = new Map<string, { fingerprint: string; id: string }>()
+const attempts = new Map<string, { fingerprint: string; id: string; images?: File[] }>()
 async function submit(action: TicketAction, fields: Record<string, string | number> = {}) {
   if (!editable.value || !ticket.value || blocked.value || !actionAllowed(action)) return
   const payload = { ...fields, version: ticket.value.version }
   const fingerprint = JSON.stringify(payload)
   const previous = attempts.get(action)
-  const id = previous?.fingerprint === fingerprint ? previous.id
+  const images = action === 'messages' || action === 'notes' ? files.value[action] : undefined
+  const id = previous?.fingerprint === fingerprint && previous.images === images ? previous.id
     : Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('')
-  attempts.set(action, { fingerprint, id })
+  attempts.set(action, { fingerprint, id, images })
   submitting.value = true
   request++
   try {
-    await ticketAPI.submit(props.id, action, { ...payload, request_id: id })
+    await ticketAPI.submit(props.id, action, { ...payload, request_id: id }, images)
     if (disposed) return
     attempts.delete(action)
-    if (action === 'messages' || action === 'notes') drafts.value[action] = ''
+    if (action === 'messages' || action === 'notes') {
+      drafts.value[action] = ''
+      files.value[action] = []
+    }
     if (action === 'messages') outcome.value = 'processing'
     showOperation()
     notifySuccess(t('admin.common.operationSuccess'))
@@ -177,8 +188,15 @@ async function submit(action: TicketAction, fields: Record<string, string | numb
   }
 }
 
+function insertReply(text: string) {
+  if (tab.value !== 'messages' || submitting.value) return
+  const draft = drafts.value.messages
+  const updated = draft ? draft + '\n' + text : text
+  if (updated.length <= 2000) drafts.value.messages = updated
+}
+
 function send() {
-  if (!canPost.value || !body.value || unsafe(body.value) || operation.value) return
+  if (!canPost.value || !body.value || unsafe(body.value) || imageBlocked.value || operation.value) return
   if (tab.value === 'notes') submit('notes', { body: body.value })
   if (tab.value === 'messages') submit('messages', { body: body.value, action: outcome.value })
 }
@@ -247,6 +265,9 @@ onUnmounted(() => {
         <div class="mr-auto">
           <div class="text-sm font-semibold">{{ t('tickets.categories.' + ticket.category) }}</div>
           <p class="mt-1 text-muted-foreground">{{ t('tickets.assignee') }} · {{ agentName(ticket.assignee_id) }}</p>
+          <p v-if="ticket.due_at" class="mt-1" :class="ticket.overdue ? 'font-medium text-destructive' : 'text-muted-foreground'">
+            {{ t(ticket.overdue ? 'tickets.service.pastDue' : 'tickets.service.due', { at: formatDate(ticket.due_at) }) }}
+          </p>
         </div>
         <template v-if="editable && !operation">
           <Button v-if="ticket.status === 'pending' && !ticket.assignee_id && actionAllowed('claim')" size="sm" :disabled="blocked" @click="submit('claim')">
@@ -318,6 +339,7 @@ onUnmounted(() => {
                 </div>
                 <p class="max-w-[90%] whitespace-pre-wrap rounded-xl border px-3.5 py-2.5 text-sm leading-6 [overflow-wrap:anywhere]"
                   :class="msg.role === 'staff' ? 'rounded-tr-sm bg-primary text-primary-foreground' : 'rounded-tl-sm bg-background'">{{ msg.body }}</p>
+                <TicketAttachments v-if="msg.attachments?.length" :id="id" :images="msg.attachments" />
               </article>
             </template>
             <template v-else-if="tab === 'notes'">
@@ -325,6 +347,7 @@ onUnmounted(() => {
               <article v-for="(note, index) in data.notes" :key="index" class="rounded-lg border border-amber-500/30 bg-card p-3">
                 <div class="text-xs text-muted-foreground">{{ agentName(note.actor_id) }} · {{ formatDate(note.created_at) }}</div>
                 <p class="mt-2 whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{{ note.body }}</p>
+                <TicketAttachments v-if="note.attachments?.length" :id="id" :images="note.attachments" />
               </article>
             </template>
             <template v-else>
@@ -344,6 +367,8 @@ onUnmounted(() => {
           </div>
           <form v-else-if="canPost && tab !== 'events' && !operation" :key="tab" class="space-y-2 border-t p-3"
             :class="{ 'border-amber-500/40 bg-amber-500/5': tab === 'notes' }" @submit.prevent="send">
+            <TicketComposerTools v-model:images="files[tab]" :upload="canUpload" :disabled="submitting"
+              :replies="tab === 'messages' ? replies : undefined" :draft="drafts[tab]" @insert="insertReply" />
             <Textarea v-model="drafts[tab]" rows="3" maxlength="2000" :disabled="submitting"
               :aria-label="t('tickets.' + tab)" :placeholder="t(tab === 'notes' ? 'tickets.noteHint' : 'tickets.replyHint')" />
             <div class="flex flex-wrap items-center gap-2 text-xs">
@@ -353,7 +378,7 @@ onUnmounted(() => {
               <span v-if="unsafe(body)" class="text-destructive" role="alert">{{ t('tickets.sensitive') }}</span>
               <span v-else class="text-muted-foreground">{{ body.length }}/2000</span>
               <Button type="submit" size="sm" class="ml-auto" :class="{ 'bg-amber-700 text-white hover:bg-amber-800': tab === 'notes' }"
-                :disabled="blocked || !body || unsafe(body)">
+                :disabled="blocked || !body || unsafe(body) || imageBlocked">
                 <Send v-if="tab === 'messages'" /><LockKeyhole v-else />
                 {{ t(tab === 'notes' ? 'tickets.addNote' : ticket.assignee_id ? 'tickets.send' : 'tickets.claimReply') }}
               </Button>

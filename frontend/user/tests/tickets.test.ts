@@ -2,7 +2,10 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { isExtraMenuLink } from '../src/templates/spotlight/utils/spotlightMenu.ts'
-import { allowedCategories, ticketCategories, ticketEnabled, ticketReplyDraft, ticketRequestKey, ticketTargets, ticketTextError, wholeOrder } from '../src/utils/ticket.ts'
+import {
+  allowedCategories, ticketCategories, ticketEnabled, ticketImageDimensionsValid, ticketImageError, ticketImageLimit,
+  ticketMessagePayload, ticketReplyDraft, ticketRequestKey, ticketSchedule, ticketTargets, ticketTextError, wholeOrder,
+} from '../src/utils/ticket.ts'
 
 test('tickets default to hidden, with existing conversations still accessible during a pause', () => {
   for (const mode of [undefined, null, 'off', 'open', 'paused', 'bogus']) {
@@ -55,6 +58,62 @@ test('an uncertain reply keeps its original version through polling, until edite
   const second = reply.prepare('消息', 4)
   reply.clear()
   assert.notEqual(reply.prepare('消息', 4).request_id, second.request_id)
+})
+
+test('ticket image limits match private attachment storage', () => {
+  assert.equal(ticketImageLimit, 3)
+  assert.equal(ticketImageError(new Blob([], { type: 'image/png' })), 'format')
+  assert.equal(ticketImageError(new Blob(['sample'], { type: 'image/svg+xml' })), 'format')
+  assert.equal(ticketImageError(new Blob(['error'], { type: 'application/json' })), 'format')
+  const max = new Blob([new ArrayBuffer(5 * 1024 * 1024)], { type: 'image/jpeg' })
+  assert.equal(ticketImageError(max), '')
+  assert.equal(ticketImageError(new Blob([max, 'x'], { type: 'image/png' })), 'size')
+  assert.equal(ticketImageDimensionsValid(3840, 2160), true)
+  assert.equal(ticketImageDimensionsValid(8192, 1024), true)
+  assert.equal(ticketImageDimensionsValid(8192, 1025), false)
+  assert.equal(ticketImageDimensionsValid(8193, 1), false)
+  assert.equal(ticketImageDimensionsValid(0, 1), false)
+})
+
+test('send existing JSON without images or a single multipart request without local filenames', () => {
+  const cmd = { request_id: 'test-request', body: 'invoice issue' }
+  assert.equal(ticketMessagePayload(cmd, []), cmd)
+  const png = new File(['first'], 'private-name.png', { type: 'image/png' })
+  const jpeg = new File(['last'], 'second-name.jpeg', { type: 'image/jpeg' })
+  const data = ticketMessagePayload(cmd, [png, jpeg])
+  assert.ok(data instanceof FormData)
+  assert.deepEqual([...data.keys()], ['payload', 'images', 'images'])
+  assert.deepEqual(JSON.parse(String(data.get('payload'))), cmd)
+  assert.deepEqual(data.getAll('images').map(row => (row as File).name), ['image-1.png', 'image-2.jpg'])
+})
+
+test('a changed attachment invalidates the draft key without leaking file metadata in JSON', () => {
+  const a = new File(['abc'], 'shot.png', { type: 'image/png', lastModified: 1 })
+  const b = new File(['xyz'], a.name, { type: a.type, lastModified: a.lastModified })
+  const key = ticketRequestKey()
+  const body = 'more details'
+  const first = key({ body }, [a])
+  assert.equal(first, key({ body }, [a]))
+  assert.notEqual(first, key({ body }, [b]))
+  const reply = ticketReplyDraft()
+  const before = reply.prepare(body, 1, [a, b])
+  assert.deepEqual(reply.prepare(body, 2, [a, b]), before)
+  assert.deepEqual(Object.keys(before).sort(), ['body', 'request_id', 'version'])
+  const reordered = reply.prepare(body, 2, [b, a])
+  assert.notEqual(reordered.request_id, before.request_id)
+  assert.notEqual(reply.prepare(body, 2, [b]).request_id, reordered.request_id)
+})
+
+test('support hours respect server weekdays, timezone and next opening even on another calendar day', () => {
+  const hours = {
+    enabled: true, open: false, timezone: 'Asia/Shanghai', weekdays: [5, 2, 4, 7, 1, 3],
+    start: '06:00', end: '24:00', next_open_at: '2026-12-20T22:00:00Z',
+  }
+  const schedule = ticketSchedule(hours, 'en-US')
+  assert.equal(schedule.weekdays, 'Mon–Fri, Sun')
+  assert.match(schedule.nextOpen, /Dec 21.*06:00/)
+  assert.equal(ticketSchedule({ ...hours, open: true }, 'zh-CN').nextOpen, '')
+  assert.equal(ticketSchedule({ ...hours, next_open_at: '' }, 'zh-TW').nextOpen, '')
 })
 
 test('all three locales cover ticket states and categories with matching structure', () => {

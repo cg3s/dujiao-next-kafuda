@@ -28,6 +28,8 @@ type TicketView struct {
 	*StaffFields
 }
 type StaffFields struct {
+	DueAt           *time.Time `json:"due_at,omitempty"`
+	Overdue         bool       `json:"overdue"`
 	ID              uint       `json:"id"`
 	OrderID         uint       `json:"order_id"`
 	UserID          uint       `json:"user_id"`
@@ -61,7 +63,22 @@ type TargetView struct {
 	Direct  bool   `json:"direct"`
 }
 
+type ConversationOptions struct {
+	Hours              HoursView    `json:"hours"`
+	AttachmentsEnabled bool         `json:"attachments_enabled"`
+	QuickReplies       []QuickReply `json:"quick_replies,omitempty"`
+}
+
+func (x access) options(cal calendar, now time.Time) ConversationOptions {
+	v := ConversationOptions{Hours: cal.view(now), AttachmentsEnabled: x.cfg.AttachmentsEnabled}
+	if x.actor.AdminID != 0 {
+		v.QuickReplies = x.cfg.QuickReplies
+	}
+	return v
+}
+
 type ListResult struct {
+	ConversationOptions
 	Targets    []TargetView     `json:"targets,omitempty"`
 	Items      []TicketView     `json:"items"`
 	Total      int64            `json:"total"`
@@ -81,8 +98,19 @@ func (s *Service) List(a Actor, f contract.Filter) (ListResult, error) {
 		return out, err
 	}
 	f.Scope = x.scope
+	now := s.now()
+	cal, err := x.cfg.Hours.calendar()
+	if err != nil {
+		return out, err
+	}
 	if a.AdminID == 0 {
 		f = contract.Filter{Scope: x.scope, Status: f.Status, Page: f.Page, PageSize: f.PageSize}
+	} else {
+		f.Cutoffs = cal.cutoffs(x.cfg, now)
+		f.From, f.To, err = cal.dateBounds(f.FromDate, f.ToDate)
+		if err != nil {
+			return out, err
+		}
 	}
 	if f.Page < 1 || f.Page > 1000000 || f.PageSize < 1 || f.PageSize > 100 {
 		return out, ErrInvalid
@@ -92,8 +120,11 @@ func (s *Service) List(a Actor, f contract.Filter) (ListResult, error) {
 		return out, err
 	}
 	out = ListResult{Total: p.Total, Unread: p.Unread, Items: make([]TicketView, 0, len(p.Items)), Categories: []string{}, Mode: x.cfg.Mode}
+	out.ConversationOptions = x.options(cal, now)
 	for _, t := range p.Items {
-		out.Items = append(out.Items, view(t, a.AdminID != 0))
+		item := view(t, a.AdminID != 0)
+		cal.decorate(&item, x.cfg, now)
+		out.Items = append(out.Items, item)
 	}
 	if a.AdminID != 0 {
 		out.Counts = p.Counts
@@ -138,17 +169,19 @@ func (x access) lookup(db contract.Store, ref Ref) (*domain.Ticket, error) {
 }
 
 type MessageView struct {
-	Seq       uint      `json:"seq"`
-	Body      string    `json:"body"`
-	Role      string    `json:"role"`
-	ActorID   uint      `json:"actor_id,omitempty"`
-	CreatedAt time.Time `json:"created_at"`
+	Attachments []domain.AttachmentInfo `json:"attachments,omitempty"`
+	Seq         uint                    `json:"seq"`
+	Body        string                  `json:"body"`
+	Role        string                  `json:"role"`
+	ActorID     uint                    `json:"actor_id,omitempty"`
+	CreatedAt   time.Time               `json:"created_at"`
 }
 type History struct {
 	Messages []MessageView `json:"messages"`
 	More     bool          `json:"has_more"`
 }
 type Detail struct {
+	ConversationOptions
 	History
 	Ticket TicketView `json:"ticket"`
 	Order  *Order     `json:"order,omitempty"`
@@ -161,18 +194,28 @@ type StaffDetail struct {
 	Failed int64          `json:"failed_notifications"`
 }
 
-func (s *Service) history(a Actor, t *domain.Ticket, before uint) (History, error) {
+func (s *Service) history(x access, t *domain.Ticket, before uint) (History, error) {
 	if before == 0 || before > t.LastSeq {
 		before = t.LastSeq + 1
 	}
 	rows, err := s.Store.Messages(t.ID, before, 51)
 	out := History{More: len(rows) > 50, Messages: []MessageView{}}
+	if err != nil || len(rows) == 0 {
+		return out, err
+	}
 	if out.More {
 		rows = rows[1:]
 	}
+	var images map[uint][]domain.AttachmentInfo
+	if !imagesExpired(t, x.cfg, s.now()) {
+		images, err = s.Store.MessageImages(t.ID, rows[0].Seq, rows[len(rows)-1].Seq)
+		if err != nil {
+			return out, err
+		}
+	}
 	for _, r := range rows {
-		m := MessageView{Seq: r.Seq, Role: r.Role, Body: r.Body, CreatedAt: r.CreatedAt}
-		if a.AdminID != 0 {
+		m := MessageView{Seq: r.Seq, Role: r.Role, Body: r.Body, CreatedAt: r.CreatedAt, Attachments: images[r.Seq]}
+		if x.actor.AdminID != 0 {
 			m.ActorID = r.ActorID
 		}
 		out.Messages = append(out.Messages, m)
@@ -189,7 +232,7 @@ func (s *Service) Messages(a Actor, ref Ref, before uint) (History, error) {
 	if err != nil {
 		return History{}, err
 	}
-	return s.history(a, t, before)
+	return s.history(x, t, before)
 }
 
 func (s *Service) Detail(ctx context.Context, a Actor, ref Ref) (Detail, error) {
@@ -208,8 +251,15 @@ func (s *Service) Detail(ctx context.Context, a Actor, ref Ref) (Detail, error) 
 		return out, err
 	}
 	out.Ticket = view(*t, a.AdminID != 0)
+	now := s.now()
+	cal, err := x.cfg.Hours.calendar()
+	if err != nil {
+		return out, err
+	}
+	out.ConversationOptions = x.options(cal, now)
+	cal.decorate(&out.Ticket, x.cfg, now)
 	out.Mode = x.cfg.Mode
-	out.History, err = s.history(a, t, 0)
+	out.History, err = s.history(x, t, 0)
 	if err != nil {
 		return out, err
 	}
@@ -217,6 +267,16 @@ func (s *Service) Detail(ctx context.Context, a Actor, ref Ref) (Detail, error) 
 		out.StaffDetail = &StaffDetail{}
 		if out.Notes, err = s.Store.Notes(t.ID); err != nil {
 			return out, err
+		}
+		if len(out.Notes) > 0 && !imagesExpired(t, x.cfg, s.now()) {
+			images, e := s.Store.NoteImages(t.ID)
+			if e != nil {
+				return out, e
+			}
+			for i := range out.Notes {
+				note := &out.Notes[i]
+				note.Attachments = images[note.ID]
+			}
 		}
 		if out.Events, err = s.Store.Events(t.ID); err != nil {
 			return out, err

@@ -273,6 +273,7 @@ const notificationChannelLabel = (value: string) => {
 
 const notificationSceneLabel = (value: string) => {
   const keyMap: Record<string, string> = {
+    ticket_activity: 'tickets.service.activity',
     wallet_recharge_success: 'admin.settings.notification.scenes.walletRechargeSuccess',
     order_paid_success: 'admin.settings.notification.scenes.orderPaidSuccess',
     manual_fulfillment_pending: 'admin.settings.notification.scenes.manualFulfillmentPending',
@@ -452,6 +453,7 @@ onMounted(async () => {
           <SelectContent>
             <SelectItem value="__all__">{{ t('admin.settings.notification.logs.filters.allScenes') }}</SelectItem>
             <SelectItem v-for="scene in testScenes" :key="scene.value" :value="scene.value">{{ scene.label }}</SelectItem>
+            <SelectItem value="ticket_activity">{{ t('tickets.service.activity') }}</SelectItem>
           </SelectContent>
         </Select>
         <Select v-model="notificationLogFilters.isTest" @update:modelValue="handleNotificationLogSearch">

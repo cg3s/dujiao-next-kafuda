@@ -2,7 +2,11 @@ package application
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/dujiao-next/internal/constants"
@@ -14,6 +18,64 @@ import (
 	"github.com/dujiao-next/internal/shared/jsonmap"
 	"github.com/dujiao-next/internal/shared/outboundctx"
 )
+
+// DispatchTicketActivity uses the channels and recipient lists configured in
+// the notification center. The ticket outbox owns the per-event lease and
+// persists successful recipient fingerprints, including on partial failure.
+func (s *Service) DispatchTicketActivity(ctx context.Context, id uint, no string, headline func(string) string, delivered []string) ([]string, error) {
+	setting, err := s.settingService.GetNotificationCenterSetting()
+	if err != nil {
+		return delivered, err
+	}
+	locale := format.ResolveLocale("", setting.DefaultLocale)
+	payload := queue.NotificationDispatchPayload{
+		EventType: constants.NotificationEventTicketActivity, BizType: "ticket", BizID: id,
+		Locale: locale, Force: true,
+		Data: map[string]any{"ticket_no": no, "headline": headline(locale)},
+	}
+	channels := setting.Channels
+	var errs []error
+	for _, ch := range []struct {
+		kind       string
+		enabled    bool
+		recipients []string
+	}{
+		{constants.NotificationChannelEmail, channels.Email.Enabled, channels.Email.Recipients},
+		{constants.NotificationChannelTelegram, channels.Telegram.Enabled, channels.Telegram.Recipients},
+		{constants.NotificationChannelFeishu, channels.Feishu.Enabled, channels.Feishu.Recipients},
+	} {
+		if !ch.enabled {
+			continue
+		}
+		for _, recipient := range ch.recipients {
+			if ctx.Err() != nil {
+				return delivered, ctx.Err()
+			}
+			hash := sha256.Sum256([]byte(ch.kind + "\x00" + recipient))
+			key := hex.EncodeToString(hash[:])
+			if slices.Contains(delivered, key) {
+				continue
+			}
+			single := setting
+			single.Channels = settingsmessaging.NotificationChannelsSetting{}
+			switch ch.kind {
+			case constants.NotificationChannelEmail:
+				single.Channels.Email = settingsmessaging.NotificationChannelSetting{Enabled: true, Recipients: []string{recipient}}
+			case constants.NotificationChannelTelegram:
+				single.Channels.Telegram = settingsmessaging.NotificationChannelSetting{Enabled: true, Recipients: []string{recipient}}
+			case constants.NotificationChannelFeishu:
+				single.Channels.Feishu = channels.Feishu
+				single.Channels.Feishu.Recipients = []string{recipient}
+			}
+			if err := s.dispatchSingleEvent(ctx, single, payload); err != nil {
+				errs = append(errs, err)
+			} else {
+				delivered = append(delivered, key)
+			}
+		}
+	}
+	return delivered, errors.Join(errs...)
+}
 
 func detachOutboundRequestContext(parent context.Context) (context.Context, context.CancelFunc) {
 	return outboundctx.Detach(parent, outboundctx.DefaultTimeout)

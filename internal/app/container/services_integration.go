@@ -112,6 +112,7 @@ func (c *Container) initIntegrationServices() {
 	tickets := ticketwiring.Dependencies{
 		DB: gormdb.DB, Settings: c.SettingRepo, Orders: c.OrderStore, Users: c.UserStore,
 		Admins: c.AdminStore, Authz: c.AuthzService, Sender: c.EmailSender, Brand: c.EmailBrandResolver,
+		NotifyOperators: ticketwiring.OperatorNotifier(c.NotificationService),
 	}
 	if c.KafudaGPT != nil {
 		tickets.Kafuda = c.KafudaGPT.Store

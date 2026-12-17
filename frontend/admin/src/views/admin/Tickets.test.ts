@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, nextTick, type App } from 'vue'
 import i18n from '@/i18n'
 import { ticketCategories, type Ticket, type TicketDetail, type TicketList } from '@/api/tickets'
+import { serviceSettingsError, validateImages } from '@/utils/tickets'
 import Tickets from './Tickets.vue'
 import TicketSettings from './TicketSettings.vue'
 
@@ -59,7 +60,7 @@ beforeEach(() => {
   auth.hasPermission.mockReturnValue(true)
   list = {
     mode: 'open', items: [{ ...fixture }], total: 1, admin_id: 8,
-    counts: { all: 1, pending: 1, mine: 0, resolved: 0, closed: 0, waiting_customer: 0 },
+    counts: { all: 1, pending: 1, mine: 0, overdue: 0, resolved: 0, closed: 0, waiting_customer: 0 },
     agents: [{ id: 8, username: 'Staff A' }, { id: 9, username: 'Staff B' }],
   }
   detail = {
@@ -229,4 +230,139 @@ it('honours read-only access and renders localized settings', async () => {
   i18n.global.locale.value = 'zh-TW'
   await flush()
   expect(host.textContent).toContain('工單設定')
+})
+
+const service = () => ({
+  ...config,
+  attachments_enabled: false,
+  attachment_retention_days: 30,
+  hours: { enabled: true, weekdays: [1, 2, 3, 4, 5], timezone: 'Asia/Shanghai', start: '09:00', end: '18:00' },
+  response_minutes: 120,
+  urgent_minutes: 30,
+  ops_events: [],
+  quick_replies: [],
+})
+
+it('validates service hours, retention and response thresholds', () => {
+  const cfg = service()
+  expect(serviceSettingsError(cfg)).toBe('')
+  expect(serviceSettingsError({ ...cfg, hours: { ...cfg.hours, end: '24:00' } })).toBe('')
+  for (const change of [{ weekdays: [] }, { end: '24:01' }, { end: '09:00' }, { start: '25:00' }, { start: '18:01' }]) {
+    expect(serviceSettingsError({ ...cfg, hours: { ...cfg.hours, ...change } })).toBe('scheduleError')
+  }
+  expect(serviceSettingsError({ ...cfg, hours: { ...cfg.hours, timezone: 'wrong/zone' } })).toBe('zoneError')
+  expect(serviceSettingsError({ ...cfg, attachment_retention_days: 0 })).toBe('retentionError')
+  expect(serviceSettingsError({ ...cfg, urgent_minutes: 121 })).toBe('minutesError')
+  expect(serviceSettingsError({ ...cfg, response_minutes: 10081 })).toBe('minutesError')
+})
+
+it('saves team alerts, file handling and category replies together without automatic sending', async () => {
+  api.get.mockResolvedValue(result(service()))
+  api.put.mockImplementation(async (_path, data) => result(data))
+  await mount(TicketSettings)
+  expect(host.querySelector('a[to="/settings/notifications"]')?.textContent).toContain('通知中心')
+  host.querySelector<HTMLInputElement>('input[value="overdue"]')!.click()
+  host.querySelector<HTMLButtonElement>('[aria-label="允许上传图片"]')!.click()
+  await click('新增回复')
+  expect(button('保存')!.disabled).toBe(true)
+  await write('Late delivery', 'input[maxlength="60"]')
+  await write('delivery', 'select')
+  await write('password: example')
+  expect(button('保存')!.disabled).toBe(true)
+  await write('We are checking the delivery.')
+  expect(api.put).not.toHaveBeenCalled()
+  await click('保存')
+  expect(api.put).toHaveBeenCalledWith('/admin/settings/tickets', {
+    ...service(), ops_events: ['overdue'], attachments_enabled: true,
+    quick_replies: [{ title: 'Late delivery', category: 'delivery', body: 'We are checking the delivery.' }],
+  })
+  await click('删除')
+  await click('确认删除')
+  await click('保存')
+  expect(api.put.mock.lastCall?.[1].quick_replies).toEqual([])
+})
+
+it('drills from date-scoped statistics to the matching overdue queue', async () => {
+  list.counts.overdue = 1
+  list.items[0]!.overdue = true
+  list.items[0]!.waiting_since = fixture.created_at
+  const row = {
+    category: 'direct', total: 3, resolved: 2, waiting: 1, overdue: 1, reopened: 0,
+    first_response_minutes: 90, resolution_minutes: null,
+  }
+  const report = { from: '2026-01-01', to: '2026-01-31', timezone: 'Asia/Shanghai', total: row, items: [row] }
+  await mount()
+  api.get.mockResolvedValueOnce(result(report))
+  await click('分类统计')
+  expect(api.get).toHaveBeenCalledWith('/admin/ticket-statistics', { params: {} })
+  expect(host.querySelector('table')!.textContent).toContain('1.5 小时')
+  expect(host.querySelector('table')!.textContent).toContain('—')
+  host.querySelector<HTMLButtonElement>('table button[aria-label]')!.click()
+  await flush()
+  expect(api.get.mock.lastCall).toEqual(['/admin/tickets', { params: {
+    queue: 'overdue', category: 'direct', from: report.from, to: report.to, page: 1, page_size: 20,
+  } }])
+  expect(host.querySelector('table')).toBeNull()
+})
+
+it('hides statistics and attachment previews without their own permissions', async () => {
+  auth.hasPermission.mockImplementation(key => !key.includes('ticket-statistics') && !key.includes('attachments'))
+  detail.messages[0]!.attachments = [{ id: 27, width: 100, height: 60, size: 100, mime: 'image/jpeg' }]
+  await open()
+  expect(button('分类统计')).toBeUndefined()
+  expect(host.textContent).not.toContain('100×60')
+  expect(api.get).not.toHaveBeenCalledWith('/admin/tickets/4/attachments/27', expect.anything())
+})
+
+it('checks upload limits and formats', () => {
+  const image = new File(['ok'], 'test.png', { type: 'image/png' })
+  expect(validateImages([image], 2)).toBe('')
+  expect(validateImages([image], 3)).toBe('tooMany')
+  expect(validateImages([new File(['svg'], 'x.svg', { type: 'image/svg+xml' })], 0)).toBe('imageType')
+  expect(validateImages([new File([], 'empty.jpg', { type: 'image/jpeg' })], 0)).toBe('imageSize')
+  expect(validateImages([new File([new Uint8Array(5 * 1024 * 1024 + 1)], 'large.png', { type: 'image/png' })], 0)).toBe('imageSize')
+})
+
+it('isolates public and private files, strips original names and reuses the request ID after a failed upload', async () => {
+  detail.attachments_enabled = true
+  detail.quick_replies = [{ category: 'direct', title: 'Example reply', body: 'Hello!' }]
+  await open()
+  const upload = async (body: string) => {
+    const input = host.querySelector<HTMLInputElement>('input[type=file]')!
+    const file = new File([body], 'private-name.png', { type: 'image/png' })
+    Object.defineProperty(input, 'files', { value: [file], configurable: true })
+    input.dispatchEvent(new Event('change'))
+    await flush()
+  }
+  const urls = { createObjectURL: vi.fn(() => 'blob:test'), revokeObjectURL: vi.fn() }
+  vi.stubGlobal('URL', urls)
+  try {
+    await upload('public')
+    expect(button('认领并回复')!.disabled).toBe(true)
+    await write('Public response')
+    await click('内部备注')
+    expect(button('快捷回复')).toBeUndefined()
+    expect(host.querySelector('img')).toBeNull()
+    await upload('private-note')
+    await write('Staff note')
+    api.post.mockRejectedValueOnce(new Error('timeout'))
+    await click('保存备注')
+    const first = api.post.mock.lastCall?.[1] as FormData
+    const file = first.get('images') as File
+    expect(file.name).toBe('image.png')
+    expect(file.size).toBe('private-note'.length)
+    expect(JSON.parse(String(first.get('payload'))).body).toBe('Staff note')
+    await click('保存备注')
+    expect(api.post.mock.lastCall?.[1].get('payload')).toBe(first.get('payload'))
+    await click('公开对话')
+    expect(host.querySelector('img')).toBeTruthy()
+    await click('认领并回复')
+    const sent = api.post.mock.lastCall?.[1] as FormData
+    expect((sent.get('images') as File).size).toBe('public'.length)
+    expect(JSON.parse(String(sent.get('payload'))).body).toBe('Public response')
+    expect(host.querySelector('img')).toBeNull()
+    expect(urls.revokeObjectURL).toHaveBeenCalled()
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })

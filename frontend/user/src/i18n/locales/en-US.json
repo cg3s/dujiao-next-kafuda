@@ -1,5 +1,27 @@
 {
   "tickets": {
+    "hours": {
+      "open": "Support is open",
+      "away": "Support is closed. You can still leave a message.",
+      "next": "Support reopens on {date}."
+    },
+    "images": {
+      "add": "Add screenshots",
+      "hint": "PNG or JPG, up to 5 MB each",
+      "label": "Image {n}",
+      "view": "View image {n}",
+      "remove": "Remove image {n}",
+      "zoom": "Show actual size",
+      "fit": "Fit to screen",
+      "download": "Download image",
+      "format": "Choose a valid PNG or JPG image.",
+      "size": "Each image must be 5 MB or smaller.",
+      "dimensions": "The image dimensions are too large. Crop it and try again.",
+      "limit": "You can add up to 3 images per message.",
+      "unavailable": "This image has expired or is unavailable. Please try again later.",
+      "disabled": "Uploads are off. Selected images were removed. Review your message before sending.",
+      "safety": "Cover private details in screenshots. Never send passwords, verification codes, ChatGPT sessions, tokens, keys or full card numbers."
+    },
     "noCategory": "Choose another item or the entire order to see available topics.",
     "title": "My tickets",
     "subtitle": "Get help from an order and follow up here.",

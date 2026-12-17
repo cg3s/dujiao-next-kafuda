@@ -12,7 +12,70 @@ import (
 	settingsmessaging "github.com/dujiao-next/internal/modules/settings/schema/messaging"
 	settingsstorefront "github.com/dujiao-next/internal/modules/settings/schema/storefront"
 	"github.com/dujiao-next/internal/queue"
+	"github.com/stretchr/testify/require"
 )
+
+type activityRecipient struct {
+	fail                      bool
+	emailCalls, telegramCalls int
+	lastBody                  string
+}
+
+func (r *activityRecipient) SendCustomEmail(_, _, body string) error {
+	r.emailCalls++
+	r.lastBody = body
+	return nil
+}
+func (r *activityRecipient) SendMessage(_ context.Context, _, _ string) error {
+	r.telegramCalls++
+	if r.fail {
+		return errors.New("simulated failure")
+	}
+	return nil
+}
+
+func TestTicketChannelRetriesOnlyUndeliveredRecipients(t *testing.T) {
+	recipient := &activityRecipient{fail: true}
+	feishu := &notificationFeishuStub{}
+	log := &notificationLogRepositoryStub{}
+	config := notificationSettingsStub{notification: settingsmessaging.NotificationCenterSetting{
+		DefaultLocale: constants.LocaleEnUS,
+		Channels: settingsmessaging.NotificationChannelsSetting{
+			Email:    settingsmessaging.NotificationChannelSetting{Enabled: true, Recipients: []string{"operator@example.test", "operator@example.test"}},
+			Telegram: settingsmessaging.NotificationChannelSetting{Enabled: true, Recipients: []string{"test-channel"}},
+			Feishu:   settingsmessaging.FeishuNotificationChannelSetting{Enabled: true, Recipients: []string{"test-feishu"}},
+		},
+	}}
+	s := NewService(config, recipient, nil, nil, NewLogService(log), recipient, feishu)
+	headline := func(locale string) string {
+		require.Equal(t, constants.LocaleEnUS, locale)
+		return "New support ticket"
+	}
+	sent, err := s.DispatchTicketActivity(t.Context(), 42, "TK123", headline, nil)
+	require.Error(t, err)
+	require.Len(t, sent, 2)
+	require.Contains(t, recipient.lastBody, "TK123")
+	require.Contains(t, recipient.lastBody, "support dashboard")
+	require.Equal(t, 1, recipient.emailCalls)
+	require.Equal(t, 1, recipient.telegramCalls)
+	require.Len(t, feishu.calls, 1)
+	recipient.fail = false
+	sent, err = s.DispatchTicketActivity(t.Context(), 42, "TK123", headline, sent)
+	require.NoError(t, err)
+	require.Len(t, sent, 3)
+	require.Equal(t, 1, recipient.emailCalls)
+	require.Equal(t, 2, recipient.telegramCalls)
+	require.Len(t, feishu.calls, 1)
+	require.Len(t, log.items, 4)
+	for _, item := range log.items {
+		require.Equal(t, constants.NotificationEventTicketActivity, item.EventType)
+	}
+	config.notification.Channels = settingsmessaging.NotificationChannelsSetting{}
+	s = NewService(config, recipient, nil, nil, nil, recipient, feishu)
+	done, err := s.DispatchTicketActivity(t.Context(), 42, "TK123", headline, nil)
+	require.NoError(t, err)
+	require.Empty(t, done)
+}
 
 type notificationSettingsStub struct {
 	notification settingsmessaging.NotificationCenterSetting

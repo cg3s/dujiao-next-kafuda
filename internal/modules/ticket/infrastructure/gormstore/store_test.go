@@ -60,8 +60,8 @@ func testStore(t *testing.T, dsn string) *Store {
 		t.Cleanup(func() { _ = conn.Close() })
 	}
 	for range 2 {
-		must(t, db.AutoMigrate(&domain.Ticket{}, &domain.Active{}, &domain.Message{}, &domain.Note{},
-			&domain.Event{}, &domain.Read{}, &domain.Request{}, &domain.Outbox{}))
+		must(t, db.AutoMigrate(&domain.Attachment{}, &domain.Ticket{}, &domain.Active{}, &domain.Message{}, &domain.Note{},
+			&domain.Event{}, &domain.Read{}, &domain.Request{}, &domain.Outbox{}, &domain.OperatorAlert{}))
 	}
 	return New(db)
 }
@@ -90,7 +90,9 @@ func TestTicketStore(t *testing.T) {
 			t.Run("scope_and_queue", func(t *testing.T) { checkScope(t, s) })
 			t.Run("atomic_creation_and_assignment", func(t *testing.T) { checkWrites(t, s) })
 			t.Run("private_notes_and_history", func(t *testing.T) { checkHistory(t, s) })
+			t.Run("private_attachments", func(t *testing.T) { checkAttachments(t, s) })
 			t.Run("notification_lease", func(t *testing.T) { checkOutbox(t, s) })
+			t.Run("overdue_and_activity", func(t *testing.T) { checkOperations(t, s) })
 		})
 	}
 }

@@ -35,15 +35,22 @@ var (
 )
 
 type Config struct {
-	Mode           string   `json:"mode"`
-	MemberEnabled  bool     `json:"member_enabled"`
-	GuestEnabled   bool     `json:"guest_enabled"`
-	Categories     []string `json:"categories"`
-	AutoCloseHours int      `json:"auto_close_hours"`
-	EmailEnabled   bool     `json:"email_enabled"`
-	Gray           bool     `json:"gray"`
-	UserIDs        []uint   `json:"user_ids"`
-	OrderNos       []string `json:"order_nos"`
+	Mode                    string        `json:"mode"`
+	MemberEnabled           bool          `json:"member_enabled"`
+	GuestEnabled            bool          `json:"guest_enabled"`
+	Categories              []string      `json:"categories"`
+	AutoCloseHours          int           `json:"auto_close_hours"`
+	EmailEnabled            bool          `json:"email_enabled"`
+	Gray                    bool          `json:"gray"`
+	UserIDs                 []uint        `json:"user_ids"`
+	OrderNos                []string      `json:"order_nos"`
+	AttachmentsEnabled      bool          `json:"attachments_enabled"`
+	AttachmentRetentionDays int           `json:"attachment_retention_days"`
+	Hours                   BusinessHours `json:"hours"`
+	ResponseMinutes         int           `json:"response_minutes"`
+	UrgentMinutes           int           `json:"urgent_minutes"`
+	OpsEvents               []string      `json:"ops_events"`
+	QuickReplies            []QuickReply  `json:"quick_replies"`
 }
 
 type Actor struct {
@@ -95,12 +102,13 @@ func (o *Order) target(kind string, id uint) *Target {
 }
 
 type Dependencies struct {
-	Store    contract.Store
-	Settings settings.Store
-	Order    func(Actor) (*Order, error)
-	Progress func(context.Context, Target) string
-	Agents   func() ([]Agent, error)
-	Notify   func(context.Context, domain.Ticket, string) error
+	Store           contract.Store
+	Settings        settings.Store
+	Order           func(Actor) (*Order, error)
+	Progress        func(context.Context, Target) string
+	Agents          func() ([]Agent, error)
+	Notify          func(context.Context, domain.Ticket, string) error
+	NotifyOperators func(context.Context, OperatorNotice, []string) ([]string, error)
 }
 type Service struct {
 	Dependencies
@@ -112,7 +120,12 @@ func New(d Dependencies) *Service {
 }
 
 func defaultConfig() Config {
-	return Config{Mode: "off", MemberEnabled: true, Categories: slices.Clone(categories), AutoCloseHours: 72, UserIDs: []uint{}, OrderNos: []string{}}
+	return Config{
+		Mode: "off", MemberEnabled: true, Categories: slices.Clone(categories), AutoCloseHours: 72, UserIDs: []uint{}, OrderNos: []string{},
+		AttachmentRetentionDays: 30, ResponseMinutes: 120, UrgentMinutes: 30,
+		Hours:     BusinessHours{Timezone: "Asia/Shanghai", Weekdays: []int{1, 2, 3, 4, 5}, Start: "09:00", End: "18:00"},
+		OpsEvents: []string{}, QuickReplies: []QuickReply{},
+	}
 }
 func (s *Service) Config() (Config, error) {
 	raw, ok, err := s.Settings.GetByKey(constants.SettingKeyTickets)
@@ -123,7 +136,8 @@ func (s *Service) Config() (Config, error) {
 	if err != nil {
 		return defaultConfig(), err
 	}
-	var cfg Config
+	// Fill fields missing from settings written by the original ticket release.
+	cfg := defaultConfig()
 	if err = json.Unmarshal(data, &cfg); err != nil || !cfg.valid() {
 		return defaultConfig(), ErrInvalid
 	}
@@ -153,7 +167,7 @@ func (c Config) valid() bool {
 			return false
 		}
 	}
-	return !slices.Contains(c.UserIDs, 0)
+	return !slices.Contains(c.UserIDs, 0) && c.validSupportOptions()
 }
 func (s *Service) SaveConfig(c Config) error {
 	if !c.valid() {
@@ -176,7 +190,7 @@ func (s *Service) PublicConfig() map[string]any {
 	if err != nil {
 		cfg = defaultConfig()
 	}
-	return map[string]any{"mode": cfg.Mode, "member_enabled": cfg.MemberEnabled, "guest_enabled": cfg.GuestEnabled, "categories": cfg.Categories, "gray": cfg.Gray}
+	return map[string]any{"mode": cfg.Mode, "member_enabled": cfg.MemberEnabled, "guest_enabled": cfg.GuestEnabled, "categories": cfg.Categories, "gray": cfg.Gray, "attachments_enabled": cfg.AttachmentsEnabled}
 }
 
 type access struct {

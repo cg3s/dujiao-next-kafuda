@@ -8,6 +8,8 @@ import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { notifySuccess } from '@/utils/notify'
+import { serviceSettingsError } from '@/utils/tickets'
+import TicketServiceSettings from './components/TicketServiceSettings.vue'
 
 const { t } = useI18n()
 const auth = useAdminAuthStore()
@@ -37,6 +39,7 @@ const validation = computed(() => {
   if (userIds.value.some(id => !/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id)))) return 'userError'
   if (orderNos.value.some(no => !/^[A-Za-z0-9_-]{1,128}$/.test(no))) return 'orderError'
   if (userIds.value.length > 200 || orderNos.value.length > 200) return 'limitError'
+  if (value.hours) return serviceSettingsError(value)
   return ''
 })
 const payload = computed(() => form.value && {
@@ -49,6 +52,11 @@ const dirty = computed(() => JSON.stringify(payload.value) !== saved.value)
 
 function apply(data: TicketSettings) {
   form.value = { ...data, categories: data.categories ?? [] }
+  if (data.hours) {
+    form.value.hours = { ...data.hours, weekdays: data.hours.weekdays ?? [] }
+    form.value.ops_events = data.ops_events ?? []
+    form.value.quick_replies = data.quick_replies ?? []
+  }
   closeEnabled.value = data.auto_close_hours > 0
   hours.value = data.auto_close_hours || 72
   users.value = (data.user_ids ?? []).join(', ')
@@ -160,6 +168,7 @@ onMounted(load)
             </label>
           </div>
         </section>
+        <TicketServiceSettings v-if="form.hours" v-model="form" :disabled="!canEdit || saving" />
       </fieldset>
       <div v-if="canEdit" class="sticky bottom-0 flex flex-wrap items-center justify-end gap-3 border-t bg-background/95 py-3 backdrop-blur">
         <p v-if="validation" role="alert" class="mr-auto text-sm text-destructive">{{ t('tickets.config.' + validation) }}</p>

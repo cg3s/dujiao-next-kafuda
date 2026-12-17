@@ -212,6 +212,8 @@ func TestTicketManagementAndConfigurationAreSeparate(t *testing.T) {
 		}
 		for _, tc := range []struct{ method, path, allowedRole string }{
 			{"GET", "/admin/tickets", "support"},
+			{"GET", "/admin/ticket-statistics", "support"},
+			{"GET", "/admin/tickets/1/attachments/2", "support"},
 			{"GET", "/admin/tickets/1", "support"},
 			{"POST", "/admin/tickets/:id/messages", "support"},
 			{"POST", "/admin/tickets/1/notes", "support"},
