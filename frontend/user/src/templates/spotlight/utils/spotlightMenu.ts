@@ -1,3 +1,5 @@
+import { isSmsRoutePath } from '../../../utils/smsRoute.ts'
+
 interface MenuContext {
   desktop: boolean
   hasOffers: boolean
@@ -20,12 +22,13 @@ export function spotlightMenuEntries(ctx: MenuContext) {
 
 // Custom campaign links with parameters still have their own destination.
 const builtInPaths = new Set([
-  '/sms', '/invoice', '/cart', '/products', '/promotions', '/guest/orders', '/me/orders',
+  '/invoice', '/cart', '/products', '/promotions', '/guest/orders', '/me/orders',
   '/auth/login', '/auth/register', '/me',
 ])
 
-export function isExtraMenuLink(path: string) {
-  return !builtInPaths.has(path.replace(/\/+$/, ''))
+export function isExtraMenuLink(path: string, smsPath?: string) {
+  const base = path.replace(/\/+$/, '')
+  return !builtInPaths.has(base) && (/[?#]/.test(path) || !isSmsRoutePath(base, smsPath))
 }
 
 // Keep nicknames recognizable without putting an email or numeric login on the menu.

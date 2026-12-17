@@ -194,6 +194,25 @@ describe('ProductEditModal product loading', () => {
   })
 })
 
+it('keeps the SMS product binding stable when switching feature presets', async () => {
+  api.getProduct.mockResolvedValue({ data: { data: {
+    id: 1, category_id: 1, slug: 'sms-product', title: { 'zh-CN': 'SMS' },
+    fulfillment_type: 'manual', price_amount: 10, route_path: '/sms',
+  } } })
+  const context = mountModal()
+  context.productId = 1
+  context.open = true
+  await flushRequests()
+  const input = host.querySelector<HTMLInputElement>('[data-product-route-path-input]')!
+  expect(input.value).toBe('/sms')
+  host.querySelector<HTMLButtonElement>('[data-route-preset="/vcards"]')!.click()
+  await nextTick()
+  expect(input.value).toBe('/vcards')
+  host.querySelector<HTMLButtonElement>('[data-route-preset="/sms"]')!.click()
+  await nextTick()
+  expect(submitUpdate().route_path).toBe('/sms')
+})
+
 describe('ProductEditModal electronic invoices', () => {
   const invoiceSwitch = () => host.querySelector<HTMLButtonElement>('#invoice_enabled')!
 

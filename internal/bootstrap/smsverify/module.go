@@ -39,6 +39,7 @@ type Module struct {
 type Dependencies struct {
 	DB               *gorm.DB
 	AppSecretKey     string
+	AdminPath        string
 	WalletService    *walletapp.Service
 	QueueClient      *queue.Client
 	CouponStore      *coupongormstore.Store
@@ -73,6 +74,7 @@ func (q queueAdapter) EnqueuePollOrder(orderID uint, delay time.Duration) error 
 func New(deps Dependencies) *Module {
 	store := smsstore.New(deps.DB)
 	configSvc := smsapp.NewConfigService(store, deps.AppSecretKey, smsprovider.NewGateway)
+	configSvc.SetAdminPath(deps.AdminPath)
 	catalogSvc := smsapp.NewCatalogService(store, configSvc)
 	var walletPort smscontract.WalletPort
 	if deps.WalletService != nil {

@@ -1,6 +1,8 @@
 import { createApp, nextTick } from 'vue'
+import { createPinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '@/i18n'
+import { useSiteBrandStore } from '@/stores/siteBrand'
 
 const api = vi.hoisted(() => ({
   getSmsVerifyConfig: vi.fn(),
@@ -47,6 +49,80 @@ describe('SmsVerify admin SMS-Man config & checkbox selector', () => {
     unmount?.()
     unmount = null
     host.remove()
+  })
+
+  const mountPage = async (siteUrl?: string) => {
+    const app = createApp(SmsVerify)
+    app.use(createPinia()).use(i18n)
+    if (siteUrl) useSiteBrandStore().brand = { site_url: siteUrl }
+    app.mount(host)
+    unmount = () => app.unmount()
+    await flush()
+  }
+
+  const editPath = async (path: string) => {
+    const input = host.querySelector<HTMLInputElement>('#sms-storefront-path')!
+    input.value = path
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await flush()
+  }
+
+  const save = async () => {
+    const button = [...host.querySelectorAll('button')].find(btn => btn.textContent?.trim() === '保存配置')!
+    button.click()
+    await flush()
+  }
+
+  it('previews the storefront origin and saves or resets the path without changing the upstream endpoint', async () => {
+    const endpoint = 'https://upstream.example/api'
+    api.getSmsVerifyConfig.mockResolvedValue({ data: { data: { storefront_path: '/verify', api_base_url: endpoint } } })
+    api.getSmsVerifyCatalog.mockResolvedValue({ data: { data: {} } })
+    api.getSmsVerifyOrders.mockResolvedValue({ data: { data: {} } })
+    api.updateSmsVerifyConfig.mockImplementation(async data => ({ data: { data } }))
+    await mountPage('https://shop.example/path/')
+
+    const input = host.querySelector<HTMLInputElement>('#sms-storefront-path')!
+    const preview = () => host.querySelector('#sms-path-feedback code')?.textContent
+    expect(input.value).toBe('/verify')
+    expect(preview()).toBe('https://shop.example/verify')
+    await editPath(' /tools/Codex-sms/ ')
+    expect(preview()).toBe('https://shop.example/tools/Codex-sms')
+    await save()
+    expect(api.updateSmsVerifyConfig).toHaveBeenLastCalledWith(expect.objectContaining({
+      storefront_path: '/tools/Codex-sms', api_base_url: endpoint,
+    }))
+    expect(input.value).toBe('/tools/Codex-sms')
+    const reset = [...host.querySelectorAll('button')].find(btn => btn.textContent?.trim() === '恢复默认')!
+    reset.click()
+    await flush()
+    expect(input.value).toBe('/sms')
+    await editPath('')
+    expect(preview()).toBe('https://shop.example/sms')
+    await save()
+    expect(api.updateSmsVerifyConfig).toHaveBeenLastCalledWith(expect.objectContaining({ storefront_path: '/sms' }))
+  })
+
+  it('blocks invalid paths and preserves the draft on server-side path conflicts', async () => {
+    api.getSmsVerifyConfig.mockResolvedValue({ data: { data: {} } })
+    api.getSmsVerifyCatalog.mockResolvedValue({ data: { data: {} } })
+    api.getSmsVerifyOrders.mockResolvedValue({ data: { data: {} } })
+    api.updateSmsVerifyConfig.mockRejectedValueOnce(new Error('路径冲突'))
+    await mountPage()
+    expect(host.querySelector('#sms-path-feedback code')?.textContent).toBe(window.location.origin + '/sms')
+    const input = host.querySelector<HTMLInputElement>('#sms-storefront-path')!
+    for (const path of ['//example.org', '/products/demo', '/verify?page=2']) {
+      await editPath(path)
+      expect(input.getAttribute('aria-invalid')).toBe('true')
+      expect(host.querySelector('#sms-path-feedback code')).toBeNull()
+      await save()
+    }
+    expect(api.updateSmsVerifyConfig).not.toHaveBeenCalled()
+    await editPath('/private-section')
+    await save()
+    expect(api.updateSmsVerifyConfig).toHaveBeenCalledTimes(1)
+    expect(notify.notifyError).toHaveBeenLastCalledWith('路径冲突')
+    expect(notify.notifySuccess).not.toHaveBeenCalled()
+    expect(input.value).toBe('/private-section')
   })
 
   it('compiles all admin.smsVerify i18n keys cleanly across zh-CN, zh-TW, and en-US', () => {
@@ -132,11 +208,7 @@ describe('SmsVerify admin SMS-Man config & checkbox selector', () => {
     api.getSmsVerifyOrders.mockResolvedValue({ data: { data: { items: [], total: 0 } } })
     api.updateSmsVerifyConfig.mockResolvedValue({ data: { data: { has_api_key: true } } })
 
-    const app = createApp(SmsVerify)
-    app.use(i18n)
-    app.mount(host)
-    unmount = () => app.unmount()
-    await flush()
+    await mountPage()
 
     expect(host.textContent).toContain('OpenAI / ChatGPT')
     expect(host.textContent).toContain('Google / Gmail')
@@ -201,6 +273,7 @@ describe('SmsVerify admin SMS-Man config & checkbox selector', () => {
     expect(api.updateSmsVerifyConfig).toHaveBeenCalledTimes(1)
     const payload = api.updateSmsVerifyConfig.mock.calls[0]?.[0]
     expect(payload).toBeDefined()
+    expect(payload.storefront_path).toBe('/sms')
     expect(payload.provider).toBe('smsman')
     expect(payload.upstream_currency).toBe('USD')
     expect(payload.exchange_rate).toBe('7.3000')
@@ -256,11 +329,7 @@ describe('SmsVerify admin SMS-Man config & checkbox selector', () => {
     })
     api.getSmsVerifyOrders.mockResolvedValue({ data: { data: { items: [], total: 0 } } })
 
-    const app = createApp(SmsVerify)
-    app.use(i18n)
-    app.mount(host)
-    unmount = () => app.unmount()
-    await flush()
+    await mountPage()
 
     expect(host.querySelectorAll('[data-service-option]').length).toBe(60)
     const loadMoreBtn = host.querySelector('[data-load-more-services]') as HTMLButtonElement | null

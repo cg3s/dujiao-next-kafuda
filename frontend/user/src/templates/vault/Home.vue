@@ -180,7 +180,7 @@ import { Button } from '@/components/ui/button'
 import { categoryAPI, postAPI, productAPI } from '../../api'
 import { buildCategoryGroups, type PublicCategory } from '../../utils/category'
 import { getImageUrl } from '../../utils/image'
-import { useLocalized } from '../../composables/useProduct'
+import { useLocalized, useProductEntries } from '../../composables/useProduct'
 import { useProductList } from '../../composables/useProductList'
 import { useProductListGroups } from '../../composables/useProductListGroups'
 import { usePageSeo } from '../../composables/usePageSeo'
@@ -250,7 +250,8 @@ const resetFilters = () => {
 }
 
 // ==================== 卡片模式 ====================
-const products = ref<any[]>([])
+const rawProducts = ref<any[]>([])
+const products = useProductEntries(rawProducts)
 const productsLoading = ref(true)
 const posts = ref<any[]>([])
 const topCategories = ref<PublicCategory[]>([])
@@ -288,7 +289,7 @@ const loadProducts = async () => {
   productsLoading.value = true
   try {
     const res = await productAPI.list({ page: 1, page_size: 15 })
-    products.value = res.data.data || []
+    rawProducts.value = Array.isArray(res.data.data) ? res.data.data : []
   } catch (err) {
     console.error('Failed to load products:', err)
   } finally {

@@ -6,6 +6,7 @@ import { getImageUrl } from '@/utils/image'
 
 interface SiteBrand {
   site_name?: string
+  site_url?: string
   site_icon?: string
   site_logo?: string
   logo_adapt_dark?: boolean

@@ -1,3 +1,5 @@
+import { isSmsRoutePath, resolveSmsLink } from './smsRoute.ts'
+
 export interface RoutableProduct {
   slug?: string
   route_path?: string | null
@@ -29,24 +31,34 @@ export function getProductRoutePath(product?: RoutableProduct | null): string {
   return normalizeProductRoutePath(product?.route_path)
 }
 
-export function isProductSmsRoute(product?: RoutableProduct | null): boolean {
+export function isProductSmsRoute(product?: RoutableProduct | null, smsPath?: string): boolean {
   const path = getProductRoutePath(product)
-  if (!path) return false
-  const base = path.split(/[?#]/)[0]?.toLowerCase() || ''
-  return base === '/sms' || base.startsWith('/sms/')
+  return isSmsRoutePath(path, smsPath) || path.toLowerCase().startsWith('/sms/')
 }
 
 /**
- * 过滤不可用功能入口：绑定到 /sms 的商品在接码总开关关闭时自动隐藏。
+ * 过滤不可用功能入口，接码总开关同时作用于内部路径和当前访问路径。
  */
 export function isProductEntryVisible(
   product?: RoutableProduct | null,
   smsVerifyEnabled = false,
+  smsPath?: string,
 ): boolean {
-  if (isProductSmsRoute(product)) {
-    return Boolean(smsVerifyEnabled)
+  return smsVerifyEnabled || !isProductSmsRoute(product, smsPath)
+}
+
+// 只替换用于展示和跳转的路径，保留缓存中的 /sms 绑定，方便配置变化后重新计算。
+export function resolveProductEntries<T extends RoutableProduct>(
+  products: readonly T[], smsEnabled: boolean, smsPath: string,
+): T[] {
+  const entries: T[] = []
+  for (const product of products) {
+    if (!isProductEntryVisible(product, smsEnabled, smsPath)) continue
+    const path = getProductRoutePath(product)
+    const target = path && resolveSmsLink(path, smsPath)
+    entries.push(target === path ? product : { ...product, route_path: target })
   }
-  return true
+  return entries
 }
 
 /**

@@ -16,6 +16,7 @@ import (
 // AdminConfigView is the safe admin representation (never exposes plaintext API key).
 type AdminConfigView struct {
 	Enabled                       bool     `json:"enabled"`
+	StorefrontPath                string   `json:"storefront_path"`
 	Provider                      string   `json:"provider"`
 	APIBaseURL                    string   `json:"api_base_url"`
 	HasAPIKey                     bool     `json:"has_api_key"`
@@ -37,6 +38,7 @@ type AdminConfigView struct {
 // UpdateConfigInput carries admin config updates. Blank APIKey keeps existing encrypted key.
 type UpdateConfigInput struct {
 	Enabled                       bool     `json:"enabled"`
+	StorefrontPath                *string  `json:"storefront_path,omitempty"`
 	Provider                      string   `json:"provider"`
 	APIBaseURL                    string   `json:"api_base_url"`
 	APIKey                        string   `json:"api_key"`
@@ -59,6 +61,7 @@ type UpdateConfigInput struct {
 type ConfigService struct {
 	store          contract.Store
 	secretKey      []byte
+	adminPath      string
 	gatewayFactory contract.GatewayFactory
 }
 
@@ -68,6 +71,11 @@ func NewConfigService(store contract.Store, appSecretKey string, factory contrac
 		secretKey:      crypto.DeriveKey(appSecretKey),
 		gatewayFactory: factory,
 	}
+}
+
+// SetAdminPath 在启动装配时指定后台占用的路径前缀。
+func (s *ConfigService) SetAdminPath(path string) {
+	s.adminPath = path
 }
 
 func defaultExchangeRateFor(upstreamCurrency, settlementCurrency string) decimal.Decimal {
@@ -86,6 +94,7 @@ func defaultSetting() *domain.Setting {
 	return &domain.Setting{
 		Profile:                       domain.DefaultProfile,
 		Enabled:                       false,
+		StorefrontPath:                domain.DefaultStorefrontPath,
 		Provider:                      domain.ProviderSMSMan,
 		APIBaseURL:                    "",
 		UpstreamCurrency:              "USD",
@@ -114,6 +123,12 @@ func (s *ConfigService) LoadSetting() (*domain.Setting, error) {
 	if rec == nil {
 		return defaultSetting(), nil
 	}
+	// 后台前缀可能在重启后变化，旧路径与当前配置冲突时回退到默认入口。
+	path, ok := domain.NormalizeStorefrontPath(rec.StorefrontPath, s.adminPath)
+	if !ok {
+		path = domain.DefaultStorefrontPath
+	}
+	rec.StorefrontPath = path
 	if rec.CancelMinSeconds < 30 {
 		rec.CancelMinSeconds = 120
 	}
@@ -163,14 +178,18 @@ func normalizeMarkupMode(raw string) string {
 }
 
 func (s *ConfigService) IsEnabled() bool {
+	enabled, _ := s.StorefrontConfig()
+	return enabled
+}
+
+// StorefrontConfig 从同一份配置读取前台开关和路径，避免公开配置重复查询。
+func (s *ConfigService) StorefrontConfig() (enabled bool, path string) {
 	setting, err := s.LoadSetting()
-	if err != nil || setting == nil || !setting.Enabled {
-		return false
+	if err != nil || setting == nil {
+		return false, domain.DefaultStorefrontPath
 	}
-	if setting.Provider == domain.ProviderMock {
-		return true
-	}
-	return strings.TrimSpace(setting.APIKeyEncrypted) != ""
+	enabled = setting.Enabled && (setting.Provider == domain.ProviderMock || strings.TrimSpace(setting.APIKeyEncrypted) != "")
+	return enabled, setting.StorefrontPath
 }
 
 func extractCodes(raw jsonmap.JSON) []string {
@@ -220,6 +239,7 @@ func toAdminConfigView(rec *domain.Setting) AdminConfigView {
 	}
 	return AdminConfigView{
 		Enabled:                       rec.Enabled,
+		StorefrontPath:                rec.StorefrontPath,
 		Provider:                      rec.Provider,
 		APIBaseURL:                    rec.APIBaseURL,
 		HasAPIKey:                     strings.TrimSpace(rec.APIKeyEncrypted) != "",
@@ -251,6 +271,13 @@ func (s *ConfigService) UpdateConfig(input UpdateConfigInput) (AdminConfigView, 
 	rec, err := s.LoadSetting()
 	if err != nil {
 		return AdminConfigView{}, err
+	}
+	if input.StorefrontPath != nil {
+		path, ok := domain.NormalizeStorefrontPath(*input.StorefrontPath, s.adminPath)
+		if !ok {
+			return AdminConfigView{}, contract.ErrInvalidRoutePath
+		}
+		rec.StorefrontPath = path
 	}
 	providerName := strings.ToLower(strings.TrimSpace(input.Provider))
 	if providerName == "" {

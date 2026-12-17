@@ -11,6 +11,7 @@ import { useUserAuthStore } from '../stores/userAuth'
 import { useUserProfileStore } from '../stores/userProfile'
 import { debounceAsync } from '../utils/debounce'
 import { getProductRoutePath } from '../utils/productRoute'
+import { resolveSmsLink } from '../utils/smsRoute'
 import {
   buildDirectSkuSpecs,
   buildHostedRechargeSkuPlans,
@@ -862,7 +863,7 @@ export function useProductDetail(options: {
       if (seq !== loadProductSeq) return
       const directRoute = getProductRoutePath(nextProduct)
       if (directRoute && route.name === 'product-detail') {
-        void router.replace(directRoute)
+        void router.replace(resolveSmsLink(directRoute, appStore.smsVerifyPath))
         return
       }
       const slugChanged = nextProduct?.slug !== product.value?.slug

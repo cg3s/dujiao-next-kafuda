@@ -7,6 +7,7 @@ import {
 } from 'lucide-vue-next'
 import { useAppStore } from '../stores/app'
 import { getLocalizedText } from '../utils/resellerSiteConfig'
+import { isSmsRoutePath, resolveSmsLink } from '../utils/smsRoute'
 
 /**
  * 站点导航配置（后台「设置 → 导航」写入的 nav_config）。
@@ -110,17 +111,19 @@ export const useNavConfig = () => {
                 const url = String(item.url || '').trim()
                 // 分销站配置面板写入的 custom_items 没有 link_type，只能按 URL 形态判断
                 const external = item.link_type === 'external' || isExternalUrl(url)
+                const path = external || url.startsWith('/') ? url : `/${url}`
                 return {
                     key: `custom-${item.id ?? index}`,
-                    // 站内路径缺前导斜杠会被 router 当相对路径解析，这里补齐
-                    path: external || url.startsWith('/') ? url : `/${url}`,
+                    path: external ? path : resolveSmsLink(path, appStore.smsVerifyPath),
                     label: getLocalizedText(item.title || item.name, locale.value),
                     icon: presetIcons[String(item.icon)] || Link2,
                     type: external ? ('link' as const) : ('route' as const),
                     target: item.target === '_blank' ? '_blank' : '_self',
                 }
             })
-            .filter((item) => item.label && item.path)
+            .filter((item) => item.label && item.path && (
+                item.type === 'link' || appStore.config?.sms_verify_enabled || !isSmsRoutePath(item.path, appStore.smsVerifyPath)
+            ))
     })
 
     /** 首页 + 商品 + 内置 + 自定义，供顶栏主导航使用 */

@@ -339,7 +339,7 @@
             <ul class="space-y-2 text-xs text-slate-400">
               <li><RouterLink to="/products" class="hover:text-white transition-colors">{{ t('nav.products') }}</RouterLink></li>
               <li><RouterLink to="/notice" class="hover:text-white transition-colors">{{ t('nav.notice') }}</RouterLink></li>
-              <li v-if="smsEnabled"><RouterLink to="/sms" class="hover:text-white transition-colors">{{ t('aurora.nav.sms') }}</RouterLink></li>
+              <li v-if="smsEnabled"><RouterLink :to="appStore.smsVerifyPath" class="hover:text-white transition-colors">{{ t('aurora.nav.sms') }}</RouterLink></li>
               <li v-if="invoiceEnabled"><RouterLink to="/invoice" class="hover:text-white transition-colors">{{ t('aurora.nav.invoice') }}</RouterLink></li>
             </ul>
           </div>
@@ -489,11 +489,11 @@ const navItems = computed(() => {
       label: item.label,
       target: item.target,
     }))
-  if (smsEnabled.value && !items.some((item) => item.path === '/sms')) {
+  if (smsEnabled.value && !items.some((item) => item.path === appStore.smsVerifyPath)) {
     items.splice(1, 0, {
       key: 'aurora-sms',
       type: 'route',
-      path: '/sms',
+      path: appStore.smsVerifyPath,
       label: t('aurora.nav.sms'),
     })
   }

@@ -4,8 +4,7 @@ import { productAPI, categoryAPI } from '../api'
 import { buildCategoryGroups, createCategoryMap, normalizeCategoryParentId, type PublicCategory } from '../utils/category'
 import { debounceAsync } from '../utils/debounce'
 import { resetListScrollSignal, resolveListScrollSignal } from '../utils/listScrollSignal'
-import { useAppStore } from '../stores/app'
-import { isProductEntryVisible } from '../utils/productRoute'
+import { useProductEntries } from './useProduct'
 
 export interface UseProductListOptions {
   pageSize?: number
@@ -25,10 +24,10 @@ export function useProductList(options: UseProductListOptions = {}) {
 
   const router = useRouter()
   const route = useRoute()
-  const appStore = useAppStore()
 
   const loading = ref(true)
-  const products = ref<any[]>([])
+  const rawProducts = ref<any[]>([])
+  const products = useProductEntries(rawProducts)
   const categories = ref<PublicCategory[]>([])
   const selectedCategory = ref<number | null>(null)
   const searchQuery = ref('')
@@ -145,9 +144,7 @@ export function useProductList(options: UseProductListOptions = {}) {
         params.search = keyword
       }
       const response = await productAPI.list(params)
-      const rawProducts = Array.isArray(response.data.data) ? response.data.data : []
-      const smsEnabled = Boolean(appStore.config?.sms_verify_enabled)
-      products.value = rawProducts.filter((item: any) => isProductEntryVisible(item, smsEnabled))
+      rawProducts.value = Array.isArray(response.data.data) ? response.data.data : []
       if (response.data.pagination) {
         totalPages.value = response.data.pagination.total_page || 0
         total.value = Number(response.data.pagination.total ?? 0)

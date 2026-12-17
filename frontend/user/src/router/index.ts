@@ -7,6 +7,7 @@ import { getActiveTemplate, templateView } from '../templates/registry'
 import { GOOGLE_REDIRECT_FRONTEND_CALLBACK_PATH } from '../utils/googleRedirect'
 import { waitForListScrollSignal } from '../utils/listScrollSignal'
 import { hasAdminAssistToken } from '../api/order'
+import { registerSmsRoute } from '../utils/smsRoute'
 
 type RouteComponentLoader = () => Promise<unknown>
 
@@ -345,11 +346,6 @@ const router = createRouter({
             component: templateView('Invoice', () => import('../views/Invoice.vue')),
         },
         {
-            path: '/sms',
-            name: 'sms-verify',
-            component: templateView('SmsVerify', () => import('../views/SmsVerify.vue')),
-        },
-        {
             path: '/about',
             name: 'about',
             component: templateView('About', () => import('../views/About.vue')),
@@ -402,16 +398,23 @@ const router = createRouter({
     ],
 })
 
+const syncSmsRoute = registerSmsRoute(router, templateView('SmsVerify', () => import('../views/SmsVerify.vue')))
+
 // Navigation Guard
 router.beforeEach(async (to, _from, next) => {
     const userAuthStore = useUserAuthStore()
     const appStore = useAppStore()
-    void captureAffiliateFromRoute(to)
 
     // Ensure config is loaded before checking template mode
     if (!appStore.config) {
         await appStore.loadConfig()
+    } else if (!to.redirectedFrom && (to.name === 'sms-verify' || to.name === 'not-found')) {
+        await appStore.refreshSmsEntry()
     }
+
+    const smsRedirect = syncSmsRoute(to, appStore.smsVerifyPath)
+    if (smsRedirect) return next(smsRedirect)
+    void captureAffiliateFromRoute(to)
 
     if (to.meta.requiresUserAuth) {
         const canAdminAssist = Boolean(to.meta.allowAdminAssist && hasAdminAssistToken())

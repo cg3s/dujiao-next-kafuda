@@ -3,6 +3,7 @@ import { Bell, Home, Info, LayoutGrid, Newspaper } from 'lucide-vue-next'
 import { useAppStore } from '../stores/app'
 import { useNavConfig } from './useNavConfig'
 import { getLocalizedText } from '../utils/resellerSiteConfig'
+import { isSmsRoutePath, resolveSmsLink } from '../utils/smsRoute'
 import { hasContactChannels, type SiteContact } from '../utils/siteContact'
 
 /**
@@ -80,9 +81,9 @@ export const useFooterConfig = (options: UseFooterConfigOptions = {}) => {
         name: typeof item?.name === 'string'
           ? item.name.trim()
           : getLocalizedText(item?.name as Record<string, string>, appStore.locale),
-        url: String(item?.url || '').trim(),
+        url: resolveSmsLink(String(item?.url || '').trim(), appStore.smsVerifyPath),
       }))
-      .filter((item) => item.name)
+      .filter((item) => item.name && (config.value?.sms_verify_enabled || !isSmsRoutePath(item.url, appStore.smsVerifyPath)))
   })
 
   return {

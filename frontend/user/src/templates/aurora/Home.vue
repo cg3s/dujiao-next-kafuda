@@ -213,7 +213,7 @@ import { useI18n } from 'vue-i18n'
 import { ArrowRight, FileText, Search, ShieldCheck } from 'lucide-vue-next'
 import { categoryAPI, postAPI, productAPI } from '../../api'
 import { useAppStore } from '../../stores/app'
-import { useLocalized } from '../../composables/useProduct'
+import { useLocalized, useProductEntries } from '../../composables/useProduct'
 import { isSingleItemDirectType } from '../../utils/directPurchase'
 import { getProductRoutePath } from '../../utils/productRoute'
 import ProductQuickBuy from '../../components/ProductQuickBuy.vue'
@@ -234,7 +234,8 @@ const rebateBar = useRebateBar()
 const { getLocalizedText, siteCurrency, formatPrice } = useLocalized()
 
 const loading = ref(true)
-const products = ref<any[]>([])
+const rawProducts = ref<any[]>([])
+const products = useProductEntries(rawProducts)
 const categories = ref<any[]>([])
 const notices = ref<any[]>([])
 const searchQuery = ref('')
@@ -359,7 +360,7 @@ onMounted(async () => {
     ])
     if (prodRes.status === 'fulfilled') {
       const data = prodRes.value.data?.data
-      products.value = Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : [])
+      rawProducts.value = Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : [])
     }
     if (catRes.status === 'fulfilled') {
       const data = catRes.value.data?.data

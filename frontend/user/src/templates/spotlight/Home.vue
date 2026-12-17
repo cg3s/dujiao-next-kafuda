@@ -304,6 +304,7 @@ import {
   scheduleSpotlightPrefetch,
   loadSpotlightProductDetail,
   spotlightCatalogState,
+  useSpotlightProducts,
 } from './utils/spotlightCatalog'
 import {
   SPOTLIGHT_HEADER_SHOWCASE_KEY,
@@ -317,7 +318,6 @@ import {
   extractSpotlightSubtitle,
   formatSpotlightCardPrice,
   hasExpandableSpotlightNotes,
-  orderSpotlightProducts,
   parseSpotlightPanelParam,
   resolveSpotlightPanel,
   matchSpotlightTutorial,
@@ -327,7 +327,7 @@ import {
   spotlightLineTotal,
   type SpotlightDetailPanelTab,
 } from './utils/spotlightShowcase'
-import { getProductRoutePath, isProductEntryVisible } from '../../utils/productRoute'
+import { getProductRoutePath } from '../../utils/productRoute'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -350,12 +350,7 @@ const spotlightConfig = computed<Record<string, any>>(
 const rebateMode = computed(() => spotlightRebateMode(rebateFeed.value?.settings, spotlightConfig.value.rebate_dock))
 const rebateBar = computed(() => rebateMode.value === 'inline' && rebateFeed.value?.items.length ? rebateFeed.value : null)
 
-const orderedCatalogProducts = computed(() =>
-  orderSpotlightProducts(
-    spotlightCatalogState.products.filter(item => isProductEntryVisible(item, Boolean(appStore.config?.sms_verify_enabled))),
-    spotlightConfig.value.pinned_product_slugs,
-  ),
-)
+const orderedCatalogProducts = useSpotlightProducts()
 
 const catalogLoading = computed(() => !isCatalogRoute.value && !spotlightCatalogState.loaded && spotlightCatalogState.loading)
 const selectedSlug = ref(resolveSpotlightRouteSlug(route.name, route.params.slug, route.query.product))

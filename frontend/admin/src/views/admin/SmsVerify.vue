@@ -13,9 +13,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { useSiteBrandStore } from '@/stores/siteBrand'
 import { notifyError, notifySuccess } from '@/utils/notify'
 import SmsServiceIcon from '@/components/sms/SmsServiceIcon.vue'
 import SmsCountryFlag from '@/components/sms/SmsCountryFlag.vue'
+import { DEFAULT_SMS_PATH, normalizeSmsPath } from '../../../../shared/smsRoute'
 
 interface AvailableServiceOption {
   service_code: string
@@ -49,9 +51,10 @@ const FEATURED_PRESETS: FeaturedPresetDef[] = [
 ]
 
 const { t } = useI18n()
+const site = useSiteBrandStore()
 
 const activeTab = ref('config')
-const loading = ref(false)
+const configReady = ref(false)
 const saving = ref(false)
 const testing = ref(false)
 const syncing = ref(false)
@@ -75,6 +78,7 @@ const apiKeyMaskedClass = computed(() =>
 
 const form = reactive({
   enabled: false,
+  storefront_path: DEFAULT_SMS_PATH,
   provider: 'smsman',
   api_base_url: '',
   api_key: '',
@@ -90,6 +94,20 @@ const form = reactive({
   expire_seconds: 900,
   catalog_refresh_interval_seconds: 300,
   country_allowlist_text: '',
+})
+
+const storefrontPath = computed(() => normalizeSmsPath(form.storefront_path))
+const storefrontOrigin = computed(() => {
+  const url = site.brand?.site_url
+  if (url) {
+    try {
+      const parsed = new URL(url)
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') return parsed.origin
+    } catch {
+      // An unset or invalid site URL falls back to the current host.
+    }
+  }
+  return window.location.origin
 })
 
 const SERVICE_PAGE_SIZE = 60
@@ -374,11 +392,11 @@ const clearCountryAllowlist = () => {
 }
 
 const loadConfig = async () => {
-  loading.value = true
   try {
     const res = await adminAPI.getSmsVerifyConfig()
     const d = (res.data?.data || {}) as Record<string, any>
     form.enabled = d.enabled === true
+    form.storefront_path = String(d.storefront_path || DEFAULT_SMS_PATH)
     form.provider = String(d.provider || 'smsman')
     form.api_base_url = String(d.api_base_url || '')
     form.api_key = ''
@@ -400,10 +418,9 @@ const loadConfig = async () => {
       ? d.service_allowlist.map((v: unknown) => String(v).trim().toLowerCase()).filter(Boolean)
       : []
     form.country_allowlist_text = Array.isArray(d.country_allowlist) ? d.country_allowlist.join(', ') : ''
+    configReady.value = true
   } catch (err: any) {
     notifyError(err?.message || t('admin.common.operationFailed'))
-  } finally {
-    loading.value = false
   }
 }
 
@@ -441,10 +458,18 @@ const loadOrders = async () => {
 }
 
 const saveConfig = async () => {
+  if (!configReady.value || saving.value) return
+  const path = storefrontPath.value
+  if (!path) {
+    activeTab.value = 'config'
+    notifyError(t('admin.smsVerify.storefrontPathInvalid'))
+    return
+  }
   saving.value = true
   try {
     const payload: Record<string, unknown> = {
       enabled: form.enabled,
+      storefront_path: path,
       provider: form.provider,
       api_base_url: form.api_base_url.trim(),
       upstream_currency: form.upstream_currency.trim().toUpperCase() || 'USD',
@@ -467,6 +492,7 @@ const saveConfig = async () => {
     }
     const res = await adminAPI.updateSmsVerifyConfig(payload)
     const d = (res.data?.data || {}) as Record<string, any>
+    form.storefront_path = String(d.storefront_path || path)
     form.api_key = ''
     form.has_api_key = d.has_api_key === true
     notifySuccess(t('admin.smsVerify.configSaved'))
@@ -543,7 +569,7 @@ onMounted(() => {
         <Button variant="outline" size="sm" :disabled="syncing" @click="syncCatalog">
           {{ syncing ? t('admin.common.loading') : t('admin.smsVerify.syncCatalog') }}
         </Button>
-        <Button size="sm" :disabled="saving" @click="saveConfig">
+        <Button size="sm" :disabled="!configReady || saving" @click="saveConfig">
           {{ saving ? t('admin.common.loading') : t('admin.smsVerify.saveConfig') }}
         </Button>
       </div>
@@ -565,6 +591,37 @@ onMounted(() => {
               <Label for="sms-enabled" class="text-sm font-medium">{{ t('admin.smsVerify.enabled') }}</Label>
               <p class="text-xs text-muted-foreground">{{ t('admin.smsVerify.enabledDesc') }}</p>
             </div>
+          </div>
+
+          <div class="space-y-2">
+            <Label for="sms-storefront-path">{{ t('admin.smsVerify.storefrontPath') }}</Label>
+            <div class="flex items-center gap-2">
+              <Input
+                id="sms-storefront-path"
+                v-model="form.storefront_path"
+                class="max-w-md font-mono"
+                :placeholder="DEFAULT_SMS_PATH"
+                autocomplete="off"
+                autocapitalize="none"
+                :spellcheck="false"
+                :disabled="!configReady || saving"
+                :aria-invalid="!storefrontPath"
+                aria-describedby="sms-path-feedback sms-path-tip"
+              />
+              <Button
+                type="button" variant="outline" class="shrink-0"
+                :disabled="!configReady || saving || form.storefront_path === DEFAULT_SMS_PATH"
+                @click="form.storefront_path = DEFAULT_SMS_PATH"
+              >{{ t('admin.smsVerify.resetStorefrontPath') }}</Button>
+            </div>
+            <div id="sms-path-feedback" class="text-xs leading-5" aria-live="polite">
+              <p v-if="!storefrontPath" class="text-destructive">{{ t('admin.smsVerify.storefrontPathInvalid') }}</p>
+              <p v-else-if="configReady" class="flex flex-wrap gap-x-2">
+                <span class="text-muted-foreground">{{ t('admin.smsVerify.storefrontPreview') }}</span>
+                <code class="break-all select-all">{{ storefrontOrigin }}{{ storefrontPath }}</code>
+              </p>
+            </div>
+            <p id="sms-path-tip" class="text-xs leading-5 text-muted-foreground">{{ t('admin.smsVerify.storefrontPathTip') }}</p>
           </div>
 
           <div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">

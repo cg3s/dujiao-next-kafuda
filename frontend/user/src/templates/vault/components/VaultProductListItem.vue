@@ -55,7 +55,7 @@
         <span v-else class="block text-sm font-extrabold tabular-nums text-foreground sm:text-base">{{ formatPrice(product.price_amount, siteCurrency) }}</span>
       </div>
       <button
-        v-if="!soldOut"
+        v-if="!soldOut && !getProductRoutePath(product)"
         type="button"
         class="grid h-9 w-9 flex-none place-items-center rounded-full bg-primary text-white transition hover:bg-primary/90"
         :aria-label="t('products.quickBuyAria')"
@@ -73,7 +73,7 @@ import { computed, ref, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { AlarmClock, ChevronRight, Lock, Package, Pencil, ShoppingCart, UserPlus, XCircle, Zap } from 'lucide-vue-next'
 import { getFirstImageUrl, getImageUrl } from '../../../utils/image'
-import { resolveProductNavigationTarget } from '../../../utils/productRoute'
+import { getProductRoutePath, resolveProductNavigationTarget } from '../../../utils/productRoute'
 import { useLocalized, useProductLabels } from '../../../composables/useProduct'
 
 const props = withDefaults(defineProps<{ product: any; index?: number }>(), { index: 0 })

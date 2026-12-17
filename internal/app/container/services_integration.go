@@ -175,6 +175,7 @@ func (c *Container) initIntegrationServices() {
 	c.SmsVerify = smsverifywiring.New(smsverifywiring.Dependencies{
 		DB:               gormdb.DB,
 		AppSecretKey:     c.Config.App.SecretKey,
+		AdminPath:        c.Config.Web.AdminPath,
 		WalletService:    c.WalletService,
 		QueueClient:      c.QueueClient,
 		CouponStore:      c.CouponRepo,

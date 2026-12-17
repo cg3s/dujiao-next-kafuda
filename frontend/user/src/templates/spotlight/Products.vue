@@ -231,7 +231,6 @@ import { useAppStore } from '../../stores/app'
 import { useLocalized, useProductLabels } from '../../composables/useProduct'
 import {
   getProductRoutePath,
-  isProductEntryVisible,
   isProductSmsRoute,
 } from '../../utils/productRoute'
 import {
@@ -245,6 +244,7 @@ import {
   ensureSpotlightCatalogLoaded,
   prefetchSpotlightProductDetail,
   spotlightCatalogState,
+  useSpotlightProducts,
 } from './utils/spotlightCatalog'
 import {
   buildSpotlightMonogram,
@@ -252,7 +252,6 @@ import {
   buildSpotlightProductRoute,
   extractSpotlightSubtitle,
   filterVisibleSpotlightCategories,
-  orderSpotlightProducts,
   resolveSpotlightSkuCardTheme,
   type SpotlightAccentTheme,
 } from './utils/spotlightShowcase'
@@ -276,12 +275,8 @@ const liveSmsMinPrice = ref('')
 const liveSmsCurrency = ref('')
 
 const loading = computed(() => !spotlightCatalogState.loaded && spotlightCatalogState.loading)
-const allProducts = computed(() =>
-  orderSpotlightProducts(
-    spotlightCatalogState.products.filter((item: any) => isProductEntryVisible(item, smsEnabled.value)),
-    spotlightConfig.value.pinned_product_slugs,
-  ),
-)
+const allProducts = useSpotlightProducts()
+const isSmsProduct = (item: any) => isProductSmsRoute(item, appStore.smsVerifyPath)
 
 const resolveCardTarget = (item: any) => {
   const directRoute = getProductRoutePath(item)
@@ -290,7 +285,7 @@ const resolveCardTarget = (item: any) => {
 }
 
 const displayCardPrice = (item: any) => {
-  if (isProductSmsRoute(item) && liveSmsMinPrice.value) {
+  if (isSmsProduct(item) && liveSmsMinPrice.value) {
     return formatPrice(liveSmsMinPrice.value, liveSmsCurrency.value || siteCurrency.value)
   }
   const { price } = spotlightStartingPrice(item)
@@ -301,13 +296,13 @@ const displayCardPrice = (item: any) => {
 }
 
 const showStartingFrom = (item: any) => {
-  if (isProductSmsRoute(item) && liveSmsMinPrice.value) return true
+  if (isSmsProduct(item) && liveSmsMinPrice.value) return true
   return planCountOf(item) > 1
 }
 
 const loadLiveSmsPriceIfNeeded = async () => {
   if (!smsEnabled.value || liveSmsMinPrice.value) return
-  if (!allProducts.value.some((item: any) => isProductSmsRoute(item))) return
+  if (!allProducts.value.some(isSmsProduct)) return
   try {
     const snap = await smsCatalogCache.fetchServices(async () => {
       const res = await smsVerifyAPI.listServices()

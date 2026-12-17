@@ -115,7 +115,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { Search } from 'lucide-vue-next'
 import { categoryAPI, productAPI } from '../../api'
-import { useLocalized } from '../../composables/useProduct'
+import { useLocalized, useProductEntries } from '../../composables/useProduct'
 import { isSingleItemDirectType } from '../../utils/directPurchase'
 import { getProductRoutePath } from '../../utils/productRoute'
 import ProductQuickBuy from '../../components/ProductQuickBuy.vue'
@@ -127,7 +127,8 @@ const router = useRouter()
 const { getLocalizedText } = useLocalized()
 
 const loading = ref(true)
-const allProducts = ref<any[]>([])
+const rawProducts = ref<any[]>([])
+const allProducts = useProductEntries(rawProducts)
 const categories = ref<any[]>([])
 const keyword = ref(String(route.query.search || '').trim())
 
@@ -223,7 +224,7 @@ onMounted(async () => {
     ])
     if (prodRes.status === 'fulfilled') {
       const data = prodRes.value.data?.data
-      allProducts.value = Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : [])
+      rawProducts.value = Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : [])
     }
     if (catRes.status === 'fulfilled') {
       const data = catRes.value.data?.data

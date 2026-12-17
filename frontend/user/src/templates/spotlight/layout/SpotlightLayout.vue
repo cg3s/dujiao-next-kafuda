@@ -236,6 +236,7 @@ import {
   resetSpotlightCatalogCache,
   prefetchSpotlightProductDetail,
   spotlightCatalogState,
+  useSpotlightProducts,
 } from '../utils/spotlightCatalog'
 import {
   SPOTLIGHT_HEADER_SHOWCASE_KEY,
@@ -244,11 +245,9 @@ import {
 import {
   buildSpotlightMonogram,
   buildSpotlightProductRoute,
-  orderSpotlightProducts,
 } from '../utils/spotlightShowcase'
 import {
   getProductRoutePath,
-  isProductEntryVisible,
   isProductRoutePathActive,
 } from '../../../utils/productRoute'
 import '../styles/spotlight.css'
@@ -297,12 +296,7 @@ const headerMaxProducts = computed(() => {
 
 const showAllProductsPill = computed(() => spotlightConfig.value.show_all_products_entry !== false)
 
-const orderedCatalogProducts = computed(() =>
-  orderSpotlightProducts(
-    spotlightCatalogState.products.filter((item: any) => isProductEntryVisible(item, smsEnabled.value)),
-    spotlightConfig.value.pinned_product_slugs,
-  ),
-)
+const orderedCatalogProducts = useSpotlightProducts()
 
 const offers = useSpotlightOffers(() => orderedCatalogProducts.value)
 const hasOffers = computed(() => offers.value.length > 0)
@@ -401,8 +395,6 @@ const entries = computed(() => spotlightMenuEntries({
 }))
 
 const ordersRoute = computed(() => (userAuthStore.isAuthenticated ? '/me/orders' : '/guest/orders'))
-
-const smsEnabled = computed(() => Boolean(appStore.config?.sms_verify_enabled))
 
 const visibleFooterLinks = computed(() => footerLinks.value.slice(0, 4))
 

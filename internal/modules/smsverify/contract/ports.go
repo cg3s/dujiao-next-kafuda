@@ -21,6 +21,7 @@ var (
 	ErrCancelRejected       = errors.New("sms verify cancel rejected by upstream")
 	ErrOrderStatusInvalid   = errors.New("sms verify order status invalid")
 	ErrInvalidConfig        = errors.New("sms verify invalid config")
+	ErrInvalidRoutePath     = errors.New("sms verify invalid storefront path")
 
 	ErrCouponInvalid               = errors.New("sms verify coupon invalid")
 	ErrCouponNotFound              = errors.New("sms verify coupon not found")

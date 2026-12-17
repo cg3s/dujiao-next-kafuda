@@ -6,12 +6,14 @@ import { getImageUrl } from '../utils/image'
 import { getLocalizedText } from '../utils/resellerSiteConfig'
 import { detectLocale, setI18nLocale } from '../i18n'
 import { useHead } from '@unhead/vue'
+import { DEFAULT_SMS_PATH, normalizeSmsPath } from '../../../shared/smsRoute'
 
 export const useAppStore = defineStore('app', () => {
     // 与 vue-i18n 复用同一套语言检测逻辑，避免首次访问时
     // UI 语言（vue-i18n）与商品多语言取值（appStore.locale）不一致
     const locale = ref(detectLocale())
     const config = ref<any>(null)
+    const smsVerifyPath = computed(() => normalizeSmsPath(config.value?.sms_verify_path) ?? DEFAULT_SMS_PATH)
     const loading = ref(false)
     // 服务器与客户端的时间偏移量（毫秒），serverTime = clientTime + offset
     const serverTimeOffset = ref(0)
@@ -105,6 +107,20 @@ export const useAppStore = defineStore('app', () => {
         }
     }
 
+    // 已打开的店铺再次进入接码页时刷新地址，避免重新执行全站自定义脚本。
+    const refreshSmsEntry = async () => {
+        const current = config.value
+        try {
+            const { data } = await configAPI.get()
+            if (current && current === config.value && data.data) {
+                current.sms_verify_path = data.data.sms_verify_path
+                current.sms_verify_enabled = data.data.sms_verify_enabled
+            }
+        } catch {
+            // 保留上次有效的入口，接码接口仍会校验服务是否开启。
+        }
+    }
+
     // 获取校正后的服务器当前时间（毫秒时间戳）
     const getServerTime = () => Date.now() + serverTimeOffset.value
 
@@ -114,6 +130,8 @@ export const useAppStore = defineStore('app', () => {
     return {
         locale,
         config,
+        smsVerifyPath,
+        refreshSmsEntry,
         loading,
         serverTimeOffset,
         isResellerTenant,

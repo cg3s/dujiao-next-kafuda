@@ -24,7 +24,7 @@ const app = useAppStore()
 const auth = useUserAuthStore()
 const { theme, toggleTheme } = useTheme()
 const { secondaryNavItems } = useNavConfig()
-const links = computed(() => secondaryNavItems.value.filter(item => isExtraMenuLink(item.path)))
+const links = computed(() => secondaryNavItems.value.filter(item => isExtraMenuLink(item.path, app.smsVerifyPath)))
 const languages = ['zh-CN', 'zh-TW', 'en-US']
 const languageName = (code: string) => t('spotlight.nav.languages.' + code)
 const accountName = computed(() => auth.isAuthenticated

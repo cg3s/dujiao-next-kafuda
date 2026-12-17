@@ -33,6 +33,7 @@ const (
 type Setting struct {
 	Profile                       string       `gorm:"primaryKey;type:varchar(32)" json:"profile"`
 	Enabled                       bool         `gorm:"not null;default:false" json:"enabled"`
+	StorefrontPath                string       `gorm:"type:varchar(255);not null;default:'/sms'" json:"storefront_path"`
 	Provider                      string       `gorm:"type:varchar(40);not null;default:'smsactivate'" json:"provider"`
 	APIBaseURL                    string       `gorm:"type:varchar(500);not null;default:''" json:"api_base_url"`
 	APIKeyEncrypted               string       `gorm:"type:text;not null;default:''" json:"-"`

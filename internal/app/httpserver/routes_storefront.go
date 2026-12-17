@@ -80,7 +80,7 @@ func registerStorefrontRoutes(
 	public := storefront.Group("/public")
 	{
 		if c.SmsVerify != nil && c.SmsVerify.Config != nil && publicConfigHandler != nil {
-			publicConfigHandler.SetSmsVerifyEnabledChecker(c.SmsVerify.Config.IsEnabled)
+			publicConfigHandler.SetSmsVerifyStorefront(c.SmsVerify.Config.StorefrontConfig)
 		}
 		publicconfigtransport.RegisterPublicRoutes(public, publicConfigHandler)
 		producthttp.RegisterPublicRoutes(public, publicCatalogHandler)

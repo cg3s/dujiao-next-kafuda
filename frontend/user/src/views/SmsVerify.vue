@@ -44,7 +44,7 @@
     <div class="mx-auto max-w-[1240px] px-4 pt-4 sm:px-6 lg:pt-8 space-y-6 lg:space-y-8">
       <!-- Disabled / Empty State -->
       <EmptyState
-        v-if="!loading && disabled"
+        v-if="disabled"
         icon="inbox"
         :title="t('smsVerify.disabledTitle')"
         :description="t('smsVerify.disabledDesc')"
@@ -52,10 +52,10 @@
         action-to="/products"
       />
 
-      <template v-else>
+      <template v-if="!disabled || allOrdersForMobile.length">
         <!-- Mobile Top Segmented Switcher (Buy / My Numbers) -->
         <div
-          v-if="userAuthStore.isAuthenticated"
+          v-if="userAuthStore.isAuthenticated && !disabled"
           class="grid grid-cols-2 gap-1.5 rounded-2xl border border-border bg-secondary/70 p-1 lg:hidden"
         >
           <button
@@ -199,7 +199,7 @@
         <section
           v-if="userAuthStore.isAuthenticated"
           class="space-y-3 lg:hidden"
-          :class="mobileTab === 'orders' ? 'block' : 'hidden'"
+          :class="disabled || mobileTab === 'orders' ? 'block' : 'hidden'"
         >
           <div class="flex items-center justify-between gap-2 px-0.5">
             <h2 class="text-sm font-bold text-foreground">{{ t('smsVerify.historyTitle') }}</h2>
@@ -324,6 +324,7 @@
 
         <!-- 3-Step Flow (hidden on mobile when My Numbers tab is active) -->
         <div
+          v-if="!disabled"
           class="grid-cols-1 items-start gap-5 lg:grid lg:grid-cols-12 lg:gap-6"
           :class="mobileTab === 'orders' && userAuthStore.isAuthenticated ? 'hidden lg:grid' : 'grid'"
         >
@@ -566,7 +567,7 @@
 
             <template v-if="!userAuthStore.isAuthenticated">
               <Button as-child class="w-full">
-                <RouterLink to="/auth/login?redirect=/sms">{{ t('smsVerify.loginToPurchase') }}</RouterLink>
+                <RouterLink :to="loginTarget">{{ t('smsVerify.loginToPurchase') }}</RouterLink>
               </Button>
             </template>
             <template v-else>
@@ -915,7 +916,7 @@
           size="sm"
           class="h-10 shrink-0 rounded-xl px-4 text-xs font-bold"
         >
-          <RouterLink to="/auth/login?redirect=/sms">{{ t('smsVerify.loginToPurchase') }}</RouterLink>
+          <RouterLink :to="loginTarget">{{ t('smsVerify.loginToPurchase') }}</RouterLink>
         </Button>
         <Button
           v-else
@@ -1171,6 +1172,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import {
   ArrowUpRight,
@@ -1189,6 +1191,7 @@ import {
 import { enterpriseAPI, smsVerifyAPI, walletAPI } from '../api'
 import type { UserPersonalCouponData } from '../api'
 import { useUserAuthStore } from '../stores/userAuth'
+import { useAppStore } from '../stores/app'
 import { useLocalized } from '../composables/useProduct'
 import {
   computeExpiryProgressPercent,
@@ -1218,6 +1221,9 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 
 const { t } = useI18n()
+const route = useRoute()
+const loginTarget = computed(() => ({ path: '/auth/login', query: { redirect: route.fullPath } }))
+const appStore = useAppStore()
 const userAuthStore = useUserAuthStore()
 const { formatPrice, siteCurrency } = useLocalized()
 
@@ -1241,7 +1247,9 @@ interface SmsOrder {
 }
 
 const loading = ref(true)
-const disabled = ref(false)
+const serviceOff = computed(() => appStore.config?.sms_verify_enabled === false)
+const catalogUnavailable = ref(false)
+const disabled = computed(() => serviceOff.value || catalogUnavailable.value)
 const currency = ref(siteCurrency.value || 'CNY')
 const services = ref<SmsServiceItem[]>([])
 const countries = ref<SmsCountryOffer[]>([])
@@ -1494,7 +1502,7 @@ const fetchRemoteCountries = async (serviceCode: string) => {
 const applyServicesSnapshot = (snap: { currency: string; items: SmsServiceItem[] }) => {
   currency.value = snap.currency || siteCurrency.value || 'CNY'
   services.value = snap.items
-  disabled.value = false
+  catalogUnavailable.value = false
   if (selectedService.value) {
     const updated = snap.items.find((s) => s.service_code === selectedService.value?.service_code)
     if (updated) {
@@ -1522,6 +1530,11 @@ const applyCountriesSnapshot = (items: SmsCountryOffer[], preserveSelection: boo
 }
 
 const loadServices = async (options: { force?: boolean; silent?: boolean } = {}) => {
+  // A cached catalog must not override the current storefront setting.
+  if (serviceOff.value) {
+    loading.value = false
+    return
+  }
   const cached = !options.force ? smsCatalogCache.readServices() : null
   if (cached && !options.silent) {
     applyServicesSnapshot(cached.data)
@@ -1542,13 +1555,14 @@ const loadServices = async (options: { force?: boolean; silent?: boolean } = {})
   }
   try {
     const snap = await smsCatalogCache.fetchServices(fetchRemoteServices, { force: options.force })
+    if (serviceOff.value) return
     applyServicesSnapshot(snap)
     if (services.value.length > 0 && !selectedService.value) {
       await selectService(services.value[0]!, { silent: options.silent })
     }
   } catch {
     if (!options.silent && services.value.length === 0) {
-      disabled.value = true
+      catalogUnavailable.value = true
     }
   } finally {
     if (!options.silent) {
@@ -1607,7 +1621,7 @@ const selectService = async (
 const silentRefreshCatalog = async () => {
   if (disabled.value || loading.value) return
   await loadServices({ force: true, silent: true })
-  if (selectedService.value) {
+  if (!disabled.value && selectedService.value) {
     await selectService(selectedService.value, { force: true, silent: true, preserveCountry: true })
   }
 }
@@ -1806,6 +1820,10 @@ const handleKeydown = (e: KeyboardEvent) => {
 watch(mobileSheetOpen, (open) => {
   if (typeof document === 'undefined') return
   document.body.style.overflow = open && isMobileViewport() ? 'hidden' : ''
+})
+
+watch(serviceOff, (off) => {
+  if (!off) void loadServices({ force: true })
 })
 
 watch(activeOrder, async () => {

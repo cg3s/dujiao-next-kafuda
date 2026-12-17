@@ -116,14 +116,18 @@ func (stubPayments) GetOrderPaymentChannels() ([]map[string]interface{}, error) 
 	return []map[string]interface{}{}, nil
 }
 
-func TestGetConfigPreservesSmsVerifyEnabledOnCacheHit(t *testing.T) {
+func TestGetConfigRefreshesSmsVerifyStorefrontOnCacheHit(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
 	cache := newMemoryConfigCache()
 	h := NewHandler(cache, stubSettings{}, stubPayments{}, nil, nil, TelegramAuthFallback{}, nil, GoogleAuthFallback{}, nil)
 
-	enabled := true
-	h.SetSmsVerifyEnabledChecker(func() bool { return enabled })
+	enabled, path := true, "/codex-sms"
+	reads := 0
+	h.SetSmsVerifyStorefront(func() (bool, string) {
+		reads++
+		return enabled, path
+	})
 
 	r := gin.New()
 	RegisterPublicRoutes(r.Group("/api/v1/public"), h)
@@ -145,19 +149,25 @@ func TestGetConfigPreservesSmsVerifyEnabledOnCacheHit(t *testing.T) {
 		return resp.Data
 	}
 
-	first := fetch()
-	if got, ok := first["sms_verify_enabled"].(bool); !ok || !got {
-		t.Fatalf("cache miss sms_verify_enabled = %#v, want true", first["sms_verify_enabled"])
+	check := func() {
+		t.Helper()
+		got := fetch()
+		if got["sms_verify_enabled"] != enabled || got["sms_verify_path"] != path {
+			t.Fatalf("SMS storefront = (%v, %v), want (%v, %v)", got["sms_verify_enabled"], got["sms_verify_path"], enabled, path)
+		}
 	}
-
-	second := fetch()
-	if got, ok := second["sms_verify_enabled"].(bool); !ok || !got {
-		t.Fatalf("cache hit sms_verify_enabled = %#v, want true", second["sms_verify_enabled"])
+	check()
+	if len(cache.data) != 1 {
+		t.Fatal("expected a cached public configuration")
 	}
-
+	path = "/other-sms"
+	check()
 	enabled = false
-	third := fetch()
-	if got, ok := third["sms_verify_enabled"].(bool); !ok || got {
-		t.Fatalf("toggled cache hit sms_verify_enabled = %#v, want false", third["sms_verify_enabled"])
+	check()
+	if reads != 3 {
+		t.Fatalf("expected one storefront lookup per request, got %d", reads)
 	}
+	h.SetSmsVerifyStorefront(nil)
+	path = "/sms"
+	check()
 }

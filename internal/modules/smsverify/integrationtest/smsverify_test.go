@@ -7,12 +7,14 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	smsverifywiring "github.com/dujiao-next/internal/bootstrap/smsverify"
 	"github.com/dujiao-next/internal/constants"
+	"github.com/dujiao-next/internal/i18n"
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
 	coupondomain "github.com/dujiao-next/internal/modules/coupon/domain"
 	coupongormstore "github.com/dujiao-next/internal/modules/coupon/infrastructure/gormstore"
@@ -23,11 +25,13 @@ import (
 	smsdomain "github.com/dujiao-next/internal/modules/smsverify/domain"
 	smsstore "github.com/dujiao-next/internal/modules/smsverify/infrastructure/gormstore"
 	smsprovider "github.com/dujiao-next/internal/modules/smsverify/infrastructure/provider"
+	smshttp "github.com/dujiao-next/internal/modules/smsverify/transport/http"
 	walletapp "github.com/dujiao-next/internal/modules/wallet/application"
 	walletdomain "github.com/dujiao-next/internal/modules/wallet/domain"
 	walletstore "github.com/dujiao-next/internal/modules/wallet/infrastructure/gormstore"
 	"github.com/dujiao-next/internal/shared/jsonmap"
 	"github.com/dujiao-next/internal/shared/money"
+	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
 	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
@@ -115,6 +119,95 @@ func setupSmsTestDB(t *testing.T) *gorm.DB {
 		t.Fatalf("migrate: %v", err)
 	}
 	return db
+}
+
+func TestSmsVerifyStorefrontPathMigration(t *testing.T) {
+	db := setupSmsTestDB(t)
+	if err := db.Migrator().DropColumn(&smsdomain.Setting{}, "StorefrontPath"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("INSERT INTO sms_verify_settings (profile, enabled, provider) VALUES (?, ?, ?)",
+		smsdomain.DefaultProfile, true, smsdomain.ProviderMock).Error; err != nil {
+		t.Fatal(err)
+	}
+	store := smsstore.New(db)
+	for _, want := range []string{"/sms", "/codex-sms"} {
+		if err := db.AutoMigrate(&smsdomain.Setting{}); err != nil {
+			t.Fatal(err)
+		}
+		rec, err := store.GetSetting(smsdomain.DefaultProfile)
+		if err != nil || rec == nil || !rec.Enabled || rec.Provider != smsdomain.ProviderMock || rec.StorefrontPath != want {
+			t.Fatalf("expected enabled mock with path %q after migration: %v", want, err)
+		}
+		if want == "/sms" {
+			rec.StorefrontPath = "/codex-sms"
+			if err := store.SaveSetting(rec); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
+func TestSmsVerifyStorefrontPath(t *testing.T) {
+	db := setupSmsTestDB(t)
+	module := smsverifywiring.New(smsverifywiring.Dependencies{
+		DB: db, AppSecretKey: "test-only", AdminPath: "/back-office",
+	})
+	r := gin.New()
+	smshttp.RegisterAdminRoutes(r.Group("/api/v1/admin"), module.Handler)
+	type result struct {
+		Code int                    `json:"status_code"`
+		Msg  string                 `json:"msg"`
+		Data smsapp.AdminConfigView `json:"data"`
+	}
+	request := func(method, body, locale string) result {
+		t.Helper()
+		req := httptest.NewRequest(method, "/api/v1/admin/sms-verify/config", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Lang", locale)
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, req)
+		var resp result
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+			t.Fatal(err)
+		}
+		return resp
+	}
+	check := func(body, wantPath string, wantEnabled bool) {
+		t.Helper()
+		if body != "" {
+			resp := request(http.MethodPut, body, "zh-CN")
+			if resp.Code != 0 || resp.Data.StorefrontPath != wantPath {
+				t.Fatalf("save path %q: code=%d msg=%q path=%q", wantPath, resp.Code, resp.Msg, resp.Data.StorefrontPath)
+			}
+		}
+		resp := request(http.MethodGet, "", "zh-CN")
+		if resp.Code != 0 || resp.Data.StorefrontPath != wantPath {
+			t.Fatalf("get config: code=%d path=%q, want %q", resp.Code, resp.Data.StorefrontPath, wantPath)
+		}
+		if enabled, path := module.Config.StorefrontConfig(); enabled != wantEnabled || path != wantPath {
+			t.Fatalf("public config: (%v, %q), want (%v, %q)", enabled, path, wantEnabled, wantPath)
+		}
+	}
+
+	check("", "/sms", false)
+	check(`{"provider":"mock","enabled":true,"storefront_path":"/codex-sms/"}`, "/codex-sms", true)
+	for _, lang := range []string{"zh-CN", "zh-TW", "en-US"} {
+		resp := request(http.MethodPut, `{"enabled":false,"storefront_path":"/back-office"}`, lang)
+		const key = "error.sms_verify_storefront_path_invalid"
+		if resp.Code != http.StatusBadRequest || resp.Msg == key || resp.Msg != i18n.T(lang, key) {
+			t.Fatalf("expected translated conflict error in %s, got code=%d msg=%q", lang, resp.Code, resp.Msg)
+		}
+	}
+	check("", "/codex-sms", true)                                     // 拒绝冲突时，原路径和开关均不变。
+	check(`{"provider":"mock","enabled":false}`, "/codex-sms", false) // 旧客户端省略路径。
+	check(`{"provider":"mock","enabled":true,"storefront_path":""}`, "/sms", true)
+	check(`{"provider":"smsman","enabled":true,"storefront_path":"/custom"}`, "/custom", false) // 未配置 API Key。
+	if err := db.Model(&smsdomain.Setting{}).Where("profile = ?", smsdomain.DefaultProfile).
+		Update("storefront_path", "//example.invalid").Error; err != nil {
+		t.Fatal(err)
+	}
+	check("", "/sms", false)
 }
 
 func TestSmsVerifyLifecycleEncryptionAndRefundSafety(t *testing.T) {
@@ -538,8 +631,10 @@ func TestSmsVerifyCouponPreviewConsumeAndRollback(t *testing.T) {
 	orderSvc := smsapp.NewOrderService(store, configSvc, catalogSvc, walletBridge{svc: walletSvc}, nil)
 	orderSvc.SetCouponPort(smsverifywiring.NewCouponAdapter(db, couponStore, usageStore, userStore))
 
+	customPath := "/codex-sms" // 改访问路径后，优惠券仍按商品的固定 /sms 绑定识别。
 	if _, err := configSvc.UpdateConfig(smsapp.UpdateConfigInput{
 		Enabled:          true,
+		StorefrontPath:   &customPath,
 		Provider:         smsdomain.ProviderSMSActivate,
 		APIKey:           "test-key",
 		UpstreamCurrency: "CNY",

@@ -89,21 +89,24 @@ type Handler struct {
 	google                  GoogleAuthPublic
 	googleFallback          GoogleAuthFallback
 	overlay                 ResellerOverlay
-	smsVerifyEnabledChecker func() bool
+	smsVerifyConfigProvider func() (bool, string)
 }
 
-// SetSmsVerifyEnabledChecker 注入接码服务启用状态查询函数，用于公开配置透出。
-func (h *Handler) SetSmsVerifyEnabledChecker(fn func() bool) {
+// SetSmsVerifyStorefront 注入接码服务的公开开关和访问路径。
+func (h *Handler) SetSmsVerifyStorefront(fn func() (bool, string)) {
 	if h != nil {
-		h.smsVerifyEnabledChecker = fn
+		h.smsVerifyConfigProvider = fn
 	}
 }
 
-func (h *Handler) isSmsVerifyEnabled() bool {
-	if h == nil || h.smsVerifyEnabledChecker == nil {
-		return false
+// 在读写站点缓存之后再覆盖这两个字段，后台修改路径后无需等待缓存过期。
+func (h *Handler) applySmsVerifyStorefront(data map[string]interface{}) {
+	enabled, path := false, "/sms"
+	if h.smsVerifyConfigProvider != nil {
+		enabled, path = h.smsVerifyConfigProvider()
 	}
-	return h.smsVerifyEnabledChecker()
+	data["sms_verify_enabled"] = enabled
+	data["sms_verify_path"] = path
 }
 
 func NewHandler(
@@ -159,7 +162,7 @@ func (h *Handler) GetConfig(c *gin.Context) {
 
 	var cached map[string]interface{}
 	if hit, err := h.cache.GetJSON(c.Request.Context(), cacheKey, &cached); err == nil && hit {
-		cached["sms_verify_enabled"] = h.isSmsVerifyEnabled()
+		h.applySmsVerifyStorefront(cached)
 		cached["server_time"] = time.Now().UnixMilli()
 		cached["app_version"] = version.Version
 		response.Success(c, cached)
@@ -259,7 +262,7 @@ func (h *Handler) GetConfig(c *gin.Context) {
 	}
 
 	_ = h.cache.SetJSON(c.Request.Context(), cacheKey, data, publicConfigCacheTTL)
-	data["sms_verify_enabled"] = h.isSmsVerifyEnabled()
+	h.applySmsVerifyStorefront(data)
 	data["server_time"] = time.Now().UnixMilli()
 	data["app_version"] = version.Version
 	response.Success(c, data)

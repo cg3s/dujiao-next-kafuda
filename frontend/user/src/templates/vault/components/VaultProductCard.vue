@@ -51,7 +51,7 @@
       </div>
       <span v-if="soldOut" class="inline-flex flex-none items-center rounded-full border-2 border-hairline-strong px-3.5 py-1.5 text-[13px] font-bold text-foreground" aria-disabled="true">{{ getStockStatusLabel(product) }}</span>
       <button
-        v-else
+        v-else-if="!getProductRoutePath(product)"
         type="button"
         class="inline-flex flex-none items-center gap-1.5 rounded-full bg-primary px-3.5 py-1.5 text-[13px] font-bold text-white transition hover:bg-primary/90"
         :aria-label="t('products.quickBuyAria')"
@@ -69,7 +69,7 @@ import { computed, ref, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { AlarmClock, Lock, Package, Pencil, UserPlus, XCircle, Zap } from 'lucide-vue-next'
 import { getFirstImageUrl, getImageUrl } from '../../../utils/image'
-import { resolveProductNavigationTarget } from '../../../utils/productRoute'
+import { getProductRoutePath, resolveProductNavigationTarget } from '../../../utils/productRoute'
 import { useLocalized, useProductLabels } from '../../../composables/useProduct'
 
 const props = withDefaults(defineProps<{ product: any; index?: number }>(), { index: 0 })

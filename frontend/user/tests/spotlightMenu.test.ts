@@ -46,6 +46,10 @@ test('account routes cannot reappear as separate menu rows', () => {
 })
 
 test('custom links do not duplicate built-in actions or discard specific campaign targets', () => {
+  assert.equal(isExtraMenuLink('/tools/numbers/', '/tools/numbers'), false)
+  assert.equal(isExtraMenuLink('/sms', '/tools/numbers'), false)
+  assert.equal(isExtraMenuLink('/tools/numbers?ref=demo', '/tools/numbers'), true)
+  assert.equal(isExtraMenuLink('/tools/numbers', '/other'), true)
   for (const target of ['/products', '/cart/', '/sms', '/invoice', '/promotions', '/me/orders', '/guest/orders/']) {
     assert.equal(isExtraMenuLink(target), false)
   }

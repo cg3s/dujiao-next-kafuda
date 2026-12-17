@@ -1,11 +1,17 @@
-import { computed } from 'vue'
+import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '../stores/app'
 import { isDirectFulfillmentType, isHostedRechargeType, isSingleItemDirectType } from '../utils/directPurchase'
 import { amountToCents, centsToAmount } from '../utils/money'
 import { resolveCardDisplayPrice, resolveMemberPriceAmount } from '../utils/productPricing'
+import { resolveProductEntries, type RoutableProduct } from '../utils/productRoute'
 import { useUserAuthStore } from '../stores/userAuth'
 import { useUserProfileStore } from '../stores/userProfile'
+
+export function useProductEntries<T extends RoutableProduct>(source: MaybeRefOrGetter<T[]>) {
+  const app = useAppStore()
+  return computed(() => resolveProductEntries(toValue(source), Boolean(app.config?.sms_verify_enabled), app.smsVerifyPath))
+}
 
 export function useLocalized() {
   const appStore = useAppStore()

@@ -48,6 +48,8 @@ func respondSmsError(c *gin.Context, err error) {
 		ginutil.RespondError(c, response.CodeBadRequest, "error.sms_verify_order_status_invalid", nil)
 	case errors.Is(err, contract.ErrInvalidConfig):
 		ginutil.RespondError(c, response.CodeBadRequest, "error.sms_verify_config_invalid", nil)
+	case errors.Is(err, contract.ErrInvalidRoutePath):
+		ginutil.RespondError(c, response.CodeBadRequest, "error.sms_verify_storefront_path_invalid", nil)
 	case errors.Is(err, contract.ErrCouponInvalid):
 		ginutil.RespondError(c, response.CodeBadRequest, "error.coupon_invalid", nil)
 	case errors.Is(err, contract.ErrCouponNotFound):
