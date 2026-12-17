@@ -260,14 +260,23 @@ func (h *AdminHandler) catalog(c *gin.Context, sync bool) {
 	}
 	if catalog != nil {
 		options := kafudaapp.CatalogSKUOptions(catalog)
-		if h.FXRates != nil && catalogNeedsFX(options) {
+		// A legacy local-only conversion would hide missing card or plan fees.
+		feesIncomplete := false
+		for _, option := range catalog.Options {
+			if option.FeesIncomplete {
+				feesIncomplete = true
+				data["fees_incomplete"] = true
+				break
+			}
+		}
+		if !feesIncomplete && h.FXRates != nil && catalogNeedsFX(options) {
 			rates, updatedAt, fxErr := h.FXRates.RatesToCNY(c.Request.Context())
 			if fxErr != nil {
 				data["fx_unavailable"] = true
 				ginutil.RequestLog(c).Warnw("kafuda_catalog_fx_failed")
 			} else {
 				for i := range options {
-					if options[i].EstimatedLocalMinor == nil || options[i].EstimatedCostCNY != nil {
+					if !options[i].Available || options[i].EstimatedLocalMinor == nil || options[i].EstimatedCostCNY != nil {
 						continue
 					}
 					if costCNY, ok := kafudaapp.EstimateCostCNY(options[i].Currency, *options[i].EstimatedLocalMinor, options[i].LocalExponent, rates); ok {
@@ -298,7 +307,7 @@ func catalogNeedsFX(options []kafudacontract.SKUOption) bool {
 		if opt.CostBreakdown != nil {
 			return false
 		}
-		if opt.EstimatedCostCNY == nil && opt.EstimatedLocalMinor != nil && *opt.EstimatedLocalMinor > 0 && opt.Currency != "" {
+		if opt.Available && opt.EstimatedCostCNY == nil && opt.EstimatedLocalMinor != nil && *opt.EstimatedLocalMinor > 0 && opt.Currency != "" {
 			missing = true
 		}
 	}

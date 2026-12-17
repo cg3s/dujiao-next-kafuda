@@ -22,6 +22,7 @@ type CatalogService struct {
 	fxRates        kafudacontract.FXRateProvider
 	configMu       sync.RWMutex
 	gateway        kafudacontract.Gateway
+	productCode    string
 	profile        string
 	ttl            time.Duration
 	refreshMu      sync.Mutex
@@ -39,13 +40,14 @@ func (s *CatalogService) WithPricingFX(provider kafudacontract.FXRateProvider) *
 	return s
 }
 
-// ApplyRuntime swaps the active upstream gateway and cache TTL in place.
-func (s *CatalogService) ApplyRuntime(gateway kafudacontract.Gateway, ttl time.Duration) {
+// ApplyRuntime swaps the gateway, selected card and cache TTL together.
+func (s *CatalogService) ApplyRuntime(gateway kafudacontract.Gateway, productCode string, ttl time.Duration) {
 	if s == nil {
 		return
 	}
 	s.configMu.Lock()
 	s.gateway = gateway
+	s.productCode = strings.TrimSpace(productCode)
 	s.ttl = ttl
 	s.configMu.Unlock()
 	if s.refreshMu.TryLock() {
@@ -55,11 +57,11 @@ func (s *CatalogService) ApplyRuntime(gateway kafudacontract.Gateway, ttl time.D
 	}
 }
 
-func (s *CatalogService) runtime() (kafudacontract.Gateway, time.Duration) {
+func (s *CatalogService) runtime() (kafudacontract.Gateway, string, time.Duration) {
 	s.configMu.RLock()
-	gateway, ttl := s.gateway, s.ttl
+	gateway, code, ttl := s.gateway, s.productCode, s.ttl
 	s.configMu.RUnlock()
-	return gateway, ttl
+	return gateway, code, ttl
 }
 
 func (s *CatalogService) Cached(ctx context.Context) (*kafudadomain.Catalog, error) {
@@ -71,7 +73,7 @@ func (s *CatalogService) Cached(ctx context.Context) (*kafudadomain.Catalog, err
 }
 
 func (s *CatalogService) Sync(ctx context.Context) (*kafudadomain.Catalog, error) {
-	gateway, ttl := s.runtime()
+	gateway, productCode, ttl := s.runtime()
 	if gateway == nil || s.profile == "" || ttl <= 0 {
 		return nil, kafudadomain.ErrInvalidCatalog
 	}
@@ -87,7 +89,7 @@ func (s *CatalogService) Sync(ctx context.Context) (*kafudadomain.Catalog, error
 		return nil, err
 	}
 	if s.fxRates != nil {
-		if err := s.collectCosts(ctx, catalog); err != nil {
+		if err := s.collectCosts(ctx, catalog, productCode); err != nil {
 			return nil, err
 		}
 	}
@@ -107,7 +109,7 @@ func (s *CatalogService) RefreshBeforeExpiry(ctx context.Context, interval time.
 // RefreshBeforeExpiryResult refreshes the catalog when missing or approaching TTL
 // expiry, returning the newly synced catalog when an upstream sync occurred.
 func (s *CatalogService) RefreshBeforeExpiryResult(ctx context.Context, interval time.Duration) (*kafudadomain.Catalog, error) {
-	_, ttl := s.runtime()
+	_, _, ttl := s.runtime()
 	if ttl <= 0 || !s.refreshMu.TryLock() {
 		return nil, nil
 	}
@@ -139,7 +141,7 @@ func (s *CatalogService) RefreshBeforeExpiryResult(ctx context.Context, interval
 // upstream 429 Retry-After backoff and skipping redundant fetches when a recent
 // manual or scheduled sync already completed within the interval.
 func (s *CatalogService) RefreshOnInterval(ctx context.Context, interval time.Duration) (*kafudadomain.Catalog, error) {
-	_, ttl := s.runtime()
+	_, _, ttl := s.runtime()
 	if ttl <= 0 || interval <= 0 || !s.refreshMu.TryLock() {
 		return nil, nil
 	}
@@ -188,7 +190,7 @@ func (s *CatalogService) SyncOnDemand(ctx context.Context, minInterval time.Dura
 	if s == nil {
 		return nil, nil
 	}
-	gateway, ttl := s.runtime()
+	gateway, _, ttl := s.runtime()
 	if gateway == nil || s.profile == "" || ttl <= 0 || !s.refreshMu.TryLock() {
 		return nil, nil
 	}
@@ -234,10 +236,11 @@ func ParseCatalog(data json.RawMessage, profile string, syncedAt, expiresAt time
 	var wire struct {
 		Enabled *bool `json:"enabled"`
 		Plans   []struct {
-			Plan    string `json:"plan"`
-			Label   string `json:"label"`
-			Credit  *bool  `json:"credit"`
-			Regions []struct {
+			Plan              string `json:"plan"`
+			Label             string `json:"label"`
+			Credit            *bool  `json:"credit"`
+			ServicePriceCents *int64 `json:"service_price_cents"`
+			Regions           []struct {
 				Country           string `json:"country"`
 				Currency          string `json:"currency"`
 				EstimatedUSDCents *int64 `json:"estimated_plan_usd_cents"`
@@ -250,7 +253,7 @@ func ParseCatalog(data json.RawMessage, profile string, syncedAt, expiresAt time
 			Name              string          `json:"name"`
 			RestrictionReason json.RawMessage `json:"restriction_reason"`
 			GPTRecommended    bool            `json:"gpt_recommended"`
-			OpenFeeCents      int64           `json:"open_fee_cents"`
+			OpenFeeCents      *int64          `json:"open_fee_cents"`
 			MinAmountCents    int64           `json:"min_amount_cents"`
 		} `json:"auto_card_products"`
 	}
@@ -259,7 +262,8 @@ func ParseCatalog(data json.RawMessage, profile string, syncedAt, expiresAt time
 	}
 	catalog := &kafudadomain.Catalog{Profile: profile, Enabled: *wire.Enabled, SyncedAt: syncedAt, ExpiresAt: expiresAt, Options: []kafudadomain.CatalogOption{}, Cards: []kafudadomain.CardProduct{}}
 	for _, plan := range wire.Plans {
-		if plan.Plan == "" || plan.Label == "" || plan.Credit == nil || plan.Regions == nil {
+		if plan.Plan == "" || plan.Label == "" || plan.Credit == nil || plan.Regions == nil ||
+			(plan.ServicePriceCents != nil && *plan.ServicePriceCents < 0) {
 			return nil, kafudadomain.ErrInvalidCatalog
 		}
 		product := "gpt"
@@ -271,14 +275,18 @@ func ParseCatalog(data json.RawMessage, profile string, syncedAt, expiresAt time
 				return nil, kafudadomain.ErrInvalidCatalog
 			}
 			available := region.EstimatedUSDCents != nil && *region.EstimatedUSDCents > 0 && region.LocalMinor != nil && *region.LocalMinor > 0
-			catalog.Options = append(catalog.Options, kafudadomain.CatalogOption{Plan: plan.Plan, Label: plan.Label, Product: product, Country: region.Country, Currency: region.Currency, EstimatedUSDCents: region.EstimatedUSDCents, EstimatedLocalMinor: region.LocalMinor, LocalExponent: region.LocalExponent, Available: available})
+			catalog.Options = append(catalog.Options, kafudadomain.CatalogOption{
+				Plan: plan.Plan, Label: plan.Label, Product: product, Country: region.Country, Currency: region.Currency,
+				EstimatedUSDCents: region.EstimatedUSDCents, ServicePriceCents: plan.ServicePriceCents,
+				EstimatedLocalMinor: region.LocalMinor, LocalExponent: region.LocalExponent, Available: available,
+			})
 		}
 	}
 	seenCards := make(map[string]bool)
 	for _, card := range wire.Cards {
 		// An explicit null declares an unrestricted card. An omitted field has no such declaration.
 		var restrictionReason *string
-		if card.ProductCode == "" || seenCards[card.ProductCode] || card.OpenFeeCents < 0 || card.MinAmountCents < 0 ||
+		if card.ProductCode == "" || seenCards[card.ProductCode] || (card.OpenFeeCents != nil && *card.OpenFeeCents < 0) || card.MinAmountCents < 0 ||
 			json.Unmarshal(card.RestrictionReason, &restrictionReason) != nil {
 			return nil, kafudadomain.ErrInvalidCatalog
 		}
@@ -291,20 +299,14 @@ func ParseCatalog(data json.RawMessage, profile string, syncedAt, expiresAt time
 	return catalog, nil
 }
 
-// EstimateCostCNY converts a supplier option's estimated_local_minor amount to CNY
-// using ratesToCNY (where each entry is CNY per 1 unit of the keyed currency).
+// EstimateCostCNY is only for displaying local amounts from legacy snapshots.
 func EstimateCostCNY(currency string, localMinor int64, localExponent *int, ratesToCNY map[string]float64) (float64, bool) {
-	cost, detail := estimateCost(currency, localMinor, localExponent, ratesToCNY)
-	return cost, detail != nil
-}
-
-func estimateCost(currency string, localMinor int64, localExponent *int, ratesToCNY map[string]float64) (float64, *money.CostBreakdown) {
 	if localMinor <= 0 {
-		return 0, nil
+		return 0, false
 	}
 	code := strings.ToUpper(strings.TrimSpace(currency))
 	if code == "" {
-		return 0, nil
+		return 0, false
 	}
 	rate := 0.0
 	if code == "CNY" {
@@ -313,7 +315,7 @@ func estimateCost(currency string, localMinor int64, localExponent *int, ratesTo
 		rate = ratesToCNY[code]
 	}
 	if rate <= 0 || math.IsNaN(rate) || math.IsInf(rate, 0) {
-		return 0, nil
+		return 0, false
 	}
 	exp := defaultCurrencyExponent(code)
 	if localExponent != nil && *localExponent >= 0 && *localExponent <= 6 {
@@ -322,14 +324,9 @@ func estimateCost(currency string, localMinor int64, localExponent *int, ratesTo
 	major := float64(localMinor) / math.Pow10(exp)
 	cny := math.Round(major*rate*100) / 100
 	if cny <= 0 || math.IsNaN(cny) || math.IsInf(cny, 0) {
-		return 0, nil
+		return 0, false
 	}
-	return cny, &money.CostBreakdown{
-		BaseCNY:    money.FromDecimal(decimal.NewFromFloat(cny)),
-		FXCurrency: code,
-		FXAmount:   decimal.New(localMinor, -int32(exp)).StringFixed(int32(exp)),
-		FXRate:     rate,
-	}
+	return cny, true
 }
 
 func defaultCurrencyExponent(code string) int {
@@ -341,31 +338,55 @@ func defaultCurrencyExponent(code string) int {
 	}
 }
 
-func (s *CatalogService) collectCosts(ctx context.Context, catalog *kafudadomain.Catalog) error {
+// autoCardCost converts the plan and both USD fees together. Card load and
+// the FX buffer fund the card and are not additional fees.
+func autoCardCost(planCents, serviceCents, openCents int64, usdRate float64) (float64, *money.CostBreakdown) {
+	if usdRate <= 0 || math.IsNaN(usdRate) || math.IsInf(usdRate, 0) {
+		return 0, nil
+	}
+	base := decimal.New(planCents, -2)
+	service := decimal.New(serviceCents, -2)
+	open := decimal.New(openCents, -2)
+	rate := decimal.NewFromFloat(usdRate)
+	total, _ := base.Add(service).Add(open).Mul(rate).Round(2).Float64()
+	if total <= 0 || math.IsInf(total, 0) {
+		return 0, nil
+	}
+	return total, &money.CostBreakdown{
+		BaseCNY:       money.FromDecimal(base.Mul(rate)),
+		ServiceFeeCNY: new(money.FromDecimal(service.Mul(rate))),
+		OpenFeeCNY:    new(money.FromDecimal(open.Mul(rate))),
+		FXCurrency:    "USD",
+		FXAmount:      base.StringFixed(2),
+		FXRate:        usdRate,
+	}
+}
+
+func (s *CatalogService) collectCosts(ctx context.Context, catalog *kafudadomain.Catalog, productCode string) error {
 	if !catalog.Enabled {
 		return nil
 	}
+	card := allowedCard(catalog, productCode)
 	var rates map[string]float64
 	var updatedAt time.Time
-	for _, option := range catalog.Options {
-		if option.Available && !strings.EqualFold(strings.TrimSpace(option.Currency), "CNY") {
-			var err error
-			rates, updatedAt, err = s.fxRates.RatesToCNY(ctx)
-			if err != nil {
-				return kafudacontract.ErrCatalogFXUnavailable
-			}
-			break
-		}
-	}
 	for i := range catalog.Options {
 		option := &catalog.Options[i]
 		if !option.Available {
 			continue
 		}
-		cost, detail := estimateCost(option.Currency, *option.EstimatedLocalMinor, option.LocalExponent, rates)
-		if detail == nil {
-			cost, detail = estimateCost("USD", *option.EstimatedUSDCents, nil, rates)
+		if card == nil || card.OpenFeeCents == nil || option.ServicePriceCents == nil {
+			// Keep the current card restrictions, but never reprice using a partial cost.
+			option.FeesIncomplete = true
+			continue
 		}
+		if rates == nil {
+			var err error
+			rates, updatedAt, err = s.fxRates.RatesToCNY(ctx)
+			if err != nil {
+				return kafudacontract.ErrCatalogFXUnavailable
+			}
+		}
+		cost, detail := autoCardCost(*option.EstimatedUSDCents, *option.ServicePriceCents, *card.OpenFeeCents, rates["USD"])
 		if detail == nil {
 			return kafudacontract.ErrCatalogFXUnavailable
 		}

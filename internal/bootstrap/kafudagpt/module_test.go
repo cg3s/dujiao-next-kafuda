@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -26,30 +28,31 @@ import (
 
 type pricingCatalogGateway struct {
 	kafudacontract.Gateway
-	localMinor int64
+	usdCents int64
 }
 
 func (g *pricingCatalogGateway) Catalog(context.Context) (json.RawMessage, error) {
 	return json.Marshal(map[string]any{
 		"enabled": true,
 		"plans": []any{map[string]any{
-			"plan": "plus", "label": "Plus", "credit": false,
+			"plan": "plus", "label": "Plus", "credit": false, "service_price_cents": 0,
 			"regions": []any{map[string]any{
 				"country": "PH", "currency": "PHP",
-				"estimated_plan_usd_cents": 1000, "estimated_local_minor": g.localMinor,
+				"estimated_plan_usd_cents": g.usdCents, "estimated_local_minor": 80200,
 			}},
 		}},
-		"auto_card_products": []any{},
+		"auto_card_products": []any{map[string]any{"product_code": "CARD", "restriction_reason": nil, "open_fee_cents": 0}},
 	})
 }
 
 type pricingFX struct{ err error }
 
 func (f *pricingFX) RatesToCNY(context.Context) (map[string]float64, time.Time, error) {
-	return map[string]float64{"PHP": 0.125}, time.Time{}, f.err
+	return map[string]float64{"PHP": 0.125, "USD": 7.2}, time.Time{}, f.err
 }
 
-func TestCatalogSyncUpdatesKafudaPricesAndKeepsLastGoodSnapshotOnFailure(t *testing.T) {
+func setupPricingProducts(t *testing.T) (*gorm.DB, func(map[string]int64, string)) {
+	t.Helper()
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	if err != nil {
 		t.Fatal(err)
@@ -90,15 +93,14 @@ func TestCatalogSyncUpdatesKafudaPricesAndKeepsLastGoodSnapshotOnFailure(t *test
 		}
 	}
 
-	gateway := &pricingCatalogGateway{localMinor: 80200}
-	fx := &pricingFX{}
-	store := &pricedCatalogStore{Store: kafudastore.New(db), db: db}
-	catalog := kafudaapp.NewCatalogService(store, gateway, kafudadomain.DefaultProfile, time.Hour).WithPricingFX(fx)
 	assertPrices := func(want map[string]int64, cost string) {
 		t.Helper()
 		var products []productdomain.Product
 		if err := db.Preload("SKUs").Find(&products).Error; err != nil {
 			t.Fatal(err)
+		}
+		if len(products) != len(want) {
+			t.Fatalf("expected %d products, got %d", len(want), len(products))
 		}
 		for _, product := range products {
 			expected := decimal.NewFromInt(want[product.Slug])
@@ -113,24 +115,78 @@ func TestCatalogSyncUpdatesKafudaPricesAndKeepsLastGoodSnapshotOnFailure(t *test
 			}
 		}
 	}
+	return db, assertPrices
+}
+
+func TestCatalogSyncIncludesServiceAndConfiguredCardFeesOnceBeforeMarkup(t *testing.T) {
+	db, assertPrices := setupPricingProducts(t)
+	if err := db.AutoMigrate(&orderdomain.Order{}, &kafudadomain.Recharge{}); err != nil {
+		t.Fatal(err)
+	}
+	supplier := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/api/v1/gpt/catalog" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write([]byte(`{"data":{"enabled":true,"fx_buffer_bps":300,
+			"plans":[{"plan":"plus","label":"Plus","credit":false,"service_price_cents":20,"regions":[
+				{"country":"PH","currency":"PHP","estimated_plan_usd_cents":1537,"estimated_local_minor":98214,"local_exponent":2}
+			]}],"auto_card_products":[
+				{"product_code":"OTHER","restriction_reason":null,"gpt_recommended":true,"open_fee_cents":300},
+				{"product_code":"SELECTED","restriction_reason":null,"open_fee_cents":100}
+			]}}`))
+	}))
+	t.Cleanup(supplier.Close)
+	previous := http.DefaultTransport
+	http.DefaultTransport = supplier.Client().Transport
+	t.Cleanup(func() { http.DefaultTransport = previous })
+	module, err := New(db, config.KafudaGPTConfig{
+		APIBaseURL: supplier.URL, APIKey: "test-key", ProductCode: "SELECTED", CatalogTTLSeconds: 3600,
+	}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	module.Catalog.WithPricingFX(&pricingFX{})
+	for range 2 {
+		if _, err := module.Catalog.Sync(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		// (15.37 + 0.20 + 1.00) × 7.2 = 119.30 CNY, then 0%, 10% or 25% and round up.
+		assertPrices(map[string]int64{"legacy": 120, "default": 132, "custom": 150}, "119.30")
+	}
+	module.Catalog.ApplyRuntime(module.GatewayRef(), "ABSENT", time.Hour)
+	incomplete, err := module.Catalog.Sync(t.Context())
+	if err != nil || !incomplete.Options[0].FeesIncomplete || incomplete.Options[0].EstimatedCostCNY != nil {
+		t.Fatalf("missing card must leave the new estimate blank: %+v, %v", incomplete, err)
+	}
+	assertPrices(map[string]int64{"legacy": 120, "default": 132, "custom": 150}, "119.30")
+}
+
+func TestCatalogSyncUpdatesKafudaPricesAndKeepsLastGoodSnapshotOnFailure(t *testing.T) {
+	db, assertPrices := setupPricingProducts(t)
+	gateway := &pricingCatalogGateway{usdCents: 1392}
+	fx := &pricingFX{}
+	store := &pricedCatalogStore{Store: kafudastore.New(db), db: db}
+	catalog := kafudaapp.NewCatalogService(store, gateway, kafudadomain.DefaultProfile, time.Hour).WithPricingFX(fx)
+	catalog.ApplyRuntime(gateway, "CARD", time.Hour)
 	if _, err := catalog.Sync(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	original := map[string]int64{"legacy": 101, "default": 111, "custom": 126}
-	assertPrices(original, "100.25")
+	assertPrices(original, "100.22")
 	// The new estimate changes the cost but not any of the rounded sales.
-	gateway.localMinor = 80280
+	gateway.usdCents = 1394
 	if _, err := catalog.Sync(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	assertPrices(original, "100.35")
-	gateway.localMinor = 40000
+	assertPrices(original, "100.37")
+	gateway.usdCents = 694
 	second, err := catalog.Sync(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := map[string]int64{"legacy": 50, "default": 55, "custom": 63}
-	assertPrices(want, "50")
+	assertPrices(want, "49.97")
 
 	assertSnapshot := func() {
 		t.Helper()
@@ -138,11 +194,11 @@ func TestCatalogSyncUpdatesKafudaPricesAndKeepsLastGoodSnapshotOnFailure(t *test
 		if err != nil || cached == nil || !cached.SyncedAt.Equal(second.SyncedAt) {
 			t.Fatalf("last good snapshot not retained: %+v, %v", cached, err)
 		}
-		assertPrices(want, "50")
+		assertPrices(want, "49.97")
 	}
 
 	fx.err = errors.New("exchange rates unavailable")
-	gateway.localMinor = 160000
+	gateway.usdCents = 2800
 	if _, err := catalog.Sync(t.Context()); !errors.Is(err, kafudacontract.ErrCatalogFXUnavailable) {
 		t.Fatalf("expected FX error, got %v", err)
 	}

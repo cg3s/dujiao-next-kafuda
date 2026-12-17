@@ -39,7 +39,7 @@ func TestAdminConfigHotReloadsGatewayCatalogAndSalesReadiness(t *testing.T) {
 		if r.URL.Host == "open.er-api.com" && r.URL.Path == "/v6/latest/CNY" {
 			return &http.Response{
 				StatusCode: http.StatusOK,
-				Body:       io.NopCloser(strings.NewReader(`{"result":"success","base_code":"CNY","time_last_update_unix":1700000000,"rates":{"PHP":8}}`)),
+				Body:       io.NopCloser(strings.NewReader(`{"result":"success","base_code":"CNY","time_last_update_unix":1700000000,"rates":{"PHP":8,"USD":0.125}}`)),
 				Header:     make(http.Header),
 			}, nil
 		}
@@ -61,10 +61,14 @@ func TestAdminConfigHotReloadsGatewayCatalogAndSalesReadiness(t *testing.T) {
 			return &http.Response{
 				StatusCode: http.StatusOK,
 				Body: io.NopCloser(strings.NewReader(
-					`{"data":{"enabled":true,"plans":[{"plan":"plus","label":"Plus","credit":false,"regions":[
+					`{"data":{"enabled":true,"plans":[{"plan":"plus","label":"Plus","credit":false,"service_price_cents":20,"regions":[
 						{"country":"PH","currency":"PHP","estimated_plan_usd_cents":1000,"estimated_local_minor":55000},
 						{"country":"CN","currency":"CNY","estimated_plan_usd_cents":null,"estimated_local_minor":15000}
-					]}],"auto_card_products":[{"product_code":"XL537872","name":"Visa XL","restriction_reason":null,"gpt_recommended":true,"open_fee_cents":100,"min_amount_cents":500}]}}`,
+					]}],"auto_card_products":[
+						{"product_code":"XL537872","name":"Visa XL","restriction_reason":null,"gpt_recommended":true,"open_fee_cents":100,"min_amount_cents":500},
+						{"product_code":"OTHER","restriction_reason":null,"open_fee_cents":50},
+						{"product_code":"RESTRICTED","restriction_reason":"unavailable","open_fee_cents":0}
+					]}}`,
 				)),
 				Header: http.Header{"Content-Type": []string{"application/json"}},
 			}, nil
@@ -184,7 +188,7 @@ func TestAdminConfigHotReloadsGatewayCatalogAndSalesReadiness(t *testing.T) {
 	if reason, _ := data["sales_block_reason"].(string); reason != "" {
 		t.Fatalf("expected sales ready after catalog sync, got reason %q", reason)
 	}
-	assertBreakdown := func(data map[string]any) {
+	assertBreakdown := func(data map[string]any, opening string, total float64) {
 		t.Helper()
 		options, _ := data["options"].([]any)
 		if len(options) != 2 {
@@ -196,16 +200,25 @@ func TestAdminConfigHotReloadsGatewayCatalogAndSalesReadiness(t *testing.T) {
 		}
 		row, _ := options[0].(map[string]any)
 		detail, _ := row["cost_breakdown"].(map[string]any)
-		if row["estimated_cost_cny"] != 68.75 || detail["base_cny"] != "68.75" ||
-			detail["fx_currency"] != "PHP" || detail["fx_rate"] != 0.125 || detail["fx_amount"] != "550.00" ||
+		if row["estimated_cost_cny"] != total || detail["base_cny"] != "80.00" ||
+			detail["fx_currency"] != "USD" || detail["fx_rate"] != 8.0 || detail["fx_amount"] != "10.00" ||
 			detail["fx_source"] != "ExchangeRate-API" || detail["fx_updated_at"] != "2023-11-14T22:13:20Z" ||
-			detail["open_fee_cny"] != nil || detail["service_fee_cny"] != nil || detail["funding_fee_cny"] != nil {
+			detail["open_fee_cny"] != opening || detail["service_fee_cny"] != "1.60" || detail["funding_fee_cny"] != nil {
 			t.Fatalf("unexpected cost breakdown for selected card: %+v", row)
 		}
 	}
-	assertBreakdown(data)
+	assertBreakdown(data, "8.00", 89.60)
 	_, cached, _ := call(http.MethodGet, "/admin/kafuda-gpt/catalog", "")
-	assertBreakdown(cached)
+	assertBreakdown(cached, "8.00", 89.60)
+	// Switching cards leaves the saved snapshot intact until the next sync.
+	code, _, _ = call(http.MethodPut, "/admin/kafuda-gpt/config", `{"product_code":"OTHER"}`)
+	if code != response.CodeOK {
+		t.Fatalf("switch card: %d", code)
+	}
+	_, cached, _ = call(http.MethodGet, "/admin/kafuda-gpt/catalog", "")
+	assertBreakdown(cached, "8.00", 89.60)
+	_, data, _ = call(http.MethodPost, "/admin/kafuda-gpt/catalog/sync", "")
+	assertBreakdown(data, "4.00", 85.60)
 
 	// 5. GET config now reports fully ready with cards.
 	code, data, _ = call(http.MethodGet, "/admin/kafuda-gpt/config", "")
@@ -213,7 +226,25 @@ func TestAdminConfigHotReloadsGatewayCatalogAndSalesReadiness(t *testing.T) {
 		t.Fatalf("expected ready config status, got: %+v", data)
 	}
 
-	// 6. Clearing API key immediately disables gateway and blocks sales.
+	// 6. Do not replace missing costs with a local-only conversion, even on a cache read.
+	_, _, _ = call(http.MethodPut, "/admin/kafuda-gpt/config", `{"product_code":"RESTRICTED"}`)
+	for _, req := range []struct{ method, path string }{
+		{http.MethodPost, "/admin/kafuda-gpt/catalog/sync"},
+		{http.MethodGet, "/admin/kafuda-gpt/catalog"},
+	} {
+		code, data, _ = call(req.method, req.path, "")
+		if code != response.CodeOK || data["fees_incomplete"] != true || data["sales_block_reason"] != "card_product_unavailable" {
+			t.Fatalf("expected blocked card without a complete quote: %+v", data)
+		}
+		for _, option := range data["options"].([]any) {
+			row := option.(map[string]any)
+			if row["estimated_cost_cny"] != nil || row["cost_breakdown"] != nil {
+				t.Fatalf("partial cost returned: %+v", row)
+			}
+		}
+	}
+
+	// 7. Clearing API key immediately disables gateway and blocks sales.
 	code, data, _ = call(http.MethodPut, "/admin/kafuda-gpt/config", `{"clear_api_key":true}`)
 	if code != response.CodeOK || data["configured"] != false || data["has_api_key"] != false || data["sales_block_reason"] != "gateway_not_configured" {
 		t.Fatalf("expected cleared key to block sales, got: %+v", data)

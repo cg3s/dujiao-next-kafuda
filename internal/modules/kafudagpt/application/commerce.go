@@ -214,10 +214,15 @@ func (s *CommerceService) purchaseCatalogWith(ctx context.Context, opt CommerceO
 }
 
 func cardAllowedWith(catalog *kafudadomain.Catalog, productCode string) bool {
-	for _, card := range catalog.Cards {
+	return allowedCard(catalog, productCode) != nil
+}
+
+func allowedCard(catalog *kafudadomain.Catalog, productCode string) *kafudadomain.CardProduct {
+	for i := range catalog.Cards {
+		card := &catalog.Cards[i]
 		if card.ProductCode == productCode && !card.Restricted {
-			return true
+			return card
 		}
 	}
-	return false
+	return nil
 }

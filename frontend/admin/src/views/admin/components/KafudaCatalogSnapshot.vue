@@ -135,6 +135,9 @@ const rows = computed(() => filteredOptions.value.map(option => {
     <p v-if="catalog?.fx_unavailable" class="text-xs text-amber-600" role="status">
       {{ t('kafuda.config.catalog.fxUnavailable') }}
     </p>
+    <p v-if="catalog?.fees_incomplete" class="text-xs text-amber-600" role="status">
+      {{ t('kafuda.config.catalog.feesIncomplete') }}
+    </p>
 
     <template v-if="options.length">
       <div v-if="snapshotRates.length" class="space-y-2 rounded-lg border bg-muted/40 p-3 text-xs">

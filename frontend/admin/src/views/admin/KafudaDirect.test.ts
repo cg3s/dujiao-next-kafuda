@@ -166,6 +166,26 @@ describe('KafudaDirect', () => {
       .toEqual(['20.00', '—', '—', '—', '20.00 CNY'])
   })
 
+  it('shows both USD-based fees and warns when a SKU lacks a complete quote', async () => {
+    api.getKafudaConfig.mockResolvedValue({ data: { data: { configured: true } } })
+    const row = { sku_code: 'PLUS-PH', plan: 'plus', label: 'Plus', country: 'PH', available: true, currency: 'PHP', estimated_local_minor: 98214 }
+    api.getKafudaCatalog.mockResolvedValue({ data: { data: {
+      stale: false, enabled: true, fees_incomplete: true,
+      options: [
+        { ...row, estimated_cost_cny: 119.30, cost_breakdown: {
+          base_cny: '110.66', service_fee_cny: '1.44', open_fee_cny: '7.20', fx_amount: '15.37', fx_currency: 'USD', fx_rate: 7.2,
+        } },
+        { ...row, sku_code: 'GO-PH', plan: 'go', label: 'Go' },
+      ],
+    } } })
+    await mountPage()
+    const snapshot = host.querySelector('section[aria-labelledby="kafuda-catalog-title"]')!
+    expect(snapshot.textContent).toContain('kafuda.config.catalog.feesIncomplete')
+    const costs = [...snapshot.querySelectorAll('tbody tr')].map(tr =>
+      [...tr.querySelectorAll('td')].slice(4, 9).map(cell => cell.textContent?.trim()))
+    expect(costs).toEqual([['110.66', '1.44', '7.20', '—', '119.30 CNY'], ['—', '—', '—', '—', '—']])
+  })
+
   it('allows retrying a failed snapshot read and respects catalog read permission', async () => {
     api.getKafudaConfig.mockResolvedValue({ data: { data: {} } })
     api.getKafudaCatalog.mockRejectedValueOnce(new Error('Catalog read failed'))

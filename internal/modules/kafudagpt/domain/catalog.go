@@ -19,6 +19,8 @@ type CatalogOption struct {
 	Label               string               `json:"label"`
 	Currency            string               `json:"currency"`
 	EstimatedUSDCents   *int64               `json:"estimated_usd_cents"`
+	ServicePriceCents   *int64               `json:"service_price_cents,omitempty"`
+	FeesIncomplete      bool                 `json:"fees_incomplete,omitempty"`
 	EstimatedLocalMinor *int64               `json:"estimated_local_minor,omitempty"`
 	LocalExponent       *int                 `json:"local_exponent,omitempty"`
 	Available           bool                 `json:"available"`
@@ -29,7 +31,7 @@ type CardProduct struct {
 	Name           string `json:"name"`
 	Restricted     bool   `json:"restricted"`
 	GPTRecommended bool   `json:"gpt_recommended"`
-	OpenFeeCents   int64  `json:"open_fee_cents"`
+	OpenFeeCents   *int64 `json:"open_fee_cents,omitempty"`
 	MinAmountCents int64  `json:"min_amount_cents"`
 }
 

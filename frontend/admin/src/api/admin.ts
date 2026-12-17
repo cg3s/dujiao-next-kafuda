@@ -383,7 +383,7 @@ export interface KafudaCardProduct {
   name: string
   restricted: boolean
   gpt_recommended: boolean
-  open_fee_cents: number
+  open_fee_cents?: number
   min_amount_cents: number
 }
 
@@ -419,6 +419,7 @@ export interface KafudaCatalogData {
   enabled?: boolean
   synced_at?: string
   fx_unavailable?: boolean
+  fees_incomplete?: boolean
 }
 
 export interface KafudaConfigData {

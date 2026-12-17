@@ -43,6 +43,8 @@ func TestInvalidCatalogCannotBeMistakenForConfirmedRemoval(t *testing.T) {
 		`{}`, `null`, `{"enabled":true,"plans":null,"auto_card_products":[]}`,
 		`{"enabled":true,"plans":[],"auto_card_products":null}`,
 		`{"enabled":true,"plans":[{"plan":"plus","label":"Plus","credit":false,"regions":[{"country":"PH","currency":"PHP","estimated_plan_usd_cents":-1}]}],"auto_card_products":[]}`,
+		`{"enabled":true,"plans":[{"plan":"plus","label":"Plus","credit":false,"service_price_cents":-1,"regions":[]}],"auto_card_products":[]}`,
+		`{"enabled":true,"plans":[],"auto_card_products":[{"product_code":"invalid","restriction_reason":null,"open_fee_cents":-1}]}`,
 		`{"enabled":true,"plans":[{"plan":"plus","label":"Plus","credit":false,"regions":[{"country":"PH","currency":"PHP"},{"country":"PH","currency":"PHP"}]}],"auto_card_products":[]}`,
 		`{"enabled":true,"plans":[{"plan":"credit250","label":"Codex 250","regions":[]}],"auto_card_products":[]}`,
 		`{"enabled":true,"plans":[{"plan":"credit250","label":"Codex 250","credit":null,"regions":[]}],"auto_card_products":[]}`,
@@ -214,24 +216,95 @@ func TestParseCatalogPreservesLocalMinorAndEstimateCostCNY(t *testing.T) {
 
 type snapshotFX struct {
 	updatedAt time.Time
+	rates     map[string]float64
 }
 
 func (snapshotFX) FXSource() string { return "test-fx" }
 
 func (f snapshotFX) RatesToCNY(context.Context) (map[string]float64, time.Time, error) {
+	if f.rates != nil {
+		return f.rates, f.updatedAt, nil
+	}
 	return map[string]float64{"JPY": 0.048, "USD": 7.2}, f.updatedAt, nil
 }
 
-func TestCatalogCostBreakdownUsesActualConversionCurrency(t *testing.T) {
+func TestCatalogCardCostsDistinguishMissingAndZeroFees(t *testing.T) {
 	data := json.RawMessage(`{
 		"enabled":true,
-		"plans":[{"plan":"plus","label":"Plus","credit":false,"regions":[
+		"plans":[
+			{"plan":"plus","label":"Plus","credit":false,"service_price_cents":2,"regions":[
+				{"country":"CN","currency":"CNY","estimated_plan_usd_cents":102,"estimated_local_minor":700},
+				{"country":"PH","currency":"PHP","estimated_plan_usd_cents":200,"estimated_local_minor":10000}
+			]},
+			{"plan":"credit250","label":"Credits","credit":true,"service_price_cents":0,"regions":[
+				{"country":"US","currency":"USD","estimated_plan_usd_cents":800,"estimated_local_minor":800}
+			]},
+			{"plan":"go","label":"Go","credit":false,"regions":[
+				{"country":"JP","currency":"JPY","estimated_plan_usd_cents":500,"estimated_local_minor":800}
+			]}
+		],
+		"auto_card_products":[
+			{"product_code":"PAID","restriction_reason":null,"open_fee_cents":2},
+			{"product_code":"FREE","restriction_reason":null,"open_fee_cents":0},
+			{"product_code":"UNKNOWN","restriction_reason":null},
+			{"product_code":"BLOCKED","restriction_reason":"unavailable","open_fee_cents":1}
+		]
+	}`)
+	now := time.Now().UTC()
+	collect := func(code string) *kafudadomain.Catalog {
+		t.Helper()
+		catalog, err := ParseCatalog(data, "default", now, now.Add(time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := (&CatalogService{fxRates: snapshotFX{}}).collectCosts(t.Context(), catalog, code); err != nil {
+			t.Fatal(err)
+		}
+		return catalog
+	}
+	paid := collect("PAID")
+	costs := kafudacontract.CatalogCostsCNY(CatalogSKUOptions(paid))
+	// 1.06 × 7.2 rounds to 7.63, while the displayed components add up to 7.62.
+	if len(costs) != 3 || costs[kafudacontract.OptionKey("plus", "CN")].StringFixed(2) != "7.63" ||
+		costs[kafudacontract.OptionKey("plus", "PH")].StringFixed(2) != "14.69" ||
+		costs[kafudacontract.OptionKey("credit250", "US")].StringFixed(2) != "57.74" ||
+		!paid.Options[3].FeesIncomplete || paid.Options[3].EstimatedCostCNY != nil {
+		t.Fatalf("expected complete totals only, got %+v", costs)
+	}
+	free := collect("FREE").Options[2]
+	b := free.CostBreakdown
+	if b == nil || b.ServiceFeeCNY == nil || !b.ServiceFeeCNY.IsZero() || b.OpenFeeCNY == nil || !b.OpenFeeCNY.IsZero() ||
+		free.EstimatedCostCNY == nil || *free.EstimatedCostCNY != 57.60 {
+		t.Fatalf("explicit zero fees must be priced and displayed: %+v", free)
+	}
+	for _, code := range []string{"", "UNKNOWN", "BLOCKED", "ABSENT"} {
+		catalog := collect(code)
+		if !catalog.Options[0].FeesIncomplete || len(kafudacontract.CatalogCostsCNY(CatalogSKUOptions(catalog))) != 0 {
+			t.Fatalf("card %q unexpectedly produced a partial price", code)
+		}
+	}
+	// Even a CNY region needs the USD conversion for auto-card pricing.
+	onlyCNY, err := ParseCatalog(data, "default", now, now.Add(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	onlyCNY.Options = onlyCNY.Options[:1]
+	svc := &CatalogService{fxRates: snapshotFX{rates: map[string]float64{"CNY": 1}}}
+	if err := svc.collectCosts(t.Context(), onlyCNY, "PAID"); !errors.Is(err, kafudacontract.ErrCatalogFXUnavailable) {
+		t.Fatalf("missing USD rate must abort the sync: %v", err)
+	}
+}
+
+func TestCatalogCostBreakdownUsesUSDAndPreservesRegionalQuotes(t *testing.T) {
+	data := json.RawMessage(`{
+		"enabled":true,
+		"plans":[{"plan":"plus","label":"Plus","credit":false,"service_price_cents":20,"regions":[
 			{"country":"JP","currency":"JPY","estimated_plan_usd_cents":1707,"estimated_local_minor":2727},
 			{"country":"PH","currency":"PHP","estimated_plan_usd_cents":1537,"estimated_local_minor":98214},
 			{"country":"CN","currency":"CNY","estimated_plan_usd_cents":2000,"estimated_local_minor":15000},
 			{"country":"US","currency":"USD","estimated_local_minor":2000}
 		]}],
-		"auto_card_products":[]
+		"auto_card_products":[{"product_code":"CARD","restriction_reason":null,"open_fee_cents":100}]
 	}`)
 	now := time.Now().UTC()
 	catalog, err := ParseCatalog(data, "default", now, now.Add(time.Hour))
@@ -239,37 +312,33 @@ func TestCatalogCostBreakdownUsesActualConversionCurrency(t *testing.T) {
 		t.Fatal(err)
 	}
 	fx := snapshotFX{updatedAt: now.Add(-8 * time.Hour)}
-	if err := (&CatalogService{fxRates: fx}).collectCosts(t.Context(), catalog); err != nil {
+	if err := (&CatalogService{fxRates: fx}).collectCosts(t.Context(), catalog, "CARD"); err != nil {
 		t.Fatal(err)
 	}
 	options := CatalogSKUOptions(catalog)
 	for i, tc := range []struct {
-		currency, amount, base string
-		rate, total            float64
+		amount, base string
+		total        float64
 	}{
-		{"JPY", "2727", "130.90", 0.048, 130.90},
-		{"USD", "15.37", "110.66", 7.2, 110.66},
-		{"CNY", "150.00", "150.00", 1, 150},
+		{"17.07", "122.90", 131.54},
+		{"15.37", "110.66", 119.30},
+		{"20.00", "144.00", 152.64},
 	} {
 		opt := options[i]
 		b := opt.CostBreakdown
-		if b == nil || b.FXCurrency != tc.currency || b.FXAmount != tc.amount || b.FXRate != tc.rate ||
+		if b == nil || b.FXCurrency != "USD" || b.FXAmount != tc.amount || b.FXRate != 7.2 ||
 			b.BaseCNY.String() != tc.base || opt.EstimatedCostCNY == nil || *opt.EstimatedCostCNY != tc.total {
 			t.Fatalf("wrong conversion for %s: %+v", opt.Country, b)
 		}
-		if b.ServiceFeeCNY != nil || b.OpenFeeCNY != nil || b.FundingFeeCNY != nil {
+		if b.ServiceFeeCNY == nil || b.ServiceFeeCNY.String() != "1.44" || b.OpenFeeCNY == nil || b.OpenFeeCNY.String() != "7.20" || b.FundingFeeCNY != nil {
 			t.Fatalf("unexpected additional fees: %+v", b)
 		}
-		if tc.currency == "CNY" {
-			if b.FXSource != "" || b.FXUpdatedAt != nil {
-				t.Fatalf("CNY must not use foreign exchange metadata: %+v", b)
-			}
-		} else if b.FXSource != fx.FXSource() || b.FXUpdatedAt == nil || !b.FXUpdatedAt.Equal(fx.updatedAt) {
+		if b.FXSource != fx.FXSource() || b.FXUpdatedAt == nil || !b.FXUpdatedAt.Equal(fx.updatedAt) {
 			t.Fatalf("incorrect rate source or time: %+v", b)
 		}
 	}
 	if options[1].Currency != "PHP" || *options[1].EstimatedLocalMinor != 98214 || options[3].CostBreakdown != nil {
-		t.Fatalf("lost local quote during fallback or priced an unavailable option: %+v", options)
+		t.Fatalf("lost local quote or priced an unavailable option: %+v", options)
 	}
 }
 
