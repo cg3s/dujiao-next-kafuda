@@ -103,6 +103,57 @@ func TestReadOnlySupplierContract(t *testing.T) {
 	}
 }
 
+func TestObservedQuotesKeepRegionalPrecision(t *testing.T) {
+	r := local(t, func(w http.ResponseWriter, req *http.Request) {
+		if req.URL.Path != "/api/v1/gpt-direct/observed-quotes" {
+			t.Errorf("unexpected route %s", req.URL.Path)
+		}
+		fmt.Fprint(w, `{"code":0,"data":{"list":[
+			{"plan":"plus","country":"PH","currency":"PHP","amountMajor":"982.14","amountUsd":"15.33","observedAt":"2026-12-17T10:00:00Z","fxDate":"2026-12-17"},
+			{"plan":"plus","country":"KR","currency":"KRW","amountMajor":"26364","amountUsd":"19.54416048","observedAt":"2026-12-17T10:25:35Z","fxDate":"2026-12-17"},
+			{"plan":"plus","country":"US","currency":"USD","amountMajor":"20.00000000","amountUsd":"20.00000000","observedAt":"2026-12-17T10:29:35Z","fxDate":"2026-12-17"}
+		]}}`)
+	})
+	direct, err := NewDirectWithHTTP(baseURL, r.appID, r.secret, r.http)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, quotes := range map[string]func(context.Context) ([]d.Reference, error){"direct": direct.Quotes, "reader": r.Quotes} {
+		got, err := quotes(t.Context())
+		if err != nil || len(got) != 3 || got[1].USD != "19.54416048" || got[2].Amount != "20.00000000" {
+			t.Errorf("%s lost regional quotes: %+v, %v", name, got, err)
+		}
+	}
+	if amounts("19.54416048") {
+		t.Fatal("reference precision must not change balance and fee validation")
+	}
+}
+
+func TestDirectQuotesIsolateInvalidRows(t *testing.T) {
+	invalid := `{"plan":"plus","country":"KR","currency":"KRW","amountMajor":"26364","amountUsd":123},
+		{"plan":"plus","country":"US","currency":"USD","amountMajor":"20","amountUsd":"2e1"},
+		{"plan":"plus","country":"JP","currency":"JPY","amountMajor":"0.00","amountUsd":"16.83"}`
+	var calls atomic.Int32
+	r := local(t, func(w http.ResponseWriter, _ *http.Request) {
+		rows := invalid
+		if calls.Add(1) == 1 {
+			rows += `,{"plan":"plus","country":"EG","currency":"EGP","amountMajor":"877.18","amountUsd":"16.18"}`
+		}
+		fmt.Fprintf(w, `{"code":0,"data":{"list":[%s]}}`, rows)
+	})
+	direct, err := NewDirectWithHTTP(baseURL, r.appID, r.secret, r.http)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := direct.Quotes(t.Context())
+	if err != nil || len(got) != 1 || got[0].Country != "EG" {
+		t.Fatalf("unexpected partial response: %+v, %v", got, err)
+	}
+	if _, err := direct.Quotes(t.Context()); err != d.ErrDirectInvalidCatalog {
+		t.Fatalf("expected invalid catalog for malformed batch, got %v", err)
+	}
+}
+
 func TestFailsClosedWithoutLeakingHeadersOrBodies(t *testing.T) {
 	var requests atomic.Int32
 	for _, tc := range []struct {

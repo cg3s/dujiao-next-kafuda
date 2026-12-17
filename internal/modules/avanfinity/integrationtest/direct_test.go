@@ -28,6 +28,7 @@ type fakeDirectGateway struct {
 	plans         avanfinitycontract.LivePlansData
 	cards         []avanfinitycontract.LiveCardProduct
 	quotes        []avanfinitydomain.Reference
+	quotesErr     error
 	balance       avanfinitydomain.Balance
 	preflightResp *avanfinitycontract.PreflightResult
 	createResp    *avanfinitycontract.DirectOrderSnapshot
@@ -43,7 +44,7 @@ func (f *fakeDirectGateway) Products(context.Context) ([]avanfinitycontract.Live
 	return f.cards, nil
 }
 func (f *fakeDirectGateway) Quotes(context.Context) ([]avanfinitydomain.Reference, error) {
-	return f.quotes, nil
+	return f.quotes, f.quotesErr
 }
 func (f *fakeDirectGateway) Balance(context.Context) (avanfinitydomain.Balance, error) {
 	return f.balance, nil
@@ -234,8 +235,8 @@ func TestDirectConfigEncryptSyncRepriceAndLifecycle(t *testing.T) {
 	if !cat.Enabled || len(cat.Options) != 4 {
 		t.Fatalf("expected 4 options (2 plans x 2 regions), got %d", len(cat.Options))
 	}
-	if opt, ok := cat.FindOption("pro_5x", "JP"); !ok || !opt.Available || opt.AmountUSD != "100.00" || opt.EstimatedLocalMinor != nil || opt.EstimatedCostCNY == nil || *opt.EstimatedCostCNY <= 0 {
-		t.Fatalf("pro_5x/JP without observed quote should fall back to plan expected USD baseline and stay available: %+v", opt)
+	if opt, ok := cat.FindOption("pro_5x", "JP"); !ok || !opt.Available || opt.AmountUSD != "" || opt.EstimatedLocalMinor != nil || opt.EstimatedCostCNY != nil {
+		t.Fatalf("unquoted pro_5x/JP must remain selectable without a fabricated cost: %+v", opt)
 	}
 	plusUS, ok := cat.FindOption("plus", "US")
 	if !ok || !plusUS.Available || plusUS.EstimatedCostCNY == nil || *plusUS.EstimatedCostCNY <= 0 {
@@ -308,6 +309,32 @@ func TestDirectConfigEncryptSyncRepriceAndLifecycle(t *testing.T) {
 	if !updatedSKU.PriceAmount.Decimal.GreaterThan(initialPrice) {
 		t.Fatalf("expected repriced SKU > %s, got %s", initialPrice, updatedSKU.PriceAmount.Decimal)
 	}
+
+	// An absent US quote must not reset the SKU to the plan baseline.
+	gw.quotes = gw.quotes[1:]
+	gw.quotes[0].USD = "16.83"
+	partial, err := catalogSvc.Sync(ctx)
+	check(t, err)
+	us, _ := partial.FindOption("plus", "US")
+	jp, _ := partial.FindOption("plus", "JP")
+	if !us.Available || us.EstimatedLocalMinor != nil || us.EstimatedCostCNY != nil || jp.AmountUSD != "16.83" || jp.EstimatedCostCNY == nil {
+		t.Fatalf("unexpected partial sync: US=%+v JP=%+v", us, jp)
+	}
+	var retained productdomain.ProductSKU
+	check(t, db.First(&retained, updatedSKU.ID).Error)
+	if !retained.PriceAmount.Decimal.Equal(updatedSKU.PriceAmount.Decimal) || !retained.CostPriceAmount.Decimal.Equal(updatedSKU.CostPriceAmount.Decimal) {
+		t.Fatal("missing regional quote changed the SKU price or cost")
+	}
+	gw.quotesErr = avanfinitydomain.ErrThrottle
+	if _, err := catalogSvc.Sync(ctx); err != gw.quotesErr {
+		t.Fatalf("quote failure not propagated: %v", err)
+	}
+	preserved, err := catalogSvc.Cached(ctx)
+	check(t, err)
+	if preserved == nil || !preserved.SyncedAt.Equal(partial.SyncedAt) {
+		t.Fatal("failed quote fetch replaced the last successful snapshot")
+	}
+	gw.quotesErr = nil
 
 	// 4. End-to-end SubmitBuyerSession + ApplyOrderResult + completion.
 	orderStore := ordergorm.New(db, appKey)
@@ -435,6 +462,53 @@ func TestClassifyUpstreamOrderConservativeRules(t *testing.T) {
 	}
 }
 
+func TestBuildDirectCatalogPricesByPlanCountryAndCurrency(t *testing.T) {
+	now := time.Now().UTC()
+	plans := avanfinitycontract.LivePlansData{
+		Version: 1,
+		Plans: []avanfinitycontract.LivePlanItem{
+			{Key: "plus", Enabled: true, Currency: "PHP", ServiceFee: "0.20", Expected: i64(98214)},
+			{Key: "pro_5x", Enabled: true, Currency: "PHP", ServiceFee: "0.20", Expected: i64(579464)},
+		},
+	}
+	cases := []struct {
+		country, currency, local, usd string
+		minor                         int64
+		cny                           float64
+	}{
+		{"PH", "PHP", "982.14", "15.33", 98214, 111.82},
+		{"EG", "EGP", "877.18", "16.18", 87718, 117.94},
+		{"CL", "CLP", "16798", "16.52", 16798, 120.38},
+		{"JP", "JPY", "2727", "16.83", 2727, 122.62},
+		{"IN", "INR", "1694.07", "18.41", 169407, 133.99},
+		{"KR", "KRW", "26364", "19.54416048", 26364, 142.16},
+		{"US", "USD", "20.00", "20.00", 2000, 145.44},
+	}
+	quotes := []avanfinitydomain.Reference{
+		{Plan: "pro_5x", Country: "CL", Currency: "CLP", Amount: "86364.78", USD: "84.92"},
+		{Plan: "pro_5x", Country: "KR", Currency: "PHP", Amount: "5794.64", USD: "90.00"},
+	}
+	for _, tc := range cases {
+		plans.Regions = append(plans.Regions, avanfinitydomain.Region{Country: tc.country, Currency: tc.currency})
+		quotes = append(quotes, avanfinitydomain.Reference{Plan: "plus", Country: tc.country, Currency: tc.currency, Amount: tc.local, USD: tc.usd})
+	}
+	cat := avanfinityapp.BuildDirectCatalog("test", plans, nil, quotes, "", map[string]float64{"USD": 7.2, "PHP": 0.11}, now, now.Add(time.Hour))
+	for _, tc := range cases {
+		opt, ok := cat.FindOption("plus", tc.country)
+		if !ok || opt.EstimatedLocalMinor == nil || *opt.EstimatedLocalMinor != tc.minor || opt.EstimatedCostCNY == nil || *opt.EstimatedCostCNY != tc.cny {
+			t.Errorf("wrong local amount or cost for %s: %+v", tc.country, opt)
+		}
+	}
+	cl, _ := cat.FindOption("pro_5x", "CL")
+	if cl.LocalExponent == nil || *cl.LocalExponent != 2 || cl.EstimatedLocalMinor == nil || *cl.EstimatedLocalMinor != 8636478 {
+		t.Errorf("lost fractional CLP quote: %+v", cl)
+	}
+	kr, _ := cat.FindOption("pro_5x", "KR")
+	if !kr.Available || kr.EstimatedLocalMinor != nil || kr.EstimatedCostCNY != nil {
+		t.Errorf("applied PHP or another plan's quote to pro_5x/KR: %+v", kr)
+	}
+}
+
 func TestBuildDirectCatalogAvailabilityWithoutObservedQuotes(t *testing.T) {
 	now := time.Now().UTC()
 	plans := avanfinitycontract.LivePlansData{
@@ -464,6 +538,7 @@ func TestBuildDirectCatalogAvailabilityWithoutObservedQuotes(t *testing.T) {
 	}
 	observed := []avanfinitydomain.Reference{
 		{Plan: "go", Country: "PH", Currency: "PHP", Amount: "267.86", USD: "4.60", ObservedAt: "2026-12-17T00:00:00Z"},
+		{Plan: "pro_25x", Country: "US", Currency: "USD", Amount: "500", USD: "500"},
 	}
 	catalog := avanfinityapp.BuildDirectCatalog(
 		avanfinitydomain.DefaultDirectProfile,
@@ -489,14 +564,12 @@ func TestBuildDirectCatalogAvailabilityWithoutObservedQuotes(t *testing.T) {
 		}
 	}
 
-	// Pro 5x uses plan expectedAmountMinor across all regions, setting EstimatedLocalMinor only for USD.
-	proUS, ok := catalog.FindOption("pro_5x", "US")
-	if !ok || !proUS.Available || proUS.AmountUSD != "100.00" || proUS.EstimatedLocalMinor == nil || *proUS.EstimatedLocalMinor != 10000 || proUS.EstimatedCostCNY == nil || *proUS.EstimatedCostCNY <= 0 {
-		t.Fatalf("expected pro_5x/US to use expected USD baseline with local minor, got %+v", proUS)
-	}
-	proJP, ok := catalog.FindOption("pro_5x", "JP")
-	if !ok || !proJP.Available || proJP.AmountUSD != "100.00" || proJP.EstimatedLocalMinor != nil || proJP.EstimatedCostCNY == nil || *proJP.EstimatedCostCNY <= 0 {
-		t.Fatalf("expected pro_5x/JP to use expected USD baseline without fake JPY minor, got %+v", proJP)
+	// Even a baseline in the same currency is not an observed regional quote.
+	for _, country := range []string{"US", "JP"} {
+		opt, ok := catalog.FindOption("pro_5x", country)
+		if !ok || !opt.Available || opt.AmountUSD != "" || opt.EstimatedLocalMinor != nil || opt.EstimatedCostCNY != nil {
+			t.Fatalf("unexpected baseline applied to pro_5x/%s: %+v", country, opt)
+		}
 	}
 
 	// Pro 25x ($500 + $3 funding = $503) exceeds selected card max ($500) -> unavailable.

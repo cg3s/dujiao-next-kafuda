@@ -267,7 +267,7 @@ func (g *directClient) Products(ctx context.Context) ([]c.LiveCardProduct, error
 
 func (g *directClient) Quotes(ctx context.Context) ([]d.Reference, error) {
 	var wire struct {
-		List []d.Reference `json:"list"`
+		List []json.RawMessage `json:"list"`
 	}
 	if _, err := g.doJSON(ctx, http.MethodGet, "/gpt-direct/observed-quotes", nil, nil, &wire); err != nil {
 		return nil, err
@@ -276,12 +276,15 @@ func (g *directClient) Quotes(ctx context.Context) ([]d.Reference, error) {
 		return nil, d.ErrDirectInvalidCatalog
 	}
 	out := make([]d.Reference, 0, len(wire.List))
-	for _, q := range wire.List {
-		if !planKey.MatchString(q.Plan) || !currency.MatchString(q.Currency) || !country.MatchString(q.Country) ||
-			!amounts(q.Amount, q.USD) {
+	for _, row := range wire.List {
+		var q d.Reference
+		if json.Unmarshal(row, &q) != nil || !validReference(q) {
 			continue
 		}
 		out = append(out, q)
+	}
+	if len(wire.List) > 0 && len(out) == 0 {
+		return nil, d.ErrDirectInvalidCatalog
 	}
 	return out, nil
 }

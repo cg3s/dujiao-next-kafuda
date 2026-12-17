@@ -90,8 +90,11 @@ func (s *DirectCatalogService) Sync(ctx context.Context) (*d.DirectCatalog, erro
 	if err != nil {
 		return nil, err
 	}
-	// observed-quotes is best-effort for reference pricing; fall back to plan expectedAmountMinor if unavailable.
-	observedQuotes, _ := gateway.Quotes(ctx)
+	// An upstream failure must not replace the last successful snapshot.
+	observedQuotes, err := gateway.Quotes(ctx)
+	if err != nil {
+		return nil, err
+	}
 
 	var rates map[string]float64
 	if s.fxRates != nil {
@@ -187,61 +190,41 @@ func BuildDirectCatalog(
 			exp := defaultCurrencyExponent(region.Currency)
 			opt.LocalExponent = &exp
 
-			var amountUSD decimal.Decimal
-			hasUSD := false
-
+			// A plan's expectedAmountMinor is not a regional quote. Leave
+			// unquoted options unpriced so repricing skips their existing SKUs.
 			obsKey := plan.Key + "\x00" + region.Country + "\x00" + region.Currency
-			if ref, ok := observedIndex[obsKey]; ok {
-				if usdDec, err := decimal.NewFromString(strings.TrimSpace(ref.USD)); err == nil && usdDec.IsPositive() {
-					amountUSD = usdDec
-					hasUSD = true
-					opt.AmountUSD = usdDec.StringFixed(2)
-					opt.ObservedAt = ref.ObservedAt
-				}
-				if majorDec, err := decimal.NewFromString(strings.TrimSpace(ref.Amount)); err == nil && majorDec.IsPositive() {
-					minor := majorDec.Mul(decimal.New(1, int32(exp))).Round(0).IntPart()
-					if minor > 0 {
-						opt.EstimatedLocalMinor = &minor
-					}
-				}
+			ref, ok := observedIndex[obsKey]
+			if !ok {
+				options = append(options, opt)
+				continue
 			}
-
-			// Fallback: plan expectedAmountMinor provides a safe baseline across regions
-			// even before an observed quote exists for a specific checkout country.
-			if !hasUSD && plan.Expected != nil && *plan.Expected > 0 {
-				planCurrency := strings.ToUpper(strings.TrimSpace(plan.Currency))
-				planExp := defaultCurrencyExponent(planCurrency)
-				if strings.EqualFold(planCurrency, region.Currency) {
-					minor := *plan.Expected
-					opt.EstimatedLocalMinor = &minor
-				}
-				major := decimal.New(*plan.Expected, -int32(planExp))
-				if planCurrency == "USD" {
-					amountUSD = major
-					hasUSD = true
-					opt.AmountUSD = amountUSD.StringFixed(2)
-				} else if usdToCNY > 0 && ratesToCNY != nil && ratesToCNY[planCurrency] > 0 {
-					localCNY := major.Mul(decimal.NewFromFloat(ratesToCNY[planCurrency]))
-					amountUSD = localCNY.Div(decimal.NewFromFloat(usdToCNY)).Round(4)
-					if amountUSD.IsPositive() {
-						hasUSD = true
-						opt.AmountUSD = amountUSD.StringFixed(2)
-					}
-				}
+			amountUSD, usdErr := decimal.NewFromString(strings.TrimSpace(ref.USD))
+			major, localErr := decimal.NewFromString(strings.TrimSpace(ref.Amount))
+			if usdErr != nil || localErr != nil || !amountUSD.IsPositive() || !major.IsPositive() {
+				options = append(options, opt)
+				continue
 			}
-
-			if hasUSD {
-				totalCostUSD, costOK := estimateTotalCostUSD(amountUSD, serviceFeeDec, activeCard)
-				if !costOK {
-					// Selected card cannot fund this plan (e.g. funding exceeds card maxAmount).
-					opt.Available = false
-				} else if usdToCNY > 0 {
-					cnyDec := totalCostUSD.Mul(decimal.NewFromFloat(usdToCNY)).Round(2)
-					if cnyDec.IsPositive() {
-						val, _ := cnyDec.Float64()
-						if val > 0 && !math.IsNaN(val) && !math.IsInf(val, 0) {
-							opt.EstimatedCostCNY = &val
-						}
+			// Untaxed reference prices can include fractions even for a
+			// zero-decimal settlement currency (e.g. CLP 86364.78).
+			if exp == 0 && !major.IsInteger() {
+				exp = 2
+			}
+			minor := major.Shift(int32(exp)).Round(0).IntPart()
+			if minor > 0 {
+				opt.EstimatedLocalMinor = &minor
+			}
+			opt.AmountUSD = amountUSD.StringFixed(2)
+			opt.ObservedAt = ref.ObservedAt
+			totalCostUSD, costOK := estimateTotalCostUSD(amountUSD, serviceFeeDec, activeCard)
+			if !costOK {
+				// Selected card cannot fund this plan (e.g. funding exceeds card maxAmount).
+				opt.Available = false
+			} else if usdToCNY > 0 {
+				cnyDec := totalCostUSD.Mul(decimal.NewFromFloat(usdToCNY)).Round(2)
+				if cnyDec.IsPositive() {
+					val, _ := cnyDec.Float64()
+					if val > 0 && !math.IsNaN(val) && !math.IsInf(val, 0) {
+						opt.EstimatedCostCNY = &val
 					}
 				}
 			}

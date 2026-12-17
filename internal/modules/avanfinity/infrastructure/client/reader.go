@@ -31,6 +31,9 @@ var (
 	planKey     = regexp.MustCompile("^(go|plus|pro_5x|pro_20x|pro_25x|credits_[0-9]{3,7})$")
 	code        = regexp.MustCompile("^[a-zA-Z0-9_.:-]{1,80}$")
 	decimalText = regexp.MustCompile(`^[0-9]{1,24}(\.[0-9]{1,6})?$`)
+	// FX-derived quotes can have more precision than balances and fees.
+	// Leave room for three minor-unit digits when converting to int64.
+	quoteDecimal = regexp.MustCompile(`^[0-9]{1,15}(\.[0-9]{1,18})?$`)
 )
 
 type reader struct {
@@ -91,6 +94,12 @@ func amounts(values ...string) bool {
 	return true
 }
 
+func validReference(q d.Reference) bool {
+	return planKey.MatchString(q.Plan) && currency.MatchString(q.Currency) && country.MatchString(q.Country) &&
+		quoteDecimal.MatchString(q.Amount) && strings.ContainsAny(q.Amount, "123456789") &&
+		quoteDecimal.MatchString(q.USD) && strings.ContainsAny(q.USD, "123456789")
+}
+
 func (r *reader) Plans(ctx context.Context) (d.Plans, error) {
 	var data d.Plans
 	if err := r.get(ctx, "/gpt-direct/plans", &data); err != nil {
@@ -138,8 +147,7 @@ func (r *reader) Quotes(ctx context.Context) ([]d.Reference, error) {
 		return nil, d.ErrUpstream
 	}
 	for _, q := range data.List {
-		if !planKey.MatchString(q.Plan) || !currency.MatchString(q.Currency) || !country.MatchString(q.Country) ||
-			!amounts(q.Amount, q.USD) || !timestamp(q.ObservedAt) {
+		if !validReference(q) || !timestamp(q.ObservedAt) {
 			return nil, d.ErrUpstream
 		}
 		if _, err := time.Parse(time.DateOnly, q.FXDate); err != nil {
