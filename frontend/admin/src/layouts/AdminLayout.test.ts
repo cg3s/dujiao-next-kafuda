@@ -34,7 +34,7 @@ it('shares localized branding between the expanded, collapsed and mobile menus',
   getPublicConfig.mockResolvedValue({ data: { data: { brand: {
     site_logo: '/uploads/brand.png', site_icon: '/uploads/favicon.png',
     site_name: ' Example ', site_description: { 'zh-CN': '网站介绍', 'zh-TW': '網站介紹', 'en-US': 'About the site' },
-  } } } })
+  }, app_version: 'v0.3.21' } } })
   const app = mountLayout()
   try {
     await nextTick()
@@ -51,8 +51,14 @@ it('shares localized branding between the expanded, collapsed and mobile menus',
     i18n.global.locale.value = 'en-US'
     await nextTick()
     expect(sidebar.textContent).toContain('About the site')
-    sidebar.querySelector<HTMLButtonElement>('button[title]')!.click()
+    expect(sidebar.lastElementChild?.tagName).toBe('NAV')
+    expect(sidebar.textContent).not.toContain('v0.3.21')
+    expect(sidebar.querySelector('a[href*="github.com/dujiao-next"]')).toBeNull()
+    const sidebarToggle = sidebar.querySelector<HTMLButtonElement>('header button[title="Collapse sidebar"]')!
+    expect(host.querySelectorAll('button[title="Collapse sidebar"]')).toHaveLength(1)
+    sidebarToggle.click()
     await nextTick()
+    expect(sidebarToggle.title).toBe('Expand sidebar')
     expect(logo()?.alt).toBe('Example')
     expect(sidebar.querySelector('[title="Example"]')?.textContent).toBe('')
     logo()!.dispatchEvent(new Event('error'))
@@ -69,6 +75,7 @@ it('shares localized branding between the expanded, collapsed and mobile menus',
     expect(mobile.querySelector<HTMLImageElement>('[title="Example"] img')?.src).toBe('https://cdn.example.test/new-logo.png')
     expect(mobile.textContent).toContain('Example')
     expect(mobile.textContent).toContain('About the site')
+    expect(mobile.textContent).not.toContain('v0.3.21')
     expect(document.getElementById(mobile.getAttribute('aria-describedby')!)?.textContent).toContain('About the site')
     site.brand = { ...site.brand, site_logo: '' }
     await nextTick()
