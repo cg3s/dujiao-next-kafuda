@@ -110,9 +110,17 @@ export function useCheckout() {
   // Invoice state (opt-in when site invoice_config.enabled === true)
   const invoiceConfig = computed(() => {
     const raw = (appStore.config as Record<string, any> | null)?.invoice_config
+    const normalRate = Number(raw?.surcharge_rate_percent ?? 10)
+    const safeNormalRate = Number.isFinite(normalRate) && normalRate >= 0 ? normalRate : 0
+    const specialRateRaw = raw?.special_surcharge_rate_percent
+    const specialRate = specialRateRaw === undefined || specialRateRaw === null
+      ? safeNormalRate
+      : Number(specialRateRaw)
+    const safeSpecialRate = Number.isFinite(specialRate) && specialRate >= 0 ? specialRate : safeNormalRate
     return {
       enabled: raw?.enabled === true,
-      surchargeRatePercent: Number(raw?.surcharge_rate_percent ?? 10) || 0,
+      surchargeRatePercent: safeNormalRate,
+      specialSurchargeRatePercent: safeSpecialRate,
       minAmount: Number(raw?.min_amount ?? 0) || 0,
     }
   })
@@ -129,6 +137,7 @@ export function useCheckout() {
   const showInvoiceSplitHint = computed(() => invoiceConfig.value.enabled && !invoiceEnabled.value
     && cartProductQuantities.value.size > 1 && cartItems.value.some(item => item.invoiceEnabled !== false))
   const invoiceRequested = ref(false)
+  const invoiceType = ref<'normal' | 'special'>('normal')
   const invoiceTitle = ref('')
   const invoiceTaxNo = ref('')
   const invoiceEmail = ref('')
@@ -312,10 +321,18 @@ export function useCheckout() {
       invoiceTitleDropdownOpen.value = false
     }
   }
+  const invoiceNormalRatePercent = computed(() => invoiceConfig.value.surchargeRatePercent)
+  const invoiceSpecialRatePercent = computed(() => invoiceConfig.value.specialSurchargeRatePercent)
   const invoiceRatePercent = computed(() => {
-    const fromPreview = Number(preview.value?.invoice_fee_rate_percent)
-    if (Number.isFinite(fromPreview) && fromPreview > 0) return fromPreview
-    return invoiceConfig.value.surchargeRatePercent
+    if (invoiceRequested.value) {
+      const fromPreview = Number(preview.value?.invoice_fee_rate_percent)
+      if (Number.isFinite(fromPreview) && fromPreview >= 0 && preview.value?.invoice_requested) {
+        return fromPreview
+      }
+    }
+    return invoiceType.value === 'special'
+      ? invoiceConfig.value.specialSurchargeRatePercent
+      : invoiceConfig.value.surchargeRatePercent
   })
   const previewInvoiceFee = computed(() => invoiceEnabled.value && invoiceRequested.value
     ? preview.value?.invoice_fee_amount ?? '0' : '0')
@@ -918,6 +935,9 @@ export function useCheckout() {
       if (!invoiceTitle.value.trim() || !invoiceEmailValid.value) {
         return t('invoice.errors.infoInvalid')
       }
+      if (invoiceType.value === 'special' && !invoiceTaxNo.value.trim()) {
+        return t('invoice.errors.taxNoRequiredForSpecial')
+      }
     }
     if (walletOnlyPayment.value && expectedOnlinePayCents.value > 0) return t('payment.walletInsufficientHint')
     const selectedChannel = hasDirectItems.value ? selectedPaymentChannel.value : selectedChannelId.value
@@ -974,6 +994,7 @@ export function useCheckout() {
     if (invoiceEnabled.value && invoiceRequested.value) {
       payload.invoice_requested = true
       payload.invoice_info = {
+        invoice_type: invoiceType.value,
         title: invoiceTitle.value.trim(),
         tax_no: invoiceTaxNo.value.trim(),
         email: invoiceEmail.value.trim(),
@@ -1059,6 +1080,11 @@ export function useCheckout() {
   watch(invoiceRequested, requested => {
     error.value = ''
     if (!requested && preview.value?.invoice_requested) resetPreview()
+  }, { flush: 'sync' })
+
+  watch(invoiceType, () => {
+    error.value = ''
+    if (invoiceRequested.value && preview.value?.invoice_requested) resetPreview()
   }, { flush: 'sync' })
 
   const loadPreview = async (orderPayload?: ReturnType<typeof buildOrderPayload>) => {
@@ -1256,7 +1282,7 @@ export function useCheckout() {
   watch(
     () => [cartItems.value, manualFormFingerprint.value, normalizedCouponCode.value, checkoutMode.value,
       userAuthStore.isAuthenticated, userAuthStore.token,
-      directCheckoutError.value, route.fullPath, invoiceRequested.value],
+      directCheckoutError.value, route.fullPath, invoiceRequested.value, invoiceType.value],
     () => {
       checkoutRevision++
       directPreviewRetryable.value = false
@@ -1587,6 +1613,9 @@ export function useCheckout() {
     invoiceEnabled,
     showInvoiceSplitHint,
     invoiceRequested,
+    invoiceType,
+    invoiceNormalRatePercent,
+    invoiceSpecialRatePercent,
     invoiceTitle,
     invoiceTaxNo,
     invoiceTitleSuggestions,

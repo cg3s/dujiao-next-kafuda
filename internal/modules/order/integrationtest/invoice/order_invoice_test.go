@@ -425,10 +425,11 @@ func (q invoiceTestOrderQuery) UpdateOrderInvoiceStatus(id uint, status string) 
 }
 func (q invoiceTestOrderQuery) UpdateOrderInvoiceInfo(id uint, input orderhttp.UpdateOrderInvoiceInfoInput) (*orderdomain.Order, error) {
 	o, err := q.svc.UpdateOrderInvoiceInfo(id, orderapp.UpdateOrderInvoiceInfoInput{
-		Title:  input.Title,
-		TaxNo:  input.TaxNo,
-		Email:  input.Email,
-		Remark: input.Remark,
+		InvoiceType: input.InvoiceType,
+		Title:       input.Title,
+		TaxNo:       input.TaxNo,
+		Email:       input.Email,
+		Remark:      input.Remark,
 	})
 	switch {
 	case errors.Is(err, orderapp.ErrOrderNotFound):
@@ -809,21 +810,35 @@ func TestOrderInvoiceFileUploadDownloadResendAndMasking(t *testing.T) {
 		t.Fatalf("unexpected upload response: %s", recUpload.Body.String())
 	}
 
-	// Admin updates invoice info manually -> updates title/tax_no/email/remark while preserving uploaded file metadata.
+	// Admin updates invoice info manually -> updates invoice_type/title/tax_no/email/remark while preserving uploaded file metadata.
+	// Special VAT invoice requires a non-empty tax_no.
+	if _, err := orderSvc.UpdateOrderInvoiceInfo(memberOrder.ID, orderapp.UpdateOrderInvoiceInfoInput{
+		InvoiceType: constants.OrderInvoiceTypeSpecial,
+		Title:       "无税号专票测试",
+		TaxNo:       "",
+		Email:       "new-finance@example.com",
+	}); !errors.Is(err, orderapp.ErrInvoiceInfoInvalid) {
+		t.Fatalf("expected ErrInvoiceInfoInvalid for special invoice without tax_no, got %v", err)
+	}
 	updatedBySvc, err := orderSvc.UpdateOrderInvoiceInfo(memberOrder.ID, orderapp.UpdateOrderInvoiceInfoInput{
-		Title:  "更新后科技有限公司",
-		TaxNo:  "91310115MA1K99999X",
-		Email:  "new-finance@example.com",
-		Remark: "更正抬头",
+		InvoiceType: constants.OrderInvoiceTypeSpecial,
+		Title:       "更新后科技有限公司",
+		TaxNo:       "91310115MA1K99999X",
+		Email:       "new-finance@example.com",
+		Remark:      "更正抬头",
 	})
 	if err != nil {
 		t.Fatalf("UpdateOrderInvoiceInfo failed: %v", err)
 	}
-	if updatedBySvc.InvoiceInfoJSON["title"] != "更新后科技有限公司" ||
+	if updatedBySvc.InvoiceInfoJSON["invoice_type"] != constants.OrderInvoiceTypeSpecial ||
+		updatedBySvc.InvoiceInfoJSON["title"] != "更新后科技有限公司" ||
 		updatedBySvc.InvoiceInfoJSON["tax_no"] != "91310115MA1K99999X" ||
 		updatedBySvc.InvoiceInfoJSON["email"] != "new-finance@example.com" ||
 		updatedBySvc.InvoiceInfoJSON["remark"] != "更正抬头" {
 		t.Fatalf("expected updated invoice fields, got %#v", updatedBySvc.InvoiceInfoJSON)
+	}
+	if masked := orderdomain.MaskInvoiceInfo(updatedBySvc.InvoiceInfoJSON); masked["invoice_type"] != constants.OrderInvoiceTypeSpecial {
+		t.Fatalf("expected MaskInvoiceInfo to preserve invoice_type=special, got %#v", masked)
 	}
 	if updatedBySvc.InvoiceInfoJSON["file_name"] != "http-upload.pdf" || updatedBySvc.InvoiceInfoJSON["file_storage_key"] == "" {
 		t.Fatalf("expected existing uploaded file metadata preserved, got %#v", updatedBySvc.InvoiceInfoJSON)
@@ -924,5 +939,52 @@ func TestOrderInvoiceFileUploadDownloadResendAndMasking(t *testing.T) {
 	adminHistItems, err := lookupMgr.SearchForAdmin(context.Background(), "更新后")
 	if err != nil || len(adminHistItems) != 1 || adminHistItems[0].TaxNo != "91310115MA1K99999X" {
 		t.Fatalf("expected admin store history match, got %+v err=%v", adminHistItems, err)
+	}
+
+	// Verify distinct surcharge rates for normal vs special invoices and special tax_no enforcement on create.
+	_, err = settingSvc.Update(constants.SettingKeySiteConfig, map[string]interface{}{
+		"invoice_config": map[string]interface{}{
+			"enabled":                        true,
+			"surcharge_rate_percent":         6,
+			"special_surcharge_rate_percent": 13,
+			"min_amount":                     0,
+		},
+	})
+	if err != nil {
+		t.Fatalf("update distinct invoice rates: %v", err)
+	}
+	if _, err := orderSvc.CreateOrder(orderapp.CreateOrderInput{
+		UserID:           owner.ID,
+		Items:            []orderapp.CreateOrderItem{{ProductID: prod.ID, Quantity: 1}},
+		InvoiceRequested: true,
+		InvoiceInfo: map[string]interface{}{
+			"invoice_type": constants.OrderInvoiceTypeSpecial,
+			"title":        "专票缺税号测试公司",
+			"tax_no":       "",
+			"email":        "special@example.com",
+		},
+	}); !errors.Is(err, orderapp.ErrInvoiceInfoInvalid) {
+		t.Fatalf("expected ErrInvoiceInfoInvalid when special invoice omits tax_no, got %v", err)
+	}
+	specialOrder, err := orderSvc.CreateOrder(orderapp.CreateOrderInput{
+		UserID:           owner.ID,
+		Items:            []orderapp.CreateOrderItem{{ProductID: prod.ID, Quantity: 1}},
+		InvoiceRequested: true,
+		InvoiceInfo: map[string]interface{}{
+			"invoice_type": constants.OrderInvoiceTypeSpecial,
+			"title":        "专票企业有限公司",
+			"tax_no":       "91110105MA0099999Z",
+			"email":        "special@example.com",
+		},
+	})
+	if err != nil {
+		t.Fatalf("create special invoice order failed: %v", err)
+	}
+	if specialOrder.InvoiceFeeRatePercent.Decimal.StringFixed(2) != "13.00" ||
+		specialOrder.InvoiceFeeAmount.Decimal.StringFixed(2) != "26.00" ||
+		specialOrder.TotalAmount.Decimal.StringFixed(2) != "226.00" ||
+		specialOrder.InvoiceInfoJSON["invoice_type"] != constants.OrderInvoiceTypeSpecial {
+		t.Fatalf("unexpected special invoice pricing/info: rate=%s fee=%s total=%s info=%#v",
+			specialOrder.InvoiceFeeRatePercent.String(), specialOrder.InvoiceFeeAmount.String(), specialOrder.TotalAmount.String(), specialOrder.InvoiceInfoJSON)
 	}
 }

@@ -50,7 +50,7 @@ export interface OrderDisplayData {
   invoice_fee_rate_percent?: string
   invoice_fee_amount?: string
   invoice_status?: string
-  invoice_info?: { title?: string; email?: string; has_file?: boolean; file_name?: string; admin_order_id?: number }
+  invoice_info?: { invoice_type?: 'normal' | 'special' | string; title?: string; email?: string; has_file?: boolean; file_name?: string; admin_order_id?: number }
   items?: OrderDisplayItem[]
   children?: OrderDisplayData[]
   fulfillment?: {

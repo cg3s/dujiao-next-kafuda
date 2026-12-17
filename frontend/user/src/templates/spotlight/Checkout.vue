@@ -172,6 +172,29 @@
             </div>
             <p class="text-xs text-muted-foreground">{{ t('invoice.checkoutHint', { rate: invoiceRatePercent }) }}</p>
             <div v-if="invoiceRequested" class="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2">
+              <div class="sm:col-span-2">
+                <label class="mb-1.5 block text-xs font-medium text-muted-foreground">{{ t('invoice.fields.type') }} *</label>
+                <div class="grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    class="flex items-center justify-between gap-2 rounded-[11px] border px-3.5 py-2.5 text-left text-xs font-semibold transition-colors"
+                    :class="invoiceType === 'normal' ? 'border-foreground bg-secondary text-foreground' : 'border-border bg-background text-muted-foreground hover:border-foreground/40 hover:text-foreground'"
+                    @click="invoiceType = 'normal'"
+                  >
+                    <span class="truncate">{{ t('invoice.types.normal') }}</span>
+                    <span class="shrink-0 font-mono text-[11px]">+{{ invoiceNormalRatePercent }}%</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="flex items-center justify-between gap-2 rounded-[11px] border px-3.5 py-2.5 text-left text-xs font-semibold transition-colors"
+                    :class="invoiceType === 'special' ? 'border-foreground bg-secondary text-foreground' : 'border-border bg-background text-muted-foreground hover:border-foreground/40 hover:text-foreground'"
+                    @click="invoiceType = 'special'"
+                  >
+                    <span class="truncate">{{ t('invoice.types.special') }}</span>
+                    <span class="shrink-0 font-mono text-[11px]">+{{ invoiceSpecialRatePercent }}%</span>
+                  </button>
+                </div>
+              </div>
               <div class="relative">
                 <label class="mb-1 block text-xs font-medium text-muted-foreground">{{ t('invoice.fields.title') }} *</label>
                 <Input
@@ -210,8 +233,14 @@
                 </div>
               </div>
               <div>
-                <label class="mb-1 block text-xs font-medium text-muted-foreground">{{ t('invoice.fields.taxNo') }}</label>
-                <Input v-model="invoiceTaxNo" class="h-10 rounded-[11px]" :placeholder="t('invoice.fields.taxNoPlaceholder')" />
+                <label class="mb-1 block text-xs font-medium text-muted-foreground">
+                  {{ t('invoice.fields.taxNo') }}<span v-if="invoiceType === 'special'"> *</span>
+                </label>
+                <Input
+                  v-model="invoiceTaxNo"
+                  class="h-10 rounded-[11px]"
+                  :placeholder="invoiceType === 'special' ? t('invoice.fields.taxNoRequiredPlaceholder') : t('invoice.fields.taxNoPlaceholder')"
+                />
               </div>
               <div>
                 <div class="mb-1 flex items-center justify-between gap-2">
@@ -407,7 +436,7 @@ const {
   checkoutItemCurrency, checkoutItemPriceParts, checkoutItemOriginalPriceParts, checkoutItemHasPriceDiscount,
   manualFormProducts, manualFormData, submitAttempted, getManualFieldLabel, getManualFieldPlaceholder, manualFieldError,
   couponCode, availablePersonalCoupons, selectPersonalCoupon, isResellerTenant,
-  invoiceEnabled, showInvoiceSplitHint, invoiceRequested, invoiceTitle, invoiceTaxNo,
+  invoiceEnabled, showInvoiceSplitHint, invoiceRequested, invoiceType, invoiceNormalRatePercent, invoiceSpecialRatePercent, invoiceTitle, invoiceTaxNo,
   invoiceTitleSuggestions, invoiceTitleSearching, invoiceTitleDropdownOpen, invoiceTitleActiveIndex,
   handleInvoiceTitleInput, handleInvoiceTitleFocus, handleInvoiceTitleBlur, handleInvoiceTitleKeydown, selectInvoiceTitleSuggestion,
   invoiceEmail, invoiceSyncEmail, canSyncInvoiceEmail, invoiceRemark, invoiceRatePercent, previewInvoiceFee,

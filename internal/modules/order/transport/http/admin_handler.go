@@ -149,10 +149,11 @@ type OrderListFilter struct {
 
 // UpdateOrderInvoiceInfoInput 管理端更新开票信息参数。
 type UpdateOrderInvoiceInfoInput struct {
-	Title  string
-	TaxNo  string
-	Email  string
-	Remark string
+	InvoiceType string
+	Title       string
+	TaxNo       string
+	Email       string
+	Remark      string
 }
 
 // OrderQuery 管理端订单查询与状态更新端口。
@@ -833,13 +834,14 @@ func (h *AdminHandler) AdminUpdateOrderInvoiceStatus(c *gin.Context) {
 
 // AdminUpdateOrderInvoiceInfoRequest 管理端人工修改订单开票信息请求
 type AdminUpdateOrderInvoiceInfoRequest struct {
-	Title  string `json:"title" binding:"required"`
-	TaxNo  string `json:"tax_no"`
-	Email  string `json:"email" binding:"required"`
-	Remark string `json:"remark"`
+	InvoiceType string `json:"invoice_type"`
+	Title       string `json:"title" binding:"required"`
+	TaxNo       string `json:"tax_no"`
+	Email       string `json:"email" binding:"required"`
+	Remark      string `json:"remark"`
 }
 
-// AdminUpdateOrderInvoiceInfo 管理端人工修改订单开票信息（抬头/税号/邮箱/备注）
+// AdminUpdateOrderInvoiceInfo 管理端人工修改订单开票信息（票种/抬头/税号/邮箱/备注）
 func (h *AdminHandler) AdminUpdateOrderInvoiceInfo(c *gin.Context) {
 	orderID, err := ginutil.ParseParamUint(c, "id")
 	if err != nil {
@@ -854,10 +856,11 @@ func (h *AdminHandler) AdminUpdateOrderInvoiceInfo(c *gin.Context) {
 	}
 
 	order, err := h.orders.UpdateOrderInvoiceInfo(orderID, UpdateOrderInvoiceInfoInput{
-		Title:  req.Title,
-		TaxNo:  req.TaxNo,
-		Email:  req.Email,
-		Remark: req.Remark,
+		InvoiceType: req.InvoiceType,
+		Title:       req.Title,
+		TaxNo:       req.TaxNo,
+		Email:       req.Email,
+		Remark:      req.Remark,
 	})
 	if err != nil {
 		switch {

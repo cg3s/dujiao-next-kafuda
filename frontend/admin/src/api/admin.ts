@@ -865,7 +865,7 @@ export const adminAPI = {
     api.patch(`/admin/orders/${id}/invoice-status`, { invoice_status }),
   updateOrderInvoiceInfo: (
     id: number,
-    data: { title: string; tax_no?: string; email: string; remark?: string },
+    data: { invoice_type?: 'normal' | 'special'; title: string; tax_no?: string; email: string; remark?: string },
   ) => api.patch(`/admin/orders/${id}/invoice-info`, data),
   searchInvoiceTitles: (q: string) =>
     api.get('/admin/orders/invoice-titles', { params: { q } }),

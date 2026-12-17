@@ -554,11 +554,14 @@ const invoiceStatusUpdating = ref(false)
 const invoiceInfoEditing = ref(false)
 const invoiceInfoSaving = ref(false)
 const invoiceInfoForm = reactive({
+  invoice_type: 'normal' as 'normal' | 'special',
   title: '',
   tax_no: '',
   email: '',
   remark: '',
 })
+const normalizeInvoiceType = (raw: unknown): 'normal' | 'special' =>
+  String(raw || '').trim().toLowerCase() === 'special' ? 'special' : 'normal'
 type InvoiceTitleSuggestionItem = {
   title: string
   tax_no: string
@@ -665,6 +668,7 @@ const canUpdateInvoiceInfo = (order: AdminOrder | null) =>
 
 const startEditInvoiceInfo = () => {
   const info = selectedOrder.value?.invoice_info
+  invoiceInfoForm.invoice_type = normalizeInvoiceType(info?.invoice_type)
   invoiceInfoForm.title = String(info?.title || '')
   invoiceInfoForm.tax_no = String(info?.tax_no || '')
   invoiceInfoForm.email = String(info?.email || '')
@@ -684,18 +688,25 @@ const cancelEditInvoiceInfo = () => {
 const saveInvoiceInfo = async () => {
   const order = selectedOrder.value
   if (!order?.id || invoiceInfoSaving.value) return
+  const invoiceType = normalizeInvoiceType(invoiceInfoForm.invoice_type)
   const title = invoiceInfoForm.title.trim()
+  const taxNo = invoiceInfoForm.tax_no.trim()
   const email = invoiceInfoForm.email.trim()
   if (!title || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     notifyError(t('admin.orders.invoice.infoInvalid'))
+    return
+  }
+  if (invoiceType === 'special' && !taxNo) {
+    notifyError(t('admin.orders.invoice.taxNoRequiredForSpecial'))
     return
   }
   invoiceInfoSaving.value = true
   const isCurrent = captureOrderContext(order.id)
   try {
     const res = await adminAPI.updateOrderInvoiceInfo(order.id, {
+      invoice_type: invoiceType,
       title,
-      tax_no: invoiceInfoForm.tax_no.trim(),
+      tax_no: taxNo,
       email,
       remark: invoiceInfoForm.remark.trim(),
     })
@@ -707,8 +718,9 @@ const saveInvoiceInfo = async () => {
         ...selectedOrder.value,
         invoice_info: {
           ...(selectedOrder.value.invoice_info || {}),
+          invoice_type: invoiceType,
           title,
-          tax_no: invoiceInfoForm.tax_no.trim(),
+          tax_no: taxNo,
           email,
           remark: invoiceInfoForm.remark.trim(),
         },
@@ -1449,6 +1461,9 @@ onUnmounted(() => { detailSession++ })
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex items-center gap-2">
                 <h3 class="text-sm font-semibold text-foreground">{{ t('admin.orders.invoice.sectionTitle') }}</h3>
+                <span class="rounded-full border px-2 py-0.5 text-xs font-medium" :class="normalizeInvoiceType(selectedOrder.invoice_info?.invoice_type) === 'special' ? 'border-purple-300 bg-purple-50 text-purple-700' : 'border-blue-300 bg-blue-50 text-blue-700'">
+                  {{ t(`admin.orders.invoice.types.${normalizeInvoiceType(selectedOrder.invoice_info?.invoice_type)}`) }}
+                </span>
                 <span class="rounded-full border px-2 py-0.5 text-xs font-medium" :class="selectedOrder.invoice_status === 'issued' ? 'border-emerald-300 bg-emerald-50 text-emerald-700' : (selectedOrder.invoice_status === 'voided' ? 'border-border bg-muted text-muted-foreground' : 'border-amber-300 bg-amber-50 text-amber-700')">
                   {{ t(`admin.orders.invoice.status.${selectedOrder.invoice_status || 'pending'}`) }}
                 </span>
@@ -1501,6 +1516,29 @@ onUnmounted(() => { detailSession++ })
               @submit.prevent="saveInvoiceInfo"
             >
               <div class="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
+                <div class="sm:col-span-2">
+                  <label class="mb-1 block text-muted-foreground">{{ t('admin.orders.invoice.typeLabel') }} *</label>
+                  <div class="inline-flex rounded-lg border border-border bg-muted/40 p-0.5" data-testid="invoice-info-type-group">
+                    <button
+                      type="button"
+                      data-testid="invoice-info-type-normal"
+                      class="rounded-md px-3 py-1 text-xs font-medium transition-colors"
+                      :class="invoiceInfoForm.invoice_type === 'normal' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'"
+                      @click="invoiceInfoForm.invoice_type = 'normal'"
+                    >
+                      {{ t('admin.orders.invoice.types.normal') }}
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="invoice-info-type-special"
+                      class="rounded-md px-3 py-1 text-xs font-medium transition-colors"
+                      :class="invoiceInfoForm.invoice_type === 'special' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'"
+                      @click="invoiceInfoForm.invoice_type = 'special'"
+                    >
+                      {{ t('admin.orders.invoice.types.special') }}
+                    </button>
+                  </div>
+                </div>
                 <div class="relative">
                   <label class="mb-1 block text-muted-foreground">{{ t('admin.orders.invoice.titleLabel') }} *</label>
                   <Input
@@ -1540,11 +1578,13 @@ onUnmounted(() => { detailSession++ })
                   </div>
                 </div>
                 <div>
-                  <label class="mb-1 block text-muted-foreground">{{ t('admin.orders.invoice.taxNoLabel') }}</label>
+                  <label class="mb-1 block text-muted-foreground">
+                    {{ t('admin.orders.invoice.taxNoLabel') }}<span v-if="invoiceInfoForm.invoice_type === 'special'"> *</span>
+                  </label>
                   <Input
                     v-model="invoiceInfoForm.tax_no"
                     data-testid="invoice-info-taxno-input"
-                    :placeholder="t('admin.orders.invoice.taxNoPlaceholder')"
+                    :placeholder="invoiceInfoForm.invoice_type === 'special' ? t('admin.orders.invoice.taxNoRequiredPlaceholder') : t('admin.orders.invoice.taxNoPlaceholder')"
                   />
                 </div>
                 <div>
@@ -1587,10 +1627,11 @@ onUnmounted(() => { detailSession++ })
               </div>
             </form>
             <div v-else class="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
+              <div><span class="text-muted-foreground">{{ t('admin.orders.invoice.typeLabel') }}: </span><span class="font-medium">{{ t(`admin.orders.invoice.types.${normalizeInvoiceType(selectedOrder.invoice_info?.invoice_type)}`) }}</span></div>
               <div><span class="text-muted-foreground">{{ t('admin.orders.invoice.titleLabel') }}: </span><span class="font-medium">{{ selectedOrder.invoice_info?.title || '-' }}</span></div>
               <div><span class="text-muted-foreground">{{ t('admin.orders.invoice.taxNoLabel') }}: </span><span class="font-mono">{{ selectedOrder.invoice_info?.tax_no || '-' }}</span></div>
               <div><span class="text-muted-foreground">{{ t('admin.orders.invoice.emailLabel') }}: </span><span class="font-mono">{{ selectedOrder.invoice_info?.email || '-' }}</span></div>
-              <div><span class="text-muted-foreground">{{ t('admin.orders.invoice.remarkLabel') }}: </span><span>{{ selectedOrder.invoice_info?.remark || '-' }}</span></div>
+              <div class="sm:col-span-2"><span class="text-muted-foreground">{{ t('admin.orders.invoice.remarkLabel') }}: </span><span>{{ selectedOrder.invoice_info?.remark || '-' }}</span></div>
             </div>
             <div class="border-t border-blue-200/70 pt-3 space-y-2.5">
               <div class="flex flex-wrap items-center justify-between gap-2">

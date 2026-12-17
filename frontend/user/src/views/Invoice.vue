@@ -22,6 +22,9 @@
               <span class="text-4xl font-extrabold text-primary">{{ surchargeRate }}%</span>
               <span class="text-xs text-muted-foreground">{{ t('invoice.rateUnit') }}</span>
             </div>
+            <div v-if="specialSurchargeRate !== normalSurchargeRate" class="mt-1 text-[11px] font-mono text-muted-foreground">
+              {{ t('invoice.types.normal') }} {{ normalSurchargeRate }}% / {{ t('invoice.types.special') }} {{ specialSurchargeRate }}%
+            </div>
             <div class="mt-2 inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold" :class="invoiceEnabled ? 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400' : 'bg-muted text-muted-foreground'">
               <span>{{ invoiceEnabled ? t('invoice.statusActive') : t('invoice.statusDisabled') }}</span>
             </div>
@@ -44,6 +47,30 @@
         <div class="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-12">
           <!-- Controls -->
           <div class="space-y-4 lg:col-span-6">
+            <div class="space-y-2">
+              <label class="text-xs font-semibold text-foreground">{{ t('invoice.calculator.typeLabel') }}</label>
+              <div class="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  class="flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left text-xs font-semibold transition-colors"
+                  :class="invoiceType === 'normal' ? 'border-primary bg-primary/10 text-primary' : 'border-border bg-secondary/40 text-foreground hover:border-primary/50'"
+                  @click="invoiceType = 'normal'"
+                >
+                  <span class="truncate">{{ t('invoice.types.normal') }}</span>
+                  <span class="shrink-0 font-mono text-[11px]">+{{ normalSurchargeRate }}%</span>
+                </button>
+                <button
+                  type="button"
+                  class="flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left text-xs font-semibold transition-colors"
+                  :class="invoiceType === 'special' ? 'border-primary bg-primary/10 text-primary' : 'border-border bg-secondary/40 text-foreground hover:border-primary/50'"
+                  @click="invoiceType = 'special'"
+                >
+                  <span class="truncate">{{ t('invoice.types.special') }}</span>
+                  <span class="shrink-0 font-mono text-[11px]">+{{ specialSurchargeRate }}%</span>
+                </button>
+              </div>
+            </div>
+
             <div class="space-y-2">
               <label for="invoice-calc-amount" class="text-xs font-semibold text-foreground">{{ t('invoice.calculator.amountLabel') }} ({{ currency }})</label>
               <Input
@@ -190,10 +217,20 @@ const { formatPrice, siteCurrency } = useLocalized()
 const currency = computed(() => siteCurrency.value || 'CNY')
 const invoiceCfg = computed(() => (appStore.config as Record<string, any> | null)?.invoice_config || {})
 const invoiceEnabled = computed(() => invoiceCfg.value?.enabled === true)
-const surchargeRate = computed(() => {
+const invoiceType = ref<'normal' | 'special'>('normal')
+const normalSurchargeRate = computed(() => {
   const n = Number(invoiceCfg.value?.surcharge_rate_percent ?? 10)
   return Number.isFinite(n) && n >= 0 ? Math.min(100, Math.round(n * 100) / 100) : 10
 })
+const specialSurchargeRate = computed(() => {
+  const raw = invoiceCfg.value?.special_surcharge_rate_percent
+  if (raw === undefined || raw === null) return normalSurchargeRate.value
+  const n = Number(raw)
+  return Number.isFinite(n) && n >= 0 ? Math.min(100, Math.round(n * 100) / 100) : normalSurchargeRate.value
+})
+const surchargeRate = computed(() =>
+  invoiceType.value === 'special' ? specialSurchargeRate.value : normalSurchargeRate.value,
+)
 const minAmount = computed(() => {
   const n = Number(invoiceCfg.value?.min_amount ?? 0)
   return Number.isFinite(n) && n > 0 ? n : 0

@@ -2423,7 +2423,12 @@
       "issued": "Issued",
       "voided": "Voided"
     },
+    "types": {
+      "normal": "General VAT Invoice",
+      "special": "Special VAT Invoice"
+    },
     "fields": {
+      "type": "Invoice Type",
       "title": "Invoice Title",
       "titlePlaceholder": "Search company name or enter personal name",
       "searchingTitles": "Searching company titles...",
@@ -2431,6 +2436,7 @@
       "sourceExternal": "Directory",
       "taxNo": "Tax ID",
       "taxNoPlaceholder": "Optional tax registration number",
+      "taxNoRequiredPlaceholder": "Tax ID (required for Special VAT)",
       "email": "Recipient Email",
       "emailPlaceholder": "Email to receive electronic invoice",
       "syncAccountEmail": "Same as account email",
@@ -2440,11 +2446,13 @@
       "remarkPlaceholder": "Optional notes"
     },
     "errors": {
-      "infoInvalid": "Please enter a valid invoice title and recipient email"
+      "infoInvalid": "Please enter a valid invoice title and recipient email",
+      "taxNoRequiredForSpecial": "Tax ID is required for a Special VAT Invoice"
     },
     "calculator": {
       "title": "Interactive Invoice Calculator",
       "subtitle": "Estimate invoice surcharge and total payable before checkout",
+      "typeLabel": "Invoice Type",
       "amountLabel": "Order Subtotal",
       "channelFeeLabel": "Estimated Payment Channel Fee",
       "noChannelFee": "No channel fee",
@@ -2457,7 +2465,7 @@
     "rules": {
       "title": "Invoicing Rules",
       "typeTitle": "Invoice Format",
-      "typeDesc": "Standard electronic PDF invoice suitable for corporate reimbursement and accounting.",
+      "typeDesc": "Supports both General VAT e-invoices and Special VAT e-invoices (Tax ID required) for corporate reimbursement, accounting, and tax credit.",
       "rateTitle": "Surcharge Rate",
       "rateDesc": "A {rate}% surcharge is calculated on the discounted product subtotal and paid together with the order.",
       "deliveryTitle": "Turnaround Time",

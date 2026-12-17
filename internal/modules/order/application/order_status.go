@@ -142,10 +142,11 @@ func (s *OrderService) UpdateOrderInvoiceStatus(orderID uint, status string) (*o
 
 // UpdateOrderInvoiceInfoInput 描述管理员人工修改开票信息的输入。
 type UpdateOrderInvoiceInfoInput struct {
-	Title  string
-	TaxNo  string
-	Email  string
-	Remark string
+	InvoiceType string
+	Title       string
+	TaxNo       string
+	Email       string
+	Remark      string
 }
 
 // UpdateOrderInvoiceInfo 管理员人工修改已申请开票订单的开票抬头、税号、收票邮箱与备注，
@@ -165,11 +166,27 @@ func (s *OrderService) UpdateOrderInvoiceInfo(orderID uint, input UpdateOrderInv
 		return nil, ErrOrderInvoiceStatusInvalid
 	}
 
+	var invoiceType string
+	if strings.TrimSpace(input.InvoiceType) != "" {
+		normalized, ok := normalizeInvoiceType(input.InvoiceType)
+		if !ok {
+			return nil, ErrInvoiceInfoInvalid
+		}
+		invoiceType = normalized
+	} else if existing, ok := normalizeInvoiceType(order.InvoiceInfoJSON["invoice_type"]); ok {
+		invoiceType = existing
+	} else {
+		invoiceType = constants.OrderInvoiceTypeNormal
+	}
+
 	title := trimInvoiceRuneLimit(input.Title, 120)
 	taxNo := trimInvoiceRuneLimit(input.TaxNo, 64)
 	email := trimInvoiceRuneLimit(input.Email, 160)
 	remark := trimInvoiceRuneLimit(input.Remark, 300)
 	if title == "" || email == "" || telegramidentity.IsPlaceholderEmail(email) {
+		return nil, ErrInvoiceInfoInvalid
+	}
+	if invoiceType == constants.OrderInvoiceTypeSpecial && taxNo == "" {
 		return nil, ErrInvoiceInfoInvalid
 	}
 	parsed, err := mail.ParseAddress(email)
@@ -178,10 +195,11 @@ func (s *OrderService) UpdateOrderInvoiceInfo(orderID uint, input UpdateOrderInv
 	}
 	email = parsed.Address
 
-	nextInfo := make(jsonmap.JSON, len(order.InvoiceInfoJSON)+4)
+	nextInfo := make(jsonmap.JSON, len(order.InvoiceInfoJSON)+5)
 	for k, v := range order.InvoiceInfoJSON {
 		nextInfo[k] = v
 	}
+	nextInfo["invoice_type"] = invoiceType
 	nextInfo["title"] = title
 	nextInfo["tax_no"] = taxNo
 	nextInfo["email"] = email

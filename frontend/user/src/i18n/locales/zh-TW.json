@@ -499,8 +499,8 @@
       "fulfillment": "自動儲值履約"
     },
     "success": {
-      "subscription": "你的 ChatGPT {tier} 已開通！",
-      "credits": "你的 Codex 點數已入帳！",
+      "subscription": "您的 ChatGPT {tier} 已開通！",
+      "credits": "您的 Codex 點數已入帳！",
       "title": "儲值成功，開始使用 ChatGPT 吧！",
       "prompt": "想好要問的第一個問題了嗎？",
       "coding": "準備好用 Codex 實現下一個想法了嗎？",
@@ -2423,7 +2423,12 @@
       "issued": "已開票",
       "voided": "已作廢"
     },
+    "types": {
+      "normal": "增值稅普通發票（普票）",
+      "special": "增值稅專用發票（專票）"
+    },
     "fields": {
+      "type": "發票類型",
       "title": "發票抬頭",
       "titlePlaceholder": "輸入公司關鍵詞搜尋或填寫個人姓名",
       "searchingTitles": "正在檢索企業抬頭...",
@@ -2431,6 +2436,7 @@
       "sourceExternal": "企業庫",
       "taxNo": "統一編號 / 稅號",
       "taxNoPlaceholder": "企業發票請填寫稅號（可選）",
+      "taxNoRequiredPlaceholder": "增值稅專用發票必填統一編號 / 稅號",
       "email": "收票信箱",
       "emailPlaceholder": "用於接收電子發票 PDF",
       "syncAccountEmail": "同目前帳號信箱",
@@ -2440,11 +2446,13 @@
       "remarkPlaceholder": "其他開票要求（可選）"
     },
     "errors": {
-      "infoInvalid": "請填寫完整的發票抬頭與有效的收票信箱"
+      "infoInvalid": "請填寫完整的發票抬頭與有效的收票信箱",
+      "taxNoRequiredForSpecial": "增值稅專用發票必須填寫統一編號 / 稅號"
     },
     "calculator": {
       "title": "開票費用即時試算",
       "subtitle": "輸入預計消費金額，即時查看開票附加費與預估支付總額",
+      "typeLabel": "選擇發票類型",
       "amountLabel": "商品金額",
       "channelFeeLabel": "支付通道費率預估",
       "noChannelFee": "無額外通道費",
@@ -2457,7 +2465,7 @@
     "rules": {
       "title": "開票規則說明",
       "typeTitle": "發票類型",
-      "typeDesc": "支援電子普通發票（PDF 格式），適用於企業報銷與合規記帳。",
+      "typeDesc": "支援增值稅電子普通發票（普票）與增值稅電子專用發票（專票，須填寫稅號），適用於企業報銷、合規記帳與進項抵扣。",
       "rateTitle": "附加費標準",
       "rateDesc": "按商品折後淨額加收 {rate}% 開票附加費，並在結算頁透明展示，隨訂單一併支付。",
       "deliveryTitle": "開具時效",

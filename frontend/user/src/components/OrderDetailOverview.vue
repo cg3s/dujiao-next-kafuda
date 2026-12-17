@@ -168,6 +168,7 @@
   <section v-if="order.invoice_requested" class="theme-float flex flex-wrap items-center justify-between gap-3 rounded-[22px] bg-card p-5 md:p-6">
     <div class="min-w-0 space-y-1 text-sm">
       <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <Badge variant="neutral" size="sm">{{ t(`invoice.types.${order.invoice_info?.invoice_type === 'special' ? 'special' : 'normal'}`) }}</Badge>
         <span>{{ t('invoice.surchargeLabel', { rate: order.invoice_fee_rate_percent || 0 }) }}</span>
         <span class="font-semibold tabular-nums">{{ formatMoney(order.invoice_fee_amount, order.currency) }}</span>
         <Badge variant="neutral" size="sm">{{ t(`invoice.status.${order.invoice_status || 'pending'}`) }}</Badge>

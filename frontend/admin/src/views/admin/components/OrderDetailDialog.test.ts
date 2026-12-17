@@ -685,6 +685,7 @@ it('allows admin to manually edit invoice info inline and updates order display'
   const updatedOrder: AdminOrder = {
     ...baseOrder,
     invoice_info: {
+      invoice_type: 'special',
       title: 'New Corp Ltd',
       tax_no: '91310115MA1K88888X',
       email: 'billing@newcorp.test',
@@ -710,6 +711,9 @@ it('allows admin to manually edit invoice info inline and updates order display'
   host.querySelector<HTMLButtonElement>('[data-testid="invoice-edit-info-btn"]')!.click()
   await nextTick()
 
+  host.querySelector<HTMLButtonElement>('[data-testid="invoice-info-type-special"]')!.click()
+  await nextTick()
+
   const titleInput = host.querySelector<HTMLInputElement>('[data-testid="invoice-info-title-input"]')!
   const emailInput = host.querySelector<HTMLInputElement>('[data-testid="invoice-info-email-input"]')!
   const remarkInput = host.querySelector<HTMLInputElement>('[data-testid="invoice-info-remark-input"]')!
@@ -730,6 +734,7 @@ it('allows admin to manually edit invoice info inline and updates order display'
 
   host.querySelector<HTMLFormElement>('[data-testid="invoice-info-form"]')!.dispatchEvent(new Event('submit', { cancelable: true }))
   await vi.waitFor(() => expect(api.updateOrderInvoiceInfo).toHaveBeenCalledWith(106, {
+    invoice_type: 'special',
     title: 'New Corp Ltd',
     tax_no: '91310115MA1K88888X',
     email: 'billing@newcorp.test',

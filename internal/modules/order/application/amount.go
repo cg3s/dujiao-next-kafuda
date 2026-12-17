@@ -39,6 +39,24 @@ func trimInvoiceRuneLimit(raw interface{}, maxRunes int) string {
 	return string([]rune(trimmed)[:maxRunes])
 }
 
+func normalizeInvoiceType(raw interface{}) (string, bool) {
+	if raw == nil {
+		return constants.OrderInvoiceTypeNormal, true
+	}
+	text, ok := raw.(string)
+	if !ok {
+		return "", false
+	}
+	switch strings.ToLower(strings.TrimSpace(text)) {
+	case "", constants.OrderInvoiceTypeNormal:
+		return constants.OrderInvoiceTypeNormal, true
+	case constants.OrderInvoiceTypeSpecial:
+		return constants.OrderInvoiceTypeSpecial, true
+	default:
+		return "", false
+	}
+}
+
 func (s *OrderService) resolveOrderInvoice(requested bool, rawInfo jsonmap.JSON, result *orderBuildResult, strictInfo bool) (resolvedOrderInvoice, error) {
 	// 发票和附加费按父订单计算，不能对混合订单中的部分商品单独开票。
 	for i := range result.Plans {
@@ -65,6 +83,10 @@ func (s *OrderService) resolveOrderInvoice(requested bool, rawInfo jsonmap.JSON,
 		return resolvedOrderInvoice{}, ErrInvoiceMinAmountNotMet
 	}
 
+	invoiceType, ok := normalizeInvoiceType(rawInfo["invoice_type"])
+	if !ok {
+		return resolvedOrderInvoice{}, ErrInvoiceInfoInvalid
+	}
 	title := trimInvoiceRuneLimit(rawInfo["title"], 120)
 	taxNo := trimInvoiceRuneLimit(rawInfo["tax_no"], 64)
 	email := trimInvoiceRuneLimit(rawInfo["email"], 160)
@@ -74,6 +96,9 @@ func (s *OrderService) resolveOrderInvoice(requested bool, rawInfo jsonmap.JSON,
 		if title == "" || email == "" {
 			return resolvedOrderInvoice{}, ErrInvoiceInfoInvalid
 		}
+		if invoiceType == constants.OrderInvoiceTypeSpecial && taxNo == "" {
+			return resolvedOrderInvoice{}, ErrInvoiceInfoInvalid
+		}
 		parsed, err := mail.ParseAddress(email)
 		if err != nil || parsed == nil || !strings.Contains(parsed.Address, "@") {
 			return resolvedOrderInvoice{}, ErrInvoiceInfoInvalid
@@ -81,7 +106,11 @@ func (s *OrderService) resolveOrderInvoice(requested bool, rawInfo jsonmap.JSON,
 		email = parsed.Address
 	}
 
-	rate := decimal.NewFromFloat(cfg.SurchargeRatePercent).Round(2)
+	rawRate := cfg.SurchargeRatePercent
+	if invoiceType == constants.OrderInvoiceTypeSpecial {
+		rawRate = cfg.SpecialSurchargeRatePercent
+	}
+	rate := decimal.NewFromFloat(rawRate).Round(2)
 	if rate.LessThan(decimal.Zero) {
 		rate = decimal.Zero
 	}
@@ -91,10 +120,11 @@ func (s *OrderService) resolveOrderInvoice(requested bool, rawInfo jsonmap.JSON,
 	fee := normalizeOrderAmount(netGoodsAmount.Mul(rate).Div(decimal.NewFromInt(100)))
 
 	info := jsonmap.JSON{
-		"title":  title,
-		"tax_no": taxNo,
-		"email":  email,
-		"remark": remark,
+		"invoice_type": invoiceType,
+		"title":        title,
+		"tax_no":       taxNo,
+		"email":        email,
+		"remark":       remark,
 	}
 	return resolvedOrderInvoice{
 		Allowed:     true,

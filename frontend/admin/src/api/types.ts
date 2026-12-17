@@ -206,6 +206,7 @@ export interface AdminOrder {
   invoice_fee_rate_percent?: number | string
   invoice_fee_amount?: number | string
   invoice_info?: {
+    invoice_type?: 'normal' | 'special' | string
     title?: string
     tax_no?: string
     email?: string

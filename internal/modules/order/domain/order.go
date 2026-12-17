@@ -159,6 +159,14 @@ func MaskInvoiceInfo(raw jsonmap.JSON) jsonmap.JSON {
 		return nil
 	}
 	out := make(jsonmap.JSON, len(raw))
+	if invoiceType, ok := raw["invoice_type"].(string); ok {
+		switch strings.ToLower(strings.TrimSpace(invoiceType)) {
+		case constants.OrderInvoiceTypeNormal:
+			out["invoice_type"] = constants.OrderInvoiceTypeNormal
+		case constants.OrderInvoiceTypeSpecial:
+			out["invoice_type"] = constants.OrderInvoiceTypeSpecial
+		}
+	}
 	if title, ok := raw["title"].(string); ok && strings.TrimSpace(title) != "" {
 		out["title"] = strings.TrimSpace(title)
 	}

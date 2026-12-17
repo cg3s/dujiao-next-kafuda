@@ -532,19 +532,21 @@ func ValidateStorefrontTutorialsField(value jsonmap.JSON) string {
 
 // InvoiceConfig 站点开票附加费与规则配置。
 type InvoiceConfig struct {
-	Enabled              bool                   `json:"enabled"`
-	SurchargeRatePercent float64                `json:"surcharge_rate_percent"`
-	MinAmount            float64                `json:"min_amount"`
-	Notes                map[string]interface{} `json:"notes"`
+	Enabled                     bool                   `json:"enabled"`
+	SurchargeRatePercent        float64                `json:"surcharge_rate_percent"`
+	SpecialSurchargeRatePercent float64                `json:"special_surcharge_rate_percent"`
+	MinAmount                   float64                `json:"min_amount"`
+	Notes                       map[string]interface{} `json:"notes"`
 }
 
-// DefaultInvoiceConfig 返回默认开票配置（默认关闭，费率 10%）。
+// DefaultInvoiceConfig 返回默认开票配置（默认关闭，普票/专票费率默认 10%）。
 func DefaultInvoiceConfig() InvoiceConfig {
 	return InvoiceConfig{
-		Enabled:              false,
-		SurchargeRatePercent: 10,
-		MinAmount:            0,
-		Notes:                normalizeAuroraLocalizedField(nil),
+		Enabled:                     false,
+		SurchargeRatePercent:        10,
+		SpecialSurchargeRatePercent: 10,
+		MinAmount:                   0,
+		Notes:                       normalizeAuroraLocalizedField(nil),
 	}
 }
 
@@ -591,6 +593,10 @@ func DecodeInvoiceConfig(raw interface{}) InvoiceConfig {
 	if rateRaw, exists := m["surcharge_rate_percent"]; exists {
 		cfg.SurchargeRatePercent = parseClampedFloat(rateRaw, 0, 100, cfg.SurchargeRatePercent)
 	}
+	cfg.SpecialSurchargeRatePercent = cfg.SurchargeRatePercent
+	if specialRaw, exists := m["special_surcharge_rate_percent"]; exists {
+		cfg.SpecialSurchargeRatePercent = parseClampedFloat(specialRaw, 0, 100, cfg.SpecialSurchargeRatePercent)
+	}
 	if minRaw, exists := m["min_amount"]; exists {
 		cfg.MinAmount = parseClampedFloat(minRaw, 0, 100000000, 0)
 	}
@@ -602,9 +608,10 @@ func DecodeInvoiceConfig(raw interface{}) InvoiceConfig {
 func NormalizeInvoiceConfig(raw interface{}) map[string]interface{} {
 	cfg := DecodeInvoiceConfig(raw)
 	return map[string]interface{}{
-		"enabled":                cfg.Enabled,
-		"surcharge_rate_percent": cfg.SurchargeRatePercent,
-		"min_amount":             cfg.MinAmount,
-		"notes":                  cfg.Notes,
+		"enabled":                        cfg.Enabled,
+		"surcharge_rate_percent":         cfg.SurchargeRatePercent,
+		"special_surcharge_rate_percent": cfg.SpecialSurchargeRatePercent,
+		"min_amount":                     cfg.MinAmount,
+		"notes":                          cfg.Notes,
 	}
 }

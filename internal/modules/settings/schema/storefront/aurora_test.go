@@ -140,7 +140,7 @@ func TestStorefrontTutorialsNormalizationAndValidation(t *testing.T) {
 
 func TestInvoiceConfigNormalization(t *testing.T) {
 	def := DefaultInvoiceConfig()
-	if def.Enabled || def.SurchargeRatePercent != 10 || def.MinAmount != 0 {
+	if def.Enabled || def.SurchargeRatePercent != 10 || def.SpecialSurchargeRatePercent != 10 || def.MinAmount != 0 {
 		t.Fatalf("unexpected default invoice config: %+v", def)
 	}
 	clamped := DecodeInvoiceConfig(map[string]interface{}{
@@ -149,8 +149,16 @@ func TestInvoiceConfigNormalization(t *testing.T) {
 		"min_amount":             -20,
 		"notes":                  map[string]interface{}{"zh-CN": "开票说明"},
 	})
-	if !clamped.Enabled || clamped.SurchargeRatePercent != 100 || clamped.MinAmount != 0 {
+	if !clamped.Enabled || clamped.SurchargeRatePercent != 100 || clamped.SpecialSurchargeRatePercent != 100 || clamped.MinAmount != 0 {
 		t.Fatalf("unexpected clamped invoice config: %+v", clamped)
+	}
+	distinct := DecodeInvoiceConfig(map[string]interface{}{
+		"enabled":                        true,
+		"surcharge_rate_percent":         6,
+		"special_surcharge_rate_percent": 13,
+	})
+	if distinct.SurchargeRatePercent != 6 || distinct.SpecialSurchargeRatePercent != 13 {
+		t.Fatalf("expected distinct normal/special rates 6/13, got %+v", distinct)
 	}
 	if clamped.Notes["zh-CN"] != "开票说明" {
 		t.Fatalf("expected localized note, got %+v", clamped.Notes)

@@ -351,6 +351,55 @@ test('checkout invoice details and order invoice downloads', { timeout: 20_000 }
       app.unmount()
     }
   })
+
+  await t.test('supports switching between normal and special invoice types with separate rates and required tax_no for special', async (scenario) => {
+    const { useAppStore } = await vite.ssrLoadModule('/src/stores/app.ts')
+    const { useCartStore } = await vite.ssrLoadModule('/src/stores/cart.ts')
+    storage.setItem('user_token', 'tok_special_test')
+    storage.setItem('user_profile', JSON.stringify({ id: 2, email: 'buyer@corp.test' }))
+    scenario.mock.method(globalThis, 'fetch', async () => Response.json({ status_code: 0, data: {} }))
+    const { checkout, app, pinia } = await mountCheckout('cart')
+    try {
+      const appStore = useAppStore(pinia)
+      const cart = useCartStore(pinia)
+      cart.addItem(item)
+      appStore.config = {
+        ...appStore.config,
+        invoice_config: {
+          enabled: true,
+          surcharge_rate_percent: 6,
+          special_surcharge_rate_percent: 13,
+          min_amount: 0,
+        },
+      }
+      await nextTick()
+
+      checkout.invoiceRequested.value = true
+      checkout.invoiceTitle.value = '专票测试企业'
+      checkout.invoiceTaxNo.value = ''
+      await nextTick()
+
+      assert.equal(checkout.invoiceType.value, 'normal')
+      assert.equal(checkout.invoiceNormalRatePercent.value, 6)
+      assert.equal(checkout.invoiceSpecialRatePercent.value, 13)
+      assert.equal(checkout.invoiceRatePercent.value, 6)
+
+      // Switching to special updates rate to 13% and blocks submission while tax_no is empty.
+      checkout.invoiceType.value = 'special'
+      await nextTick()
+      assert.equal(checkout.invoiceRatePercent.value, 13)
+      assert.equal(checkout.canSubmit.value, false)
+      assert.equal(checkout.checkoutAlert.value?.message, i18n.global.t('invoice.errors.taxNoRequiredForSpecial'))
+
+      // Filling tax_no clears the invoice tax_no block.
+      checkout.invoiceTaxNo.value = '91110105MA0012345X'
+      await nextTick()
+      assert.notEqual(checkout.checkoutAlert.value?.message, i18n.global.t('invoice.errors.taxNoRequiredForSpecial'))
+    } finally {
+      app.unmount()
+      storage.removeItem('cart_items')
+    }
+  })
 })
 
 test('all three storefront locale files define invoice sync and download labels', () => {
@@ -368,5 +417,11 @@ test('all three storefront locale files define invoice sync and download labels'
     assert.ok(data.invoice?.fields?.searchingTitles, `${locale}: missing invoice.fields.searchingTitles`)
     assert.ok(data.invoice?.fields?.sourceHistory, `${locale}: missing invoice.fields.sourceHistory`)
     assert.ok(data.invoice?.fields?.sourceExternal, `${locale}: missing invoice.fields.sourceExternal`)
+    assert.ok(data.invoice?.fields?.type, `${locale}: missing invoice.fields.type`)
+    assert.ok(data.invoice?.fields?.taxNoRequiredPlaceholder, `${locale}: missing invoice.fields.taxNoRequiredPlaceholder`)
+    assert.ok(data.invoice?.types?.normal, `${locale}: missing invoice.types.normal`)
+    assert.ok(data.invoice?.types?.special, `${locale}: missing invoice.types.special`)
+    assert.ok(data.invoice?.errors?.taxNoRequiredForSpecial, `${locale}: missing invoice.errors.taxNoRequiredForSpecial`)
+    assert.ok(data.invoice?.calculator?.typeLabel, `${locale}: missing invoice.calculator.typeLabel`)
   }
 })

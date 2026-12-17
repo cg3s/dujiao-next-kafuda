@@ -60,6 +60,8 @@ const (
 	OrderInvoiceStatusPending = "pending"
 	OrderInvoiceStatusIssued  = "issued"
 	OrderInvoiceStatusVoided  = "voided"
+	OrderInvoiceTypeNormal    = "normal"
+	OrderInvoiceTypeSpecial   = "special"
 )
 
 // 支付状态常量

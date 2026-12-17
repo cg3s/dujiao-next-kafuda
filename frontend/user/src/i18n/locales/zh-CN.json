@@ -2106,8 +2106,8 @@
       "fulfillment": "自动充值履约"
     },
     "success": {
-      "subscription": "你的 ChatGPT {tier} 已开通！",
-      "credits": "你的 Codex 点数已到账！",
+      "subscription": "您的 ChatGPT {tier} 已开通！",
+      "credits": "您的 Codex 点数已到账！",
       "title": "充值成功，开始使用 ChatGPT 吧！",
       "prompt": "想好要问的第一个问题了吗？",
       "coding": "准备好用 Codex 实现下一个想法了吗？",
@@ -2423,7 +2423,12 @@
       "issued": "已开票",
       "voided": "已作废"
     },
+    "types": {
+      "normal": "增值税普通发票（普票）",
+      "special": "增值税专用发票（专票）"
+    },
     "fields": {
+      "type": "发票类型",
       "title": "发票抬头",
       "titlePlaceholder": "输入公司关键词搜索或填写个人姓名",
       "searchingTitles": "正在检索企业抬头...",
@@ -2431,6 +2436,7 @@
       "sourceExternal": "企业库",
       "taxNo": "纳税人识别号",
       "taxNoPlaceholder": "企业发票请填写税号（可选）",
+      "taxNoRequiredPlaceholder": "增值税专用发票必填纳税人识别号",
       "email": "收票邮箱",
       "emailPlaceholder": "用于接收电子发票 PDF",
       "syncAccountEmail": "同当前账号邮箱",
@@ -2440,11 +2446,13 @@
       "remarkPlaceholder": "其他开票要求（可选）"
     },
     "errors": {
-      "infoInvalid": "请填写完整的发票抬头与有效的收票邮箱"
+      "infoInvalid": "请填写完整的发票抬头与有效的收票邮箱",
+      "taxNoRequiredForSpecial": "增值税专用发票必须填写纳税人识别号"
     },
     "calculator": {
       "title": "开票费用实时试算",
       "subtitle": "输入预计消费金额，实时查看开票附加费与预估支付总额",
+      "typeLabel": "选择发票类型",
       "amountLabel": "商品金额",
       "channelFeeLabel": "支付通道费率预估",
       "noChannelFee": "无额外通道费",
@@ -2457,7 +2465,7 @@
     "rules": {
       "title": "开票规则说明",
       "typeTitle": "发票类型",
-      "typeDesc": "支持增值税电子普通发票（PDF/OFD 格式），适用于企业报销与合规记账。",
+      "typeDesc": "支持增值税电子普通发票（普票）与增值税电子专用发票（专票，需填写纳税人识别号），适用于企业报销、合规记账与进项抵扣。",
       "rateTitle": "附加费标准",
       "rateDesc": "按商品折后净额加收 {rate}% 开票附加费，并在结算页透明展示，随订单一并支付。",
       "deliveryTitle": "开具时效",
