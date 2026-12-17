@@ -41,6 +41,7 @@ type DirectRuntimeConfig struct {
 	AppIDSuffix                   string
 	ProductCode                   string
 	OpenFeeShares                 int
+	PaymentFeeRateBPS             int
 	MaxCostCents                  int64
 	SalesEnabled                  bool
 	CatalogTTLSeconds             int
@@ -105,6 +106,7 @@ type DirectConfigPatch struct {
 	ClearCredentials              *bool   `json:"clear_credentials"`
 	ProductCode                   *string `json:"product_code"`
 	OpenFeeShares                 *int    `json:"open_fee_shares"`
+	PaymentFeeRateBPS             *int    `json:"payment_fee_rate_bps"`
 	MaxCostCents                  *int64  `json:"max_cost_cents"`
 	SalesEnabled                  *bool   `json:"sales_enabled"`
 	CatalogTTLSeconds             *int    `json:"catalog_ttl_seconds"`
@@ -228,6 +230,7 @@ func (s *DirectConfigService) loadSnapshot(ctx context.Context) DirectConfigSnap
 	if row.OpenFeeShares != 0 {
 		cfg.OpenFeeShares = row.OpenFeeShares
 	}
+	cfg.PaymentFeeRateBPS = row.PaymentFeeRateBPS
 	cfg.MaxCostCents = row.MaxCostCents
 	cfg.SalesEnabled = row.SalesEnabled
 	if row.CatalogTTLSeconds >= 10 {
@@ -329,6 +332,9 @@ func (s *DirectConfigService) Update(ctx context.Context, patch DirectConfigPatc
 			cfg.AppID = newID
 			cfg.AppSecret = newSecret
 			cfg.AppIDSuffix = newID[len(newID)-6:]
+		} else if current.GatewayConfigInvalid && cfg.AppID == "" {
+			// Do not erase unreadable credentials when saving a non-secret field.
+			return current, ErrDirectConfigLoadFailed
 		}
 	}
 	if patch.ProductCode != nil {
@@ -339,6 +345,12 @@ func (s *DirectConfigService) Update(ctx context.Context, patch DirectConfigPatc
 			return DirectConfigSnapshot{}, ErrDirectConfigInvalid
 		}
 		cfg.OpenFeeShares = *patch.OpenFeeShares
+	}
+	if patch.PaymentFeeRateBPS != nil {
+		if *patch.PaymentFeeRateBPS < 0 || *patch.PaymentFeeRateBPS > 10_000 {
+			return DirectConfigSnapshot{}, ErrDirectConfigInvalid
+		}
+		cfg.PaymentFeeRateBPS = *patch.PaymentFeeRateBPS
 	}
 	if patch.MaxCostCents != nil {
 		if *patch.MaxCostCents < 0 || *patch.MaxCostCents > 100000000 {
@@ -401,6 +413,7 @@ func (s *DirectConfigService) Update(ctx context.Context, patch DirectConfigPatc
 		AppIDSuffix:                   cfg.AppIDSuffix,
 		ProductCode:                   cfg.ProductCode,
 		OpenFeeShares:                 cfg.OpenFeeShares,
+		PaymentFeeRateBPS:             cfg.PaymentFeeRateBPS,
 		MaxCostCents:                  cfg.MaxCostCents,
 		SalesEnabled:                  cfg.SalesEnabled,
 		CatalogTTLSeconds:             cfg.CatalogTTLSeconds,

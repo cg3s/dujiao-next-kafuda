@@ -34,6 +34,7 @@ const authStore = useAdminAuthStore()
 
 const loading = ref(false)
 const saving = ref(false)
+const paymentFeeRateBps = ref<number>()
 const testing = ref(false)
 const syncing = ref(false)
 const showApiKey = ref(false)
@@ -116,8 +117,9 @@ const parseAllowedKinds = (raw: string): string[] => {
   return result
 }
 
-const applyConfigData = (data: KafudaConfigData) => {
+const applyConfigData = (data: KafudaConfigData, updateForm = true) => {
   status.config_source = data.config_source || 'config_file'
+  paymentFeeRateBps.value = status.config_source === 'error' ? undefined : data.payment_fee_rate_bps
   status.version = Number(data.version || 0)
   status.updated_at = data.updated_at || ''
   status.has_api_key = Boolean(data.has_api_key)
@@ -130,6 +132,7 @@ const applyConfigData = (data: KafudaConfigData) => {
   status.catalog_synced_at = data.catalog_synced_at || ''
   status.catalog_expires_at = data.catalog_expires_at || ''
   status.catalog_options_count = Number(data.catalog_options_count || 0)
+  if (!updateForm) return
   cards.value = Array.isArray(data.cards) ? data.cards : []
 
   form.api_base_url = data.api_base_url || 'https://kafuda.com'
@@ -156,8 +159,11 @@ const loadConfig = async () => {
     const data = res.data?.data as KafudaConfigData | undefined
     if (data) {
       applyConfigData(data)
+    } else {
+      paymentFeeRateBps.value = undefined
     }
   } catch (err) {
+    paymentFeeRateBps.value = undefined
     const known = err as Error & { __notified?: boolean }
     if (!known?.__notified) {
       notifyError(known?.message || t('kafuda.config.alerts.loadFailed'))
@@ -205,16 +211,20 @@ const buildPayload = (): KafudaConfigUpdatePayload => {
   return payload
 }
 
-const handleSave = async () => {
-  if (!canUpdate.value) return
+const handleSave = async (feeBps?: number) => {
+  if (!canUpdate.value || saving.value || syncing.value || loading.value) return
   saving.value = true
   try {
-    const res = await adminAPI.updateKafudaConfig(buildPayload())
+    const payload = feeBps === undefined ? buildPayload() : { payment_fee_rate_bps: feeBps }
+    const res = await adminAPI.updateKafudaConfig(payload)
     const data = res.data?.data as KafudaConfigData | undefined
-    if (data) {
-      applyConfigData(data)
+    if (!data || (feeBps !== undefined && (data.config_source === 'error' || data.payment_fee_rate_bps !== feeBps))) {
+      notifyError(t('kafuda.config.alerts.saveFailed'))
+      return
     }
-    notifySuccess(t('kafuda.config.alerts.saveSuccess'))
+    // A snapshot-only save must not overwrite unsaved merchant fields.
+    applyConfigData(data, feeBps === undefined)
+    notifySuccess(t(feeBps === undefined ? 'kafuda.config.alerts.saveSuccess' : 'kafuda.config.catalog.feeSaved'))
   } catch (err) {
     const known = err as Error & { __notified?: boolean }
     if (!known?.__notified) {
@@ -310,7 +320,7 @@ onMounted(reload)
         <p class="text-sm text-muted-foreground">{{ t('kafuda.config.subtitle') }}</p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <Button type="button" variant="outline" size="sm" :disabled="loading || catalogLoading || syncing" @click="reload">
+        <Button type="button" variant="outline" size="sm" :disabled="loading || catalogLoading || syncing || saving" @click="reload">
           <RefreshCw class="mr-1.5 h-4 w-4" :class="{ 'animate-spin': loading || catalogLoading }" />
           {{ t('kafuda.config.actions.reload') }}
         </Button>
@@ -329,7 +339,7 @@ onMounted(reload)
           type="button"
           variant="outline"
           size="sm"
-          :disabled="syncing || loading || catalogLoading || !status.configured"
+          :disabled="syncing || loading || catalogLoading || saving || !status.configured"
           @click="handleSyncCatalog"
         >
           {{ syncing ? t('kafuda.config.actions.syncing') : t('kafuda.config.actions.syncCatalog') }}
@@ -338,8 +348,8 @@ onMounted(reload)
           v-if="canUpdate"
           type="button"
           size="sm"
-          :disabled="saving || loading"
-          @click="handleSave"
+          :disabled="saving || loading || syncing"
+          @click="handleSave()"
         >
           {{ saving ? t('kafuda.config.actions.saving') : t('kafuda.config.actions.save') }}
         </Button>
@@ -648,10 +658,14 @@ onMounted(reload)
       v-if="canReadCatalog"
       show-open-fee-shares
       :catalog="catalog"
-      :loading="catalogLoading"
+      :loading="catalogLoading || loading"
+      :payment-fee-rate-bps="paymentFeeRateBps"
+      :can-edit-fee="canUpdate"
+      :saving="saving"
       :syncing="syncing"
       :error="catalogError"
       @retry="loadCatalog"
+      @save-fee="handleSave"
     />
 
     <!-- Section 3: Collapsible Advanced Settings -->

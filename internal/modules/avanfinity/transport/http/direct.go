@@ -221,6 +221,7 @@ func (h *DirectAdminHandler) buildConfigResponse(ctx context.Context, snap app.D
 		"key_ready":                        h.Config != nil && h.Config.KeyReady(),
 		"product_code":                     cfg.ProductCode,
 		"open_fee_shares":                  cfg.OpenFeeShares,
+		"payment_fee_rate_bps":             cfg.PaymentFeeRateBPS,
 		"max_cost_cents":                   cfg.MaxCostCents,
 		"sales_enabled":                    cfg.SalesEnabled,
 		"catalog_ttl_seconds":              cfg.CatalogTTLSeconds,

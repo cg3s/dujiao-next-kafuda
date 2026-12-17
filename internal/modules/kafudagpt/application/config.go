@@ -51,6 +51,7 @@ type RuntimeConfig struct {
 	APIKey                        string
 	ProductCode                   string
 	OpenFeeShares                 int
+	PaymentFeeRateBPS             int
 	MaxCostCents                  int64
 	AllowedKinds                  []string
 	SalesEnabled                  bool
@@ -68,6 +69,7 @@ type ConfigPatch struct {
 	ClearAPIKey                   bool      `json:"clear_api_key"`
 	ProductCode                   *string   `json:"product_code"`
 	OpenFeeShares                 *int      `json:"open_fee_shares"`
+	PaymentFeeRateBPS             *int      `json:"payment_fee_rate_bps"`
 	MaxCostCents                  *int64    `json:"max_cost_cents"`
 	AllowedKinds                  *[]string `json:"allowed_kinds"`
 	SalesEnabled                  *bool     `json:"sales_enabled"`
@@ -142,6 +144,9 @@ func (c RuntimeConfig) Validate() error {
 	if c.OpenFeeShares < 1 || c.OpenFeeShares > 3 {
 		return ErrConfigInvalid
 	}
+	if c.PaymentFeeRateBPS < 0 || c.PaymentFeeRateBPS > 10_000 {
+		return ErrConfigInvalid
+	}
 	for _, kind := range c.AllowedKinds {
 		if !safeKindPattern.MatchString(kind) {
 			return ErrConfigInvalid
@@ -189,6 +194,9 @@ func (c RuntimeConfig) ApplyPatch(patch ConfigPatch) RuntimeConfig {
 	}
 	if patch.OpenFeeShares != nil {
 		next.OpenFeeShares = *patch.OpenFeeShares
+	}
+	if patch.PaymentFeeRateBPS != nil {
+		next.PaymentFeeRateBPS = *patch.PaymentFeeRateBPS
 	}
 	if patch.MaxCostCents != nil {
 		next.MaxCostCents = *patch.MaxCostCents
@@ -461,7 +469,8 @@ func (s *ConfigService) Update(ctx context.Context, patch ConfigPatch) (ConfigSn
 	if s == nil || s.store == nil {
 		return ConfigSnapshot{}, ErrConfigStoreUnavailable
 	}
-	base, err := s.currentEditableConfig(ctx)
+	replaceKey := patch.ClearAPIKey || (patch.APIKey != nil && strings.TrimSpace(*patch.APIKey) != "")
+	base, err := s.currentEditableConfig(ctx, replaceKey)
 	if err != nil {
 		return ConfigSnapshot{}, err
 	}
@@ -492,6 +501,7 @@ func (s *ConfigService) Update(ctx context.Context, patch ConfigPatch) (ConfigSn
 		APIKeyEncrypted:               encryptedKey,
 		ProductCode:                   next.ProductCode,
 		OpenFeeShares:                 next.OpenFeeShares,
+		PaymentFeeRateBPS:             next.PaymentFeeRateBPS,
 		MaxCostCents:                  next.MaxCostCents,
 		AllowedKinds:                  append([]string(nil), next.AllowedKinds...),
 		SalesEnabled:                  next.SalesEnabled,
@@ -534,7 +544,7 @@ func (s *ConfigService) TestConnection(ctx context.Context, patch *ConfigPatch) 
 	}
 	base := s.Snapshot().Config
 	if s.store != nil {
-		if latest, err := s.currentEditableConfig(ctx); err == nil {
+		if latest, err := s.currentEditableConfig(ctx, true); err == nil {
 			base = latest
 		}
 	}
@@ -589,7 +599,7 @@ func (s *ConfigService) loadInitial(ctx context.Context) ConfigSnapshot {
 	return snap
 }
 
-func (s *ConfigService) currentEditableConfig(ctx context.Context) (RuntimeConfig, error) {
+func (s *ConfigService) currentEditableConfig(ctx context.Context, allowKeyRecovery bool) (RuntimeConfig, error) {
 	if s.store == nil {
 		return s.fallback.Clone(), nil
 	}
@@ -602,6 +612,10 @@ func (s *ConfigService) currentEditableConfig(ctx context.Context) (RuntimeConfi
 	}
 	cfg, decErr := s.decodeRow(row)
 	if decErr != nil {
+		// A partial settings update must never replace an unreadable key with an empty one.
+		if !allowKeyRecovery {
+			return RuntimeConfig{}, ErrConfigLoadFailed
+		}
 		// Allow an administrator to recover from a rotated app.secret_key by saving a new key,
 		// while preserving non-secret fields from the existing DB row.
 		cfg = rowToNonSecretConfig(row)
@@ -638,6 +652,7 @@ func rowToNonSecretConfig(row *kafudadomain.Setting) RuntimeConfig {
 		APIBaseURL:                    row.APIBaseURL,
 		ProductCode:                   row.ProductCode,
 		OpenFeeShares:                 row.OpenFeeShares,
+		PaymentFeeRateBPS:             row.PaymentFeeRateBPS,
 		MaxCostCents:                  row.MaxCostCents,
 		AllowedKinds:                  append([]string(nil), row.AllowedKinds...),
 		SalesEnabled:                  row.SalesEnabled,

@@ -428,6 +428,7 @@ export interface KafudaConfigData {
   has_api_key: boolean
   product_code: string
   open_fee_shares?: number
+  payment_fee_rate_bps?: number
   max_cost_cents: number
   allowed_kinds: string[]
   sales_enabled: boolean
@@ -457,6 +458,7 @@ export interface KafudaConfigUpdatePayload {
   clear_api_key?: boolean
   product_code?: string
   open_fee_shares?: number
+  payment_fee_rate_bps?: number
   max_cost_cents?: number
   allowed_kinds?: string[]
   sales_enabled?: boolean
@@ -575,6 +577,7 @@ export interface AvanfinityDirectConfigData {
   key_ready: boolean
   product_code: string
   open_fee_shares?: number
+  payment_fee_rate_bps?: number
   max_cost_cents: number
   sales_enabled: boolean
   catalog_ttl_seconds: number
@@ -603,6 +606,7 @@ export interface AvanfinityDirectConfigUpdatePayload {
   clear_credentials?: boolean
   product_code?: string
   open_fee_shares?: number
+  payment_fee_rate_bps?: number
   max_cost_cents?: number
   sales_enabled?: boolean
   catalog_ttl_seconds?: number

@@ -116,7 +116,7 @@ describe('KafudaDirect', () => {
     findButton('kafuda.config.catalog.unavailable')!.click()
     await flush()
     expect(skuCodes()).toEqual(['GPT-PLUS-JP'])
-    const search = snapshot.querySelector('input')!
+    const search = snapshot.querySelector<HTMLInputElement>('[aria-label="kafuda.config.catalog.search"]')!
     search.value = 'Philippines'
     search.dispatchEvent(new Event('input'))
     await flush()
@@ -136,6 +136,58 @@ describe('KafudaDirect', () => {
     expect(snapshot.textContent).toContain('kafuda.config.status.catalogFresh')
     expect(snapshot.textContent).toContain('6714 CLP')
     expect(snapshot.textContent).not.toContain('kafuda.config.catalog.legacyCost')
+  })
+
+  it('updates the displayed fee alone and preserves drafts and the last confirmed estimate on error', async () => {
+    const config = { configured: true, payment_fee_rate_bps: 0, product_code: 'CURRENT' }
+    const option = { sku_code: 'PLUS-PH', plan: 'plus', country: 'PH', available: true }
+    api.getKafudaConfig.mockResolvedValue({ data: { data: config } })
+    api.getKafudaCatalog.mockResolvedValue({ data: { data: { options: [
+      { ...option, estimated_cost_cny: 123.45 }, { ...option, sku_code: 'PLUS-JP', country: 'JP' },
+    ] } } })
+    api.updateKafudaConfig.mockResolvedValue({ data: { data: { ...config, payment_fee_rate_bps: 60 } } })
+    await mountPage()
+    const input = host.querySelector<HTMLInputElement>('#catalog-payment-fee')!
+    const save = findButton('kafuda.config.catalog.saveFee')!
+    const merchant = host.querySelector<HTMLInputElement>('#kafuda-product-code')!
+    const cells = (row: number) => [...host.querySelectorAll(`section[aria-labelledby="kafuda-catalog-title"] tbody tr:nth-child(${row}) td`)]
+      .map(cell => cell.textContent?.trim())
+    const enter = async (value: string) => {
+      input.value = value
+      input.dispatchEvent(new Event('input'))
+      await flush()
+    }
+    expect(input.value).toBe('0.00')
+    expect(cells(1)).toHaveLength(10)
+    merchant.value = 'UNSAVED'
+    merchant.dispatchEvent(new Event('input'))
+    for (const value of ['', '-1', '100.01', '1.234', '1e1']) {
+      await enter(value)
+      expect(save.disabled).toBe(true)
+      expect(input.getAttribute('aria-invalid')).toBe('true')
+    }
+    await enter('0.60')
+    expect(cells(1)[8]).toBe('123.45 CNY')
+    save.click()
+    await flush()
+    expect(api.updateKafudaConfig).toHaveBeenCalledExactlyOnceWith({ payment_fee_rate_bps: 60 })
+    expect(merchant.value).toBe('UNSAVED')
+    expect(api.syncKafudaCatalog).not.toHaveBeenCalled()
+    expect(cells(1).slice(8, 10)).toEqual(['0.74', '124.19 CNY'])
+    expect(cells(2).slice(8, 10)).toEqual(['—', '—'])
+
+    api.updateKafudaConfig.mockRejectedValueOnce(new Error('Rate update failed'))
+    await enter('100')
+    save.click()
+    await flush()
+    expect(api.updateKafudaConfig).toHaveBeenLastCalledWith({ payment_fee_rate_bps: 10000 })
+    expect(notify.notifyError).toHaveBeenCalledWith('Rate update failed')
+    expect(cells(1)[9]).toBe('124.19 CNY')
+    findButton('kafuda.config.actions.save')!.click()
+    await flush()
+    const payload = api.updateKafudaConfig.mock.lastCall![0]
+    expect(payload.product_code).toBe('UNSAVED')
+    expect(payload).not.toHaveProperty('payment_fee_rate_bps')
   })
 
   it('uses only actual conversion currencies, folds long rate lists and marks unapplied fees', async () => {

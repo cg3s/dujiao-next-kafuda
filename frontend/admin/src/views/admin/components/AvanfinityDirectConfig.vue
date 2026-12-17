@@ -34,6 +34,7 @@ const authStore = useAdminAuthStore()
 
 const loading = ref(false)
 const saving = ref(false)
+const paymentFeeRateBps = ref<number>()
 const testing = ref(false)
 const syncing = ref(false)
 const showAppSecret = ref(false)
@@ -127,8 +128,9 @@ const formatRange = (card: AvanfinityDirectCardProduct) => {
   return `${min ? `$${min}` : '-'} ~ ${max ? `$${max}` : '-'}`
 }
 
-const applyConfigData = (data: AvanfinityDirectConfigData) => {
+const applyConfigData = (data: AvanfinityDirectConfigData, updateForm = true) => {
   status.config_source = data.config_source || 'default'
+  paymentFeeRateBps.value = status.config_source === 'error' ? undefined : data.payment_fee_rate_bps
   status.version = Number(data.version || 0)
   status.updated_at = data.updated_at || ''
   status.has_credentials = Boolean(data.has_credentials)
@@ -143,6 +145,7 @@ const applyConfigData = (data: AvanfinityDirectConfigData) => {
   status.catalog_synced_at = data.catalog_synced_at || ''
   status.catalog_expires_at = data.catalog_expires_at || ''
   status.catalog_options_count = Number(data.catalog_options_count || 0)
+  if (!updateForm) return
   cards.value = Array.isArray(data.cards) ? data.cards : []
 
   form.api_base_url = data.api_base_url || 'https://www.avanfinity.com'
@@ -166,8 +169,11 @@ const loadConfig = async () => {
     const data = res.data?.data as AvanfinityDirectConfigData | undefined
     if (data) {
       applyConfigData(data)
+    } else {
+      paymentFeeRateBps.value = undefined
     }
   } catch (err) {
+    paymentFeeRateBps.value = undefined
     const known = err as Error & { __notified?: boolean }
     if (!known?.__notified) {
       notifyError(known?.message || t('avanfinity.direct.alerts.loadFailed'))
@@ -214,16 +220,20 @@ const buildPayload = (): AvanfinityDirectConfigUpdatePayload => {
   return payload
 }
 
-const handleSave = async () => {
-  if (!canUpdate.value) return
+const handleSave = async (feeBps?: number) => {
+  if (!canUpdate.value || saving.value || syncing.value || loading.value) return
   saving.value = true
   try {
-    const res = await adminAPI.updateAvanfinityDirectConfig(buildPayload())
+    const payload = feeBps === undefined ? buildPayload() : { payment_fee_rate_bps: feeBps }
+    const res = await adminAPI.updateAvanfinityDirectConfig(payload)
     const data = res.data?.data as AvanfinityDirectConfigData | undefined
-    if (data) {
-      applyConfigData(data)
+    if (!data || (feeBps !== undefined && (data.config_source === 'error' || data.payment_fee_rate_bps !== feeBps))) {
+      notifyError(t('avanfinity.direct.alerts.saveFailed'))
+      return
     }
-    notifySuccess(t('avanfinity.direct.alerts.saveSuccess'))
+    // A snapshot-only save must not overwrite unsaved merchant fields.
+    applyConfigData(data, feeBps === undefined)
+    notifySuccess(t(feeBps === undefined ? 'avanfinity.direct.alerts.saveSuccess' : 'kafuda.config.catalog.feeSaved'))
   } catch (err) {
     const known = err as Error & { __notified?: boolean }
     if (!known?.__notified) {
@@ -319,7 +329,7 @@ onMounted(reload)
         <p class="text-sm text-muted-foreground">{{ t('avanfinity.direct.subtitle') }}</p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <Button type="button" variant="outline" size="sm" :disabled="loading || catalogLoading || syncing" @click="reload">
+        <Button type="button" variant="outline" size="sm" :disabled="loading || catalogLoading || syncing || saving" @click="reload">
           <RefreshCw class="mr-1.5 h-4 w-4" :class="{ 'animate-spin': loading || catalogLoading }" />
           {{ t('avanfinity.direct.actions.reload') }}
         </Button>
@@ -338,7 +348,7 @@ onMounted(reload)
           type="button"
           variant="outline"
           size="sm"
-          :disabled="syncing || loading || catalogLoading || !status.configured"
+          :disabled="syncing || loading || catalogLoading || saving || !status.configured"
           @click="handleSyncCatalog"
         >
           {{ syncing ? t('avanfinity.direct.actions.syncing') : t('avanfinity.direct.actions.syncCatalog') }}
@@ -347,8 +357,8 @@ onMounted(reload)
           v-if="canUpdate"
           type="button"
           size="sm"
-          :disabled="saving || loading"
-          @click="handleSave"
+          :disabled="saving || loading || syncing"
+          @click="handleSave()"
         >
           {{ saving ? t('avanfinity.direct.actions.saving') : t('avanfinity.direct.actions.save') }}
         </Button>
@@ -651,10 +661,14 @@ onMounted(reload)
       show-open-fee-shares
       :title="t('avanfinity.direct.catalogTitle')"
       :catalog="catalog"
-      :loading="catalogLoading"
+      :loading="catalogLoading || loading"
+      :payment-fee-rate-bps="paymentFeeRateBps"
+      :can-edit-fee="canUpdate"
+      :saving="saving"
       :syncing="syncing"
       :error="catalogError"
       @retry="loadCatalog"
+      @save-fee="handleSave"
     />
 
     <!-- Section 3: Collapsible Advanced Settings -->

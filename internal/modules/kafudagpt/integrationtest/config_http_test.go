@@ -104,6 +104,7 @@ func TestAdminConfigHotReloadsGatewayCatalogAndSalesReadiness(t *testing.T) {
 		db,
 		config.KafudaGPTConfig{
 			APIBaseURL:             "https://kafuda.com",
+			PaymentFeeRateBPS:      60,
 			AllowedKinds:           []string{"new"},
 			CatalogTTLSeconds:      3600,
 			PollIntervalSeconds:    10,
@@ -148,6 +149,9 @@ func TestAdminConfigHotReloadsGatewayCatalogAndSalesReadiness(t *testing.T) {
 	if code != response.CodeOK || data["configured"] != false || data["has_api_key"] != false || data["config_source"] != "config_file" || data["sales_block_reason"] != "gateway_not_configured" {
 		t.Fatalf("unexpected initial config response: code=%d data=%+v", code, data)
 	}
+	if data["payment_fee_rate_bps"] != 60.0 {
+		t.Fatal("missing payment fee rate from YAML fallback")
+	}
 
 	// 2. Test connection with unsaved credentials succeeds and returns cards.
 	testPayload, _ := json.Marshal(map[string]any{
@@ -178,6 +182,15 @@ func TestAdminConfigHotReloadsGatewayCatalogAndSalesReadiness(t *testing.T) {
 	}
 	if module.GatewayRef() == nil {
 		t.Fatal("expected hot-reloaded gateway on module")
+	}
+	for _, invalid := range []string{`{"payment_fee_rate_bps":-1}`, `{"payment_fee_rate_bps":10001}`, `{"payment_fee_rate_bps":0.5}`} {
+		if code, _, _ := call(http.MethodPut, "/admin/kafuda-gpt/config", invalid); code != response.CodeBadRequest {
+			t.Fatalf("invalid payment fee rate %s returned %d", invalid, code)
+		}
+	}
+	code, data, _ = call(http.MethodPut, "/admin/kafuda-gpt/config", `{"payment_fee_rate_bps":10000}`)
+	if code != response.CodeOK || data["payment_fee_rate_bps"] != 10000.0 || data["has_api_key"] != true || data["sales_enabled"] != true {
+		t.Fatalf("fee-only update failed to preserve merchant settings: %+v", data)
 	}
 
 	// 4. Sync catalog now works without restarting.
@@ -224,6 +237,17 @@ func TestAdminConfigHotReloadsGatewayCatalogAndSalesReadiness(t *testing.T) {
 	code, data, _ = call(http.MethodGet, "/admin/kafuda-gpt/config", "")
 	if code != response.CodeOK || data["sales_block_reason"] != "" || data["catalog_stale"] != false {
 		t.Fatalf("expected ready config status, got: %+v", data)
+	}
+	if data["payment_fee_rate_bps"] != 10000.0 {
+		t.Fatal("changing the card reset the payment fee rate")
+	}
+	code, data, _ = call(http.MethodPut, "/admin/kafuda-gpt/config", `{"payment_fee_rate_bps":0}`)
+	if code != response.CodeOK || data["payment_fee_rate_bps"] != 0.0 {
+		t.Fatal("payment fee rate must allow an explicit zero")
+	}
+	_, saved, _ := call(http.MethodGet, "/admin/kafuda-gpt/config", "")
+	if saved["payment_fee_rate_bps"] != 0.0 {
+		t.Fatal("saved zero rate must override the YAML fallback")
 	}
 
 	// 6. Do not replace missing costs with a local-only conversion, even on a cache read.

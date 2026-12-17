@@ -118,6 +118,7 @@ type DirectSetting struct {
 	AppIDSuffix                   string    `gorm:"type:varchar(16);not null;default:''" json:"-"`
 	ProductCode                   string    `gorm:"type:varchar(80);not null;default:''" json:"-"`
 	OpenFeeShares                 int       `gorm:"not null;default:3" json:"-"`
+	PaymentFeeRateBPS             int       `gorm:"not null;default:0" json:"-"`
 	MaxCostCents                  int64     `gorm:"not null;default:0" json:"-"`
 	SalesEnabled                  bool      `gorm:"not null;default:false" json:"-"`
 	CatalogTTLSeconds             int       `gorm:"not null;default:3600" json:"-"`

@@ -127,6 +127,7 @@ func TestConfigServiceFallbackEncryptSaveAndCrossProcessReload(t *testing.T) {
 		APIKey:                  strPtr(rawAPIKey),
 		ProductCode:             strPtr("XL537872"),
 		OpenFeeShares:           intPtr(2),
+		PaymentFeeRateBPS:       intPtr(65),
 		MaxCostCents:            int64Ptr(2500),
 		AllowedKinds:            strsPtr([]string{"NEW", "new", "  "}),
 		SalesEnabled:            boolPtr(true),
@@ -173,6 +174,9 @@ func TestConfigServiceFallbackEncryptSaveAndCrossProcessReload(t *testing.T) {
 	if !workerSnap.Configured || workerSnap.Version != 2 || workerSnap.Config.MaxCostCents != 3000 || workerSnap.Config.APIKey != rawAPIKey || workerSnap.Config.OpenFeeShares != 2 {
 		t.Fatalf("worker did not reload updated DB setting: %+v", workerSnap)
 	}
+	if workerSnap.Config.PaymentFeeRateBPS != 65 {
+		t.Fatal("partial config update lost the payment fee rate")
+	}
 
 	// Explicit clear removes the key and disables gateway.
 	cleared, err := apiSvc.Update(ctx, kafudaapp.ConfigPatch{ClearAPIKey: true})
@@ -218,6 +222,8 @@ func TestConfigServiceValidationRejectsInvalidInputs(t *testing.T) {
 		{"negative_cost", kafudaapp.ConfigPatch{MaxCostCents: int64Ptr(-1)}, kafudaapp.ErrConfigInvalid},
 		{"zero_shares", kafudaapp.ConfigPatch{OpenFeeShares: intPtr(0)}, kafudaapp.ErrConfigInvalid},
 		{"too_many_shares", kafudaapp.ConfigPatch{OpenFeeShares: intPtr(4)}, kafudaapp.ErrConfigInvalid},
+		{"negative_payment_fee", kafudaapp.ConfigPatch{PaymentFeeRateBPS: intPtr(-1)}, kafudaapp.ErrConfigInvalid},
+		{"excess_payment_fee", kafudaapp.ConfigPatch{PaymentFeeRateBPS: intPtr(10_001)}, kafudaapp.ErrConfigInvalid},
 		{"ttl_too_small", kafudaapp.ConfigPatch{CatalogTTLSeconds: intPtr(5)}, kafudaapp.ErrConfigInvalid},
 		{"refresh_too_small", kafudaapp.ConfigPatch{CatalogRefreshIntervalSeconds: intPtr(3)}, kafudaapp.ErrConfigInvalid},
 		{"poll_too_small", kafudaapp.ConfigPatch{PollIntervalSeconds: intPtr(2)}, kafudaapp.ErrConfigInvalid},
@@ -286,6 +292,12 @@ func TestConfigServiceFailClosedOnLoadOrDecryptError(t *testing.T) {
 	})
 	if snap := rotated.Snapshot(); !snap.LoadError || !snap.GatewayConfigInvalid || snap.Configured || snap.Config.SalesEnabled {
 		t.Fatalf("expected fail-closed snapshot on decrypt failure, got %+v", snap)
+	}
+	if _, err := rotated.Update(ctx, kafudaapp.ConfigPatch{PaymentFeeRateBPS: intPtr(60)}); !errors.Is(err, kafudaapp.ErrConfigLoadFailed) {
+		t.Fatalf("fee update with unreadable key: %v", err)
+	}
+	if previous, err := writer.Get(ctx); err != nil || previous.Config.APIKey != "persisted-key" || previous.Config.PaymentFeeRateBPS != 0 {
+		t.Fatal("rejected fee update changed the previous key or rate")
 	}
 	recovered, err := rotated.Update(ctx, kafudaapp.ConfigPatch{APIKey: strPtr("reentered-key")})
 	if err != nil {

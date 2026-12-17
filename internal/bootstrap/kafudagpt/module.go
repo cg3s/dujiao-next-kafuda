@@ -115,6 +115,7 @@ func runtimeConfigFromYAML(cfg config.KafudaGPTConfig) kafudaapp.RuntimeConfig {
 		APIKey:                        cfg.APIKey,
 		ProductCode:                   cfg.ProductCode,
 		OpenFeeShares:                 cfg.OpenFeeShares,
+		PaymentFeeRateBPS:             cfg.PaymentFeeRateBPS,
 		MaxCostCents:                  cfg.MaxCostCents,
 		AllowedKinds:                  append([]string(nil), cfg.AllowedKinds...),
 		SalesEnabled:                  cfg.SalesEnabled,

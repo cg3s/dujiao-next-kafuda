@@ -155,37 +155,68 @@ func newDirectTestGateway() *fakeDirectGateway {
 	}
 }
 
-func TestDirectOpenFeeSharesConfig(t *testing.T) {
+func TestDirectFeeConfig(t *testing.T) {
 	_, db := setup(t)
 	store := avanfinitygorm.New(db)
 	opts := avanfinityapp.DirectConfigServiceOptions{Store: store}
 	svc := avanfinityapp.NewDirectConfigService(t.Context(), opts)
 	router := gin.New()
 	avanfinityhttp.RegisterDirectAdminRoutes(router.Group("/admin"), &avanfinityhttp.DirectAdminHandler{Config: svc})
-	request := func(method, payload string, expectedCode int) int {
+	type feeConfig struct {
+		OpenFeeShares     int  `json:"open_fee_shares"`
+		PaymentFeeRateBPS *int `json:"payment_fee_rate_bps"`
+	}
+	request := func(method, payload string, expectedCode int) feeConfig {
 		t.Helper()
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, httptest.NewRequest(method, "/admin/avanfinity/direct/config", strings.NewReader(payload)))
 		var body struct {
-			Code int `json:"status_code"`
-			Data struct {
-				OpenFeeShares int `json:"open_fee_shares"`
-			} `json:"data"`
+			Code int       `json:"status_code"`
+			Data feeConfig `json:"data"`
 		}
 		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
 		require.Equal(t, expectedCode, body.Code)
-		return body.Data.OpenFeeShares
+		return body.Data
 	}
-	require.Equal(t, 3, request("GET", "", response.CodeOK))
-	require.Equal(t, 2, request("PUT", `{"open_fee_shares":2}`, response.CodeOK))
-	require.Equal(t, 2, request("PUT", `{"max_cost_cents":3000}`, response.CodeOK))
-	for _, invalid := range []string{`{"open_fee_shares":0}`, `{"open_fee_shares":4}`, `{"open_fee_shares":1.5}`} {
+	require.Equal(t, feeConfig{3, new(0)}, request("GET", "", response.CodeOK))
+	require.Equal(t, feeConfig{2, new(0)}, request("PUT", `{"open_fee_shares":2}`, response.CodeOK))
+	require.Equal(t, feeConfig{2, new(10_000)}, request("PUT", `{"payment_fee_rate_bps":10000}`, response.CodeOK))
+	require.Equal(t, feeConfig{2, new(65)}, request("PUT", `{"payment_fee_rate_bps":65}`, response.CodeOK))
+	require.Equal(t, feeConfig{2, new(65)}, request("PUT", `{"max_cost_cents":3000}`, response.CodeOK))
+	for _, invalid := range []string{
+		`{"open_fee_shares":0}`, `{"open_fee_shares":4}`, `{"open_fee_shares":1.5}`,
+		`{"payment_fee_rate_bps":-1}`, `{"payment_fee_rate_bps":10001}`, `{"payment_fee_rate_bps":1.5}`,
+	} {
 		request("PUT", invalid, response.CodeBadRequest)
 	}
 	restored := avanfinityapp.NewDirectConfigService(t.Context(), opts).Snapshot()
 	require.Equal(t, 2, restored.Config.OpenFeeShares)
+	require.Equal(t, 65, restored.Config.PaymentFeeRateBPS)
 	require.Equal(t, int64(3000), restored.Config.MaxCostCents)
 	require.False(t, restored.Config.SalesEnabled)
+	require.Equal(t, feeConfig{2, new(0)}, request("PUT", `{"payment_fee_rate_bps":0}`, response.CodeOK))
+	require.Equal(t, feeConfig{2, new(0)}, request("GET", "", response.CodeOK))
+}
+
+func TestDirectFeeChangePreservesCredentials(t *testing.T) {
+	_, db := setup(t)
+	ctx := t.Context()
+	opts := avanfinityapp.DirectConfigServiceOptions{Store: avanfinitygorm.New(db), AppSecretKey: "test-key"}
+	svc := avanfinityapp.NewDirectConfigService(ctx, opts)
+	id, secret := "app_"+strings.Repeat("a", 32), "sk_"+strings.Repeat("b", 64)
+	_, err := svc.Update(ctx, avanfinityapp.DirectConfigPatch{AppID: &id, AppSecret: &secret})
+	check(t, err)
+	_, err = svc.Update(ctx, avanfinityapp.DirectConfigPatch{PaymentFeeRateBPS: new(60)})
+	check(t, err)
+	opts.AppSecretKey = "different-test-key"
+	rotated := avanfinityapp.NewDirectConfigService(ctx, opts)
+	_, err = rotated.Update(ctx, avanfinityapp.DirectConfigPatch{PaymentFeeRateBPS: new(75)})
+	require.ErrorIs(t, err, avanfinityapp.ErrDirectConfigLoadFailed)
+	saved, err := svc.Get(ctx)
+	check(t, err)
+	require.Equal(t, id, saved.Config.AppID)
+	require.Equal(t, secret, saved.Config.AppSecret)
+	require.Equal(t, 60, saved.Config.PaymentFeeRateBPS)
 }
 
 func TestDirectConfigEncryptSyncRepriceAndLifecycle(t *testing.T) {

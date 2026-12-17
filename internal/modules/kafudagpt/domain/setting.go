@@ -12,6 +12,7 @@ type Setting struct {
 	APIKeyEncrypted               string    `gorm:"type:text;not null;default:''" json:"-"`
 	ProductCode                   string    `gorm:"type:varchar(128);not null;default:''" json:"-"`
 	OpenFeeShares                 int       `gorm:"not null;default:3" json:"-"`
+	PaymentFeeRateBPS             int       `gorm:"not null;default:0" json:"-"`
 	MaxCostCents                  int64     `gorm:"not null;default:0" json:"-"`
 	AllowedKinds                  []string  `gorm:"serializer:json;type:json;not null" json:"-"`
 	SalesEnabled                  bool      `gorm:"not null;default:false" json:"-"`

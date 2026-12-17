@@ -163,6 +163,7 @@ func (h *AdminHandler) buildConfigResponse(ctx context.Context, snap kafudaapp.C
 		"has_api_key":                      cfg.APIKey != "",
 		"product_code":                     cfg.ProductCode,
 		"open_fee_shares":                  cfg.OpenFeeShares,
+		"payment_fee_rate_bps":             cfg.PaymentFeeRateBPS,
 		"max_cost_cents":                   cfg.MaxCostCents,
 		"allowed_kinds":                    allowedKinds,
 		"sales_enabled":                    cfg.SalesEnabled,

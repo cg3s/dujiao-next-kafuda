@@ -48,6 +48,7 @@ const configFixture = (overrides: Record<string, unknown> = {}) => ({
       app_id_suffix: 'a1b2c3',
       key_ready: true,
       product_code: 'AV_CARD_01',
+      payment_fee_rate_bps: 0,
       max_cost_cents: 5000,
       sales_enabled: false,
       catalog_ttl_seconds: 3600,
@@ -145,6 +146,7 @@ describe('AvanfinityDirectConfig', () => {
     const payload = adminAPI.updateAvanfinityDirectConfig.mock.calls[0]?.[0] as Record<string, unknown>
     expect(payload.product_code).toBe('AV_CARD_02')
     expect(payload.open_fee_shares).toBe(3)
+    expect(payload).not.toHaveProperty('payment_fee_rate_bps')
     expect(payload).not.toHaveProperty('app_id')
     expect(payload).not.toHaveProperty('app_secret')
 
@@ -153,6 +155,42 @@ describe('AvanfinityDirectConfig', () => {
     await flush()
     expect(adminAPI.syncAvanfinityDirectCatalog).toHaveBeenCalledTimes(1)
     expect(host.textContent).toContain('192.00')
+  })
+
+  it('displays the saved estimate, prevents concurrent writes and removes the fee column after saving zero', async () => {
+    adminAPI.getAvanfinityDirectConfig.mockResolvedValue(configFixture({ payment_fee_rate_bps: 100 }))
+    let finish!: (response: ReturnType<typeof configFixture>) => void
+    adminAPI.updateAvanfinityDirectConfig.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+    await mountConfig()
+    const input = host.querySelector<HTMLInputElement>('#catalog-payment-fee')!
+    const snapshot = host.querySelector('section[aria-labelledby="kafuda-catalog-title"]')!
+    const save = findButton(i18n.global.t('kafuda.config.catalog.saveFee'))!
+    expect(input.value).toBe('1.00')
+    expect(snapshot.textContent).toContain('187.36 CNY')
+    expect(snapshot.textContent).toContain('1.86')
+    input.value = '0'
+    input.dispatchEvent(new Event('input'))
+    await flush()
+    save.click()
+    await flush()
+    expect(adminAPI.updateAvanfinityDirectConfig).toHaveBeenCalledExactlyOnceWith({ payment_fee_rate_bps: 0 })
+    expect(findButton(i18n.global.t('avanfinity.direct.actions.saving'))?.disabled).toBe(true)
+    expect(findButton(i18n.global.t('avanfinity.direct.actions.syncCatalog'))?.disabled).toBe(true)
+    expect(snapshot.textContent).toContain('187.36 CNY')
+    finish(configFixture({ payment_fee_rate_bps: 0 }))
+    await flush()
+    expect(snapshot.querySelectorAll('thead th')).toHaveLength(10)
+    expect(snapshot.textContent).toContain('185.50 CNY')
+    expect(input.value).toBe('0.00')
+    expect(adminAPI.syncAvanfinityDirectCatalog).not.toHaveBeenCalled()
+  })
+
+  it('shows the original total and warns when the rate cannot be loaded', async () => {
+    adminAPI.getAvanfinityDirectConfig.mockResolvedValue(configFixture({ config_source: 'error', payment_fee_rate_bps: 0 }))
+    await mountConfig()
+    expect(host.querySelector('#catalog-payment-fee')).toBeNull()
+    expect(host.textContent).toContain(i18n.global.t('kafuda.config.catalog.feeRateUnavailable'))
+    expect(host.textContent).toContain('185.50 CNY')
   })
 
   it('saves the share count without relabeling the snapshot until catalog sync', async () => {
@@ -189,8 +227,10 @@ describe('AvanfinityDirectConfig', () => {
 
   it('respects a saved full fee and read-only access', async () => {
     hasPermission.mockImplementation(permission => permission !== 'PUT:/admin/avanfinity/direct/config')
-    adminAPI.getAvanfinityDirectConfig.mockResolvedValue(configFixture({ open_fee_shares: 1 }))
+    adminAPI.getAvanfinityDirectConfig.mockResolvedValue(configFixture({ open_fee_shares: 1, payment_fee_rate_bps: 100 }))
     await mountConfig()
+    expect(host.querySelector('#catalog-payment-fee')).toBeNull()
+    expect(host.textContent).toContain('187.36 CNY')
     const choices = host.querySelectorAll<HTMLButtonElement>('#avanfinity-open-fee-shares [role="radio"]')
     expect(choices[0]!.getAttribute('aria-checked')).toBe('true')
     expect([...choices].every(choice => choice.disabled)).toBe(true)
