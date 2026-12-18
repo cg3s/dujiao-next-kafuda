@@ -67,6 +67,7 @@ func (s *WriteService) syncSingleProductSKU(
 	target := skus[targetIndex]
 	target.PriceAmount = money.FromDecimal(priceAmount)
 	target.CostPriceAmount = money.FromDecimal(costPriceAmount)
+	target.DirectPaymentEstimate = money.Amount{}
 	target.IsActive = true
 	target.SpecValuesJSON = jsonmap.JSON{}
 	// 切回单规格后这行 SKU 在后台编辑框里是隐藏的（只有一行且编码为 DEFAULT），
@@ -142,6 +143,7 @@ type normalizedProductSKU struct {
 	SpecValuesJSON         jsonmap.JSON
 	PriceAmount            money.Amount
 	CostPriceAmount        money.Amount
+	DirectPaymentEstimate  money.Amount
 	DirectCostConfigured   bool
 	ManualStockTotal       int
 	KeepManualStock        bool // 未提交库存：落库时保留现有实时值
@@ -196,6 +198,9 @@ func (s *WriteService) normalizeProductSKUInputs(inputs []ProductSKUInput, fulfi
 		}
 		costPriceAmount := input.CostPriceAmount.Round(2)
 		catalogRevision := uint64(0)
+		if !isPlanDirect {
+			input.directPaymentEstimate = money.Amount{}
+		}
 		if isPlanDirect && input.DirectCatalogRevision != nil {
 			catalogRevision = *input.DirectCatalogRevision
 		}
@@ -248,6 +253,7 @@ func (s *WriteService) normalizeProductSKUInputs(inputs []ProductSKUInput, fulfi
 			SpecValuesJSON:          specValues,
 			PriceAmount:             money.FromDecimal(priceAmount),
 			CostPriceAmount:         money.FromDecimal(costPriceAmount),
+			DirectPaymentEstimate:   input.directPaymentEstimate,
 			DirectCostConfigured:    isPlanDirect && input.CostPriceProvided,
 			DirectCatalogRevision:   catalogRevision,
 			ManualStockTotal:        manualTotal,
@@ -341,6 +347,7 @@ func (s *WriteService) applyProductSKUsWithStockGuard(
 			existing.SpecValuesJSON = row.SpecValuesJSON
 			existing.PriceAmount = row.PriceAmount
 			existing.CostPriceAmount = row.CostPriceAmount
+			existing.DirectPaymentEstimate = row.DirectPaymentEstimate
 			existing.DirectCostConfigured = row.DirectCostConfigured
 			existing.DirectCatalogRevision = row.DirectCatalogRevision
 			if row.DirectMarkupPercentSet {
@@ -365,6 +372,7 @@ func (s *WriteService) applyProductSKUsWithStockGuard(
 			existing.SpecValuesJSON = row.SpecValuesJSON
 			existing.PriceAmount = row.PriceAmount
 			existing.CostPriceAmount = row.CostPriceAmount
+			existing.DirectPaymentEstimate = row.DirectPaymentEstimate
 			existing.DirectCostConfigured = row.DirectCostConfigured
 			existing.DirectCatalogRevision = row.DirectCatalogRevision
 			if row.DirectMarkupPercentSet {
@@ -393,6 +401,7 @@ func (s *WriteService) applyProductSKUsWithStockGuard(
 			SpecValuesJSON:        row.SpecValuesJSON,
 			PriceAmount:           row.PriceAmount,
 			CostPriceAmount:       row.CostPriceAmount,
+			DirectPaymentEstimate: row.DirectPaymentEstimate,
 			DirectCostConfigured:  row.DirectCostConfigured,
 			DirectCatalogRevision: row.DirectCatalogRevision,
 			ManualStockTotal:      row.ManualStockTotal,

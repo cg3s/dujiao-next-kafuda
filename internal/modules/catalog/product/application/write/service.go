@@ -166,6 +166,7 @@ type ProductSKUInput struct {
 	KeepPriceAmount        bool // 直充编辑省略售价时保留锁内读取的值。
 	CostPriceAmount        decimal.Decimal
 	CostPriceProvided      bool
+	directPaymentEstimate  money.Amount // 仅由锁内目录报价或原 SKU 提供，不接受表单输入。
 	// ManualStockTotal 为 nil 表示保持该 SKU 现有的实时库存（新建 SKU 视为 0），
 	// 避免后台用打开表单时的旧值覆盖期间被下单预占后的库存。
 	ManualStockTotal *int

@@ -2440,7 +2440,7 @@ func assertDirectCheckoutPrivate(t *testing.T, raw []byte) {
 	}
 }
 func TestCreateDirectCheckoutPersistsImmutableChildSnapshot(t *testing.T) {
-	for _, scenario := range []string{"plain", "coupon", "zero_cost"} {
+	for _, scenario := range []string{"plain", "coupon", "zero_cost", "estimated_channel_fee"} {
 		t.Run(scenario, func(t *testing.T) {
 			f := newDirectCheckoutFixture(t)
 			if scenario == "coupon" {
@@ -2448,6 +2448,11 @@ func TestCreateDirectCheckoutPersistsImmutableChildSnapshot(t *testing.T) {
 			}
 			if scenario == "zero_cost" {
 				if err := f.db.Model(&f.sku).Update("cost_price_amount", 0).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			if scenario == "estimated_channel_fee" {
+				if err := f.db.Model(&f.sku).Updates(map[string]any{"cost_price_amount": 45.90, "direct_payment_estimate": 0.90}).Error; err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -2468,6 +2473,9 @@ func TestCreateDirectCheckoutPersistsImmutableChildSnapshot(t *testing.T) {
 			wantCost := "45.00"
 			if scenario == "zero_cost" {
 				wantCost = "0.00"
+			}
+			if len(child.Items) != 1 || child.Items[0].CostPrice.String() != wantCost {
+				t.Fatal("order accounting must exclude estimated channel fees")
 			}
 			if record.Snapshot.SellPrice.String() != wantPrice || record.Snapshot.CostPrice.String() != wantCost || record.Snapshot.Plan != "plus" || record.Snapshot.Country != "PH" || record.Snapshot.PaymentProfile != "checkout-profile" || record.Snapshot.ProductCode != "checkout-card" || record.Snapshot.MaxCostCents != 2500 || !reflect.DeepEqual(record.Snapshot.AllowedKinds, []string{"new", "renew"}) {
 				t.Fatalf("incorrect commercial snapshot: %+v", record.Snapshot)

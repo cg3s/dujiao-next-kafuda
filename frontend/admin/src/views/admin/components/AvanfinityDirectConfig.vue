@@ -3,12 +3,15 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   adminAPI,
+  type CatalogFeeConfig,
+  type CatalogFeePatch,
   type AvanfinityDirectCardProduct,
   type AvanfinityDirectCatalogData,
   type AvanfinityDirectConfigData,
   type AvanfinityDirectConfigUpdatePayload,
 } from '@/api/admin'
 import { useAdminAuthStore } from '@/stores/auth'
+import { catalogFeesSaved } from '@/utils/catalogFees'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -34,7 +37,7 @@ const authStore = useAdminAuthStore()
 
 const loading = ref(false)
 const saving = ref(false)
-const paymentFeeRateBps = ref<number>()
+const feeSettings = ref<CatalogFeeConfig>({})
 const testing = ref(false)
 const syncing = ref(false)
 const showAppSecret = ref(false)
@@ -130,7 +133,12 @@ const formatRange = (card: AvanfinityDirectCardProduct) => {
 
 const applyConfigData = (data: AvanfinityDirectConfigData, updateForm = true) => {
   status.config_source = data.config_source || 'default'
-  paymentFeeRateBps.value = status.config_source === 'error' ? undefined : data.payment_fee_rate_bps
+  feeSettings.value = status.config_source === 'error' ? {} : {
+    service_fee_cents: data.service_fee_cents,
+    open_fee_cents: data.open_fee_cents,
+    funding_fee_rate_bps: data.funding_fee_rate_bps,
+    payment_fee_rate_bps: data.payment_fee_rate_bps,
+  }
   status.version = Number(data.version || 0)
   status.updated_at = data.updated_at || ''
   status.has_credentials = Boolean(data.has_credentials)
@@ -170,10 +178,10 @@ const loadConfig = async () => {
     if (data) {
       applyConfigData(data)
     } else {
-      paymentFeeRateBps.value = undefined
+      feeSettings.value = {}
     }
   } catch (err) {
-    paymentFeeRateBps.value = undefined
+    feeSettings.value = {}
     const known = err as Error & { __notified?: boolean }
     if (!known?.__notified) {
       notifyError(known?.message || t('avanfinity.direct.alerts.loadFailed'))
@@ -220,20 +228,20 @@ const buildPayload = (): AvanfinityDirectConfigUpdatePayload => {
   return payload
 }
 
-const handleSave = async (feeBps?: number) => {
+const handleSave = async (feePatch?: CatalogFeePatch) => {
   if (!canUpdate.value || saving.value || syncing.value || loading.value) return
   saving.value = true
   try {
-    const payload = feeBps === undefined ? buildPayload() : { payment_fee_rate_bps: feeBps }
+    const payload = feePatch ?? buildPayload()
     const res = await adminAPI.updateAvanfinityDirectConfig(payload)
     const data = res.data?.data as AvanfinityDirectConfigData | undefined
-    if (!data || (feeBps !== undefined && (data.config_source === 'error' || data.payment_fee_rate_bps !== feeBps))) {
+    if (!data || (feePatch && (data.config_source === 'error' || !catalogFeesSaved(data, feePatch)))) {
       notifyError(t('avanfinity.direct.alerts.saveFailed'))
       return
     }
     // A snapshot-only save must not overwrite unsaved merchant fields.
-    applyConfigData(data, feeBps === undefined)
-    notifySuccess(t(feeBps === undefined ? 'avanfinity.direct.alerts.saveSuccess' : 'kafuda.config.catalog.feeSaved'))
+    applyConfigData(data, !feePatch)
+    notifySuccess(t(feePatch ? 'kafuda.config.catalog.feeSaved' : 'avanfinity.direct.alerts.saveSuccess'))
   } catch (err) {
     const known = err as Error & { __notified?: boolean }
     if (!known?.__notified) {
@@ -662,7 +670,8 @@ onMounted(reload)
       :title="t('avanfinity.direct.catalogTitle')"
       :catalog="catalog"
       :loading="catalogLoading || loading"
-      :payment-fee-rate-bps="paymentFeeRateBps"
+      provider="avanfinity"
+      :fee-settings="feeSettings"
       :can-edit-fee="canUpdate"
       :saving="saving"
       :syncing="syncing"

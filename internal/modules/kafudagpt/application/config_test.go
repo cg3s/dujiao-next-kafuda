@@ -120,6 +120,9 @@ func TestConfigServiceFallbackEncryptSaveAndCrossProcessReload(t *testing.T) {
 	if snap := apiSvc.Snapshot(); snap.Source != kafudaapp.ConfigSourceConfigFile || snap.Configured || snap.Config.OpenFeeShares != 3 {
 		t.Fatalf("unexpected initial snapshot: %+v", snap)
 	}
+	if cfg := apiSvc.Snapshot().Config; cfg.ServiceFeeCents != nil || cfg.OpenFeeCents != nil || cfg.FundingRateBPS() != 100 {
+		t.Fatal("missing fee settings must follow upstream and default funding to 1%")
+	}
 
 	const rawAPIKey = "kf_live_super_secret_merchant_key_123"
 	updated, err := apiSvc.Update(ctx, kafudaapp.ConfigPatch{
@@ -127,6 +130,9 @@ func TestConfigServiceFallbackEncryptSaveAndCrossProcessReload(t *testing.T) {
 		APIKey:                  strPtr(rawAPIKey),
 		ProductCode:             strPtr("XL537872"),
 		OpenFeeShares:           intPtr(2),
+		ServiceFeeCents:         int64Ptr(30),
+		OpenFeeCents:            int64Ptr(150),
+		FundingFeeRateBPS:       intPtr(125),
 		PaymentFeeRateBPS:       intPtr(65),
 		MaxCostCents:            int64Ptr(2500),
 		AllowedKinds:            strsPtr([]string{"NEW", "new", "  "}),
@@ -174,8 +180,9 @@ func TestConfigServiceFallbackEncryptSaveAndCrossProcessReload(t *testing.T) {
 	if !workerSnap.Configured || workerSnap.Version != 2 || workerSnap.Config.MaxCostCents != 3000 || workerSnap.Config.APIKey != rawAPIKey || workerSnap.Config.OpenFeeShares != 2 {
 		t.Fatalf("worker did not reload updated DB setting: %+v", workerSnap)
 	}
-	if workerSnap.Config.PaymentFeeRateBPS != 65 {
-		t.Fatal("partial config update lost the payment fee rate")
+	if cfg := workerSnap.Config; cfg.ServiceFeeCents == nil || *cfg.ServiceFeeCents != 30 || cfg.OpenFeeCents == nil ||
+		*cfg.OpenFeeCents != 150 || cfg.FundingRateBPS() != 125 || cfg.PaymentFeeRateBPS != 65 {
+		t.Fatal("partial config update lost catalog fees")
 	}
 
 	// Explicit clear removes the key and disables gateway.
@@ -191,6 +198,51 @@ func TestConfigServiceFallbackEncryptSaveAndCrossProcessReload(t *testing.T) {
 	mu.Unlock()
 	if applyCount != 3 {
 		t.Fatalf("expected 3 OnApply callbacks, got %d", applyCount)
+	}
+}
+
+func TestConfigServiceCatalogFeeOverridesDistinguishZeroFromUpstream(t *testing.T) {
+	ctx := t.Context()
+	opts := kafudaapp.ConfigServiceOptions{
+		Store: openSettingTestStore(t),
+		Fallback: kafudaapp.RuntimeConfig{
+			ServiceFeeCents: int64Ptr(20), OpenFeeCents: int64Ptr(100), FundingFeeRateBPS: intPtr(75),
+		},
+	}
+	svc := kafudaapp.NewConfigService(ctx, opts)
+	saved, err := svc.Update(ctx, kafudaapp.ConfigPatch{
+		ServiceFeeCents: int64Ptr(0), OpenFeeCents: int64Ptr(0), FundingFeeRateBPS: intPtr(0),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertZeros := func(cfg kafudaapp.RuntimeConfig) {
+		t.Helper()
+		if cfg.ServiceFeeCents == nil || *cfg.ServiceFeeCents != 0 || cfg.OpenFeeCents == nil ||
+			*cfg.OpenFeeCents != 0 || cfg.FundingRateBPS() != 0 {
+			t.Fatal("explicit zero overrides must survive snapshots and database reloads")
+		}
+	}
+	assertZeros(saved.Config)
+	*saved.Config.ServiceFeeCents = 1
+	*saved.Config.OpenFeeCents = 1
+	*saved.Config.FundingFeeRateBPS = 1
+	assertZeros(svc.Snapshot().Config)
+	assertZeros(kafudaapp.NewConfigService(ctx, opts).Snapshot().Config)
+
+	if _, err := svc.Update(ctx, kafudaapp.ConfigPatch{ClearServiceFee: true}); err != nil {
+		t.Fatal(err)
+	}
+	cfg := kafudaapp.NewConfigService(ctx, opts).Snapshot().Config
+	if cfg.ServiceFeeCents != nil || cfg.OpenFeeCents == nil || *cfg.OpenFeeCents != 0 || cfg.FundingRateBPS() != 0 {
+		t.Fatal("restoring upstream service fees must preserve the other overrides")
+	}
+	if _, err := svc.Update(ctx, kafudaapp.ConfigPatch{ClearOpenFee: true, FundingFeeRateBPS: intPtr(10_000)}); err != nil {
+		t.Fatal(err)
+	}
+	cfg = kafudaapp.NewConfigService(ctx, opts).Snapshot().Config
+	if cfg.ServiceFeeCents != nil || cfg.OpenFeeCents != nil || cfg.FundingRateBPS() != 10_000 {
+		t.Fatal("cleared overrides must follow upstream even when the fallback has overrides")
 	}
 }
 
@@ -222,6 +274,14 @@ func TestConfigServiceValidationRejectsInvalidInputs(t *testing.T) {
 		{"negative_cost", kafudaapp.ConfigPatch{MaxCostCents: int64Ptr(-1)}, kafudaapp.ErrConfigInvalid},
 		{"zero_shares", kafudaapp.ConfigPatch{OpenFeeShares: intPtr(0)}, kafudaapp.ErrConfigInvalid},
 		{"too_many_shares", kafudaapp.ConfigPatch{OpenFeeShares: intPtr(4)}, kafudaapp.ErrConfigInvalid},
+		{"negative_service_fee", kafudaapp.ConfigPatch{ServiceFeeCents: int64Ptr(-1)}, kafudaapp.ErrConfigInvalid},
+		{"excess_service_fee", kafudaapp.ConfigPatch{ServiceFeeCents: int64Ptr(100_000_001)}, kafudaapp.ErrConfigInvalid},
+		{"negative_open_fee", kafudaapp.ConfigPatch{OpenFeeCents: int64Ptr(-1)}, kafudaapp.ErrConfigInvalid},
+		{"excess_open_fee", kafudaapp.ConfigPatch{OpenFeeCents: int64Ptr(100_000_001)}, kafudaapp.ErrConfigInvalid},
+		{"conflicting_service_fee", kafudaapp.ConfigPatch{ServiceFeeCents: int64Ptr(0), ClearServiceFee: true}, kafudaapp.ErrConfigInvalid},
+		{"conflicting_open_fee", kafudaapp.ConfigPatch{OpenFeeCents: int64Ptr(0), ClearOpenFee: true}, kafudaapp.ErrConfigInvalid},
+		{"negative_funding_rate", kafudaapp.ConfigPatch{FundingFeeRateBPS: intPtr(-1)}, kafudaapp.ErrConfigInvalid},
+		{"excess_funding_rate", kafudaapp.ConfigPatch{FundingFeeRateBPS: intPtr(10_001)}, kafudaapp.ErrConfigInvalid},
 		{"negative_payment_fee", kafudaapp.ConfigPatch{PaymentFeeRateBPS: intPtr(-1)}, kafudaapp.ErrConfigInvalid},
 		{"excess_payment_fee", kafudaapp.ConfigPatch{PaymentFeeRateBPS: intPtr(10_001)}, kafudaapp.ErrConfigInvalid},
 		{"ttl_too_small", kafudaapp.ConfigPatch{CatalogTTLSeconds: intPtr(5)}, kafudaapp.ErrConfigInvalid},

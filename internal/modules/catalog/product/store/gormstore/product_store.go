@@ -365,7 +365,8 @@ func (r *ProductStore) ConsumeManualStock(productID uint, quantity int) (int64, 
 }
 
 type directPriceUpdate struct {
-	sale, cost decimal.Decimal
+	sale, cost      decimal.Decimal
+	paymentEstimate money.Amount
 }
 
 // RefreshQuefaPrices runs in the same transaction as the catalog snapshot.
@@ -403,14 +404,19 @@ func PrepareKafudaPriceRefresh(tx *gorm.DB) (func([]kafuda.SKUOption) error, err
 			return ErrKafudaPriceProductsChanged
 		}
 		costs := kafuda.CatalogCostsCNY(options)
+		breakdowns := make(map[string]*money.CostBreakdown, len(costs))
+		for _, option := range options {
+			breakdowns[kafuda.OptionKey(option.Plan, option.Country)] = option.CostBreakdown
+		}
 		return refreshDirectPrices(tx, products, func(product productdomain.Product, sku productdomain.ProductSKU) (directPriceUpdate, bool) {
 			plan, country, valid := sku.DirectSelection()
-			cost, ok := costs[kafuda.OptionKey(plan, country)]
+			key := kafuda.OptionKey(plan, country)
+			cost, ok := costs[key]
 			if !valid || !ok {
 				return directPriceUpdate{}, false
 			}
 			sale := product.KafudaPricing.Price(cost, decimal.Zero, sku.DirectMarkupPercent)
-			return directPriceUpdate{sale: sale, cost: cost}, true
+			return directPriceUpdate{sale: sale, cost: cost, paymentEstimate: breakdowns[key].PaymentEstimate(cost)}, true
 		})
 	}, nil
 }
@@ -433,14 +439,19 @@ func PrepareAvanfinityPriceRefresh(tx *gorm.DB) (func([]avanfinity.SKUOption) er
 			return ErrAvanfinityPriceProductsChanged
 		}
 		costs := avanfinity.CatalogCostsCNY(options)
+		breakdowns := make(map[string]*money.CostBreakdown, len(costs))
+		for _, option := range options {
+			breakdowns[avanfinity.OptionKey(option.Plan, option.Country)] = option.CostBreakdown
+		}
 		return refreshDirectPrices(tx, products, func(product productdomain.Product, sku productdomain.ProductSKU) (directPriceUpdate, bool) {
 			plan, country, valid := sku.DirectSelection()
-			cost, ok := costs[avanfinity.OptionKey(plan, country)]
+			key := avanfinity.OptionKey(plan, country)
+			cost, ok := costs[key]
 			if !valid || !ok {
 				return directPriceUpdate{}, false
 			}
 			sale := product.AvanfinityPricing.Price(cost, decimal.Zero, sku.DirectMarkupPercent)
-			return directPriceUpdate{sale: sale, cost: cost}, true
+			return directPriceUpdate{sale: sale, cost: cost, paymentEstimate: breakdowns[key].PaymentEstimate(cost)}, true
 		})
 	}, nil
 }
@@ -475,8 +486,13 @@ func refreshDirectPrices(tx *gorm.DB, products []productdomain.Product, priceFor
 					cost = next.cost
 					changes["cost_price_amount"] = money.FromDecimal(cost)
 				}
-				if (product.FulfillmentType == constants.FulfillmentTypeKafudaGPT || product.FulfillmentType == constants.FulfillmentTypeAvanfinity) && !sku.DirectCostConfigured {
-					changes["direct_cost_configured"] = true
+				if product.FulfillmentType == constants.FulfillmentTypeKafudaGPT || product.FulfillmentType == constants.FulfillmentTypeAvanfinity {
+					if !sku.DirectCostConfigured {
+						changes["direct_cost_configured"] = true
+					}
+					if !sku.DirectPaymentEstimate.Equal(next.paymentEstimate.Decimal) {
+						changes["direct_payment_estimate"] = next.paymentEstimate
+					}
 				}
 				if len(changes) > 0 {
 					if err := tx.Model(&sku).Updates(changes).Error; err != nil {

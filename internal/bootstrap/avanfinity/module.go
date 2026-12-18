@@ -58,6 +58,7 @@ func NewModule(db *gorm.DB, appKey string, workerReady func(context.Context) boo
 	fxRates := kafuda.NewFXClient("", nil)
 	pricedStore := &pricedDirectStore{DirectStore: store, db: db}
 	catalog := app.NewDirectCatalogService(pricedStore, initial.Gateway, d.DefaultDirectProfile, initial.Config.CatalogTTL()).WithPricingFX(fxRates)
+	catalog.WithAutoSyncConfig(configSvc)
 	catalog.ApplyRuntime(initial.Gateway, initial.Config)
 	commerce := app.NewDirectCommerceService(app.DirectCommerceOptions{
 		Catalog:      catalog,

@@ -654,7 +654,7 @@ func (s *OrderService) createOrder(input orderCreateParams) (*orderdomain.Order,
 		if err := productRepo.LockByIDs(productIDs); err != nil {
 			return err
 		}
-		for _, plan := range result.Plans {
+		for idx, plan := range result.Plans {
 			product, err := productRepo.GetByID(strconv.FormatUint(uint64(plan.Item.ProductID), 10))
 			if err != nil {
 				return err
@@ -682,6 +682,14 @@ func (s *OrderService) createOrder(input orderCreateParams) (*orderdomain.Order,
 					if err := validateAvanfinityCheckout(tx, plan, product, sku); err != nil {
 						return err
 					}
+				}
+				// Validate against the gross SKU cost above. The ledger accounts
+				// for the real merchant channel fee separately after payment.
+				if plan.Item.FulfillmentType == constants.FulfillmentTypeKafudaGPT || plan.Item.FulfillmentType == constants.FulfillmentTypeAvanfinity {
+					if sku.DirectPaymentEstimate.IsNegative() || sku.DirectPaymentEstimate.GreaterThan(sku.CostPriceAmount.Decimal) {
+						return ErrProductPriceInvalid
+					}
+					result.Plans[idx].Item.CostPrice = money.FromDecimal(sku.CostPriceAmount.Sub(sku.DirectPaymentEstimate.Decimal))
 				}
 				if plan.Item.FulfillmentType == constants.FulfillmentTypeQuefaHosted {
 					if err := validateQuefaCheckout(plan, product, sku); err != nil {

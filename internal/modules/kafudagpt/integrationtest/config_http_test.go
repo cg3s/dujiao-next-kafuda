@@ -13,7 +13,9 @@ import (
 	kafudawiring "github.com/dujiao-next/internal/bootstrap/kafudagpt"
 	"github.com/dujiao-next/internal/config"
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
+	kafudaapp "github.com/dujiao-next/internal/modules/kafudagpt/application"
 	kafudadomain "github.com/dujiao-next/internal/modules/kafudagpt/domain"
+	kafudastore "github.com/dujiao-next/internal/modules/kafudagpt/infrastructure/gormstore"
 	kafudahttp "github.com/dujiao-next/internal/modules/kafudagpt/transport/http"
 	orderstore "github.com/dujiao-next/internal/modules/order/infrastructure/gormstore"
 	"github.com/dujiao-next/internal/platform/http/response"
@@ -28,11 +30,18 @@ func (fn roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
 	return fn(req)
 }
 
+type failedConfigRead struct{ kafudahttp.ConfigUseCase }
+
+func (failedConfigRead) Get(context.Context) (kafudaapp.ConfigSnapshot, error) {
+	return kafudaapp.ConfigSnapshot{}, kafudaapp.ErrConfigLoadFailed
+}
+
 func TestAdminConfigHotReloadsGatewayCatalogAndSalesReadiness(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	const supplierOrigin = "https://supplier.kafuda.test"
 	const apiKey = "kf_live_integration_secret_987654"
 	const cardCode = "XL537872"
+	const appKey = "integration-app-secret-key-0123456789"
 
 	previousTransport := http.DefaultTransport
 	http.DefaultTransport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
@@ -110,7 +119,7 @@ func TestAdminConfigHotReloadsGatewayCatalogAndSalesReadiness(t *testing.T) {
 			PollIntervalSeconds:    10,
 			PollReviewAfterSeconds: 86400,
 		},
-		"integration-app-secret-key-0123456789",
+		appKey,
 		orders,
 		func(context.Context) bool { return true },
 	)
@@ -119,7 +128,8 @@ func TestAdminConfigHotReloadsGatewayCatalogAndSalesReadiness(t *testing.T) {
 	}
 
 	router := gin.New()
-	kafudahttp.RegisterAdminRoutes(router.Group("/admin"), kafudawiring.NewAdminHandler(module))
+	handler := kafudawiring.NewAdminHandler(module)
+	kafudahttp.RegisterAdminRoutes(router.Group("/admin"), handler)
 
 	call := func(method, path, body string) (int, map[string]any, string) {
 		t.Helper()
@@ -149,8 +159,8 @@ func TestAdminConfigHotReloadsGatewayCatalogAndSalesReadiness(t *testing.T) {
 	if code != response.CodeOK || data["configured"] != false || data["has_api_key"] != false || data["config_source"] != "config_file" || data["sales_block_reason"] != "gateway_not_configured" {
 		t.Fatalf("unexpected initial config response: code=%d data=%+v", code, data)
 	}
-	if data["payment_fee_rate_bps"] != 60.0 {
-		t.Fatal("missing payment fee rate from YAML fallback")
+	if data["payment_fee_rate_bps"] != 60.0 || data["funding_fee_rate_bps"] != 100.0 || data["service_fee_cents"] != nil || data["open_fee_cents"] != nil {
+		t.Fatal("expected YAML payment fee, 1% funding and supplier service/opening fees")
 	}
 
 	// 2. Test connection with unsaved credentials succeeds and returns cards.
@@ -201,7 +211,7 @@ func TestAdminConfigHotReloadsGatewayCatalogAndSalesReadiness(t *testing.T) {
 	if reason, _ := data["sales_block_reason"].(string); reason != "" {
 		t.Fatalf("expected sales ready after catalog sync, got reason %q", reason)
 	}
-	assertBreakdown := func(data map[string]any, shares float64, opening string, total float64) {
+	assertBreakdown := func(data map[string]any, shares float64, opening, payment string, total float64) {
 		t.Helper()
 		options, _ := data["options"].([]any)
 		if len(options) != 2 {
@@ -216,22 +226,24 @@ func TestAdminConfigHotReloadsGatewayCatalogAndSalesReadiness(t *testing.T) {
 		if row["estimated_cost_cny"] != total || detail["base_cny"] != "80.00" ||
 			detail["fx_currency"] != "USD" || detail["fx_rate"] != 8.0 || detail["fx_amount"] != "10.00" ||
 			detail["fx_source"] != "ExchangeRate-API" || detail["fx_updated_at"] != "2023-11-14T22:13:20Z" ||
-			detail["open_fee_shares"] != shares || detail["open_fee_cny"] != opening || detail["service_fee_cny"] != "1.60" || detail["funding_fee_cny"] != nil {
+			detail["open_fee_shares"] != shares || detail["open_fee_cny"] != opening || detail["service_fee_cny"] != "1.60" ||
+			detail["funding_fee_cny"] != "0.80" || detail["funding_fee_rate_bps"] != 100.0 || detail["funding_amount_usd"] != "10.00" ||
+			detail["payment_fee_cny"] != payment || detail["payment_fee_rate_bps"] != 10000.0 {
 			t.Fatalf("unexpected cost breakdown for selected card: %+v", row)
 		}
 	}
-	assertBreakdown(data, 3, "2.67", 84.27)
+	assertBreakdown(data, 3, "2.67", "85.07", 170.13)
 	_, cached, _ := call(http.MethodGet, "/admin/kafuda-gpt/catalog", "")
-	assertBreakdown(cached, 3, "2.67", 84.27)
+	assertBreakdown(cached, 3, "2.67", "85.07", 170.13)
 	// Switching cards leaves the saved snapshot intact until the next sync.
 	code, data, _ = call(http.MethodPut, "/admin/kafuda-gpt/config", `{"product_code":"OTHER","open_fee_shares":2}`)
 	if code != response.CodeOK || data["open_fee_shares"] != 2.0 {
 		t.Fatalf("switch card: %d", code)
 	}
 	_, cached, _ = call(http.MethodGet, "/admin/kafuda-gpt/catalog", "")
-	assertBreakdown(cached, 3, "2.67", 84.27)
+	assertBreakdown(cached, 3, "2.67", "85.07", 170.13)
 	_, data, _ = call(http.MethodPost, "/admin/kafuda-gpt/catalog/sync", "")
-	assertBreakdown(data, 2, "2.00", 83.60)
+	assertBreakdown(data, 2, "2.00", "84.40", 168.80)
 
 	// 5. GET config now reports fully ready with cards.
 	code, data, _ = call(http.MethodGet, "/admin/kafuda-gpt/config", "")
@@ -248,6 +260,59 @@ func TestAdminConfigHotReloadsGatewayCatalogAndSalesReadiness(t *testing.T) {
 	_, saved, _ := call(http.MethodGet, "/admin/kafuda-gpt/config", "")
 	if saved["payment_fee_rate_bps"] != 0.0 {
 		t.Fatal("saved zero rate must override the YAML fallback")
+	}
+
+	code, data, _ = call(http.MethodPut, "/admin/kafuda-gpt/config", `{"service_fee_cents":0,"open_fee_cents":100,"funding_fee_rate_bps":0}`)
+	if code != response.CodeOK || data["service_fee_cents"] != 0.0 || data["open_fee_cents"] != 100.0 || data["funding_fee_rate_bps"] != 0.0 {
+		t.Fatal("could not override fees independently")
+	}
+	_, cached, _ = call(http.MethodGet, "/admin/kafuda-gpt/catalog", "")
+	assertBreakdown(cached, 2, "2.00", "84.40", 168.80)
+	_, data, _ = call(http.MethodPost, "/admin/kafuda-gpt/catalog/sync", "")
+	row := data["options"].([]any)[0].(map[string]any)
+	detail := row["cost_breakdown"].(map[string]any)
+	if row["estimated_cost_cny"] != 84.0 || detail["service_fee_cny"] != "0.00" || detail["open_fee_cny"] != "4.00" ||
+		detail["funding_fee_rate_bps"] != 0.0 || detail["payment_fee_rate_bps"] != 0.0 || detail["payment_fee_cny"] != "0.00" {
+		t.Fatalf("sync did not apply saved overrides: %+v", row)
+	}
+	code, data, _ = call(http.MethodPut, "/admin/kafuda-gpt/config", `{"clear_service_fee":true,"clear_open_fee":true,"funding_fee_rate_bps":100}`)
+	if code != response.CodeOK || data["service_fee_cents"] != nil || data["open_fee_cents"] != nil {
+		t.Fatal("could not restore supplier fees")
+	}
+	_, data, _ = call(http.MethodPost, "/admin/kafuda-gpt/catalog/sync", "")
+	if row := data["options"].([]any)[0].(map[string]any); row["estimated_cost_cny"] != 84.40 {
+		t.Fatalf("supplier fees not restored: %+v", row)
+	}
+
+	// Another instance saves a rate while the local reader still has zero cached.
+	writer := kafudaapp.NewConfigService(t.Context(), kafudaapp.ConfigServiceOptions{
+		Store: kafudastore.New(db), AppSecretKey: appKey,
+	})
+	if _, err := writer.Update(t.Context(), kafudaapp.ConfigPatch{PaymentFeeRateBPS: new(125)}); err != nil {
+		t.Fatal(err)
+	}
+	if module.Config.Snapshot().Config.PaymentFeeRateBPS != 0 {
+		t.Fatal("expected an independent cached config")
+	}
+	code, data, _ = call(http.MethodPost, "/admin/kafuda-gpt/catalog/sync", "")
+	if code != response.CodeOK || data["options"].([]any)[0].(map[string]any)["estimated_cost_cny"] != 85.46 {
+		t.Fatalf("sync missed a newly saved rate on another instance: %+v", data)
+	}
+	handler.Config = failedConfigRead{module.Config}
+	if code, _, _ = call(http.MethodPost, "/admin/kafuda-gpt/catalog/sync", ""); code != response.CodeInternal {
+		t.Fatalf("config failure must block sync, got %d", code)
+	}
+	code, cached, _ = call(http.MethodGet, "/admin/kafuda-gpt/catalog", "")
+	if code != response.CodeOK || cached["synced_at"] != data["synced_at"] {
+		t.Fatal("the last good snapshot must remain readable after a failed reload")
+	}
+	handler.Config = module.Config
+	if _, err := writer.Update(t.Context(), kafudaapp.ConfigPatch{PaymentFeeRateBPS: new(0)}); err != nil {
+		t.Fatal(err)
+	}
+	updated, err := module.Catalog.SyncOnDemand(t.Context(), 0)
+	if err != nil || updated == nil || updated.Options[0].EstimatedCostCNY == nil || *updated.Options[0].EstimatedCostCNY != 84.40 {
+		t.Fatalf("on-demand sync missed the new zero rate: %+v, %v", updated, err)
 	}
 
 	// 6. Do not replace missing costs with a local-only conversion, even on a cache read.

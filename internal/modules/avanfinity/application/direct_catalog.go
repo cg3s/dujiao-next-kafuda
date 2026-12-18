@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
 	"net/http"
 	"strings"
 	"sync"
@@ -20,11 +19,35 @@ const DefaultVisitCatalogSyncMinInterval = time.Hour
 
 // DirectCatalogPricing affects storefront estimates only, never the card debit or cost cap.
 type DirectCatalogPricing struct {
-	ProductCode   string
-	OpenFeeShares int
+	ProductCode       string
+	OpenFeeShares     int
+	ServiceFeeCents   *int64
+	OpenFeeCents      *int64
+	FundingFeeRateBPS *int
+	PaymentFeeRateBPS int
+}
+
+func (cfg DirectRuntimeConfig) catalogPricing() DirectCatalogPricing {
+	return DirectCatalogPricing{
+		ProductCode:       strings.TrimSpace(cfg.ProductCode),
+		OpenFeeShares:     cfg.OpenFeeShares,
+		ServiceFeeCents:   cloneFee(cfg.ServiceFeeCents),
+		OpenFeeCents:      cloneFee(cfg.OpenFeeCents),
+		FundingFeeRateBPS: cloneFee(cfg.FundingFeeRateBPS),
+		PaymentFeeRateBPS: cfg.PaymentFeeRateBPS,
+	}
+}
+
+func (p DirectCatalogPricing) valid() bool {
+	return p.OpenFeeShares >= 0 && p.OpenFeeShares <= 3 &&
+		(p.ServiceFeeCents == nil || (*p.ServiceFeeCents >= 0 && *p.ServiceFeeCents <= 100_000_000)) &&
+		(p.OpenFeeCents == nil || (*p.OpenFeeCents >= 0 && *p.OpenFeeCents <= 100_000_000)) &&
+		(p.FundingFeeRateBPS == nil || (*p.FundingFeeRateBPS >= 0 && *p.FundingFeeRateBPS <= 10_000)) &&
+		p.PaymentFeeRateBPS >= 0 && p.PaymentFeeRateBPS <= 10_000
 }
 
 type DirectCatalogService struct {
+	autoSyncConfig *DirectConfigService
 	store          c.DirectStore
 	fxRates        c.FXRateProvider
 	configMu       sync.RWMutex
@@ -55,7 +78,7 @@ func (s *DirectCatalogService) ApplyRuntime(gateway c.DirectGateway, cfg DirectR
 	}
 	s.configMu.Lock()
 	s.gateway = gateway
-	s.pricing = DirectCatalogPricing{ProductCode: strings.TrimSpace(cfg.ProductCode), OpenFeeShares: cfg.OpenFeeShares}
+	s.pricing = cfg.catalogPricing()
 	s.ttl = cfg.CatalogTTL()
 	s.configMu.Unlock()
 	if s.refreshMu.TryLock() {
@@ -70,6 +93,22 @@ func (s *DirectCatalogService) runtime() (c.DirectGateway, DirectCatalogPricing,
 	gw, pricing, ttl := s.gateway, s.pricing, s.ttl
 	s.configMu.RUnlock()
 	return gw, pricing, ttl
+}
+
+// WithAutoSyncConfig binds the same settings used by the admin sync. Only
+// reload them when a scheduled or on-demand refresh is actually due.
+func (s *DirectCatalogService) WithAutoSyncConfig(config *DirectConfigService) *DirectCatalogService {
+	s.autoSyncConfig = config
+	return s
+}
+
+func (s *DirectCatalogService) syncAutomatic(ctx context.Context) (*d.DirectCatalog, error) {
+	if s.autoSyncConfig != nil {
+		if _, err := s.autoSyncConfig.Get(ctx); err != nil {
+			return nil, err
+		}
+	}
+	return s.Sync(ctx)
 }
 
 func (s *DirectCatalogService) Cached(ctx context.Context) (*d.DirectCatalog, error) {
@@ -88,7 +127,7 @@ func (s *DirectCatalogService) Sync(ctx context.Context) (*d.DirectCatalog, erro
 	if gateway == nil || s.profile == "" || ttl <= 0 {
 		return nil, d.ErrDirectInvalidCatalog
 	}
-	if pricing.OpenFeeShares < 0 || pricing.OpenFeeShares > 3 {
+	if !pricing.valid() {
 		return nil, ErrDirectConfigInvalid
 	}
 	started := time.Now().UTC()
@@ -164,6 +203,9 @@ func BuildDirectCatalog(
 			activeCard = &copied
 		}
 	}
+	// Preserve a cardless preview until a card is selected. If a configured
+	// card disappears, keep listed regions and their previous SKU prices.
+	missingCard := activeCard == nil && (pricing.ProductCode != "" || pricing.OpenFeeCents != nil || pricing.FundingFeeRateBPS != nil)
 
 	// Index latest observed quote per (plan, country, currency).
 	observedIndex := make(map[string]d.Reference, len(observed))
@@ -195,8 +237,10 @@ func BuildDirectCatalog(
 			productKind = "gpt_credits"
 			shares = 1
 		}
-		n := decimal.NewFromInt(int64(shares))
 		serviceFeeDec, serviceFeeErr := decimal.NewFromString(strings.TrimSpace(plan.ServiceFee))
+		if pricing.ServiceFeeCents != nil {
+			serviceFeeDec, serviceFeeErr = decimal.New(*pricing.ServiceFeeCents, -2), nil
+		}
 		for _, region := range plansData.Regions {
 			opt := d.DirectCatalogOption{
 				Plan:          plan.Key,
@@ -235,33 +279,34 @@ func BuildDirectCatalog(
 			}
 			opt.AmountUSD = amountUSD.StringFixed(2)
 			opt.ObservedAt = ref.ObservedAt
-			openFee, fundingFee, costOK := estimateCardFeesUSD(amountUSD, activeCard)
+			if missingCard || serviceFeeErr != nil {
+				options = append(options, opt)
+				continue
+			}
+			cardFees, costOK := pricing.estimateCardFeesUSD(amountUSD, activeCard)
 			if !costOK || serviceFeeDec.IsNegative() {
 				// Selected card cannot fund this plan (e.g. funding exceeds card maxAmount).
 				opt.Available = false
-			} else if usdToCNY > 0 && !math.IsInf(usdToCNY, 0) {
-				// Divide only the opening fee. Keep thirds exact through FX conversion
-				// and round the combined cost independently of the displayed amounts.
-				rate := decimal.NewFromFloat(usdToCNY)
-				perOrderUSD := amountUSD.Add(serviceFeeDec).Add(fundingFee)
-				val, _ := perOrderUSD.Mul(n).Add(openFee).Mul(rate).DivRound(n, 2).Float64()
-				if val > 0 && !math.IsInf(val, 0) {
-					opt.EstimatedCostCNY = &val
-					opt.CostBreakdown = &money.CostBreakdown{
-						BaseCNY:    money.FromDecimal(amountUSD.Mul(rate)),
-						FXCurrency: "USD",
-						FXAmount:   strings.TrimSpace(ref.USD),
-						FXRate:     usdToCNY,
-					}
-					if serviceFeeErr == nil {
-						opt.CostBreakdown.ServiceFeeCNY = new(money.FromDecimal(serviceFeeDec.Mul(rate)))
-					}
-					if activeCard != nil {
-						opt.CostBreakdown.OpenFeeCNY = new(money.FromDecimal(openFee.Mul(rate).DivRound(n, 2)))
-						opt.CostBreakdown.OpenFeeShares = shares
-						opt.CostBreakdown.FundingFeeCNY = new(money.FromDecimal(fundingFee.Mul(rate)))
-					}
+				options = append(options, opt)
+				continue
+			}
+			cost := money.CatalogCost{
+				BaseUSD:           amountUSD,
+				ServiceUSD:        serviceFeeDec,
+				OpenUSD:           cardFees.open,
+				FundingFeeUSD:     cardFees.funding.Mul(cardFees.rate).RoundCeil(4),
+				OpenFeeShares:     shares,
+				PaymentFeeRateBPS: pricing.PaymentFeeRateBPS,
+			}
+			if val, detail := cost.EstimateCNY(usdToCNY); detail != nil {
+				detail.FXAmount = strings.TrimSpace(ref.USD)
+				if activeCard == nil {
+					detail.OpenFeeCNY, detail.OpenFeeShares, detail.FundingFeeCNY = nil, 0, nil
+				} else {
+					detail.FundingAmountUSD = cardFees.funding.StringFixed(2)
+					detail.FundingFeeRateBPS = new(cardFees.rate.Shift(4).InexactFloat64())
 				}
+				opt.EstimatedCostCNY, opt.CostBreakdown = &val, detail
 			}
 			options = append(options, opt)
 		}
@@ -278,26 +323,33 @@ func BuildDirectCatalog(
 	}
 }
 
-// estimateCardFeesUSD returns the open and funding fees for the selected card.
-// funding = ceil2(max(card.Min, amountUSD + 3)) (must be <= card.Max)
-// fundingFee = ceil4(funding * card.RechargeRate)
-func estimateCardFeesUSD(amountUSD decimal.Decimal, card *d.DirectCardProduct) (decimal.Decimal, decimal.Decimal, bool) {
+type directCardFees struct {
+	open, funding, rate decimal.Decimal
+}
+
+// Keep the supplier card and its limits intact. Overrides affect estimates only.
+func (p DirectCatalogPricing) estimateCardFeesUSD(amountUSD decimal.Decimal, card *d.DirectCardProduct) (directCardFees, bool) {
 	if card == nil {
-		return decimal.Zero, decimal.Zero, true
+		return directCardFees{}, true
 	}
 	openFee, err1 := decimal.NewFromString(strings.TrimSpace(card.OpenFee))
 	rate, err2 := decimal.NewFromString(strings.TrimSpace(card.RechargeRate))
 	minAmt, err3 := decimal.NewFromString(strings.TrimSpace(card.MinAmount))
 	maxAmt, err4 := decimal.NewFromString(strings.TrimSpace(card.MaxAmount))
 	if err1 != nil || err2 != nil || err3 != nil || err4 != nil || openFee.IsNegative() || rate.IsNegative() || rate.GreaterThan(decimal.NewFromInt(1)) {
-		return decimal.Zero, decimal.Zero, false
+		return directCardFees{}, false
 	}
 	funding := decimal.Max(minAmt, amountUSD.Add(decimal.NewFromInt(3))).RoundCeil(2)
 	if maxAmt.IsPositive() && funding.GreaterThan(maxAmt) {
-		return decimal.Zero, decimal.Zero, false
+		return directCardFees{}, false
 	}
-	fundingFee := funding.Mul(rate).RoundCeil(4)
-	return openFee, fundingFee, true
+	if p.OpenFeeCents != nil {
+		openFee = decimal.New(*p.OpenFeeCents, -2)
+	}
+	if p.FundingFeeRateBPS != nil {
+		rate = decimal.New(int64(*p.FundingFeeRateBPS), -4)
+	}
+	return directCardFees{open: openFee, funding: funding, rate: rate}, true
 }
 
 func defaultCurrencyExponent(code string) int {
@@ -331,7 +383,7 @@ func (s *DirectCatalogService) RefreshBeforeExpiryResult(ctx context.Context, in
 		s.nextRefresh = catalog.ExpiresAt.Add(-lead)
 		return nil, nil
 	}
-	synced, err := s.Sync(ctx)
+	synced, err := s.syncAutomatic(ctx)
 	if err != nil {
 		s.applyRateLimitBackoff(err)
 		return nil, err
@@ -367,7 +419,7 @@ func (s *DirectCatalogService) RefreshOnInterval(ctx context.Context, interval t
 			return nil, nil
 		}
 	}
-	synced, err := s.Sync(ctx)
+	synced, err := s.syncAutomatic(ctx)
 	if err != nil {
 		s.applyRateLimitBackoff(err)
 		return nil, err
@@ -402,7 +454,7 @@ func (s *DirectCatalogService) SyncOnDemand(ctx context.Context, minInterval tim
 			return nil, nil
 		}
 	}
-	synced, err := s.Sync(ctx)
+	synced, err := s.syncAutomatic(ctx)
 	if err != nil {
 		s.applyRateLimitBackoff(err)
 		return nil, err

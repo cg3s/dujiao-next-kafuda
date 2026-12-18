@@ -393,6 +393,10 @@ export interface CatalogCostBreakdown {
   open_fee_cny?: string
   open_fee_shares?: number
   funding_fee_cny?: string
+  funding_amount_usd?: string
+  funding_fee_rate_bps?: number
+  payment_fee_cny?: string
+  payment_fee_rate_bps?: number
   fx_currency: string
   fx_amount: string
   fx_rate: number
@@ -423,12 +427,28 @@ export interface KafudaCatalogData {
   fees_incomplete?: boolean
 }
 
-export interface KafudaConfigData {
+export interface CatalogFeeConfig {
+  service_fee_cents?: number | null
+  open_fee_cents?: number | null
+  funding_fee_rate_bps?: number | null
+  payment_fee_rate_bps?: number
+}
+
+export interface CatalogFeePatch {
+  service_fee_cents?: number
+  open_fee_cents?: number
+  funding_fee_rate_bps?: number
+  payment_fee_rate_bps?: number
+  clear_service_fee?: boolean
+  clear_open_fee?: boolean
+  clear_funding_fee_rate?: boolean
+}
+
+export interface KafudaConfigData extends CatalogFeeConfig {
   api_base_url: string
   has_api_key: boolean
   product_code: string
   open_fee_shares?: number
-  payment_fee_rate_bps?: number
   max_cost_cents: number
   allowed_kinds: string[]
   sales_enabled: boolean
@@ -452,13 +472,12 @@ export interface KafudaConfigData {
   cards: KafudaCardProduct[]
 }
 
-export interface KafudaConfigUpdatePayload {
+export interface KafudaConfigUpdatePayload extends CatalogFeePatch {
   api_base_url?: string
   api_key?: string
   clear_api_key?: boolean
   product_code?: string
   open_fee_shares?: number
-  payment_fee_rate_bps?: number
   max_cost_cents?: number
   allowed_kinds?: string[]
   sales_enabled?: boolean
@@ -570,14 +589,13 @@ export interface AvanfinityDirectCardProduct {
   restricted: boolean
 }
 
-export interface AvanfinityDirectConfigData {
+export interface AvanfinityDirectConfigData extends CatalogFeeConfig {
   api_base_url: string
   has_credentials: boolean
   app_id_suffix: string
   key_ready: boolean
   product_code: string
   open_fee_shares?: number
-  payment_fee_rate_bps?: number
   max_cost_cents: number
   sales_enabled: boolean
   catalog_ttl_seconds: number
@@ -599,14 +617,13 @@ export interface AvanfinityDirectConfigData {
   cards: AvanfinityDirectCardProduct[]
 }
 
-export interface AvanfinityDirectConfigUpdatePayload {
+export interface AvanfinityDirectConfigUpdatePayload extends CatalogFeePatch {
   api_base_url?: string
   app_id?: string
   app_secret?: string
   clear_credentials?: boolean
   product_code?: string
   open_fee_shares?: number
-  payment_fee_rate_bps?: number
   max_cost_cents?: number
   sales_enabled?: boolean
   catalog_ttl_seconds?: number

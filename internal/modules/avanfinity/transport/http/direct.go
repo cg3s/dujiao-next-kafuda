@@ -137,9 +137,17 @@ func (h *DirectAdminHandler) catalog(ctx *gin.Context, sync bool) {
 		ginutil.RespondError(ctx, response.CodeBadRequest, "error.avanfinity_not_configured", nil)
 		return
 	}
+	// Reload immediately before pricing, even if another process saved the
+	// fees within the background refresh interval.
+	if sync && h.Config != nil {
+		if snap, err := h.Config.Get(ctx.Request.Context()); err != nil || snap.LoadError {
+			respondDirectConfigError(ctx, app.ErrDirectConfigLoadFailed)
+			return
+		}
+	}
 	configured := h.isConfigured()
 	gatewayInvalid := h.isGatewayConfigInvalid()
-	if sync && !configured {
+	if sync && (!configured || gatewayInvalid) {
 		key := "error.avanfinity_not_configured"
 		if gatewayInvalid {
 			key = "error.avanfinity_config_invalid"
@@ -221,6 +229,9 @@ func (h *DirectAdminHandler) buildConfigResponse(ctx context.Context, snap app.D
 		"key_ready":                        h.Config != nil && h.Config.KeyReady(),
 		"product_code":                     cfg.ProductCode,
 		"open_fee_shares":                  cfg.OpenFeeShares,
+		"service_fee_cents":                cfg.ServiceFeeCents,
+		"open_fee_cents":                   cfg.OpenFeeCents,
+		"funding_fee_rate_bps":             cfg.FundingFeeRateBPS,
 		"payment_fee_rate_bps":             cfg.PaymentFeeRateBPS,
 		"max_cost_cents":                   cfg.MaxCostCents,
 		"sales_enabled":                    cfg.SalesEnabled,

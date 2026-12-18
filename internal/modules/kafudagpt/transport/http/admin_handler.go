@@ -163,6 +163,9 @@ func (h *AdminHandler) buildConfigResponse(ctx context.Context, snap kafudaapp.C
 		"has_api_key":                      cfg.APIKey != "",
 		"product_code":                     cfg.ProductCode,
 		"open_fee_shares":                  cfg.OpenFeeShares,
+		"service_fee_cents":                cfg.ServiceFeeCents,
+		"open_fee_cents":                   cfg.OpenFeeCents,
+		"funding_fee_rate_bps":             cfg.FundingRateBPS(),
 		"payment_fee_rate_bps":             cfg.PaymentFeeRateBPS,
 		"max_cost_cents":                   cfg.MaxCostCents,
 		"allowed_kinds":                    allowedKinds,
@@ -229,9 +232,17 @@ func (h *AdminHandler) catalog(c *gin.Context, sync bool) {
 		ginutil.RespondError(c, response.CodeBadRequest, "error.kafuda_not_configured", nil)
 		return
 	}
+	// An immediate sync may hit a different process than the config save.
+	// Static deployments inject a typed nil and have no DB settings to reload.
+	if sync && h.Config != nil && h.Config != (*kafudaapp.ConfigService)(nil) {
+		if snap, err := h.Config.Get(c.Request.Context()); err != nil || snap.LoadError {
+			respondConfigFailure(c, kafudaapp.ErrConfigLoadFailed)
+			return
+		}
+	}
 	configured := h.isConfigured()
 	gatewayInvalid := h.isGatewayConfigInvalid()
-	if sync && !configured {
+	if sync && (!configured || gatewayInvalid) {
 		key := "error.kafuda_not_configured"
 		if gatewayInvalid {
 			key = "error.kafuda_config_invalid"

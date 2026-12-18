@@ -95,6 +95,9 @@ type KafudaGPTConfig struct {
 	APIKey                        string   `mapstructure:"api_key" json:"-"`
 	ProductCode                   string   `mapstructure:"product_code"`
 	OpenFeeShares                 int      `mapstructure:"open_fee_shares"`
+	ServiceFeeCents               *int64   `mapstructure:"service_fee_cents"`
+	OpenFeeCents                  *int64   `mapstructure:"open_fee_cents"`
+	FundingFeeRateBPS             *int     `mapstructure:"funding_fee_rate_bps"`
 	PaymentFeeRateBPS             int      `mapstructure:"payment_fee_rate_bps"`
 	MaxCostCents                  int64    `mapstructure:"max_cost_cents"`
 	AllowedKinds                  []string `mapstructure:"allowed_kinds"`
@@ -545,6 +548,9 @@ func Load() *Config {
 	viper.SetDefault("kafuda_gpt.api_key", "")
 	viper.SetDefault("kafuda_gpt.product_code", "")
 	viper.SetDefault("kafuda_gpt.open_fee_shares", 3)
+	viper.SetDefault("kafuda_gpt.service_fee_cents", nil)
+	viper.SetDefault("kafuda_gpt.open_fee_cents", nil)
+	viper.SetDefault("kafuda_gpt.funding_fee_rate_bps", 100)
 	viper.SetDefault("kafuda_gpt.payment_fee_rate_bps", 0)
 	viper.SetDefault("kafuda_gpt.max_cost_cents", 0)
 	viper.SetDefault("kafuda_gpt.allowed_kinds", []string{"new"})

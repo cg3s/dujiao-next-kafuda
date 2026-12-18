@@ -3,12 +3,15 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   adminAPI,
+  type CatalogFeeConfig,
+  type CatalogFeePatch,
   type KafudaCardProduct,
   type KafudaCatalogData,
   type KafudaConfigData,
   type KafudaConfigUpdatePayload,
 } from '@/api/admin'
 import { useAdminAuthStore } from '@/stores/auth'
+import { catalogFeesSaved } from '@/utils/catalogFees'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -34,7 +37,7 @@ const authStore = useAdminAuthStore()
 
 const loading = ref(false)
 const saving = ref(false)
-const paymentFeeRateBps = ref<number>()
+const feeSettings = ref<CatalogFeeConfig>({})
 const testing = ref(false)
 const syncing = ref(false)
 const showApiKey = ref(false)
@@ -119,7 +122,12 @@ const parseAllowedKinds = (raw: string): string[] => {
 
 const applyConfigData = (data: KafudaConfigData, updateForm = true) => {
   status.config_source = data.config_source || 'config_file'
-  paymentFeeRateBps.value = status.config_source === 'error' ? undefined : data.payment_fee_rate_bps
+  feeSettings.value = status.config_source === 'error' ? {} : {
+    service_fee_cents: data.service_fee_cents,
+    open_fee_cents: data.open_fee_cents,
+    funding_fee_rate_bps: data.funding_fee_rate_bps,
+    payment_fee_rate_bps: data.payment_fee_rate_bps,
+  }
   status.version = Number(data.version || 0)
   status.updated_at = data.updated_at || ''
   status.has_api_key = Boolean(data.has_api_key)
@@ -160,10 +168,10 @@ const loadConfig = async () => {
     if (data) {
       applyConfigData(data)
     } else {
-      paymentFeeRateBps.value = undefined
+      feeSettings.value = {}
     }
   } catch (err) {
-    paymentFeeRateBps.value = undefined
+    feeSettings.value = {}
     const known = err as Error & { __notified?: boolean }
     if (!known?.__notified) {
       notifyError(known?.message || t('kafuda.config.alerts.loadFailed'))
@@ -211,20 +219,20 @@ const buildPayload = (): KafudaConfigUpdatePayload => {
   return payload
 }
 
-const handleSave = async (feeBps?: number) => {
+const handleSave = async (feePatch?: CatalogFeePatch) => {
   if (!canUpdate.value || saving.value || syncing.value || loading.value) return
   saving.value = true
   try {
-    const payload = feeBps === undefined ? buildPayload() : { payment_fee_rate_bps: feeBps }
+    const payload = feePatch ?? buildPayload()
     const res = await adminAPI.updateKafudaConfig(payload)
     const data = res.data?.data as KafudaConfigData | undefined
-    if (!data || (feeBps !== undefined && (data.config_source === 'error' || data.payment_fee_rate_bps !== feeBps))) {
+    if (!data || (feePatch && (data.config_source === 'error' || !catalogFeesSaved(data, feePatch)))) {
       notifyError(t('kafuda.config.alerts.saveFailed'))
       return
     }
     // A snapshot-only save must not overwrite unsaved merchant fields.
-    applyConfigData(data, feeBps === undefined)
-    notifySuccess(t(feeBps === undefined ? 'kafuda.config.alerts.saveSuccess' : 'kafuda.config.catalog.feeSaved'))
+    applyConfigData(data, !feePatch)
+    notifySuccess(t(feePatch ? 'kafuda.config.catalog.feeSaved' : 'kafuda.config.alerts.saveSuccess'))
   } catch (err) {
     const known = err as Error & { __notified?: boolean }
     if (!known?.__notified) {
@@ -659,7 +667,8 @@ onMounted(reload)
       show-open-fee-shares
       :catalog="catalog"
       :loading="catalogLoading || loading"
-      :payment-fee-rate-bps="paymentFeeRateBps"
+      provider="kafuda"
+      :fee-settings="feeSettings"
       :can-edit-fee="canUpdate"
       :saving="saving"
       :syncing="syncing"

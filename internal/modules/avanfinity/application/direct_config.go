@@ -41,6 +41,9 @@ type DirectRuntimeConfig struct {
 	AppIDSuffix                   string
 	ProductCode                   string
 	OpenFeeShares                 int
+	ServiceFeeCents               *int64
+	OpenFeeCents                  *int64
+	FundingFeeRateBPS             *int
 	PaymentFeeRateBPS             int
 	MaxCostCents                  int64
 	SalesEnabled                  bool
@@ -99,6 +102,21 @@ type DirectConfigSnapshot struct {
 	Gateway              c.DirectGateway
 }
 
+// An explicit zero overrides the supplier, while nil follows its next quote.
+func cloneFee[T int | int64](value *T) *T {
+	if value == nil {
+		return nil
+	}
+	return new(*value)
+}
+
+func (snap DirectConfigSnapshot) clone() DirectConfigSnapshot {
+	snap.Config.ServiceFeeCents = cloneFee(snap.Config.ServiceFeeCents)
+	snap.Config.OpenFeeCents = cloneFee(snap.Config.OpenFeeCents)
+	snap.Config.FundingFeeRateBPS = cloneFee(snap.Config.FundingFeeRateBPS)
+	return snap
+}
+
 type DirectConfigPatch struct {
 	APIBaseURL                    *string `json:"api_base_url"`
 	AppID                         *string `json:"app_id"`
@@ -106,6 +124,12 @@ type DirectConfigPatch struct {
 	ClearCredentials              *bool   `json:"clear_credentials"`
 	ProductCode                   *string `json:"product_code"`
 	OpenFeeShares                 *int    `json:"open_fee_shares"`
+	ServiceFeeCents               *int64  `json:"service_fee_cents"`
+	ClearServiceFee               bool    `json:"clear_service_fee"`
+	OpenFeeCents                  *int64  `json:"open_fee_cents"`
+	ClearOpenFee                  bool    `json:"clear_open_fee"`
+	FundingFeeRateBPS             *int    `json:"funding_fee_rate_bps"`
+	ClearFundingFeeRate           bool    `json:"clear_funding_fee_rate"`
 	PaymentFeeRateBPS             *int    `json:"payment_fee_rate_bps"`
 	MaxCostCents                  *int64  `json:"max_cost_cents"`
 	SalesEnabled                  *bool   `json:"sales_enabled"`
@@ -165,7 +189,7 @@ func (s *DirectConfigService) SetOnApply(fn func(DirectConfigSnapshot)) {
 
 func (s *DirectConfigService) Snapshot() DirectConfigSnapshot {
 	s.mu.RLock()
-	snap := s.snap
+	snap := s.snap.clone()
 	s.mu.RUnlock()
 	return snap
 }
@@ -174,7 +198,7 @@ func (s *DirectConfigService) Get(ctx context.Context) (DirectConfigSnapshot, er
 	snap := s.loadSnapshot(ctx)
 	s.mu.Lock()
 	changed := snap.Version != s.snap.Version || snap.Source != s.snap.Source || snap.Configured != s.snap.Configured
-	s.snap = snap
+	s.snap = snap.clone()
 	s.lastCheck = time.Now()
 	onApply := s.onApply
 	s.mu.Unlock()
@@ -230,6 +254,9 @@ func (s *DirectConfigService) loadSnapshot(ctx context.Context) DirectConfigSnap
 	if row.OpenFeeShares != 0 {
 		cfg.OpenFeeShares = row.OpenFeeShares
 	}
+	cfg.ServiceFeeCents = row.ServiceFeeCents
+	cfg.OpenFeeCents = row.OpenFeeCents
+	cfg.FundingFeeRateBPS = row.FundingFeeRateBPS
 	cfg.PaymentFeeRateBPS = row.PaymentFeeRateBPS
 	cfg.MaxCostCents = row.MaxCostCents
 	cfg.SalesEnabled = row.SalesEnabled
@@ -346,11 +373,25 @@ func (s *DirectConfigService) Update(ctx context.Context, patch DirectConfigPatc
 		}
 		cfg.OpenFeeShares = *patch.OpenFeeShares
 	}
+	if (patch.ClearServiceFee && patch.ServiceFeeCents != nil) ||
+		(patch.ClearOpenFee && patch.OpenFeeCents != nil) ||
+		(patch.ClearFundingFeeRate && patch.FundingFeeRateBPS != nil) {
+		return DirectConfigSnapshot{}, ErrDirectConfigInvalid
+	}
+	if patch.ClearServiceFee || patch.ServiceFeeCents != nil {
+		cfg.ServiceFeeCents = cloneFee(patch.ServiceFeeCents)
+	}
+	if patch.ClearOpenFee || patch.OpenFeeCents != nil {
+		cfg.OpenFeeCents = cloneFee(patch.OpenFeeCents)
+	}
+	if patch.ClearFundingFeeRate || patch.FundingFeeRateBPS != nil {
+		cfg.FundingFeeRateBPS = cloneFee(patch.FundingFeeRateBPS)
+	}
 	if patch.PaymentFeeRateBPS != nil {
-		if *patch.PaymentFeeRateBPS < 0 || *patch.PaymentFeeRateBPS > 10_000 {
-			return DirectConfigSnapshot{}, ErrDirectConfigInvalid
-		}
 		cfg.PaymentFeeRateBPS = *patch.PaymentFeeRateBPS
+	}
+	if !cfg.catalogPricing().valid() {
+		return DirectConfigSnapshot{}, ErrDirectConfigInvalid
 	}
 	if patch.MaxCostCents != nil {
 		if *patch.MaxCostCents < 0 || *patch.MaxCostCents > 100000000 {
@@ -413,6 +454,9 @@ func (s *DirectConfigService) Update(ctx context.Context, patch DirectConfigPatc
 		AppIDSuffix:                   cfg.AppIDSuffix,
 		ProductCode:                   cfg.ProductCode,
 		OpenFeeShares:                 cfg.OpenFeeShares,
+		ServiceFeeCents:               cfg.ServiceFeeCents,
+		OpenFeeCents:                  cfg.OpenFeeCents,
+		FundingFeeRateBPS:             cfg.FundingFeeRateBPS,
 		PaymentFeeRateBPS:             cfg.PaymentFeeRateBPS,
 		MaxCostCents:                  cfg.MaxCostCents,
 		SalesEnabled:                  cfg.SalesEnabled,
@@ -433,7 +477,7 @@ func (s *DirectConfigService) Update(ctx context.Context, patch DirectConfigPatc
 		Gateway:    gw,
 	}
 	s.mu.Lock()
-	s.snap = snap
+	s.snap = snap.clone()
 	s.lastCheck = time.Now()
 	onApply := s.onApply
 	s.mu.Unlock()

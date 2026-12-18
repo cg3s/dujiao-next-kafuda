@@ -257,24 +257,24 @@ func TestCatalogCardCostsDistinguishMissingAndZeroFees(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := (&CatalogService{fxRates: snapshotFX{}}).collectCosts(t.Context(), catalog, catalogPricing{code, 1}); err != nil {
+		if err := (&CatalogService{fxRates: snapshotFX{}}).collectCosts(t.Context(), catalog, RuntimeConfig{ProductCode: code, OpenFeeShares: 1}); err != nil {
 			t.Fatal(err)
 		}
 		return catalog
 	}
 	paid := collect("PAID")
 	costs := kafudacontract.CatalogCostsCNY(CatalogSKUOptions(paid))
-	// 1.06 × 7.2 rounds to 7.63, while the displayed components add up to 7.62.
-	if len(costs) != 3 || costs[kafudacontract.OptionKey("plus", "CN")].StringFixed(2) != "7.63" ||
-		costs[kafudacontract.OptionKey("plus", "PH")].StringFixed(2) != "14.69" ||
-		costs[kafudacontract.OptionKey("credit250", "US")].StringFixed(2) != "57.74" ||
+	// (1.06 + 1.02 × 1%) × 7.2 rounds to 7.71, before rounding individual columns.
+	if len(costs) != 3 || costs[kafudacontract.OptionKey("plus", "CN")].StringFixed(2) != "7.71" ||
+		costs[kafudacontract.OptionKey("plus", "PH")].StringFixed(2) != "14.83" ||
+		costs[kafudacontract.OptionKey("credit250", "US")].StringFixed(2) != "58.32" ||
 		!paid.Options[3].FeesIncomplete || paid.Options[3].EstimatedCostCNY != nil {
 		t.Fatalf("expected complete totals only, got %+v", costs)
 	}
 	free := collect("FREE").Options[2]
 	b := free.CostBreakdown
 	if b == nil || b.ServiceFeeCNY == nil || !b.ServiceFeeCNY.IsZero() || b.OpenFeeCNY == nil || !b.OpenFeeCNY.IsZero() ||
-		free.EstimatedCostCNY == nil || *free.EstimatedCostCNY != 57.60 {
+		free.EstimatedCostCNY == nil || *free.EstimatedCostCNY != 58.18 {
 		t.Fatalf("explicit zero fees must be priced and displayed: %+v", free)
 	}
 	for _, code := range []string{"", "UNKNOWN", "BLOCKED", "ABSENT"} {
@@ -290,8 +290,35 @@ func TestCatalogCardCostsDistinguishMissingAndZeroFees(t *testing.T) {
 	}
 	onlyCNY.Options = onlyCNY.Options[:1]
 	svc := &CatalogService{fxRates: snapshotFX{rates: map[string]float64{"CNY": 1}}}
-	if err := svc.collectCosts(t.Context(), onlyCNY, catalogPricing{"PAID", 3}); !errors.Is(err, kafudacontract.ErrCatalogFXUnavailable) {
+	if err := svc.collectCosts(t.Context(), onlyCNY, RuntimeConfig{ProductCode: "PAID", OpenFeeShares: 3}); !errors.Is(err, kafudacontract.ErrCatalogFXUnavailable) {
 		t.Fatalf("missing USD rate must abort the sync: %v", err)
+	}
+}
+
+func TestFundingFeeUsesMinimumDepositOnlyForFeeBasis(t *testing.T) {
+	data := json.RawMessage(`{
+		"enabled":true,
+		"plans":[{"plan":"go","label":"Go","credit":false,"service_price_cents":20,"regions":[
+			{"country":"PH","currency":"PHP","estimated_plan_usd_cents":470,"estimated_local_minor":30000}
+		]}],
+		"auto_card_products":[{"product_code":"CARD","restriction_reason":null,"open_fee_cents":100,"min_amount_cents":1000}]
+	}`)
+	now := time.Now().UTC()
+	catalog, err := ParseCatalog(data, "default", now, now.Add(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := RuntimeConfig{ProductCode: "CARD", OpenFeeShares: 3, PaymentFeeRateBPS: 200}
+	if err := (&CatalogService{fxRates: snapshotFX{}}).collectCosts(t.Context(), catalog, cfg); err != nil {
+		t.Fatal(err)
+	}
+	opt := catalog.Options[0]
+	b := opt.CostBreakdown
+	// (4.70 + 0.20 + 1/3 + 10 × 1%) × 7.2 × 1.02 = 39.168
+	if b == nil || b.FundingAmountUSD != "10.00" || b.FundingFeeCNY.String() != "0.72" ||
+		b.PaymentFeeCNY.String() != "0.77" || b.BaseCNY.String() != "33.84" ||
+		opt.EstimatedCostCNY == nil || *opt.EstimatedCostCNY != 39.17 {
+		t.Fatalf("incorrect minimum-deposit basis: %+v", opt)
 	}
 }
 
@@ -312,17 +339,17 @@ func TestCatalogCostBreakdownUsesUSDAndPreservesRegionalQuotes(t *testing.T) {
 		t.Fatal(err)
 	}
 	fx := snapshotFX{updatedAt: now.Add(-8 * time.Hour)}
-	if err := (&CatalogService{fxRates: fx}).collectCosts(t.Context(), catalog, catalogPricing{"CARD", 1}); err != nil {
+	if err := (&CatalogService{fxRates: fx}).collectCosts(t.Context(), catalog, RuntimeConfig{ProductCode: "CARD", OpenFeeShares: 1}); err != nil {
 		t.Fatal(err)
 	}
 	options := CatalogSKUOptions(catalog)
 	for i, tc := range []struct {
-		amount, base string
-		total        float64
+		amount, base, fee string
+		total             float64
 	}{
-		{"17.07", "122.90", 131.54},
-		{"15.37", "110.66", 119.30},
-		{"20.00", "144.00", 152.64},
+		{"17.07", "122.90", "1.23", 132.77},
+		{"15.37", "110.66", "1.11", 120.41},
+		{"20.00", "144.00", "1.44", 154.08},
 	} {
 		opt := options[i]
 		b := opt.CostBreakdown
@@ -330,7 +357,8 @@ func TestCatalogCostBreakdownUsesUSDAndPreservesRegionalQuotes(t *testing.T) {
 			b.BaseCNY.String() != tc.base || opt.EstimatedCostCNY == nil || *opt.EstimatedCostCNY != tc.total {
 			t.Fatalf("wrong conversion for %s: %+v", opt.Country, b)
 		}
-		if b.ServiceFeeCNY == nil || b.ServiceFeeCNY.String() != "1.44" || b.OpenFeeCNY == nil || b.OpenFeeCNY.String() != "7.20" || b.FundingFeeCNY != nil {
+		if b.ServiceFeeCNY == nil || b.ServiceFeeCNY.String() != "1.44" || b.OpenFeeCNY == nil || b.OpenFeeCNY.String() != "7.20" ||
+			b.FundingFeeCNY == nil || b.FundingFeeCNY.String() != tc.fee || b.FundingAmountUSD != tc.amount || b.FundingFeeRateBPS == nil || *b.FundingFeeRateBPS != 100 {
 			t.Fatalf("unexpected additional fees: %+v", b)
 		}
 		if b.FXSource != fx.FXSource() || b.FXUpdatedAt == nil || !b.FXUpdatedAt.Equal(fx.updatedAt) {
@@ -359,14 +387,14 @@ func TestSubscriptionOpeningFeeSharesUseUnroundedUSDAndDoNotChangeCreditFees(t *
 		t.Fatal(err)
 	}
 	svc := &CatalogService{fxRates: snapshotFX{rates: map[string]float64{"USD": 6.7118599}}}
-	if err := svc.collectCosts(t.Context(), catalog, catalogPricing{"CARD", 3}); err != nil {
+	if err := svc.collectCosts(t.Context(), catalog, RuntimeConfig{ProductCode: "CARD", OpenFeeShares: 3}); err != nil {
 		t.Fatal(err)
 	}
 	for i, want := range []struct {
 		shares int
 		open   string
 		total  float64
-	}{{3, "2.24", 106.47}, {1, "6.71", 67.25}} {
+	}{{3, "2.24", 107.50}, {1, "6.71", 67.84}} {
 		o := catalog.Options[i]
 		b := o.CostBreakdown
 		if b == nil || b.OpenFeeShares != want.shares || b.OpenFeeCNY.String() != want.open ||

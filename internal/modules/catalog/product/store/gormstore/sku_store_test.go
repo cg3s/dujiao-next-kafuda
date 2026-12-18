@@ -114,6 +114,24 @@ func TestProductSKUEditPreservesChangesFromOrderStockOperations(t *testing.T) {
 	}
 }
 
+func TestProductSKUEditWritesAndClearsPaymentEstimate(t *testing.T) {
+	repo, _ := setupSKUStoreTest(t)
+	sku := &productdomain.ProductSKU{ProductID: 1, SKUCode: "PLUS", CostPriceAmount: money.FromDecimal(decimal.NewFromInt(100))}
+	if err := repo.Create(sku); err != nil {
+		t.Fatal(err)
+	}
+	for _, cents := range []int64{65, 0} {
+		sku.DirectPaymentEstimate = money.FromDecimal(decimal.New(cents, -2))
+		if err := repo.UpdateForProductEdit(sku, nil); err != nil {
+			t.Fatal(err)
+		}
+		got, err := repo.GetByID(sku.ID)
+		if err != nil || got == nil || !got.DirectPaymentEstimate.Equal(sku.DirectPaymentEstimate.Decimal) {
+			t.Fatalf("expected payment estimate %d cents, got %+v, %v", cents, got, err)
+		}
+	}
+}
+
 func TestProductSKUEditDoesNotRestoreDeletedSKUs(t *testing.T) {
 	for _, mode := range []string{"soft", "hard"} {
 		t.Run(mode, func(t *testing.T) {

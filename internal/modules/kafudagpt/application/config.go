@@ -22,6 +22,7 @@ const (
 
 	DefaultAPIBaseURL                    = "https://kafuda.com"
 	DefaultOpenFeeShares                 = 3
+	DefaultFundingFeeRateBPS             = 100
 	DefaultCatalogTTLSeconds             = 3600
 	DefaultCatalogRefreshIntervalSeconds = 0
 	DefaultPollReviewAfterSeconds        = 86400
@@ -51,6 +52,9 @@ type RuntimeConfig struct {
 	APIKey                        string
 	ProductCode                   string
 	OpenFeeShares                 int
+	ServiceFeeCents               *int64 // nil follows the upstream plan
+	OpenFeeCents                  *int64 // nil follows the selected card
+	FundingFeeRateBPS             *int   // nil uses the default, zero disables the estimate
 	PaymentFeeRateBPS             int
 	MaxCostCents                  int64
 	AllowedKinds                  []string
@@ -69,6 +73,11 @@ type ConfigPatch struct {
 	ClearAPIKey                   bool      `json:"clear_api_key"`
 	ProductCode                   *string   `json:"product_code"`
 	OpenFeeShares                 *int      `json:"open_fee_shares"`
+	ServiceFeeCents               *int64    `json:"service_fee_cents"`
+	ClearServiceFee               bool      `json:"clear_service_fee"`
+	OpenFeeCents                  *int64    `json:"open_fee_cents"`
+	ClearOpenFee                  bool      `json:"clear_open_fee"`
+	FundingFeeRateBPS             *int      `json:"funding_fee_rate_bps"`
 	PaymentFeeRateBPS             *int      `json:"payment_fee_rate_bps"`
 	MaxCostCents                  *int64    `json:"max_cost_cents"`
 	AllowedKinds                  *[]string `json:"allowed_kinds"`
@@ -92,9 +101,18 @@ type ConfigSnapshot struct {
 	LoadError            bool
 }
 
-// Clone returns a copy with an independent AllowedKinds slice.
+// Clone keeps fee overrides and allowed kinds independent of the live snapshot.
 func (c RuntimeConfig) Clone() RuntimeConfig {
 	out := c
+	if c.ServiceFeeCents != nil {
+		out.ServiceFeeCents = new(*c.ServiceFeeCents)
+	}
+	if c.OpenFeeCents != nil {
+		out.OpenFeeCents = new(*c.OpenFeeCents)
+	}
+	if c.FundingFeeRateBPS != nil {
+		out.FundingFeeRateBPS = new(*c.FundingFeeRateBPS)
+	}
 	if c.AllowedKinds != nil {
 		out.AllowedKinds = append([]string(nil), c.AllowedKinds...)
 	}
@@ -127,6 +145,29 @@ func (c RuntimeConfig) Normalize() RuntimeConfig {
 	return out
 }
 
+// FundingRateBPS supplies the default for legacy settings without overriding an explicit zero.
+func (c RuntimeConfig) FundingRateBPS() int {
+	if c.FundingFeeRateBPS == nil {
+		return DefaultFundingFeeRateBPS
+	}
+	return *c.FundingFeeRateBPS
+}
+
+// ValidateCatalogFees applies to both admin settings and the deployment fallback.
+func (c RuntimeConfig) ValidateCatalogFees() error {
+	for _, cents := range []*int64{c.ServiceFeeCents, c.OpenFeeCents} {
+		if cents != nil && (*cents < 0 || *cents > 100_000_000) {
+			return ErrConfigInvalid
+		}
+	}
+	for _, rate := range []int{c.FundingRateBPS(), c.PaymentFeeRateBPS} {
+		if rate < 0 || rate > 10_000 {
+			return ErrConfigInvalid
+		}
+	}
+	return nil
+}
+
 // Validate checks admin-edited configuration values before persistence.
 func (c RuntimeConfig) Validate() error {
 	if err := validateHTTPSOrigin(c.APIBaseURL); err != nil {
@@ -144,8 +185,8 @@ func (c RuntimeConfig) Validate() error {
 	if c.OpenFeeShares < 1 || c.OpenFeeShares > 3 {
 		return ErrConfigInvalid
 	}
-	if c.PaymentFeeRateBPS < 0 || c.PaymentFeeRateBPS > 10_000 {
-		return ErrConfigInvalid
+	if err := c.ValidateCatalogFees(); err != nil {
+		return err
 	}
 	for _, kind := range c.AllowedKinds {
 		if !safeKindPattern.MatchString(kind) {
@@ -176,6 +217,10 @@ func validateHTTPSOrigin(raw string) error {
 	return nil
 }
 
+func (p ConfigPatch) conflictingFeeOverrides() bool {
+	return (p.ClearServiceFee && p.ServiceFeeCents != nil) || (p.ClearOpenFee && p.OpenFeeCents != nil)
+}
+
 // ApplyPatch merges non-nil fields from patch onto a copy of c.
 func (c RuntimeConfig) ApplyPatch(patch ConfigPatch) RuntimeConfig {
 	next := c.Clone()
@@ -194,6 +239,19 @@ func (c RuntimeConfig) ApplyPatch(patch ConfigPatch) RuntimeConfig {
 	}
 	if patch.OpenFeeShares != nil {
 		next.OpenFeeShares = *patch.OpenFeeShares
+	}
+	if patch.ClearServiceFee {
+		next.ServiceFeeCents = nil
+	} else if patch.ServiceFeeCents != nil {
+		next.ServiceFeeCents = new(*patch.ServiceFeeCents)
+	}
+	if patch.ClearOpenFee {
+		next.OpenFeeCents = nil
+	} else if patch.OpenFeeCents != nil {
+		next.OpenFeeCents = new(*patch.OpenFeeCents)
+	}
+	if patch.FundingFeeRateBPS != nil {
+		next.FundingFeeRateBPS = new(*patch.FundingFeeRateBPS)
 	}
 	if patch.PaymentFeeRateBPS != nil {
 		next.PaymentFeeRateBPS = *patch.PaymentFeeRateBPS
@@ -447,6 +505,7 @@ func (s *ConfigService) Get(ctx context.Context) (ConfigSnapshot, error) {
 		if onApply != nil {
 			onApply(snap)
 		}
+		snap.Config = snap.Config.Clone()
 		return snap, ErrConfigLoadFailed
 	}
 	s.mu.Lock()
@@ -468,6 +527,9 @@ func (s *ConfigService) Get(ctx context.Context) (ConfigSnapshot, error) {
 func (s *ConfigService) Update(ctx context.Context, patch ConfigPatch) (ConfigSnapshot, error) {
 	if s == nil || s.store == nil {
 		return ConfigSnapshot{}, ErrConfigStoreUnavailable
+	}
+	if patch.conflictingFeeOverrides() {
+		return ConfigSnapshot{}, ErrConfigInvalid
 	}
 	replaceKey := patch.ClearAPIKey || (patch.APIKey != nil && strings.TrimSpace(*patch.APIKey) != "")
 	base, err := s.currentEditableConfig(ctx, replaceKey)
@@ -501,6 +563,9 @@ func (s *ConfigService) Update(ctx context.Context, patch ConfigPatch) (ConfigSn
 		APIKeyEncrypted:               encryptedKey,
 		ProductCode:                   next.ProductCode,
 		OpenFeeShares:                 next.OpenFeeShares,
+		ServiceFeeCents:               next.ServiceFeeCents,
+		OpenFeeCents:                  next.OpenFeeCents,
+		FundingFeeRateBPS:             next.FundingFeeRateBPS,
 		PaymentFeeRateBPS:             next.PaymentFeeRateBPS,
 		MaxCostCents:                  next.MaxCostCents,
 		AllowedKinds:                  append([]string(nil), next.AllowedKinds...),
@@ -550,6 +615,9 @@ func (s *ConfigService) TestConnection(ctx context.Context, patch *ConfigPatch) 
 	}
 	candidate := base.Clone()
 	if patch != nil {
+		if patch.conflictingFeeOverrides() {
+			return nil, ErrConfigInvalid
+		}
 		candidate = candidate.ApplyPatch(*patch)
 	}
 	candidate = candidate.Normalize()
@@ -652,6 +720,9 @@ func rowToNonSecretConfig(row *kafudadomain.Setting) RuntimeConfig {
 		APIBaseURL:                    row.APIBaseURL,
 		ProductCode:                   row.ProductCode,
 		OpenFeeShares:                 row.OpenFeeShares,
+		ServiceFeeCents:               row.ServiceFeeCents,
+		OpenFeeCents:                  row.OpenFeeCents,
+		FundingFeeRateBPS:             row.FundingFeeRateBPS,
 		PaymentFeeRateBPS:             row.PaymentFeeRateBPS,
 		MaxCostCents:                  row.MaxCostCents,
 		AllowedKinds:                  append([]string(nil), row.AllowedKinds...),

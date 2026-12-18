@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	avanfinitycontract "github.com/dujiao-next/internal/modules/avanfinity/contract"
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
 	kafudacontract "github.com/dujiao-next/internal/modules/kafudagpt/contract"
 
@@ -24,12 +25,13 @@ func TestSyncSingleProductSKUMultipleRowsKeepsSingleActive(t *testing.T) {
 	productID := uint(2001)
 
 	inactiveDefault := productdomain.ProductSKU{
-		ProductID:        productID,
-		SKUCode:          productdomain.DefaultSKUCode,
-		PriceAmount:      money.FromDecimal(decimal.NewFromInt(10)),
-		ManualStockTotal: 9,
-		IsActive:         false,
-		SortOrder:        0,
+		ProductID:             productID,
+		SKUCode:               productdomain.DefaultSKUCode,
+		PriceAmount:           money.FromDecimal(decimal.NewFromInt(10)),
+		DirectPaymentEstimate: money.FromDecimal(decimal.NewFromInt(1)),
+		ManualStockTotal:      9,
+		IsActive:              false,
+		SortOrder:             0,
 	}
 	firstActive := productdomain.ProductSKU{
 		ProductID:        productID,
@@ -82,6 +84,9 @@ func TestSyncSingleProductSKUMultipleRowsKeepsSingleActive(t *testing.T) {
 	}
 	if !skus[0].IsActive {
 		t.Fatalf("expected surviving DEFAULT row to be active: %+v", skus[0])
+	}
+	if !skus[0].DirectPaymentEstimate.IsZero() {
+		t.Fatal("single-spec SKU retained an estimated direct payment fee")
 	}
 	if !skus[0].PriceAmount.Equal(targetPrice) || skus[0].ManualStockTotal != 5 {
 		t.Fatalf("unexpected synchronized SKU: %+v", skus[0])
@@ -437,6 +442,57 @@ func TestMinActiveCostPriceSkipsUnknownCostsOnlyForQuefa(t *testing.T) {
 		if got := minActiveCostPrice(rows, kind); !got.IsZero() {
 			t.Fatalf("%s minimum cost = %s", kind, got)
 		}
+	}
+}
+
+func TestDirectSKUPaymentEstimateFollowsCatalogCost(t *testing.T) {
+	svc := NewWriteService(Options{})
+	// 76.776 + 0.76776 rounds to 77.54. Subtracting the displayed fee
+	// of 0.77 would incorrectly leave 76.77 instead of the 76.78 subtotal.
+	total, detail := (money.CatalogCost{
+		BaseUSD: decimal.New(1003, -2), ServiceUSD: decimal.New(20, -2), OpenUSD: decimal.NewFromInt(1),
+		OpenFeeShares: 3, FundingFeeUSD: decimal.New(10, -2), PaymentFeeRateBPS: 100,
+	}).EstimateCNY(7.2)
+	for _, kind := range []string{constants.FulfillmentTypeKafudaGPT, constants.FulfillmentTypeAvanfinity} {
+		t.Run(kind, func(t *testing.T) {
+			repo := newSyncSingleSKURepo(t)
+			options := []kafudacontract.SKUOption{{
+				SKUCode: "PLUS", Plan: "plus", Country: "PH", Available: true, EstimatedCostCNY: &total, CostBreakdown: detail,
+			}}
+			if kind == constants.FulfillmentTypeAvanfinity {
+				options = avanfinityToDirectOptions([]avanfinitycontract.SKUOption{{
+					SKUCode: "PLUS", Plan: "plus", Country: "PH", Available: true, EstimatedCostCNY: &total, CostBreakdown: detail,
+				}})
+			}
+			existing := make(map[uint]productdomain.ProductSKU)
+			save := func(inputs []ProductSKUInput, quotes []kafudacontract.SKUOption, wantCost, wantEstimate string) {
+				t.Helper()
+				prepared, err := prepareDirectSKUs(inputs, existing, quotes)
+				if err != nil {
+					t.Fatal(err)
+				}
+				priceKafudaInputs(nil, prepared, quotes)
+				rows, _, _, err := svc.normalizeProductSKUInputs(prepared, kind, existing)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := svc.applyProductSKUsWithStockGuard(repo, nil, 1, kind, rows); err != nil {
+					t.Fatal(err)
+				}
+				if len(repo.rows) != 1 || repo.rows[0].CostPriceAmount.String() != wantCost || repo.rows[0].DirectPaymentEstimate.String() != wantEstimate {
+					t.Fatalf("wanted cost %s with fee %s, got %+v", wantCost, wantEstimate, repo.rows)
+				}
+				existing[repo.rows[0].ID] = repo.rows[0]
+			}
+			save([]ProductSKUInput{{SKUCode: "PLUS", IsActive: new(true)}}, options, "77.54", "0.76")
+			missing := []kafudacontract.SKUOption{{SKUCode: "PLUS", Plan: "plus", Country: "PH", Available: true}}
+			save(nil, missing, "77.54", "0.76")
+			save(nil, nil, "77.54", "0.76")
+			save([]ProductSKUInput{{SKUCode: "PLUS", CostPriceProvided: true, CostPriceAmount: decimal.NewFromInt(80)}}, missing, "80.00", "0.00")
+			save(nil, options, "77.54", "0.76")
+			options[0].CostBreakdown = nil
+			save(nil, options, "77.54", "0.00")
+		})
 	}
 }
 

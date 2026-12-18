@@ -151,20 +151,42 @@ func TestCatalogSyncIncludesServiceAndConfiguredCardFeesOnceBeforeMarkup(t *test
 		if _, err := module.Catalog.Sync(t.Context()); err != nil {
 			t.Fatal(err)
 		}
-		// (15.37 + 0.20 + 1.00 / 3) × 7.2 = 114.50 CNY, then 0%, 10% or 25% and round up.
-		assertPrices(map[string]int64{"legacy": 115, "default": 126, "custom": 144}, "114.50")
+		// (15.37 + 0.20 + 1.00 / 3 + 0.1537) × 7.2, then 0%, 10% or 25% and round up.
+		assertPrices(map[string]int64{"legacy": 116, "default": 128, "custom": 145}, "115.61")
 	}
-	module.Catalog.ApplyRuntime(module.GatewayRef(), "SELECTED", 1, time.Hour)
+	cfg := kafudaapp.RuntimeConfig{ProductCode: "SELECTED", OpenFeeShares: 1, CatalogTTLSeconds: 3600}
+	module.Catalog.ApplyRuntime(module.GatewayRef(), cfg)
 	if _, err := module.Catalog.Sync(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	assertPrices(map[string]int64{"legacy": 120, "default": 132, "custom": 150}, "119.30")
-	module.Catalog.ApplyRuntime(module.GatewayRef(), "ABSENT", 3, time.Hour)
+	assertPrices(map[string]int64{"legacy": 121, "default": 133, "custom": 151}, "120.41")
+	cfg.ServiceFeeCents, cfg.OpenFeeCents = new(int64(30)), new(int64(90))
+	cfg.OpenFeeShares, cfg.FundingFeeRateBPS, cfg.PaymentFeeRateBPS = 3, new(200), 150
+	module.Catalog.ApplyRuntime(module.GatewayRef(), cfg)
+	assertPrices(map[string]int64{"legacy": 121, "default": 133, "custom": 151}, "120.41")
+	for range 2 {
+		if _, err := module.Catalog.Sync(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		// (15.37 + .30 + .90/3 + 15.37 × 2%) × 7.2 × 1.015 = 118.96.
+		assertPrices(map[string]int64{"legacy": 119, "default": 131, "custom": 149}, "118.96")
+	}
+	cfg.ProductCode = "ABSENT"
+	module.Catalog.ApplyRuntime(module.GatewayRef(), cfg)
 	incomplete, err := module.Catalog.Sync(t.Context())
 	if err != nil || !incomplete.Options[0].FeesIncomplete || incomplete.Options[0].EstimatedCostCNY != nil {
 		t.Fatalf("missing card must leave the new estimate blank: %+v, %v", incomplete, err)
 	}
-	assertPrices(map[string]int64{"legacy": 120, "default": 132, "custom": 150}, "119.30")
+	assertPrices(map[string]int64{"legacy": 119, "default": 131, "custom": 149}, "118.96")
+	var skus []productdomain.ProductSKU
+	if err := db.Find(&skus).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, sku := range skus {
+		if sku.DirectPaymentEstimate.String() != "1.76" {
+			t.Fatalf("missing quote must retain the last pricing fee for order accounting: %+v", sku)
+		}
+	}
 }
 
 func TestCatalogSyncUpdatesKafudaPricesAndKeepsLastGoodSnapshotOnFailure(t *testing.T) {
@@ -173,25 +195,25 @@ func TestCatalogSyncUpdatesKafudaPricesAndKeepsLastGoodSnapshotOnFailure(t *test
 	fx := &pricingFX{}
 	store := &pricedCatalogStore{Store: kafudastore.New(db), db: db}
 	catalog := kafudaapp.NewCatalogService(store, gateway, kafudadomain.DefaultProfile, time.Hour).WithPricingFX(fx)
-	catalog.ApplyRuntime(gateway, "CARD", 3, time.Hour)
+	catalog.ApplyRuntime(gateway, kafudaapp.RuntimeConfig{ProductCode: "CARD", OpenFeeShares: 3, CatalogTTLSeconds: 3600})
 	if _, err := catalog.Sync(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	original := map[string]int64{"legacy": 101, "default": 111, "custom": 126}
-	assertPrices(original, "100.22")
+	original := map[string]int64{"legacy": 102, "default": 112, "custom": 127}
+	assertPrices(original, "101.23")
 	// The new estimate changes the cost but not any of the rounded sales.
 	gateway.usdCents = 1394
 	if _, err := catalog.Sync(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	assertPrices(original, "100.37")
+	assertPrices(original, "101.37")
 	gateway.usdCents = 694
 	second, err := catalog.Sync(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]int64{"legacy": 50, "default": 55, "custom": 63}
-	assertPrices(want, "49.97")
+	want := map[string]int64{"legacy": 51, "default": 56, "custom": 64}
+	assertPrices(want, "50.47")
 
 	assertSnapshot := func() {
 		t.Helper()
@@ -199,7 +221,7 @@ func TestCatalogSyncUpdatesKafudaPricesAndKeepsLastGoodSnapshotOnFailure(t *test
 		if err != nil || cached == nil || !cached.SyncedAt.Equal(second.SyncedAt) {
 			t.Fatalf("last good snapshot not retained: %+v, %v", cached, err)
 		}
-		assertPrices(want, "49.97")
+		assertPrices(want, "50.47")
 	}
 
 	fx.err = errors.New("exchange rates unavailable")

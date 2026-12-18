@@ -157,8 +157,11 @@ describe('AvanfinityDirectConfig', () => {
     expect(host.textContent).toContain('192.00')
   })
 
-  it('displays the saved estimate, prevents concurrent writes and removes the fee column after saving zero', async () => {
+  it('keeps the actual snapshot payment fee and total after saving zero and prevents concurrent writes', async () => {
     adminAPI.getAvanfinityDirectConfig.mockResolvedValue(configFixture({ payment_fee_rate_bps: 100 }))
+    const original = catalogFixture(187.36)
+    Object.assign(original.data.data.options[0]!, { cost_breakdown: { payment_fee_rate_bps: 100, payment_fee_cny: '1.86' } })
+    adminAPI.getAvanfinityDirectCatalog.mockResolvedValue(original)
     let finish!: (response: ReturnType<typeof configFixture>) => void
     adminAPI.updateAvanfinityDirectConfig.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
     await mountConfig()
@@ -179,8 +182,9 @@ describe('AvanfinityDirectConfig', () => {
     expect(snapshot.textContent).toContain('187.36 CNY')
     finish(configFixture({ payment_fee_rate_bps: 0 }))
     await flush()
-    expect(snapshot.querySelectorAll('thead th')).toHaveLength(10)
-    expect(snapshot.textContent).toContain('185.50 CNY')
+    expect(snapshot.querySelectorAll('thead th')).toHaveLength(11)
+    expect(snapshot.textContent).toContain('187.36 CNY')
+    expect(snapshot.textContent).toContain(i18n.global.t('kafuda.config.catalog.paymentFee', { rate: 1 }))
     expect(input.value).toBe('0.00')
     expect(adminAPI.syncAvanfinityDirectCatalog).not.toHaveBeenCalled()
   })
@@ -229,8 +233,8 @@ describe('AvanfinityDirectConfig', () => {
     hasPermission.mockImplementation(permission => permission !== 'PUT:/admin/avanfinity/direct/config')
     adminAPI.getAvanfinityDirectConfig.mockResolvedValue(configFixture({ open_fee_shares: 1, payment_fee_rate_bps: 100 }))
     await mountConfig()
-    expect(host.querySelector('#catalog-payment-fee')).toBeNull()
-    expect(host.textContent).toContain('187.36 CNY')
+    expect(host.querySelector<HTMLInputElement>('#catalog-payment-fee')!.disabled).toBe(true)
+    expect(host.textContent).toContain('185.50 CNY')
     const choices = host.querySelectorAll<HTMLButtonElement>('#avanfinity-open-fee-shares [role="radio"]')
     expect(choices[0]!.getAttribute('aria-checked')).toBe('true')
     expect([...choices].every(choice => choice.disabled)).toBe(true)
@@ -242,6 +246,7 @@ describe('AvanfinityDirectConfig', () => {
     const option = catalogFixture().data.data.options[0]!
     const cost = {
       base_cny: '140.72', service_fee_cny: '0.00', open_fee_cny: '2.14', funding_fee_cny: '1.06',
+      funding_amount_usd: '22.55', funding_fee_rate_bps: 125.7,
       fx_amount: '19.54416048', fx_currency: 'USD', fx_rate: 7.20000012,
       fx_source: 'ExchangeRate-API', fx_updated_at: updated,
     }
@@ -260,14 +265,14 @@ describe('AvanfinityDirectConfig', () => {
     expect(snapshot.textContent?.match(/1 USD = 7\.2000001 CNY/g)).toHaveLength(1)
     expect(snapshot.querySelector('[title="1 USD = 7.20000012 CNY"]')).not.toBeNull()
     expect(snapshot.textContent).not.toContain('1 PHP =')
-    expect(snapshot.textContent).not.toContain(i18n.global.t('kafuda.config.catalog.legacyCost'))
+    expect(snapshot.textContent).toContain(i18n.global.t('kafuda.config.catalog.legacyCost'))
     const rows = snapshot.querySelectorAll('tbody tr')
     expect(rows[0]!.textContent).toContain('982.14 PHP')
     expect(rows[0]!.textContent).toContain('19.54416048 USD')
     expect(rows[1]!.textContent).toContain('19.54 USD')
     expect(rows[1]!.textContent).toContain('19.54416048 USD')
     const cells = (index: number) => [...rows[index]!.querySelectorAll('td')].map(cell => cell.textContent?.trim())
-    expect(cells(0).slice(4, 9)).toEqual(['140.72', '0.00', `2.14 ${i18n.global.t('kafuda.config.catalog.fullOpenFee')}`, '1.06', '143.93 CNY'])
+    expect(cells(0).slice(4, 9)).toEqual(['140.72', '0.00', `2.14 ${i18n.global.t('kafuda.config.catalog.fullOpenFee')}`, '1.06 22.55 USD × 1.257%', '143.93 CNY'])
     expect(cells(2).slice(3, 9)).toEqual(['—', '—', '—', '—', '—', '—'])
   })
 

@@ -17,17 +17,13 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-type catalogPricing struct {
-	productCode   string
-	openFeeShares int
-}
-
 type CatalogService struct {
+	autoSyncConfig *ConfigService
 	store          kafudacontract.Store
 	fxRates        kafudacontract.FXRateProvider
 	configMu       sync.RWMutex
 	gateway        kafudacontract.Gateway
-	pricing        catalogPricing
+	pricing        RuntimeConfig
 	profile        string
 	ttl            time.Duration
 	refreshMu      sync.Mutex
@@ -46,14 +42,18 @@ func (s *CatalogService) WithPricingFX(provider kafudacontract.FXRateProvider) *
 }
 
 // ApplyRuntime swaps the gateway, card pricing policy and cache TTL together.
-func (s *CatalogService) ApplyRuntime(gateway kafudacontract.Gateway, productCode string, openFeeShares int, ttl time.Duration) {
+func (s *CatalogService) ApplyRuntime(gateway kafudacontract.Gateway, cfg RuntimeConfig) {
 	if s == nil {
 		return
 	}
 	s.configMu.Lock()
 	s.gateway = gateway
-	s.pricing = catalogPricing{productCode: strings.TrimSpace(productCode), openFeeShares: openFeeShares}
-	s.ttl = ttl
+	s.pricing = RuntimeConfig{
+		ProductCode: strings.TrimSpace(cfg.ProductCode), OpenFeeShares: cfg.OpenFeeShares,
+		ServiceFeeCents: cfg.ServiceFeeCents, OpenFeeCents: cfg.OpenFeeCents,
+		FundingFeeRateBPS: cfg.FundingFeeRateBPS, PaymentFeeRateBPS: cfg.PaymentFeeRateBPS,
+	}.Clone()
+	s.ttl = cfg.CatalogTTL()
 	s.configMu.Unlock()
 	if s.refreshMu.TryLock() {
 		s.nextRefresh = time.Time{}
@@ -62,11 +62,27 @@ func (s *CatalogService) ApplyRuntime(gateway kafudacontract.Gateway, productCod
 	}
 }
 
-func (s *CatalogService) runtime() (kafudacontract.Gateway, catalogPricing, time.Duration) {
+func (s *CatalogService) runtime() (kafudacontract.Gateway, RuntimeConfig, time.Duration) {
 	s.configMu.RLock()
 	gateway, pricing, ttl := s.gateway, s.pricing, s.ttl
 	s.configMu.RUnlock()
 	return gateway, pricing, ttl
+}
+
+// WithAutoSyncConfig binds the same settings used by the admin sync. Only
+// reload them when a scheduled or on-demand refresh is actually due.
+func (s *CatalogService) WithAutoSyncConfig(config *ConfigService) *CatalogService {
+	s.autoSyncConfig = config
+	return s
+}
+
+func (s *CatalogService) syncAutomatic(ctx context.Context) (*kafudadomain.Catalog, error) {
+	if s.autoSyncConfig != nil {
+		if _, err := s.autoSyncConfig.Get(ctx); err != nil {
+			return nil, err
+		}
+	}
+	return s.Sync(ctx)
 }
 
 func (s *CatalogService) Cached(ctx context.Context) (*kafudadomain.Catalog, error) {
@@ -133,7 +149,7 @@ func (s *CatalogService) RefreshBeforeExpiryResult(ctx context.Context, interval
 		s.nextRefresh = catalog.ExpiresAt.Add(-lead)
 		return nil, nil
 	}
-	synced, err := s.Sync(ctx)
+	synced, err := s.syncAutomatic(ctx)
 	if err != nil {
 		s.applyRateLimitBackoff(err)
 		return nil, err
@@ -172,7 +188,7 @@ func (s *CatalogService) RefreshOnInterval(ctx context.Context, interval time.Du
 			return nil, nil
 		}
 	}
-	synced, err := s.Sync(ctx)
+	synced, err := s.syncAutomatic(ctx)
 	if err != nil {
 		s.applyRateLimitBackoff(err)
 		return nil, err
@@ -213,7 +229,7 @@ func (s *CatalogService) SyncOnDemand(ctx context.Context, minInterval time.Dura
 			return nil, nil
 		}
 	}
-	synced, err := s.Sync(ctx)
+	synced, err := s.syncAutomatic(ctx)
 	if err != nil {
 		s.applyRateLimitBackoff(err)
 		return nil, err
@@ -343,40 +359,19 @@ func defaultCurrencyExponent(code string) int {
 	}
 }
 
-// Only the estimated opening fee is shared. Keep the plan and service fee
-// whole, and divide after conversion so a third of a dollar retains precision.
-func autoCardCost(planCents, serviceCents, openCents int64, shares int, usdRate float64) (float64, *money.CostBreakdown) {
-	if usdRate <= 0 || math.IsNaN(usdRate) || math.IsInf(usdRate, 0) {
-		return 0, nil
-	}
-	base := decimal.New(planCents, -2)
-	service := decimal.New(serviceCents, -2)
-	open := decimal.New(openCents, -2)
-	rate := decimal.NewFromFloat(usdRate)
-	n := decimal.NewFromInt(int64(shares))
-	total, _ := base.Add(service).Mul(n).Add(open).Mul(rate).DivRound(n, 2).Float64()
-	if total <= 0 || math.IsInf(total, 0) {
-		return 0, nil
-	}
-	return total, &money.CostBreakdown{
-		BaseCNY:       money.FromDecimal(base.Mul(rate)),
-		ServiceFeeCNY: new(money.FromDecimal(service.Mul(rate))),
-		OpenFeeCNY:    new(money.FromDecimal(open.Mul(rate).DivRound(n, 2))),
-		OpenFeeShares: shares,
-		FXCurrency:    "USD",
-		FXAmount:      base.StringFixed(2),
-		FXRate:        usdRate,
-	}
-}
-
-func (s *CatalogService) collectCosts(ctx context.Context, catalog *kafudadomain.Catalog, pricing catalogPricing) error {
+func (s *CatalogService) collectCosts(ctx context.Context, catalog *kafudadomain.Catalog, pricing RuntimeConfig) error {
 	if !catalog.Enabled {
 		return nil
 	}
-	if pricing.openFeeShares < 1 || pricing.openFeeShares > 3 {
+	if pricing.OpenFeeShares < 1 || pricing.OpenFeeShares > 3 || pricing.ValidateCatalogFees() != nil {
 		return ErrConfigInvalid
 	}
-	card := allowedCard(catalog, pricing.productCode)
+	card := allowedCard(catalog, pricing.ProductCode)
+	open := pricing.OpenFeeCents
+	if open == nil && card != nil {
+		open = card.OpenFeeCents
+	}
+	fundingBPS := pricing.FundingRateBPS()
 	var rates map[string]float64
 	var updatedAt time.Time
 	for i := range catalog.Options {
@@ -384,7 +379,11 @@ func (s *CatalogService) collectCosts(ctx context.Context, catalog *kafudadomain
 		if !option.Available {
 			continue
 		}
-		if card == nil || card.OpenFeeCents == nil || option.ServicePriceCents == nil {
+		service := pricing.ServiceFeeCents
+		if service == nil {
+			service = option.ServicePriceCents
+		}
+		if card == nil || open == nil || service == nil {
 			// Keep the current card restrictions, but never reprice using a partial cost.
 			option.FeesIncomplete = true
 			continue
@@ -396,15 +395,26 @@ func (s *CatalogService) collectCosts(ctx context.Context, catalog *kafudadomain
 				return kafudacontract.ErrCatalogFXUnavailable
 			}
 		}
-		shares := pricing.openFeeShares
+		shares := pricing.OpenFeeShares
 		if option.Product == "gpt_credits" {
 			// Credits are not counted towards a card's subscription allowance.
 			shares = 1
 		}
-		cost, detail := autoCardCost(*option.EstimatedUSDCents, *option.ServicePriceCents, *card.OpenFeeCents, shares, rates["USD"])
+		// The live auto_card.load_cents is only available at checkout. Estimate
+		// the deposit for the fee without treating unused card balance as spend.
+		plan := *option.EstimatedUSDCents
+		funding := decimal.New(max(plan, card.MinAmountCents), -2)
+		cost, detail := (money.CatalogCost{
+			BaseUSD: decimal.New(plan, -2), ServiceUSD: decimal.New(*service, -2),
+			OpenUSD: decimal.New(*open, -2), OpenFeeShares: shares,
+			FundingFeeUSD:     funding.Mul(decimal.New(int64(fundingBPS), -4)),
+			PaymentFeeRateBPS: pricing.PaymentFeeRateBPS,
+		}).EstimateCNY(rates["USD"])
 		if detail == nil {
 			return kafudacontract.ErrCatalogFXUnavailable
 		}
+		detail.FundingAmountUSD = funding.StringFixed(2)
+		detail.FundingFeeRateBPS = new(float64(fundingBPS))
 		detail.SetFXMetadata(s.fxRates, updatedAt)
 		option.CostBreakdown = detail
 		option.EstimatedCostCNY = &cost

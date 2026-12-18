@@ -5,6 +5,7 @@ package money
 import (
 	"database/sql/driver"
 	"encoding/json"
+	"math"
 	"time"
 
 	"github.com/shopspring/decimal"
@@ -18,16 +19,69 @@ type Amount struct {
 // CostBreakdown records the conversion used by a cost estimate. The total is
 // rounded independently of these display amounts. A nil fee was not applied.
 type CostBreakdown struct {
-	BaseCNY       Amount     `json:"base_cny"`
-	ServiceFeeCNY *Amount    `json:"service_fee_cny,omitempty"`
-	OpenFeeCNY    *Amount    `json:"open_fee_cny,omitempty"`
-	OpenFeeShares int        `json:"open_fee_shares,omitempty"`
-	FundingFeeCNY *Amount    `json:"funding_fee_cny,omitempty"`
-	FXCurrency    string     `json:"fx_currency"`
-	FXAmount      string     `json:"fx_amount"`
-	FXRate        float64    `json:"fx_rate"`
-	FXSource      string     `json:"fx_source,omitempty"`
-	FXUpdatedAt   *time.Time `json:"fx_updated_at,omitempty"`
+	BaseCNY           Amount     `json:"base_cny"`
+	ServiceFeeCNY     *Amount    `json:"service_fee_cny,omitempty"`
+	OpenFeeCNY        *Amount    `json:"open_fee_cny,omitempty"`
+	OpenFeeShares     int        `json:"open_fee_shares,omitempty"`
+	FundingFeeCNY     *Amount    `json:"funding_fee_cny,omitempty"`
+	FundingAmountUSD  string     `json:"funding_amount_usd,omitempty"`
+	FundingFeeRateBPS *float64   `json:"funding_fee_rate_bps,omitempty"`
+	SubtotalCNY       *Amount    `json:"subtotal_cny,omitempty"`
+	PaymentFeeCNY     *Amount    `json:"payment_fee_cny,omitempty"`
+	PaymentFeeRateBPS *int       `json:"payment_fee_rate_bps,omitempty"`
+	FXCurrency        string     `json:"fx_currency"`
+	FXAmount          string     `json:"fx_amount"`
+	FXRate            float64    `json:"fx_rate"`
+	FXSource          string     `json:"fx_source,omitempty"`
+	FXUpdatedAt       *time.Time `json:"fx_updated_at,omitempty"`
+}
+
+// CatalogCost contains the effective supplier fees for one catalog quote.
+// Only OpenUSD is shared across subscriptions.
+type CatalogCost struct {
+	BaseUSD, ServiceUSD, OpenUSD, FundingFeeUSD decimal.Decimal
+	OpenFeeShares, PaymentFeeRateBPS            int
+}
+
+// EstimateCNY applies the channel fee once to the subtotal, before SKU markup.
+// Keep the divisor until the final rounding, even for thirds of an opening fee.
+func (c CatalogCost) EstimateCNY(usdRate float64) (float64, *CostBreakdown) {
+	if usdRate <= 0 || math.IsNaN(usdRate) || math.IsInf(usdRate, 0) ||
+		!c.BaseUSD.IsPositive() || c.ServiceUSD.IsNegative() || c.OpenUSD.IsNegative() || c.FundingFeeUSD.IsNegative() ||
+		c.OpenFeeShares < 1 || c.OpenFeeShares > 3 || c.PaymentFeeRateBPS < 0 || c.PaymentFeeRateBPS > 10_000 {
+		return 0, nil
+	}
+	rate := decimal.NewFromFloat(usdRate)
+	n := decimal.NewFromInt(int64(c.OpenFeeShares))
+	subtotal := c.BaseUSD.Add(c.ServiceUSD).Add(c.FundingFeeUSD).Mul(n).Add(c.OpenUSD).Mul(rate)
+	payment := subtotal.Mul(decimal.New(int64(c.PaymentFeeRateBPS), -4))
+	total, _ := subtotal.Add(payment).DivRound(n, 2).Float64()
+	if total <= 0 || math.IsInf(total, 0) {
+		return 0, nil
+	}
+	return total, &CostBreakdown{
+		BaseCNY:           FromDecimal(c.BaseUSD.Mul(rate)),
+		ServiceFeeCNY:     new(FromDecimal(c.ServiceUSD.Mul(rate))),
+		OpenFeeCNY:        new(FromDecimal(c.OpenUSD.Mul(rate).DivRound(n, 2))),
+		OpenFeeShares:     c.OpenFeeShares,
+		FundingFeeCNY:     new(FromDecimal(c.FundingFeeUSD.Mul(rate))),
+		SubtotalCNY:       new(FromDecimal(subtotal.DivRound(n, 2))),
+		PaymentFeeCNY:     new(FromDecimal(payment.DivRound(n, 2))),
+		PaymentFeeRateBPS: new(c.PaymentFeeRateBPS),
+		FXCurrency:        "USD",
+		FXAmount:          c.BaseUSD.StringFixed(2),
+		FXRate:            usdRate,
+	}
+}
+
+// PaymentEstimate returns the part of the rounded SKU cost to exclude when
+// accounting for actual channel fees. The displayed fee may differ by one cent.
+func (b *CostBreakdown) PaymentEstimate(total decimal.Decimal) Amount {
+	if b == nil || b.PaymentFeeRateBPS == nil || *b.PaymentFeeRateBPS <= 0 ||
+		b.SubtotalCNY == nil || b.SubtotalCNY.IsNegative() || total.LessThan(b.SubtotalCNY.Decimal) {
+		return FromDecimal(decimal.Zero)
+	}
+	return FromDecimal(total.Sub(b.SubtotalCNY.Decimal))
 }
 
 // SetFXMetadata captures the provider's publication time, not the catalog sync time.

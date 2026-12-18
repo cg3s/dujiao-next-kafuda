@@ -138,7 +138,7 @@ describe('KafudaDirect', () => {
     expect(snapshot.textContent).not.toContain('kafuda.config.catalog.legacyCost')
   })
 
-  it('updates the displayed fee alone and preserves drafts and the last confirmed estimate on error', async () => {
+  it('preserves the old snapshot and merchant draft when saving a rate, and applies the new total only on sync', async () => {
     const config = { configured: true, payment_fee_rate_bps: 0, product_code: 'CURRENT' }
     const option = { sku_code: 'PLUS-PH', plan: 'plus', country: 'PH', available: true }
     api.getKafudaConfig.mockResolvedValue({ data: { data: config } })
@@ -173,8 +173,8 @@ describe('KafudaDirect', () => {
     expect(api.updateKafudaConfig).toHaveBeenCalledExactlyOnceWith({ payment_fee_rate_bps: 60 })
     expect(merchant.value).toBe('UNSAVED')
     expect(api.syncKafudaCatalog).not.toHaveBeenCalled()
-    expect(cells(1).slice(8, 10)).toEqual(['0.74', '124.19 CNY'])
-    expect(cells(2).slice(8, 10)).toEqual(['—', '—'])
+    expect(cells(1)[8]).toBe('123.45 CNY')
+    expect(cells(2)[8]).toBe('—')
 
     api.updateKafudaConfig.mockRejectedValueOnce(new Error('Rate update failed'))
     await enter('100')
@@ -182,12 +182,20 @@ describe('KafudaDirect', () => {
     await flush()
     expect(api.updateKafudaConfig).toHaveBeenLastCalledWith({ payment_fee_rate_bps: 10000 })
     expect(notify.notifyError).toHaveBeenCalledWith('Rate update failed')
-    expect(cells(1)[9]).toBe('124.19 CNY')
+    expect(cells(1)[8]).toBe('123.45 CNY')
     findButton('kafuda.config.actions.save')!.click()
     await flush()
     const payload = api.updateKafudaConfig.mock.lastCall![0]
     expect(payload.product_code).toBe('UNSAVED')
     expect(payload).not.toHaveProperty('payment_fee_rate_bps')
+    api.syncKafudaCatalog.mockResolvedValue({ data: { data: { options: [
+      { ...option, estimated_cost_cny: 124.19, cost_breakdown: { payment_fee_rate_bps: 60, payment_fee_cny: '0.74' } },
+      { ...option, sku_code: 'PLUS-JP', country: 'JP' },
+    ] } } })
+    findButton('kafuda.config.actions.syncCatalog')!.click()
+    await flush()
+    expect(cells(1).slice(8, 10)).toEqual(['0.74', '124.19 CNY'])
+    expect(cells(2).slice(8, 10)).toEqual(['—', '—'])
   })
 
   it('uses only actual conversion currencies, folds long rate lists and marks unapplied fees', async () => {
@@ -237,6 +245,26 @@ describe('KafudaDirect', () => {
     const costs = [...snapshot.querySelectorAll('tbody tr')].map(tr =>
       [...tr.querySelectorAll('td')].slice(4, 9).map(cell => cell.textContent?.trim()))
     expect(costs).toEqual([['110.66', '1.44', '7.20 kafuda.config.catalog.fullOpenFee', '—', '119.30 CNY'], ['—', '—', '—', '—', '—']])
+  })
+
+  it('shows the snapshot funding principal and rate only when the funding fee is present', async () => {
+    api.getKafudaConfig.mockResolvedValue({ data: { data: { configured: true, payment_fee_rate_bps: 60 } } })
+    const row = { plan: 'go', label: 'Go', country: 'PH', available: true }
+    const cost = { fx_currency: 'USD', fx_amount: '4.70', fx_rate: 7.2, funding_amount_usd: '10.00', funding_fee_rate_bps: 100 }
+    api.getKafudaCatalog.mockResolvedValue({ data: { data: {
+      stale: false, enabled: true, options: [
+        { ...row, sku_code: 'GO-PH', cost_breakdown: { ...cost, funding_fee_cny: '0.72' } },
+        { ...row, sku_code: 'GO-US', country: 'US', cost_breakdown: cost },
+        { ...row, sku_code: 'GO-CL', country: 'CL', cost_breakdown: { ...cost, funding_fee_cny: '0.00', funding_fee_rate_bps: 0 } },
+        { ...row, sku_code: 'GO-EG', country: 'EG', cost_breakdown: { ...cost, funding_fee_cny: '0.90', funding_fee_rate_bps: 125 } },
+      ],
+    } } })
+    await mountPage()
+    const cells = host.querySelectorAll('section[aria-labelledby="kafuda-catalog-title"] tbody tr td:nth-child(8)')
+    expect(cells[0]!.textContent?.trim()).toBe('0.72 10.00 USD × 1%')
+    expect(cells[1]!.textContent?.trim()).toBe('—')
+    expect(cells[2]!.textContent?.trim()).toBe('0.00 10.00 USD × 0%')
+    expect(cells[3]!.textContent?.trim()).toBe('0.90 10.00 USD × 1.25%')
   })
 
   it('saves the selected share count and shows the actual per-row fee until the next sync', async () => {

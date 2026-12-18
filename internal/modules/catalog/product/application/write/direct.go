@@ -11,6 +11,7 @@ import (
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
 	kafudacontract "github.com/dujiao-next/internal/modules/kafudagpt/contract"
 	quefa "github.com/dujiao-next/internal/modules/quefa/contract"
+	"github.com/dujiao-next/internal/shared/money"
 	"github.com/shopspring/decimal"
 )
 
@@ -95,6 +96,7 @@ func avanfinityToDirectOptions(options []avanfinitycontract.SKUOption) []kafudac
 			Currency:            opt.Currency,
 			EstimatedLocalMinor: opt.EstimatedLocalMinor,
 			EstimatedCostCNY:    opt.EstimatedCostCNY,
+			CostBreakdown:       opt.CostBreakdown,
 			LocalExponent:       opt.LocalExponent,
 			Available:           opt.Available,
 			CatalogRevision:     opt.CatalogRevision,
@@ -219,6 +221,7 @@ func prepareDirectSKUs(inputs []ProductSKUInput, existing map[uint]productdomain
 			active = old.IsActive && old.DirectCatalogRevision == option.CatalogRevision
 			item.ID, item.SKUCode, item.PriceAmount, item.CostPriceAmount = old.ID, old.SKUCode, old.PriceAmount.Decimal, old.CostPriceAmount.Decimal
 			item.CostPriceProvided, item.SortOrder = old.DirectCostConfigured, old.SortOrder
+			item.directPaymentEstimate = old.DirectPaymentEstimate
 			item.DirectMarkupPercent = old.DirectMarkupPercent
 		}
 		var inputSpec map[string]interface{}
@@ -239,6 +242,10 @@ func prepareDirectSKUs(inputs []ProductSKUInput, existing map[uint]productdomain
 				item.SortOrder = input.SortOrder
 			}
 			if input.CostPriceProvided {
+				// A changed manual fallback cost does not include the old catalog fee.
+				if !input.CostPriceAmount.Round(2).Equal(item.CostPriceAmount) {
+					item.directPaymentEstimate = money.Amount{}
+				}
 				item.CostPriceAmount, item.CostPriceProvided = input.CostPriceAmount, true
 			}
 			if input.IsActive != nil {
@@ -290,7 +297,14 @@ func prepareDirectSKUs(inputs []ProductSKUInput, existing map[uint]productdomain
 			}
 		}
 		input := provided[key]
-		result = append(result, ProductSKUInput{DirectMarkupPercent: input.DirectMarkupPercent, DirectMarkupPercentSet: input.DirectMarkupPercentSet, AffiliateRatePercent: input.AffiliateRatePercent, AffiliateRatePercentSet: input.AffiliateRatePercentSet, ID: old.ID, SKUCode: code, SpecValuesJSON: spec, PriceAmount: old.PriceAmount.Decimal, CostPriceAmount: old.CostPriceAmount.Decimal, CostPriceProvided: old.DirectCostConfigured, DirectCatalogRevision: &revision, IsActive: &active, SortOrder: sortOrder})
+		result = append(result, ProductSKUInput{
+			DirectMarkupPercent: input.DirectMarkupPercent, DirectMarkupPercentSet: input.DirectMarkupPercentSet,
+			AffiliateRatePercent: input.AffiliateRatePercent, AffiliateRatePercentSet: input.AffiliateRatePercentSet,
+			ID: old.ID, SKUCode: code, SpecValuesJSON: spec, PriceAmount: old.PriceAmount.Decimal,
+			CostPriceAmount: old.CostPriceAmount.Decimal, CostPriceProvided: old.DirectCostConfigured,
+			directPaymentEstimate: old.DirectPaymentEstimate, DirectCatalogRevision: &revision,
+			IsActive: &active, SortOrder: sortOrder,
+		})
 		seen[key] = true
 	}
 	for key := range provided {
@@ -317,6 +331,7 @@ func priceKafudaInputs(rule *productdomain.DirectPricing, inputs []ProductSKUInp
 		if cost, ok := costs[key]; ok {
 			// The catalog locked for this write takes precedence over stale form values.
 			input.CostPriceAmount, input.CostPriceProvided = cost, true
+			input.directPaymentEstimate = optionsByKey[key].CostBreakdown.PaymentEstimate(cost)
 			input.PriceAmount = rule.Price(cost, decimal.Zero, input.DirectMarkupPercent)
 		} else if opt, ok := optionsByKey[key]; ok && opt.Available && opt.AutomaticPricing && input.CostPriceProvided && input.CostPriceAmount.IsPositive() {
 			input.PriceAmount = rule.Price(input.CostPriceAmount, decimal.Zero, input.DirectMarkupPercent)

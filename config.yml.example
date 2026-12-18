@@ -55,7 +55,10 @@ kafuda_gpt:
   api_key: ""
   product_code: ""                     # 从 catalog 确认可用于目标地区的卡头
   open_fee_shares: 3                   # 订阅估价按 1–3 个账号分摊开卡费，不改变实际开卡及止损
-  payment_fee_rate_bps: 0              # 目录综合成本展示用的支付手续费率，0–10000 基点（100 = 1%），不影响售价及实际收款
+  # service_fee_cents: 20              # 每笔服务费估值（美分），默认跟随套餐报价，可设为 0
+  # open_fee_cents: 100                # 每张卡开卡费估值（美分），默认跟随所选卡头，分摊前金额
+  funding_fee_rate_bps: 100            # 直充目录卡充值手续费率，100 = 1%，可设为 0
+  payment_fee_rate_bps: 0              # 付款手续费率，0–10000 基点（100 = 1%），下次同步计入 SKU 成本和自动售价，不改变实际收款费率
   max_cost_cents: 0                     # USD cents，服务费 + 开卡费 + 新卡充值的总上限
   allowed_kinds: [new]                  # 仅接受已验证业务类型；升级等能力须单独确认
   sales_enabled: false                 # 仅控制新购，关停后仍处理已付订单

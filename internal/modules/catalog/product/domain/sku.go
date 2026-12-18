@@ -25,6 +25,7 @@ type ProductSKU struct {
 	PriceAmount           money.Amount     `gorm:"type:decimal(20,2);not null;default:0" json:"price_amount"`                                  // SKU价格
 	CostPriceAmount       money.Amount     `gorm:"type:decimal(20,2);not null;default:0" json:"cost_price_amount"`                             // 成本价
 	DirectCostConfigured  bool             `gorm:"not null;default:false" json:"direct_cost_configured,omitempty"`                             // 直充成本已从目录同步或由管理员确认
+	DirectPaymentEstimate money.Amount     `gorm:"type:decimal(20,2);not null;default:0" json:"-"`                                             // 直充定价中的预估付款手续费，订单核算另计实际渠道费
 	ManualStockTotal      int              `gorm:"not null;default:0" json:"manual_stock_total"`                                               // 手动剩余库存（-1 表示无限库存，>=0 表示当前可售数量）
 	ManualStockLocked     int              `gorm:"not null;default:0" json:"manual_stock_locked"`                                              // 手动库存占用量（待支付）
 	ManualStockSold       int              `gorm:"not null;default:0" json:"manual_stock_sold"`                                                // 手动库存已售量（支付成功后累加）

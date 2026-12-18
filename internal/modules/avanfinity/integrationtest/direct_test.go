@@ -163,8 +163,11 @@ func TestDirectFeeConfig(t *testing.T) {
 	router := gin.New()
 	avanfinityhttp.RegisterDirectAdminRoutes(router.Group("/admin"), &avanfinityhttp.DirectAdminHandler{Config: svc})
 	type feeConfig struct {
-		OpenFeeShares     int  `json:"open_fee_shares"`
-		PaymentFeeRateBPS *int `json:"payment_fee_rate_bps"`
+		OpenFeeShares     int    `json:"open_fee_shares"`
+		ServiceFeeCents   *int64 `json:"service_fee_cents"`
+		OpenFeeCents      *int64 `json:"open_fee_cents"`
+		FundingFeeRateBPS *int   `json:"funding_fee_rate_bps"`
+		PaymentFeeRateBPS *int   `json:"payment_fee_rate_bps"`
 	}
 	request := func(method, payload string, expectedCode int) feeConfig {
 		t.Helper()
@@ -178,24 +181,42 @@ func TestDirectFeeConfig(t *testing.T) {
 		require.Equal(t, expectedCode, body.Code)
 		return body.Data
 	}
-	require.Equal(t, feeConfig{3, new(0)}, request("GET", "", response.CodeOK))
-	require.Equal(t, feeConfig{2, new(0)}, request("PUT", `{"open_fee_shares":2}`, response.CodeOK))
-	require.Equal(t, feeConfig{2, new(10_000)}, request("PUT", `{"payment_fee_rate_bps":10000}`, response.CodeOK))
-	require.Equal(t, feeConfig{2, new(65)}, request("PUT", `{"payment_fee_rate_bps":65}`, response.CodeOK))
-	require.Equal(t, feeConfig{2, new(65)}, request("PUT", `{"max_cost_cents":3000}`, response.CodeOK))
+	want := feeConfig{OpenFeeShares: 3, PaymentFeeRateBPS: new(0)}
+	require.Equal(t, want, request("GET", "", response.CodeOK))
+	want.ServiceFeeCents, want.OpenFeeCents, want.FundingFeeRateBPS = i64(0), i64(0), new(0)
+	require.Equal(t, want, request("PUT", `{"service_fee_cents":0,"open_fee_cents":0,"funding_fee_rate_bps":0}`, response.CodeOK))
+	require.Equal(t, want, request("GET", "", response.CodeOK))
+	want.OpenFeeShares = 2
+	require.Equal(t, want, request("PUT", `{"open_fee_shares":2}`, response.CodeOK))
+	want.PaymentFeeRateBPS = new(10_000)
+	require.Equal(t, want, request("PUT", `{"payment_fee_rate_bps":10000}`, response.CodeOK))
+	want.ServiceFeeCents, want.OpenFeeCents, want.FundingFeeRateBPS, want.PaymentFeeRateBPS = i64(20), i64(100), new(150), new(65)
+	require.Equal(t, want, request("PUT", `{"service_fee_cents":20,"open_fee_cents":100,"funding_fee_rate_bps":150,"payment_fee_rate_bps":65}`, response.CodeOK))
+	require.Equal(t, want, request("PUT", `{"max_cost_cents":3000}`, response.CodeOK))
 	for _, invalid := range []string{
 		`{"open_fee_shares":0}`, `{"open_fee_shares":4}`, `{"open_fee_shares":1.5}`,
+		`{"service_fee_cents":-1}`, `{"service_fee_cents":100000001}`, `{"service_fee_cents":1.5}`,
+		`{"open_fee_cents":-1}`, `{"open_fee_cents":100000001}`, `{"open_fee_cents":1.5}`,
+		`{"funding_fee_rate_bps":-1}`, `{"funding_fee_rate_bps":10001}`, `{"funding_fee_rate_bps":1.5}`,
+		`{"service_fee_cents":0,"clear_service_fee":true}`, `{"open_fee_cents":0,"clear_open_fee":true}`,
+		`{"funding_fee_rate_bps":0,"clear_funding_fee_rate":true}`,
 		`{"payment_fee_rate_bps":-1}`, `{"payment_fee_rate_bps":10001}`, `{"payment_fee_rate_bps":1.5}`,
 	} {
 		request("PUT", invalid, response.CodeBadRequest)
 	}
 	restored := avanfinityapp.NewDirectConfigService(t.Context(), opts).Snapshot()
 	require.Equal(t, 2, restored.Config.OpenFeeShares)
+	require.Equal(t, want.ServiceFeeCents, restored.Config.ServiceFeeCents)
+	require.Equal(t, want.OpenFeeCents, restored.Config.OpenFeeCents)
+	require.Equal(t, want.FundingFeeRateBPS, restored.Config.FundingFeeRateBPS)
 	require.Equal(t, 65, restored.Config.PaymentFeeRateBPS)
 	require.Equal(t, int64(3000), restored.Config.MaxCostCents)
 	require.False(t, restored.Config.SalesEnabled)
-	require.Equal(t, feeConfig{2, new(0)}, request("PUT", `{"payment_fee_rate_bps":0}`, response.CodeOK))
-	require.Equal(t, feeConfig{2, new(0)}, request("GET", "", response.CodeOK))
+	want.OpenFeeCents = nil
+	require.Equal(t, want, request("PUT", `{"clear_open_fee":true}`, response.CodeOK))
+	want.ServiceFeeCents, want.FundingFeeRateBPS, want.PaymentFeeRateBPS = nil, nil, new(0)
+	require.Equal(t, want, request("PUT", `{"clear_service_fee":true,"clear_funding_fee_rate":true,"payment_fee_rate_bps":0}`, response.CodeOK))
+	require.Equal(t, want, request("GET", "", response.CodeOK))
 }
 
 func TestDirectFeeChangePreservesCredentials(t *testing.T) {
@@ -387,6 +408,61 @@ func TestDirectConfigEncryptSyncRepriceAndLifecycle(t *testing.T) {
 		require.Equal(t, tc.price, sku.PriceAmount.String())
 	}
 
+	// Fee overrides apply to the next sync. The quote and card data used for
+	// actual supplier operations must keep their original values.
+	override, err := cfgSvc.Update(ctx, avanfinityapp.DirectConfigPatch{
+		ServiceFeeCents: i64(50), OpenFeeCents: i64(90), FundingFeeRateBPS: new(100), PaymentFeeRateBPS: new(200),
+	})
+	check(t, err)
+	*override.Config.OpenFeeCents = 900
+	require.Equal(t, i64(90), cfgSvc.Snapshot().Config.OpenFeeCents)
+	assertPrice := func(cost, sale, paymentEstimate string) {
+		t.Helper()
+		var sku productdomain.ProductSKU
+		check(t, db.First(&sku, created.SKUs[0].ID).Error)
+		require.Equal(t, cost, sku.CostPriceAmount.String())
+		require.Equal(t, sale, sku.PriceAmount.String())
+		require.Equal(t, paymentEstimate, sku.DirectPaymentEstimate.String())
+	}
+	assertPrice("158.11", "174.00", "0.00")
+	for range 2 {
+		withFees, err := catalogSvc.Sync(ctx)
+		check(t, err)
+		// (20 + 0.50 + 0.90/3 + 23*1%) * 7.2 * 1.02 = 154.44432.
+		// The 3.02 saved on the SKU reconciles its cost to the rounded subtotal,
+		// even though the independently rounded payment fee is 3.03.
+		assertPrice("154.44", "170.00", "3.02")
+		opt, ok := withFees.FindOption("plus", "US")
+		require.True(t, ok)
+		require.Equal(t, "1.00", opt.ServiceFeeUSD)
+		require.Equal(t, "1.50", withFees.Cards[0].OpenFee)
+		require.Equal(t, "0.02", withFees.Cards[0].RechargeRate)
+		b := opt.CostBreakdown
+		require.NotNil(t, b)
+		require.Equal(t, "3.60", b.ServiceFeeCNY.String())
+		require.Equal(t, "2.16", b.OpenFeeCNY.String())
+		require.Equal(t, "23.00", b.FundingAmountUSD)
+		require.Equal(t, new(100.0), b.FundingFeeRateBPS)
+		require.Equal(t, "1.66", b.FundingFeeCNY.String())
+		require.Equal(t, new(200), b.PaymentFeeRateBPS)
+		require.Equal(t, "151.42", b.SubtotalCNY.String())
+		require.Equal(t, "3.03", b.PaymentFeeCNY.String())
+	}
+	_, err = cfgSvc.Update(ctx, avanfinityapp.DirectConfigPatch{
+		ServiceFeeCents: i64(0), OpenFeeCents: i64(0), FundingFeeRateBPS: new(0), PaymentFeeRateBPS: new(0),
+	})
+	check(t, err)
+	_, err = catalogSvc.Sync(ctx)
+	check(t, err)
+	assertPrice("144.00", "159.00", "0.00")
+	_, err = cfgSvc.Update(ctx, avanfinityapp.DirectConfigPatch{
+		ClearServiceFee: true, ClearOpenFee: true, ClearFundingFeeRate: true,
+	})
+	check(t, err)
+	_, err = catalogSvc.Sync(ctx)
+	check(t, err)
+	assertPrice("158.11", "174.00", "0.00")
+
 	// Re-sync with higher quote -> SKU price automatically reprices atomically!
 	gw.quotes[0].USD = "25.00"
 	_, err = catalogSvc.Sync(ctx)
@@ -558,6 +634,73 @@ func TestClassifyUpstreamOrderConservativeRules(t *testing.T) {
 	}
 }
 
+type failedDirectConfigRead struct {
+	avanfinityhttp.DirectConfigUseCase
+}
+
+func (failedDirectConfigRead) Get(context.Context) (avanfinityapp.DirectConfigSnapshot, error) {
+	return avanfinityapp.DirectConfigSnapshot{}, avanfinityapp.ErrDirectConfigLoadFailed
+}
+
+func TestAdminDirectSyncReloadsOtherInstanceConfig(t *testing.T) {
+	_, db := setup(t)
+	ctx := t.Context()
+	store := avanfinitygorm.New(db)
+	gw := newDirectTestGateway()
+	opts := avanfinityapp.DirectConfigServiceOptions{
+		Store: store, AppSecretKey: "test-key",
+		GatewayFactory: func(string, string, string) (avanfinitycontract.DirectGateway, error) { return gw, nil },
+	}
+	writer := avanfinityapp.NewDirectConfigService(ctx, opts)
+	reader := avanfinityapp.NewDirectConfigService(ctx, opts)
+	catalog := avanfinityapp.NewDirectCatalogService(store, nil, "", time.Hour).WithPricingFX(fakeFX{rates: map[string]float64{"USD": 7.2}})
+	catalog.WithAutoSyncConfig(reader)
+	reader.SetOnApply(func(snap avanfinityapp.DirectConfigSnapshot) {
+		catalog.ApplyRuntime(snap.Gateway, snap.Config)
+	})
+	handler := &avanfinityhttp.DirectAdminHandler{
+		Config: reader, Catalog: catalog, IsConfigured: func() bool { return reader.Snapshot().Configured },
+	}
+	router := gin.New()
+	avanfinityhttp.RegisterDirectAdminRoutes(router.Group("/admin"), handler)
+	sync := func(expectedCode int) {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, httptest.NewRequest("POST", "/admin/avanfinity/direct/catalog/sync", nil))
+		var body struct {
+			Code int `json:"status_code"`
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+		require.Equal(t, expectedCode, body.Code)
+	}
+	_, err := writer.Update(ctx, avanfinityapp.DirectConfigPatch{
+		AppID: new("app_" + strings.Repeat("a", 32)), AppSecret: new("sk_" + strings.Repeat("b", 64)),
+		ProductCode: &gw.cards[0].Code, PaymentFeeRateBPS: new(200),
+	})
+	check(t, err)
+	require.False(t, reader.Snapshot().Configured)
+	sync(response.CodeOK)
+	current, err := catalog.Cached(ctx)
+	check(t, err)
+	quote, ok := current.FindOption("plus", "US")
+	require.True(t, ok)
+	require.Equal(t, new(161.27), quote.EstimatedCostCNY)
+	require.Equal(t, new(200), quote.CostBreakdown.PaymentFeeRateBPS)
+	handler.Config = failedDirectConfigRead{reader}
+	sync(response.CodeInternal)
+	retained, err := catalog.Cached(ctx)
+	check(t, err)
+	require.Equal(t, current.SyncedAt, retained.SyncedAt)
+	_, err = writer.Update(ctx, avanfinityapp.DirectConfigPatch{PaymentFeeRateBPS: new(0)})
+	check(t, err)
+	updated, err := catalog.SyncOnDemand(ctx, 0)
+	check(t, err)
+	quote, ok = updated.FindOption("plus", "US")
+	require.True(t, ok)
+	require.Equal(t, new(158.11), quote.EstimatedCostCNY)
+	require.Equal(t, new(0), quote.CostBreakdown.PaymentFeeRateBPS)
+}
+
 func TestDirectCatalogCostBreakdownSnapshot(t *testing.T) {
 	_, db := setup(t)
 	gw := newDirectTestGateway()
@@ -601,6 +744,7 @@ func TestDirectCatalogCostBreakdownSnapshot(t *testing.T) {
 	require.Equal(t, new(147.01), rows[0].Total)
 	require.JSONEq(t, `{
 		"base_cny":"140.72","service_fee_cny":"1.44","open_fee_cny":"2.40","open_fee_shares":3,"funding_fee_cny":"2.46",
+		"funding_amount_usd":"22.55","funding_fee_rate_bps":151.23,"subtotal_cny":"147.01","payment_fee_cny":"0.00","payment_fee_rate_bps":0,
 		"fx_currency":"USD","fx_rate":7.2,"fx_amount":"19.54416048","fx_source":"test-fx","fx_updated_at":"2026-12-17T00:00:00Z"
 	}`, string(rows[0].Details))
 	require.Nil(t, rows[1].Details)
@@ -662,6 +806,33 @@ func TestDirectCatalogAppliedZeroFees(t *testing.T) {
 			require.Equal(t, "0.00", details.FundingFeeCNY.String())
 		}
 	}
+}
+
+func TestDirectCatalogFeeOverridesKeepFundingLimits(t *testing.T) {
+	gw := newDirectTestGateway()
+	gw.cards[0].Min, gw.cards[0].Max = "30", "50"
+	pricing := avanfinityapp.DirectCatalogPricing{
+		ProductCode: gw.cards[0].Code, OpenFeeCents: i64(0), FundingFeeRateBPS: new(100),
+	}
+	now := time.Now()
+	build := func() *avanfinitydomain.DirectCatalog {
+		return avanfinityapp.BuildDirectCatalog("test", gw.plans, gw.cards, gw.quotes, pricing, map[string]float64{"USD": 7.2}, now, now.Add(time.Hour))
+	}
+	cat := build()
+	plus, ok := cat.FindOption("plus", "US")
+	require.True(t, ok)
+	require.Equal(t, "30.00", plus.CostBreakdown.FundingAmountUSD)
+	require.Equal(t, "2.16", plus.CostBreakdown.FundingFeeCNY.String())
+	require.Equal(t, new(153.36), plus.EstimatedCostCNY)
+	pro, ok := cat.FindOption("pro_5x", "US")
+	require.True(t, ok)
+	require.False(t, pro.Available)
+	require.Nil(t, pro.EstimatedCostCNY)
+	gw.cards[0].Restricted = true
+	blocked, ok := build().FindOption("plus", "US")
+	require.True(t, ok)
+	require.True(t, blocked.Available)
+	require.Nil(t, blocked.EstimatedCostCNY)
 }
 
 func TestBuildDirectCatalogPricesByPlanCountryAndCurrency(t *testing.T) {
