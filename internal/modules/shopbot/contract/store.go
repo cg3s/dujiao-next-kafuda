@@ -8,6 +8,7 @@ import (
 var ErrStale = errors.New("bot configuration or lease changed")
 
 type Store interface {
+	StaffStore
 	Config() (domain.Config, error)
 	Save(next domain.Config, expected uint, resetOffset bool) error
 	Lease(version uint, worker string, now int64) error

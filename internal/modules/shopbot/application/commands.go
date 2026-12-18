@@ -106,6 +106,12 @@ func (s *Service) answer(c domain.Config, u contract.Update, now int64) contract
 			m.Text = welcome + "\n\n"
 		}
 		m.Text += t("help")
+		if staffOn(c) {
+			if d, err := s.staffChat(c, u.FromID, u.Language); err == nil {
+				d.button(&m, d.t("desk"), intent{op: desk})
+				m.Protect = true
+			}
+		}
 		button(t("shop"), "/")
 		button(t("bind"), "/me/security")
 		return m

@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { ChartNoAxesColumn, CheckCheck, ChevronLeft, ChevronRight, Clock3, Flag, Inbox, RefreshCw, Search, Settings2, SlidersHorizontal } from 'lucide-vue-next'
+import { ChartNoAxesColumn, CheckCheck, ChevronLeft, ChevronRight, Clock3, Flag, Inbox, RefreshCw, Search, Send, Settings2, SlidersHorizontal } from 'lucide-vue-next'
 import { allTicketIssues, ticketAPI, ticketBusinesses, ticketIssues, ticketQueues, ticketRecordTypes, ticketStates, type TicketBusiness, type TicketCategory, type TicketList, type TicketQueue } from '@/api/tickets'
 import { useAdminAuthStore } from '@/stores/auth'
 import { Button } from '@/components/ui/button'
@@ -139,6 +139,9 @@ onUnmounted(() => {
         {{ t(data.hours.open ? 'tickets.service.online' : 'tickets.service.offline') }} · {{ data.hours.start }}–{{ data.hours.end }} ({{ data.hours.timezone }})
       </span>
       <div class="ml-auto flex flex-wrap items-center gap-2">
+        <Button v-if="auth.hasPermission('GET:/admin/telegram-staff')" as-child size="sm" variant="outline">
+          <router-link to="/security"><Send />{{ t('telegramStaff.title') }}</router-link>
+        </Button>
         <Button v-if="auth.hasPermission('GET:/admin/ticket-statistics')" size="sm" :variant="statistics ? 'secondary' : 'outline'"
           :aria-expanded="statistics" @click="statistics = !statistics">
           <ChartNoAxesColumn />{{ t('tickets.stats.title') }}

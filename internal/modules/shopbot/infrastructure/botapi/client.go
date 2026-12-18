@@ -6,8 +6,8 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -21,9 +21,10 @@ const (
 )
 
 var (
-	_               contract.Telegram = (*Client)(nil)
-	tokenPattern                      = regexp.MustCompile(`^[0-9]+:[a-zA-Z0-9_-]+$`)
-	usernamePattern                   = regexp.MustCompile(`^[a-zA-Z0-9_]{1,64}$`)
+	_               contract.Telegram      = (*Client)(nil)
+	_               contract.StaffTelegram = (*Client)(nil)
+	tokenPattern                           = regexp.MustCompile(`^[0-9]+:[a-zA-Z0-9_-]+$`)
+	usernamePattern                        = regexp.MustCompile(`^[a-zA-Z0-9_]{1,64}$`)
 )
 
 type Client struct {
@@ -39,12 +40,16 @@ func New() *Client {
 // The token is part of the request URL. Never propagate transport errors,
 // message bodies, Telegram descriptions or webhook URLs to logs or callers.
 func (c *Client) call(ctx context.Context, token, method string, payload any, result any, pollSeconds int) error {
-	if len(token) > 256 || !tokenPattern.MatchString(token) {
-		return contract.ErrToken
-	}
 	body, err := json.Marshal(payload)
 	if err != nil {
 		return contract.ErrNetwork
+	}
+	return c.request(ctx, token, method, "application/json", body, result, pollSeconds)
+}
+
+func (c *Client) request(ctx context.Context, token, method, contentType string, body []byte, result any, pollSeconds int) error {
+	if len(token) > 256 || !tokenPattern.MatchString(token) {
+		return contract.ErrToken
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(pollSeconds+8)*time.Second)
 	defer cancel()
@@ -52,7 +57,7 @@ func (c *Client) call(ctx context.Context, token, method string, payload any, re
 	if err != nil {
 		return contract.ErrNetwork
 	}
-	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Content-Type", contentType)
 	resp, err := c.http.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -127,34 +132,108 @@ func (c *Client) Inspect(ctx context.Context, token string) (contract.Identity, 
 	return contract.Identity{ID: bot.ID, Username: bot.Username, WebhookActive: *hook.URL != ""}, nil
 }
 
-type message struct {
+type sender struct {
+	ID       int64  `json:"id"`
+	Bot      *bool  `json:"is_bot"`
+	Language string `json:"language_code"`
+	Username string `json:"username"`
+}
+
+type origin struct {
+	ID   int64 `json:"message_id"`
 	Chat struct {
 		ID   int64  `json:"id"`
 		Type string `json:"type"`
 	} `json:"chat"`
-	From struct {
-		ID       int64  `json:"id"`
-		Bot      *bool  `json:"is_bot"`
-		Language string `json:"language_code"`
-	} `json:"from"`
-	Text        string    `json:"text"`
-	Date        int64     `json:"date"`
-	Forward     *struct{} `json:"forward_origin"`
-	ForwardDate int64     `json:"forward_date"`
-	AutoForward bool      `json:"is_automatic_forward"`
-	ViaBot      *struct{} `json:"via_bot"`
-	SenderChat  *struct{} `json:"sender_chat"`
-	BusinessBot *struct{} `json:"sender_business_bot"`
-	Business    string    `json:"business_connection_id"`
-	GuestQuery  string    `json:"guest_query_id"`
-	Offline     bool      `json:"is_from_offline"`
+	From          sender    `json:"from"`
+	Date          int64     `json:"date"`
+	Forward       *struct{} `json:"forward_origin"`
+	ForwardDate   int64     `json:"forward_date"`
+	AutoForward   bool      `json:"is_automatic_forward"`
+	ViaBot        *struct{} `json:"via_bot"`
+	SenderChat    *struct{} `json:"sender_chat"`
+	BusinessBot   *struct{} `json:"sender_business_bot"`
+	Business      string    `json:"business_connection_id"`
+	GuestQuery    string    `json:"guest_query_id"`
+	Offline       bool      `json:"is_from_offline"`
+	ExternalReply *struct{} `json:"external_reply"`
 }
 
-func (m message) privateText() bool {
-	return m.Chat.Type == "private" && m.From.ID > 0 && m.From.ID == m.Chat.ID &&
-		m.From.Bot != nil && !*m.From.Bot && m.Date > 0 && strings.TrimSpace(m.Text) != "" &&
+func (m origin) direct(chatID int64) bool {
+	return m.Chat.Type == "private" && chatID > 0 && m.Chat.ID == chatID && m.Date > 0 &&
 		m.Forward == nil && m.ForwardDate == 0 && !m.AutoForward && m.ViaBot == nil && m.SenderChat == nil &&
-		m.BusinessBot == nil && m.Business == "" && m.GuestQuery == "" && !m.Offline
+		m.BusinessBot == nil && m.Business == "" && m.GuestQuery == "" && !m.Offline && m.ExternalReply == nil
+}
+
+func (m origin) fromBot(chatID, botID int64) bool {
+	return m.direct(chatID) && m.ID > 0 && botID > 0 && m.From.ID == botID && m.From.Bot != nil && *m.From.Bot
+}
+
+type message struct {
+	origin
+	Text  string  `json:"text"`
+	Reply *origin `json:"reply_to_message"`
+}
+
+type callback struct {
+	ID      string `json:"id"`
+	From    sender `json:"from"`
+	Message origin `json:"message"`
+	Data    string `json:"data"`
+	Inline  string `json:"inline_message_id"`
+	Game    string `json:"game_short_name"`
+}
+
+type event struct {
+	ID       int64     `json:"update_id"`
+	Message  *message  `json:"message"`
+	Callback *callback `json:"callback_query"`
+}
+
+func (e event) update(botID int64) contract.Update {
+	// Even ignored updates advance the cursor. Never treat a callback's
+	// data, or the original bot message, as a user command.
+	u := contract.Update{ID: e.ID}
+	var from sender
+	switch {
+	case e.Message != nil && e.Callback == nil:
+		m := e.Message
+		from = m.From
+		if !m.direct(from.ID) || from.Bot == nil || *from.Bot || strings.TrimSpace(m.Text) == "" {
+			return u
+		}
+		if m.Reply != nil {
+			if !m.Reply.fromBot(from.ID, botID) {
+				return u
+			}
+			u.ReplyTo = m.Reply.ID
+		}
+		u.MessageID, u.SentAt, u.Text = m.ID, m.Date, m.Text
+	case e.Callback != nil && e.Message == nil:
+		q := e.Callback
+		from = q.From
+		if !q.Message.fromBot(from.ID, botID) || from.Bot == nil || *from.Bot || q.Inline != "" || q.Game != "" ||
+			!validCallbackID(q.ID) || !validData(q.Data) {
+			return u
+		}
+		u.CallbackID, u.CallbackData = q.ID, q.Data
+		// Telegram provides the original message date, not the click time.
+		u.MessageID, u.SentAt = q.Message.ID, q.Message.Date
+	default:
+		return u
+	}
+	u.FromID, u.Language = from.ID, from.Language
+	if usernamePattern.MatchString(from.Username) {
+		u.Username = from.Username
+	}
+	return u
+}
+
+func validCallbackID(id string) bool {
+	return len(id) <= 256 && strings.TrimSpace(id) != "" && utf8.ValidString(id)
+}
+func validData(data string) bool {
+	return len(data) <= 64 && strings.TrimSpace(data) != "" && utf8.ValidString(data)
 }
 
 func (c *Client) Updates(ctx context.Context, token string, offset int64, timeout int) ([]contract.Update, error) {
@@ -162,47 +241,27 @@ func (c *Client) Updates(ctx context.Context, token string, offset int64, timeou
 		return nil, contract.ErrNetwork
 	}
 	payload := map[string]any{
-		"offset": offset, "timeout": timeout, "limit": batchSize, "allowed_updates": []string{"message"},
+		"offset": offset, "timeout": timeout, "limit": batchSize, "allowed_updates": []string{"message", "callback_query"},
 	}
-	var rows []struct {
-		ID      int64   `json:"update_id"`
-		Message message `json:"message"`
+	id, _, _ := strings.Cut(token, ":")
+	botID, err := strconv.ParseInt(id, 10, 64)
+	if err != nil || botID <= 0 {
+		return nil, contract.ErrToken
 	}
+	var rows []event
 	if err := c.call(ctx, token, "getUpdates", payload, &rows, timeout); err != nil {
 		return nil, err
 	}
 	updates := make([]contract.Update, 0, len(rows))
 	for _, row := range rows {
-		// Pre-existing and non-private updates must also advance the cursor.
-		update := contract.Update{ID: row.ID}
-		if m := row.Message; m.privateText() {
-			update.FromID, update.Text, update.Language, update.SentAt = m.From.ID, m.Text, m.From.Language, m.Date
-		}
-		updates = append(updates, update)
+		updates = append(updates, row.update(botID))
 	}
 	return updates, nil
 }
 
 func (c *Client) Send(ctx context.Context, token string, m contract.Message) error {
-	if m.ChatID <= 0 || strings.TrimSpace(m.Text) == "" || utf8.RuneCountInString(m.Text) > 4096 {
-		return contract.ErrNetwork
-	}
-	payload := map[string]any{
-		"chat_id": m.ChatID, "text": m.Text, "link_preview_options": map[string]bool{"is_disabled": true},
-	}
-	if len(m.Buttons) != 0 {
-		rows := make([][]map[string]string, 0, len(m.Buttons))
-		for _, button := range m.Buttons {
-			u, err := url.Parse(button.URL)
-			if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || strings.TrimSpace(button.Text) == "" {
-				return contract.ErrNetwork
-			}
-			rows = append(rows, []map[string]string{{"text": button.Text, "url": button.URL}})
-		}
-		payload["reply_markup"] = map[string]any{"inline_keyboard": rows}
-	}
-	var sent struct{}
-	return c.call(ctx, token, "sendMessage", payload, &sent, 0)
+	_, err := c.sendText(ctx, token, m)
+	return err
 }
 
 func (c *Client) SetCommands(ctx context.Context, token, language string, commands []contract.Command) error {

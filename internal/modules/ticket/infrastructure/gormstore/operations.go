@@ -28,7 +28,7 @@ func (s *Store) QueueAlert(alert *domain.OperatorAlert) error {
 	return s.db.Clauses(clause.OnConflict{DoNothing: true}).Create(alert).Error
 }
 
-func (s *Store) ScheduleOverdue(site string, now time.Time, c contract.Cutoffs, limit int) error {
+func (s *Store) ScheduleOverdue(site string, now time.Time, c contract.Cutoffs, limit int, routes uint8) error {
 	var rows []domain.Ticket
 	err := s.db.Model(&domain.Ticket{}).Select("id,last_staff_seq").Where("site = ?", site).
 		Where(overdueSQL, c.Urgent.UTC(), c.Normal.UTC()).
@@ -39,7 +39,7 @@ func (s *Store) ScheduleOverdue(site string, now time.Time, c contract.Cutoffs, 
 	}
 	alerts := make([]domain.OperatorAlert, 0, len(rows))
 	for _, t := range rows {
-		alerts = append(alerts, domain.OperatorAlert{TicketID: t.ID, Kind: "overdue", Seq: t.LastStaffSeq, NextAttemptAt: &now, CreatedAt: now})
+		alerts = append(alerts, domain.OperatorAlert{Routes: routes, TicketID: t.ID, Kind: "overdue", Seq: t.LastStaffSeq, NextAttemptAt: &now, CreatedAt: now})
 	}
 	return s.db.Clauses(clause.OnConflict{DoNothing: true}).Create(&alerts).Error
 }
@@ -79,4 +79,12 @@ func (s *Store) FinishAlert(row *domain.OperatorAlert) error {
 
 func (s *Store) failedAlerts(ticketID uint) *gorm.DB {
 	return s.db.Model(&domain.OperatorAlert{}).Where("ticket_id = ? AND finished_at IS NULL AND next_attempt_at IS NULL AND attempts > 0", ticketID)
+}
+
+// CountResolved uses resolution time, so a ticket opened yesterday and solved
+// today is counted. Confirmation/auto-close keeps ResolvedAt, reopening clears it.
+func (s *Store) CountResolved(site string, from, to time.Time) (int64, error) {
+	var count int64
+	err := s.db.Model(&domain.Ticket{}).Where("site = ? AND resolved_at >= ? AND resolved_at < ?", site, from.UTC(), to.UTC()).Count(&count).Error
+	return count, err
 }

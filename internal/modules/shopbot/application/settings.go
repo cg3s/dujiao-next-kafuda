@@ -25,6 +25,7 @@ type Service struct {
 	store     contract.Store
 	telegram  contract.Telegram
 	data      contract.Data
+	staff     contract.Staff
 	translate func(string, string) string
 	key       []byte
 	wake      chan struct{}
@@ -38,7 +39,19 @@ func New(store contract.Store, api contract.Telegram, data contract.Data, secret
 	return s
 }
 
+// AttachStaff runs during bootstrap, before either HTTP or polling starts.
+func (s *Service) AttachStaff(staff contract.Staff) { s.staff = staff }
+
+type StaffSettings struct {
+	StaffEnabled     bool `json:"staff_enabled"`
+	StaffCreated     bool `json:"staff_created"`
+	StaffReply       bool `json:"staff_reply"`
+	StaffOverdue     bool `json:"staff_overdue"`
+	StaffAttachments bool `json:"staff_attachments"`
+}
+
 type Preferences struct {
+	*StaffSettings
 	Enabled              bool              `json:"enabled"`
 	SiteURL              string            `json:"site_url"`
 	Welcome              map[string]string `json:"welcome"`
@@ -63,7 +76,8 @@ type Inspection struct {
 
 func view(c domain.Config) View {
 	v := View{Preferences: Preferences{Enabled: c.Enabled, SiteURL: c.SiteURL, NotificationsEnabled: c.NotificationsEnabled,
-		Welcome: map[string]string{"zh-CN": c.WelcomeCN, "zh-TW": c.WelcomeTW, "en-US": c.WelcomeEN}},
+		StaffSettings: &StaffSettings{StaffEnabled: c.StaffEnabled, StaffCreated: !c.StaffSkipCreated, StaffReply: !c.StaffSkipReply, StaffOverdue: !c.StaffSkipOverdue, StaffAttachments: c.StaffAttachments},
+		Welcome:       map[string]string{"zh-CN": c.WelcomeCN, "zh-TW": c.WelcomeTW, "en-US": c.WelcomeEN}},
 		Configured: c.TokenEncrypted != "", Username: c.BotUsername, Status: "disabled", LastError: c.LastError}
 	if c.LastSeenAt > 0 {
 		v.LastSeenAt = time.Unix(c.LastSeenAt, 0).UTC().Format(time.RFC3339)
@@ -175,6 +189,10 @@ func (s *Service) Save(ctx context.Context, in Input) (View, error) {
 		}
 	}
 	c.Enabled, c.SiteURL, c.NotificationsEnabled = in.Enabled, site, in.NotificationsEnabled
+	if in.StaffSettings != nil {
+		c.StaffEnabled, c.StaffAttachments = in.StaffEnabled, in.StaffAttachments
+		c.StaffSkipCreated, c.StaffSkipReply, c.StaffSkipOverdue = !in.StaffCreated, !in.StaffReply, !in.StaffOverdue
+	}
 	c.WelcomeCN, c.WelcomeTW, c.WelcomeEN = strings.TrimSpace(in.Welcome["zh-CN"]), strings.TrimSpace(in.Welcome["zh-TW"]), strings.TrimSpace(in.Welcome["en-US"])
 	if reset {
 		c.ActivatedAt = time.Now().Unix()

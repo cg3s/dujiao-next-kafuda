@@ -9,22 +9,29 @@ import (
 // All identifiers come from Telegram updates received by this application's
 // private polling session. A zero FromID is an ignored update.
 type Update struct {
-	ID       int64
-	FromID   int64
-	SentAt   int64
-	Text     string
-	Language string
+	ID           int64
+	FromID       int64
+	SentAt       int64
+	Text         string
+	Language     string
+	Username     string
+	MessageID    int64
+	ReplyTo      int64 // Only populated for a verified reply to this bot in the same private chat.
+	CallbackID   string
+	CallbackData string // Untrusted action payload. Resolve against the current binding and server-side state.
 }
 type Identity struct {
 	ID            int64
 	Username      string
 	WebhookActive bool
 }
-type Button struct{ Text, URL string }
+type Button struct{ Text, URL, Data string }
 type Message struct {
-	ChatID  int64
-	Text    string
-	Buttons []Button
+	ChatID     int64
+	Text       string
+	Buttons    []Button
+	ForceReply bool
+	Protect    bool
 }
 type Command struct{ Command, Description string }
 
@@ -50,6 +57,12 @@ type Telegram interface {
 	Updates(ctx context.Context, token string, offset int64, timeout int) ([]Update, error)
 	Send(ctx context.Context, token string, m Message) error
 	SetCommands(ctx context.Context, token, language string, commands []Command) error
+}
+
+type StaffTelegram interface {
+	SendTracked(ctx context.Context, token string, message Message) (int64, error)
+	AnswerCallback(ctx context.Context, token, callbackID string) error
+	SendImage(ctx context.Context, token string, chatID int64, data []byte, mime string) error
 }
 
 type Product struct{ Title, Price, Path string }

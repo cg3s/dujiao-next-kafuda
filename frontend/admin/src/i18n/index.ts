@@ -4,6 +4,7 @@ import { avanfinityMessages } from './avanfinity'
 import { lotteryMessages } from './lottery'
 import { ticketMessages } from './tickets'
 import { telegramAssistantMessages } from './telegramAssistant'
+import { telegramStaffMessages } from './telegramStaff'
 
 const messages = {
   'zh-CN': {
@@ -12,6 +13,7 @@ const messages = {
     lottery: lotteryMessages['zh-CN'],
     tickets: ticketMessages['zh-CN'],
     telegramAssistant: telegramAssistantMessages['zh-CN'],
+    telegramStaff: telegramStaffMessages['zh-CN'],
     quefa: {
       type: 'Quefa 托管直充',
       title: 'Quefa 托管直充配置',
@@ -4190,7 +4192,7 @@ const messages = {
         },
         security: {
           title: '安全设置',
-          subtitle: '修改管理员登录密码',
+          subtitle: '管理个人账号的登录安全和服务绑定。',
           currentPassword: '当前密码',
           currentPasswordPlaceholder: '输入当前密码',
           newPassword: '新密码',
@@ -5890,6 +5892,7 @@ const messages = {
     lottery: lotteryMessages['zh-TW'],
     tickets: ticketMessages['zh-TW'],
     telegramAssistant: telegramAssistantMessages['zh-TW'],
+    telegramStaff: telegramStaffMessages['zh-TW'],
     quefa: {
       type: 'Quefa 託管直充',
       title: 'Quefa 託管直充設定',
@@ -10068,7 +10071,7 @@ const messages = {
         },
         security: {
           title: '安全設定',
-          subtitle: '修改管理員登入密碼',
+          subtitle: '管理個人帳號的登入安全與服務綁定。',
           currentPassword: '目前密碼',
           currentPasswordPlaceholder: '輸入目前密碼',
           newPassword: '新密碼',
@@ -11768,6 +11771,7 @@ const messages = {
     lottery: lotteryMessages['en-US'],
     tickets: ticketMessages['en-US'],
     telegramAssistant: telegramAssistantMessages['en-US'],
+    telegramStaff: telegramStaffMessages['en-US'],
     quefa: {
       type: 'Quefa Hosted Recharge',
       title: 'Quefa Hosted Recharge Configuration',
@@ -15947,7 +15951,7 @@ const messages = {
         },
         security: {
           title: 'Security',
-          subtitle: 'Change admin password',
+          subtitle: 'Manage your sign-in security and linked services.',
           currentPassword: 'Current password',
           currentPasswordPlaceholder: 'Enter current password',
           newPassword: 'New password',

@@ -55,7 +55,7 @@ func checkOperations(t *testing.T, s *Store) {
 	require.Equal(t, urgent.ID, page.Items[0].ID)
 	require.Equal(t, int64(1), page.Counts["overdue"])
 	for range 2 {
-		must(t, s.ScheduleOverdue("report", now, c, 10))
+		must(t, s.ScheduleOverdue("report", now, c, 10, domain.AlertCenter))
 	}
 	alert, err := s.ClaimAlert(now, now.Add(time.Minute))
 	must(t, err)
@@ -82,7 +82,7 @@ func checkOperations(t *testing.T, s *Store) {
 	retried.FinishedAt = &later
 	retried.NextAttemptAt = nil
 	must(t, s.FinishAlert(retried))
-	must(t, s.ScheduleOverdue("report", later, c, 10))
+	must(t, s.ScheduleOverdue("report", later, c, 10, domain.AlertCenter))
 	again, err := s.ClaimAlert(later, later.Add(time.Minute))
 	must(t, err)
 	require.Nil(t, again)

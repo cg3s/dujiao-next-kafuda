@@ -113,6 +113,8 @@ type Dependencies struct {
 	Agents           func() ([]Agent, error)
 	Notify           func(context.Context, domain.Ticket, string) error
 	NotifyOperators  func(context.Context, OperatorNotice, []string) ([]string, error)
+	StaffEvents      func() []string
+	NotifyStaff      func(context.Context, uint, string, []string) ([]string, error)
 }
 type Service struct {
 	Dependencies
@@ -199,11 +201,12 @@ func (s *Service) PublicConfig() map[string]any {
 }
 
 type access struct {
-	subject *subject
-	actor   Actor
-	scope   contract.Scope
-	cfg     Config
-	order   *Order
+	staffEvents []string
+	subject     *subject
+	actor       Actor
+	scope       contract.Scope
+	cfg         Config
+	order       *Order
 }
 
 func (s *Service) authorize(a Actor) (access, error) {

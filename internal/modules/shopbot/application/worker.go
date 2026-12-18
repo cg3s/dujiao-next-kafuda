@@ -166,7 +166,7 @@ func (w *Worker) poll(ctx context.Context, c domain.Config) error {
 			return ErrStorage
 		}
 		c.NextOffset = u.ID + 1
-		if u.FromID <= 0 || u.SentAt < c.ActivatedAt || strings.TrimSpace(u.Text) == "" {
+		if u.FromID <= 0 || u.SentAt < c.ActivatedAt || (strings.TrimSpace(u.Text) == "" && u.CallbackID == "") {
 			continue
 		}
 		if w.window != now/60 {
@@ -179,6 +179,12 @@ func (w *Worker) poll(ctx context.Context, c domain.Config) error {
 			continue
 		}
 		w.requests[u.FromID]++
+		if handled, staffErr := s.handleStaff(ctx, c, token, u); handled {
+			if staffErr != nil && !errors.Is(staffErr, contract.ErrBlocked) {
+				return staffErr
+			}
+			continue
+		}
 		m := s.answer(c, u, now)
 		if m.Text == "" {
 			continue

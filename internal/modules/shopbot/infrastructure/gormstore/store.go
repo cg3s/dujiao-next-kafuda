@@ -38,12 +38,38 @@ func (s *Store) Save(next domain.Config, expected uint, resetOffset bool) error 
 	if expected == 0 {
 		return checked(s.db.Clauses(clause.OnConflict{DoNothing: true}).Create(&next))
 	}
-	q := s.db.Model(&domain.Config{}).Where("id = 1 AND version = ?", expected).Select("*").Omit("id")
-	// Editing copy or switches during a poll must not roll back its cursor.
-	if !resetOffset {
-		q = q.Omit("id", "next_offset", "last_update_at")
-	}
-	return checked(q.Updates(&next))
+	return s.db.Transaction(func(tx *gorm.DB) error {
+		var old domain.Config
+		if err := checked(tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = 1 AND version = ?", expected).Limit(1).Find(&old)); err != nil {
+			return err
+		}
+		q := tx.Model(&domain.Config{}).Where("id = 1 AND version = ?", expected).Select("*").Omit("id")
+		// Editing copy or switches during a poll must not roll back its cursor.
+		if !resetOffset {
+			q = q.Omit("id", "next_offset", "last_update_at")
+		}
+		if err := checked(q.Updates(&next)); err != nil {
+			return err
+		}
+		if old.StaffEnabled {
+			if err := tx.Where("config_version <= ?", expected).Delete(&domain.StaffPrompt{}).Error; err != nil {
+				return err
+			}
+			if err := tx.Where("config_version <= ?", expected).Delete(&domain.StaffLink{}).Error; err != nil {
+				return err
+			}
+		}
+		// Never resurrect an old administrator relationship on a bot swap.
+		if old.BotID != 0 && old.BotID != next.BotID {
+			if err := tx.Where("bot_id = ?", old.BotID).Delete(&domain.StaffBinding{}).Error; err != nil {
+				return err
+			}
+			if err := tx.Where("bot_id = ?", old.BotID).Delete(&domain.StaffLink{}).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 func (s *Store) owned(version uint, worker string) *gorm.DB {

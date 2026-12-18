@@ -14,6 +14,11 @@ type Config struct {
 	WelcomeTW            string `gorm:"type:text"`
 	WelcomeEN            string `gorm:"type:text"`
 	NotificationsEnabled bool
+	StaffEnabled         bool
+	StaffSkipCreated     bool
+	StaffSkipReply       bool
+	StaffSkipOverdue     bool
+	StaffAttachments     bool
 	ActivatedAt          int64
 	NextOffset           int64
 	LastUpdateAt         int64

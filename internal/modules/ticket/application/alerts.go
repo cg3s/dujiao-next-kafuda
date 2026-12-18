@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -18,18 +19,32 @@ type OperatorNotice struct {
 	Kind     string
 }
 
+func alertRoutes(kind string, center, staff []string) uint8 {
+	var routes uint8
+	if slices.Contains(center, kind) {
+		routes |= domain.AlertCenter
+	}
+	if slices.Contains(staff, kind) {
+		routes |= domain.AlertStaff
+	}
+	return routes
+}
 func (s *Service) deliverOperators(ctx context.Context) error {
 	cfg, err := s.Config()
-	if err != nil || cfg.Mode == "off" || s.NotifyOperators == nil {
+	if err != nil || cfg.Mode == "off" || (s.NotifyOperators == nil && s.NotifyStaff == nil) {
 		return err
 	}
-	if slices.Contains(cfg.OpsEvents, "overdue") {
+	var staff []string
+	if s.StaffEvents != nil && s.NotifyStaff != nil {
+		staff = s.StaffEvents()
+	}
+	if routes := alertRoutes("overdue", cfg.OpsEvents, staff); routes != 0 {
 		cal, e := cfg.Hours.calendar()
 		if e != nil {
 			return e
 		}
 		now := s.now()
-		if err = s.Store.ScheduleOverdue(site, now, cal.cutoffs(cfg, now), 100); err != nil {
+		if err = s.Store.ScheduleOverdue(site, now, cal.cutoffs(cfg, now), 100, routes); err != nil {
 			return err
 		}
 	}
@@ -50,8 +65,19 @@ func (s *Service) deliverOperators(ctx context.Context) error {
 		}
 		t, e := s.Store.ByID(site, row.TicketID)
 		if e == nil && t != nil && shouldNotify(*row, *t, cfg, now) {
-			var delivered []string
-			delivered, e = s.NotifyOperators(ctx, OperatorNotice{TicketID: t.ID, TicketNo: t.TicketNo, Kind: row.Kind}, strings.Fields(row.Delivered))
+			delivered := strings.Fields(row.Delivered)
+			if row.Routes == 0 {
+				row.Routes = domain.AlertCenter
+			}
+			routes := row.Routes & alertRoutes(row.Kind, cfg.OpsEvents, staff)
+			if s.NotifyOperators != nil && routes&domain.AlertCenter != 0 {
+				delivered, e = s.NotifyOperators(ctx, OperatorNotice{TicketID: t.ID, TicketNo: t.TicketNo, Kind: row.Kind}, delivered)
+			}
+			if routes&domain.AlertStaff != 0 {
+				var staffErr error
+				delivered, staffErr = s.NotifyStaff(ctx, t.ID, row.Kind, delivered)
+				e = errors.Join(e, staffErr)
+			}
 			row.Delivered = strings.Join(delivered, " ")
 		}
 		done := s.now()
@@ -70,7 +96,7 @@ func (s *Service) deliverOperators(ctx context.Context) error {
 }
 
 func shouldNotify(row domain.OperatorAlert, t domain.Ticket, cfg Config, now time.Time) bool {
-	if !slices.Contains(cfg.OpsEvents, row.Kind) || t.WaitingSince == nil || (t.Status != domain.StatusPending && t.Status != domain.StatusProcessing) {
+	if t.WaitingSince == nil || (t.Status != domain.StatusPending && t.Status != domain.StatusProcessing) {
 		return false
 	}
 	if row.Kind != "overdue" {

@@ -116,6 +116,11 @@ func (s *Service) execute(x access, ref Ref, op string, c Command, raw [][]byte)
 	}
 
 	var agents []Agent
+	// Read additional destinations before the write transaction. They share
+	// the ticket outbox but do not enable notification-center recipients.
+	if a.AdminID == 0 && (op == "create" || op == "messages") && s.StaffEvents != nil {
+		x.staffEvents = s.StaffEvents()
+	}
 	if op == "assign" || op == "messages" && a.AdminID == 0 {
 		agents, err = s.Agents()
 		if err != nil {
@@ -234,8 +239,8 @@ func (x access) message(tx contract.Store, t *domain.Ticket, body string, now ti
 		if t.LastSeq == 1 {
 			kind = "created"
 		}
-		if slices.Contains(x.cfg.OpsEvents, kind) {
-			return tx.QueueAlert(&domain.OperatorAlert{TicketID: t.ID, Seq: t.LastSeq, Kind: kind, NextAttemptAt: &now, CreatedAt: now})
+		if routes := alertRoutes(kind, x.cfg.OpsEvents, x.staffEvents); routes != 0 {
+			return tx.QueueAlert(&domain.OperatorAlert{Routes: routes, TicketID: t.ID, Seq: t.LastSeq, Kind: kind, NextAttemptAt: &now, CreatedAt: now})
 		}
 	}
 	return nil
@@ -401,7 +406,7 @@ func (s *Service) Retry(a Actor, ref Ref) error {
 	if err != nil {
 		return err
 	}
-	if x.cfg.Mode == "off" || (!x.cfg.EmailEnabled && len(x.cfg.OpsEvents) == 0) {
+	if x.cfg.Mode == "off" || (!x.cfg.EmailEnabled && len(x.cfg.OpsEvents) == 0 && (s.StaffEvents == nil || len(s.StaffEvents()) == 0)) {
 		return ErrUnavailable
 	}
 	t, err := x.lookup(s.Store, ref)

@@ -10,8 +10,11 @@ import Setup2FAModal from './components/Setup2FAModal.vue'
 import RecoveryCodesModal from './components/RecoveryCodesModal.vue'
 import { formatDate } from '@/utils/format'
 import { adminUrl } from '@/utils/adminBase'
+import { useAdminAuthStore } from '@/stores/auth'
+import TelegramStaffBinding from './components/TelegramStaffBinding.vue'
 
 const { t } = useI18n()
+const auth = useAdminAuthStore()
 const loading = ref(false)
 
 const passwordForm = reactive({
@@ -136,6 +139,8 @@ const changePassword = async () => {
       <h1 class="text-2xl font-semibold">{{ t('admin.settings.security.title') }}</h1>
       <p class="mt-1 text-sm text-muted-foreground">{{ t('admin.settings.security.subtitle') }}</p>
     </div>
+
+    <TelegramStaffBinding v-if="auth.hasPermission('GET:/admin/telegram-staff')" />
 
     <div class="rounded-xl border border-border bg-card">
       <div class="border-b border-border bg-muted/40 px-6 py-4">

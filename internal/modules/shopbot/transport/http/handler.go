@@ -20,6 +20,13 @@ func RegisterAdminRoutes(r gin.IRoutes, h *Handler) {
 	r.GET(path, h.settings)
 	r.PUT(path, h.settings)
 	r.POST(path+"/test", h.test)
+	r.GET(path+"/staff", h.overview)
+	r.DELETE(path+"/staff/:id", h.revoke)
+	r.GET("/telegram-staff", h.self)
+	r.PUT("/telegram-staff", h.self)
+	r.DELETE("/telegram-staff", h.self)
+	r.POST("/telegram-staff/link", h.link)
+	r.POST("/telegram-staff/confirm", h.confirm)
 }
 
 func respond(c *gin.Context, v any, err error) {
@@ -30,6 +37,12 @@ func respond(c *gin.Context, v any, err error) {
 	}
 	code, key := response.CodeBadRequest, "error.bad_request"
 	switch {
+	case errors.Is(err, contract.ErrDenied):
+		code, key = response.CodeForbidden, "error.shopstaff_denied"
+	case errors.Is(err, contract.ErrStale), errors.Is(err, contract.ErrDuplicate):
+		key = "error.shopstaff_stale"
+	case errors.Is(err, contract.ErrUnavailable):
+		key = "error.shopstaff_off"
 	case errors.Is(err, contract.ErrToken):
 		key = "error.shopbot_token"
 	case errors.Is(err, app.ErrWebhook):

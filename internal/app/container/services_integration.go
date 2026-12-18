@@ -6,6 +6,7 @@ import (
 	enterprisewiring "github.com/dujiao-next/internal/bootstrap/enterprise"
 	lotterywiring "github.com/dujiao-next/internal/bootstrap/lottery"
 	"github.com/dujiao-next/internal/bootstrap/shopbotdata"
+	"github.com/dujiao-next/internal/bootstrap/shopbotstaff"
 	smsverifywiring "github.com/dujiao-next/internal/bootstrap/smsverify"
 	telegrambroadcast "github.com/dujiao-next/internal/bootstrap/telegrambroadcast"
 	ticketwiring "github.com/dujiao-next/internal/bootstrap/ticket"
@@ -220,6 +221,9 @@ func (c *Container) initIntegrationServices() {
 		Affiliate: c.AffiliateService, Settings: c.SettingService, SMS: c.SmsVerify,
 		Kafuda: c.KafudaGPT, Avanfinity: c.Avanfinity, Quefa: c.Quefa,
 	}), c.Config.App.SecretKey, i18n.T)
+	c.ShopBot.AttachStaff(shopbotstaff.New(shopbotstaff.Dependencies{Admins: c.AdminStore, Authz: c.AuthzService, Tickets: c.Tickets.Service}))
+	c.Tickets.Service.StaffEvents = c.ShopBot.StaffEvents
+	c.Tickets.Service.NotifyStaff = c.ShopBot.NotifyStaff
 	c.Enterprise = enterprisewiring.New(enterprisewiring.Dependencies{
 		DB:                 gormdb.DB,
 		SecretKey:          c.Config.App.SecretKey,

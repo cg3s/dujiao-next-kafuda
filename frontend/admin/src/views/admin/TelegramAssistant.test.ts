@@ -1,18 +1,21 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, nextTick, type App } from 'vue'
 import i18n from '@/i18n'
-import { assistantLocales, type AssistantSettings } from '@/api/telegramAssistant'
+import { assistantLocales, staffDefaults, type AssistantSettings } from '@/api/telegramAssistant'
 import TelegramAssistant from './TelegramAssistant.vue'
 
-const api = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn(), post: vi.fn() }))
+const api = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn(), post: vi.fn(), delete: vi.fn() }))
+const confirm = vi.hoisted(() => vi.fn())
 const auth = vi.hoisted(() => ({ hasPermission: vi.fn((_permission: string) => true) }))
 vi.mock('@/api/client', () => ({ api }))
 vi.mock('@/stores/auth', () => ({ useAdminAuthStore: () => auth }))
 vi.mock('@/stores/siteBrand', () => ({ useSiteBrandStore: () => ({ brand: { site_url: 'https://shop.example.test/' } }) }))
 vi.mock('@/utils/notify', () => ({ notifySuccess: vi.fn() }))
+vi.mock('@/utils/confirm', () => ({ confirmAction: confirm }))
 
 const base = '/admin/settings/telegram-assistant'
 const initial: AssistantSettings = {
+  ...staffDefaults,
   enabled: false, site_url: '', notifications_enabled: false,
   welcome: { 'zh-CN': '', 'zh-TW': '', 'en-US': '' },
   bot_username: '', bot_token_configured: false, status: 'disabled',
@@ -28,6 +31,7 @@ async function mount(data: Partial<AssistantSettings> = {}) {
   document.body.appendChild(host)
   api.get.mockResolvedValue(result({ ...initial, ...data }))
   app = createApp(TelegramAssistant).use(i18n)
+  app.component('RouterLink', { template: '<a><slot /></a>' })
   app.mount(host)
   await flush()
 }
@@ -85,6 +89,7 @@ it('uses dedicated endpoints, checks a new token without saving, and clears it o
   await click('英文')
   await write('welcome', 'Hello!')
   const config = {
+    ...staffDefaults,
     enabled: true, site_url: 'https://shop.example.test', notifications_enabled: true,
     welcome: { 'zh-CN': '<b>您好</b>', 'zh-TW': '', 'en-US': 'Hello!' },
   }
@@ -111,6 +116,7 @@ it('retains stored credentials and does not submit runtime data', async () => {
   api.put.mockResolvedValue(result(initial))
   await click('保存配置')
   expect(api.put).toHaveBeenCalledWith(base, {
+    ...staffDefaults,
     enabled: false, notifications_enabled: false, bot_token: '', site_url: 'https://shop.example.test',
     welcome: { ...initial.welcome, 'zh-CN': '您好' },
   })
@@ -206,4 +212,84 @@ it.each(assistantLocales)('offers translated commands and safe errors for %s', a
   expect(host.textContent).toContain('/reply')
   expect(host.textContent).not.toContain('telegramAssistant.')
   expect(host.querySelector('[role=alert]')?.textContent).toBe(i18n.global.t('telegramAssistant.errors.conflict'))
+})
+
+const staffURL = base + '/staff'
+const bot = { enabled: true, site_url: 'https://shop.example.test', bot_token_configured: true }
+const staff = {
+  bindings: [{
+    id: 39, admin_id: 5, admin_name: 'Agent', telegram_id: '4321000199', telegram_username: 'AgentTG',
+    created: true, reply: false, overdue: true, created_at: '2026-11-01T00:00:00Z',
+  }],
+  logs: [{
+    id: 28, admin_id: 5, admin_name: 'Agent', action: 'assign', ticket_no: 'TK-8',
+    created_at: '2026-11-01T00:00:00Z', target_admin_id: 8,
+  }],
+  total: 21,
+}
+
+it('edits the staff policy without resetting the shop draft or credentials', async () => {
+  await mount(bot)
+  await write('welcome', 'Hi')
+  api.get.mockResolvedValue(result(staff))
+  await click('管理员模式')
+  expect(host.querySelectorAll('dt')).toHaveLength(6)
+  expect(host.querySelectorAll<HTMLButtonElement>('button[role=switch]')[1]?.disabled).toBe(true)
+  await toggle(0)
+  await toggle(2)
+  await toggle(4)
+  await click('商城设置')
+  expect(host.querySelector('textarea')?.value).toBe('Hi')
+  api.put.mockResolvedValue(result(initial))
+  await click('保存配置')
+  expect(api.put).toHaveBeenCalledWith(base, expect.objectContaining({
+    staff_enabled: true, staff_created: true, staff_reply: false, staff_overdue: true, staff_attachments: true,
+    notifications_enabled: false, bot_token: '', welcome: expect.objectContaining({ 'zh-CN': 'Hi' }),
+  }))
+})
+
+it('paginates safe audit rows and only revokes the selected binding after confirmation', async () => {
+  await mount(bot)
+  api.get.mockResolvedValue(result(staff))
+  await click('管理员模式')
+  expect(api.get).toHaveBeenLastCalledWith(staffURL, { params: { page: 1, page_size: 20 } })
+  expect(host.textContent).toContain('@AgentTG')
+  expect(host.textContent).toContain('转交工单')
+  expect(host.textContent).toContain('管理员 #8')
+  await click('下一页')
+  expect(api.get).toHaveBeenLastCalledWith(staffURL, { params: { page: 2, page_size: 20 } })
+  confirm.mockResolvedValueOnce(false)
+  await click('撤销绑定')
+  expect(api.delete).not.toHaveBeenCalled()
+  expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ description: expect.stringContaining('4321000199') }))
+  confirm.mockResolvedValueOnce(true)
+  api.get.mockResolvedValue(result({ bindings: null, logs: [], total: 0 }))
+  await click('撤销绑定')
+  expect(api.delete).toHaveBeenCalledWith(staffURL + '/39')
+  expect(host.textContent).not.toContain('@AgentTG')
+})
+
+it('does not infer staff access from bot configuration rights', async () => {
+  auth.hasPermission.mockImplementation(p => p.endsWith(base))
+  await mount(bot)
+  await click('管理员模式')
+  expect(api.get).toHaveBeenCalledTimes(1)
+  expect(host.textContent).not.toContain('绑定我的 Telegram')
+  expect(host.textContent).not.toContain('管理员操作日志')
+})
+
+it.each(assistantLocales)('localizes read-only staff commands and activity for %s', async locale => {
+  auth.hasPermission.mockImplementation(p => p.startsWith('GET:'))
+  i18n.global.locale.value = locale
+  await mount({ ...bot, staff_enabled: true })
+  api.get.mockResolvedValue(result(staff))
+  await click(i18n.global.t('telegramStaff.staff'))
+  expect(host.textContent).toContain('/admin')
+  expect(host.textContent).toContain('/quick')
+  expect(host.textContent).toContain('TK-8')
+  expect(host.textContent).not.toContain('telegramStaff.')
+  expect(host.textContent).not.toContain('tickets.service.')
+  expect(host.querySelector<HTMLButtonElement>('button[role=switch]')?.disabled).toBe(true)
+  expect(button(i18n.global.t('telegramStaff.revoke'))).toBeUndefined()
+  expect(submit()).toBeNull()
 })

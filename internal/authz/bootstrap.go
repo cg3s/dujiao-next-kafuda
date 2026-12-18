@@ -33,6 +33,11 @@ func BuiltinRoleSeeds() []RoleSeed {
 				{Object: "/admin/compliance/status", Action: "GET"},
 				{Object: "/admin/authz/me", Action: "GET"},
 				{Object: "/admin/2fa/status", Action: "GET"},
+				{Object: "/admin/telegram-staff", Action: "GET"},
+				{Object: "/admin/telegram-staff", Action: "PUT"},
+				{Object: "/admin/telegram-staff", Action: "DELETE"},
+				{Object: "/admin/telegram-staff/link", Action: "POST"},
+				{Object: "/admin/telegram-staff/confirm", Action: "POST"},
 				{Object: "/admin/ads/render/:slotCode", Action: "GET"},
 				{Object: "/admin/password", Action: "PUT"},                       // 所有管理员均可修改自己密码
 				{Object: "/admin/ads/impression", Action: "POST"},                // 广告曝光埋点，所有管理员可触发
@@ -349,6 +354,8 @@ func BuiltinRoleSeeds() []RoleSeed {
 				{Object: "/admin/settings/telegram-assistant", Action: "GET"},
 				{Object: "/admin/settings/telegram-assistant", Action: "PUT"},
 				{Object: "/admin/settings/telegram-assistant/test", Action: "POST"},
+				{Object: "/admin/settings/telegram-assistant/staff", Action: "GET"},
+				{Object: "/admin/settings/telegram-assistant/staff/:id", Action: "DELETE"},
 				{Object: "/admin/vcards/settings", Action: "GET"},
 				{Object: "/admin/vcards/settings", Action: "PUT"},
 				{Object: "/admin/vcards/audit", Action: "GET"},

@@ -2,11 +2,11 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  ArrowUpRight, Bell, Bot, CheckCircle2, CircleAlert, ExternalLink, KeyRound,
-  Loader2, LockKeyhole, MessageCircle, RefreshCw, Save, Send,
+  ArrowUpRight, Bell, Bot, CheckCircle2, CircleAlert, ExternalLink, Headset, KeyRound,
+  Loader2, LockKeyhole, MessageCircle, Paperclip, RefreshCw, Save, Send,
 } from 'lucide-vue-next'
 import {
-  assistantLocales, telegramAssistantAPI, type AssistantCheck, type AssistantLocale, type AssistantSettings,
+  assistantLocales, staffDefaults, staffEvents, telegramAssistantAPI, type AssistantCheck, type AssistantLocale, type AssistantSettings,
 } from '@/api/telegramAssistant'
 import { useAdminAuthStore } from '@/stores/auth'
 import { useSiteBrandStore } from '@/stores/siteBrand'
@@ -16,6 +16,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { formatDate, toRFC3339 } from '@/utils/format'
 import { notifySuccess } from '@/utils/notify'
+import TelegramStaffDirectory from './components/TelegramStaffDirectory.vue'
 
 const { t, locale } = useI18n()
 const auth = useAdminAuthStore()
@@ -23,7 +24,11 @@ const site = useSiteBrandStore()
 const canEdit = computed(() => auth.hasPermission('PUT:/admin/settings/telegram-assistant'))
 const canTest = computed(() => auth.hasPermission('POST:/admin/settings/telegram-assistant/test'))
 const saved = ref<AssistantSettings>()
+const staffMode = ref(false)
+const staffKeys = Object.keys(staffDefaults) as (keyof typeof staffDefaults)[]
+const staffCommands = ['admin', 'pending', 'mine', 'overdue', 'stats', 'quick']
 const draft = ref({
+  ...staffDefaults,
   enabled: false, site_url: '', notifications_enabled: false,
   welcome: { 'zh-CN': '', 'zh-TW': '', 'en-US': '' },
 })
@@ -55,6 +60,7 @@ const dirty = computed(() => {
   const data = saved.value
   return !!data && (!!token.value.trim() || draft.value.enabled !== data.enabled ||
     draft.value.notifications_enabled !== data.notifications_enabled || draft.value.site_url.trim() !== data.site_url ||
+    staffKeys.some(key => draft.value[key] !== (data[key] ?? staffDefaults[key])) ||
     assistantLocales.some(key => draft.value.welcome[key] !== (data.welcome?.[key] ?? '')))
 })
 
@@ -90,6 +96,7 @@ function apply(data: AssistantSettings) {
   token.value = ''
   check.value = undefined
   draft.value = {
+    ...staffDefaults,
     enabled: data.enabled,
     site_url: data.site_url,
     notifications_enabled: data.notifications_enabled,
@@ -99,6 +106,7 @@ function apply(data: AssistantSettings) {
       'en-US': data.welcome?.['en-US'] ?? '',
     },
   }
+  for (const key of staffKeys) draft.value[key] = data[key] ?? staffDefaults[key]
 }
 
 async function load() {
@@ -190,9 +198,44 @@ onMounted(load)
         </Button>
       </section>
 
+      <div class="inline-flex max-w-full flex-wrap gap-1 rounded-lg bg-muted p-1">
+        <Button v-for="isStaff in [false, true]" :key="String(isStaff)" size="sm"
+          :variant="staffMode === isStaff ? 'outline' : 'ghost'" :aria-pressed="staffMode === isStaff" @click="staffMode = isStaff">
+          <component :is="isStaff ? Headset : Bot" />{{ t(isStaff ? 'telegramStaff.staff' : 'telegramStaff.overview') }}
+          <span v-if="isStaff && saved.staff_enabled" class="size-1.5 rounded-full bg-emerald-500" />
+        </Button>
+      </div>
+
       <div class="grid items-start gap-5 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
         <form class="min-w-0 space-y-4" autocomplete="off" @submit.prevent="save">
-          <section class="space-y-4 rounded-xl border bg-card p-4 shadow-sm sm:p-5">
+          <section v-if="staffMode" class="space-y-5 rounded-xl border bg-card p-4 shadow-sm sm:p-5">
+            <div class="flex items-start justify-between gap-4">
+              <div>
+                <h2 class="flex items-center gap-2 font-semibold"><Headset class="size-4" />{{ t('telegramStaff.enable') }}</h2>
+                <p class="mt-1.5 text-xs leading-5 text-muted-foreground">{{ t('telegramStaff.scope') }}</p>
+                <p v-if="!draft.enabled" class="mt-1 text-xs text-amber-700 dark:text-amber-300">{{ t('telegramStaff.needBot') }}</p>
+              </div>
+              <Switch v-model="draft.staff_enabled" :aria-label="t('telegramStaff.enable')" :disabled="locked || (!draft.enabled && !draft.staff_enabled)" />
+            </div>
+            <div class="space-y-3 border-t pt-4">
+              <div>
+                <h3 class="flex items-center gap-2 text-sm font-semibold"><Bell class="size-4" />{{ t('telegramStaff.alerts') }}</h3>
+                <p class="mt-1 text-xs leading-5 text-muted-foreground">{{ t('telegramStaff.alertsHint') }}</p>
+              </div>
+              <label v-for="key in staffEvents" :key="key" class="flex items-center justify-between gap-2 text-sm">
+                {{ t('tickets.service.events.' + key) }}
+                <Switch v-model="draft[`staff_${key}`]" :aria-label="t('tickets.service.events.' + key)" :disabled="locked || !draft.staff_enabled" />
+              </label>
+            </div>
+            <div class="flex items-start justify-between gap-4 border-t pt-4">
+              <div>
+                <h3 class="flex items-center gap-2 text-sm font-semibold"><Paperclip class="size-4" />{{ t('telegramStaff.attachments') }}</h3>
+                <p class="mt-1 text-xs leading-5 text-muted-foreground">{{ t('telegramStaff.attachmentsHint') }}</p>
+              </div>
+              <Switch v-model="draft.staff_attachments" :aria-label="t('telegramStaff.attachments')" :disabled="locked || !draft.staff_enabled" />
+            </div>
+          </section>
+          <section v-else class="space-y-4 rounded-xl border bg-card p-4 shadow-sm sm:p-5">
             <div class="flex items-start justify-between gap-4">
               <div>
                 <h2 class="flex items-center gap-2 font-semibold"><KeyRound class="size-4" />{{ t('telegramAssistant.enable') }}</h2>
@@ -238,7 +281,7 @@ onMounted(load)
             </div>
           </section>
 
-          <section class="space-y-4 rounded-xl border bg-card p-4 shadow-sm sm:p-5">
+          <section v-if="!staffMode" class="space-y-4 rounded-xl border bg-card p-4 shadow-sm sm:p-5">
             <div class="flex flex-wrap items-center justify-between gap-3">
               <label class="flex items-center gap-2 font-semibold" for="assistant-welcome">
                 <MessageCircle class="size-4" />{{ t('telegramAssistant.welcome') }}
@@ -277,7 +320,24 @@ onMounted(load)
           <p v-else class="text-sm text-muted-foreground">{{ t('telegramAssistant.readOnly') }}</p>
         </form>
 
-        <aside class="min-w-0 overflow-hidden rounded-xl border bg-card shadow-sm">
+        <aside v-if="staffMode" class="min-w-0 overflow-hidden rounded-xl border bg-card shadow-sm">
+          <div class="space-y-2 bg-sky-50 p-4 dark:bg-sky-950/40 sm:p-5">
+            <p class="text-sm leading-6 text-sky-900 dark:text-sky-200">{{ t('telegramStaff.tip') }}</p>
+            <Button v-if="auth.hasPermission('GET:/admin/telegram-staff')" as-child size="sm" variant="outline">
+              <router-link to="/security"><Send />{{ t('telegramStaff.personal') }}</router-link>
+            </Button>
+          </div>
+          <div class="p-4 sm:p-5">
+            <h3 class="mb-2 font-semibold">{{ t('telegramStaff.commandTitle') }}</h3>
+            <dl class="divide-y text-sm">
+              <div v-for="command in staffCommands" :key="command" class="flex items-baseline gap-3 py-2">
+                <dt class="w-24 shrink-0 font-mono text-sky-700 dark:text-sky-300">/{{ command }}</dt>
+                <dd>{{ t('telegramStaff.command.' + command) }}</dd>
+              </div>
+            </dl>
+          </div>
+        </aside>
+        <aside v-else class="min-w-0 overflow-hidden rounded-xl border bg-card shadow-sm">
           <div class="bg-sky-50 p-4 dark:bg-sky-950/40 sm:p-5">
             <h2 class="mb-3 flex items-center gap-2 text-sm font-medium text-sky-900 dark:text-sky-200">
               <Send class="size-4" />{{ t('telegramAssistant.preview') }}
@@ -301,6 +361,7 @@ onMounted(load)
           </div>
         </aside>
       </div>
+      <TelegramStaffDirectory v-if="staffMode && auth.hasPermission('GET:/admin/settings/telegram-assistant/staff')" />
     </template>
   </div>
 </template>

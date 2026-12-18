@@ -78,7 +78,7 @@ func TestUpdatesOnlyReturnsDirectPrivateText(t *testing.T) {
 	const private = `"chat":{"id":4294967333,"type":"private"},"from":{"id":4294967333,"is_bot":false,"language_code":"zh-Hant"},"date":1717171717,"text":"/balance"`
 	c := fake(t, func(method, body string) string {
 		require.Equal(t, "getUpdates", method)
-		require.JSONEq(t, `{"offset":800,"limit":25,"timeout":20,"allowed_updates":["message"]}`, body)
+		require.JSONEq(t, `{"offset":800,"limit":25,"timeout":20,"allowed_updates":["message","callback_query"]}`, body)
 		return `{"ok":true,"result":[
 			{"update_id":800,"message":{` + private + `}},
 			{"update_id":801,"message":{"date":1,"chat":{"id":7,"type":"group"},"from":{"id":7,"is_bot":false},"text":"group"}},
