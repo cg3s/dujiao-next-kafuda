@@ -681,4 +681,70 @@ func applyPagination(query *gorm.DB, page, pageSize int) *gorm.DB {
 	return query.Offset((page - 1) * pageSize).Limit(pageSize)
 }
 
+// Match the owner through their non-deleted affiliate profile; a member ID
+// is not a profile ID. No buyer identifiers are returned by these projections.
+func (s *Store) supportCommissions(userID uint) *gorm.DB {
+	return s.db.Table("affiliate_commissions c").
+		Joins("JOIN affiliate_profiles p ON c.affiliate_profile_id = p.id AND p.deleted_at IS NULL").
+		Joins("JOIN orders o ON c.order_id = o.id AND o.deleted_at IS NULL AND o.reseller_id IS NULL").
+		Where("p.user_id = ? AND c.deleted_at IS NULL", userID)
+}
+
+type SupportCommission struct {
+	affiliatedomain.Commission
+	Currency string
+}
+
+func (s *Store) SupportCommissions(userID, id uint, page, size int, financial bool) ([]SupportCommission, int64, error) {
+	q := s.supportCommissions(userID)
+	if id != 0 {
+		q = q.Where("c.id = ?", id)
+	}
+	var count int64
+	if err := q.Count(&count).Error; err != nil {
+		return nil, 0, err
+	}
+	fields := "c.id,c.status,c.commission_amount,c.confirm_at,c.available_at,c.created_at,o.currency"
+	if financial {
+		fields += ",c.base_amount,c.rate_percent"
+	}
+	var rows []SupportCommission
+	err := applyPagination(q, page, size).Select(fields).Order("c.id DESC").Scan(&rows).Error
+	return rows, count, err
+}
+
+func (s *Store) SupportWithdrawals(userID, id uint, page, size int) ([]affiliatedomain.WithdrawRequest, int64, error) {
+	q := s.db.Table("affiliate_withdraw_requests w").
+		Joins("JOIN affiliate_profiles p ON w.affiliate_profile_id = p.id AND p.deleted_at IS NULL").
+		Where("p.user_id = ? AND w.deleted_at IS NULL", userID)
+	if id != 0 {
+		q = q.Where("w.id = ?", id)
+	}
+	var count int64
+	if err := q.Count(&count).Error; err != nil {
+		return nil, 0, err
+	}
+	var rows []affiliatedomain.WithdrawRequest
+	err := applyPagination(q, page, size).Select("w.id,w.status,w.amount,w.channel,w.processed_at,w.created_at").Order("w.id DESC").Scan(&rows).Error
+	return rows, count, err
+}
+
+func (s *Store) SupportProfile(userID, id uint) (affiliatedomain.Profile, int64, int64, error) {
+	q := s.db.Model(&affiliatedomain.Profile{}).Where("user_id = ? AND deleted_at IS NULL", userID)
+	if id != 0 {
+		q = q.Where("id = ?", id)
+	}
+	var row affiliatedomain.Profile
+	if err := q.Select("id,status,created_at").Find(&row).Error; err != nil || row.ID == 0 {
+		return row, 0, 0, err
+	}
+	clicks, err := s.CountClicksByProfile(row.ID)
+	if err != nil {
+		return row, 0, 0, err
+	}
+	var orders int64
+	err = s.supportCommissions(userID).Where("c.status <> ?", constants.AffiliateCommissionStatusRejected).Distinct("c.order_id").Count(&orders).Error
+	return row, clicks, orders, err
+}
+
 var _ affiliatecontract.Store = (*Store)(nil)

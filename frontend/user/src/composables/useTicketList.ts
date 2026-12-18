@@ -2,7 +2,7 @@ import { onScopeDispose, ref, watch, type Ref } from 'vue'
 import { useEventListener } from '@vueuse/core'
 import { ticketAPI, type TicketPage, type TicketScope } from '../api/ticket'
 import { useTicketStore } from '../stores/ticket'
-import type { TicketFilter } from '../utils/ticket'
+import type { TicketBusiness, TicketFilter } from '../utils/ticket'
 
 export function useTicketPolling(enabled: () => boolean, guest: boolean, refresh: () => Promise<boolean>) {
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -32,6 +32,7 @@ export function useTicketList(scope: TicketScope | undefined, enabled: () => boo
   const error = ref('')
   const page = ref(1)
   const filter: Ref<TicketFilter> = ref('all')
+  const business = ref<TicketBusiness | ''>('')
   let request = 0
 
   async function refresh() {
@@ -39,10 +40,10 @@ export function useTicketList(scope: TicketScope | undefined, enabled: () => boo
     const id = ++request
     loading.value = true
     try {
-      const result = await ticketAPI(scope).list(page.value, filter.value)
+      const result = await ticketAPI(scope).list(page.value, filter.value, undefined, business.value ? { business: business.value } : undefined)
       if (request !== id) return false
       data.value = result
-      if (!scope && filter.value === 'all') store.update(result)
+      if (!scope && !business.value && filter.value === 'all') store.update(result)
       error.value = ''
       return true
     } catch (e) {
@@ -53,8 +54,8 @@ export function useTicketList(scope: TicketScope | undefined, enabled: () => boo
     }
   }
 
-  watch(filter, () => { page.value = 1 })
-  watch([enabled, page, filter], () => {
+  watch([filter, business], () => { page.value = 1 })
+  watch([enabled, page, filter, business], () => {
     request++
     if (!scope || !enabled()) data.value = undefined
     error.value = ''
@@ -62,5 +63,5 @@ export function useTicketList(scope: TicketScope | undefined, enabled: () => boo
   }, { immediate: true })
   useTicketPolling(() => enabled() && poll(), !!scope?.guest, refresh)
   onScopeDispose(() => { request++ })
-  return { data, page, filter, loading, error, refresh }
+  return { data, page, filter, business, loading, error, refresh }
 }

@@ -34,6 +34,7 @@
           <div class="mt-1 text-2xl font-extrabold tabular-nums">{{ formatMoney(recharge.amount, recharge.currency) }}</div>
         </div>
         <Badge :variant="rechargeStatusVariant(recharge.status)" class="rounded-full">{{ rechargeStatusText(recharge.status) }}</Badge>
+        <TicketServiceAction business="wallet" reference-type="recharge" :reference="recharge.recharge_no" />
       </div>
 
       <!-- 金额明细 -->
@@ -126,6 +127,7 @@
 </template>
 
 <script setup lang="ts">
+import TicketServiceAction from '@/components/ticket/TicketServiceAction.vue'
 import { useI18n } from 'vue-i18n'
 import { AlertCircle, CheckCircle2 } from 'lucide-vue-next'
 import { Badge } from '@/components/ui/badge'

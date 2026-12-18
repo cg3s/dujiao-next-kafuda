@@ -1,10 +1,25 @@
 import { api } from './client'
 
 export const ticketCategories = ['payment', 'direct', 'delivery', 'invoice', 'refund', 'other'] as const
+export const ticketBusinesses = ['order', 'consult', 'wallet', 'sms', 'lottery', 'affiliate'] as const
+export type TicketBusiness = typeof ticketBusinesses[number]
+export const ticketRecordTypes: Record<TicketBusiness, readonly string[]> = {
+  order: [], consult: [], wallet: ['recharge'], sms: ['sms_order'],
+  lottery: ['draw', 'grant', 'lottery_order'], affiliate: ['commission', 'withdraw', 'profile'],
+}
+export const ticketIssues = {
+  order: ticketCategories,
+  consult: ['account', 'purchase', 'balance', 'affiliate', 'enterprise', 'feedback', 'other'],
+  wallet: ['recharge_missing', 'recharge_amount', 'recharge_duplicate', 'other'],
+  sms: ['sms_timeout', 'sms_unusable', 'sms_refund', 'sms_charge', 'other'],
+  lottery: ['chances_missing', 'chances_wrong', 'prize_missing', 'coupon_issue', 'other'],
+  affiliate: ['invite_missing', 'commission_missing', 'commission_amount', 'withdraw_issue', 'other'],
+} as const satisfies Record<TicketBusiness, readonly string[]>
+export const allTicketIssues = [...new Set(Object.values(ticketIssues).flat())]
 export const ticketStates = ['pending', 'processing', 'waiting_customer', 'resolved', 'closed'] as const
 export const ticketQueues = ['pending', 'mine', 'overdue', 'waiting_customer', 'resolved', 'closed', 'all'] as const
 export type TicketQueue = typeof ticketQueues[number]
-export type TicketCategory = typeof ticketCategories[number]
+export type TicketCategory = typeof allTicketIssues[number]
 type Mode = 'off' | 'open' | 'paused'
 
 export interface TicketImage {
@@ -68,7 +83,8 @@ export interface TicketSettings extends TicketServiceSettings {
   mode: Mode
   member_enabled: boolean
   guest_enabled: boolean
-  categories: TicketCategory[]
+  categories: (typeof ticketCategories[number])[]
+  businesses?: Record<TicketBusiness, boolean>
   auto_close_hours: number
   email_enabled: boolean
   gray: boolean
@@ -80,10 +96,13 @@ export interface Ticket {
   id: number
   ticket_no: string
   related_ticket_no?: string
+  business?: TicketBusiness
+  reference_type?: string
+  reference_no?: string
   order_id: number
   order_no: string
   user_id: number
-  target_type: 'order' | 'child' | 'item'
+  target_type: string
   target_id: number
   category: TicketCategory
   product: string
@@ -130,6 +149,12 @@ interface MessagePage {
 export interface TicketDetail extends MessagePage, TicketOptions {
   mode: Mode
   ticket: Ticket
+  source?: {
+    type: string
+    reference: string
+    title: string
+    fields: { key: string; value: string }[]
+  }
   notes: { body: string; actor_id: number; created_at: string; attachments?: TicketImage[] }[]
   events: { action: string; role: TicketMessage['role']; actor_id: number; reason?: string; created_at: string; from?: string; to?: string }[]
   failed_notifications: number

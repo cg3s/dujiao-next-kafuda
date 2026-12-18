@@ -110,6 +110,7 @@
               />
               <div>
                 <div class="text-xs text-muted-foreground font-mono">{{ activeOrder.order_no }}</div>
+                <TicketServiceAction business="sms" reference-type="sms_order" :reference="activeOrder.order_no" />
                 <h2 class="flex flex-wrap items-center gap-2 text-base font-bold text-foreground">
                   <span>{{ activeOrder.service_name }}</span>
                   <span class="text-muted-foreground">·</span>
@@ -247,6 +248,7 @@
                       <span class="truncate text-xs font-semibold text-muted-foreground">{{ row.country_name }}</span>
                     </div>
                     <div class="font-mono text-[11px] text-muted-foreground">{{ row.order_no }}</div>
+                    <TicketServiceAction business="sms" reference-type="sms_order" :reference="row.order_no" />
                   </div>
                 </div>
                 <span
@@ -619,7 +621,10 @@
                   :class="activeOrder?.order_no === row.order_no ? 'bg-primary/5' : ''"
                   @click="selectHistoryOrder(row)"
                 >
-                  <td class="py-2.5 pr-3 font-mono">{{ row.order_no }}</td>
+                  <td class="py-2.5 pr-3">
+                    <div class="font-mono">{{ row.order_no }}</div>
+                    <TicketServiceAction business="sms" reference-type="sms_order" :reference="row.order_no" />
+                  </td>
                   <td class="py-2.5 px-3">
                     <div class="flex items-center gap-1.5">
                       <SmsServiceIcon
@@ -975,6 +980,7 @@
                   </span>
                   <span class="truncate font-mono text-xs text-muted-foreground">{{ activeOrder.order_no }}</span>
                 </div>
+                <TicketServiceAction business="sms" reference-type="sms_order" :reference="activeOrder.order_no" />
                 <button
                   type="button"
                   class="inline-flex shrink-0 items-center gap-1 rounded-xl border border-border bg-secondary px-2.5 py-1.5 text-xs font-semibold text-foreground active:scale-95"
@@ -1171,6 +1177,7 @@
 </template>
 
 <script setup lang="ts">
+import TicketServiceAction from '@/components/ticket/TicketServiceAction.vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'

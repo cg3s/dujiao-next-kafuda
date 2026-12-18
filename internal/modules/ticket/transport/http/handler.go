@@ -32,6 +32,8 @@ func respond(c *gin.Context, data any, err error) {
 		code, key = response.CodeForbidden, "error.ticket_unavailable"
 	case errors.Is(err, app.ErrOwner):
 		code, key = response.CodeForbidden, "error.ticket_owner"
+	case errors.Is(err, app.ErrSourceMissing):
+		code, key = response.CodeNotFound, "error.ticket_source_missing"
 	case errors.Is(err, app.ErrMissing), errors.Is(err, contract.ErrScope):
 		code, key = response.CodeNotFound, "error.ticket_missing"
 	case errors.Is(err, app.ErrClosed):
@@ -140,6 +142,11 @@ func (h *Handler) handle(kind, op string) gin.HandlerFunc {
 			}
 		}
 		switch op {
+		case "sources":
+			page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+			size, _ := strconv.Atoi(c.DefaultQuery("page_size", "10"))
+			result, err := h.s.ListSources(a, c.Query("reference_type"), strings.TrimSpace(c.Query("reference_no")), page, size)
+			respond(c, result, err)
 		case "list":
 			f, err := filter(c)
 			if err != nil {
@@ -189,6 +196,16 @@ func filter(c *gin.Context) (contract.Filter, error) {
 	f := contract.Filter{Status: c.Query("status"), Queue: c.Query("queue"), Priority: c.Query("priority"), Category: c.Query("category"), OrderNo: strings.TrimSpace(c.Query("order_no")), TicketNo: strings.TrimSpace(c.Query("ticket_no"))}
 	f.Page, _ = strconv.Atoi(c.DefaultQuery("page", "1"))
 	f.PageSize, _ = strconv.Atoi(c.DefaultQuery("page_size", "20"))
+	f.Business = c.Query("business")
+	f.ReferenceType = c.Query("reference_type")
+	f.ReferenceNo = strings.TrimSpace(c.Query("reference_no"))
+	if value := c.Query("user_id"); value != "" {
+		id, err := strconv.ParseUint(value, 10, 63)
+		if err != nil || id == 0 {
+			return f, app.ErrInvalid
+		}
+		f.MemberID = uint(id)
+	}
 	if v := c.Query("assignee_id"); v != "" {
 		n, e := strconv.ParseUint(v, 10, 32)
 		if e != nil {

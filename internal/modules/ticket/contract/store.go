@@ -23,6 +23,8 @@ type Scope struct {
 }
 
 type Filter struct {
+	Business, ReferenceType, ReferenceNo string
+	MemberID                             uint
 	Scope
 	Cutoffs
 	FromDate, ToDate                                     string
@@ -58,7 +60,7 @@ type Store interface {
 	AddEvent(*domain.Event) error
 	MarkRead(ticketID uint, role string, actorID, seq uint) error
 	ReadSeq(ticketID uint, role string, actorID uint) (uint, error)
-	CountRecentUserMessages(site string, orderID uint, since time.Time) (int64, error)
+	CountRecentUserMessages(site string, orderID, userID uint, since time.Time) (int64, error)
 	Request(key string) (*domain.Request, error)
 	AddRequest(*domain.Request) error // ErrDuplicate aborts tx, re-read after rollback
 

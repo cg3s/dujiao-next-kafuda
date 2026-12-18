@@ -25,13 +25,14 @@ const { t, locale } = useI18n()
         <span class="min-w-0 flex-1 space-y-1.5">
           <span class="flex flex-wrap items-center gap-2 text-sm font-semibold">
             <span v-if="ticket.unread" role="img" :aria-label="t('tickets.unread')" class="size-2 rounded-full bg-blue-500" />
+            <span v-if="showOrder" class="text-xs font-medium text-primary">{{ t('tickets.businesses.' + (ticket.business || 'order')) }}</span>
             {{ t('tickets.categories.' + ticket.category) }}
             <Badge :variant="ticketTone(ticket.status)" size="sm" class="rounded-full">{{ t('tickets.status.' + ticket.status) }}</Badge>
           </span>
           <span v-if="ticket.product" class="block truncate text-sm">{{ ticket.product }}</span>
           <span class="flex flex-wrap gap-x-3 gap-y-1 break-all text-xs text-muted-foreground">
             <span>{{ ticket.ticket_no }}</span>
-            <span v-if="showOrder">{{ ticket.order_no }}</span>
+            <span v-if="showOrder && (ticket.reference_no || ticket.order_no)">{{ ticket.reference_no || ticket.order_no }}</span>
             <time>{{ new Date(ticket.last_message_at || ticket.created_at).toLocaleString(locale) }}</time>
           </span>
         </span>

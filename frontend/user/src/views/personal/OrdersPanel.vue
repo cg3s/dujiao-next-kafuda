@@ -121,6 +121,10 @@
               <Badge :variant="statusVariant(order.status)" size="sm">
                 {{ statusLabel(order.status) }}
               </Badge>
+              <router-link v-if="tickets.canStart('order')" class="text-xs font-medium text-primary hover:underline"
+                :to="{ path: '/orders/' + encodeURIComponent(order.order_no), query: { open_ticket: '1' } }">
+                {{ t('tickets.create') }}
+              </router-link>
               <Button as-child variant="outline" size="sm">
                 <router-link :to="`/orders/${order.order_no}`">{{ t('orders.viewDetails') }}</router-link>
               </Button>
@@ -218,6 +222,7 @@
               <Badge :variant="rechargeStatusVariant(ro.status)" size="sm">
                 {{ rechargeStatusText(ro.status) }}
               </Badge>
+              <TicketServiceAction business="wallet" reference-type="recharge" :reference="ro.recharge_no" />
               <Button as-child variant="outline" size="sm">
                 <router-link :to="`/recharge-orders/${ro.recharge_no}`">{{ t('orders.viewDetails') }}</router-link>
               </Button>
@@ -241,6 +246,8 @@
 </template>
 
 <script setup lang="ts">
+import TicketServiceAction from '@/components/ticket/TicketServiceAction.vue'
+import { useTicketStore } from '@/stores/ticket'
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ShoppingBag, Layers, Clock, CheckCircle2, Wallet } from 'lucide-vue-next'
@@ -260,6 +267,7 @@ import PanelHeading from '../../components/shared/PanelHeading.vue'
 import StatCard from '../../components/shared/StatCard.vue'
 
 const { t } = useI18n()
+const tickets = useTicketStore()
 
 
 // ========== Tab 状态 ==========

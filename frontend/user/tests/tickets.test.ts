@@ -4,6 +4,7 @@ import test from 'node:test'
 import { isExtraMenuLink } from '../src/templates/spotlight/utils/spotlightMenu.ts'
 import {
   allowedCategories, ticketCategories, ticketEnabled, ticketImageDimensionsValid, ticketImageError, ticketImageLimit,
+  availableBusinesses, serviceCategories, sourceFields, ticketBusinesses, ticketSources, visibleSourceFields,
   ticketMessagePayload, ticketReplyDraft, ticketRequestKey, ticketSchedule, ticketTargets, ticketTextError, wholeOrder,
 } from '../src/utils/ticket.ts'
 
@@ -13,6 +14,41 @@ test('tickets default to hidden, with existing conversations still accessible du
     assert.equal(ticketEnabled(mode, false), mode === 'open' || mode === 'paused')
   }
   assert.equal(isExtraMenuLink('/me/tickets/'), false)
+})
+
+test('member service intake requires an enabled business and complete matching references', () => {
+  assert.deepEqual(availableBusinesses(), [])
+  assert.deepEqual(availableBusinesses({ order: true, wallet: false, consult: true }), ['order', 'consult'])
+  assert.ok(serviceCategories({ business: 'consult' }).includes('account'))
+  assert.deepEqual(serviceCategories({ business: 'consult', reference_no: '1' }), [])
+  assert.deepEqual(serviceCategories({ business: 'wallet' }), [])
+  assert.deepEqual(serviceCategories({ business: 'sms' }), [])
+  assert.deepEqual(serviceCategories({ business: 'sms', reference_type: 'sms_order' }), [])
+  assert.deepEqual(serviceCategories({ business: 'sms', reference_type: 'sms_order', reference_no: 'invalid input' }), [])
+  assert.deepEqual(serviceCategories({ business: 'wallet', reference_type: 'sms_order', reference_no: '1' }), [])
+  assert.ok(serviceCategories({ business: 'wallet', reference_type: 'recharge', reference_no: 'R1' }).includes('recharge_duplicate'))
+  assert.ok(serviceCategories({ business: 'sms', reference_type: 'sms_order', reference_no: 'S1' }).includes('sms_refund'))
+})
+
+test('claims for missing referrals or chances work without records, while reward and payout issues require one', () => {
+  assert.deepEqual(serviceCategories({ business: 'lottery' }), ['chances_missing', 'chances_wrong', 'other'])
+  assert.deepEqual(serviceCategories({ business: 'affiliate' }), ['invite_missing', 'commission_missing', 'other'])
+  for (const reference_type of ticketSources.affiliate) {
+    const issues = serviceCategories({ business: 'affiliate', reference_type, reference_no: '1' })
+    assert.equal(issues.includes('commission_amount'), reference_type === 'commission')
+    assert.equal(issues.includes('withdraw_issue'), reference_type === 'withdraw')
+  }
+  for (const reference_type of ticketSources.lottery) {
+    const issues = serviceCategories({ business: 'lottery', reference_type, reference_no: '1' })
+    assert.equal(issues.includes('coupon_issue'), reference_type === 'draw')
+    assert.equal(issues.includes('prize_missing'), reference_type === 'draw')
+  }
+})
+
+test('support context ignores private data and unknown fields', () => {
+  const fields = ['status', 'phone_number', 'sms_code', 'phone_masked', 'reward_code', 'account', 'unknown', 'amount']
+    .map(key => ({ key, value: 'example' }))
+  assert.deepEqual(visibleSourceFields(fields).map(item => item.key), ['status', 'phone_masked', 'amount'])
 })
 
 test('ticket scopes come from the verified order targets and hide the single item selector', () => {
@@ -123,6 +159,17 @@ test('all three locales cover ticket states and categories with matching structu
   for (const locale of messages) {
     assert.deepEqual(keys(locale), keys(messages[0]))
     for (const category of ticketCategories) assert.ok(locale.categories[category] && locale.hints[category])
+    for (const key of sourceFields) assert.ok(locale.recordFields[key])
+    for (const business of ticketBusinesses) {
+      assert.ok(locale.businesses[business] && locale.serviceHints[business])
+      if (business === 'order') continue
+      for (const reference_type of [undefined, ...ticketSources[business]]) {
+        if (reference_type) assert.ok(locale.sources[reference_type])
+        for (const key of serviceCategories({ business, reference_type, reference_no: reference_type ? '123' : undefined })) {
+          assert.ok(locale.categories[key] && locale.hints[key])
+        }
+      }
+    }
     for (const state of ['pending', 'processing', 'waiting_customer', 'resolved', 'closed']) assert.ok(locale.status[state] && locale.next[state])
   }
 })

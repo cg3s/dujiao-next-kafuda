@@ -16,6 +16,7 @@ import (
 	fulfillment "github.com/dujiao-next/internal/modules/fulfillment/domain"
 	admin "github.com/dujiao-next/internal/modules/identity/admin/domain"
 	adminstore "github.com/dujiao-next/internal/modules/identity/admin/infrastructure/gormstore"
+	userstore "github.com/dujiao-next/internal/modules/identity/user/infrastructure/gormstore"
 	order "github.com/dujiao-next/internal/modules/order/domain"
 	orderstore "github.com/dujiao-next/internal/modules/order/infrastructure/gormstore"
 	settingsstore "github.com/dujiao-next/internal/modules/settings/infrastructure/gormstore"
@@ -88,7 +89,7 @@ func setup(t *testing.T) (*gorm.DB, *ticket.Module, *mailer) {
 		require.NoError(t, db.Create(&admin.Admin{Username: name, IsSuper: true}).Error)
 	}
 	mail := &mailer{}
-	m := ticket.New(ticket.Dependencies{DB: db, Settings: settingsstore.New(db), Orders: orders, Admins: adminstore.New(db), Sender: mail, Brand: mail})
+	m := ticket.New(ticket.Dependencies{DB: db, Settings: settingsstore.New(db), Orders: orders, Admins: adminstore.New(db), Users: userstore.New(db), Sender: mail, Brand: mail})
 	return db, m, mail
 }
 func enable(t *testing.T, s *app.Service) app.Config {

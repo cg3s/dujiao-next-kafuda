@@ -36,7 +36,7 @@ func (s *Service) ExecuteWithImages(a Actor, ref Ref, op string, read func() (Co
 	}
 	switch op {
 	case "create":
-		if x.order == nil || a.AdminID != 0 || len(x.available(x.order.target("order", 0))) == 0 {
+		if a.AdminID != 0 || (x.order == nil && !x.memberIntake().hasServices()) || (x.order != nil && len(x.available(x.order.target("order", 0))) == 0) {
 			return Result{}, ErrUnavailable
 		}
 	case "messages", "notes":

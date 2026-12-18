@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TicketServiceAction from '@/components/ticket/TicketServiceAction.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
@@ -502,7 +503,7 @@ onBeforeUnmount(() => {
 
       <!-- Personal History Tabs (Authenticated) -->
       <section v-if="userAuthStore.isAuthenticated" class="rounded-2xl border border-border bg-card p-5 sm:p-6 space-y-4">
-        <div class="flex items-center gap-2 border-b border-border pb-3">
+        <div class="flex flex-wrap items-center gap-2 border-b border-border pb-3">
           <button
             type="button"
             class="rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors"
@@ -519,6 +520,7 @@ onBeforeUnmount(() => {
           >
             {{ t('lottery.tabGrants') }} ({{ myGrants.length }})
           </button>
+          <TicketServiceAction business="lottery" />
         </div>
 
         <!-- My Records -->
@@ -563,6 +565,7 @@ onBeforeUnmount(() => {
                 </button>
               </template>
             </div>
+            <TicketServiceAction business="lottery" reference-type="draw" :reference="rec.record_no" />
           </div>
         </div>
 
@@ -589,6 +592,7 @@ onBeforeUnmount(() => {
                 {{ t('lottery.grantRevoked', { count: g.revoked_chances }) }}
               </span>
             </div>
+            <TicketServiceAction business="lottery" reference-type="grant" :reference="g.id" />
           </div>
         </div>
       </section>

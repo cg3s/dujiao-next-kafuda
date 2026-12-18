@@ -42,7 +42,7 @@ func (c Config) validSupportOptions() bool {
 		}
 	}
 	for _, r := range c.QuickReplies {
-		if r.Category != "" && !slices.Contains(categories, r.Category) {
+		if r.Category != "" && !knownCategory(r.Category) {
 			return false
 		}
 		if validateText(strings.TrimSpace(r.Title), 1, 60) != nil || validateText(strings.TrimSpace(r.Body), 1, 2000) != nil {

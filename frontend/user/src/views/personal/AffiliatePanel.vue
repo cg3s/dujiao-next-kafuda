@@ -9,6 +9,7 @@
     <div class="rounded-2xl border bg-card p-7 shadow-sm">
       <PanelHeading :title="t('personalCenter.affiliate.title')" :description="t('personalCenter.affiliate.subtitle')" :icon="Megaphone">
         <template #actions>
+          <TicketServiceAction business="affiliate" />
           <Badge variant="accent" size="sm">{{ t('personalCenter.tabs.affiliate') }}</Badge>
         </template>
       </PanelHeading>
@@ -146,7 +147,10 @@
                   {{ commissionStatusLabel(item.status) }}
                 </Badge>
               </TableCell>
-              <TableCell class="px-4 text-xs text-muted-foreground">{{ formatDate(item.created_at) }}</TableCell>
+              <TableCell class="px-4 text-xs text-muted-foreground">
+                <div>{{ formatDate(item.created_at) }}</div>
+                <TicketServiceAction business="affiliate" reference-type="commission" :reference="item.id" />
+              </TableCell>
             </TableRow>
           </TableBody>
         </Table>
@@ -194,7 +198,10 @@
                   {{ withdrawStatusLabel(item.status) }}
                 </Badge>
               </TableCell>
-              <TableCell class="px-4 text-xs text-muted-foreground">{{ formatDate(item.created_at) }}</TableCell>
+              <TableCell class="px-4 text-xs text-muted-foreground">
+                <div>{{ formatDate(item.created_at) }}</div>
+                <TicketServiceAction business="affiliate" reference-type="withdraw" :reference="item.id" />
+              </TableCell>
             </TableRow>
           </TableBody>
         </Table>
@@ -212,6 +219,7 @@
 </template>
 
 <script setup lang="ts">
+import TicketServiceAction from '@/components/ticket/TicketServiceAction.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Megaphone } from 'lucide-vue-next'

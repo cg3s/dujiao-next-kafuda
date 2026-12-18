@@ -19,6 +19,8 @@ func RegisterUserRoutes(read, write gin.IRoutes, h *Handler) {
 	read.GET("/orders/:order_no/tickets", noStore, h.handle("user", "list"))
 	write.POST("/orders/:order_no/tickets", noStore, h.handle("user", "create"))
 	read.GET("/tickets", noStore, h.handle("user", "list"))
+	read.GET("/ticket-sources", noStore, h.handle("user", "sources"))
+	write.POST("/tickets", noStore, h.handle("user", "create"))
 	registerConversation(read, write, h, "user", "/tickets/:ticket_no")
 }
 

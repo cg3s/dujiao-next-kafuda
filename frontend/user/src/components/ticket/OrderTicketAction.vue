@@ -58,6 +58,7 @@ watch(data, (result, previous) => {
   if (!previous && result && canCreate.value && route.query.open_ticket === '1' && !scope.guest && !screen.value) {
     const prior = route.query.related
     if (typeof prior === 'string' && /^TK[A-Z0-9]{1,62}$/.test(prior)) create(prior)
+    else if (!prior) start()
   }
 })
 </script>

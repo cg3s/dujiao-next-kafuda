@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/dujiao-next/internal/modules/ticket/contract"
@@ -9,6 +10,9 @@ import (
 )
 
 type TicketView struct {
+	Business      string     `json:"business"`
+	ReferenceType string     `json:"reference_type"`
+	ReferenceNo   string     `json:"reference_no"`
 	TicketNo      string     `json:"ticket_no"`
 	Related       string     `json:"related_ticket_no,omitempty"`
 	OrderNo       string     `json:"order_no"`
@@ -41,11 +45,18 @@ type StaffFields struct {
 
 func view(t domain.Ticket, staff bool) TicketView {
 	v := TicketView{
+		Business: t.Business, ReferenceNo: t.ReferenceNo,
 		TicketNo: t.TicketNo, Related: t.RelatedTicketNo, OrderNo: t.OrderNo,
 		TargetType: t.TargetType, TargetID: t.TargetID, Category: t.Category, Product: t.Product,
 		Status: t.Status, Version: t.PublicVersion, LastSeq: t.LastSeq, Unread: t.LastStaffSeq > t.ReadSeq,
 		LastMessageAt: t.LastMessageAt, CreatedAt: t.CreatedAt, CloseDueAt: t.CloseDueAt,
 		ClosedAt: t.ClosedAt, CloseReason: t.CloseReason,
+	}
+	if t.ReferenceNo != "" {
+		v.ReferenceType = t.TargetType
+	}
+	if t.Business != "order" {
+		v.TargetID = 0
 	}
 	if staff {
 		v.StaffFields = &StaffFields{ID: t.ID, OrderID: t.OrderID, UserID: t.UserID, Priority: t.Priority, AssigneeID: t.AssigneeID, WaitingSince: t.WaitingSince, FirstResponseAt: t.FirstResponseAt}
@@ -79,6 +90,7 @@ func (x access) options(cal calendar, now time.Time) ConversationOptions {
 
 type ListResult struct {
 	ConversationOptions
+	Businesses Businesses       `json:"businesses"`
 	Targets    []TargetView     `json:"targets,omitempty"`
 	Items      []TicketView     `json:"items"`
 	Total      int64            `json:"total"`
@@ -98,13 +110,22 @@ func (s *Service) List(a Actor, f contract.Filter) (ListResult, error) {
 		return out, err
 	}
 	f.Scope = x.scope
+	if f.Business != "" && f.Business != "order" && !slices.Contains(serviceChannels, f.Business) {
+		return out, ErrInvalid
+	}
+	if f.ReferenceNo != "" && !orderPattern.MatchString(f.ReferenceNo) {
+		return out, ErrInvalid
+	}
+	if f.ReferenceType != "" && (referenceChannel(f.ReferenceType) == "" || f.Business != "" && referenceChannel(f.ReferenceType) != f.Business) {
+		return out, ErrInvalid
+	}
 	now := s.now()
 	cal, err := x.cfg.Hours.calendar()
 	if err != nil {
 		return out, err
 	}
 	if a.AdminID == 0 {
-		f = contract.Filter{Scope: x.scope, Status: f.Status, Page: f.Page, PageSize: f.PageSize}
+		f = contract.Filter{Scope: x.scope, Status: f.Status, Page: f.Page, PageSize: f.PageSize, Business: f.Business, ReferenceNo: f.ReferenceNo, ReferenceType: f.ReferenceType}
 	} else {
 		f.Cutoffs = cal.cutoffs(x.cfg, now)
 		f.From, f.To, err = cal.dateBounds(f.FromDate, f.ToDate)
@@ -121,13 +142,14 @@ func (s *Service) List(a Actor, f contract.Filter) (ListResult, error) {
 	}
 	out = ListResult{Total: p.Total, Unread: p.Unread, Items: make([]TicketView, 0, len(p.Items)), Categories: []string{}, Mode: x.cfg.Mode}
 	out.ConversationOptions = x.options(cal, now)
+	out.Counts = p.Counts
+	out.Businesses = x.memberIntake()
 	for _, t := range p.Items {
 		item := view(t, a.AdminID != 0)
 		cal.decorate(&item, x.cfg, now)
 		out.Items = append(out.Items, item)
 	}
 	if a.AdminID != 0 {
-		out.Counts = p.Counts
 		out.AdminID = a.AdminID
 		out.Agents, err = s.Agents()
 	} else if x.order != nil {
@@ -135,6 +157,11 @@ func (s *Service) List(a Actor, f contract.Filter) (ListResult, error) {
 		out.CanCreate = len(out.Categories) > 0
 		for _, target := range x.order.Targets {
 			out.Targets = append(out.Targets, TargetView{Kind: target.Kind, ID: target.ID, Name: target.Name, OrderNo: target.OrderNo, Direct: target.Direct != ""})
+		}
+	} else {
+		out.CanCreate = out.Businesses.hasServices()
+		if f.Business != "" {
+			out.CanCreate = out.Businesses.enabled(f.Business)
 		}
 	}
 	return out, err
@@ -182,6 +209,7 @@ type History struct {
 }
 type Detail struct {
 	ConversationOptions
+	Source *contract.Source `json:"source,omitempty"`
 	History
 	Ticket TicketView `json:"ticket"`
 	Order  *Order     `json:"order,omitempty"`
@@ -284,6 +312,10 @@ func (s *Service) Detail(ctx context.Context, a Actor, ref Ref) (Detail, error) 
 		if out.Failed, err = s.Store.FailedCount(t.ID); err != nil {
 			return out, err
 		}
+	}
+	if t.Business != "order" {
+		out.Source = s.linkedSource(a, t)
+		return out, nil
 	}
 	if x.order == nil {
 		a.OrderNo = t.OrderNo

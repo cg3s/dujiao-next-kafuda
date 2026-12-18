@@ -20,21 +20,23 @@ import (
 const site = "main"
 
 var (
-	ErrUnavailable = errors.New("ticket unavailable")
-	ErrInvalid     = errors.New("invalid ticket request")
-	ErrSensitive   = errors.New("sensitive content")
-	ErrMissing     = errors.New("ticket not found")
-	ErrLimited     = errors.New("ticket rate limit")
-	ErrOwner       = errors.New("ticket assigned to another agent")
-	ErrClosed      = errors.New("ticket closed")
-	categories     = []string{"payment", "direct", "delivery", "invoice", "refund", "other"}
-	keyPattern     = regexp.MustCompile(`^[A-Za-z0-9_.:-]{8,80}$`)
-	orderPattern   = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
-	merchantNumber = regexp.MustCompile(`(?i)\bDJ[0-9]{16,24}\b`)
-	sensitive      = regexp.MustCompile(`(?i)(?:access[_-]?token|refresh[_-]?token|session[_-]?token|authorization|password|api[_-]?key|密码|密碼|验证码|驗證碼|口令|密钥|金鑰|cvv|cvc|otp|verification code)["'\s]*(?:[:=：是为為]|\s)\s*["']?\S+|bearer\s+\S+|eyJ[A-Za-z0-9_-]{15,}\.|sk-[A-Za-z0-9_-]{15,}|(?:\d[ -]?){15}\d|(?:验证码|驗證碼)\d{4,8}`)
+	ErrUnavailable   = errors.New("ticket unavailable")
+	ErrInvalid       = errors.New("invalid ticket request")
+	ErrSensitive     = errors.New("sensitive content")
+	ErrMissing       = errors.New("ticket not found")
+	ErrSourceMissing = errors.New("ticket reference not found")
+	ErrLimited       = errors.New("ticket rate limit")
+	ErrOwner         = errors.New("ticket assigned to another agent")
+	ErrClosed        = errors.New("ticket closed")
+	categories       = []string{"payment", "direct", "delivery", "invoice", "refund", "other"}
+	keyPattern       = regexp.MustCompile(`^[A-Za-z0-9_.:-]{8,80}$`)
+	orderPattern     = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
+	merchantNumber   = regexp.MustCompile(`(?i)\bDJ[0-9]{16,24}\b`)
+	sensitive        = regexp.MustCompile(`(?i)(?:access[_-]?token|refresh[_-]?token|session[_-]?token|authorization|password|api[_-]?key|密码|密碼|验证码|驗證碼|口令|密钥|金鑰|cvv|cvc|otp|verification code)["'\s]*(?:[:=：是为為]|\s)\s*["']?\S+|bearer\s+\S+|eyJ[A-Za-z0-9_-]{15,}\.|sk-[A-Za-z0-9_-]{15,}|(?:\d[ -]?){15}\d|(?:验证码|驗證碼)\d{4,8}`)
 )
 
 type Config struct {
+	Businesses              Businesses    `json:"businesses"`
 	Mode                    string        `json:"mode"`
 	MemberEnabled           bool          `json:"member_enabled"`
 	GuestEnabled            bool          `json:"guest_enabled"`
@@ -102,13 +104,15 @@ func (o *Order) target(kind string, id uint) *Target {
 }
 
 type Dependencies struct {
-	Store           contract.Store
-	Settings        settings.Store
-	Order           func(Actor) (*Order, error)
-	Progress        func(context.Context, Target) string
-	Agents          func() ([]Agent, error)
-	Notify          func(context.Context, domain.Ticket, string) error
-	NotifyOperators func(context.Context, OperatorNotice, []string) ([]string, error)
+	Sources          func(contract.SourceQuery) (contract.SourcePage, error)
+	SourcePermission func(adminID uint, kind string) bool
+	Store            contract.Store
+	Settings         settings.Store
+	Order            func(Actor) (*Order, error)
+	Progress         func(context.Context, Target) string
+	Agents           func() ([]Agent, error)
+	Notify           func(context.Context, domain.Ticket, string) error
+	NotifyOperators  func(context.Context, OperatorNotice, []string) ([]string, error)
 }
 type Service struct {
 	Dependencies
@@ -121,7 +125,8 @@ func New(d Dependencies) *Service {
 
 func defaultConfig() Config {
 	return Config{
-		Mode: "off", MemberEnabled: true, Categories: slices.Clone(categories), AutoCloseHours: 72, UserIDs: []uint{}, OrderNos: []string{},
+		Businesses: Businesses{Order: true},
+		Mode:       "off", MemberEnabled: true, Categories: slices.Clone(categories), AutoCloseHours: 72, UserIDs: []uint{}, OrderNos: []string{},
 		AttachmentRetentionDays: 30, ResponseMinutes: 120, UrgentMinutes: 30,
 		Hours:     BusinessHours{Timezone: "Asia/Shanghai", Weekdays: []int{1, 2, 3, 4, 5}, Start: "09:00", End: "18:00"},
 		OpsEvents: []string{}, QuickReplies: []QuickReply{},
@@ -154,7 +159,7 @@ func (c Config) valid() bool {
 	if c.Gray && len(c.UserIDs)+len(c.OrderNos) == 0 {
 		return false
 	}
-	if c.Mode == "open" && (len(c.Categories) == 0 || (!c.MemberEnabled && !c.GuestEnabled)) {
+	if c.Mode == "open" && !c.intakeValid() {
 		return false
 	}
 	for i, k := range c.Categories {
@@ -190,14 +195,15 @@ func (s *Service) PublicConfig() map[string]any {
 	if err != nil {
 		cfg = defaultConfig()
 	}
-	return map[string]any{"mode": cfg.Mode, "member_enabled": cfg.MemberEnabled, "guest_enabled": cfg.GuestEnabled, "categories": cfg.Categories, "gray": cfg.Gray, "attachments_enabled": cfg.AttachmentsEnabled}
+	return map[string]any{"mode": cfg.Mode, "member_enabled": cfg.MemberEnabled, "guest_enabled": cfg.GuestEnabled, "categories": cfg.Categories, "gray": cfg.Gray, "attachments_enabled": cfg.AttachmentsEnabled, "businesses": cfg.Businesses}
 }
 
 type access struct {
-	actor Actor
-	scope contract.Scope
-	cfg   Config
-	order *Order
+	subject *subject
+	actor   Actor
+	scope   contract.Scope
+	cfg     Config
+	order   *Order
 }
 
 func (s *Service) authorize(a Actor) (access, error) {
@@ -239,7 +245,7 @@ func (s *Service) authorize(a Actor) (access, error) {
 
 func (x access) available(target *Target) []string {
 	allowed := []string{}
-	if x.order == nil || x.cfg.Mode != "open" || x.actor.UserID == 0 && !x.cfg.GuestEnabled || x.actor.UserID != 0 && !x.cfg.MemberEnabled {
+	if x.order == nil || !x.cfg.Businesses.Order || x.cfg.Mode != "open" || x.actor.UserID == 0 && !x.cfg.GuestEnabled || x.actor.UserID != 0 && !x.cfg.MemberEnabled {
 		return allowed
 	}
 	for _, k := range x.cfg.Categories {

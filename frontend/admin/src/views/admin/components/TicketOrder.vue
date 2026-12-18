@@ -1,15 +1,26 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ExternalLink, Files } from 'lucide-vue-next'
-import type { Ticket, TicketDetail } from '@/api/tickets'
+import { ticketRecordTypes, type Ticket, type TicketDetail } from '@/api/tickets'
 import { useAdminAuthStore } from '@/stores/auth'
 import { formatDate, formatMoney } from '@/utils/format'
 import { orderStatusLabel } from '@/utils/status'
 import { adminUrl } from '@/utils/adminBase'
+import TicketSourceFields from './TicketSourceFields.vue'
 
-defineProps<{ ticket: Ticket; order?: TicketDetail['order'] }>()
+const props = defineProps<{ ticket: Ticket; order?: TicketDetail['order']; source?: TicketDetail['source'] }>()
 const { t, te, locale } = useI18n()
 const auth = useAdminAuthStore()
+const isOrder = computed(() => !props.ticket.business || props.ticket.business === 'order')
+const related = computed(() => {
+  const { order_no, business, reference_no, reference_type } = props.ticket
+  if (isOrder.value) return order_no && adminUrl('/tickets?order_no=' + encodeURIComponent(order_no))
+  if (business && reference_no && reference_type && ticketRecordTypes[business]?.includes(reference_type)) {
+    return adminUrl('/tickets?' + new URLSearchParams({ business, reference_type, reference_no }))
+  }
+  return ''
+})
 
 function regionName(code?: string) {
   if (!code) return t('tickets.unknown')
@@ -28,18 +39,18 @@ function progressName(status: string) {
 <template>
   <aside class="min-w-0 space-y-4 bg-muted/20 p-4 text-xs">
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <h3 class="text-sm font-semibold">{{ t('admin.orders.detailTitle') }}</h3>
-      <a v-if="auth.hasPermission('GET:/admin/tickets')"
-        :href="adminUrl('/tickets?order_no=' + encodeURIComponent(ticket.order_no))" target="_blank" rel="noopener"
+      <h3 class="text-sm font-semibold">{{ t(isOrder ? 'admin.orders.detailTitle' : 'tickets.business.details') }}</h3>
+      <a v-if="related && auth.hasPermission('GET:/admin/tickets')"
+        :href="related" target="_blank" rel="noopener"
         class="inline-flex items-center gap-1 text-primary hover:underline">
         <Files class="size-3.5" />{{ t('tickets.related') }}
       </a>
     </div>
     <dl class="space-y-3">
-      <div>
+      <div v-if="isOrder">
         <dt>{{ t('tickets.orderNo') }}</dt>
         <dd>
-          <a v-if="auth.hasPermission('GET:/admin/orders') && auth.hasPermission('GET:/admin/orders/:id')"
+          <a v-if="ticket.order_id && auth.hasPermission('GET:/admin/orders') && auth.hasPermission('GET:/admin/orders/:id')"
             :href="adminUrl('/orders?order_id=' + ticket.order_id)" target="_blank" rel="noopener"
             class="font-mono text-primary underline-offset-2 hover:underline">
             {{ ticket.order_no }} <ExternalLink class="inline size-3" />
@@ -48,14 +59,22 @@ function progressName(status: string) {
         </dd>
       </div>
       <div>
-        <dt>{{ t('admin.orders.detailUser') }}</dt>
-        <dd>{{ ticket.user_id ? t('tickets.member', { id: ticket.user_id }) : t('tickets.guest') }}</dd>
+        <dt>{{ t(isOrder ? 'admin.orders.detailUser' : 'tickets.business.requester') }}</dt>
+        <dd class="flex flex-wrap items-center justify-between gap-1">
+          {{ ticket.user_id ? t('tickets.member', { id: ticket.user_id }) : t('tickets.guest') }}
+          <a v-if="ticket.user_id && auth.hasPermission('GET:/admin/tickets')"
+            :href="adminUrl('/tickets?user_id=' + ticket.user_id)" target="_blank" rel="noopener"
+            class="inline-flex items-center gap-1 text-primary hover:underline">
+            {{ t('tickets.business.byMember') }} <ExternalLink class="size-3" />
+          </a>
+        </dd>
       </div>
-      <div>
+      <TicketSourceFields v-if="!isOrder" :ticket="ticket" :source="source" />
+      <div v-else>
         <dt>{{ t('tickets.scope.' + ticket.target_type) }} <span v-if="ticket.target_type !== 'order'">#{{ ticket.target_id }}</span></dt>
         <dd>{{ ticket.product || '—' }}</dd>
       </div>
-      <template v-if="order">
+      <template v-if="isOrder && order">
         <div>
           <dt>{{ t('admin.orders.detailStatus') }}</dt>
           <dd>{{ orderStatusLabel(t, order.status) }} · {{ formatMoney(order.amount, order.currency) }}</dd>

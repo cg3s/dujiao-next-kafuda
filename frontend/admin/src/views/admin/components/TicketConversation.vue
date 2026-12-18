@@ -24,6 +24,7 @@ const { t, te } = useI18n()
 const auth = useAdminAuthStore()
 const data = ref<TicketDetail>()
 const ticket = computed(() => data.value?.ticket)
+const business = computed(() => ticket.value?.business || 'order')
 const owner = computed(() => !ticket.value?.assignee_id || ticket.value.assignee_id === props.adminId)
 const enabled = computed(() => props.mode !== 'off' && data.value && data.value.mode !== 'off')
 const editable = computed(() => enabled.value && ticket.value?.status !== 'closed')
@@ -263,7 +264,10 @@ onUnmounted(() => {
     <template v-if="data && ticket">
       <div class="flex flex-wrap items-center gap-2 border-b px-4 py-3 text-xs">
         <div class="mr-auto">
-          <div class="text-sm font-semibold">{{ t('tickets.categories.' + ticket.category) }}</div>
+          <div class="flex flex-wrap items-center gap-2 text-sm font-semibold">
+            <span class="rounded bg-primary/5 px-1.5 py-0.5 text-xs font-medium text-primary">{{ t('tickets.business.' + business) }}</span>
+            {{ t('tickets.categories.' + ticket.category) }}
+          </div>
           <p class="mt-1 text-muted-foreground">{{ t('tickets.assignee') }} · {{ agentName(ticket.assignee_id) }}</p>
           <p v-if="ticket.due_at" class="mt-1" :class="ticket.overdue ? 'font-medium text-destructive' : 'text-muted-foreground'">
             {{ t(ticket.overdue ? 'tickets.service.pastDue' : 'tickets.service.due', { at: formatDate(ticket.due_at) }) }}
@@ -313,10 +317,11 @@ onUnmounted(() => {
       <div class="grid min-w-0 flex-1 2xl:grid-cols-[minmax(0,1fr)_14rem]">
         <details class="min-w-0 border-b px-4 2xl:hidden">
           <summary class="flex cursor-pointer items-center gap-2 py-3 text-xs">
-            <span class="truncate text-muted-foreground">{{ ticket.product || ticket.order_no }}</span>
-            <span class="ml-auto shrink-0 font-medium">{{ t('admin.orders.detailTitle') }}</span><ChevronDown class="size-4" />
+            <span class="truncate text-muted-foreground">{{ business === 'order' ? ticket.product || ticket.order_no
+              : ticket.reference_no || t('tickets.member', { id: ticket.user_id }) }}</span>
+            <span class="ml-auto shrink-0 font-medium">{{ t(business === 'order' ? 'admin.orders.detailTitle' : 'tickets.business.details') }}</span><ChevronDown class="size-4" />
           </summary>
-          <TicketOrder :ticket="ticket" :order="data.order" />
+          <TicketOrder :ticket="ticket" :order="data.order" :source="data.source" />
         </details>
         <div class="flex min-w-0 flex-col">
           <div class="flex flex-wrap gap-1 border-b px-3 py-2">
@@ -388,7 +393,7 @@ onUnmounted(() => {
             {{ t('tickets.otherOwner', { name: agentName(ticket.assignee_id) }) }}
           </p>
         </div>
-        <TicketOrder class="hidden border-l 2xl:block" :ticket="ticket" :order="data.order" />
+        <TicketOrder class="hidden border-l 2xl:block" :ticket="ticket" :order="data.order" :source="data.source" />
       </div>
     </template>
   </section>

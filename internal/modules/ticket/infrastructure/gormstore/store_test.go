@@ -93,7 +93,28 @@ func TestTicketStore(t *testing.T) {
 			t.Run("private_attachments", func(t *testing.T) { checkAttachments(t, s) })
 			t.Run("notification_lease", func(t *testing.T) { checkOutbox(t, s) })
 			t.Run("overdue_and_activity", func(t *testing.T) { checkOperations(t, s) })
+			t.Run("legacy_order_upgrade", func(t *testing.T) { checkLegacyOrderUpgrade(t, s) })
 		})
+	}
+}
+
+// Recreate the pre-service-center schema inside the disposable test database.
+func checkLegacyOrderUpgrade(t *testing.T, s *Store) {
+	tx := s.db.Begin()
+	must(t, tx.Error)
+	defer tx.Rollback()
+	row := testTicket(84376, 1008)
+	must(t, tx.Create(&row).Error)
+	must(t, tx.Migrator().DropIndex(&domain.Ticket{}, "idx_st_business"))
+	must(t, tx.Exec("ALTER TABLE support_tickets DROP COLUMN reference_no").Error)
+	must(t, tx.Exec("ALTER TABLE support_tickets DROP COLUMN business").Error)
+	for range 2 {
+		must(t, tx.AutoMigrate(&domain.Ticket{}))
+	}
+	got, err := New(tx).ByNo(contract.Scope{Site: row.Site, UserID: row.UserID}, row.TicketNo)
+	must(t, err)
+	if got == nil || got.Business != "order" || got.ReferenceNo != "" || got.OrderNo != row.OrderNo || got.TargetID != row.TargetID {
+		t.Fatalf("legacy order was not preserved: %+v", got)
 	}
 }
 
@@ -298,7 +319,7 @@ func checkHistory(t *testing.T, s *Store) {
 	if len(events) != 1 || events[0].To != "processing" {
 		t.Fatal("event missing")
 	}
-	n, err := s.CountRecentUserMessages("main", row.OrderID, row.CreatedAt)
+	n, err := s.CountRecentUserMessages("main", row.OrderID, row.UserID, row.CreatedAt)
 	must(t, err)
 	if n != 2 {
 		t.Fatalf("user messages: %d", n)

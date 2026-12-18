@@ -14,13 +14,16 @@ const (
 	RoleSystem = "system"
 )
 
-// Ticket is an order-bound conversation. Version guards staff writes while
+// Existing tickets belong to the order channel. Other channels are member-only.
+// Version guards staff writes while
 // PublicVersion deliberately excludes private staff activity.
 type Ticket struct {
 	ID              uint       `gorm:"primaryKey" json:"id"`
 	Site            string     `gorm:"size:64;not null;index:idx_st_user;index:idx_st_queue;index:idx_st_order" json:"-"`
 	TicketNo        string     `gorm:"size:64;uniqueIndex;not null" json:"ticket_no"`
 	RelatedTicketNo string     `gorm:"size:64" json:"related_ticket_no,omitempty"`
+	Business        string     `gorm:"size:16;not null;default:order;index:idx_st_business" json:"business"`
+	ReferenceNo     string     `gorm:"size:128;not null;default:'';index:idx_st_business" json:"reference_no"`
 	OrderID         uint       `gorm:"not null;index:idx_st_order" json:"order_id"`
 	OrderNo         string     `gorm:"size:128;not null;index" json:"order_no"`
 	UserID          uint       `gorm:"not null;index:idx_st_user" json:"user_id"`

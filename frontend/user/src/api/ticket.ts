@@ -1,5 +1,6 @@
 import { userApi } from './client'
 import { withGuestAuth } from './order'
+import type { BusinessOptions, ServiceRequest, TicketBusiness, TicketSourceType } from '../utils/ticket'
 import { ticketMessagePayload, type TicketCategory, type TicketFilter, type TicketHours, type TicketStatus, type TicketTarget, type TicketTargetOption } from '../utils/ticket'
 
 export type TicketScope = {
@@ -8,6 +9,9 @@ export type TicketScope = {
 }
 
 export interface Ticket extends TicketTarget {
+  business?: TicketBusiness
+  reference_type?: TicketSourceType
+  reference_no?: string
   ticket_no: string
   order_no: string
   category: TicketCategory
@@ -38,6 +42,8 @@ interface TicketOptions {
 }
 
 export interface TicketPage extends TicketOptions {
+  businesses?: BusinessOptions
+  counts?: Partial<Record<TicketFilter, number>>
   items: Ticket[]
   total: number
   unread_count: number
@@ -53,6 +59,7 @@ interface MessagePage {
 
 export interface TicketDetail extends MessagePage, TicketOptions {
   ticket: Ticket
+  source?: TicketSource
   order?: {
     status: string
     amount: string
@@ -64,7 +71,14 @@ export interface TicketDetail extends MessagePage, TicketOptions {
   }
 }
 
-interface TicketCreation extends TicketTarget {
+export interface TicketSource {
+  type: TicketSourceType
+  reference: string
+  title: string
+  fields: { key: string; value: string }[]
+}
+
+type TicketCreation = (TicketTarget | ServiceRequest) & {
   request_id: string
   category: TicketCategory
   body: string
@@ -90,8 +104,13 @@ export function ticketAPI(scope?: TicketScope) {
     return response.data.data
   }
   return {
-    list: (page = 1, status: TicketFilter = 'all', pageSize = ticketPageSize) =>
-      get<TicketPage>(listPath, { page, page_size: pageSize, status: status === 'all' ? undefined : status }),
+    list: (page = 1, status: TicketFilter = 'all', pageSize = ticketPageSize, query?: {
+      business?: TicketBusiness; reference_type?: TicketSourceType; reference_no?: string
+    }) => get<TicketPage>(listPath, { page, page_size: pageSize, status: status === 'all' ? undefined : status, ...query }),
+    sources: (type: TicketSourceType, page: number, reference?: string) =>
+      get<{ items: TicketSource[]; total: number }>('/ticket-sources', {
+        reference_type: type, reference_no: reference || undefined, page, page_size: ticketPageSize,
+      }),
     create: (payload: TicketCreation, images: File[] = []) =>
       post<{ ticket_no: string; duplicate: boolean }>(listPath, ticketMessagePayload(payload, images)),
     detail: (no: string) => get<TicketDetail>(path(no)),

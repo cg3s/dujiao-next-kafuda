@@ -6,16 +6,19 @@ import { Check, ChevronDown, RefreshCw, Send, ShieldCheck } from 'lucide-vue-nex
 import { Button } from '../ui/button'
 import { Badge } from '../ui/badge'
 import { ApiRequestError } from '../../api/client'
-import { ticketAPI, type TicketDetail, type TicketScope } from '../../api/ticket'
+import { ticketAPI, type Ticket, type TicketDetail, type TicketScope } from '../../api/ticket'
+import { useTicketStore } from '../../stores/ticket'
 import { useTicketPolling } from '../../composables/useTicketList'
 import { ticketReplyDraft, ticketRequestKey, ticketTextError, ticketTone } from '../../utils/ticket'
 import { orderStatusLabel } from '../../utils/status'
 import TicketHours from './TicketHours.vue'
 import TicketImage from './TicketImage.vue'
 import TicketImagePicker from './TicketImagePicker.vue'
+import TicketSourceSummary from './TicketSourceSummary.vue'
 
 const props = defineProps<{ ticketNo: string; scope?: TicketScope; canCreate?: boolean }>()
-const emit = defineEmits<{ updated: []; create: [related: string] }>()
+const emit = defineEmits<{ updated: []; create: [related: string]; followUp: [ticket: Ticket] }>()
+const store = useTicketStore()
 const { t, te, locale } = useI18n()
 const api = ticketAPI(props.scope)
 const detail = ref<TicketDetail>()
@@ -160,7 +163,10 @@ useTicketPolling(() => ticket.value?.status !== 'closed' && !sending.value, !!pr
     <div ref="timeline" class="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain bg-muted/35 px-4 py-5 sm:px-6">
       <div class="rounded-2xl border bg-card p-4 text-sm">
         <div class="flex flex-wrap items-center gap-2">
-          <strong>{{ t('tickets.categories.' + ticket.category) }}</strong>
+          <strong>
+            <template v-if="ticket.business && ticket.business !== 'order'">{{ t('tickets.businesses.' + ticket.business) }} · </template>
+            {{ t('tickets.categories.' + ticket.category) }}
+          </strong>
           <Badge :variant="ticketTone(ticket.status)" class="rounded-full">{{ t('tickets.status.' + ticket.status) }}</Badge>
           <Button type="button" size="icon-sm" variant="ghost" class="ml-auto" :aria-label="t('tickets.refresh')" :disabled="loading || sending" @click="load()">
             <RefreshCw :class="{ 'animate-spin': loading }" />
@@ -175,7 +181,14 @@ useTicketPolling(() => ticket.value?.status !== 'closed' && !sending.value, !!pr
         </p>
         <p v-if="scope?.guest" class="mt-1 text-xs text-muted-foreground">{{ t('tickets.guestHint') }}</p>
         <TicketHours v-if="ticket.status !== 'closed'" class="mt-3" :hours="detail.hours" />
-        <details class="mt-3 border-t pt-3 text-xs">
+        <div v-if="ticket.business && ticket.business !== 'order'" class="mt-3 space-y-2 text-xs">
+          <p v-if="ticket.related_ticket_no" class="text-muted-foreground">{{ t('tickets.related') }} · {{ ticket.related_ticket_no }}</p>
+          <TicketSourceSummary v-if="detail.source" :source="detail.source" />
+          <p v-else-if="ticket.reference_type && ticket.reference_no" class="break-all text-muted-foreground">
+            {{ t('tickets.sources.' + ticket.reference_type) }} · {{ ticket.reference_no }}
+          </p>
+        </div>
+        <details v-else-if="ticket.order_no" class="mt-3 border-t pt-3 text-xs">
           <summary class="flex cursor-pointer items-center gap-2">
             <span class="flex-1 truncate font-medium">{{ ticket.product || t('orderDetail.title') }}</span>
             <span class="text-muted-foreground">{{ t('tickets.summary') }}</span><ChevronDown class="size-4" />
@@ -220,7 +233,9 @@ useTicketPolling(() => ticket.value?.status !== 'closed' && !sending.value, !!pr
       <template v-if="ticket.status === 'closed'">
         <p v-if="draft" class="whitespace-pre-wrap text-sm wrap-anywhere">{{ t('tickets.unsent') }} · {{ draft }}</p>
         <Button v-if="canCreate" class="w-full rounded-full" @click="emit('create', ticket.ticket_no)">{{ t('tickets.followUp') }}</Button>
-        <RouterLink v-else-if="!scope" :to="{ path: '/orders/' + encodeURIComponent(ticket.order_no), query: { open_ticket: '1', related: ticket.ticket_no } }"
+        <Button v-else-if="!scope && ticket.business && ticket.business !== 'order' && store.canStart(ticket.business)"
+          class="w-full rounded-full" @click="emit('followUp', ticket)">{{ t('tickets.followUp') }}</Button>
+        <RouterLink v-else-if="!scope && ticket.order_no && (!ticket.business || ticket.business === 'order')" :to="{ path: '/orders/' + encodeURIComponent(ticket.order_no), query: { open_ticket: '1', related: ticket.ticket_no } }"
           class="block text-center text-sm font-medium text-primary">{{ t('tickets.returnOrder') }}</RouterLink>
       </template>
       <div v-else-if="confirming" class="space-y-3">

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Check, CirclePause, LockKeyhole, MessagesSquare, Save } from 'lucide-vue-next'
-import { ticketAPI, ticketCategories, type TicketSettings } from '@/api/tickets'
+import { Check, CirclePause, Gift, Headset, LockKeyhole, MessagesSquare, MessageSquareText, Package, Save, Share2, Wallet } from 'lucide-vue-next'
+import { ticketAPI, ticketBusinesses, ticketCategories, type TicketSettings } from '@/api/tickets'
 import { useAdminAuthStore } from '@/stores/auth'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
@@ -14,6 +14,7 @@ import TicketServiceSettings from './components/TicketServiceSettings.vue'
 const { t } = useI18n()
 const auth = useAdminAuthStore()
 const canEdit = computed(() => auth.hasPermission('PUT:/admin/settings/tickets'))
+const businessIcons = { order: Package, consult: Headset, wallet: Wallet, sms: MessageSquareText, lottery: Gift, affiliate: Share2 }
 const modes = [
   { id: 'off', icon: LockKeyhole },
   { id: 'paused', icon: CirclePause },
@@ -33,7 +34,11 @@ const orderNos = computed(() => parseList(orders.value))
 const validation = computed(() => {
   const value = form.value
   if (!value) return ''
-  if (value.mode === 'open' && (!value.member_enabled && !value.guest_enabled || !value.categories.length)) return 'audienceError'
+  if (value.mode === 'open') {
+    if (value.businesses?.order !== false) {
+      if ((!value.member_enabled && !value.guest_enabled) || !value.categories.length) return 'audienceError'
+    } else if (!value.member_enabled || !Object.values(value.businesses).some(Boolean)) return 'businessError'
+  }
   if (closeEnabled.value && (!Number.isInteger(hours.value) || hours.value < 1 || hours.value > 8760)) return 'hoursError'
   if (value.gray && !userIds.value.length && !orderNos.value.length) return 'pilotError'
   if (userIds.value.some(id => !/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id)))) return 'userError'
@@ -121,15 +126,35 @@ onMounted(load)
             </button>
           </div>
         </section>
+        <section v-if="form.businesses" class="space-y-3 rounded-xl border bg-card p-5 shadow-sm">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="font-semibold">{{ t('tickets.config.businesses') }}</h2>
+            <span class="text-xs text-muted-foreground">{{ t('tickets.config.businessHint') }}</span>
+          </div>
+          <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            <label v-for="key in ticketBusinesses" :key="key"
+              class="flex items-center gap-2.5 rounded-lg border p-3 text-sm transition-colors"
+              :class="form.businesses[key] ? 'border-primary/25 bg-primary/5' : 'bg-card'">
+              <span class="grid size-8 shrink-0 place-items-center rounded-lg"
+                :class="form.businesses[key] ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground'">
+                <component :is="businessIcons[key]" class="size-4" />
+              </span>
+              <span class="min-w-0 flex-1 font-medium">{{ t('tickets.business.' + key) }}</span>
+              <Switch v-model="form.businesses[key]" :aria-label="t('tickets.business.' + key)" :disabled="saving || !canEdit" />
+            </label>
+          </div>
+          <p v-if="!form.member_enabled && ticketBusinesses.some(key => key !== 'order' && form?.businesses?.[key])"
+            class="text-xs leading-5 text-amber-700 dark:text-amber-300">{{ t('tickets.config.needsMember') }}</p>
+        </section>
         <div class="grid gap-4 lg:grid-cols-2">
           <section class="space-y-4 rounded-xl border bg-card p-5 shadow-sm">
             <h2 class="font-semibold">{{ t('tickets.config.audience') }}</h2>
             <label v-for="field in (['member_enabled', 'guest_enabled'] as const)" :key="field" class="flex items-center justify-between gap-3 text-sm">
-              {{ t('tickets.config.' + field) }}<Switch v-model="form[field]" :disabled="saving || !canEdit" />
+              {{ t('tickets.config.' + field) }}<Switch v-model="form[field]" :aria-label="t('tickets.config.' + field)" :disabled="saving || !canEdit" />
             </label>
             <p class="text-xs leading-5 text-muted-foreground">{{ t('tickets.config.existing') }}</p>
-            <h3 class="border-t pt-4 text-sm font-semibold">{{ t('tickets.config.categories') }}</h3>
-            <div class="grid grid-cols-2 gap-2">
+            <h3 v-if="form.businesses?.order !== false" class="border-t pt-4 text-sm font-semibold">{{ t('tickets.config.categories') }}</h3>
+            <div v-if="form.businesses?.order !== false" class="grid grid-cols-2 gap-2">
               <label v-for="key in ticketCategories" :key="key"
                 class="flex items-center gap-2 rounded-md border px-3 py-2 text-sm has-[:checked]:bg-muted/70">
                 <input v-model="form.categories" type="checkbox" :value="key" class="size-4 shrink-0 accent-primary" />

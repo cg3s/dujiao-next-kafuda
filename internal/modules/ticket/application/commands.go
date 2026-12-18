@@ -16,18 +16,21 @@ import (
 )
 
 type Command struct {
-	RequestID  string `json:"request_id"`
-	Version    uint   `json:"version"`
-	TargetType string `json:"target_type"`
-	TargetID   uint   `json:"target_id"`
-	Category   string `json:"category"`
-	Related    string `json:"related_ticket_no"`
-	Body       string `json:"body"`
-	Reason     string `json:"reason"`
-	Action     string `json:"action"`
-	Priority   string `json:"priority"`
-	AssigneeID uint   `json:"assignee_id"`
-	images     []domain.Attachment
+	RequestID     string `json:"request_id"`
+	Version       uint   `json:"version"`
+	TargetType    string `json:"target_type"`
+	TargetID      uint   `json:"target_id"`
+	Category      string `json:"category"`
+	Related       string `json:"related_ticket_no"`
+	Body          string `json:"body"`
+	Reason        string `json:"reason"`
+	Action        string `json:"action"`
+	Priority      string `json:"priority"`
+	AssigneeID    uint   `json:"assignee_id"`
+	Business      string `json:"business,omitempty"`
+	ReferenceType string `json:"reference_type,omitempty"`
+	ReferenceNo   string `json:"reference_no,omitempty"`
+	images        []domain.Attachment
 }
 type Result struct {
 	TicketNo  string `json:"ticket_no"`
@@ -86,6 +89,7 @@ func (s *Service) execute(x access, ref Ref, op string, c Command, raw [][]byte)
 	}
 	c.Body = strings.TrimSpace(c.Body)
 	c.Reason = strings.TrimSpace(c.Reason)
+	c.ReferenceNo = strings.TrimSpace(c.ReferenceNo)
 	now := s.now()
 	role, id := a.identity()
 	req := domain.Request{Key: digest([]any{site, role, id, x.scope.OrderID, ref, op, c.RequestID}), Hash: commandHash(c, raw), CreatedAt: now}
@@ -93,6 +97,13 @@ func (s *Service) execute(x access, ref Ref, op string, c Command, raw [][]byte)
 		return out, e
 	} else if prior != nil {
 		return *prior, nil
+	}
+	if op == "create" {
+		// Verify the business record before taking SQLite's writer.
+		x.subject, err = s.resolveSubject(x, c)
+		if err != nil {
+			return out, err
+		}
 	}
 
 	// Image decoding can be expensive. Complete it outside SQLite's write
@@ -156,15 +167,13 @@ func (s *Service) execute(x access, ref Ref, op string, c Command, raw [][]byte)
 }
 
 func (x access) create(tx contract.Store, c Command, now time.Time) (*domain.Ticket, error) {
-	if x.actor.AdminID != 0 || x.order == nil {
+	if x.actor.AdminID != 0 || x.subject == nil {
 		return nil, ErrMissing
 	}
-	target := x.order.target(c.TargetType, c.TargetID)
-	if target == nil {
-		return nil, ErrInvalid
-	}
-	if !slices.Contains(x.available(target), c.Category) {
-		return nil, ErrUnavailable
+	target := x.subject.target
+	var orderNo string
+	if x.order != nil {
+		orderNo = x.order.No
 	}
 	if err := validateText(c.Body, 5, 2000); err != nil {
 		return nil, err
@@ -174,7 +183,10 @@ func (x access) create(tx contract.Store, c Command, now time.Time) (*domain.Tic
 		if err != nil {
 			return nil, err
 		}
-		if prior.Status != domain.StatusClosed || prior.OrderID != x.order.ID {
+		if prior.Status != domain.StatusClosed || prior.OrderID != x.scope.OrderID || prior.Business != x.subject.business {
+			return nil, ErrInvalid
+		}
+		if x.order == nil && (prior.TargetType != target.Kind || prior.TargetID != target.ID || prior.ReferenceNo != x.subject.reference) {
 			return nil, ErrInvalid
 		}
 	}
@@ -184,7 +196,8 @@ func (x access) create(tx contract.Store, c Command, now time.Time) (*domain.Tic
 	}
 	t := &domain.Ticket{
 		Site: site, TicketNo: "TK" + strings.ToUpper(hex.EncodeToString(random[:])), RelatedTicketNo: c.Related,
-		OrderID: x.order.ID, OrderNo: x.order.No, UserID: x.actor.UserID,
+		Business: x.subject.business, ReferenceNo: x.subject.reference,
+		OrderID: x.scope.OrderID, OrderNo: orderNo, UserID: x.actor.UserID,
 		TargetType: target.Kind, TargetID: target.ID, Category: c.Category, Product: target.Name,
 		Status: domain.StatusPending, Priority: "normal", PublicVersion: 1, WaitingSince: &now,
 		LastSeq: 1, LastUserSeq: 1, LastMessageAt: now, CreatedAt: now,
@@ -201,7 +214,7 @@ func (x access) create(tx contract.Store, c Command, now time.Time) (*domain.Tic
 func (x access) message(tx contract.Store, t *domain.Ticket, body string, now time.Time) error {
 	role, id := x.actor.identity()
 	if role == domain.RoleUser {
-		n, err := tx.CountRecentUserMessages(site, t.OrderID, now.Add(-time.Minute))
+		n, err := tx.CountRecentUserMessages(site, t.OrderID, t.UserID, now.Add(-time.Minute))
 		if err != nil {
 			return err
 		}

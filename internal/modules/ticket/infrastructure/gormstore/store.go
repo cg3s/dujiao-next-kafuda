@@ -168,12 +168,16 @@ func (s *Store) ReadSeq(ticketID uint, role string, actorID uint) (uint, error) 
 	return r.Seq, err
 }
 
-func (s *Store) CountRecentUserMessages(site string, orderID uint, since time.Time) (int64, error) {
+func (s *Store) CountRecentUserMessages(site string, orderID, userID uint, since time.Time) (int64, error) {
 	var n int64
-	err := s.db.Model(&domain.Message{}).
+	q := s.db.Model(&domain.Message{}).
 		Joins("JOIN support_tickets t ON t.id = support_ticket_messages.ticket_id").
 		Where("t.site = ? AND t.order_id = ? AND support_ticket_messages.role = ? AND support_ticket_messages.created_at >= ?",
-			site, orderID, domain.RoleUser, since.UTC()).Count(&n).Error
+			site, orderID, domain.RoleUser, since.UTC())
+	if orderID == 0 {
+		q = q.Where("t.user_id = ?", userID)
+	}
+	err := q.Count(&n).Error
 	return n, err
 }
 

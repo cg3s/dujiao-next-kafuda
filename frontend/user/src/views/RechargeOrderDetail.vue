@@ -36,6 +36,7 @@
               <Badge :variant="rechargeStatusVariant(recharge.status)" size="sm">
                 {{ rechargeStatusText(recharge.status) }}
               </Badge>
+              <TicketServiceAction business="wallet" reference-type="recharge" :reference="recharge.recharge_no" />
             </div>
           </div>
         </div>
@@ -150,6 +151,7 @@
 </template>
 
 <script setup lang="ts">
+import TicketServiceAction from '@/components/ticket/TicketServiceAction.vue'
 import { useI18n } from 'vue-i18n'
 import { ExternalLink } from 'lucide-vue-next'
 import { Badge } from '@/components/ui/badge'

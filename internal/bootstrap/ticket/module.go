@@ -6,6 +6,7 @@ import (
 	"net/url"
 
 	"github.com/dujiao-next/internal/authz"
+	"github.com/dujiao-next/internal/bootstrap/ticketsources"
 	"github.com/dujiao-next/internal/i18n"
 	av "github.com/dujiao-next/internal/modules/avanfinity/contract"
 	admin "github.com/dujiao-next/internal/modules/identity/admin/contract"
@@ -23,13 +24,14 @@ import (
 )
 
 type Dependencies struct {
-	DB       *gorm.DB
-	Settings settings.Store
-	Orders   order.Store
-	Users    user.Store
-	Admins   admin.Store
-	Authz    *authz.Service
-	Sender   interface {
+	DB                  *gorm.DB
+	Settings            settings.Store
+	Orders              order.Store
+	Users               user.Store
+	Admins              admin.Store
+	Authz               *authz.Service
+	PaymentAcknowledged func() bool
+	Sender              interface {
 		SendCustomEmail(string, string, string) error
 	}
 	Brand           mailbrand.Resolver
@@ -45,11 +47,52 @@ type Module struct {
 }
 
 func New(d Dependencies) *Module {
+	records := ticketsources.Reader{DB: d.DB, Orders: d.Orders}
 	s := app.New(app.Dependencies{
+		Sources: records.List, SourcePermission: d.allowSource,
 		Store: gormstore.New(d.DB), Settings: d.Settings, Order: d.order, Progress: d.progress,
 		Agents: d.agents, Notify: d.notify, NotifyOperators: d.NotifyOperators,
 	})
 	return &Module{Service: s, Handler: tickethttp.New(s)}
+}
+
+// The conversation remains accessible to support even when a linked record
+// belongs to a more restricted department. Never inherit financial access
+// from the ticket's owner or bypass payment compliance for super admins.
+func (d Dependencies) allowSource(adminID uint, kind string) bool {
+	var path string
+	var financial bool
+	switch kind {
+	case "recharge":
+		path, financial = "/admin/wallet/recharges/:id", true
+	case "sms_order":
+		path = "/admin/sms-verify/orders"
+	case "commission":
+		path, financial = "/admin/affiliates/commissions", true
+	case "withdraw":
+		path, financial = "/admin/affiliates/withdraws", true
+	case "profile":
+		path = "/admin/affiliates/users"
+	case "lottery_order":
+		path = "/admin/orders/:id"
+	case "draw", "grant":
+		// Only the member-facing, code-free award summary is exposed here.
+		path = "/admin/tickets/:id"
+	default:
+		return false
+	}
+	if financial && (d.PaymentAcknowledged == nil || !d.PaymentAcknowledged()) {
+		return false
+	}
+	admin, err := d.Admins.GetByID(adminID)
+	if err != nil || admin == nil {
+		return false
+	}
+	if admin.IsSuper {
+		return true
+	}
+	allowed, err := d.Authz.EnforceAdmin(adminID, path, "GET")
+	return err == nil && allowed
 }
 
 func (d Dependencies) agents() ([]app.Agent, error) {
@@ -76,16 +119,19 @@ func (d Dependencies) agents() ([]app.Agent, error) {
 // Resolve the recipient from the original account or order at delivery time.
 // No conversation text, guest credentials or user-provided URL enters the email.
 func (d Dependencies) notify(ctx context.Context, t domain.Ticket, status string) error {
-	o, err := d.Orders.GetByOrderNo(t.OrderNo)
-	if err != nil {
-		return err
+	var email, locale, path string
+	if t.Business == "order" || t.OrderID != 0 {
+		o, err := d.Orders.GetByOrderNo(t.OrderNo)
+		if err != nil {
+			return err
+		}
+		if o == nil || o.DeletedAt != nil || o.ID != t.OrderID || o.UserID != t.UserID || o.ResellerID != nil {
+			return nil
+		}
+		email, locale, path = o.GuestEmail, o.GuestLocale, "/guest/orders"
 	}
-	if o == nil || o.DeletedAt != nil || o.ID != t.OrderID || o.UserID != t.UserID || o.ResellerID != nil {
-		return nil
-	}
-	email, locale, path := o.GuestEmail, o.GuestLocale, "/guest/orders"
-	if o.UserID != 0 {
-		u, e := d.Users.GetByID(o.UserID)
+	if t.UserID != 0 {
+		u, e := d.Users.GetByID(t.UserID)
 		if e != nil {
 			return e
 		}

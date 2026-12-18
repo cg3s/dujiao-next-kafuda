@@ -3,7 +3,7 @@ import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ChartNoAxesColumn, CheckCheck, ChevronLeft, ChevronRight, Clock3, Flag, Inbox, RefreshCw, Search, Settings2, SlidersHorizontal } from 'lucide-vue-next'
-import { ticketAPI, ticketCategories, ticketQueues, ticketStates, type TicketCategory, type TicketList, type TicketQueue } from '@/api/tickets'
+import { allTicketIssues, ticketAPI, ticketBusinesses, ticketIssues, ticketQueues, ticketRecordTypes, ticketStates, type TicketBusiness, type TicketCategory, type TicketList, type TicketQueue } from '@/api/tickets'
 import { useAdminAuthStore } from '@/stores/auth'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -18,6 +18,7 @@ const data = ref<TicketList>()
 const queue = ref<TicketQueue>('all')
 const emptyFilters = () => ({
   ticket_no: '', order_no: '', from: '', to: '', category: '', assignee_id: '', status: '', priority: '',
+  business: '' as TicketBusiness | '', reference_type: '', reference_no: '', user_id: '',
 })
 const filters = reactive(emptyFilters())
 const applied = ref(emptyFilters())
@@ -32,6 +33,8 @@ const failed = ref(false)
 const now = ref(Date.now())
 const hasFilters = computed(() => Object.values(applied.value).some(Boolean))
 const canView = computed(() => auth.hasPermission('GET:/admin/tickets/:id'))
+const issues = computed<readonly string[]>(() => filters.business ? ticketIssues[filters.business] : allTicketIssues)
+const recordTypes = computed(() => filters.business ? ticketRecordTypes[filters.business] : [])
 
 function elapsed(raw: string) {
   const minutes = Math.max(0, Math.floor((now.value - Date.parse(raw)) / 60000))
@@ -66,8 +69,17 @@ async function load(target = page.value, reset = false): Promise<void> {
 
 function search() {
   queue.value = 'all'
-  applied.value = { ...filters, ticket_no: filters.ticket_no.trim(), order_no: filters.order_no.trim() }
+  applied.value = {
+    ...filters, ticket_no: filters.ticket_no.trim(), order_no: filters.order_no.trim(),
+    reference_no: filters.reference_no.trim(), user_id: filters.user_id.trim(),
+  }
   load(1, true)
+}
+
+function changeBusiness() {
+  filters.order_no = filters.reference_no = filters.reference_type = ''
+  if (!issues.value.includes(filters.category)) filters.category = ''
+  search()
 }
 
 function drillDown(from: string, to: string, category: TicketCategory | '', overdue: boolean) {
@@ -90,8 +102,16 @@ function read(id: number, seq: number) {
   if (row && row.last_seq <= seq) row.unread = false
 }
 
-watch(() => route.query.order_no, value => {
-  Object.assign(filters, emptyFilters(), { order_no: typeof value === 'string' ? value : '' })
+watch(() => route.query, query => {
+  const business = ticketBusinesses.find(key => key === query.business) ?? ''
+  const userID = typeof query.user_id === 'string' && /^[1-9]\d*$/.test(query.user_id) ? query.user_id : ''
+  Object.assign(filters, emptyFilters(), {
+    business, user_id: userID,
+    order_no: (!business || business === 'order') && typeof query.order_no === 'string' ? query.order_no : '',
+    reference_type: business && ticketRecordTypes[business].find(key => key === query.reference_type) || '',
+    reference_no: business && ticketRecordTypes[business].length && typeof query.reference_no === 'string' ? query.reference_no : '',
+  })
+  expanded.value = !!userID
   search()
 }, { immediate: true })
 
@@ -147,8 +167,20 @@ onUnmounted(() => {
         </Button>
       </div>
       <form class="flex flex-wrap items-center gap-2" @submit.prevent="search">
+        <select v-model="filters.business" class="min-w-32 flex-1 sm:max-w-44" :aria-label="t('tickets.business.label')" @change="changeBusiness">
+          <option value="">{{ t('tickets.business.all') }}</option>
+          <option v-for="key in ticketBusinesses" :key="key" :value="key">{{ t('tickets.business.' + key) }}</option>
+        </select>
+        <select v-if="recordTypes.length > 1" v-model="filters.reference_type" :aria-label="t('tickets.business.recordType')"
+          class="min-w-32 flex-1 sm:max-w-44">
+          <option value="">{{ t('tickets.business.recordType') }}</option>
+          <option v-for="key in recordTypes" :key="key" :value="key">{{ t('tickets.record.kind.' + key) }}</option>
+        </select>
         <Input v-model="filters.ticket_no" :aria-label="t('tickets.number')" :placeholder="t('tickets.number')" class="min-w-32 flex-1 sm:max-w-64" />
-        <Input v-model="filters.order_no" :aria-label="t('tickets.orderNo')" :placeholder="t('tickets.orderNo')" class="min-w-32 flex-1 sm:max-w-64" />
+        <Input v-if="!filters.business || filters.business === 'order'" v-model="filters.order_no"
+          :aria-label="t('tickets.orderNo')" :placeholder="t('tickets.orderNo')" class="min-w-32 flex-1 sm:max-w-64" />
+        <Input v-else-if="filters.business !== 'consult'" v-model="filters.reference_no"
+          :aria-label="t('tickets.business.reference')" :placeholder="t('tickets.business.reference')" class="min-w-32 flex-1 sm:max-w-64" />
         <Button type="button" :variant="expanded ? 'secondary' : 'outline'" :aria-expanded="expanded" @click="expanded = !expanded">
           <SlidersHorizontal />{{ t('tickets.filters') }}
         </Button>
@@ -156,10 +188,10 @@ onUnmounted(() => {
         <Button v-if="hasFilters || expanded" type="button" variant="ghost" @click="Object.assign(filters, emptyFilters()); search()">
           {{ t('admin.common.reset') }}
         </Button>
-        <div v-show="expanded" class="grid w-full grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
+        <div v-show="expanded" class="grid w-full grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-7">
           <select v-model="filters.category" :aria-label="t('tickets.category')">
             <option value="">{{ t('tickets.category') }}</option>
-            <option v-for="key in ticketCategories" :key="key" :value="key">{{ t('tickets.categories.' + key) }}</option>
+            <option v-for="key in issues" :key="key" :value="key">{{ t('tickets.categories.' + key) }}</option>
           </select>
           <select v-model="filters.status" :aria-label="t('tickets.state')">
             <option value="">{{ t('tickets.state') }}</option>
@@ -174,6 +206,8 @@ onUnmounted(() => {
             <option value="">{{ t('tickets.assignee') }}</option>
             <option v-for="agent in data?.agents" :key="agent.id" :value="String(agent.id)">{{ agent.username }}</option>
           </select>
+          <Input v-model="filters.user_id" inputmode="numeric" pattern="[1-9][0-9]*" :aria-label="t('tickets.config.users')"
+            :placeholder="t('tickets.config.users')" />
           <label v-for="field in (['from', 'to'] as const)" :key="field" class="flex items-center gap-1 rounded-md border px-2 text-xs">
             {{ t('tickets.' + field) }}
             <input v-model="filters[field]" :max="field === 'from' ? filters.to : undefined" :min="field === 'to' ? filters.from : undefined"
@@ -211,9 +245,20 @@ onUnmounted(() => {
                 {{ t('tickets.status.' + row.status) }}
               </span>
             </span>
-            <span class="block truncate text-sm font-semibold">{{ row.product || row.order_no }}</span>
+            <span class="flex min-w-0 items-center gap-1.5 text-sm">
+              <span class="shrink-0 rounded bg-primary/5 px-1.5 py-0.5 text-xs font-medium text-primary">
+                {{ t('tickets.business.' + (row.business || 'order')) }}
+              </span>
+              <span class="truncate font-semibold">{{ row.business && row.business !== 'order' ?
+                t('tickets.member', { id: row.user_id }) : row.product || row.order_no }}</span>
+            </span>
             <span class="block break-all font-mono text-xs text-muted-foreground">{{ row.ticket_no }}</span>
-            <span v-if="row.product" class="block break-all text-xs text-muted-foreground">{{ row.order_no }}</span>
+            <span v-if="row.business && row.business !== 'order' && row.reference_no" class="block break-all text-xs text-muted-foreground">
+              {{ t(row.reference_type && ticketRecordTypes[row.business]?.includes(row.reference_type)
+                ? 'tickets.record.kind.' + row.reference_type : 'tickets.business.reference') }} · {{ row.reference_no }}
+            </span>
+            <span v-else-if="(!row.business || row.business === 'order') && row.product && row.order_no"
+              class="block break-all text-xs text-muted-foreground">{{ row.order_no }}</span>
             <span class="flex flex-wrap items-center justify-between gap-1 text-xs text-muted-foreground">
               <span>{{ data.agents?.find(a => a.id === row.assignee_id)?.username || (row.assignee_id ? '#' + row.assignee_id : t('tickets.unassigned')) }}</span>
               <span v-if="row.waiting_since" class="inline-flex items-center gap-1" :class="{ 'font-semibold text-destructive': row.overdue }">

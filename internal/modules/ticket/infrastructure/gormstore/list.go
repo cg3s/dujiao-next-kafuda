@@ -46,13 +46,26 @@ func (s *Store) ByNo(scope contract.Scope, no string) (*domain.Ticket, error) {
 	return one[domain.Ticket](q.Where("ticket_no = ?", no).Select(ticketWithCursor))
 }
 
-func filterList(q *gorm.DB, f contract.Filter) *gorm.DB {
-	switch f.Status {
+func filterStatus(q *gorm.DB, status string) *gorm.DB {
+	switch status {
 	case "active":
 		q = q.Where("status IN ?", []string{domain.StatusPending, domain.StatusProcessing})
 	case "", "all":
 	default:
-		q = q.Where("status = ?", f.Status)
+		q = q.Where("status = ?", status)
+	}
+	return q
+}
+
+func filterList(q *gorm.DB, f contract.Filter) *gorm.DB {
+	if f.Business != "" {
+		q = q.Where("business = ?", f.Business)
+	}
+	if f.ReferenceType != "" {
+		q = q.Where("target_type = ?", f.ReferenceType)
+	}
+	if f.ReferenceNo != "" {
+		q = q.Where("reference_no = ?", f.ReferenceNo)
 	}
 	if f.Category != "" {
 		q = q.Where("category = ?", f.Category)
@@ -70,6 +83,10 @@ func filterList(q *gorm.DB, f contract.Filter) *gorm.DB {
 		q = q.Where("created_at < ?", f.To.UTC())
 	}
 	if f.AdminID > 0 {
+		q = filterStatus(q, f.Status)
+		if f.MemberID != 0 {
+			q = q.Where("user_id = ?", f.MemberID)
+		}
 		if f.Priority != "" {
 			q = q.Where("priority = ?", f.Priority)
 		}
@@ -118,6 +135,15 @@ func (s *Store) List(f contract.Filter) (*contract.Page, error) {
 		}
 	}
 	p.Total = p.Counts["all"]
+	if f.AdminID == 0 {
+		// The service center counters describe the selected business, not
+		// just the active status tab or current page.
+		p.Counts["active"] = p.Counts[domain.StatusProcessing] + p.Counts[domain.StatusPending]
+		if f.Status != "" && f.Status != "all" {
+			q = filterStatus(q, f.Status)
+			p.Total = p.Counts[f.Status]
+		}
+	}
 	if f.AdminID > 0 {
 		var overdue int64
 		if err := q.Session(&gorm.Session{}).Where(overdueSQL, f.Urgent.UTC(), f.Normal.UTC()).Count(&overdue).Error; err != nil {

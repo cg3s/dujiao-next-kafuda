@@ -4,17 +4,20 @@ import { useI18n } from 'vue-i18n'
 import { ChevronDown, Send, ShieldCheck } from 'lucide-vue-next'
 import { Button } from '../ui/button'
 import { useOrderDisplayHelpers } from '../../composables/useOrderDisplayHelpers'
-import { ticketAPI, type TicketScope } from '../../api/ticket'
+import { ticketAPI, type TicketScope, type TicketSource } from '../../api/ticket'
 import { orderRechargeRegion, type OrderDisplayData, type OrderDisplayItem } from '../../utils/orderPresentation'
 import { isSingleItemDirectType } from '../../utils/directPurchase'
-import { allowedCategories, ticketRequestKey, ticketTargets, ticketTextError, wholeOrder, type TicketCategory, type TicketHours as SupportHours, type TicketTargetOption } from '../../utils/ticket'
+import { allowedCategories, serviceCategories, ticketRequestKey, ticketTargets, ticketTextError, wholeOrder, type TicketCategory, type TicketHours as SupportHours, type TicketTargetOption, type ServiceRequest } from '../../utils/ticket'
 import TicketImagePicker from './TicketImagePicker.vue'
 import TicketHours from './TicketHours.vue'
+import TicketSourceSummary from './TicketSourceSummary.vue'
 
 const props = defineProps<{
-  scope: TicketScope
-  order: OrderDisplayData
-  categories: TicketCategory[]
+  scope?: TicketScope
+  order?: OrderDisplayData
+  categories?: TicketCategory[]
+  service?: ServiceRequest
+  source?: TicketSource
   targets?: TicketTargetOption[]
   related?: string
   hours?: SupportHours
@@ -25,7 +28,7 @@ const { t, locale } = useI18n()
 const { getLocalizedText, orderItemSkuText, statusLabel, formatMoney, formatDate, groups } = useOrderDisplayHelpers(toRef(props, 'order'))
 const targets = computed(() => ticketTargets(props.targets || []))
 const targetIndex = ref(-1)
-const categories = computed(() => allowedCategories(props.categories, targets.value[targetIndex.value]))
+const categories = computed(() => props.service ? serviceCategories(props.service) : allowedCategories(props.categories ?? [], targets.value[targetIndex.value]))
 const category = ref<TicketCategory>()
 const body = ref('')
 const images = shallowRef<File[]>([])
@@ -54,7 +57,7 @@ watch(() => props.attachmentsEnabled, enabled => {
 })
 
 async function create() {
-  if (sending.value || checking.value || !category.value) return
+  if (sending.value || checking.value || !category.value || !categories.value.includes(category.value)) return
   const invalid = ticketTextError(body.value, true)
   if (invalid) {
     error.value = t('tickets.' + invalid)
@@ -63,7 +66,7 @@ async function create() {
   sending.value = true
   error.value = ''
   const { target_type, target_id } = targets.value[targetIndex.value] ?? wholeOrder
-  const payload = { category: category.value, target_type, target_id, body: body.value.trim(), related_ticket_no: props.related || undefined }
+  const payload = { ...(props.service ?? { target_type, target_id }), category: category.value, body: body.value.trim(), related_ticket_no: props.related || undefined }
   try {
     const result = await ticketAPI(props.scope).create({ ...payload, request_id: requestKey(payload, images.value) }, images.value)
     if (result.duplicate) duplicate.value = result.ticket_no
@@ -80,7 +83,8 @@ async function create() {
   <form class="flex min-h-0 flex-1 flex-col" @submit.prevent="create">
     <div class="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6">
       <TicketHours :hours="hours" />
-      <details class="rounded-2xl bg-muted/60 p-4 text-sm">
+      <TicketSourceSummary v-if="source" :source="source" />
+      <details v-else-if="order" class="rounded-2xl bg-muted/60 p-4 text-sm">
         <summary class="flex cursor-pointer items-center gap-2 font-medium">
           <span class="flex-1 truncate">{{ groups[0]?.items[0] ? product(groups[0].items[0]) : t('orderDetail.title') }}</span>
           <span class="text-xs text-muted-foreground">{{ statusLabel(order.status) }}</span><ChevronDown class="size-4" />
@@ -128,7 +132,7 @@ async function create() {
       </label>
       <TicketImagePicker v-if="attachmentsEnabled" v-model="images" v-model:checking="checking" :disabled="sending" />
       <p class="flex gap-2 text-xs leading-relaxed text-muted-foreground"><ShieldCheck class="size-4 shrink-0" />{{ t(attachmentsEnabled ? 'tickets.images.safety' : 'tickets.safety') }}</p>
-      <p v-if="scope.guest" class="text-xs text-muted-foreground">{{ t('tickets.guestHint') }}</p>
+      <p v-if="scope?.guest" class="text-xs text-muted-foreground">{{ t('tickets.guestHint') }}</p>
     </div>
     <div class="shrink-0 space-y-3 border-t p-4 sm:px-6">
       <p v-if="error" role="alert" class="text-sm text-destructive">{{ error }}</p>

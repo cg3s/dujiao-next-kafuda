@@ -91,6 +91,17 @@ func (s *Service) Statistics(a Actor, from, to string) (Statistics, error) {
 	for _, category := range categories {
 		result.Items = append(result.Items, aggregate(category, rows))
 	}
+	for _, kind := range serviceChannels {
+		for _, key := range serviceCategories[kind] {
+			if key == "other" {
+				continue
+			}
+			stats := aggregate(key, rows)
+			if stats.Total > 0 || x.cfg.Businesses.enabled(kind) {
+				result.Items = append(result.Items, stats)
+			}
+		}
+	}
 	return result, nil
 }
 

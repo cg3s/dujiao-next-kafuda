@@ -1,5 +1,63 @@
 export const ticketCategories = ['payment', 'direct', 'delivery', 'invoice', 'refund', 'other'] as const
-export type TicketCategory = typeof ticketCategories[number]
+export const ticketBusinesses = ['order', 'consult', 'wallet', 'sms', 'lottery', 'affiliate'] as const
+export type TicketBusiness = typeof ticketBusinesses[number]
+export type ServiceBusiness = Exclude<TicketBusiness, 'order'>
+export type BusinessOptions = Partial<Record<TicketBusiness, boolean>>
+
+export const ticketSources = {
+  consult: [],
+  wallet: ['recharge'],
+  sms: ['sms_order'],
+  lottery: ['draw', 'grant', 'lottery_order'],
+  affiliate: ['commission', 'withdraw', 'profile'],
+} as const
+export type TicketSourceType = typeof ticketSources[ServiceBusiness][number]
+export const ticketReference = /^[a-zA-Z0-9_-]{1,128}$/
+export interface ServiceRequest {
+  business: ServiceBusiness
+  reference_type?: TicketSourceType
+  reference_no?: string
+}
+
+const topics = {
+  consult: ['account', 'purchase', 'balance', 'affiliate', 'enterprise', 'feedback', 'other'],
+  wallet: ['recharge_missing', 'recharge_amount', 'recharge_duplicate', 'other'],
+  sms: ['sms_timeout', 'sms_unusable', 'sms_refund', 'sms_charge', 'other'],
+  lottery: ['chances_missing', 'chances_wrong', 'prize_missing', 'coupon_issue', 'other'],
+  affiliate: ['invite_missing', 'commission_missing', 'commission_amount', 'withdraw_issue', 'other'],
+} as const
+export type TicketCategory = typeof ticketCategories[number] | typeof topics[ServiceBusiness][number]
+
+export function serviceCategories({ business, reference_type: type, reference_no: reference }: ServiceRequest): TicketCategory[] {
+  if (!!type !== !!reference || (reference && !ticketReference.test(reference))) return []
+  if (type && !(ticketSources[business] as readonly string[]).includes(type)) return []
+  if (!type && (business === 'sms' || business === 'wallet')) return []
+  if (business === 'lottery' && type !== 'draw') return ['chances_missing', 'chances_wrong', 'other']
+  if (business === 'affiliate') {
+    if (type === 'withdraw') return ['withdraw_issue', 'other']
+    if (type === 'commission') return ['commission_missing', 'commission_amount', 'other']
+    return ['invite_missing', 'commission_missing', 'other']
+  }
+  return [...topics[business]]
+}
+
+export function availableBusinesses(enabled?: BusinessOptions) {
+  return ticketBusinesses.filter(key => enabled?.[key])
+}
+
+// Only these summary fields can appear in a ticket. Never render raw source
+// properties or copy record data from the original business page.
+export const sourceFields = [
+  'created_at', 'status', 'amount', 'payable_amount', 'fee_amount', 'refunded_amount', 'channel', 'paid_at',
+  'credited_amount', 'transaction_count', 'service', 'country', 'phone_masked', 'expires_at', 'received_at',
+  'refunded_at', 'wait_seconds', 'campaign_id', 'prize_type', 'coupon_status', 'source', 'order_no',
+  'total_chances', 'used_chances', 'revoked_chances', 'remaining_chances', 'confirm_at', 'available_at',
+  'processed_at', 'click_count', 'valid_order_count',
+] as const
+export function visibleSourceFields(fields: { key: string; value: string }[]) {
+  return fields.filter(({ key, value }) => (sourceFields as readonly string[]).includes(key) && !!value)
+}
+
 export type TicketStatus = 'pending' | 'processing' | 'waiting_customer' | 'resolved' | 'closed'
 export const ticketFilters = ['all', 'waiting_customer', 'resolved', 'active', 'closed'] as const
 export type TicketFilter = typeof ticketFilters[number]

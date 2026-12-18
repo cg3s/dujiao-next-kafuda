@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { BellRing, CalendarClock, ChevronDown, ImagePlus, MessageSquareText, Plus, Trash2 } from 'lucide-vue-next'
-import { ticketCategories, ticketEvents, type TicketSettings } from '@/api/tickets'
+import { allTicketIssues, ticketEvents, type TicketSettings } from '@/api/tickets'
 import { useAdminAuthStore } from '@/stores/auth'
 import { invalidTicketHours, unsafeTicketText } from '@/utils/tickets'
 import { Button } from '@/components/ui/button'
@@ -120,7 +120,7 @@ function deleteReply() {
             <label class="grid min-w-0 gap-1 text-xs">{{ t('tickets.category') }}
               <select v-model="item.category">
                 <option value="">{{ t('tickets.quick.common') }}</option>
-                <option v-for="category in ticketCategories" :key="category" :value="category">{{ t('tickets.categories.' + category) }}</option>
+                <option v-for="category in allTicketIssues" :key="category" :value="category">{{ t('tickets.categories.' + category) }}</option>
               </select>
             </label>
           </div>

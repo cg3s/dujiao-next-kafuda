@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, nextTick, type App } from 'vue'
 import i18n from '@/i18n'
-import { ticketCategories, type Ticket, type TicketDetail, type TicketList } from '@/api/tickets'
+import { allTicketIssues, ticketBusinesses, ticketCategories, ticketIssues, type Ticket, type TicketBusiness, type TicketDetail, type TicketList } from '@/api/tickets'
 import { serviceSettingsError, validateImages } from '@/utils/tickets'
 import Tickets from './Tickets.vue'
 import TicketSettings from './TicketSettings.vue'
@@ -170,7 +170,7 @@ it('loads previous messages, shows the historical recharge region and closes wit
   expect(api.get).toHaveBeenCalledWith('/admin/tickets/4/messages', { params: { before_seq: 3 } })
   expect(host.querySelector('article')!.textContent).toContain('earlier')
   await click('关闭工单')
-  expect(host.textContent).toContain('关闭说明将发送给买家')
+  expect(host.textContent).toContain('关闭说明将发送给用户')
   await write('Issue already resolved')
   await click('确认')
   expect(api.post).toHaveBeenCalledWith('/admin/tickets/4/close', {
@@ -241,6 +241,126 @@ const service = () => ({
   urgent_minutes: 30,
   ops_events: [],
   quick_replies: [],
+})
+
+it('saves each service independently and rejects an open desk with no eligible audience', async () => {
+  const businesses = { order: true, consult: false, wallet: false, sms: false, lottery: false, affiliate: false }
+  api.get.mockResolvedValue(result({ ...service(), mode: 'open', businesses: { ...businesses } }))
+  api.put.mockImplementation(async (_path, data) => result(data))
+  await mount(TicketSettings)
+  const toggle = async (label: string) => {
+    host.querySelector<HTMLButtonElement>('[role="switch"][aria-label="' + label + '"]')!.click()
+    await flush()
+  }
+  for (const key of ticketBusinesses) {
+    const label = i18n.global.t('tickets.business.' + key)
+    expect(host.querySelector('[aria-label="' + label + '"]')!.getAttribute('aria-checked')).toBe(String(businesses[key]))
+  }
+  await toggle('商品订单')
+  expect(button('保存')!.disabled).toBe(true)
+  expect(host.textContent).not.toContain('商品订单可选问题类型')
+  await toggle('钱包充值')
+  expect(button('保存')!.disabled).toBe(false)
+  await toggle('已验证的游客（仅商品订单）')
+  await toggle('已登录会员')
+  expect(button('保存')!.disabled).toBe(true)
+  expect(host.textContent).toContain('除商品订单外')
+  await toggle('已登录会员')
+  await click('保存')
+  expect(api.put.mock.lastCall?.[1]).toMatchObject({
+    member_enabled: true, guest_enabled: true, categories: [...ticketCategories],
+    businesses: { ...businesses, order: false, wallet: true },
+  })
+})
+
+it('scopes categories to a business and clears stale references and order numbers on change', async () => {
+  await mount()
+  const business = 'select[aria-label="业务类型"]'
+  const options = () => [...host.querySelectorAll<HTMLOptionElement>('select[aria-label="问题类型"] option')].map(el => el.value).slice(1)
+  expect(options()).toEqual(allTicketIssues)
+  await write('affiliate', business)
+  expect(options()).toEqual(ticketIssues.affiliate)
+  expect(host.querySelector('input[aria-label="订单号"]')).toBeNull()
+  await write('commission', 'select[aria-label="记录类型"]')
+  await write('123', 'input[aria-label="业务编号"]')
+  await click('筛选')
+  await write('commission_amount', 'select[aria-label="问题类型"]')
+  await write('42', 'input[aria-label="会员 ID"]')
+  await click(i18n.global.t('admin.common.search'))
+  expect(api.get.mock.lastCall?.[1].params).toEqual({
+    business: 'affiliate', category: 'commission_amount', user_id: '42', reference_type: 'commission',
+    reference_no: '123', queue: 'all', page: 1, page_size: 20,
+  })
+  await write('consult', business)
+  expect(options()).toEqual(ticketIssues.consult)
+  expect(host.querySelector('input[aria-label="业务编号"]')).toBeNull()
+  expect(api.get.mock.lastCall?.[1].params).toEqual({ business: 'consult', user_id: '42', queue: 'all', page: 1, page_size: 20 })
+})
+
+function memberTicket(business: TicketBusiness, reference_type = '', reference_no = '') {
+  detail.ticket = {
+    ...fixture, business, user_id: 42, category: ticketIssues[business][0],
+    order_no: '', order_id: 0, product: '', target_type: reference_type || business,
+    reference_type, reference_no,
+  }
+  list.items = [detail.ticket]
+}
+
+it('opens member enquiries without an order and links to member ticket history only', async () => {
+  memberTicket('consult')
+  await open()
+  expect(host.textContent).toContain('本工单未关联业务记录')
+  expect(host.textContent).not.toContain('下单用户')
+  expect(host.querySelector('a[href*="/orders?"]')).toBeNull()
+  expect(host.querySelector('a[href$="/tickets?user_id=42"]')).toBeTruthy()
+  expect(host.textContent).not.toContain('关联工单')
+  expect(button('认领并回复')).toBeDefined()
+})
+
+it.each([
+  ['wallet', 'recharge', 'success', 'credited_amount', '14.75 CNY', '到账金额', '14.75 CNY'],
+  ['sms', 'sms_order', 'received', 'phone_masked', '1***42', '已收到短信', '1***42'],
+  ['lottery', 'draw', 'issued', 'coupon_status', 'used', '优惠券状态', '已使用'],
+  ['lottery', 'draw', 'issued', 'credited_amount', '12.30 CNY', '到账金额', '12.30 CNY'],
+  ['lottery', 'grant', 'available', 'source', 'admin', '赠次来源', '后台发放'],
+  ['lottery', 'lottery_order', 'paid', 'remaining_chances', '26', '剩余次数', '26'],
+  ['affiliate', 'commission', 'pending_confirm', 'rate_percent', '5%', '返利比例', '5%'],
+  ['affiliate', 'withdraw', 'pending_review', 'amount', '22.05', '提现金额', '22.05'],
+  ['affiliate', 'withdraw', 'paid', 'channel', 'bank_card', '银行卡', '银行卡'],
+  ['affiliate', 'profile', 'active', 'valid_order_count', '94', '有效订单数', '94'],
+] as const)('renders allowed %s / %s metadata without unrelated order or private data', async (business, type, status, key, value, label, output) => {
+  memberTicket(business, type, '123')
+  detail.source = { type, reference: '123', title: '', fields: [
+    { key: 'status', value: status }, { key, value }, { key: 'verification_code', value: 'private-test-value' },
+  ] }
+  await open()
+  expect(host.querySelector('a[href$="/tickets?business=' + business + '&reference_type=' + type + '&reference_no=123"]')).toBeTruthy()
+  expect(host.querySelector('a[href*="/orders?"]')).toBeNull()
+  const panel = host.querySelector('aside')!
+  expect(panel.textContent).toContain(label)
+  expect(panel.textContent).toContain(output)
+  expect(panel.textContent).not.toContain('private-test-value')
+  expect(panel.textContent).not.toContain('10.00 CNY')
+  for (const locale of ['zh-CN', 'zh-TW', 'en-US'] as const) {
+    i18n.global.locale.value = locale
+    await flush()
+    expect(panel.textContent).not.toContain('tickets.')
+    expect(panel.textContent).not.toContain(i18n.global.t('tickets.unknown'))
+    for (const issue of allTicketIssues) expect(i18n.global.te('tickets.categories.' + issue, locale)).toBe(true)
+  }
+})
+
+it('hides another record and never falls back to a linked order or an unmasked phone', async () => {
+  memberTicket('sms', 'sms_order', '123')
+  detail.source = { type: 'sms_order', reference: '124', title: 'wrong record', fields: [] }
+  await open()
+  expect(host.textContent).toContain('暂无可查看的业务详情')
+  expect(host.textContent).not.toContain('wrong record')
+  detail.source = { type: 'sms_order', reference: '123', title: '', fields: [{ key: 'phone_masked', value: '1234567890' }] }
+  host.querySelector<HTMLButtonElement>('section [aria-label="刷新"]')!.click()
+  await flush()
+  expect(host.textContent).toContain('手机号（已脱敏）')
+  expect(host.textContent).not.toContain('1234567890')
 })
 
 it('validates service hours, retention and response thresholds', () => {
