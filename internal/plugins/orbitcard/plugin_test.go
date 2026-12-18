@@ -1,0 +1,158 @@
+package orbitcard_test
+
+import (
+	"encoding/json"
+	"net/http/httptest"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/dujiao-next/internal/authz"
+	"github.com/dujiao-next/internal/plugin/directfulfillment"
+	"github.com/dujiao-next/internal/plugins/orbitcard"
+	"github.com/gin-gonic/gin"
+	"github.com/glebarez/sqlite"
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
+)
+
+func admin(t *testing.T) func(uint, string, string, string, int) string {
+	t.Helper()
+	t.Setenv("ORBITCARD_ALLOW_READS", "")
+	t.Setenv("ORBITCARD_ALLOW_VERIFICATION", "")
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool.SetMaxOpenConns(1)
+	t.Cleanup(func() { _ = pool.Close() })
+	plugin, ok := directfulfillment.Get("orbitcard")
+	if !ok {
+		t.Fatal("missing plugin")
+	}
+	for range 2 {
+		if err := db.AutoMigrate(plugin.AutoMigrateModels()...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	service, err := plugin.Init(db, nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := gin.New()
+	group := r.Group("/api/v1/admin", func(c *gin.Context) {
+		if s := c.GetHeader("X-Test-Actor"); s != "" {
+			id, _ := strconv.Atoi(s)
+			c.Set("admin_id", uint(id))
+		}
+	})
+	plugin.RegisterAdminRoutes(group, service)
+	return func(actor uint, method, path, body string, code int) string {
+		t.Helper()
+		req := httptest.NewRequest(method, "/api/v1/admin/orbitcard/"+path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		if actor != 0 {
+			req.Header.Set("X-Test-Actor", strconv.Itoa(int(actor)))
+		}
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		var got struct {
+			Code int             `json:"status_code"`
+			Msg  string          `json:"msg"`
+			Data json.RawMessage `json:"data"`
+		}
+		if w.Header().Get("Cache-Control") != "no-store" || json.Unmarshal(w.Body.Bytes(), &got) != nil || got.Code != code ||
+			strings.HasPrefix(got.Msg, "error.") || strings.Contains(w.Body.String(), "private-fixture") {
+			t.Fatalf("%s %s expected %d, got %d %s", method, path, code, got.Code, got.Msg)
+		}
+		return string(got.Data)
+	}
+}
+
+const enable = `{"enabled":true,"mode":"mock","version":1,"detail_reconcile_enabled":false}`
+
+func TestIsolatedAdminAPI(t *testing.T) {
+	do := admin(t)
+	do(0, "GET", "config", "", 401)
+	if cfg := do(1, "GET", "config", "", 0); !strings.Contains(cfg, `"sales_enabled":false`) || !strings.Contains(cfg, `"live_writes":false`) {
+		t.Fatal("live capabilities must be closed")
+	}
+	do(1, "GET", "plans?version=1", "", 400)
+	for _, body := range []string{
+		"null", "{}", enable + "{}", strings.Replace(enable, "true", "null", 1),
+		strings.Replace(enable, "mock", "live", 1), strings.Replace(enable, "mock", "read_only", 1),
+		strings.Replace(enable, `"enabled":true`, `"enabled":false,"enabled":true`, 1),
+		strings.Replace(enable, `"enabled":true`, `"enabled":true,"sales_enabled":true`, 1),
+		strings.Replace(enable, `"enabled":true`, `"enabled":true,"api_key":"private-fixture"`, 1),
+		enable + strings.Repeat(" ", 16384),
+	} {
+		do(1, "PUT", "config", body, 400)
+	}
+	do(1, "PUT", "config", enable, 0)
+	do(1, "PUT", "config", enable, 400)
+	for _, path := range []string{"cards/0?version=2", "cards/1", "orders?version=1", "orders?version=2&page=101", "flows?version=2&type=new&card_id=1", "snapshot?version=2&resource=plans"} {
+		do(1, "GET", path, "", 400)
+	}
+	for _, path := range []string{"balance", "plans", "products", "regions&plan_type=gpt-plus", "cards", "cards/1", "transactions&card_id=1", "flows&card_id=1&type=recharge", "orders"} {
+		k, p, _ := strings.Cut(path, "&")
+		if p != "" {
+			p = "&" + p
+		}
+		do(1, "GET", k+"?version=2"+p, "", 0)
+	}
+	if saved := do(1, "GET", "snapshot?version=2&resource=regions&plan_type=gpt-plus", "", 0); !strings.Contains(saved, "fetched_at") || !strings.Contains(saved, `"PH"`) {
+		t.Fatal("missing region snapshot")
+	}
+	do(1, "POST", "orders/verify?version=2", `{"task_no":"DEMO-SUB-001","confirmed":false}`, 403)
+	do(1, "POST", "orders/verify?version=2", `{"task_no":"DEMO-SUB-001","confirmed":true}`, 0)
+	do(1, "POST", "orders/verify?version=2", `{"task_no":"DEMO-SUB-001","confirmed":true}`, 429)
+	do(1, "POST", "simulation/advance", `{"version":1,"action":"sync","credential":"private-fixture"}`, 400)
+	do(1, "POST", "simulation/advance", `{"version":1,"action":"sync"}`, 0)
+	do(1, "POST", "simulation/advance", `{"version":2,"action":"price","sku":"OCSIM:chatgpt:gpt-plus:US:","pricing":{"shares":1}}`, 400)
+	do(1, "POST", "simulation/advance", `{"version":2,"action":"price","sku":"OCSIM:chatgpt:gpt-plus:US:","pricing":{"shares":1,"service_fee_usdt":"0","open_fee_usd":"1","funding_bps":0,"payment_bps":0,"markup_percent":"10"}}`, 0)
+}
+
+func TestCardApprovalCannotBypassRoute(t *testing.T) {
+	do := admin(t)
+	do(1, "PUT", "config", enable, 0)
+	request := `{"key":"private-fixture","action":"recharge","amount":"10.00","card_id":1,"scenario":"timeout"}`
+	approve := `{"action":"approve","id":1}`
+	verify := `{"action":"verify","id":1}`
+	do(1, "POST", "cardsim/approve", request, 403)
+	do(1, "POST", "cardsim/request", request, 0)
+	do(2, "POST", "cardsim/request", approve, 403)
+	do(2, "POST", "cardsim/reconcile", approve, 403)
+	do(1, "POST", "cardsim/approve", approve, 403)
+	do(2, "POST", "cardsim/approve", approve, 0)
+	do(2, "POST", "cardsim/approve", verify, 403)
+	do(1, "POST", "cardsim/reconcile", verify, 0)
+	if got := do(1, "GET", "cardsim", "", 0); !strings.Contains(got, `"balance":"110.00"`) {
+		t.Fatal("reconciliation did not post once")
+	}
+}
+
+func TestRouteSeeds(t *testing.T) {
+	for _, rule := range (orbitcard.Plugin{}).RBACRules() {
+		found := false
+		for _, role := range authz.BuiltinRoleSeeds() {
+			for _, p := range role.Policies {
+				if p.Object != rule.Object || p.Action != rule.Action {
+					continue
+				}
+				if role.Role == rule.Role {
+					found = true
+				}
+				if strings.HasSuffix(p.Object, "/cardsim/approve") && role.Role != "finance" {
+					t.Fatal("approval must be finance only")
+				}
+			}
+		}
+		if !found {
+			t.Fatalf("missing seed %+v", rule)
+		}
+	}
+}

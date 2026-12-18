@@ -517,6 +517,12 @@ const navGroups = computed<NavGroup[]>(() => {
           permission: 'GET:/admin/avanfinity/direct/config',
         },
         {
+          label: t('orbitcard.title'),
+          to: '/orbitcard',
+          icon: WalletCards,
+          permission: 'GET:/admin/orbitcard/config',
+        },
+        {
           label: t('admin.navItems.quefaDirect'),
           to: '/quefa-hosted',
           icon: Zap,

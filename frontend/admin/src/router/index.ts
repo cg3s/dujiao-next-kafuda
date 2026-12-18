@@ -412,6 +412,12 @@ const routes = [
         meta: { permission: 'GET:/admin/avanfinity/direct/config' },
       },
       {
+        path: 'orbitcard',
+        name: 'orbitcard',
+        component: () => import('@/views/admin/OrbitCard.vue'),
+        meta: { permission: 'GET:/admin/orbitcard/config' },
+      },
+      {
         path: 'quefa-hosted',
         name: 'quefa-hosted',
         component: () => import('@/views/admin/QuefaDirect.vue'),

@@ -1,6 +1,7 @@
 import { createI18n } from 'vue-i18n'
 import { vcardMessages } from './vcard'
 import { avanfinityMessages } from './avanfinity'
+import { orbitcardMessages } from './orbitcard'
 import { lotteryMessages } from './lottery'
 import { ticketMessages } from './tickets'
 import { telegramAssistantMessages } from './telegramAssistant'
@@ -10,6 +11,7 @@ const messages = {
   'zh-CN': {
     vcard: vcardMessages['zh-CN'],
     avanfinity: avanfinityMessages['zh-CN'],
+    orbitcard: orbitcardMessages['zh-CN'],
     lottery: lotteryMessages['zh-CN'],
     tickets: ticketMessages['zh-CN'],
     telegramAssistant: telegramAssistantMessages['zh-CN'],
@@ -5896,6 +5898,7 @@ const messages = {
   'zh-TW': {
     vcard: vcardMessages['zh-TW'],
     avanfinity: avanfinityMessages['zh-TW'],
+    orbitcard: orbitcardMessages['zh-TW'],
     lottery: lotteryMessages['zh-TW'],
     tickets: ticketMessages['zh-TW'],
     telegramAssistant: telegramAssistantMessages['zh-TW'],
@@ -11782,6 +11785,7 @@ const messages = {
   'en-US': {
     vcard: vcardMessages['en-US'],
     avanfinity: avanfinityMessages['en-US'],
+    orbitcard: orbitcardMessages['en-US'],
     lottery: lotteryMessages['en-US'],
     tickets: ticketMessages['en-US'],
     telegramAssistant: telegramAssistantMessages['en-US'],

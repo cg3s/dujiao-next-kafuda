@@ -48,6 +48,7 @@ import (
 	"github.com/dujiao-next/internal/plugin/directfulfillment"
 	_ "github.com/dujiao-next/internal/plugins/avanfinity"
 	_ "github.com/dujiao-next/internal/plugins/kafudagpt"
+	_ "github.com/dujiao-next/internal/plugins/orbitcard"
 )
 
 // AutoMigrate owns the application-wide schema registry and ordered data migrations.

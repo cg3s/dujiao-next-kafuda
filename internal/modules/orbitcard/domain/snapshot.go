@@ -1,0 +1,72 @@
+package domain
+
+import "time"
+
+type Snapshot struct {
+	FetchedAt time.Time `json:"fetched_at"`
+	Data      any       `json:"data"`
+}
+
+type SnapshotKey struct {
+	Scope    string `gorm:"uniqueIndex:idx_orbitcard_snapshot"`
+	Mode     string `gorm:"uniqueIndex:idx_orbitcard_snapshot"`
+	Resource string `gorm:"uniqueIndex:idx_orbitcard_snapshot"`
+	PlanType string `gorm:"uniqueIndex:idx_orbitcard_snapshot"`
+}
+
+func NewSnapshotKey(scope, mode, resource, plan string) (SnapshotKey, error) {
+	key := SnapshotKey{Scope: scope, Mode: mode, Resource: resource}
+	switch resource {
+	case "plans", "balance", "products":
+	case "regions":
+		if !evidenceID.MatchString(plan) {
+			return SnapshotKey{}, ErrInvalid
+		}
+		key.PlanType = plan
+	default:
+		return SnapshotKey{}, ErrInvalid
+	}
+	return key, nil
+}
+
+// SnapshotData is intentionally closed to card, order, and transaction data.
+// Explicit empty lists are successful reads and must survive serialization.
+type SnapshotData struct {
+	Plans    *Plans         `json:"plans,omitempty"`
+	Regions  *[]Region      `json:"regions,omitempty"`
+	Products *[]CardProduct `json:"products,omitempty"`
+	Balance  *Balance       `json:"balance,omitempty"`
+}
+
+type StoredSnapshot struct {
+	ID          uint `gorm:"primaryKey"`
+	SnapshotKey `gorm:"embedded" json:"-"`
+	Version     uint64
+	Sequence    uint64
+	FetchedAt   time.Time
+	Content     SnapshotData `gorm:"serializer:json;type:json" json:"-"`
+}
+
+func (StoredSnapshot) TableName() string { return "orbitcard_snapshots" }
+
+func (s StoredSnapshot) View() (Snapshot, error) {
+	var data any
+	switch {
+	case s.Resource == "plans" && s.Content.Plans != nil && s.Content.Plans.Plans != nil:
+		data = *s.Content.Plans
+	case s.Resource == "regions" && s.Content.Regions != nil && *s.Content.Regions != nil:
+		data = *s.Content.Regions
+	case s.Resource == "products" && s.Content.Products != nil && *s.Content.Products != nil:
+		data = *s.Content.Products
+	case s.Resource == "balance" && s.Content.Balance != nil:
+		b := s.Content.Balance
+		if !b.AvailableBalance.IsSet() || !b.FrozenBalance.IsSet() || !b.TotalBalance.IsSet() ||
+			!b.PendingDepositAmount.IsSet() || !b.EstimatedCardBalance.IsSet() {
+			return Snapshot{}, ErrInvalid
+		}
+		data = *b
+	default:
+		return Snapshot{}, ErrInvalid
+	}
+	return Snapshot{FetchedAt: s.FetchedAt, Data: data}, nil
+}

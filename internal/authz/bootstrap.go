@@ -6,6 +6,7 @@ import (
 	"github.com/dujiao-next/internal/plugin/directfulfillment"
 	_ "github.com/dujiao-next/internal/plugins/avanfinity"
 	_ "github.com/dujiao-next/internal/plugins/kafudagpt"
+	_ "github.com/dujiao-next/internal/plugins/orbitcard"
 )
 
 // RoleSeed 预置角色定义

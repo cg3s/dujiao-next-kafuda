@@ -27,6 +27,7 @@ import (
 	"github.com/dujiao-next/internal/plugin/directfulfillment"
 	_ "github.com/dujiao-next/internal/plugins/avanfinity"
 	_ "github.com/dujiao-next/internal/plugins/kafudagpt"
+	_ "github.com/dujiao-next/internal/plugins/orbitcard"
 	_ "github.com/dujiao-next/internal/plugins/quefa"
 	"github.com/dujiao-next/internal/queue"
 	"github.com/shopspring/decimal"

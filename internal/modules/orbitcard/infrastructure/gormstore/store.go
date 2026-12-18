@@ -1,0 +1,85 @@
+package gormstore
+
+import (
+	"context"
+	"errors"
+
+	c "github.com/dujiao-next/internal/modules/orbitcard/contract"
+	d "github.com/dujiao-next/internal/modules/orbitcard/domain"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+)
+
+type Store struct{ db *gorm.DB }
+
+func New(db *gorm.DB) *Store { return &Store{db: db} }
+
+func Models() []any {
+	return []any{&d.Settings{}, &d.Binding{}, &d.Audit{}, &d.Workspace{}, &d.StoredSnapshot{}}
+}
+
+func (s *Store) Settings(ctx context.Context) (d.Settings, error) {
+	var cfg d.Settings
+	err := s.db.WithContext(ctx).First(&cfg, 1).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return d.Defaults(), nil
+	}
+	return cfg, err
+}
+
+func (s *Store) Workspace(ctx context.Context, actor uint) (*d.Workspace, error) {
+	return records{s.db.WithContext(ctx)}.Workspace(actor)
+}
+
+func (s *Store) Snapshot(ctx context.Context, key d.SnapshotKey) (*d.StoredSnapshot, error) {
+	return records{s.db.WithContext(ctx)}.Snapshot(key)
+}
+
+func (s *Store) Change(ctx context.Context, f func(c.Records, *d.Settings) error) error {
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// First write serializes SQLite too. All commands use the same lock order.
+		first := d.Defaults()
+		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&first).Error; err != nil {
+			return err
+		}
+		var cfg d.Settings
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&cfg, 1).Error; err != nil {
+			return err
+		}
+		if err := f(records{tx}, &cfg); err != nil {
+			return err
+		}
+		return tx.Save(&cfg).Error
+	})
+}
+
+type records struct{ tx *gorm.DB }
+
+func (r records) Workspace(actor uint) (*d.Workspace, error) {
+	var w d.Workspace
+	err := r.tx.Where("actor = ?", actor).Take(&w).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return &d.Workspace{Actor: actor, Version: 1, SKUs: []d.SKU{}, Cart: []string{}, Orders: []d.SimOrder{}}, nil
+	}
+	return &w, err
+}
+func (r records) SaveWorkspace(w *d.Workspace) error { return r.tx.Save(w).Error }
+func (r records) Binding(scope, task string) (*d.Binding, error) {
+	var b d.Binding
+	err := r.tx.Where("scope = ? AND task_no = ?", scope, task).Take(&b).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	return &b, err
+}
+func (r records) SaveBinding(b *d.Binding) error { return r.tx.Save(b).Error }
+func (r records) Snapshot(key d.SnapshotKey) (*d.StoredSnapshot, error) {
+	var saved d.StoredSnapshot
+	err := r.tx.Where("scope = ? AND mode = ? AND resource = ? AND plan_type = ?", key.Scope, key.Mode, key.Resource, key.PlanType).Take(&saved).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	return &saved, err
+}
+func (r records) SaveSnapshot(snapshot *d.StoredSnapshot) error { return r.tx.Save(snapshot).Error }
+func (r records) Audit(a *d.Audit) error                        { return r.tx.Create(a).Error }
