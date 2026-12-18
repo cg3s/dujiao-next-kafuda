@@ -38,6 +38,7 @@ import (
 	reconciliationtransport "github.com/dujiao-next/internal/modules/reconciliation/transport/http"
 	resellertransport "github.com/dujiao-next/internal/modules/reseller/transport/http/admin"
 	settingstransport "github.com/dujiao-next/internal/modules/settings/transport/http"
+	shopbothttp "github.com/dujiao-next/internal/modules/shopbot/transport/http"
 	siteconnectiontransport "github.com/dujiao-next/internal/modules/siteconnection/transport/http"
 	smsverifytransport "github.com/dujiao-next/internal/modules/smsverify/transport/http"
 	broadcasthttp "github.com/dujiao-next/internal/modules/telegram/broadcast/transport/http"
@@ -142,6 +143,9 @@ func registerAdminRoutes(
 	settingstransport.RegisterAdminOrderEmailTemplateRoutes(authorized, settingstransport.NewOrderEmailTemplateHandler(c.SettingService))
 	settingstransport.RegisterAdminAffiliateRoutes(authorized, settingstransport.NewAffiliateHandler(c.SettingService))
 	settingstransport.RegisterAdminTelegramBotRoutes(authorized, settingstransport.NewTelegramBotHandler(c.SettingService))
+	if c.ShopBot != nil {
+		shopbothttp.RegisterAdminRoutes(authorized, shopbothttp.New(c.ShopBot))
+	}
 	adminauthtransport.RegisterAdminPasswordRoutes(authorized, adminLoginHandler)
 
 	// 系统信息与版本检测

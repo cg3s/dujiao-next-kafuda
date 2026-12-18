@@ -536,6 +536,12 @@ const navGroups = computed<NavGroup[]>(() => {
       icon: Bot,
       items: [
         {
+          label: t('telegramAssistant.nav'),
+          to: '/telegram-bot/assistant',
+          icon: MessagesSquare,
+          permission: 'GET:/admin/settings/telegram-assistant',
+        },
+        {
           label: t('admin.navItems.telegramBotOverview'),
           to: '/telegram-bot',
           icon: Bot,

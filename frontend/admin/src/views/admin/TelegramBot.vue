@@ -2,6 +2,7 @@
 import { ref, onMounted, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
+import { useAdminAuthStore } from '@/stores/auth'
 import type { AdminTelegramBotRuntimeStatus } from '@/api/types'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -12,6 +13,7 @@ import { Bot, ExternalLink, Wifi, WifiOff, RefreshCw, Send, KeyRound, ShieldAler
 const LICENSE_PURCHASE_URL = 'https://dujiao-next.com/services/telegram-bot'
 
 const { t } = useI18n()
+const auth = useAdminAuthStore()
 
 const loading = ref(false)
 const runtimeStatus = ref<AdminTelegramBotRuntimeStatus | null>(null)
@@ -84,9 +86,14 @@ onMounted(() => {
 
 <template>
   <div class="space-y-6">
-    <div>
-      <h2 class="text-2xl font-bold tracking-tight">{{ t('telegramBot.overview.title') }}</h2>
-      <p class="text-muted-foreground">{{ t('telegramBot.overview.subtitle') }}</p>
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h2 class="text-2xl font-bold tracking-tight">{{ t('telegramBot.overview.title') }}</h2>
+        <p class="text-muted-foreground">{{ t('telegramBot.overview.subtitle') }}</p>
+      </div>
+      <Button v-if="auth.hasPermission('GET:/admin/settings/telegram-assistant')" variant="outline" as-child>
+        <RouterLink to="/telegram-bot/assistant"><Bot />{{ t('telegramAssistant.nav') }}</RouterLink>
+      </Button>
     </div>
 
     <!-- License Purchase Notice -->

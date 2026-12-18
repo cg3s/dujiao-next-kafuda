@@ -3,6 +3,7 @@ import { vcardMessages } from './vcard'
 import { avanfinityMessages } from './avanfinity'
 import { lotteryMessages } from './lottery'
 import { ticketMessages } from './tickets'
+import { telegramAssistantMessages } from './telegramAssistant'
 
 const messages = {
   'zh-CN': {
@@ -10,6 +11,7 @@ const messages = {
     avanfinity: avanfinityMessages['zh-CN'],
     lottery: lotteryMessages['zh-CN'],
     tickets: ticketMessages['zh-CN'],
+    telegramAssistant: telegramAssistantMessages['zh-CN'],
     quefa: {
       type: 'Quefa 托管直充',
       title: 'Quefa 托管直充配置',
@@ -1160,7 +1162,7 @@ const messages = {
         kafudaDirect: 'Kafuda 直充',
         quefaDirect: 'Quefa 直充',
         smsVerify: '接码服务',
-        telegramBotOverview: '概览',
+        telegramBotOverview: '商业扩展概览',
         telegramBotSettings: '基础设置',
         telegramBotHelpCenter: '帮助中心',
         telegramBotMenuSettings: '菜单配置',
@@ -5563,8 +5565,8 @@ const messages = {
     },
     telegramBot: {
       overview: {
-        title: 'Telegram Bot',
-        subtitle: '管理 Telegram Bot 配置与连接状态',
+        title: 'Telegram Bot 商业扩展',
+        subtitle: '管理 Dujiao-Next 独立扩展的配置与连接状态',
         connectionTitle: '连接状态',
         connectionDesc: '当前 Telegram Bot 服务端连接信息',
         connected: '已连接',
@@ -5588,8 +5590,8 @@ const messages = {
         createBroadcast: '新建群发',
       },
       licensePurchase: {
-        title: '需要授权才能使用 Telegram Bot',
-        desc: 'Telegram Bot 模块需要购买授权后方可启用。授权一次性付费、后续迭代升级无需单独付费，并支持技术指导协助搭建服务。点击下方链接查看授权方案与购买流程。',
+        title: '此商业扩展需要单独授权',
+        desc: '该授权仅用于 Dujiao-Next 商业扩展。内置商城助手、Telegram 登录和通知中心均可独立使用。',
         securityNote: '为了您的资产交易安全，请认准官方正版授权软件，避免使用来源不明的自制或破解版本造成资金损失。',
         action: '查看授权方案',
       },
@@ -5887,6 +5889,7 @@ const messages = {
     avanfinity: avanfinityMessages['zh-TW'],
     lottery: lotteryMessages['zh-TW'],
     tickets: ticketMessages['zh-TW'],
+    telegramAssistant: telegramAssistantMessages['zh-TW'],
     quefa: {
       type: 'Quefa 託管直充',
       title: 'Quefa 託管直充設定',
@@ -7037,7 +7040,7 @@ const messages = {
         kafudaDirect: 'Kafuda 直充',
         quefaDirect: 'Quefa 直充',
         smsVerify: '接碼服務',
-        telegramBotOverview: '概覽',
+        telegramBotOverview: '商業擴充套件概覽',
         telegramBotSettings: '基礎設定',
         telegramBotHelpCenter: '幫助中心',
         telegramBotMenuSettings: '選單配置',
@@ -11440,8 +11443,8 @@ const messages = {
     },
     telegramBot: {
       overview: {
-        title: 'Telegram Bot',
-        subtitle: '管理 Telegram Bot 配置與連接狀態',
+        title: 'Telegram Bot 商業擴充套件',
+        subtitle: '管理 Dujiao-Next 獨立擴充套件的設定與連線狀態',
         connectionTitle: '連接狀態',
         connectionDesc: '目前 Telegram Bot 服務端連接資訊',
         connected: '已連接',
@@ -11465,8 +11468,8 @@ const messages = {
         createBroadcast: '新建群發',
       },
       licensePurchase: {
-        title: '需要授權才能使用 Telegram Bot',
-        desc: 'Telegram Bot 模組需要購買授權後方可啟用。授權一次性付費、後續迭代升級無需單獨付費，並提供技術指導協助搭建服務。點擊下方連結查看授權方案與購買流程。',
+        title: '此商業擴充套件需要單獨授權',
+        desc: '該授權僅用於 Dujiao-Next 商業擴充套件。內建商城助手、Telegram 登入和通知中心均可獨立使用。',
         securityNote: '為了您的資產交易安全，請認準官方正版授權軟體，避免使用來源不明的自製或破解版本造成資金損失。',
         action: '查看授權方案',
       },
@@ -11764,6 +11767,7 @@ const messages = {
     avanfinity: avanfinityMessages['en-US'],
     lottery: lotteryMessages['en-US'],
     tickets: ticketMessages['en-US'],
+    telegramAssistant: telegramAssistantMessages['en-US'],
     quefa: {
       type: 'Quefa Hosted Recharge',
       title: 'Quefa Hosted Recharge Configuration',
@@ -12914,7 +12918,7 @@ const messages = {
         kafudaDirect: 'Kafuda Direct',
         quefaDirect: 'Quefa Hosted',
         smsVerify: 'SMS Verify',
-        telegramBotOverview: 'Overview',
+        telegramBotOverview: 'Commercial extension',
         telegramBotSettings: 'Basic Settings',
         telegramBotHelpCenter: 'Help Center',
         telegramBotMenuSettings: 'Menu Configuration',
@@ -17318,8 +17322,8 @@ const messages = {
     },
     telegramBot: {
       overview: {
-        title: 'Telegram Bot',
-        subtitle: 'Manage Telegram Bot configuration and connection status',
+        title: 'Commercial Telegram Bot extension',
+        subtitle: 'Manage the separate Dujiao-Next extension and check its connection.',
         connectionTitle: 'Connection Status',
         connectionDesc: 'Current Telegram Bot service connection info',
         connected: 'Connected',
@@ -17343,8 +17347,8 @@ const messages = {
         createBroadcast: 'New Broadcast',
       },
       licensePurchase: {
-        title: 'License Required to Use Telegram Bot',
-        desc: 'The Telegram Bot module requires a paid license to activate. One-time payment with no additional charges for future updates and upgrades; technical guidance is also available to assist with setup. Click below to view pricing and purchase options.',
+        title: 'This commercial extension requires a license',
+        desc: 'The license applies only to the Dujiao-Next commercial extension. The built-in Store Assistant, Telegram sign-in and Notification Center all work independently.',
         securityNote: 'For the safety of your funds and transactions, always use the official licensed software. Avoid self-built or cracked versions from untrusted sources, which may compromise your assets.',
         action: 'View License Options',
       },

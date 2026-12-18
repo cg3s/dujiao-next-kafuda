@@ -38,6 +38,7 @@ import (
 	reconciliationdomain "github.com/dujiao-next/internal/modules/reconciliation/domain"
 	resellerstore "github.com/dujiao-next/internal/modules/reseller/infrastructure/gormstore"
 	settingsstore "github.com/dujiao-next/internal/modules/settings/infrastructure/gormstore"
+	shopbotdomain "github.com/dujiao-next/internal/modules/shopbot/domain"
 	siteconnectiondomain "github.com/dujiao-next/internal/modules/siteconnection/domain"
 	smsverifydomain "github.com/dujiao-next/internal/modules/smsverify/domain"
 	broadcastdomain "github.com/dujiao-next/internal/modules/telegram/broadcast/domain"
@@ -115,6 +116,8 @@ func AutoMigrate() error {
 		&lotterydomain.Grant{},
 		&lotterydomain.PrizeCode{},
 		&lotterydomain.Record{},
+		&shopbotdomain.Config{},
+		&shopbotdomain.Subscription{},
 		&ticketdomain.Ticket{},
 		&ticketdomain.Active{},
 		&ticketdomain.Message{},

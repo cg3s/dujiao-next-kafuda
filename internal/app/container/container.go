@@ -81,6 +81,7 @@ import (
 	resellergormstore "github.com/dujiao-next/internal/modules/reseller/infrastructure/gormstore"
 	settingsapp "github.com/dujiao-next/internal/modules/settings/application"
 	settingscontract "github.com/dujiao-next/internal/modules/settings/contract"
+	shopbot "github.com/dujiao-next/internal/modules/shopbot/application"
 	siteconnectionapp "github.com/dujiao-next/internal/modules/siteconnection/application"
 	siteconnectioncontract "github.com/dujiao-next/internal/modules/siteconnection/contract"
 	sitemapapp "github.com/dujiao-next/internal/modules/sitemap/application"
@@ -102,6 +103,7 @@ type Container struct {
 	Enterprise    *enterprisewiring.Module
 	Lottery       *lotterywiring.Module
 	Tickets       *ticketwiring.Module
+	ShopBot       *shopbot.Service
 	VCard         *vcardwiring.Module
 	DirectPlugins map[string]any
 	Config        *config.Config

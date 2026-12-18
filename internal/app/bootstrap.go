@@ -11,6 +11,7 @@ import (
 	ticketwiring "github.com/dujiao-next/internal/bootstrap/ticket"
 	"github.com/dujiao-next/internal/config"
 	"github.com/dujiao-next/internal/constants"
+	shopbot "github.com/dujiao-next/internal/modules/shopbot/application"
 )
 
 // BuildRunner 构建服务运行器
@@ -32,6 +33,9 @@ func BuildRunner(cfg *config.Config, mode string) (*Runner, error) {
 		addr := cfg.Server.Host + ":" + cfg.Server.Port
 		httpService := NewHTTPService(addr, engine)
 		services = append(services, httpService)
+		if dependencies.ShopBot != nil {
+			services = append(services, shopbot.NewWorker(dependencies.ShopBot))
+		}
 		if !cfg.Queue.Enabled && dependencies.Tickets != nil {
 			services = append(services, ticketwiring.NewWorker(dependencies.Tickets))
 		}

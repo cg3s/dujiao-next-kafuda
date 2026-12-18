@@ -424,6 +424,12 @@ const routes = [
         meta: { permission: 'GET:/admin/sms-verify/config' },
       },
       {
+        path: 'telegram-bot/assistant',
+        name: 'telegram-assistant',
+        component: () => import('@/views/admin/TelegramAssistant.vue'),
+        meta: { permission: 'GET:/admin/settings/telegram-assistant' },
+      },
+      {
         path: 'telegram-bot',
         name: 'telegram-bot',
         component: () => import('@/views/admin/TelegramBot.vue'),

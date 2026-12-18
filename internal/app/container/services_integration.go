@@ -5,10 +5,12 @@ import (
 	catalogmappingbootstrap "github.com/dujiao-next/internal/bootstrap/catalogmapping"
 	enterprisewiring "github.com/dujiao-next/internal/bootstrap/enterprise"
 	lotterywiring "github.com/dujiao-next/internal/bootstrap/lottery"
+	"github.com/dujiao-next/internal/bootstrap/shopbotdata"
 	smsverifywiring "github.com/dujiao-next/internal/bootstrap/smsverify"
 	telegrambroadcast "github.com/dujiao-next/internal/bootstrap/telegrambroadcast"
 	ticketwiring "github.com/dujiao-next/internal/bootstrap/ticket"
 	vcardwiring "github.com/dujiao-next/internal/bootstrap/vcard"
+	"github.com/dujiao-next/internal/i18n"
 	"github.com/dujiao-next/internal/logger"
 	apicredentialapp "github.com/dujiao-next/internal/modules/apicredential/application"
 	auditlogapp "github.com/dujiao-next/internal/modules/auditlog/application"
@@ -17,6 +19,9 @@ import (
 	localfilestore "github.com/dujiao-next/internal/modules/content/infrastructure/filestore/local"
 	contentgormstore "github.com/dujiao-next/internal/modules/content/infrastructure/gormstore"
 	dashboardapp "github.com/dujiao-next/internal/modules/dashboard/application"
+	shopbot "github.com/dujiao-next/internal/modules/shopbot/application"
+	shopbotapi "github.com/dujiao-next/internal/modules/shopbot/infrastructure/botapi"
+	shopbotstore "github.com/dujiao-next/internal/modules/shopbot/infrastructure/gormstore"
 	"time"
 
 	downstreamcallbackapp "github.com/dujiao-next/internal/modules/downstreamcallback/application"
@@ -209,6 +214,12 @@ func (c *Container) initIntegrationServices() {
 		UserStore:        c.UserStore,
 	})
 	c.VCard = vcardwiring.New(gormdb.DB)
+	c.ShopBot = shopbot.New(shopbotstore.New(gormdb.DB), shopbotapi.New(), shopbotdata.New(shopbotdata.Dependencies{
+		Identities: c.ExternalIdentityStore, Users: c.UserStore, Products: c.ProductReadService,
+		Wallet: c.WalletRepo, Orders: c.OrderStore, Tickets: c.Tickets.Service,
+		Affiliate: c.AffiliateService, Settings: c.SettingService, SMS: c.SmsVerify,
+		Kafuda: c.KafudaGPT, Avanfinity: c.Avanfinity, Quefa: c.Quefa,
+	}), c.Config.App.SecretKey, i18n.T)
 	c.Enterprise = enterprisewiring.New(enterprisewiring.Dependencies{
 		DB:                 gormdb.DB,
 		SecretKey:          c.Config.App.SecretKey,
