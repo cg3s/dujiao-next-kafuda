@@ -142,6 +142,59 @@ it('shares localized branding between the expanded, collapsed and mobile menus',
   }
 })
 
+it('pins and unpins the header and remembers the choice across reloads', async () => {
+  getPublicConfig.mockResolvedValue({ data: { data: {} } })
+  const header = () => host.querySelector('header:has(+ main)')!
+  const toggle = (label: string) => header().querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!.click()
+  let app = mountLayout()
+  try {
+    expect(header().classList.contains('sticky')).toBe(false)
+    toggle('固定顶栏')
+    await nextTick()
+    expect(header().matches('.sticky.top-0')).toBe(true)
+    app.unmount()
+    app = mountLayout()
+    expect(header().matches('.sticky.top-0')).toBe(true)
+    toggle('取消固定顶栏')
+    await nextTick()
+    expect(header().classList.contains('sticky')).toBe(false)
+    expect(localStorage.getItem('admin_header_pinned')).toBe('false')
+  } finally {
+    app.unmount()
+  }
+})
+
+it('uses the configured site name in the top bar even with a logo-only sidebar', async () => {
+  getPublicConfig.mockResolvedValueOnce({ data: { data: {
+    brand: { site_name: ' PAY4GPT ', site_logo: '/uploads/logo.png', show_site_name: false },
+    seo: { title: { 'zh-CN': 'SEO title' } },
+  } } })
+  const app = mountLayout()
+  try {
+    const header = host.querySelector('header:has(+ main)')!
+    expect(header.textContent).toContain('管理后台')
+    expect(header.textContent).not.toContain('Dujiao-Next')
+    await nextTick()
+    await nextTick()
+    expect(header.textContent).toContain('PAY4GPT 管理后台')
+    i18n.global.locale.value = 'zh-TW'
+    await nextTick()
+    expect(header.textContent).toContain('PAY4GPT 管理後台')
+    i18n.global.locale.value = 'en-US'
+    await nextTick()
+    expect(header.textContent).toContain('PAY4GPT Admin')
+    const site = useSiteBrandStore()
+    site.brand = { site_name: 'New' }
+    await nextTick()
+    expect(header.textContent).toContain('New Admin')
+    site.brand = { site_name: '  ' }
+    await nextTick()
+    expect(header.querySelector('[title="Admin"]')?.textContent).toBe('Admin')
+  } finally {
+    app.unmount()
+  }
+})
+
 it('keeps a single logo when switching themes and restores the name if the logo fails', async () => {
   getPublicConfig.mockResolvedValue({ data: { data: { brand: {
     site_name: 'Example', site_logo: '/uploads/logo.png', logo_adapt_dark: true, show_site_name: false,

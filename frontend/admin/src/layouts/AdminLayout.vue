@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useLocalStorage } from '@vueuse/core'
 import { useRoute, RouterView, RouterLink } from 'vue-router'
 import {
   LayoutDashboard,
@@ -37,6 +38,8 @@ import {
   Home,
   Sun,
   Moon,
+  Pin,
+  PinOff,
   Link,
   Truck,
   ClipboardCheck,
@@ -116,6 +119,9 @@ const { t, locale } = useI18n()
 const route = useRoute()
 const authStore = useAdminAuthStore()
 const site = useSiteBrandStore()
+const workspaceTitle = computed(() => t('admin.layout.workspace', { name: site.name }).trim())
+const headerPinned = useLocalStorage('admin_header_pinned', false)
+const pinHeaderLabel = computed(() => t(headerPinned.value ? 'admin.layout.unpinHeader' : 'admin.layout.pinHeader'))
 const isDark = ref(false)
 const siteUrl = ref('')
 const appVersion = ref('')
@@ -1004,19 +1010,22 @@ onBeforeUnmount(() => {
       </Sheet>
 
       <div class="flex-1 flex flex-col min-w-0">
-        <header class="flex items-center justify-between border-b border-border bg-background px-4 md:px-8 py-3 md:py-4 gap-2">
-          <div class="flex items-center gap-3">
+        <header
+          class="flex items-center justify-between border-b border-border bg-background px-2 sm:px-4 md:px-8 py-3 md:py-4 gap-1 sm:gap-2"
+          :class="{ 'sticky top-0 z-30': headerPinned }"
+        >
+          <div class="flex min-w-0 items-center gap-3">
             <Button size="icon-sm" variant="ghost" class="md:hidden" :aria-label="t('admin.layout.navigation')" @click="mobileNavOpen = true">
               <Menu class="h-5 w-5" />
             </Button>
-            <div class="text-sm text-muted-foreground hidden sm:block">{{ t('admin.layout.workspace') }}</div>
+            <div class="hidden truncate text-sm text-muted-foreground sm:block" :title="workspaceTitle">{{ workspaceTitle }}</div>
           </div>
-          <div class="flex items-center gap-2">
+          <div class="flex items-center gap-1 sm:gap-2">
             <Select
               :model-value="locale"
               @update:modelValue="(value) => { if (value) applyLocale(String(value)) }"
             >
-              <SelectTrigger class="h-8 w-[100px] md:w-[140px] text-xs">
+              <SelectTrigger class="h-8 w-[84px] px-2 sm:w-[100px] sm:px-3 md:w-[140px] text-xs">
                 <SelectValue :placeholder="t('admin.common.lang.zhCN')" />
               </SelectTrigger>
               <SelectContent>
@@ -1025,6 +1034,17 @@ onBeforeUnmount(() => {
                 <SelectItem value="en-US">{{ t('admin.common.lang.enUS') }}</SelectItem>
               </SelectContent>
             </Select>
+            <Button
+              type="button"
+              size="icon-sm"
+              :variant="headerPinned ? 'secondary' : 'outline'"
+              :title="pinHeaderLabel"
+              :aria-label="pinHeaderLabel"
+              @click="headerPinned = !headerPinned"
+            >
+              <PinOff v-if="headerPinned" aria-hidden="true" />
+              <Pin v-else aria-hidden="true" />
+            </Button>
             <Button
               size="icon-sm"
               variant="outline"
@@ -1042,7 +1062,7 @@ onBeforeUnmount(() => {
                 <Home class="h-4 w-4" />
               </Button>
             </a>
-            <Button variant="outline" size="sm" class="gap-2" @click="handleLogout">
+            <Button variant="outline" size="sm" class="gap-2 max-sm:size-8 max-sm:p-0" :aria-label="t('admin.common.logout')" @click="handleLogout">
               <LogOut class="h-4 w-4" />
               <span class="hidden sm:inline">{{ t('admin.common.logout') }}</span>
             </Button>
