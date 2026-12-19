@@ -31,6 +31,7 @@ type Settings interface {
 	GetWalletRechargeChannelIDs() []uint
 	GetWalletOnlyPayment() bool
 	GetAffiliateSettingMap() (map[string]interface{}, error)
+	GetRebateBarRoutes() []string
 	GetSMTPEnabled() bool
 	GetRegistrationEnabled(defaultValue bool) (bool, error)
 	GetEmailVerificationEnabled(defaultValue bool) (bool, error)
@@ -101,6 +102,16 @@ func (h *Handler) applyTickets(data map[string]any, main bool) {
 	delete(data, "tickets")
 	if main && h.ticketConfigProvider != nil {
 		data["tickets"] = h.ticketConfigProvider()
+	}
+}
+
+// 只下发启用的页面名称，避免无关页面轮询。返利接口仍独立校验两个开关。
+func (h *Handler) applyRebateRoutes(data map[string]any, main bool) {
+	delete(data, "rebate_bar_routes")
+	if main {
+		if routes := h.settings.GetRebateBarRoutes(); len(routes) > 0 {
+			data["rebate_bar_routes"] = routes
+		}
 	}
 }
 
@@ -176,6 +187,7 @@ func (h *Handler) GetConfig(c *gin.Context) {
 	if hit, err := h.cache.GetJSON(c.Request.Context(), cacheKey, &cached); err == nil && hit {
 		h.applySmsVerifyStorefront(cached)
 		h.applyTickets(cached, tenant.ResellerID == nil && !tenant.Unavailable)
+		h.applyRebateRoutes(cached, tenant.ResellerID == nil && !tenant.Unavailable)
 		cached["server_time"] = time.Now().UnixMilli()
 		cached["app_version"] = version.Version
 		response.Success(c, cached)
@@ -277,6 +289,7 @@ func (h *Handler) GetConfig(c *gin.Context) {
 	_ = h.cache.SetJSON(c.Request.Context(), cacheKey, data, publicConfigCacheTTL)
 	h.applySmsVerifyStorefront(data)
 	h.applyTickets(data, tenant.ResellerID == nil && !tenant.Unavailable)
+	h.applyRebateRoutes(data, tenant.ResellerID == nil && !tenant.Unavailable)
 	data["server_time"] = time.Now().UnixMilli()
 	data["app_version"] = version.Version
 	response.Success(c, data)

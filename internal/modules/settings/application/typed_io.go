@@ -77,15 +77,19 @@ func (s *Service) resolveRebateBarSetting(value jsonmap.JSON) (settingscontract.
 }
 
 func (s *Service) UpdateRebateBarSetting(value jsonmap.JSON) (settingscontract.RebateBarSetting, error) {
-	// 旧版后台只提交十个外层字段，不能覆盖已保存的独立设置。
-	if _, ok := value["spotlight"]; !ok && len(value) > 0 {
+	// 旧版后台未提交的扩展设置沿用原值，显式提交空路由表才清空。
+	_, hasSpotlight := value["spotlight"]
+	_, hasPages := value["pages"]
+	if (!hasSpotlight || !hasPages) && len(value) > 0 {
 		old, err := s.GetByKey(constants.SettingKeyAffiliateRebateBar)
 		if err != nil {
 			return settingscontract.DefaultRebateBarSetting(), err
 		}
-		if spot, exists := old["spotlight"]; exists {
-			value = maps.Clone(value)
-			value["spotlight"] = spot
+		value = maps.Clone(value)
+		for _, key := range []string{"spotlight", "pages"} {
+			if _, sent := value[key]; !sent && old[key] != nil {
+				value[key] = old[key]
+			}
 		}
 	}
 	stored, err := s.Update(constants.SettingKeyAffiliateRebateBar, value)

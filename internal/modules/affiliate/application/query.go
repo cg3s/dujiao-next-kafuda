@@ -22,13 +22,14 @@ import (
 const RebateBarPageSize = 12
 
 // GetPublicRebateBar 独立读取两个开关，任何一个关闭都不向访客暴露历史记录。
-func (s *Service) GetPublicRebateBar(page, pageSize int) (RebateBar, error) {
-	out := RebateBar{Settings: settingscontract.DefaultRebateBarSetting(), Items: []RebateBarItem{}}
+func (s *Service) GetPublicRebateBar(route string, page, pageSize int) (RebateBar, error) {
+	out := RebateBar{Settings: settingscontract.DefaultRebateBarSetting().RebateBarDisplay, Items: []RebateBarItem{}}
 	out.Settings.Spotlight.InviteEnabled = false
 	if s == nil || s.settings == nil || s.repo == nil {
 		return out, nil
 	}
-	config, err := s.settings.GetRebateBarSetting()
+	settings, err := s.settings.GetRebateBarSetting()
+	config := settings.DisplayFor(route)
 	if err != nil || !config.Enabled {
 		return out, err
 	}

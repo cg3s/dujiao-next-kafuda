@@ -10,44 +10,28 @@
       <!-- vault 模板：自带顶栏/页脚的外壳包裹页面（控制台仍走下方分支） -->
       <VaultLayout v-else-if="activeTemplate === 'vault' && !isResellerConsole">
         <ErrorBoundary>
-          <RouterView v-slot="{ Component }">
-            <Transition name="page-fade" mode="out-in">
-              <component :is="Component" />
-            </Transition>
-          </RouterView>
+          <StorefrontRouteView />
         </ErrorBoundary>
       </VaultLayout>
 
       <!-- atelier 模板：Prism 精密科技外壳（悬浮导航 + 点阵画布 + 靛蓝令牌） -->
       <AtelierLayout v-else-if="activeTemplate === 'atelier' && !isResellerConsole">
         <ErrorBoundary>
-          <RouterView v-slot="{ Component }">
-            <Transition name="page-fade" mode="out-in">
-              <component :is="Component" />
-            </Transition>
-          </RouterView>
+          <StorefrontRouteView />
         </ErrorBoundary>
       </AtelierLayout>
 
       <!-- aurora 模板：极光直充高转化外壳（吸顶磨砂顶栏 + 深海蓝页脚 + 悬浮客服与欢迎弹窗） -->
       <AuroraLayout v-else-if="activeTemplate === 'aurora' && !isResellerConsole">
         <ErrorBoundary>
-          <RouterView v-slot="{ Component }">
-            <Transition name="page-fade" mode="out-in">
-              <component :is="Component" />
-            </Transition>
-          </RouterView>
+          <StorefrontRouteView />
         </ErrorBoundary>
       </AuroraLayout>
 
       <!-- spotlight 模板：聚焦展台极简直购外壳（顶部胶囊切换 + 留白光晕展台 + 极简页脚） -->
       <SpotlightLayout v-else-if="activeTemplate === 'spotlight' && !isResellerConsole">
         <ErrorBoundary>
-          <RouterView v-slot="{ Component }">
-            <Transition name="page-fade" mode="out-in">
-              <component :is="Component" />
-            </Transition>
-          </RouterView>
+          <StorefrontRouteView />
         </ErrorBoundary>
       </SpotlightLayout>
 
@@ -56,11 +40,7 @@
         <Navbar v-if="!isResellerConsole" />
         <main class="flex-1" :class="isResellerConsole ? '' : 'pb-14 lg:pb-0'">
           <ErrorBoundary>
-            <RouterView v-slot="{ Component }">
-              <Transition name="page-fade" mode="out-in">
-                <component :is="Component" />
-              </Transition>
-            </RouterView>
+            <StorefrontRouteView />
           </ErrorBoundary>
         </main>
         <Footer v-if="!isResellerConsole" />
@@ -87,6 +67,7 @@ import Loading from './components/Loading.vue'
 import Toast from './components/Toast.vue'
 import ConfirmDialog from './components/ConfirmDialog.vue'
 import ErrorBoundary from './components/ErrorBoundary.vue'
+import StorefrontRouteView from './components/StorefrontRouteView.vue'
 import BackToTop from './components/BackToTop.vue'
 import MobileBottomNav from './components/MobileBottomNav.vue'
 

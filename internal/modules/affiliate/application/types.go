@@ -19,7 +19,7 @@ type RebateBarItem struct {
 }
 
 type RebateBar struct {
-	Settings settingscontract.RebateBarSetting `json:"settings"`
+	Settings settingscontract.RebateBarDisplay `json:"settings"`
 	Items    []RebateBarItem                   `json:"items"`
 	Total    int64                             `json:"total"`
 }

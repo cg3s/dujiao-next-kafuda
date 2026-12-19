@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Check, Gift, LayoutPanelTop, PanelLeft, RotateCcw, Rows3, Save } from 'lucide-vue-next'
-import { adminAPI, type AffiliateRebateBarSetting, type AffiliateRebateCopy } from '@/api/admin'
+import { adminAPI, type AffiliateRebateBarSetting, type AffiliateRebateDisplay, type AffiliateRebateCopy } from '@/api/admin'
 import { useAdminAuthStore } from '@/stores/auth'
 import MediaPicker from '@/components/admin/MediaPicker.vue'
 import { Button } from '@/components/ui/button'
@@ -34,7 +34,7 @@ const emptyCopy = (): AffiliateRebateCopy => ({
   title: '', earned: '', anonymous: '', invite: '', share: '', how: '', guide: '', description: '', go: '',
 })
 
-function makeForm(data?: AffiliateRebateBarSetting): AffiliateRebateBarSetting {
+function makeDisplay(data?: AffiliateRebateDisplay): AffiliateRebateDisplay {
   const spot = data?.spotlight
   const localized = (lang: keyof typeof languages) => ({ ...emptyCopy(), ...spot?.copy?.[lang] })
   return {
@@ -49,6 +49,90 @@ function makeForm(data?: AffiliateRebateBarSetting): AffiliateRebateBarSetting {
     },
   }
 }
+const routePaths: Record<string, string> = {
+  'home': '/',
+  'promotions': '/promotions',
+  'products': '/products',
+  'category-products': '/categories/:slug',
+  'product-detail': '/products/:slug',
+  'cart': '/cart',
+  'checkout': '/checkout',
+  'payment': '/pay',
+  'virtual-cards': '/vcards',
+  'lottery': '/lottery',
+  'sms-verify': '/sms',
+  'personal-center': '/me',
+  'personal-center-orders': '/me/orders',
+  'order-detail': '/orders/:order_no',
+  'guest-orders': '/guest/orders',
+  'guest-order-detail': '/guest/orders/:order_no',
+  'personal-center-tickets': '/me/tickets',
+  'personal-center-wallet': '/me/wallet',
+  'recharge-order-detail': '/recharge-orders/:recharge_no',
+  'personal-center-gift-cards': '/me/gift-cards',
+  'personal-center-affiliate': '/me/affiliate',
+  'personal-center-reseller': '/me/reseller',
+  'personal-center-enterprise': '/me/enterprise',
+  'personal-center-profile': '/me/profile',
+  'personal-center-security': '/me/security',
+  'personal-center-api': '/me/api',
+  'blog': '/blog',
+  'blog-detail': '/blog/:slug',
+  'notice': '/notice',
+  'tutorial-detail': '/tutorials/:slug',
+  'invoice': '/invoice',
+  'about': '/about',
+  'terms': '/terms',
+  'privacy': '/privacy',
+  'user-login': '/auth/login',
+  'user-register': '/auth/register',
+  'user-forgot': '/auth/forgot',
+}
+const routeLabel = (name: string) => label('routes.' + name)
+const selected = ref('home')
+const adding = ref('')
+function makeForm(data?: AffiliateRebateBarSetting) {
+  const routes: Record<string, AffiliateRebateDisplay> = {}
+  for (const [name, display] of Object.entries(data?.pages?.routes ?? {})) {
+    routes[name] = makeDisplay(display)
+  }
+  return {
+    ...makeDisplay(data),
+    pages: { home_enabled: data?.pages?.home_enabled ?? true, routes },
+  }
+}
+const settings = ref(makeForm())
+const routes = computed(() => settings.value.pages.routes)
+const home = computed(() => selected.value === 'home')
+const form = computed(() => routes.value[selected.value] ?? settings.value)
+const pageEnabled = computed({
+  get: () => home.value ? settings.value.pages.home_enabled : form.value.enabled,
+  set: (value: boolean) => {
+    if (home.value) settings.value.pages.home_enabled = value
+    else form.value.enabled = value
+  },
+})
+const preview = computed(() => ({ ...form.value, enabled: settings.value.enabled && pageEnabled.value }))
+const available = computed(() => Object.keys(routePaths).filter(name => name !== 'home' && !routes.value[name]))
+function selectPage(name: string) {
+  selected.value = name
+  section.value = 'display'
+}
+function addPage() {
+  if (!canEdit.value || saving.value || !available.value.includes(adding.value)) return
+  const { pages, ...base } = settings.value
+  const page = makeDisplay(base)
+  page.enabled = true
+  if (page.position === 'middle') page.position = 'above'
+  pages.routes[adding.value] = page
+  selectPage(adding.value)
+  adding.value = ''
+}
+function removePage() {
+  if (!canEdit.value || saving.value || home.value) return
+  delete routes.value[selected.value]
+  selectPage('home')
+}
 const positions = [
   { value: 'above', header: 11, bar: 3, product: 24 },
   { value: 'middle', header: 3, bar: 16, product: 24 },
@@ -59,7 +143,7 @@ const effects = ['up', 'left', 'fade', 'none'] as const
 const colors = { green: '#089b76', blue: '#4465e7', purple: '#8856d9', gold: '#cc801e' }
 const options = ['show_avatar', 'show_time', 'show_more'] as const
 const saved = ref<string>()
-const form = ref(makeForm())
+const pagePositions = computed(() => home.value ? positions : positions.filter(pos => pos.value !== 'middle'))
 const spot = computed(() => form.value.spotlight)
 const inline = computed(() => spot.value.mode === 'inline')
 const copy = computed(() => spot.value.copy[editLanguage.value])
@@ -72,9 +156,9 @@ const placeholder = (key: keyof AffiliateRebateCopy) =>
   t('admin.rebateBar.defaults.' + key, {}, { locale: editLanguage.value })
 const loading = ref(true)
 const saving = ref(false)
-const dirty = computed(() => saved.value !== undefined && saved.value !== JSON.stringify(form.value))
-const invalidPath = computed(() => {
-  const path = spot.value.invite_path
+const dirty = computed(() => saved.value !== undefined && saved.value !== JSON.stringify(settings.value))
+const invalidPath = computed(() => isInvalidPath(spot.value.invite_path))
+function isInvalidPath(path: string) {
   if (!path.startsWith('/') || /\s/.test(path)) return true
   try {
     const decoded = decodeURIComponent(path)
@@ -82,7 +166,7 @@ const invalidPath = computed(() => {
   } catch {
     return true
   }
-})
+}
 
 function setImage(value: string | string[]) {
   if (!canPickImage.value || saving.value || typeof value !== 'string') return
@@ -93,14 +177,16 @@ function setImage(value: string | string[]) {
   spot.value.invite_image = value
 }
 
-function apply(settings: AffiliateRebateBarSetting) {
-  form.value = makeForm(settings)
-  saved.value = JSON.stringify(form.value)
+function apply(data: AffiliateRebateBarSetting) {
+  settings.value = makeForm(data)
+  if (!home.value && !routes.value[selected.value]) selectPage('home')
+  saved.value = JSON.stringify(settings.value)
 }
 
 function restore() {
-  form.value = makeForm()
-  section.value = 'display'
+  settings.value = makeForm()
+  adding.value = ''
+  selectPage('home')
 }
 
 async function load() {
@@ -118,14 +204,17 @@ async function load() {
 
 async function save() {
   if (!dirty.value || !canEdit.value || saving.value) return
-  if (invalidPath.value) {
+  const invalid = Object.entries({ home: settings.value, ...routes.value })
+    .find(([, display]) => isInvalidPath(display.spotlight.invite_path))
+  if (invalid) {
+    selected.value = invalid[0]
     section.value = 'invite'
     notifyError(label('badPath'))
     return
   }
   saving.value = true
   try {
-    const { data } = await adminAPI.updateAffiliateRebateBar(makeForm(form.value))
+    const { data } = await adminAPI.updateAffiliateRebateBar(makeForm(settings.value))
     if (!data?.data) throw new Error()
     apply(data.data)
     notifySuccess(t('admin.settings.alerts.saveSuccess'))
@@ -164,7 +253,32 @@ onMounted(load)
       <div class="min-w-0 rounded-xl border bg-card text-sm shadow-sm">
         <div class="flex min-h-14 items-center justify-between gap-3 border-b px-4 py-3">
           <Label for="rebate-bar-enabled" class="text-base font-semibold">{{ label('enabled') }}</Label>
-          <Switch id="rebate-bar-enabled" v-model="form.enabled" :disabled="!canEdit || saving" />
+          <Switch id="rebate-bar-enabled" v-model="settings.enabled" :disabled="!canEdit || saving" />
+        </div>
+        <div class="space-y-3 border-b p-4">
+          <Label for="rebate-route">{{ label('pages') }}</Label>
+          <div v-if="canEdit && available.length" class="flex items-center gap-2">
+            <select id="rebate-route" v-model="adding" :disabled="saving" class="h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm">
+              <option disabled value="">{{ label('choosePage') }}</option>
+              <option v-for="name in available" :key="name" :value="name">{{ routeLabel(name) }} · {{ routePaths[name] }}</option>
+            </select>
+            <Button id="rebate-add" type="button" variant="outline" size="sm" :disabled="!adding || saving" @click="addPage">{{ label('addPage') }}</Button>
+          </div>
+          <div class="flex flex-wrap gap-1.5" role="group" :aria-label="label('pages')">
+            <Button v-for="name in ['home', ...Object.keys(routes)]" :key="name" type="button" size="sm"
+              :variant="selected === name ? 'default' : 'outline'" :aria-pressed="selected === name"
+              :data-route="name" :title="routePaths[name]" @click="selectPage(name)">
+              {{ routeLabel(name) }}
+              <span v-if="!(name === 'home' ? settings.pages.home_enabled : routes[name]?.enabled)" class="text-xs">· {{ label('hidden') }}</span>
+            </Button>
+          </div>
+          <p class="text-xs leading-relaxed text-muted-foreground">{{ label('pagesHint') }}</p>
+          <div class="flex items-center gap-2 border-t pt-3">
+            <Switch id="rebate-page-enabled" v-model="pageEnabled" :disabled="!canEdit || saving" />
+            <Label for="rebate-page-enabled">{{ label('pageEnabled') }}</Label>
+            <Button v-if="canEdit && !home" id="rebate-remove" type="button" variant="ghost" size="sm" class="ml-auto text-destructive"
+              :disabled="saving" @click="removePage">{{ label('removePage') }}</Button>
+          </div>
         </div>
         <div class="mx-4 mt-4 flex gap-1 rounded-lg bg-muted p-1">
           <button v-for="tab in (['display', 'copy', 'invite'] as const)" v-show="tab !== 'invite' || !inline || invalidPath" :key="tab"
@@ -192,23 +306,23 @@ onMounted(load)
                 <button v-for="mode in modes" :key="mode.id" type="button" :data-mode="mode.id"
                   :aria-pressed="spot.mode === mode.id" @click="spot.mode = mode.id">
                   <component :is="mode.icon" aria-hidden="true" class="mode-icon" />
-                  {{ label(mode.id) }}
+                  {{ label(!home && mode.id === 'stage' ? 'summary' : mode.id) }}
                 </button>
               </div>
-              <p class="text-xs leading-relaxed text-muted-foreground">{{ label(spot.mode + 'Hint') }}</p>
+              <p class="text-xs leading-relaxed text-muted-foreground">{{ label(!home && spot.mode === 'stage' ? 'summaryHint' : spot.mode + 'Hint') }}</p>
             </div>
             <template v-if="inline">
               <div>
                 <h2 class="mb-2 font-medium">{{ label('position') }}</h2>
-                <div class="choices" role="group" :aria-label="label('position')">
-                  <button v-for="pos in positions" :key="pos.value" type="button"
+                <div class="choices" :class="{ pair: !home }" role="group" :aria-label="label('position')">
+                  <button v-for="pos in pagePositions" :key="pos.value" type="button"
                     :aria-pressed="form.position === pos.value" @click="form.position = pos.value">
                     <svg viewBox="0 0 72 38" aria-hidden="true">
                       <rect x="5" :y="pos.header" width="62" height="10" rx="2" />
                       <rect x="5" :y="pos.bar" width="62" height="5" rx="2" class="highlight" />
                       <rect x="17" :y="pos.product" width="38" height="10" rx="2" />
                     </svg>
-                    {{ label(pos.value) }}
+                    {{ label(home ? pos.value : pos.value === 'above' ? 'pageTop' : 'pageBottom') }}
                   </button>
                 </div>
               </div>
@@ -336,13 +450,14 @@ onMounted(load)
           </template>
         </fieldset>
       </div>
-      <AffiliateRebateBarPreview class="@3xl:sticky @3xl:top-4" :settings="form" :language="editLanguage" :section="section" />
+      <AffiliateRebateBarPreview :key="selected" class="@3xl:sticky @3xl:top-4" :settings="preview" :language="editLanguage" :section="section" :page-label="routeLabel(selected)" />
     </div>
   </div>
 </template>
 
 <style scoped>
 .choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+.choices.pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .choices button { position: relative; border: 1px solid hsl(var(--border)); border-radius: .5rem; color: hsl(var(--muted-foreground)); font-size: .75rem; padding: .5rem .25rem; }
 .choices button:hover:enabled { background: hsl(var(--muted)); }
 .choices svg { margin: 0 auto .375rem; width: 84%; height: 36px; fill: hsl(var(--muted-foreground) / .25); }

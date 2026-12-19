@@ -88,6 +88,8 @@ func (c *memoryConfigCache) SetJSON(_ context.Context, key string, value interfa
 
 type stubSettings struct{}
 
+func (stubSettings) GetRebateBarRoutes() []string { return nil }
+
 func (stubSettings) GetConfig(defaults map[string]interface{}) (map[string]interface{}, error) {
 	out := make(map[string]interface{}, len(defaults))
 	for k, v := range defaults {

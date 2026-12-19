@@ -350,7 +350,14 @@ export interface AffiliateRebateSpotlight {
   copy: Record<'zh-CN' | 'zh-TW' | 'en-US', AffiliateRebateCopy>
 }
 
-export interface AffiliateRebateBarSetting {
+export interface AffiliateRebateBarSetting extends AffiliateRebateDisplay {
+  pages?: {
+    home_enabled: boolean
+    routes: Record<string, AffiliateRebateDisplay>
+  }
+}
+
+export interface AffiliateRebateDisplay {
   enabled: boolean
   position: 'above' | 'middle' | 'below'
   style: 'strip' | 'cards' | 'list'

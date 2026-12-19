@@ -71,6 +71,14 @@ func (a publicConfigSettingsAdapter) GetSMTPEnabled() bool {
 	return smtpSetting.Enabled
 }
 
+func (a publicConfigSettingsAdapter) GetRebateBarRoutes() []string {
+	setting, err := a.settings.GetRebateBarSetting()
+	if err != nil {
+		return nil
+	}
+	return setting.EnabledRoutes()
+}
+
 func (a publicConfigSettingsAdapter) GetRegistrationEnabled(defaultValue bool) (bool, error) {
 	return a.settings.GetRegistrationEnabled(defaultValue)
 }

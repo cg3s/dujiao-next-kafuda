@@ -76,6 +76,44 @@ func TestRebateBarSpotlightLegacyFallbackAndPersistence(t *testing.T) {
 	}
 }
 
+func TestRebateBarRoutes(t *testing.T) {
+	svc := NewService(newMockSettingRepo())
+	raw := rebateBarPayload(t, settingscontract.DefaultRebateBarSetting())
+	raw["enabled"] = true
+	page := rebateBarPayload(t, settingscontract.DefaultRebateBarSetting())
+	page["position"], page["enabled"] = "above", true
+	routes := map[string]any{"products": page}
+	raw["pages"] = map[string]any{"home_enabled": false, "routes": routes}
+	got, err := svc.UpdateRebateBarSetting(raw)
+	if err != nil || got.DisplayFor("home").Enabled || !got.DisplayFor("products").Enabled || strings.Join(got.EnabledRoutes(), ",") != "products" {
+		t.Fatalf("unexpected route settings: %+v, %v", got, err)
+	}
+	reject := func() {
+		t.Helper()
+		if _, err := svc.UpdateRebateBarSetting(raw); !errors.Is(err, settingscontract.ErrInvalidRebateBar) {
+			t.Fatalf("accepted malformed route settings: %v", raw)
+		}
+	}
+	for _, key := range []string{"home", "admin-user-view", "/orders/123", "not-found", "__proto__"} {
+		routes[key] = page
+		reject()
+		delete(routes, key)
+	}
+	page["position"] = "middle"
+	reject()
+	page["position"] = "below"
+	page["pages"] = map[string]any{}
+	reject()
+	delete(page, "pages")
+	page["spotlight"].(map[string]any)["invite_path"] = "//invalid.example"
+	reject()
+	raw["pages"] = map[string]any{"home_enabled": true, "routes": map[string]any{}}
+	got, err = svc.UpdateRebateBarSetting(raw)
+	if err != nil || !got.DisplayFor("").Enabled || got.DisplayFor("products").Enabled {
+		t.Fatal("explicit route removal failed")
+	}
+}
+
 func TestRebateBarSpotlightRejectsMalformedInput(t *testing.T) {
 	repo := newMockSettingRepo()
 	svc := NewService(repo)

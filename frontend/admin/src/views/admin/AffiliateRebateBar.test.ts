@@ -13,6 +13,7 @@ vi.mock('@/utils/notify', () => notice)
 
 const emptyText = { title: '', earned: '', anonymous: '', invite: '', share: '', how: '', guide: '', description: '', go: '' }
 const defaults = {
+  pages: { home_enabled: true, routes: {} },
   enabled: false, position: 'middle', style: 'strip', effect: 'up', interval_ms: 4500,
   color: 'green', radius: 16, show_avatar: true, show_time: true, show_more: true,
   spotlight: {
@@ -88,6 +89,42 @@ it('previews changes locally, saves all options and restores defaults only on ex
   expect(api.updateAffiliateRebateBar).toHaveBeenCalledTimes(1)
   await click('保存设置')
   expect(api.updateAffiliateRebateBar).toHaveBeenLastCalledWith(defaults)
+})
+
+it('edits pages independently, validates hidden drafts and saves removals', async () => {
+  api.getAffiliateRebateBar.mockResolvedValue({ data: { data: { ...defaults, enabled: true, pages: undefined } } })
+  await mount()
+  const press = async (selector: string) => {
+    host.querySelector<HTMLButtonElement>(selector)!.click()
+    await nextTick()
+  }
+  await press('#rebate-page-enabled')
+  await change('#rebate-route', 'product-detail')
+  await press('#rebate-add')
+  await click('侧边吸附')
+  await click('邀请卡')
+  await change('#rebate-invite-path', '//external.example')
+  await change('#rebate-route', 'personal-center-orders')
+  await press('#rebate-add')
+  await click('独立返利栏')
+  await click('页面底部')
+  await click('返利列表')
+  expect(host.querySelector('.feed[data-position=below][data-style=list]')).not.toBeNull()
+  await click('保存设置')
+  expect(api.updateAffiliateRebateBar).not.toHaveBeenCalled()
+  expect(host.querySelector('[data-route=product-detail]')?.getAttribute('aria-pressed')).toBe('true')
+  await change('#rebate-invite-path', '/me/affiliate?from=product')
+  await click('保存设置')
+  expect(api.updateAffiliateRebateBar.mock.calls[0]![0]).toMatchObject({
+    enabled: true, position: 'middle', spotlight: { mode: 'stage', invite_path: '/me/affiliate' },
+    pages: { home_enabled: false, routes: {
+      'product-detail': { enabled: true, spotlight: { mode: 'side', invite_path: '/me/affiliate?from=product' } },
+      'personal-center-orders': { position: 'below', style: 'list', spotlight: { mode: 'inline', invite_path: '/me/affiliate' } },
+    } },
+  })
+  await press('#rebate-remove')
+  await click('保存设置')
+  expect(Object.keys(api.updateAffiliateRebateBar.mock.calls[1]![0].pages.routes)).toEqual(['personal-center-orders'])
 })
 
 it('previews localized drafts and saves the invitation and rotation only through rebate settings', async () => {

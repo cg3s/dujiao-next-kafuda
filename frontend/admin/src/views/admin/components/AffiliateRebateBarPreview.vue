@@ -14,6 +14,7 @@ import AffiliatePreviewAvatar from './AffiliatePreviewAvatar.vue'
 
 const props = defineProps<{
   settings: AffiliateRebateBarSetting
+  pageLabel?: string
   language: 'zh-CN' | 'zh-TW' | 'en-US'
   section?: 'display' | 'copy' | 'invite'
 }>()
@@ -120,7 +121,7 @@ watchEffect(onCleanup => {
   <section class="@container min-w-0 overflow-hidden rounded-xl border bg-card shadow-sm">
     <div class="flex min-h-14 flex-wrap items-center justify-between gap-2 border-b px-4 py-2">
       <div class="flex items-center gap-2">
-        <h2 class="font-semibold">{{ label('preview') }}</h2>
+        <h2 class="font-semibold">{{ pageLabel }} {{ label('preview') }}</h2>
         <span class="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">{{ label('sample') }}</span>
       </div>
       <div class="flex items-center gap-2">

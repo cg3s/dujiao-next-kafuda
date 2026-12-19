@@ -793,6 +793,51 @@ test('storefront purchase flows use the correct product selection and browser se
     return { detail, requests, router, originalPath, setVisibility, setOnline, receivePayment: () => refreshed.resolve(response({ ...order, status: 'paid' })) }
   }
 
+  await t.test('route rebate feeds discard late responses, reset pagination and skip unconfigured pages', async (scenario) => {
+    const { useRebateBar } = await vite.ssrLoadModule('/src/composables/useRebateBar.ts')
+    const { affiliateAPI } = await vite.ssrLoadModule('/src/api/index.ts')
+    const calls: unknown[][] = []
+    const pending = Promise.withResolvers<unknown>()
+    const response = (style: string) => ({ data: { data: {
+      settings: { enabled: true, style, show_more: true },
+      items: [{ alias: 'K7ZT', currency: 'CNY', amount: '1.28' }], total: 22,
+    } } })
+    scenario.mock.method(affiliateAPI, 'rebateBar', async (page, size, name) => {
+      calls.push([page, size, name])
+      return page === 2 ? pending.promise : response(name === 'products' ? 'list' : 'strip')
+    })
+    const router = createRouter({ history: createMemoryHistory(), routes: [
+      { name: 'products', path: '/products', component: {} },
+      { name: 'order-detail', path: '/orders/:order_no', component: {} },
+      { name: 'cart', path: '/cart', component: {} },
+    ] })
+    await router.push('/products')
+    let feed!: ReturnType<typeof import('../src/composables/useRebateBar.ts').useRebateBar>
+    const app = renderer.createApp({ setup() {
+      useAppStore().config = { rebate_bar_routes: ['products', 'order-detail'] }
+      feed = useRebateBar({ shell: true })
+      return () => h('div')
+    } })
+    app.use(createPinia()).use(router).use(i18n).use(createHead()).mount({})
+    scenario.after(() => app.unmount())
+    await delay(0)
+    assert.equal(feed.value?.settings.style, 'list')
+    feed.value!.toggle()
+    feed.value!.changePage(2)
+    await delay(0)
+    await router.push('/orders/PRIVATE?source=private')
+    await delay(0)
+    pending.resolve(response('list'))
+    await delay(0)
+    assert.equal(feed.value?.settings.style, 'strip')
+    assert.equal(feed.value?.expanded, false)
+    assert.equal(feed.value?.page, 1)
+    await router.push('/cart')
+    await delay(0)
+    assert.equal(feed.value, null)
+    assert.deepEqual(calls, [[1, 12, 'products'], [2, 12, 'products'], [1, 12, 'order-detail']])
+  })
+
   await t.test('an open pending Direct order starts progress only after an authoritative paid refresh', async (scenario) => {
     const page = await mountOrderDetail(scenario, true)
     page.setVisibility('hidden')

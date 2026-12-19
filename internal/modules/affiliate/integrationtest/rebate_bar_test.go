@@ -146,9 +146,39 @@ func TestRebateBarAdminAndPublicRoutes(t *testing.T) {
 		t.Fatal("unsafe invite path overwrote settings")
 	}
 	spot["invite_path"] = "/me/affiliate"
+	// 非首页独立控制展示、翻页、时间和邀请卡，公开响应只包含本页配置。
+	product := make(map[string]any)
+	for k, v := range cfg {
+		product[k] = v
+	}
+	product["position"], product["style"], product["show_time"] = "below", "list", true
+	pages := map[string]any{"home_enabled": false, "routes": map[string]any{"product-detail": product}}
+	cfg["pages"] = pages
+	call("PUT", admin, cfg, 0, false)
+	assertOff()
+	current := store.calls
+	if get(public + "?route=cart")["settings"].(map[string]any)["enabled"] != false || store.calls != current {
+		t.Fatal("unconfigured route queried rewards")
+	}
+	detail := get(public + "?route=product-detail")
+	display := detail["settings"].(map[string]any)
+	if display["style"] != "list" || display["position"] != "below" || display["pages"] != nil ||
+		detail["items"].([]any)[0].(map[string]any)["confirmed_at"] == nil {
+		t.Fatalf("route settings not applied: %v", detail)
+	}
+	delete(cfg, "pages")
+	call("PUT", admin, cfg, 0, false)
+	assertOff()
+	if get(admin)["pages"] == nil {
+		t.Fatal("legacy save dropped route settings")
+	}
+	cfg["pages"] = pages
 	cfg["enabled"] = false
 	call("PUT", admin, cfg, 0, false)
 	assertOff()
+	if get(public + "?route=product-detail")["settings"].(map[string]any)["enabled"] != false {
+		t.Fatal("route bypassed global switch")
+	}
 	cfg["style"] = "broken"
 	call("PUT", admin, cfg, response.CodeBadRequest, false)
 	if get(admin)["style"] != "cards" {

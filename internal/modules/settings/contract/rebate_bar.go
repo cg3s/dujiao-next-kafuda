@@ -17,6 +17,17 @@ import (
 
 // RebateBarSetting 仅包含可公开的展示选项，与计佣、提现配置独立。
 type RebateBarSetting struct {
+	RebateBarDisplay
+	Pages *RebateBarPages `json:"pages,omitempty"`
+}
+
+// 顶层 enabled 是总开关，旧配置仅在首页展示。
+type RebateBarPages struct {
+	HomeEnabled bool                        `json:"home_enabled"`
+	Routes      map[string]RebateBarDisplay `json:"routes"`
+}
+
+type RebateBarDisplay struct {
 	Enabled    bool               `json:"enabled"`
 	Position   string             `json:"position"`
 	Style      string             `json:"style"`
@@ -60,14 +71,51 @@ type RebateBarCopy struct {
 }
 
 func DefaultRebateBarSetting() RebateBarSetting {
-	return RebateBarSetting{
+	return RebateBarSetting{RebateBarDisplay: RebateBarDisplay{
 		Position: "middle", Style: "strip", Effect: "up", IntervalMS: 4500,
 		Color: "green", Radius: 16, ShowAvatar: true, ShowTime: true, ShowMore: true,
 		Spotlight: RebateBarSpotlight{
 			Mode: "stage", Rotate: true, IntervalMS: 10000, PageSize: 3,
 			InviteEnabled: true, InvitePath: "/me/affiliate",
 		},
+	}}
+}
+
+// 只接受前台页面的路由名，不接收订单号、查询参数或任意 URL。
+var rebateRoutes = []string{
+	"promotions", "products", "category-products", "product-detail",
+	"cart", "checkout", "payment", "virtual-cards",
+	"lottery", "sms-verify", "personal-center", "personal-center-orders",
+	"order-detail", "guest-orders", "guest-order-detail", "personal-center-tickets",
+	"personal-center-wallet", "recharge-order-detail", "personal-center-gift-cards", "personal-center-affiliate",
+	"personal-center-reseller", "personal-center-enterprise", "personal-center-profile", "personal-center-security",
+	"personal-center-api", "blog", "blog-detail", "notice",
+	"tutorial-detail", "invoice", "about", "terms",
+	"privacy", "user-login", "user-register", "user-forgot",
+}
+
+func (s RebateBarSetting) DisplayFor(route string) RebateBarDisplay {
+	if !s.Enabled {
+		return RebateBarDisplay{}
 	}
+	if route == "" || route == "home" {
+		if s.Pages == nil || s.Pages.HomeEnabled {
+			return s.RebateBarDisplay
+		}
+	} else if s.Pages != nil {
+		return s.Pages.Routes[route]
+	}
+	return RebateBarDisplay{}
+}
+
+func (s RebateBarSetting) EnabledRoutes() []string {
+	var names []string
+	for _, name := range rebateRoutes {
+		if s.DisplayFor(name).Enabled {
+			names = append(names, name)
+		}
+	}
+	return names
 }
 
 var ErrInvalidRebateBar = errors.New("invalid rebate bar settings")
@@ -145,6 +193,42 @@ func validRebateInvitePath(raw string) bool {
 // DecodeRebateBarSetting 兼容旧版十字段配置。新版的 spotlight 必须整体有效。
 func DecodeRebateBarSetting(raw jsonmap.JSON) (RebateBarSetting, error) {
 	fallback := DefaultRebateBarSetting()
+	rawPages, hasPages := raw["pages"]
+	if hasPages {
+		raw = maps.Clone(raw)
+		delete(raw, "pages")
+	}
+	display, err := decodeRebateDisplay(raw)
+	if err != nil {
+		return fallback, err
+	}
+	result := RebateBarSetting{RebateBarDisplay: display}
+	if !hasPages {
+		return result, nil
+	}
+	pages := settingsvalue.ToStringAnyMap(rawPages)
+	home, ok := pages["home_enabled"].(bool)
+	routes := settingsvalue.ToStringAnyMap(pages["routes"])
+	if !ok || !hasRebateFields(pages, "home_enabled", "routes") || routes == nil || len(routes) > len(rebateRoutes) || raw["spotlight"] == nil {
+		return fallback, ErrInvalidRebateBar
+	}
+	result.Pages = &RebateBarPages{HomeEnabled: home, Routes: make(map[string]RebateBarDisplay, len(routes))}
+	for name, entry := range routes {
+		fields := settingsvalue.ToStringAnyMap(entry)
+		if !slices.Contains(rebateRoutes, name) || fields["spotlight"] == nil {
+			return fallback, ErrInvalidRebateBar
+		}
+		page, err := decodeRebateDisplay(fields)
+		if err != nil || page.Position == "middle" {
+			return fallback, ErrInvalidRebateBar
+		}
+		result.Pages.Routes[name] = page
+	}
+	return result, nil
+}
+
+func decodeRebateDisplay(raw jsonmap.JSON) (RebateBarDisplay, error) {
+	fallback := DefaultRebateBarSetting().RebateBarDisplay
 	keys := []string{"enabled", "position", "style", "effect", "interval_ms", "color", "radius", "show_avatar", "show_time", "show_more"}
 	spot, hasSpotlight := raw["spotlight"]
 	if hasSpotlight {

@@ -38,6 +38,15 @@ export interface RebatePage {
   total: number
 }
 
+// Product details and catalogs can reuse Home.vue. Only the actual home route
+// uses its internal slots. All other routes belong to the surrounding layout.
+export function rebateRoute(name: unknown, configured: unknown, shell: boolean) {
+  if (typeof name !== 'string' || !name) return ''
+  if (!shell) return name === 'home' ? name : ''
+  if (name === 'home') return ''
+  return Array.isArray(configured) && configured.includes(name) ? name : ''
+}
+
 export function spotlightRebateMode(settings?: RebateBarSettings, legacyDock?: boolean) {
   const mode = settings?.spotlight?.mode
   if (mode === 'stage' || mode === 'side' || mode === 'inline') return mode

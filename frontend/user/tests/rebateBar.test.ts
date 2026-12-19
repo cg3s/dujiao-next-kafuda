@@ -14,6 +14,7 @@ import {
   rebateGroupSize,
   rebateInvitation,
   rebateRelativeTime,
+  rebateRoute,
   spotlightRebateMode,
   type RebatePage,
 } from '../src/utils/rebateBar.ts'
@@ -27,6 +28,22 @@ const page: RebatePage = {
   items: [entry],
   total: 1,
 }
+
+test('each configured route has one feed owner even when product pages reuse Home', () => {
+  const configured = ['products', 'category-products', 'product-detail', 'order-detail', 'sms-verify']
+  for (const route of ['home', ...configured]) {
+    const shell = rebateRoute(route, configured, true)
+    const home = rebateRoute(route, configured, false)
+    assert.deepEqual([shell, home].filter(Boolean), [route])
+    assert.equal(!!home, route === 'home')
+  }
+  for (const name of ['cart', 'user-google-callback', 'admin-user-view', 'not-found', undefined]) {
+    assert.equal(rebateRoute(name, configured, true), '')
+    assert.equal(rebateRoute(name, configured, false), '')
+  }
+  assert.equal(rebateRoute('home', undefined, false), 'home')
+  assert.equal(rebateRoute('products', undefined, true), '')
+})
 
 test('the public bar hides empty, disabled, or unusable responses', () => {
   assert.equal(normalizeRebatePage(null), null)

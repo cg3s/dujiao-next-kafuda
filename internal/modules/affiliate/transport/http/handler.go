@@ -20,7 +20,7 @@ import (
 
 // Service 是前台推广返利端口。
 type Service interface {
-	GetPublicRebateBar(page, pageSize int) (affiliateapp.RebateBar, error)
+	GetPublicRebateBar(route string, page, pageSize int) (affiliateapp.RebateBar, error)
 	TrackClick(input affiliateapp.TrackClickInput) error
 	OpenAffiliate(userID uint) (*affiliatedomain.Profile, error)
 	GetUserDashboard(userID uint) (affiliateapp.Dashboard, error)
@@ -67,7 +67,7 @@ func (h *Handler) GetPublicRebateBar(c *gin.Context) {
 		ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", nil)
 		return
 	}
-	bar, err := h.svc.GetPublicRebateBar(page, pageSize)
+	bar, err := h.svc.GetPublicRebateBar(c.Query("route"), page, pageSize)
 	if err != nil {
 		ginutil.RespondError(c, response.CodeInternal, "error.settings_fetch_failed", err)
 		return

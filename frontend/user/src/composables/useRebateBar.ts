@@ -3,13 +3,16 @@ import { useRoute } from 'vue-router'
 import { useDocumentVisibility } from '@vueuse/core'
 import { affiliateAPI } from '../api'
 import { useAppStore } from '../stores/app'
-import { normalizeRebatePage, rebatePageSize, type RebatePage } from '../utils/rebateBar'
+import { normalizeRebatePage, rebatePageSize, rebateRoute, type RebatePage } from '../utils/rebateBar'
 import { isAffiliateAvailableOnSite } from '../utils/tenantFeature'
 
-export function useRebateBar(options?: { spotlight?: boolean }) {
+export function useRebateBar(options?: { spotlight?: boolean; shell?: boolean }) {
   const route = useRoute()
   const app = useAppStore()
-  const eligible = computed(() => route.name === 'home' && !!app.config && isAffiliateAvailableOnSite(app.isResellerTenant))
+  const activeRoute = computed(() => {
+    if (!app.config || !isAffiliateAvailableOnSite(app.isResellerTenant) || route.meta.resellerConsole) return ''
+    return rebateRoute(route.name, app.config.rebate_bar_routes, !!options?.shell)
+  })
   const visibility = useDocumentVisibility()
   const result = shallowRef<RebatePage | null>(null)
   const expanded = ref(false)
@@ -17,15 +20,16 @@ export function useRebateBar(options?: { spotlight?: boolean }) {
   const page = ref(1)
   const loading = ref(false)
 
+  watch(activeRoute, () => {
+    result.value = null
+    expanded.value = false
+    loading.value = false
+    page.value = requested.value = 1
+  }, { flush: 'sync' })
+
   // All positions share one subscription. Invalidate in-flight requests when switching pages or routes.
-  watch([eligible, visibility, requested], ([active, visible, target], _, onCleanup) => {
-    if (!active) {
-      result.value = null
-      expanded.value = false
-      requested.value = 1
-      return
-    }
-    if (visible !== 'visible') return
+  watch([activeRoute, visibility, requested], ([name, visible, target], _, onCleanup) => {
+    if (!name || visible !== 'visible') return
     let cancelled = false
     let timer: ReturnType<typeof setTimeout>
     onCleanup(() => {
@@ -35,8 +39,8 @@ export function useRebateBar(options?: { spotlight?: boolean }) {
     const refresh = async () => {
       loading.value = true
       try {
-        const res = await affiliateAPI.rebateBar(target, rebatePageSize)
-        if (cancelled) return
+        const res = await affiliateAPI.rebateBar(target, rebatePageSize, name)
+        if (cancelled || name !== activeRoute.value) return
         const data = normalizeRebatePage(res.data.data, options)
         if (!data?.settings.show_more || !data.items.length) expanded.value = false
         if (target > 1 && !expanded.value) {

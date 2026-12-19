@@ -2,8 +2,8 @@ import { api, userApi } from './client'
 import type { AffiliateWithdrawApplyPayload } from './types'
 
 export const affiliateAPI = {
-    rebateBar: (page: number, pageSize: number) => api.get('/public/affiliate/rebate-bar', {
-        params: { page, page_size: pageSize },
+    rebateBar: (page: number, pageSize: number, route: string) => api.get('/public/affiliate/rebate-bar', {
+        params: { page, page_size: pageSize, route },
         silentBusinessError: true,
     }),
     trackClick: (data: { affiliate_code: string; visitor_key?: string; landing_path?: string; referrer?: string }) =>
