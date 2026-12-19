@@ -61,7 +61,6 @@
               </Badge>
               <OrderInvoiceDownload :order="order" :downloading="invoiceDownloading"
                 @download="handleDownloadInvoice" />
-              <OrderTicketAction :key="order.order_no" :order="order" :guest-auth="auth" />
               <Button
                 v-if="order.status === 'pending_payment'"
                 as-child
@@ -71,6 +70,9 @@
                 <RouterLink :to="`/pay?guest=1&order_no=${order.order_no}`">{{ t('orders.payNow') }}</RouterLink>
               </Button>
             </div>
+          </div>
+          <div class="mt-4 empty:hidden">
+            <OrderTicketAction :key="order.order_no" :order="order" :guest-auth="auth" />
           </div>
         </section>
 

@@ -46,10 +46,10 @@
           :invoice-downloading="invoiceDownloading"
           @download="handleDownloadFulfillment" @download-invoice="handleDownloadInvoice">
           <template #actions>
-            <OrderTicketAction :key="order.order_no" :order="order" :guest-auth="auth" />
             <Button v-if="order.status === 'pending_payment'" as-child size="sm" class="rounded-full bg-foreground font-semibold text-background hover:bg-foreground/85">
               <router-link :to="`/pay?guest=1&order_no=${order.order_no}`">{{ t('orders.payNow') }}</router-link>
             </Button>
+            <OrderTicketAction :key="order.order_no" :order="order" :guest-auth="auth" />
           </template>
           <template #progress>
             <DirectOrderStatus v-if="directOrderNo" :chatgpt-billing="chatGPTBilling" :status="directStatus" :unavailable="directStatusUnavailable" :format-date="formatDate" />

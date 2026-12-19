@@ -48,12 +48,12 @@
           <Badge :variant="statusVariant(order.status)" class="rounded-full">{{ statusLabel(order.status) }}</Badge>
           <OrderInvoiceDownload :order="order" :downloading="invoiceDownloading" :admin-assist="adminAssist"
             @download="handleDownloadInvoice" />
-          <OrderTicketAction v-if="!adminAssist" :key="order.order_no" :order="order" />
           <Button v-if="!adminAssist && order.status === 'pending_payment'" as-child size="sm" class="rounded-full">
             <RouterLink :to="`/pay?order_no=${order.order_no}`">{{ t('orderDetail.payNow') }}</RouterLink>
           </Button>
           <Button v-if="!adminAssist && order.status === 'pending_payment'" type="button" variant="outline" size="sm" class="rounded-full border-destructive text-destructive hover:bg-destructive/10" @click="cancelOrder">{{ t('orderDetail.cancel') }}</Button>
         </div>
+        <OrderTicketAction v-if="!adminAssist" :key="order.order_no" :order="order" />
       </div>
 
       <DirectOrderStatus v-if="directOrderNo" class="mb-[18px]" :chatgpt-billing="chatGPTBilling" :status="directStatus" :unavailable="directStatusUnavailable" :format-date="formatDate" />

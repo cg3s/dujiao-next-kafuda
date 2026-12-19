@@ -74,7 +74,6 @@
               </Badge>
               <OrderInvoiceDownload :order="order" :downloading="invoiceDownloading" :admin-assist="adminAssist"
                 @download="handleDownloadInvoice" />
-              <OrderTicketAction v-if="!adminAssist" :key="order.order_no" :order="order" />
               <Button
                 v-if="!adminAssist && order.status === 'pending_payment'"
                 as-child
@@ -87,6 +86,9 @@
                 {{ t('orderDetail.cancel') }}
               </Button>
             </div>
+          </div>
+          <div class="mt-4 empty:hidden">
+            <OrderTicketAction v-if="!adminAssist" :key="order.order_no" :order="order" />
           </div>
         </section>
 

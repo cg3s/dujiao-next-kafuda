@@ -2,7 +2,7 @@
 import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
-import { MessageSquareText, Plus } from 'lucide-vue-next'
+import { ChevronRight, Headset, Plus } from 'lucide-vue-next'
 import { Button } from '../ui/button'
 import { useAppStore } from '../../stores/app'
 import { useTicketStore } from '../../stores/ticket'
@@ -65,12 +65,27 @@ watch(data, (result, previous) => {
 
 <template>
   <template v-if="active && data">
-    <Button v-if="canCreate || data.total" type="button" size="sm" variant="outline" class="rounded-full" @click="start">
-      <MessageSquareText />
-      {{ t(data.total ? 'tickets.view' : 'tickets.create') }}
-      <span v-if="data.total === 1 && data.items[0]">· {{ t('tickets.status.' + data.items[0].status) }}</span>
-      <span v-if="data.unread_count" role="img" :aria-label="t('tickets.unread')" class="size-2 rounded-full bg-blue-500" />
-    </Button>
+    <button v-if="canCreate || data.total" type="button" aria-haspopup="dialog"
+      class="group flex w-full items-center gap-2 rounded-2xl border border-indigo-200 bg-indigo-50/80 p-3 text-left transition-colors hover:border-indigo-400 hover:bg-indigo-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 sm:gap-3 sm:px-4 dark:border-indigo-400/30 dark:bg-indigo-400/10 dark:hover:border-indigo-400/60 dark:hover:bg-indigo-400/15"
+      @click="start">
+      <span class="grid shrink-0 place-items-center text-indigo-600 sm:size-10 sm:rounded-full sm:bg-indigo-100 dark:text-indigo-300 dark:sm:bg-indigo-400/15">
+        <Headset aria-hidden="true" class="size-5 sm:size-6" />
+      </span>
+      <span class="min-w-0 flex-1">
+        <span class="block text-sm font-semibold text-foreground">{{ t(data.total ? 'tickets.orderProgress' : 'tickets.orderHelp') }}</span>
+        <span v-if="!data.total" class="mt-0.5 hidden text-xs text-foreground/70 sm:block">{{ t('tickets.orderHelpHint') }}</span>
+        <span v-else class="flex flex-wrap items-center gap-x-2 text-xs text-foreground/75">
+          <span v-if="data.total === 1 && data.items[0]">{{ t('tickets.status.' + data.items[0].status) }}</span>
+          <span v-if="data.unread_count" class="inline-flex items-center gap-1 font-semibold text-indigo-700 dark:text-indigo-200">
+            <span class="size-1.5 rounded-full bg-current" />{{ t('tickets.unread') }}
+          </span>
+        </span>
+      </span>
+      <span class="inline-flex h-9 shrink-0 items-center gap-1 rounded-full bg-indigo-600 px-3 text-sm font-semibold text-white shadow-sm transition-colors group-hover:bg-indigo-700 sm:h-10 sm:px-4">
+        {{ t(data.total ? 'tickets.view' : 'tickets.create') }}
+        <ChevronRight aria-hidden="true" class="size-4" />
+      </span>
+    </button>
     <span v-else-if="app.config?.tickets?.mode === 'paused'" class="text-xs text-muted-foreground">
       {{ t('tickets.paused') }} {{ hasContactChannels(app.config?.contact) ? t('tickets.useContact') : '' }}
     </span>
