@@ -260,6 +260,7 @@ func TestAssistantUsesSavedContentAndIsolatesMenuCallbacks(t *testing.T) {
 	require.True(t, start.Buttons[2].WebApp)
 	send(2, "", start.Buttons[0].Data)
 	require.Contains(t, bot.sent[1].Text, "How can we help?")
+	require.Equal(t, "https://example.test/support", bot.sent[1].Buttons[1].URL)
 	send(3, "", bot.sent[1].Buttons[0].Data)
 	require.Contains(t, bot.sent[2].Text, "Check your order")
 	require.Equal(t, "https://example.test/support", bot.sent[2].Buttons[0].URL)
@@ -274,4 +275,51 @@ func TestAssistantUsesSavedContentAndIsolatesMenuCallbacks(t *testing.T) {
 	subs, err := store.Due(987, time.Now().Unix()+3600, 10)
 	require.NoError(t, err)
 	require.Empty(t, subs)
+}
+
+func TestHelpCenterUsesSingleSupportEntry(t *testing.T) {
+	const support = "https://example.test/support"
+	var content settings.TelegramContent
+	require.NoError(t, json.Unmarshal([]byte(`{
+		"Basic":{"support_url":"https://example.test/support"},
+		"Help":{"enabled":true,"support_hint":{"zh-CN":"No link"},"items":[
+			{"key":"support","enabled":true,"summary":{"zh-CN":"💬 联系客服","zh-TW":"💬 聯繫客服","en-US":"💬 Contact support"},
+			 "content":{"zh-CN":"Support instructions"},"show_support_link":true}
+		]}
+	}`), &content))
+	bot, _, _ := launch(t, active(t), func() (settings.TelegramContent, error) { return content, nil })
+	send := func(lang, callback string) contract.Message {
+		t.Helper()
+		id := int64(len(bot.sent) + 1)
+		u := contract.Update{ID: id, FromID: 321, SentAt: time.Now().Unix(), Language: lang, Text: "/help"}
+		if callback != "" {
+			u.Text, u.CallbackID, u.CallbackData = "", "demo", callback
+		}
+		bot.batch(t, []contract.Update{u}, id+1)
+		require.Len(t, bot.sent, int(id))
+		return bot.sent[id-1]
+	}
+	for _, lang := range []string{"zh-CN", "zh-TW", "en-US"} {
+		home := send(lang, "")
+		require.Equal(t, content.Help.Items[0].Summary[lang], home.Buttons[0].Text)
+		require.True(t, strings.HasPrefix(home.Buttons[0].Data, "shop:faq:"))
+		for _, button := range home.Buttons {
+			require.NotEqual(t, support, button.URL)
+		}
+		detail := send(lang, home.Buttons[0].Data)
+		require.Contains(t, detail.Text, "Support instructions")
+		require.Equal(t, support, detail.Buttons[0].URL)
+		require.Equal(t, "shop:help", detail.Buttons[1].Data)
+	}
+
+	item := &content.Help.Items[0]
+	item.Enabled = false
+	require.Equal(t, support, send("zh-CN", "").Buttons[0].URL)
+	item.Enabled, item.ShowSupportLink = true, false
+	require.Equal(t, support, send("zh-CN", "").Buttons[1].URL)
+	item.ShowSupportLink, item.Summary = true, nil
+	require.Equal(t, support, send("zh-CN", "").Buttons[0].URL)
+	item.Title = content.Help.SupportHint
+	content.Basic.SupportURL = "javascript:invalid"
+	require.Contains(t, send("zh-CN", "").Text, "No link")
 }

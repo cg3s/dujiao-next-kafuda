@@ -164,6 +164,7 @@ func (s *Service) storefront(c domain.Config, p settings.TelegramContent, u cont
 		}
 	} else {
 		if p.Help.Enabled {
+			hasSupportTopic := false
 			for _, item := range p.Help.Items {
 				if !item.Enabled {
 					continue
@@ -188,11 +189,18 @@ func (s *Service) storefront(c domain.Config, p settings.TelegramContent, u cont
 					label = text(item.Title)
 				}
 				action(label, id)
+				// Only the dedicated support topic replaces the standalone
+				// link. Other FAQs may also offer support after their answer.
+				if item.Key == "support" && label != "" && item.ShowSupportLink {
+					hasSupportTopic = true
+				}
 			}
 			appendText(&m, text(p.Help.Title))
 			appendText(&m, text(p.Help.Intro))
 			appendText(&m, text(p.Help.CenterHint))
-			contact()
+			if !hasSupportTopic || support == "" {
+				contact()
+			}
 		} else {
 			link(t("contact"), support)
 		}
