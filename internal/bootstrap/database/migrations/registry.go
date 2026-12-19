@@ -119,6 +119,7 @@ func AutoMigrate() error {
 		&lotterydomain.Record{},
 		&shopbotdomain.Config{},
 		&shopbotdomain.Subscription{},
+		&shopbotdomain.ChatLanguage{},
 		&shopbotdomain.StaffBinding{},
 		&shopbotdomain.StaffLink{},
 		&shopbotdomain.StaffLog{},

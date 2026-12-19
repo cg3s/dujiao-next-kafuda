@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useAdminAuthStore } from '@/stores/auth'
 import { adminAPI } from '@/api/admin'
 import type { AdminTelegramBroadcast } from '@/api/types'
 import { Button } from '@/components/ui/button'
@@ -14,6 +15,7 @@ import { notifyError, notifySuccess } from '@/utils/notify'
 import { Eye, Loader2, Send, Trash2 } from 'lucide-vue-next'
 
 const { t } = useI18n()
+const auth = useAdminAuthStore()
 
 const loading = ref(false)
 const items = ref<AdminTelegramBroadcast[]>([])
@@ -123,7 +125,7 @@ onMounted(() => {
         <h2 class="text-2xl font-bold tracking-tight">{{ t('telegramBot.broadcasts.title') }}</h2>
         <p class="text-muted-foreground">{{ t('telegramBot.broadcasts.subtitle') }}</p>
       </div>
-      <Button class="w-full sm:w-auto" as-child>
+      <Button v-if="auth.hasPermission('POST:/admin/telegram-bot/broadcasts')" class="w-full sm:w-auto" as-child>
         <RouterLink to="/telegram-bot/broadcasts/create">
           <Send class="h-4 w-4 mr-2" />
           {{ t('telegramBot.broadcasts.create') }}
@@ -223,6 +225,7 @@ onMounted(() => {
                       </RouterLink>
                     </Button>
                     <Button
+                      v-if="auth.hasPermission('DELETE:/admin/telegram-bot/broadcasts/:id')"
                       variant="destructive"
                       size="sm"
                       :disabled="!canDelete(item) || deletingId === item.id"

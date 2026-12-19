@@ -67,7 +67,7 @@ func setup(t *testing.T) (*gormstore.Store, *gin.Engine, *inspectBot) {
 func setupDB(t *testing.T, db *gorm.DB) (*gormstore.Store, *gin.Engine, *inspectBot) {
 	t.Helper()
 	for range 2 {
-		require.NoError(t, db.AutoMigrate(&domain.Config{}, &domain.Subscription{}, &domain.StaffBinding{}, &domain.StaffLink{}, &domain.StaffLog{}, &domain.StaffPrompt{}))
+		require.NoError(t, db.AutoMigrate(&domain.Config{}, &domain.Subscription{}, &domain.ChatLanguage{}, &domain.StaffBinding{}, &domain.StaffLink{}, &domain.StaffLog{}, &domain.StaffPrompt{}))
 	}
 	store := gormstore.New(db)
 	bot := &inspectBot{}

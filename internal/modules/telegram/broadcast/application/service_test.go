@@ -17,6 +17,15 @@ type broadcastStoreStub struct {
 	nextID uint
 }
 
+func (r *broadcastStoreStub) DeleteFinished(id uint) (bool, error) {
+	b := r.items[id]
+	if b == nil || (b.Status != constants.TelegramBroadcastStatusCompleted && b.Status != constants.TelegramBroadcastStatusFailed) {
+		return false, nil
+	}
+	delete(r.items, id)
+	return true, nil
+}
+
 func (r *broadcastStoreStub) Create(broadcast *broadcastdomain.Broadcast) error {
 	if broadcast == nil {
 		return nil
@@ -82,11 +91,8 @@ type tokenResolverStub struct {
 	err   error
 }
 
-func (resolver tokenResolverStub) ResolveActiveBotToken() (string, error) {
-	if resolver.err != nil {
-		return "", resolver.err
-	}
-	return resolver.token, nil
+func (resolver tokenResolverStub) ActiveBroadcastBot() (int64, string, error) {
+	return 987, resolver.token, resolver.err
 }
 
 type senderStub struct {
@@ -172,6 +178,7 @@ func TestServiceProcessBroadcastUpdatesStats(t *testing.T) {
 		items: map[uint]*broadcastdomain.Broadcast{
 			1: {
 				ID:               1,
+				BotID:            987,
 				Title:            "Demo",
 				RecipientType:    constants.TelegramBroadcastRecipientTypeSpecific,
 				RecipientChatIDs: jsonslice.Strings{"1001", "1002"},
@@ -214,5 +221,19 @@ func TestServiceProcessBroadcastUpdatesStats(t *testing.T) {
 	}
 	if len(sender.calls) != 2 {
 		t.Fatalf("expected 2 send calls, got %d", len(sender.calls))
+	}
+}
+
+func TestBroadcastNeverChangesSender(t *testing.T) {
+	for _, botID := range []int64{0, 123} {
+		store := &broadcastStoreStub{items: map[uint]*broadcastdomain.Broadcast{1: {ID: 1, BotID: botID, Status: constants.TelegramBroadcastStatusPending, RecipientChatIDs: jsonslice.Strings{"1001"}}}}
+		sender := &senderStub{}
+		svc := NewService(store, nil, tokenResolverStub{token: "mock"}, nil, sender)
+		if err := svc.ProcessBroadcast(t.Context(), 1); err != nil {
+			t.Fatal(err)
+		}
+		if len(sender.calls) != 0 || store.items[1].Status != constants.TelegramBroadcastStatusFailed {
+			t.Fatal("sent with a different identity")
+		}
 	}
 }

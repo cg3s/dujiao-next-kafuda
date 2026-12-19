@@ -15,8 +15,10 @@ import (
 
 // ListInput describes broadcast-list pagination.
 type ListInput struct {
-	Page     int
-	PageSize int
+	Page                           int
+	PageSize                       int
+	Keyword, RecipientType, Status string
+	CreatedFrom, CreatedTo         *time.Time
 }
 
 // UserQuery describes the selectable Telegram user filter.
@@ -62,7 +64,7 @@ type UserDirectory interface {
 
 // BotTokenResolver resolves the active Telegram bot credential.
 type BotTokenResolver interface {
-	ResolveActiveBotToken() (string, error)
+	ActiveBroadcastBot() (int64, string, error)
 }
 
 // Dispatcher sends a persisted broadcast to asynchronous execution. It
@@ -111,6 +113,20 @@ func (s *Service) GetBroadcast(id uint) (*broadcastdomain.Broadcast, error) {
 	return s.store.GetByID(id)
 }
 
+func (s *Service) DeleteBroadcast(id uint) error {
+	if s == nil || s.store == nil || id == 0 {
+		return ErrInvalid
+	}
+	removed, err := s.store.DeleteFinished(id)
+	if err != nil {
+		return err
+	}
+	if !removed {
+		return ErrInvalid
+	}
+	return nil
+}
+
 // ListBroadcasts returns persisted broadcast jobs.
 func (s *Service) ListBroadcasts(input ListInput) ([]broadcastdomain.Broadcast, int64, error) {
 	if s == nil || s.store == nil {
@@ -119,6 +135,7 @@ func (s *Service) ListBroadcasts(input ListInput) ([]broadcastdomain.Broadcast, 
 	return s.store.List(broadcastcontract.ListFilter{
 		Page:     input.Page,
 		PageSize: input.PageSize,
+		Keyword:  strings.TrimSpace(input.Keyword), RecipientType: input.RecipientType, Status: input.Status, CreatedFrom: input.CreatedFrom, CreatedTo: input.CreatedTo,
 	})
 }
 
@@ -146,8 +163,9 @@ func (s *Service) CreateBroadcast(ctx context.Context, input CreateInput) (*broa
 		return nil, ErrInvalid
 	}
 
-	if _, err := s.tokens.ResolveActiveBotToken(); err != nil {
-		return nil, err
+	botID, _, err := s.tokens.ActiveBroadcastBot()
+	if err != nil || botID <= 0 {
+		return nil, ErrTokenUnavailable
 	}
 
 	recipientChatIDs, filtersSnapshot, err := s.resolveRecipients(input)
@@ -159,6 +177,7 @@ func (s *Service) CreateBroadcast(ctx context.Context, input CreateInput) (*broa
 	}
 
 	broadcast := &broadcastdomain.Broadcast{
+		BotID:            botID,
 		Title:            title,
 		RecipientType:    recipientType,
 		FiltersJSON:      filtersSnapshot,
@@ -190,7 +209,7 @@ func (s *Service) ProcessBroadcast(ctx context.Context, broadcastID uint) error 
 	if broadcast == nil {
 		return ErrNotFound
 	}
-	if broadcast.Status == constants.TelegramBroadcastStatusCompleted {
+	if broadcast.Status == constants.TelegramBroadcastStatusCompleted || broadcast.Status == constants.TelegramBroadcastStatusFailed {
 		return nil
 	}
 
@@ -205,9 +224,9 @@ func (s *Service) ProcessBroadcast(ctx context.Context, broadcastID uint) error 
 		return err
 	}
 
-	token, err := s.tokens.ResolveActiveBotToken()
-	if err != nil {
-		return s.markBroadcastFailed(broadcast, err.Error())
+	botID, token, err := s.tokens.ActiveBroadcastBot()
+	if err != nil || botID <= 0 || botID != broadcast.BotID || token == "" {
+		return s.markBroadcastFailed(broadcast, ErrTokenUnavailable.Error())
 	}
 
 	chatIDs := dedupeStrings([]string(broadcast.RecipientChatIDs))
@@ -229,7 +248,8 @@ func (s *Service) ProcessBroadcast(ctx context.Context, broadcastID uint) error 
 		})
 		if err != nil {
 			failedCount++
-			lastError = err.Error()
+			// Transport errors can include the token-bearing Telegram request URL.
+			lastError = notifycontract.ErrNotifySendFailed.Error()
 			continue
 		}
 		successCount++

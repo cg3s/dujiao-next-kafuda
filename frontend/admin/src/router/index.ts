@@ -436,10 +436,16 @@ const routes = [
         meta: { permission: 'GET:/admin/settings/telegram-assistant' },
       },
       {
+        path: 'telegram-bot/staff',
+        name: 'telegram-assistant-staff',
+        component: () => import('@/views/admin/TelegramAssistant.vue'),
+        props: { staffPanel: true },
+        meta: { permission: 'GET:/admin/settings/telegram-assistant' },
+      },
+      {
         path: 'telegram-bot',
         name: 'telegram-bot',
-        component: () => import('@/views/admin/TelegramBot.vue'),
-        meta: { permission: 'GET:/admin/settings/telegram-bot' },
+        redirect: { name: 'telegram-assistant' },
       },
       {
         path: 'telegram-bot/settings',
@@ -462,11 +468,14 @@ const routes = [
       {
         path: 'telegram-bot/status',
         name: 'telegram-bot-status',
-        component: () => import('@/views/admin/TelegramBotStatus.vue'),
-        meta: { permission: 'GET:/admin/settings/telegram-bot' },
+        redirect: { name: 'telegram-assistant' },
       },
       {
         path: 'telegram-bot/channel-clients',
+        redirect: '/settings/channel-clients',
+      },
+      {
+        path: 'settings/channel-clients',
         name: 'telegram-bot-channel-clients',
         component: () => import('@/views/admin/TelegramBotChannelClients.vue'),
         meta: { permission: 'GET:/admin/channel-clients' },
@@ -481,7 +490,7 @@ const routes = [
         path: 'telegram-bot/broadcasts/create',
         name: 'telegram-bot-broadcast-create',
         component: () => import('@/views/admin/TelegramBotBroadcastCreate.vue'),
-        meta: { permission: 'GET:/admin/telegram-bot/broadcasts' },
+        meta: { permission: 'POST:/admin/telegram-bot/broadcasts' },
       },
       {
         path: 'telegram-bot/broadcasts/:id',

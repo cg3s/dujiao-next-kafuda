@@ -13,6 +13,7 @@ import { ArrowDown, ArrowUp, Loader2, Plus, Save, Trash2 } from 'lucide-vue-next
 const { t } = useI18n()
 const {
   addHelpItem,
+  canSave,
   currentLang,
   fetchConfig,
   form,
@@ -22,7 +23,7 @@ const {
   removeHelpItem,
   saveConfig,
   saving,
-} = useTelegramBotSettings()
+} = useTelegramBotSettings('help')
 
 onMounted(() => {
   fetchConfig()
@@ -48,7 +49,7 @@ onMounted(() => {
             {{ lang.name }}
           </button>
         </div>
-        <Button class="w-full sm:w-auto" :disabled="saving || loading" @click="saveConfig">
+        <Button class="w-full sm:w-auto" :disabled="!canSave || saving || loading" @click="saveConfig">
           <Loader2 v-if="saving" class="mr-2 h-4 w-4 animate-spin" />
           <Save v-else class="mr-2 h-4 w-4" />
           {{ t('telegramBot.settings.save') }}

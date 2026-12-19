@@ -10,6 +10,7 @@ import (
 // Broadcast is a persisted Telegram broadcast job.
 type Broadcast struct {
 	ID               uint              `gorm:"primarykey" json:"id"`
+	BotID            int64             `json:"-"`
 	Title            string            `gorm:"size:200;not null" json:"title"`
 	RecipientType    string            `gorm:"size:32;not null;index" json:"recipient_type"`
 	FiltersJSON      jsonmap.JSON      `gorm:"type:json" json:"filters"`

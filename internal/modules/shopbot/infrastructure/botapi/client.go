@@ -260,6 +260,13 @@ func (c *Client) Updates(ctx context.Context, token string, offset int64, timeou
 }
 
 func (c *Client) Send(ctx context.Context, token string, m contract.Message) error {
+	// A missing or unsupported cover must not prevent access to the menu.
+	if m.CoverURL != "" && m.ChatID > 0 {
+		var result struct{}
+		if err := c.call(ctx, token, "sendPhoto", map[string]any{"chat_id": m.ChatID, "photo": m.CoverURL}, &result, 0); err != nil && (err != contract.ErrNetwork || ctx.Err() != nil) {
+			return err
+		}
+	}
 	_, err := c.sendText(ctx, token, m)
 	return err
 }

@@ -10,6 +10,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	settings "github.com/dujiao-next/internal/modules/settings/contract"
 	"github.com/dujiao-next/internal/modules/shopbot/contract"
 	"github.com/dujiao-next/internal/modules/shopbot/domain"
 )
@@ -64,7 +65,7 @@ func short(value string, n int) string {
 
 // Only typed, explicit private commands can write a ticket. Never echo an
 // unknown incoming message: users may paste passwords or payment material.
-func (s *Service) answer(c domain.Config, u contract.Update, now int64) contract.Message {
+func (s *Service) answer(c domain.Config, p settings.TelegramContent, u contract.Update, now int64) contract.Message {
 	m := contract.Message{ChatID: u.FromID}
 	lang := locale(u.Language)
 	t := func(key string) string { return s.translate(lang, "shopbot."+key) }
@@ -97,24 +98,8 @@ func (s *Service) answer(c domain.Config, u contract.Update, now int64) contract
 	}
 	cmd = strings.TrimPrefix(cmd, "/")
 	switch cmd {
-	case "start", "help":
-		if cmd == "start" {
-			welcome := map[string]string{"zh-CN": c.WelcomeCN, "zh-TW": c.WelcomeTW, "en-US": c.WelcomeEN}[lang]
-			if welcome == "" {
-				welcome = t("welcome")
-			}
-			m.Text = welcome + "\n\n"
-		}
-		m.Text += t("help")
-		if staffOn(c) {
-			if d, err := s.staffChat(c, u.FromID, u.Language); err == nil {
-				d.button(&m, d.t("desk"), intent{op: desk})
-				m.Protect = true
-			}
-		}
-		button(t("shop"), "/")
-		button(t("bind"), "/me/security")
-		return m
+	case "start", "help", "language":
+		return s.storefront(c, p, u, cmd)
 	case "products":
 		page := 1
 		if arg != "" {

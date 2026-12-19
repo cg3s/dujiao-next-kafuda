@@ -196,13 +196,6 @@ func (c *Container) initIntegrationServices() {
 		Notifications: reconciliationnotification.New(c.NotificationService),
 	})
 	c.ChannelClientService = channelclientapp.NewService(c.ChannelClientStore, c.Config.App.SecretKey)
-	c.TelegramBroadcastService = broadcastapp.NewService(
-		c.TelegramBroadcastRepo,
-		telegrambroadcast.NewUserDirectory(c.ExternalIdentityStore),
-		telegrambroadcast.NewBotTokenResolver(c.ChannelClientService),
-		telegrambroadcast.NewDispatcher(c.QueueClient),
-		telegramNotifyService,
-	)
 	c.wireQuefaLifecycle()
 	c.SmsVerify = smsverifywiring.New(smsverifywiring.Dependencies{
 		DB:               gormdb.DB,
@@ -221,6 +214,14 @@ func (c *Container) initIntegrationServices() {
 		Affiliate: c.AffiliateService, Settings: c.SettingService, SMS: c.SmsVerify,
 		Kafuda: c.KafudaGPT, Avanfinity: c.Avanfinity, Quefa: c.Quefa,
 	}), c.Config.App.SecretKey, i18n.T)
+	c.TelegramBroadcastService = broadcastapp.NewService(
+		c.TelegramBroadcastRepo,
+		telegrambroadcast.NewUserDirectory(c.ExternalIdentityStore),
+		c.ShopBot,
+		telegrambroadcast.NewDispatcher(c.QueueClient),
+		telegramNotifyService,
+	)
+	c.ShopBot.AttachContent(c.SettingService.TelegramContent)
 	c.ShopBot.AttachStaff(shopbotstaff.New(shopbotstaff.Dependencies{Admins: c.AdminStore, Authz: c.AuthzService, Tickets: c.Tickets.Service}))
 	c.Tickets.Service.StaffEvents = c.ShopBot.StaffEvents
 	c.Tickets.Service.NotifyStaff = c.ShopBot.NotifyStaff

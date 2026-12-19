@@ -314,7 +314,7 @@ onMounted(() => {
           </div>
           <div class="space-y-2">
             <Label>{{ t('telegramBot.channelClients.botToken') }}</Label>
-            <Input v-model="createForm.bot_token" :placeholder="t('telegramBot.channelClients.botTokenPlaceholder')" />
+            <Input type="password" autocomplete="new-password" v-model="createForm.bot_token" :placeholder="t('telegramBot.channelClients.botTokenPlaceholder')" />
             <p class="text-xs text-muted-foreground">{{ t('telegramBot.channelClients.botTokenHint') }}</p>
           </div>
           <div class="space-y-2">
@@ -351,7 +351,7 @@ onMounted(() => {
           </div>
           <div class="space-y-2">
             <Label>{{ t('telegramBot.channelClients.botToken') }}</Label>
-            <Input v-model="editForm.bot_token" :placeholder="t('telegramBot.channelClients.botTokenEditPlaceholder')" />
+            <Input type="password" autocomplete="new-password" v-model="editForm.bot_token" :placeholder="t('telegramBot.channelClients.botTokenEditPlaceholder')" />
             <p class="text-xs text-muted-foreground">
               <template v-if="editingClient?.bot_token_set">
                 {{ t('telegramBot.channelClients.botTokenCurrentSet') }}

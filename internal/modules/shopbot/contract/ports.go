@@ -25,8 +25,12 @@ type Identity struct {
 	Username      string
 	WebhookActive bool
 }
-type Button struct{ Text, URL, Data string }
+type Button struct {
+	Text, URL, Data string
+	WebApp          bool
+}
 type Message struct {
+	CoverURL   string
 	ChatID     int64
 	Text       string
 	Buttons    []Button

@@ -45,7 +45,6 @@ import {
   ClipboardCheck,
   Lock,
   Bot,
-  Wifi,
   Send,
   Crown,
   BadgeDollarSign,
@@ -554,10 +553,10 @@ const navGroups = computed<NavGroup[]>(() => {
           permission: 'GET:/admin/settings/telegram-assistant',
         },
         {
-          label: t('admin.navItems.telegramBotOverview'),
-          to: '/telegram-bot',
-          icon: Bot,
-          permission: 'GET:/admin/settings/telegram-bot',
+          label: t('telegramAssistant.staffNav'),
+          to: '/telegram-bot/staff',
+          icon: Headset,
+          permission: 'GET:/admin/settings/telegram-assistant',
         },
         {
           label: t('admin.navItems.telegramBotSettings'),
@@ -576,18 +575,6 @@ const navGroups = computed<NavGroup[]>(() => {
           to: '/telegram-bot/menu',
           icon: ListOrdered,
           permission: 'GET:/admin/settings/telegram-bot',
-        },
-        {
-          label: t('admin.navItems.telegramBotStatus'),
-          to: '/telegram-bot/status',
-          icon: Wifi,
-          permission: 'GET:/admin/settings/telegram-bot',
-        },
-        {
-          label: t('admin.navItems.telegramBotChannelClients'),
-          to: '/telegram-bot/channel-clients',
-          icon: KeyRound,
-          permission: 'GET:/admin/channel-clients',
         },
         {
           label: t('admin.navItems.telegramBotBroadcasts'),
@@ -619,6 +606,12 @@ const navGroups = computed<NavGroup[]>(() => {
           to: '/settings/tickets',
           icon: MessagesSquare,
           permission: 'GET:/admin/settings/tickets',
+        },
+        {
+          label: t('admin.navItems.telegramBotChannelClients'),
+          to: '/settings/channel-clients',
+          icon: KeyRound,
+          permission: 'GET:/admin/channel-clients',
         },
         {
           label: t('admin.navItems.authz'),

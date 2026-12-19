@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/dujiao-next/internal/crypto"
+	settings "github.com/dujiao-next/internal/modules/settings/contract"
 	"github.com/dujiao-next/internal/modules/shopbot/contract"
 	"github.com/dujiao-next/internal/modules/shopbot/domain"
 )
@@ -22,6 +23,7 @@ var (
 )
 
 type Service struct {
+	content   func() (settings.TelegramContent, error)
 	store     contract.Store
 	telegram  contract.Telegram
 	data      contract.Data
@@ -96,6 +98,12 @@ func (s *Service) Settings() (View, error) {
 	cfg, err := s.store.Config()
 	if err != nil {
 		return View{}, ErrStorage
+	}
+	if s.content != nil && !cfg.WelcomeSet {
+		content, err := s.content()
+		if err == nil {
+			applyWelcome(&cfg, content)
+		}
 	}
 	return view(cfg), nil
 }
@@ -193,6 +201,7 @@ func (s *Service) Save(ctx context.Context, in Input) (View, error) {
 		c.StaffEnabled, c.StaffAttachments = in.StaffEnabled, in.StaffAttachments
 		c.StaffSkipCreated, c.StaffSkipReply, c.StaffSkipOverdue = !in.StaffCreated, !in.StaffReply, !in.StaffOverdue
 	}
+	c.WelcomeSet = true
 	c.WelcomeCN, c.WelcomeTW, c.WelcomeEN = strings.TrimSpace(in.Welcome["zh-CN"]), strings.TrimSpace(in.Welcome["zh-TW"]), strings.TrimSpace(in.Welcome["en-US"])
 	if reset {
 		c.ActivatedAt = time.Now().Unix()
@@ -207,4 +216,21 @@ func (s *Service) Save(ctx context.Context, in Input) (View, error) {
 	default:
 	}
 	return view(c), nil
+}
+
+// ActiveBroadcastBot only resolves the enabled, verified store identity.
+// Never use a channel client or the notification center as a fallback.
+func (s *Service) ActiveBroadcastBot() (int64, string, error) {
+	c, err := s.store.Config()
+	if err != nil {
+		return 0, "", ErrStorage
+	}
+	if !c.Enabled || c.BotID <= 0 || len(s.key) == 0 {
+		return 0, "", contract.ErrUnavailable
+	}
+	token, err := s.token(c, "")
+	if err != nil {
+		return 0, "", err
+	}
+	return c.BotID, token, nil
 }

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { routerKey } from 'vue-router'
+import { computed, inject, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   ArrowUpRight, Bell, Bot, CheckCircle2, CircleAlert, ExternalLink, Headset, KeyRound,
@@ -24,7 +25,14 @@ const site = useSiteBrandStore()
 const canEdit = computed(() => auth.hasPermission('PUT:/admin/settings/telegram-assistant'))
 const canTest = computed(() => auth.hasPermission('POST:/admin/settings/telegram-assistant/test'))
 const saved = ref<AssistantSettings>()
-const staffMode = ref(false)
+const props = defineProps<{ staffPanel?: boolean }>()
+const router = inject(routerKey, null)
+const staffMode = ref(props.staffPanel)
+watch(() => props.staffPanel, value => { staffMode.value = value })
+function switchPanel(staff: boolean) {
+  staffMode.value = staff
+  void router?.push(staff ? '/telegram-bot/staff' : '/telegram-bot/assistant')
+}
 const staffKeys = Object.keys(staffDefaults) as (keyof typeof staffDefaults)[]
 const staffCommands = ['admin', 'pending', 'mine', 'overdue', 'stats', 'quick']
 const draft = ref({
@@ -161,11 +169,11 @@ onMounted(load)
   <div class="mx-auto max-w-6xl space-y-5">
     <header class="flex flex-wrap items-center justify-between gap-3">
       <div>
-        <h1 class="text-xl font-semibold tracking-tight">{{ t('telegramAssistant.title') }}</h1>
-        <p class="mt-1 text-sm text-muted-foreground">{{ t('telegramAssistant.subtitle') }}</p>
+        <h1 class="text-xl font-semibold tracking-tight">{{ t(staffMode ? 'telegramAssistant.staffNav' : 'telegramAssistant.title') }}</h1>
+        <p class="mt-1 text-sm text-muted-foreground">{{ t(staffMode ? 'telegramAssistant.staffIntro' : 'telegramAssistant.subtitle') }}</p>
       </div>
       <Button variant="outline" size="sm" :disabled="busy" @click="load">
-        <RefreshCw :class="{ 'animate-spin': loading }" />{{ t('telegramBot.overview.refreshStatus') }}
+        <RefreshCw :class="{ 'animate-spin': loading }" />{{ t('telegramAssistant.refresh') }}
       </Button>
     </header>
 
@@ -200,8 +208,8 @@ onMounted(load)
 
       <div class="inline-flex max-w-full flex-wrap gap-1 rounded-lg bg-muted p-1">
         <Button v-for="isStaff in [false, true]" :key="String(isStaff)" size="sm"
-          :variant="staffMode === isStaff ? 'outline' : 'ghost'" :aria-pressed="staffMode === isStaff" @click="staffMode = isStaff">
-          <component :is="isStaff ? Headset : Bot" />{{ t(isStaff ? 'telegramStaff.staff' : 'telegramStaff.overview') }}
+          :variant="staffMode === isStaff ? 'outline' : 'ghost'" :aria-pressed="staffMode === isStaff" @click="switchPanel(isStaff)">
+          <component :is="isStaff ? Headset : Bot" />{{ t(isStaff ? 'telegramAssistant.staffNav' : 'telegramAssistant.nav') }}
           <span v-if="isStaff && saved.staff_enabled" class="size-1.5 rounded-full bg-emerald-500" />
         </Button>
       </div>

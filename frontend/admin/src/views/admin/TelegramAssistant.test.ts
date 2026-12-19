@@ -27,10 +27,10 @@ const flush = async () => {
   await new Promise(resolve => setTimeout(resolve, 0))
   await nextTick()
 }
-async function mount(data: Partial<AssistantSettings> = {}) {
+async function mount(data: Partial<AssistantSettings> = {}, staffPanel = false) {
   document.body.appendChild(host)
   api.get.mockResolvedValue(result({ ...initial, ...data }))
-  app = createApp(TelegramAssistant).use(i18n)
+  app = createApp(TelegramAssistant, { staffPanel }).use(i18n)
   app.component('RouterLink', { template: '<a><slot /></a>' })
   app.mount(host)
   await flush()
@@ -232,13 +232,13 @@ it('edits the staff policy without resetting the shop draft or credentials', asy
   await mount(bot)
   await write('welcome', 'Hi')
   api.get.mockResolvedValue(result(staff))
-  await click('管理员模式')
+  await click('客服与告警')
   expect(host.querySelectorAll('dt')).toHaveLength(6)
   expect(host.querySelectorAll<HTMLButtonElement>('button[role=switch]')[1]?.disabled).toBe(true)
   await toggle(0)
   await toggle(2)
   await toggle(4)
-  await click('商城设置')
+  await click('机器人与连接')
   expect(host.querySelector('textarea')?.value).toBe('Hi')
   api.put.mockResolvedValue(result(initial))
   await click('保存配置')
@@ -251,7 +251,7 @@ it('edits the staff policy without resetting the shop draft or credentials', asy
 it('paginates safe audit rows and only revokes the selected binding after confirmation', async () => {
   await mount(bot)
   api.get.mockResolvedValue(result(staff))
-  await click('管理员模式')
+  await click('客服与告警')
   expect(api.get).toHaveBeenLastCalledWith(staffURL, { params: { page: 1, page_size: 20 } })
   expect(host.textContent).toContain('@AgentTG')
   expect(host.textContent).toContain('转交工单')
@@ -272,7 +272,7 @@ it('paginates safe audit rows and only revokes the selected binding after confir
 it('does not infer staff access from bot configuration rights', async () => {
   auth.hasPermission.mockImplementation(p => p.endsWith(base))
   await mount(bot)
-  await click('管理员模式')
+  await click('客服与告警')
   expect(api.get).toHaveBeenCalledTimes(1)
   expect(host.textContent).not.toContain('绑定我的 Telegram')
   expect(host.textContent).not.toContain('管理员操作日志')
@@ -283,7 +283,7 @@ it.each(assistantLocales)('localizes read-only staff commands and activity for %
   i18n.global.locale.value = locale
   await mount({ ...bot, staff_enabled: true })
   api.get.mockResolvedValue(result(staff))
-  await click(i18n.global.t('telegramStaff.staff'))
+  await click(i18n.global.t('telegramAssistant.staffNav'))
   expect(host.textContent).toContain('/admin')
   expect(host.textContent).toContain('/quick')
   expect(host.textContent).toContain('TK-8')
@@ -292,4 +292,13 @@ it.each(assistantLocales)('localizes read-only staff commands and activity for %
   expect(host.querySelector<HTMLButtonElement>('button[role=switch]')?.disabled).toBe(true)
   expect(button(i18n.global.t('telegramStaff.revoke'))).toBeUndefined()
   expect(submit()).toBeNull()
+})
+
+it('opens the staff route on the support panel without exposing credential inputs', async () => {
+  auth.hasPermission.mockImplementation(permission => permission !== 'GET:/admin/settings/telegram-assistant/staff')
+  await mount(bot, true)
+  expect(host.querySelector('h1')?.textContent).toBe('客服与告警')
+  expect(token()).toBeNull()
+  expect(host.textContent).toContain('/admin')
+  expect(host.textContent).not.toContain('商业扩展')
 })

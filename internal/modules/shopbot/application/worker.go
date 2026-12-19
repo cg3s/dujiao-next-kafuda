@@ -149,6 +149,10 @@ func (w *Worker) poll(ctx context.Context, c domain.Config) error {
 		}
 		w.prepared = c.Version
 	}
+	if len(batch) == 0 {
+		return w.notifications(ctx, c, token)
+	}
+	content := s.loadContent(&c)
 	for _, u := range batch {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -179,13 +183,17 @@ func (w *Worker) poll(ctx context.Context, c domain.Config) error {
 			continue
 		}
 		w.requests[u.FromID]++
-		if handled, staffErr := s.handleStaff(ctx, c, token, u); handled {
+		if u.CallbackID != "" && strings.HasPrefix(u.CallbackData, "shop:") {
+			if api, ok := s.telegram.(contract.StaffTelegram); ok {
+				_ = api.AnswerCallback(ctx, token, u.CallbackID)
+			}
+		} else if handled, staffErr := s.handleStaff(ctx, c, token, u); handled {
 			if staffErr != nil && !errors.Is(staffErr, contract.ErrBlocked) {
 				return staffErr
 			}
 			continue
 		}
-		m := s.answer(c, u, now)
+		m := s.customerReply(c, content, u, now)
 		if m.Text == "" {
 			continue
 		}
@@ -197,6 +205,11 @@ func (w *Worker) poll(ctx context.Context, c domain.Config) error {
 			return err
 		}
 	}
+	return w.notifications(ctx, c, token)
+}
+
+func (w *Worker) notifications(ctx context.Context, c domain.Config, token string) error {
+	s := w.s
 	now := time.Now().Unix()
 	if c.NotificationsEnabled && w.lastCheck+10 <= now {
 		w.lastCheck = now

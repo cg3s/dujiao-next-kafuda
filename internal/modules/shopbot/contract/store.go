@@ -15,6 +15,8 @@ type Store interface {
 	Release(version uint, worker string) error
 	Report(version uint, worker string, seen int64, problem string) error
 	Advance(version uint, worker string, now, next int64) error
+	Language(botID, chatID int64) (string, error)
+	SetLanguage(botID, chatID int64, lang string) error
 	Subscribe(sub domain.Subscription) error
 	Forget(botID, chatID int64) error
 	Due(botID, now int64, limit int) ([]domain.Subscription, error)

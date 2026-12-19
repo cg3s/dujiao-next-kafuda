@@ -17,22 +17,22 @@ import (
 )
 
 // Pair only adjacent callback buttons. Website links keep their full row.
-func keyboard(buttons []contract.Button) ([][]map[string]string, error) {
-	rows := make([][]map[string]string, 0, len(buttons))
+func keyboard(buttons []contract.Button) ([][]map[string]any, error) {
+	rows := make([][]map[string]any, 0, len(buttons))
 	half := false
 	for _, b := range buttons {
 		if strings.TrimSpace(b.Text) == "" {
 			return nil, contract.ErrInvalidInput
 		}
 		if b.Data != "" {
-			if b.URL != "" || !validData(b.Data) {
+			if b.WebApp || b.URL != "" || !validData(b.Data) {
 				return nil, contract.ErrInvalidInput
 			}
-			item := map[string]string{"text": b.Text, "callback_data": b.Data}
+			item := map[string]any{"text": b.Text, "callback_data": b.Data}
 			if half {
 				rows[len(rows)-1] = append(rows[len(rows)-1], item)
 			} else {
-				rows = append(rows, []map[string]string{item})
+				rows = append(rows, []map[string]any{item})
 			}
 			half = !half
 			continue
@@ -41,7 +41,13 @@ func keyboard(buttons []contract.Button) ([][]map[string]string, error) {
 		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil {
 			return nil, contract.ErrInvalidInput
 		}
-		rows = append(rows, []map[string]string{{"text": b.Text, "url": b.URL}})
+		item := map[string]any{"text": b.Text}
+		if b.WebApp {
+			item["web_app"] = map[string]string{"url": b.URL}
+		} else {
+			item["url"] = b.URL
+		}
+		rows = append(rows, []map[string]any{item})
 		half = false
 	}
 	return rows, nil

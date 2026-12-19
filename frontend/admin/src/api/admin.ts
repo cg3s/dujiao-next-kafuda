@@ -1046,7 +1046,6 @@ export const adminAPI = {
   // Telegram Bot Settings
   getTelegramBotSettings: () => api.get('/admin/settings/telegram-bot'),
   updateTelegramBotSettings: (data: Record<string, unknown>) => api.put('/admin/settings/telegram-bot', data),
-  getTelegramBotRuntimeStatus: () => api.get('/admin/settings/telegram-bot/runtime-status'),
   getTelegramBroadcasts: (params?: Record<string, unknown>) =>
     api.get('/admin/telegram-bot/broadcasts', { params }),
   getTelegramBroadcast: (id: number) =>

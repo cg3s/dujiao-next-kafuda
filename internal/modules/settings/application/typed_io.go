@@ -368,6 +368,11 @@ func (s *Service) GetTelegramBotConfig() (settingsmessaging.TelegramBotConfigSet
 	return parsed, nil
 }
 
+func (s *Service) TelegramContent() (settingscontract.TelegramContent, error) {
+	c, err := s.GetTelegramBotConfig()
+	return settingscontract.TelegramContent{DefaultLocale: c.DefaultLocale, Basic: c.Basic, Welcome: c.Welcome, Menu: c.Menu, Help: c.Help}, err
+}
+
 // UpdateTelegramBotConfig 整对象覆盖更新 Telegram Bot 配置，自动递增 config_version。
 func (s *Service) UpdateTelegramBotConfig(cfg settingsmessaging.TelegramBotConfigSetting) (settingsmessaging.TelegramBotConfigSetting, error) {
 	current, err := s.GetTelegramBotConfig()

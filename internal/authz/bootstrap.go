@@ -393,6 +393,7 @@ func BuiltinRoleSeeds() []RoleSeed {
 				// Telegram Bot 群发
 				{Object: "/admin/telegram-bot/broadcasts", Action: "*"},
 				{Object: "/admin/telegram-bot/broadcasts/:id", Action: "GET"},
+				{Object: "/admin/telegram-bot/broadcasts/:id", Action: "DELETE"},
 				{Object: "/admin/telegram-bot/users", Action: "GET"},
 				// 合规声明
 				{Object: "/admin/compliance/acknowledge", Action: "POST"},

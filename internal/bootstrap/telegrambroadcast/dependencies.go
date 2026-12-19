@@ -2,9 +2,7 @@ package telegrambroadcast
 
 import (
 	"context"
-	"errors"
 
-	channelclientapp "github.com/dujiao-next/internal/modules/channelclient/application"
 	externalidentitycontract "github.com/dujiao-next/internal/modules/identity/externalidentity/contract"
 	broadcastapp "github.com/dujiao-next/internal/modules/telegram/broadcast/application"
 	"github.com/dujiao-next/internal/queue"
@@ -37,28 +35,6 @@ func (directory UserDirectory) ListTelegramUsers(query broadcastapp.UserQuery) (
 		})
 	}
 	return result, total, nil
-}
-
-type BotTokenResolver struct {
-	service *channelclientapp.Service
-}
-
-func NewBotTokenResolver(service *channelclientapp.Service) BotTokenResolver {
-	return BotTokenResolver{service: service}
-}
-
-func (resolver BotTokenResolver) ResolveActiveBotToken() (string, error) {
-	if resolver.service == nil {
-		return "", broadcastapp.ErrTokenUnavailable
-	}
-	token, err := resolver.service.ResolveBotTokenByType("telegram_bot")
-	if err != nil {
-		if errors.Is(err, channelclientapp.ErrNotFound) {
-			return "", broadcastapp.ErrTokenUnavailable
-		}
-		return "", err
-	}
-	return token, nil
 }
 
 type Dispatcher struct {

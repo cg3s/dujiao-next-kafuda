@@ -1,5 +1,6 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useAdminAuthStore } from '@/stores/auth'
 import { adminAPI } from '@/api/admin'
 import { notifyError, notifySuccess } from '@/utils/notify'
 
@@ -30,17 +31,12 @@ interface HelpItem {
 }
 
 interface TelegramBotSettingsForm {
-  enabled: boolean
   default_locale: SupportedLanguage
   basic: {
     display_name: string
     description: LocalizedText
     support_url: string
     cover_url: string
-  }
-  welcome: {
-    enabled: boolean
-    message: LocalizedText
   }
   help: {
     enabled: boolean
@@ -84,17 +80,12 @@ const createHelpItem = (): HelpItem => ({
 })
 
 const createTelegramBotSettingsForm = (): TelegramBotSettingsForm => ({
-  enabled: false,
   default_locale: 'zh-CN',
   basic: {
     display_name: '',
     description: emptyLocalized(),
     support_url: '',
     cover_url: '',
-  },
-  welcome: {
-    enabled: false,
-    message: emptyLocalized(),
   },
   help: {
     enabled: true,
@@ -161,14 +152,39 @@ const parseHelpItem = (raw: unknown): HelpItem => {
   return item
 }
 
-export function useTelegramBotSettings() {
+export const builtInKeys = ['shop_home', 'my_orders', 'my_wallet', 'affiliate', 'gift_card', 'switch_language', 'contact_support']
+const readCommands = ['start', 'products', 'balance', 'orders', 'tickets', 'affiliate', 'language', 'help']
+export const menuCommands = [...readCommands, 'notify', 'stop', 'support', 'reply']
+
+const validLink = (value: string) => {
+  if (!value || /[\\\s]/.test(value)) return false
+  if (value.startsWith('/')) return !value.startsWith('//')
+  try {
+    const url = new URL(value)
+    return url.protocol === 'https:' && !!url.hostname && !url.username && !url.password
+  } catch {
+    return false
+  }
+}
+
+function validItem(item: MenuItem) {
+  if (!item.enabled) return true
+  if (!Object.values(item.label).some(label => label.trim())) return false
+  const value = item.action.value.trim()
+  if (item.action.type === 'builtin') return [...builtInKeys, ...menuCommands].includes(value || item.key.trim())
+  if (item.action.type === 'command') return menuCommands.includes(value.replace(/^\//, ''))
+  return validLink(value)
+}
+
+export function useTelegramBotSettings(section: 'basic' | 'help' | 'menu') {
+  const auth = useAdminAuthStore()
+  const ready = ref(false)
+  const canSave = computed(() => ready.value && auth.hasPermission('PUT:/admin/settings/telegram-bot'))
   const { t } = useI18n()
 
   const currentLang = ref<SupportedLanguage>('zh-CN')
   const loading = ref(false)
   const saving = ref(false)
-  const uploadingCover = ref(false)
-  const coverFileInput = ref<HTMLInputElement>()
   const form = ref<TelegramBotSettingsForm>(createTelegramBotSettingsForm())
 
   const languages = computed(() => [
@@ -178,6 +194,7 @@ export function useTelegramBotSettings() {
   ])
 
   const fetchConfig = async () => {
+    ready.value = false
     loading.value = true
     try {
       form.value = createTelegramBotSettingsForm()
@@ -188,7 +205,6 @@ export function useTelegramBotSettings() {
         return
       }
 
-      form.value.enabled = (data.enabled as boolean) ?? false
       form.value.default_locale = (data.default_locale as SupportedLanguage) ?? 'zh-CN'
 
       const basic = data.basic as Record<string, unknown> | undefined
@@ -199,12 +215,6 @@ export function useTelegramBotSettings() {
         form.value.basic.cover_url = (basic.cover_url as string) ?? ''
       }
 
-      const welcome = data.welcome as Record<string, unknown> | undefined
-      if (welcome) {
-        form.value.welcome.enabled = (welcome.enabled as boolean) ?? false
-        form.value.welcome.message = parseLocalized(welcome.message)
-      }
-
       const help = data.help as Record<string, unknown> | undefined
       if (help) {
         form.value.help.enabled = (help.enabled as boolean) ?? true
@@ -213,14 +223,15 @@ export function useTelegramBotSettings() {
         form.value.help.center_hint = parseLocalized(help.center_hint)
         form.value.help.support_hint = parseLocalized(help.support_hint)
         if (Array.isArray(help.items)) {
-          form.value.help.items = help.items.map(parseHelpItem)
+          form.value.help.items = help.items.map(parseHelpItem).sort((a, b) => a.order - b.order)
         }
       }
 
       const menu = data.menu as Record<string, unknown> | undefined
       if (menu && Array.isArray(menu.items)) {
-        form.value.menu.items = menu.items.map(parseMenuItem)
+        form.value.menu.items = menu.items.map(parseMenuItem).sort((a, b) => a.order - b.order)
       }
+      ready.value = true
     } catch {
       notifyError(t('telegramBot.settings.loadFailed'))
     } finally {
@@ -229,11 +240,26 @@ export function useTelegramBotSettings() {
   }
 
   const saveConfig = async () => {
+    if (saving.value || !canSave.value) return
+    const draft = form.value
+    if (section === 'basic' && draft.basic.support_url && !validLink(draft.basic.support_url.trim())) {
+      return notifyError(t('telegramBot.settings.invalidLink'))
+    }
+    if (section !== 'basic') {
+      const items = draft[section].items
+      const keys = items.map(item => item.key.trim())
+      if (keys.includes('') || new Set(keys).size !== keys.length) return notifyError(t('telegramBot.settings.invalidKeys'))
+      if (section === 'menu' && !draft.menu.items.every(validItem)) return notifyError(t('telegramBot.settings.invalidAction'))
+    }
     saving.value = true
     try {
-      await adminAPI.updateTelegramBotSettings({
-        ...form.value,
-      })
+      // The existing API replaces the whole document. Keep other editors' sections intact.
+      const latest = (await adminAPI.getTelegramBotSettings()).data?.data
+      if (!latest?.basic || !latest?.menu || !latest?.help) throw new Error()
+      const changes = section === 'basic'
+        ? { basic: draft.basic, default_locale: draft.default_locale }
+        : { [section]: draft[section] }
+      await adminAPI.updateTelegramBotSettings({ ...latest, ...changes })
       notifySuccess(t('telegramBot.settings.saveSuccess'))
     } catch {
       notifyError(t('telegramBot.settings.saveFailed'))
@@ -242,33 +268,13 @@ export function useTelegramBotSettings() {
     }
   }
 
-  const handleUploadCover = async (event: Event) => {
-    const file = (event.target as HTMLInputElement).files?.[0]
-    if (!file) return
-
-    uploadingCover.value = true
-    try {
-      const formData = new FormData()
-      formData.append('file', file)
-      const res = await adminAPI.upload(formData, 'telegram')
-      const url = (res.data.data as Record<string, string>)?.url || ''
-      form.value.basic.cover_url = url
-    } catch {
-      notifyError(t('telegramBot.settings.uploadFailed'))
-    } finally {
-      uploadingCover.value = false
-      if (coverFileInput.value) {
-        coverFileInput.value.value = ''
-      }
-    }
-  }
-
   const addMenuItem = () => {
     if (form.value.menu.items.length >= menuItemsMaxCount) {
       notifyError(t('telegramBot.settings.menuMaxHint', { max: menuItemsMaxCount }))
       return
     }
-    form.value.menu.items.push(createMenuItem())
+    const items = form.value.menu.items
+    items.push({ ...createMenuItem(), order: Math.max(0, ...items.map(item => item.order)) + 1 })
   }
 
   const removeMenuItem = (index: number) => {
@@ -280,6 +286,7 @@ export function useTelegramBotSettings() {
     const targetIndex = direction === 'up' ? index - 1 : index + 1
     if (targetIndex < 0 || targetIndex >= items.length) return
     ;[items[index], items[targetIndex]] = [items[targetIndex]!, items[index]!]
+    items.forEach((item, i) => { item.order = i + 1 })
   }
 
   const addHelpItem = () => {
@@ -287,7 +294,8 @@ export function useTelegramBotSettings() {
       notifyError(t('telegramBot.settings.helpMaxHint', { max: helpItemsMaxCount }))
       return
     }
-    form.value.help.items.push(createHelpItem())
+    const items = form.value.help.items
+    items.push({ ...createHelpItem(), order: Math.max(0, ...items.map(item => item.order)) + 1 })
   }
 
   const removeHelpItem = (index: number) => {
@@ -299,6 +307,7 @@ export function useTelegramBotSettings() {
     const targetIndex = direction === 'up' ? index - 1 : index + 1
     if (targetIndex < 0 || targetIndex >= items.length) return
     ;[items[index], items[targetIndex]] = [items[targetIndex]!, items[index]!]
+    items.forEach((item, i) => { item.order = i + 1 })
   }
 
   const getMenuActionValuePlaceholder = (type: MenuActionType) => t(`telegramBot.settings.menuActionValuePlaceholder_${type}`)
@@ -306,11 +315,10 @@ export function useTelegramBotSettings() {
   const getMenuActionValueHint = (type: MenuActionType) => t(`telegramBot.settings.menuActionValueHint_${type}`)
 
   return {
-    coverFileInput,
+    canSave,
     currentLang,
     fetchConfig,
     form,
-    handleUploadCover,
     addHelpItem,
     addMenuItem,
     getMenuActionValueHint,
@@ -324,6 +332,5 @@ export function useTelegramBotSettings() {
     removeMenuItem,
     saveConfig,
     saving,
-    uploadingCover,
   }
 }

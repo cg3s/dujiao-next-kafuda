@@ -84,3 +84,28 @@ func TestStoreListPagination(t *testing.T) {
 		t.Fatalf("soft-deleted broadcast must be excluded: %#v", deletedRow)
 	}
 }
+
+func TestBroadcastFilterAndDeleteFinished(t *testing.T) {
+	store := setupStoreTest(t)
+	for _, status := range []string{"pending", "running", "completed", "failed"} {
+		row := &broadcastdomain.Broadcast{Title: "Demo", RecipientType: "all", MessageHTML: "hello", Status: status}
+		if err := store.Create(row); err != nil {
+			t.Fatal(err)
+		}
+		rows, n, err := store.List(broadcastcontract.ListFilter{Keyword: "demo", Status: status, RecipientType: "all"})
+		if err != nil || n != 1 || len(rows) != 1 {
+			t.Fatalf("filter %s: %v", status, err)
+		}
+		removed, err := store.DeleteFinished(row.ID)
+		if err != nil || removed != (status == "completed" || status == "failed") {
+			t.Fatalf("delete %s: %v", status, err)
+		}
+		if err = store.Update(row); err != nil {
+			t.Fatal(err)
+		}
+		found, err := store.GetByID(row.ID)
+		if err != nil || (found == nil) != removed {
+			t.Fatalf("unexpected visibility %s: %v", status, err)
+		}
+	}
+}

@@ -17,6 +17,7 @@ import (
 // AdminService is the transport-facing broadcast application contract.
 type AdminService interface {
 	ListBroadcasts(broadcastapp.ListInput) ([]broadcastdomain.Broadcast, int64, error)
+	DeleteBroadcast(uint) error
 	GetBroadcast(uint) (*broadcastdomain.Broadcast, error)
 	CreateBroadcast(context.Context, broadcastapp.CreateInput) (*broadcastdomain.Broadcast, error)
 	ListTelegramUsers(broadcastapp.UserQuery) ([]broadcastapp.UserItem, int64, error)
@@ -48,9 +49,15 @@ func NewAdminHandler(broadcasts AdminService) *AdminHandler {
 func (h *AdminHandler) List(c *gin.Context) {
 	page, pageSize := ginutil.ParsePagination(c)
 
+	from, to, err := ginutil.ParseQueryTimeRange(c, "created_from", "created_to")
+	if err != nil {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", err)
+		return
+	}
 	items, total, err := h.broadcasts.ListBroadcasts(broadcastapp.ListInput{
 		Page:     page,
 		PageSize: pageSize,
+		Keyword:  c.Query("keyword"), RecipientType: c.Query("recipient_type"), Status: c.Query("status"), CreatedFrom: from, CreatedTo: to,
 	})
 	if err != nil {
 		ginutil.RespondError(c, response.CodeInternal, "error.bad_request", err)
@@ -77,9 +84,11 @@ func (h *AdminHandler) Create(c *gin.Context) {
 		MessageHTML:    req.MessageHTML,
 	})
 	if err != nil {
-		if errors.Is(err, broadcastapp.ErrInvalid) ||
-			errors.Is(err, broadcastapp.ErrNoRecipients) ||
-			errors.Is(err, broadcastapp.ErrTokenUnavailable) {
+		if errors.Is(err, broadcastapp.ErrTokenUnavailable) {
+			ginutil.RespondError(c, response.CodeBadRequest, "error.shopbot_broadcast", err)
+			return
+		}
+		if errors.Is(err, broadcastapp.ErrInvalid) || errors.Is(err, broadcastapp.ErrNoRecipients) {
 			ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", err)
 			return
 		}
@@ -87,6 +96,23 @@ func (h *AdminHandler) Create(c *gin.Context) {
 		return
 	}
 	response.Success(c, result)
+}
+
+func (h *AdminHandler) Delete(c *gin.Context) {
+	id, err := ginutil.ParseParamUint(c, "id")
+	if err != nil {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", broadcastapp.ErrInvalid)
+		return
+	}
+	if err = h.broadcasts.DeleteBroadcast(id); err != nil {
+		code := response.CodeInternal
+		if errors.Is(err, broadcastapp.ErrInvalid) {
+			code = response.CodeBadRequest
+		}
+		ginutil.RespondError(c, code, "error.bad_request", err)
+		return
+	}
+	response.Success(c, nil)
 }
 
 // Get returns one Telegram broadcast job.

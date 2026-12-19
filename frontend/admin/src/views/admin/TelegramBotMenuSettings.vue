@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useTelegramBotSettings } from '@/composables/useTelegramBotSettings'
+import { builtInKeys, menuCommands, useTelegramBotSettings } from '@/composables/useTelegramBotSettings'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -13,6 +13,7 @@ import { ArrowDown, ArrowUp, Loader2, Plus, Save, Trash2 } from 'lucide-vue-next
 const { t } = useI18n()
 const {
   addMenuItem,
+  canSave,
   currentLang,
   fetchConfig,
   form,
@@ -25,7 +26,7 @@ const {
   removeMenuItem,
   saveConfig,
   saving,
-} = useTelegramBotSettings()
+} = useTelegramBotSettings('menu')
 
 onMounted(() => {
   fetchConfig()
@@ -53,7 +54,7 @@ onMounted(() => {
             </button>
           </div>
         </div>
-        <Button class="w-full sm:w-auto" :disabled="saving || loading" @click="saveConfig">
+        <Button class="w-full sm:w-auto" :disabled="!canSave || saving || loading" @click="saveConfig">
           <Loader2 v-if="saving" class="mr-2 h-4 w-4 animate-spin" />
           <Save v-else class="mr-2 h-4 w-4" />
           {{ t('telegramBot.settings.save') }}
@@ -91,6 +92,7 @@ onMounted(() => {
               <Switch :id="`menu-enabled-${index}`" v-model="item.enabled" />
               <Input
                 v-model="item.key"
+                :readonly="builtInKeys.includes(item.key)"
                 :placeholder="t('telegramBot.settings.menuKeyPlaceholder')"
                 class="min-w-0 w-full flex-1"
               />
@@ -118,7 +120,7 @@ onMounted(() => {
                 <ArrowDown class="mr-1 h-4 w-4" />
                 {{ t('telegramBot.settings.menuMoveDown') }}
               </Button>
-              <Button class="w-full sm:w-auto" type="button" size="sm" variant="ghost" @click="removeMenuItem(index)">
+              <Button class="w-full sm:w-auto" type="button" size="sm" variant="ghost" :disabled="builtInKeys.includes(item.key)" @click="removeMenuItem(index)">
                 <Trash2 class="mr-1 h-4 w-4 text-destructive" />
                 {{ t('admin.common.delete') }}
               </Button>
@@ -144,7 +146,13 @@ onMounted(() => {
             </div>
             <div class="space-y-1">
               <Label>{{ t('telegramBot.settings.menuActionValue') }}</Label>
-              <Input v-model="item.action.value" :placeholder="getMenuActionValuePlaceholder(item.action.type)" />
+              <Select v-if="item.action.type === 'command'" v-model="item.action.value">
+                <SelectTrigger class="w-full"><SelectValue :placeholder="getMenuActionValuePlaceholder('command')" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem v-for="cmd in menuCommands" :key="cmd" :value="'/' + cmd">/{{ cmd }}</SelectItem>
+                </SelectContent>
+              </Select>
+              <Input v-else v-model="item.action.value" :placeholder="item.action.type === 'builtin' && builtInKeys.includes(item.key) ? item.key : getMenuActionValuePlaceholder(item.action.type)" />
               <p class="text-xs text-muted-foreground">
                 {{ getMenuActionValueHint(item.action.type) }}
               </p>

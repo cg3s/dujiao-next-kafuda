@@ -455,19 +455,6 @@ export interface AdminBanner {
   updated_at: string
 }
 
-export interface AdminTelegramBotRuntimeStatus {
-  connected: boolean
-  last_seen_at?: string
-  bot_version?: string
-  webhook_status?: string
-  machine_code?: string
-  license_status?: string
-  license_expires_at?: string
-  warnings?: string[]
-  config_version: number
-  last_config_sync_at?: string
-}
-
 export interface AdminTelegramBroadcast {
   id: number
   title: string

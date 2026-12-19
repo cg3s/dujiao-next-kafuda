@@ -220,3 +220,19 @@ func TestPollHonorsContext(t *testing.T) {
 	_, err := c.Updates(ctx, token, 15, 20)
 	require.ErrorIs(t, err, context.Canceled)
 }
+
+func TestCoverFailureStillDeliversWebAppMenu(t *testing.T) {
+	var methods []string
+	c := fake(t, func(method, body string) string {
+		methods = append(methods, method)
+		if method == "sendPhoto" {
+			require.JSONEq(t, `{"chat_id":7,"photo":"https://example.test/cover.jpg"}`, body)
+			return `{"ok":false,"error_code":400}`
+		}
+		require.JSONEq(t, `{"chat_id":7,"text":"Home","link_preview_options":{"is_disabled":true},"reply_markup":{"inline_keyboard":[[{"text":"Open","web_app":{"url":"https://example.test/app"}}]]}}`, body)
+		return `{"ok":true,"result":{"message_id":2}}`
+	})
+	err := c.Send(t.Context(), token, contract.Message{ChatID: 7, Text: "Home", CoverURL: "https://example.test/cover.jpg", Buttons: []contract.Button{{Text: "Open", URL: "https://example.test/app", WebApp: true}}})
+	require.NoError(t, err)
+	require.Equal(t, []string{"sendPhoto", "sendMessage"}, methods)
+}

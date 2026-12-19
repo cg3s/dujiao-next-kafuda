@@ -109,3 +109,13 @@ func (s *Store) Reschedule(sub domain.Subscription) error {
 	return s.db.Model(&domain.Subscription{}).Where("bot_id = ? AND chat_id = ? AND user_id = ?", sub.BotID, sub.ChatID, sub.UserID).
 		Updates(map[string]any{"next_check": sub.NextCheck, "orders": sub.Orders, "tickets": sub.Tickets}).Error
 }
+
+func (s *Store) Language(botID, chatID int64) (string, error) {
+	var p domain.ChatLanguage
+	err := s.db.Where("bot_id = ? AND chat_id = ?", botID, chatID).Limit(1).Find(&p).Error
+	return p.Locale, err
+}
+
+func (s *Store) SetLanguage(botID, chatID int64, lang string) error {
+	return s.db.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "bot_id"}, {Name: "chat_id"}}, DoUpdates: clause.AssignmentColumns([]string{"locale"})}).Create(&domain.ChatLanguage{BotID: botID, ChatID: chatID, Locale: lang}).Error
+}

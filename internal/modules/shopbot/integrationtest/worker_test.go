@@ -2,11 +2,13 @@ package integrationtest
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/dujiao-next/internal/i18n"
+	settings "github.com/dujiao-next/internal/modules/settings/contract"
 	app "github.com/dujiao-next/internal/modules/shopbot/application"
 	"github.com/dujiao-next/internal/modules/shopbot/contract"
 	"github.com/dujiao-next/internal/modules/shopbot/domain"
@@ -101,11 +103,14 @@ func (a *accounts) Reply(_ uint, k, n, _ string) error {
 	a.replies = append(a.replies, k+":"+n)
 	return nil
 }
-func launch(t *testing.T, s *gormstore.Store) (*scriptedBot, *accounts, *app.Service) {
+func launch(t *testing.T, s *gormstore.Store, content ...func() (settings.TelegramContent, error)) (*scriptedBot, *accounts, *app.Service) {
 	t.Helper()
 	b := &scriptedBot{polls: make(chan int64), batches: make(chan []contract.Update)}
 	data := &accounts{}
 	svc := app.New(s, b, data, "local-test-secret", i18n.T)
+	if len(content) > 0 {
+		svc.AttachContent(content[0])
+	}
 	ctx, cancel := context.WithCancel(t.Context())
 	worker := app.NewWorker(svc)
 	done := make(chan error, 1)
@@ -203,4 +208,70 @@ func TestDisablingFencesPendingBatch(t *testing.T) {
 	require.Empty(t, b.sent)
 	require.Empty(t, b.commands)
 	require.Empty(t, data.opens)
+}
+
+func TestAssistantUsesSavedContentAndIsolatesMenuCallbacks(t *testing.T) {
+	store := active(t)
+	// Simulate a row saved before the assistant owned welcome overrides.
+	cfg, err := store.Config()
+	require.NoError(t, err)
+	cfg.WelcomeSet = false
+	require.NoError(t, store.Save(cfg, cfg.Version, false))
+	load := func() (settings.TelegramContent, error) {
+		var p settings.TelegramContent
+		err := json.Unmarshal([]byte(`{
+ "Basic":{"display_name":"Demo","support_url":"https://example.test/support","cover_url":"/uploads/cover.jpg"},
+ "Welcome":{"enabled":true,"message":{"zh-CN":"old","en-US":"Legacy hello"}},
+ "Menu":{"items":[
+ {"key":"my_orders","order":2,"enabled":true,"label":{"zh-CN":"Orders"},"action":{"type":"builtin"}},
+ {"key":"support","order":1,"enabled":true,"label":{"zh-CN":"FAQ"},"action":{"type":"command","value":"/help"}},
+ {"key":"bad","enabled":true,"label":{"zh-CN":"Bad"},"action":{"type":"web_app","value":"https://other.example.test"}},
+ {"key":"app","order":3,"enabled":true,"label":{"zh-CN":"Mini"},"action":{"type":"web_app","value":"https://shop.example.test/me/wallet"}},
+ {"key":"off","enabled":false,"label":{"zh-CN":"Hidden"},"action":{"type":"url","value":"https://example.test"}}]},
+ "Help":{"enabled":true,"intro":{"zh-CN":"How can we help?"},"items":[
+ {"key":"a","enabled":true,"summary":{"zh-CN":"Payment"},"content":{"zh-CN":"Check your order"},"show_support_link":true}]}
+ }`), &p)
+		return p, err
+	}
+	bot, accounts, svc := launch(t, store, load)
+	view, err := svc.Settings()
+	require.NoError(t, err)
+	require.Equal(t, "Legacy hello", view.Welcome["en-US"])
+	require.Equal(t, "欢迎使用测试商城", view.Welcome["zh-CN"])
+	botID, token, err := svc.ActiveBroadcastBot()
+	require.NoError(t, err)
+	require.Equal(t, int64(987), botID)
+	require.Equal(t, testToken, token)
+	send := func(id int64, text, callback string) {
+		u := contract.Update{ID: id, FromID: 321, SentAt: time.Now().Unix(), Language: "zh-Hans", Text: text, CallbackData: callback}
+		if callback != "" {
+			u.CallbackID = "demo"
+		}
+		bot.batch(t, []contract.Update{u}, id+1)
+	}
+	send(1, "/start", "")
+	require.Len(t, bot.sent, 1)
+	start := bot.sent[0]
+	require.Contains(t, start.Text, "Demo")
+	require.Equal(t, "https://shop.example.test/uploads/cover.jpg", start.CoverURL)
+	require.Len(t, start.Buttons, 5)
+	require.Equal(t, "shop:help", start.Buttons[0].Data)
+	require.Equal(t, "shop:orders", start.Buttons[1].Data)
+	require.True(t, start.Buttons[2].WebApp)
+	send(2, "", start.Buttons[0].Data)
+	require.Contains(t, bot.sent[1].Text, "How can we help?")
+	send(3, "", bot.sent[1].Buttons[0].Data)
+	require.Contains(t, bot.sent[2].Text, "Check your order")
+	require.Equal(t, "https://example.test/support", bot.sent[2].Buttons[0].URL)
+	send(4, "", "shop:lang:en-US")
+	send(5, "/start", "")
+	require.Contains(t, bot.sent[4].Text, "Legacy hello")
+	send(6, "", "shop:support injected message")
+	send(7, "", "shop:reply TK1 injected")
+	send(8, "", "shop:notify")
+	require.Empty(t, accounts.opens)
+	require.Empty(t, accounts.replies)
+	subs, err := store.Due(987, time.Now().Unix()+3600, 10)
+	require.NoError(t, err)
+	require.Empty(t, subs)
 }
