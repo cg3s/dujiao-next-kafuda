@@ -125,7 +125,7 @@
               <Button v-if="tickets.canStart('order')" as-child size="sm" variant="outline"
                 class="h-9 gap-1.5 rounded-full border-indigo-200 bg-indigo-50 font-semibold text-indigo-700 hover:bg-indigo-100 hover:text-indigo-800 dark:border-indigo-400/40 dark:bg-indigo-400/15 dark:text-indigo-200 dark:hover:bg-indigo-400/25 dark:hover:text-indigo-100">
                 <router-link :to="{ path: '/orders/' + encodeURIComponent(order.order_no), query: { open_ticket: '1' } }">
-                  <Headset aria-hidden="true" />{{ t('tickets.create') }}
+                  <Headset aria-hidden="true" />{{ t(orderTicketLabels(order).action) }}
                 </router-link>
               </Button>
               <Button as-child variant="outline" size="sm">
@@ -252,6 +252,7 @@
 import OrderRefundAction from '@/components/OrderRefundAction.vue'
 import TicketServiceAction from '@/components/ticket/TicketServiceAction.vue'
 import { useTicketStore } from '@/stores/ticket'
+import { orderTicketLabels } from '@/utils/ticket'
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ShoppingBag, Layers, Clock, CheckCircle2, Headset, Wallet } from 'lucide-vue-next'

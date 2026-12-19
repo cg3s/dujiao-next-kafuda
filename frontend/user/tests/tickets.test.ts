@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { isExtraMenuLink } from '../src/templates/spotlight/utils/spotlightMenu.ts'
 import {
-  allowedCategories, ticketCategories, ticketEnabled, ticketImageDimensionsValid, ticketImageError, ticketImageLimit,
+  allowedCategories, orderTicketLabels, ticketCategories, ticketEnabled, ticketImageDimensionsValid, ticketImageError, ticketImageLimit,
   availableBusinesses, serviceCategories, sourceFields, ticketBusinesses, ticketSources, visibleSourceFields,
   ticketMessagePayload, ticketReplyDraft, ticketRequestKey, ticketSchedule, ticketTargets, ticketTextError, wholeOrder,
 } from '../src/utils/ticket.ts'
@@ -14,6 +14,18 @@ test('tickets default to hidden, with existing conversations still accessible du
     assert.equal(ticketEnabled(mode, false), mode === 'open' || mode === 'paused')
   }
   assert.equal(isExtraMenuLink('/me/tickets/'), false)
+})
+
+test('order support distinguishes pre-purchase inquiries from after-sales help', () => {
+  const inquiry = { action: 'tickets.orderInquiry', progress: 'tickets.inquiryProgress' }
+  const afterSales = { action: 'tickets.create', progress: 'tickets.orderProgress' }
+  for (const status of ['pending_payment', 'expired', 'canceled', 'unknown']) {
+    assert.deepEqual(orderTicketLabels({ status, paid_at: null }), inquiry, status)
+  }
+  for (const status of ['paid', 'fulfilling', 'partially_delivered', 'delivered', 'completed', 'refund_pending', 'partially_refunded', 'refunded']) {
+    assert.deepEqual(orderTicketLabels({ status }), afterSales, status)
+  }
+  assert.deepEqual(orderTicketLabels({ status: 'canceled', paid_at: '2026-01-02T03:04:05Z' }), afterSales)
 })
 
 test('member service intake requires an enabled business and complete matching references', () => {

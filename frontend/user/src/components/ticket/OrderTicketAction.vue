@@ -11,6 +11,7 @@ import { useTicketList } from '../../composables/useTicketList'
 import type { TicketScope } from '../../api/ticket'
 import type { OrderDisplayData } from '../../utils/orderPresentation'
 import { hasContactChannels } from '../../utils/siteContact'
+import { orderTicketLabels } from '../../utils/ticket'
 import TicketDialog from './TicketDialog.vue'
 import TicketList from './TicketList.vue'
 
@@ -29,7 +30,8 @@ const ticketNo = ref('')
 const related = ref('')
 const { data, page, error, loading, refresh } = useTicketList(scope, () => active.value, () => screen.value === 'list')
 const canCreate = computed(() => data.value?.can_create && !!data.value.categories?.length)
-const title = computed(() => t(screen.value === 'create' ? 'tickets.create' : screen.value === 'list' ? 'tickets.history' : 'tickets.thread'))
+const labels = computed(() => orderTicketLabels(props.order))
+const title = computed(() => t(screen.value === 'create' ? labels.value.action : screen.value === 'list' ? 'tickets.history' : 'tickets.thread'))
 
 function dismiss() {
   screen.value = undefined
@@ -74,7 +76,7 @@ watch(data, (result, previous) => {
         <Headset aria-hidden="true" class="size-5 sm:size-6" />
       </span>
       <span class="min-w-0 flex-1">
-        <span class="block text-sm font-semibold text-foreground">{{ t(data.total ? 'tickets.orderProgress' : 'tickets.orderHelp') }}</span>
+        <span class="block text-sm font-semibold text-foreground">{{ t(data.total ? labels.progress : 'tickets.orderHelp') }}</span>
         <span v-if="!data.total" class="mt-0.5 hidden text-xs text-foreground/70 sm:block">{{ t('tickets.orderHelpHint') }}</span>
         <span v-else class="flex flex-wrap items-center gap-x-2 text-xs text-foreground/75">
           <span v-if="data.total === 1 && data.items[0]">{{ t('tickets.status.' + data.items[0].status) }}</span>
@@ -84,7 +86,7 @@ watch(data, (result, previous) => {
         </span>
       </span>
       <span class="inline-flex h-9 shrink-0 items-center gap-1 rounded-full bg-indigo-600 px-3 text-sm font-semibold text-white shadow-sm transition-colors group-hover:bg-indigo-700 sm:h-10 sm:px-4">
-        {{ t(data.total ? 'tickets.view' : 'tickets.create') }}
+        {{ t(data.total ? 'tickets.view' : labels.action) }}
         <ChevronRight aria-hidden="true" class="size-4" />
       </span>
     </button>

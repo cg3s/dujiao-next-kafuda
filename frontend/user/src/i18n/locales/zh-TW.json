@@ -220,6 +220,8 @@
     "title": "服務中心",
     "subtitle": "查看工單進度，回覆客服或回報新問題。",
     "create": "申請售後",
+    "orderInquiry": "訂單諮詢",
+    "inquiryProgress": "諮詢進度",
     "orderHelp": "訂單遇到問題？",
     "orderHelpHint": "送出申請後，可在這裡查看客服回覆。",
     "orderProgress": "售後進度",

@@ -220,6 +220,8 @@
     "title": "服务中心",
     "subtitle": "查看工单进度，回复客服或反馈新问题。",
     "create": "申请售后",
+    "orderInquiry": "咨询订单",
+    "inquiryProgress": "咨询进度",
     "orderHelp": "订单遇到问题？",
     "orderHelpHint": "提交申请后，可在这里查看客服回复。",
     "orderProgress": "售后进度",

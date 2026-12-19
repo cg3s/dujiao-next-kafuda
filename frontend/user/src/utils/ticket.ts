@@ -66,6 +66,18 @@ export function ticketEnabled(mode: unknown, reseller: boolean) {
   return !reseller && (mode === 'open' || mode === 'paused')
 }
 
+const purchasedStatuses = new Set([
+  'paid', 'fulfilling', 'partially_delivered', 'delivered', 'completed',
+  'refund_pending', 'partially_refunded', 'refunded',
+])
+
+export function orderTicketLabels(order: { status: string; paid_at?: string | null }) {
+  // A refund does not undo the purchase. Some order summaries omit paid_at.
+  return order.paid_at || purchasedStatuses.has(order.status)
+    ? { action: 'tickets.create', progress: 'tickets.orderProgress' }
+    : { action: 'tickets.orderInquiry', progress: 'tickets.inquiryProgress' }
+}
+
 export function ticketTone(status: TicketStatus) {
   return ({
     pending: 'neutral', processing: 'info', waiting_customer: 'warning',
