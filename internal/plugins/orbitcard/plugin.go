@@ -21,8 +21,12 @@ type Plugin struct{}
 
 func (Plugin) Name() string              { return "orbitcard" }
 func (p Plugin) FulfillmentType() string { return p.Name() }
-func (Plugin) Init(db *gorm.DB, _ *config.Config, _ ordercontract.Store, _ *queue.Client) (any, error) {
-	return wiring.New(db), nil
+func (Plugin) Init(db *gorm.DB, cfg *config.Config, _ ordercontract.Store, _ *queue.Client) (any, error) {
+	var key string
+	if cfg != nil {
+		key = cfg.App.SecretKey
+	}
+	return wiring.New(db, key), nil
 }
 func (Plugin) AutoMigrateModels() []any   { return gormstore.ProductionModels() }
 func (Plugin) PostMigrate(*gorm.DB) error { return nil }

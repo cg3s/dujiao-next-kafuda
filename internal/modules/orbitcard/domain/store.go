@@ -19,8 +19,8 @@ var (
 	ErrBusy      = errors.New("orbitcard: wait before the next check")
 )
 
-// Settings never contains the API credentials. Scope binds the saved opt-in
-// to one merchant key. Rotating it requires a fresh operator decision.
+// CredentialsManaged stays true after clearing the keys, so an old deployment
+// cannot reimport them. Scope binds the saved opt-in to one merchant key.
 type Settings struct {
 	ID                     uint `gorm:"primaryKey;autoIncrement:false"`
 	Version                uint64
@@ -28,8 +28,12 @@ type Settings struct {
 	Mode                   string
 	DetailReconcileEnabled bool
 	CardOperationsEnabled  bool
-	CardPolicy             string `json:"-"`
-	Scope                  string `json:"-"`
+	CredentialsManaged     bool     `gorm:"not null;default:false" json:"-"`
+	EncryptedCredentials   string   `gorm:"type:text;not null;default:''" json:"-"`
+	AllowedActions         []string `gorm:"serializer:json;type:json" json:"-"`
+	MaxAmount              string   `gorm:"not null;default:''" json:"-"`
+	CardPolicy             string   `json:"-"`
+	Scope                  string   `json:"-"`
 	NextOrder              uint
 	NextSnapshot           uint64   `json:"-"`
 	Book                   CardBook `gorm:"serializer:json;type:json" json:"-"`

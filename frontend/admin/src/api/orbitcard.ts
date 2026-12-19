@@ -6,15 +6,24 @@ export interface OrbitSettings {
   enabled: boolean
   detail_reconcile_enabled: boolean
   card_operations_enabled: boolean
+  allowed_actions: CardAction[]
+  max_amount: string
+}
+
+interface OrbitSettingsInput extends OrbitSettings {
+  api_key?: string
+  api_secret?: string
+  clear_credentials?: boolean
+  confirm_card_operations?: boolean
 }
 
 export interface OrbitConfig extends OrbitSettings {
+  credentials_configured: boolean
+  key_ready: boolean
   read_ready: boolean
   detail_ready: boolean
   live_writes: boolean
   card_operations_ready: boolean
-  allowed_actions: CardAction[]
-  max_amount: string
   sales_enabled: false
   blockers: string[]
 }
@@ -171,6 +180,9 @@ const readConfig = (data: OrbitConfig) => {
   // Never infer permissions from the connection switch or stale configuration.
   if (data.mode !== 'production' || data.sales_enabled !== false || !validID(data.version) ||
       typeof data.enabled !== 'boolean' || typeof data.live_writes !== 'boolean' ||
+      typeof data.credentials_configured !== 'boolean' || typeof data.key_ready !== 'boolean' ||
+      typeof data.read_ready !== 'boolean' || typeof data.detail_ready !== 'boolean' ||
+      !Array.isArray(data.allowed_actions) || typeof data.max_amount !== 'string' ||
       typeof data.card_operations_enabled !== 'boolean' || typeof data.card_operations_ready !== 'boolean' ||
       (data.live_writes && !(data.enabled && data.read_ready && data.card_operations_enabled && data.card_operations_ready))) {
     throw new Error('Invalid OrbitCard configuration')
@@ -192,11 +204,15 @@ export const orbit = {
   async config(): Promise<OrbitConfig> {
     return readConfig((await api.get(root + '/config')).data.data)
   },
-  async save({ enabled, version, detail_reconcile_enabled, card_operations_enabled }: OrbitSettings) {
+  async save(input: OrbitSettingsInput) {
+    const { enabled, version, detail_reconcile_enabled, card_operations_enabled, allowed_actions, max_amount } = input
     return readConfig((await api.put(root + '/config', {
-      mode: 'production', enabled, version,
+      mode: 'production', enabled, version, allowed_actions, max_amount,
       detail_reconcile_enabled: enabled && detail_reconcile_enabled,
       card_operations_enabled: enabled && card_operations_enabled,
+      ...(input.clear_credentials && { clear_credentials: true }),
+      ...(input.api_key && input.api_secret && { api_key: input.api_key, api_secret: input.api_secret }),
+      ...(input.confirm_card_operations && { confirm_card_operations: true }),
     })).data.data)
   },
   async query(version: number, kind: Query, page = 1, card?: number, type?: FlowType): Promise<OrbitResult> {

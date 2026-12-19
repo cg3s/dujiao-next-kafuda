@@ -11,7 +11,7 @@ import (
 	d "github.com/dujiao-next/internal/modules/orbitcard/domain"
 )
 
-func (s *Service) operationsAccess(cfg d.Settings, actor uint, version uint64) error {
+func (s connection) operationsAccess(cfg d.Settings, actor uint, version uint64) error {
 	if actor == 0 {
 		return d.ErrForbidden
 	}
@@ -24,14 +24,15 @@ func (s *Service) operationsAccess(cfg d.Settings, actor uint, version uint64) e
 	return nil
 }
 
-func (s *Service) Operations(ctx context.Context, actor uint, version uint64, page int) ([]d.Operation, error) {
+func (service *Service) Operations(ctx context.Context, actor uint, version uint64, page int) ([]d.Operation, error) {
 	if page < 1 || page > 100000 {
 		return nil, d.ErrInvalid
 	}
-	cfg, err := s.store.Settings(ctx)
+	cfg, err := service.store.Settings(ctx)
 	if err != nil {
 		return nil, err
 	}
+	s := service.forSettings(cfg)
 	if err := s.operationsAccess(cfg, actor, version); err != nil {
 		return nil, err
 	}
@@ -52,7 +53,7 @@ func (s *Service) Operations(ctx context.Context, actor uint, version uint64, pa
 	return rows, nil
 }
 
-func (s *Service) publicOperation(op d.Operation, cfg d.Settings, actor uint) d.Operation {
+func (s connection) publicOperation(op d.Operation, cfg d.Settings, actor uint) d.Operation {
 	decision := "reconcile"
 	if op.Action == "create" {
 		decision = "replay"
@@ -72,21 +73,22 @@ func (s *Service) saveCard(r c.Records, op *d.Operation, actor uint, version uin
 
 // RequestCard only records an immutable request. The browser's UUID deduplicates
 // retries of this endpoint. An independent server key is used with the supplier.
-func (s *Service) RequestCard(ctx context.Context, actor uint, in CardRequest) (d.Operation, error) {
+func (service *Service) RequestCard(ctx context.Context, actor uint, in CardRequest) (d.Operation, error) {
 	var out d.Operation
 	if actor == 0 {
 		return out, d.ErrForbidden
 	}
-	op, err := in.operation(actor, s.live.Scope)
-	if err != nil {
-		return out, err
-	}
-	err = s.store.Change(ctx, func(r c.Records, cfg *d.Settings) error {
+	err := service.store.Change(ctx, func(r c.Records, cfg *d.Settings) error {
+		s := service.forSettings(*cfg)
 		if err := s.operationsAccess(*cfg, actor, in.Version); err != nil {
 			return err
 		}
 		if !s.status(*cfg).LiveWrites {
 			return d.ErrBlocked
+		}
+		op, err := in.operation(actor, s.live.Scope)
+		if err != nil {
+			return err
 		}
 		if err := s.live.check(op); err != nil {
 			return err
@@ -125,7 +127,7 @@ func (s *Service) RequestCard(ctx context.Context, actor uint, in CardRequest) (
 	return out, nil
 }
 
-func (s *Service) reviewAllowed(cfg d.Settings, op d.Operation, actor uint, decision string) error {
+func (s connection) reviewAllowed(cfg d.Settings, op d.Operation, actor uint, decision string) error {
 	if op.Scope != s.live.Scope || actor == 0 {
 		return d.ErrForbidden
 	}
@@ -182,7 +184,7 @@ func (s *Service) reviewAllowed(cfg d.Settings, op d.Operation, actor uint, deci
 
 // Claim the operation under the same durable lock as settings. Only that
 // claim can submit, and only its attempt can publish a result.
-func (s *Service) ReviewCard(ctx context.Context, actor uint, version uint64, id uint, decision string) (d.Operation, error) {
+func (service *Service) ReviewCard(ctx context.Context, actor uint, version uint64, id uint, decision string) (d.Operation, error) {
 	var empty, claimed d.Operation
 	if actor == 0 {
 		return empty, d.ErrForbidden
@@ -190,10 +192,11 @@ func (s *Service) ReviewCard(ctx context.Context, actor uint, version uint64, id
 	if id == 0 {
 		return empty, d.ErrInvalid
 	}
-	cfg, err := s.store.Settings(ctx)
+	cfg, err := service.store.Settings(ctx)
 	if err != nil {
 		return empty, err
 	}
+	s := service.forSettings(cfg)
 	if err := s.operationsAccess(cfg, actor, version); err != nil {
 		return empty, err
 	}
@@ -263,7 +266,7 @@ func (s *Service) ReviewCard(ctx context.Context, actor uint, version uint64, id
 	return s.finishCard(finish, claimed, actor, version, evidence, err)
 }
 
-func (s *Service) finishCard(ctx context.Context, claim d.Operation, actor uint, version uint64, result d.CardResult, callErr error) (d.Operation, error) {
+func (s connection) finishCard(ctx context.Context, claim d.Operation, actor uint, version uint64, result d.CardResult, callErr error) (d.Operation, error) {
 	var out d.Operation
 	var stale bool
 	err := s.store.Change(ctx, func(r c.Records, cfg *d.Settings) error {

@@ -11,7 +11,7 @@ import (
 )
 
 // Reading, potentially billable order verification and card operations
-// have independent deployment grants. No session credentials are accepted.
+// have independent controls. No subscription account credentials are accepted.
 type Live struct {
 	Reader         c.Reader
 	Scope          string
@@ -22,11 +22,12 @@ type Live struct {
 }
 
 type Service struct {
-	syncing atomic.Bool
-	store   c.Store
-	mock    c.Simulation
-	live    Live
-	now     func() time.Time
+	syncing  atomic.Bool
+	store    c.Store
+	mock     c.Simulation
+	fixed    Live
+	merchant *merchantSettings
+	now      func() time.Time
 }
 
 func New(store c.Store, sim c.Simulation, live Live) *Service {
@@ -34,30 +35,44 @@ func New(store c.Store, sim c.Simulation, live Live) *Service {
 	if len(live.AllowedActions) == 0 {
 		live.MaxAmount = ""
 	}
-	return &Service{store: store, mock: sim, live: live, now: func() time.Time { return time.Now().UTC() }}
+	return &Service{store: store, mock: sim, fixed: live, now: func() time.Time { return time.Now().UTC() }}
 }
 
 type ConfigInput struct {
-	Version                uint64 `json:"version"`
-	Enabled                bool   `json:"enabled"`
-	Mode                   string `json:"mode"`
-	DetailReconcileEnabled bool   `json:"detail_reconcile_enabled"`
-	CardOperationsEnabled  bool   `json:"card_operations_enabled"`
-}
-type Status struct {
-	ConfigInput
-	ReadReady           bool     `json:"read_ready"`
-	DetailReady         bool     `json:"detail_ready"`
-	LiveWrites          bool     `json:"live_writes"`
-	CardOperationsReady bool     `json:"card_operations_ready"`
-	AllowedActions      []string `json:"allowed_actions"`
-	MaxAmount           string   `json:"max_amount"`
-	SalesEnabled        bool     `json:"sales_enabled"`
-	Blockers            []string `json:"blockers"`
+	Version                uint64   `json:"version"`
+	Enabled                bool     `json:"enabled"`
+	Mode                   string   `json:"mode"`
+	DetailReconcileEnabled bool     `json:"detail_reconcile_enabled"`
+	CardOperationsEnabled  bool     `json:"card_operations_enabled"`
+	APIKey                 string   `json:"api_key"`
+	APISecret              string   `json:"api_secret"`
+	ClearCredentials       bool     `json:"clear_credentials"`
+	AllowedActions         []string `json:"allowed_actions"`
+	MaxAmount              *string  `json:"max_amount"`
+	ConfirmCardOperations  bool     `json:"confirm_card_operations"`
 }
 
-func (s *Service) ready() bool { return s.live.Reader != nil && s.live.Scope != "" }
-func (s *Service) status(cfg d.Settings) Status {
+// Never embed the write DTO: neither merchant credential is returned.
+type Status struct {
+	Version                uint64   `json:"version"`
+	Enabled                bool     `json:"enabled"`
+	Mode                   string   `json:"mode"`
+	DetailReconcileEnabled bool     `json:"detail_reconcile_enabled"`
+	CardOperationsEnabled  bool     `json:"card_operations_enabled"`
+	CredentialsConfigured  bool     `json:"credentials_configured"`
+	KeyReady               bool     `json:"key_ready"`
+	ReadReady              bool     `json:"read_ready"`
+	DetailReady            bool     `json:"detail_ready"`
+	LiveWrites             bool     `json:"live_writes"`
+	CardOperationsReady    bool     `json:"card_operations_ready"`
+	AllowedActions         []string `json:"allowed_actions"`
+	MaxAmount              string   `json:"max_amount"`
+	SalesEnabled           bool     `json:"sales_enabled"`
+	Blockers               []string `json:"blockers"`
+}
+
+func (s connection) ready() bool { return s.live.Reader != nil && s.live.Scope != "" }
+func (s connection) status(cfg d.Settings) Status {
 	ready := s.ready()
 	// Never imply that a rotated key inherits an earlier merchant's consent.
 	isLive := cfg.Mode == d.ModeProduction || cfg.Mode == d.ModeReadOnly
@@ -66,11 +81,15 @@ func (s *Service) status(cfg d.Settings) Status {
 	if s.mock.Reader == nil {
 		mode = d.ModeProduction
 	}
-	cardReady := ready && len(s.live.AllowedActions) > 0
+	cardReady := ready && s.live.Operator != nil && len(s.live.AllowedActions) > 0
 	writes := cardReady && active && cfg.Mode == d.ModeProduction && cfg.CardOperationsEnabled && cfg.CardPolicy == s.live.cardPolicy()
 	return Status{
-		ConfigInput:         ConfigInput{Version: cfg.Version, Enabled: active, Mode: mode, DetailReconcileEnabled: active && isLive && cfg.DetailReconcileEnabled && s.live.AllowDetails, CardOperationsEnabled: writes},
-		CardOperationsReady: cardReady, AllowedActions: append([]string{}, s.live.AllowedActions...), MaxAmount: s.live.MaxAmount, LiveWrites: writes,
+		Version: cfg.Version, Enabled: active, Mode: mode,
+		DetailReconcileEnabled: active && isLive && cfg.DetailReconcileEnabled && s.live.AllowDetails,
+		CardOperationsEnabled:  writes,
+		CredentialsConfigured:  cfg.EncryptedCredentials != "" || ready,
+		KeyReady:               s.merchant != nil && len(s.merchant.key) != 0,
+		CardOperationsReady:    cardReady, AllowedActions: append([]string{}, s.live.AllowedActions...), MaxAmount: s.live.MaxAmount, LiveWrites: writes,
 		ReadReady: ready, DetailReady: ready && s.live.AllowDetails,
 		Blockers: []string{"scoped_authorization", "card_spend_cap", "regional_quote"},
 	}
@@ -81,7 +100,7 @@ func (s *Service) Config(ctx context.Context) (Status, error) {
 	if err != nil {
 		return Status{}, err
 	}
-	return s.status(cfg), nil
+	return s.forSettings(cfg).status(cfg), nil
 }
 
 func (s *Service) audit(r c.Records, actor uint, action, ref string, version uint64) error {
@@ -95,29 +114,38 @@ func (s *Service) Configure(ctx context.Context, actor uint, in ConfigInput) (St
 	if in.Mode != d.ModeProduction && (s.mock.Reader == nil || in.Mode != d.ModeMock && in.Mode != d.ModeReadOnly) {
 		return Status{}, d.ErrInvalid
 	}
-	if in.Enabled && in.Mode != d.ModeMock && !s.ready() || in.DetailReconcileEnabled && (!in.Enabled || in.Mode == d.ModeMock || !s.live.AllowDetails) ||
-		in.CardOperationsEnabled && (!in.Enabled || in.Mode != d.ModeProduction || len(s.live.AllowedActions) == 0) {
-		return Status{}, d.ErrBlocked
-	}
 	var out Status
 	err := s.store.Change(ctx, func(r c.Records, cfg *d.Settings) error {
 		if in.Version != cfg.Version {
 			return d.ErrConflict
 		}
+		if err := s.updateMerchant(cfg, in); err != nil {
+			return err
+		}
+		conn := s.forSettings(*cfg)
+		if in.Enabled && in.Mode != d.ModeMock && !conn.ready() ||
+			in.DetailReconcileEnabled && (!in.Enabled || in.Mode == d.ModeMock || !conn.live.AllowDetails) ||
+			in.CardOperationsEnabled && (!in.Enabled || in.Mode != d.ModeProduction || conn.live.Operator == nil || len(conn.live.AllowedActions) == 0) {
+			return d.ErrBlocked
+		}
+		// Compare the proposed permissions with the previously approved policy.
+		if s.merchant != nil && in.CardOperationsEnabled && !in.ConfirmCardOperations && !conn.status(*cfg).LiveWrites {
+			return d.ErrBlocked
+		}
 		cfg.Enabled, cfg.Mode, cfg.DetailReconcileEnabled = in.Enabled, in.Mode, in.DetailReconcileEnabled
 		cfg.CardOperationsEnabled, cfg.CardPolicy = in.CardOperationsEnabled, ""
 		if cfg.CardOperationsEnabled {
-			cfg.CardPolicy = s.live.cardPolicy()
+			cfg.CardPolicy = conn.live.cardPolicy()
 		}
 		if cfg.Mode == d.ModeMock && cfg.Book.Mode == "" {
 			cfg.Book = d.NewCardBook()
 		}
 		cfg.Scope = ""
 		if cfg.Enabled && cfg.Mode != d.ModeMock {
-			cfg.Scope = s.live.Scope
+			cfg.Scope = conn.live.Scope
 		}
 		cfg.Version++
-		out = s.status(*cfg)
+		out = conn.status(*cfg)
 		return s.audit(r, actor, "configure", cfg.Mode, cfg.Version)
 	})
 	return out, err
@@ -125,7 +153,7 @@ func (s *Service) Configure(ctx context.Context, actor uint, in ConfigInput) (St
 
 // Requests are pinned to the configuration displayed in the browser.
 // A stale mock tab may not silently become a merchant API request.
-func (s *Service) selectReader(cfg d.Settings, version uint64) (c.Reader, string, error) {
+func (s connection) selectReader(cfg d.Settings, version uint64) (c.Reader, string, error) {
 	if cfg.Version != version {
 		return nil, "", d.ErrConflict
 	}
@@ -158,7 +186,7 @@ func (s *Service) Read(ctx context.Context, actor uint, q Query) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	reader, scope, err := s.selectReader(cfg, q.Version)
+	reader, scope, err := s.forSettings(cfg).selectReader(cfg, q.Version)
 	if err != nil {
 		return nil, err
 	}
@@ -208,7 +236,7 @@ func (s *Service) Snapshot(ctx context.Context, actor uint, q Query) (d.Snapshot
 	if err != nil {
 		return d.Snapshot{}, err
 	}
-	_, scope, err := s.selectReader(cfg, q.Version)
+	_, scope, err := s.forSettings(cfg).selectReader(cfg, q.Version)
 	if err != nil {
 		return d.Snapshot{}, err
 	}
@@ -364,11 +392,12 @@ func (s *Service) Verify(ctx context.Context, actor uint, version uint64, in Ver
 	var reader c.Reader
 	var saved d.Binding
 	err := s.store.Change(ctx, func(r c.Records, cfg *d.Settings) error {
-		gateway, scope, err := s.selectReader(*cfg, version)
+		conn := s.forSettings(*cfg)
+		gateway, scope, err := conn.selectReader(*cfg, version)
 		if err != nil {
 			return err
 		}
-		if cfg.Mode != d.ModeMock && !s.status(*cfg).DetailReconcileEnabled {
+		if cfg.Mode != d.ModeMock && !conn.status(*cfg).DetailReconcileEnabled {
 			return d.ErrBlocked
 		}
 		b, err := r.Binding(scope, in.TaskNo)

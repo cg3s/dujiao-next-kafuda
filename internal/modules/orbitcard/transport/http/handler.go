@@ -173,8 +173,8 @@ func dispatch(ctx *gin.Context, s *app.Service, actor uint, name string) (any, e
 	}
 }
 
-// Inputs are flat objects. Reject
-// duplicate keys, nulls, credentials, and partial settings before dispatch.
+// Inputs are flat objects. Reject duplicate keys, nulls and partial settings.
+// Only ConfigInput accepts merchant credentials.
 func decode(ctx *gin.Context, dst any, required ...string) bool {
 	if ctx.ContentType() != "application/json" {
 		return false

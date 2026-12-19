@@ -8,6 +8,7 @@ const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }))
 vi.mock('@/api/client', () => ({ api }))
 
 const config: OrbitConfig = {
+  credentials_configured: true, key_ready: true,
   enabled: true, mode: 'production', version: 8, detail_reconcile_enabled: true, detail_ready: true,
   read_ready: true, card_operations_enabled: false, card_operations_ready: false, live_writes: false,
   sales_enabled: false, allowed_actions: [], max_amount: '', blockers: [],

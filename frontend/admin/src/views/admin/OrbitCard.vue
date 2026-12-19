@@ -1,16 +1,19 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef } from 'vue'
+import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  ArrowRightLeft, Cable, Check, ChevronDown, ClipboardCheck, CreditCard, Layers, ListOrdered,
+  ArrowRightLeft, Cable, ChevronDown, ClipboardCheck, CreditCard, Layers, ListOrdered,
   LockKeyhole, LockKeyholeOpen, PlugZap, Radio, RefreshCw, Save, ShieldCheck, SlidersHorizontal, TriangleAlert, Wallet,
 } from 'lucide-vue-next'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import {
-  orbit, type OrbitBalance, type OrbitCatalog, type OrbitConfig, type OrbitPanel, type OrbitSettings, type OrbitSnapshot,
+  cardActions, orbit, type CardAction, type OrbitBalance, type OrbitCatalog, type OrbitConfig, type OrbitPanel,
+  type OrbitSettings, type OrbitSnapshot,
 } from '@/api/orbitcard'
 import { useAdminAuthStore } from '@/stores/auth'
 import { notifyError, notifySuccess } from '@/utils/notify'
@@ -24,6 +27,8 @@ const auth = useAdminAuthStore()
 const can: OrbitPanel['can'] = (path, method = 'GET') => auth.hasPermission(`${method}:/admin/orbitcard/${path}`)
 const config = shallowRef<OrbitConfig>()
 const draft = ref<OrbitSettings>()
+const apiKey = ref('')
+const apiSecret = ref('')
 const catalog = shallowRef<OrbitCatalog>()
 const balance = shallowRef<OrbitSnapshot<OrbitBalance>>()
 const connection = ref<'untested' | 'connected' | 'connectionFailed'>('untested')
@@ -32,6 +37,7 @@ const syncing = ref(false)
 const notice = ref(false)
 const advanced = ref(false)
 const confirmWrites = ref(false)
+const confirmClear = ref(false)
 const tabs = computed(() => ([
   { key: 'settings', icon: SlidersHorizontal, visible: true },
   { key: 'orders', icon: ListOrdered, visible: can('orders') },
@@ -40,14 +46,34 @@ const tabs = computed(() => ([
 ] as const).filter(tab => tab.visible))
 const active = ref<'settings' | 'orders' | 'money' | 'ledger'>('settings')
 const editable = computed(() => can('config', 'PUT') && !busy.value)
+const replacing = computed(() => !!(apiKey.value || apiSecret.value))
+const validCredential = (value: string) => /^[^\s\p{Cc}]+$/u.test(value) && new TextEncoder().encode(value).length <= 1024
+const credentialsValid = computed(() => replacing.value
+  ? config.value?.key_ready && validCredential(apiKey.value) && validCredential(apiSecret.value)
+  : config.value?.read_ready)
+// A new merchant must never inherit permission to operate cards.
+watch(replacing, value => {
+  if (value && draft.value) draft.value.card_operations_enabled = false
+})
+const policyChanged = computed(() => draft.value?.max_amount !== config.value?.max_amount ||
+  draft.value?.allowed_actions.join() !== config.value?.allowed_actions.join())
+const hasActions = computed(() => !!draft.value?.allowed_actions.length)
+const limitValid = computed(() => {
+  const amount = draft.value?.max_amount ?? ''
+  return /^(0|[1-9]\d{0,11})(?:\.\d{1,2})?$/.test(amount) && /[1-9]/.test(amount)
+})
+const writesReady = computed(() => draft.value?.enabled && !replacing.value && config.value?.read_ready &&
+  hasActions.value && limitValid.value)
 const dirty = computed(() => !!draft.value && !!config.value && (
+  replacing.value || policyChanged.value ||
   draft.value.enabled !== config.value.enabled ||
   draft.value.card_operations_enabled !== config.value.card_operations_enabled ||
   draft.value.detail_reconcile_enabled !== config.value.detail_reconcile_enabled
 ))
-const invalid = computed(() => draft.value?.enabled && (!config.value?.read_ready ||
-  (draft.value.detail_reconcile_enabled && !config.value?.detail_ready) ||
-  (draft.value.card_operations_enabled && !config.value?.card_operations_ready)))
+const invalid = computed(() =>
+  ((replacing.value || draft.value?.enabled) && !credentialsValid.value) ||
+  (hasActions.value && !limitValid.value) ||
+  (draft.value?.card_operations_enabled && !writesReady.value))
 const canRead = computed(() => config.value?.enabled && config.value.read_ready && !dirty.value)
 const connectionState = computed(() => {
   if (!config.value?.read_ready) return 'notReady'
@@ -77,14 +103,16 @@ const run: OrbitPanel['run'] = async operation => {
 }
 
 function resetDraft(next: OrbitConfig) {
-  const { mode, version, enabled, detail_reconcile_enabled, card_operations_enabled } = next
-  draft.value = { mode, version, enabled, detail_reconcile_enabled, card_operations_enabled }
+  apiKey.value = ''
+  apiSecret.value = ''
+  const { mode, version, enabled, detail_reconcile_enabled, card_operations_enabled, allowed_actions, max_amount } = next
+  draft.value = { mode, version, enabled, detail_reconcile_enabled, card_operations_enabled, allowed_actions: [...allowed_actions], max_amount }
 }
 async function apply(next: OrbitConfig) {
   config.value = next
   resetDraft(next)
   active.value = 'settings'
-  advanced.value = !next.read_ready
+  advanced.value = false
   balance.value = undefined
   catalog.value = undefined
   connection.value = 'untested'
@@ -100,17 +128,43 @@ async function apply(next: OrbitConfig) {
   if (account.status === 'rejected' || products.status === 'rejected') notice.value = true
 }
 const reload = () => run(async () => apply(await orbit.config()))
+const clearCredentials = () => run(async () => {
+  if (!config.value?.credentials_configured || !can('config', 'PUT') || !confirmClear.value) return
+  confirmClear.value = false
+  const updated = await orbit.save({
+    mode: 'production', version: config.value.version, clear_credentials: true,
+    enabled: false, detail_reconcile_enabled: false, card_operations_enabled: false,
+    allowed_actions: [], max_amount: '',
+  })
+  notifySuccess(t('orbitcard.saved'))
+  await apply(updated)
+})
 const save = () => run(async () => {
   if (!draft.value || !can('config', 'PUT') || !dirty.value || invalid.value) return
-  if (draft.value.card_operations_enabled && !config.value?.card_operations_enabled && !confirmWrites.value) {
+  const requiresConfirmation = draft.value.card_operations_enabled &&
+    (!config.value?.card_operations_enabled || policyChanged.value)
+  if (requiresConfirmation && !confirmWrites.value) {
     confirmWrites.value = true
     return
   }
   confirmWrites.value = false
-  const updated = await orbit.save(draft.value)
+  const updated = await orbit.save({
+    ...draft.value,
+    ...(replacing.value && { api_key: apiKey.value, api_secret: apiSecret.value }),
+    confirm_card_operations: requiresConfirmation,
+  })
   notifySuccess(t('orbitcard.saved'))
   await apply(updated)
 })
+function toggleAction(action: CardAction, checked: boolean) {
+  const settings = draft.value
+  if (!settings || !editable.value) return
+  settings.allowed_actions = cardActions.filter(a => a === action ? checked : settings.allowed_actions.includes(a))
+  if (!settings.allowed_actions.length) {
+    settings.max_amount = ''
+    settings.card_operations_enabled = false
+  }
+}
 function toggle(enabled: boolean) {
   if (!draft.value) return
   draft.value.enabled = enabled
@@ -226,27 +280,42 @@ onMounted(reload)
             <div class="flex flex-wrap items-center justify-between gap-2">
               <h2 class="flex items-center gap-2 text-base font-semibold"><Cable class="size-[18px]" />{{ t('orbitcard.connection') }}</h2>
               <div class="flex items-center gap-2">
-                <Button v-if="dirty" variant="ghost" size="sm" :disabled="busy" @click="resetDraft(config)">{{ t('orbitcard.cancel') }}</Button>
+                <Button v-if="dirty" variant="ghost" size="sm" data-cancel :disabled="busy" @click="resetDraft(config)">{{ t('orbitcard.cancel') }}</Button>
                 <label for="oc-read" class="font-medium">{{ t('orbitcard.enable') }}</label>
                 <Switch id="oc-read" data-read :model-value="draft.enabled" :aria-label="t('orbitcard.enable')"
-                  :disabled="!editable || (!draft.enabled && !config.read_ready)" @update:model-value="toggle" />
+                  :disabled="!editable || (!draft.enabled && !credentialsValid)" @update:model-value="toggle" />
               </div>
             </div>
-            <dl class="orbit-fields grid min-w-0 grid-cols-2 gap-3">
+            <div class="orbit-fields grid min-w-0 grid-cols-2 gap-3">
               <div class="orbit-url">
-                <dt>{{ t('orbitcard.apiUrl') }}</dt>
-                <dd><span>https://orbitcard.cc</span><LockKeyhole class="size-3.5 text-muted-foreground" /></dd>
+                <span>{{ t('orbitcard.apiUrl') }}</span>
+                <div><span>https://orbitcard.cc</span><LockKeyhole class="size-3.5 text-muted-foreground" /></div>
               </div>
-              <div v-for="key in ['apiKey', 'apiSecret']" :key="key">
-                <dt>{{ t('orbitcard.' + key) }}</dt>
-                <dd>
-                  <span aria-hidden="true" class="overflow-hidden font-mono tracking-wider">{{ config.read_ready ? '••••••••••••' : '—' }}</span>
-                  <span class="inline-flex shrink-0 items-center gap-1 text-[11px]" :class="config.read_ready ? 'text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground'">
-                    <Check v-if="config.read_ready" class="size-3.5" />{{ t(config.read_ready ? 'orbitcard.configured' : 'orbitcard.notReady') }}
-                  </span>
-                </dd>
+              <label for="oc-api-key">
+                {{ t('orbitcard.apiKey') }}
+                <Input id="oc-api-key" v-model="apiKey" type="password" data-api-key autocomplete="new-password"
+                  :disabled="!editable || !config.key_ready" :placeholder="config.credentials_configured ? '••••••••••••' : t('orbitcard.apiKey')" />
+              </label>
+              <label for="oc-api-secret">
+                {{ t('orbitcard.apiSecret') }}
+                <Input id="oc-api-secret" v-model="apiSecret" type="password" data-api-secret autocomplete="new-password"
+                  :disabled="!editable || !config.key_ready" :placeholder="config.credentials_configured ? '••••••••••••' : t('orbitcard.apiSecret')" />
+              </label>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+              <div aria-live="polite">
+                <p v-if="!config.key_ready" class="text-destructive">{{ t('orbitcard.keyUnavailable') }}</p>
+                <p v-else-if="replacing && !credentialsValid" class="text-destructive">{{ t('orbitcard.invalidCredentials') }}</p>
+                <p v-else-if="replacing">{{ t('orbitcard.replaceHint') }}</p>
+                <p v-else-if="config.credentials_configured && !config.read_ready" class="text-destructive">{{ t('orbitcard.unreadable') }}</p>
+                <p v-else-if="!can('config', 'PUT')">{{ t(config.read_ready ? 'orbitcard.configured' : 'orbitcard.unready') }}</p>
+                <p v-else>{{ t(config.read_ready ? 'orbitcard.keepCredentials' : 'orbitcard.enterCredentials') }}</p>
               </div>
-            </dl>
+              <Button v-if="config.credentials_configured && can('config', 'PUT')" variant="ghost" size="xs"
+                class="text-xs text-destructive" data-clear-credentials :disabled="busy || dirty" @click="confirmClear = true">
+                {{ t('orbitcard.clearCredentials') }}
+              </Button>
+            </div>
             <div class="orbit-permissions grid gap-4 border-t pt-4">
               <div class="flex items-center justify-between gap-3">
                 <div>
@@ -254,20 +323,40 @@ onMounted(reload)
                   <p class="mt-1 text-xs text-muted-foreground">{{ t('orbitcard.manualHint') }}</p>
                 </div>
                 <Switch id="oc-detail" data-detail v-model="draft.detail_reconcile_enabled" :aria-label="t('orbitcard.detail')"
-                  :disabled="!editable || !draft.enabled || (!draft.detail_reconcile_enabled && !config.detail_ready)" />
+                  :disabled="!editable || !draft.enabled || (!draft.detail_reconcile_enabled && !credentialsValid)" />
               </div>
               <div class="flex items-center justify-between gap-3">
                 <div>
                   <label for="oc-writes" class="font-medium">{{ t('orbitcard.operations') }}</label>
-                  <p class="mt-1 text-xs text-muted-foreground">{{ t('orbitcard.doubleApproval') }}</p>
+                  <p class="mt-1 text-xs text-muted-foreground">{{ t(writesReady ? 'orbitcard.doubleApproval' : 'orbitcard.policyHint') }}</p>
                 </div>
                 <Switch id="oc-writes" data-writes v-model="draft.card_operations_enabled" :aria-label="t('orbitcard.operations')"
-                  :disabled="!editable || !draft.enabled || (!draft.card_operations_enabled && !config.card_operations_ready)" />
+                  :disabled="!editable || (!draft.card_operations_enabled && !writesReady)" />
+              </div>
+            </div>
+            <div class="orbit-policy grid items-start gap-4 rounded-lg bg-muted/35 p-3">
+              <fieldset class="min-w-0">
+                <legend class="text-xs text-muted-foreground">{{ t('orbitcard.allowlist') }}</legend>
+                <div class="mt-2 flex flex-wrap gap-x-5 gap-y-2">
+                  <label v-for="action in cardActions" :key="action" :for="'oc-allow-' + action"
+                    class="inline-flex min-h-7 items-center gap-2" :class="{ 'cursor-pointer': editable }">
+                    <Checkbox :id="'oc-allow-' + action" :data-allow-action="action" :disabled="!editable"
+                      :model-value="draft.allowed_actions.includes(action)" @update:model-value="toggleAction(action, $event === true)" />
+                    {{ t('orbitcard.' + action) }}
+                  </label>
+                </div>
+              </fieldset>
+              <div>
+                <label for="oc-limit" class="block text-xs text-muted-foreground">{{ t('orbitcard.limit') }}</label>
+                <Input id="oc-limit" v-model="draft.max_amount" data-max-amount inputmode="decimal" autocomplete="off"
+                  class="mt-1.5 bg-card tabular-nums" :disabled="!editable || !hasActions"
+                  :aria-invalid="hasActions && !limitValid" :placeholder="hasActions ? '0.00' : '—'" />
+                <p v-if="hasActions && !limitValid" class="mt-1 text-xs text-destructive">{{ t('orbitcard.invalidLimit') }}</p>
               </div>
             </div>
             <div v-if="draft.card_operations_enabled" class="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-xs text-amber-800 dark:text-amber-300">
               <TriangleAlert class="size-4 shrink-0" />
-              <p>{{ t('orbitcard.realWarning') }} {{ t('orbitcard.limit') }} {{ config.max_amount }}</p>
+              <p>{{ t('orbitcard.realWarning') }}</p>
             </div>
           </div>
           <div class="flex flex-wrap items-center justify-between gap-1 border-t bg-muted/25 px-4 py-2 text-xs text-muted-foreground sm:px-5">
@@ -278,25 +367,8 @@ onMounted(reload)
           </div>
           <div v-show="advanced" id="oc-extra" class="space-y-3 border-t p-4 text-xs sm:px-5">
             <div class="flex flex-wrap items-center justify-between gap-3">
-              <p>{{ t('orbitcard.env') }}</p>
+              <p>{{ t('orbitcard.readHint') }}</p>
               <Button variant="outline" size="xs" :disabled="busy || dirty" @click="reload"><RefreshCw />{{ t('orbitcard.reload') }}</Button>
-            </div>
-            <dl class="space-y-2 rounded-lg bg-muted/40 p-3">
-              <div v-for="entry in [
-                { ready: config.read_ready, vars: 'ORBITCARD_ALLOW_READS=1 · ORBITCARD_API_KEY · ORBITCARD_API_SECRET' },
-                { ready: config.detail_ready, vars: 'ORBITCARD_ALLOW_VERIFICATION=1' },
-                { ready: config.card_operations_ready, vars: 'ORBITCARD_CARD_ACTIONS · ORBITCARD_MAX_AMOUNT' },
-              ]" :key="entry.vars" class="flex items-start gap-3">
-                <dt class="shrink-0" :class="{ 'text-emerald-700 dark:text-emerald-400': entry.ready }">{{ t(entry.ready ? 'orbitcard.ready' : 'orbitcard.notReady') }}</dt>
-                <dd class="break-all font-mono text-muted-foreground">{{ entry.vars }}</dd>
-              </div>
-            </dl>
-            <div class="flex flex-wrap items-center gap-2">
-              <span class="text-muted-foreground">{{ t('orbitcard.allowlist') }}</span>
-              <Badge v-for="action in config.allowed_actions" :key="action" variant="secondary">{{ t('orbitcard.' + action) }}</Badge>
-              <span v-if="!config.allowed_actions.length">{{ t('orbitcard.unready') }}</span>
-              <span class="text-muted-foreground">{{ t('orbitcard.limit') }}</span>
-              <strong>{{ config.max_amount || '—' }}</strong>
             </div>
             <p v-if="config.blockers.length" class="text-muted-foreground">
               {{ t('orbitcard.blockers') }} · {{ config.blockers.map(key => te('orbitcard.' + key) ? t('orbitcard.' + key) : t('orbitcard.unknown')).join(' · ') }}
@@ -306,7 +378,7 @@ onMounted(reload)
         <OrbitCardCatalog v-if="can('catalog')" :catalog="catalog" :busy="busy" :enabled="config.enabled" />
       </template>
       <template v-else-if="active === 'ledger'">
-        <p v-if="!config.read_ready" class="text-sm text-muted-foreground">{{ t('orbitcard.unready') }} · {{ t('orbitcard.env') }}</p>
+        <p v-if="!config.read_ready" class="text-sm text-muted-foreground">{{ t('orbitcard.setupRequired') }}</p>
         <template v-else>
           <p v-if="!config.live_writes" class="text-sm text-muted-foreground">{{ t('orbitcard.history') }}</p>
           <OrbitCardLedger v-bind="{ config, busy, can, run }" />
@@ -315,6 +387,18 @@ onMounted(reload)
       <OrbitCardRead v-else-if="config.enabled" :key="active" :section="active" :balance="balance"
         v-bind="{ config, busy, can, run }" @balance="updateBalance" />
       <p v-else class="text-sm text-muted-foreground">{{ t('orbitcard.enableFirst') }}</p>
+      <Dialog v-model:open="confirmClear">
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{{ t('orbitcard.clearCredentials') }}</DialogTitle>
+            <DialogDescription>{{ t('orbitcard.clearHint') }}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" data-cancel-clear @click="confirmClear = false">{{ t('orbitcard.cancel') }}</Button>
+            <Button variant="destructive" data-confirm-clear :disabled="busy" @click="clearCredentials">{{ t('orbitcard.confirmClear') }}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <Dialog v-model:open="confirmWrites">
         <DialogContent>
           <DialogHeader>
@@ -322,8 +406,8 @@ onMounted(reload)
             <DialogDescription>{{ t('orbitcard.realWarning') }}</DialogDescription>
           </DialogHeader>
           <div class="space-y-2 text-sm">
-            <p>{{ t('orbitcard.allowlist') }} · {{ config.allowed_actions.map(action => t('orbitcard.' + action)).join(' / ') }}</p>
-            <p>{{ t('orbitcard.limitHint', { amount: config.max_amount }) }}</p>
+            <p>{{ t('orbitcard.allowlist') }} · {{ draft.allowed_actions.map(action => t('orbitcard.' + action)).join(' / ') }}</p>
+            <p>{{ t('orbitcard.limitHint', { amount: draft.max_amount }) }}</p>
             <p>{{ t('orbitcard.operationsHint') }}</p>
           </div>
           <DialogFooter>
@@ -346,22 +430,24 @@ onMounted(reload)
   padding: .875rem 1rem;
 }
 .orbit-stats > div > div,
-.orbit-fields dd {
+.orbit-url > div {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: .4rem;
 }
-.orbit-stats > div > div, .orbit-fields dt {
+.orbit-stats > div > div, .orbit-fields label, .orbit-url > span {
   color: hsl(var(--muted-foreground));
   font-size: .75rem;
 }
 .orbit-stats > div > div svg { width: 1rem; height: 1rem; flex-shrink: 0; }
 .orbit-stats strong { display: flex; align-items: center; margin-top: .375rem; line-height: 1.6rem; }
-.orbit-fields > div { min-width: 0; }
-.orbit-fields dd {
+.orbit-fields > * { min-width: 0; }
+.orbit-fields input { margin-top: .375rem; color: hsl(var(--foreground)); }
+.orbit-url > div {
   margin-top: .375rem;
-  padding: .5rem .625rem;
+  height: 2.25rem;
+  padding-inline: .625rem;
   border: 1px solid hsl(var(--border));
   border-radius: .5rem;
   background: hsl(var(--muted) / .32);
@@ -371,6 +457,7 @@ onMounted(reload)
 @container (min-width: 39rem) {
   .orbit-stats { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 1fr; }
   .orbit-fields { grid-template-columns: 1.1fr 1fr 1fr; }
+  .orbit-policy { grid-template-columns: minmax(0, 1fr) 12rem; }
   .orbit-permissions { grid-template-columns: 1fr 1fr; gap: 1.25rem; }
   .orbit-permissions > div:first-child { border-right: 1px solid hsl(var(--border)); padding-right: 1.25rem; }
 }
@@ -384,10 +471,12 @@ onMounted(reload)
   .orbit-tabs button { font-size: .75rem; flex: 1 1 0%; min-width: 0; overflow-wrap: anywhere; }
   .orbit-tabs button svg { display: none; }
   .orbit-url { grid-column: 1 / -1; display: flex; align-items: center; gap: 1rem; }
-  .orbit-url dd { margin: 0; border: 0; background: none; flex: 1; padding: 0; }
+  .orbit-url > div { margin: 0; border: 0; background: none; flex: 1; padding: 0; height: auto; }
+  .orbit-policy fieldset > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(5rem, 1fr)); gap: .375rem; }
 }
 @container (max-width: 22rem) {
   .orbit-actions button svg, .orbit-stats > div > div svg { display: none; }
-  .orbit-fields dd { padding-inline: .375rem; font-size: .75rem; }
+  .orbit-fields { grid-template-columns: 1fr; }
+  .orbit-url { flex-wrap: wrap; gap: .5rem; }
 }
 </style>

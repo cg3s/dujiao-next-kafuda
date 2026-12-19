@@ -20,7 +20,7 @@ func (s *Service) Catalog(ctx context.Context, actor uint, version uint64) (d.Ca
 	if err != nil {
 		return d.Catalog{}, err
 	}
-	_, scope, err := s.selectReader(cfg, version)
+	_, scope, err := s.forSettings(cfg).selectReader(cfg, version)
 	if err != nil {
 		return d.Catalog{}, err
 	}
@@ -100,7 +100,7 @@ func (s *Service) SyncCatalog(ctx context.Context, actor uint, version uint64) (
 	if err != nil {
 		return d.Catalog{}, err
 	}
-	reader, scope, err := s.selectReader(cfg, version)
+	reader, scope, err := s.forSettings(cfg).selectReader(cfg, version)
 	if err != nil {
 		return d.Catalog{}, err
 	}

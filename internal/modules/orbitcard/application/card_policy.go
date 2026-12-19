@@ -32,11 +32,18 @@ func positive(text string) bool {
 }
 
 func validGrants(l Live) []string {
-	if l.Operator == nil || !positive(l.MaxAmount) {
+	if l.Operator == nil {
+		return nil
+	}
+	return allowedActions(l.AllowedActions, l.MaxAmount)
+}
+
+func allowedActions(actions []string, limit string) []string {
+	if len(actions) > 6 || !positive(limit) {
 		return nil
 	}
 	var out []string
-	for _, raw := range l.AllowedActions {
+	for _, raw := range actions {
 		a := strings.TrimSpace(raw)
 		switch a {
 		case "create", "recharge", "refund", "freeze", "unfreeze", "delete":
@@ -52,8 +59,7 @@ func validGrants(l Live) []string {
 	return out
 }
 
-// Expanding the environment allowlist or raising limits requires a fresh
-// admin opt-in. Old approvals cannot gain permissions by changing an env var.
+// Changing the allowlist or limit requires a fresh admin opt-in.
 func (l Live) cardPolicy() string {
 	return fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join(l.AllowedActions, ",")+"|"+l.MaxAmount)))
 }

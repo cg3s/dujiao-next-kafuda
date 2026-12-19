@@ -12,13 +12,15 @@ vi.mock('@/stores/auth', () => ({ useAdminAuthStore: () => ({ hasPermission: acc
 vi.mock('@/utils/notify', () => ({ notifySuccess: vi.fn(), notifyError: vi.fn() }))
 
 const config = {
+  credentials_configured: false, key_ready: true,
   enabled: false, mode: 'production', version: 7, detail_reconcile_enabled: false, card_operations_enabled: false,
   read_ready: false, detail_ready: false, sales_enabled: false, live_writes: false, card_operations_ready: false,
   blockers: ['scoped_authorization', 'card_spend_cap', 'regional_quote'], allowed_actions: [], max_amount: '',
 }
 const active = {
-  ...config, enabled: true, read_ready: true, live_writes: true, card_operations_enabled: true, card_operations_ready: true,
-  allowed_actions: ['create', 'refund', 'recharge', 'freeze', 'delete'], max_amount: '100.00',
+  ...config, credentials_configured: true, enabled: true, read_ready: true, detail_ready: true,
+  live_writes: true, card_operations_enabled: true, card_operations_ready: true,
+  allowed_actions: ['create', 'recharge', 'refund', 'freeze', 'delete'], max_amount: '100.00',
 }
 const op = {
   id: 3, action: 'create', product_code: 'P-1', amount: '15.00', actor: 1, approver: 0,
@@ -79,6 +81,8 @@ describe('OrbitCard admin', () => {
     expect(requests.get).toHaveBeenCalledWith('/admin/orbitcard/config')
     expect(host.querySelectorAll('[role=switch]')).toHaveLength(3)
     expect(host.querySelectorAll('[role=switch]:disabled')).toHaveLength(3)
+    expect(host.querySelectorAll('input[type=password]:enabled')).toHaveLength(2)
+    expect(host.textContent).not.toContain('ORBITCARD_')
     expect(host.querySelectorAll('[data-tab]')).toHaveLength(4)
     expect(get('[data-save]').disabled).toBe(true)
     expect(get('[data-test-connection]').disabled).toBe(true)
@@ -90,13 +94,131 @@ describe('OrbitCard admin', () => {
     expect(requests.post).not.toHaveBeenCalled()
   })
 
-  it('turns off checks and writes when disabling the connection and never sends credentials', async () => {
+  it('turns off checks and writes when disabling the connection and retains untouched credentials', async () => {
     await mount({ ...active, detail_ready: true, detail_reconcile_enabled: true })
     await click('[data-read]')
     requests.put.mockResolvedValueOnce(reply({ ...config, version: 8 }))
     await click('[data-save]')
     expect(requests.put).toHaveBeenCalledWith('/admin/orbitcard/config',
-      { mode: 'production', enabled: false, detail_reconcile_enabled: false, card_operations_enabled: false, version: 7 })
+      { mode: 'production', enabled: false, detail_reconcile_enabled: false, card_operations_enabled: false, version: 7,
+        allowed_actions: active.allowed_actions, max_amount: active.max_amount })
+  })
+
+  it('allows a credential pair and read grants in one save, then clears the inputs without querying upstream', async () => {
+    await mount()
+    const credentials = { api_key: 'local-id', api_secret: 'local-test' }
+    await input('[data-api-key]', credentials.api_key)
+    expect(get('[data-save]').disabled).toBe(true)
+    for (const invalid of ['trailing ', 'white space', 'a'.repeat(1025)]) {
+      await input('[data-api-secret]', invalid)
+      expect(get('[data-read]').disabled).toBe(true)
+      expect(get('[data-save]').disabled).toBe(true)
+    }
+    await input('[data-api-secret]', credentials.api_secret)
+    await click('[data-read]')
+    await click('[data-detail]')
+    expect(get('[data-writes]').disabled).toBe(true)
+    const settings = { mode: 'production', enabled: true, detail_reconcile_enabled: true, card_operations_enabled: false,
+      allowed_actions: [], max_amount: '' }
+    requests.put.mockResolvedValueOnce(reply({ ...config, ...settings, version: 8, credentials_configured: true, read_ready: true, detail_ready: true }))
+    await click('[data-save]')
+    expect(requests.put).toHaveBeenCalledExactlyOnceWith('/admin/orbitcard/config', { ...settings, ...credentials, version: 7 })
+    expect(get('[data-api-key]').value).toBe('')
+    expect(get('[data-api-secret]').value).toBe('')
+    expect(get('[data-api-secret]').getAttribute('placeholder')).toContain('•••')
+    expect(host.innerHTML).not.toContain(credentials.api_secret)
+    expect(requests.get.mock.calls.map(call => call[0])).toEqual([
+      '/admin/orbitcard/config', '/admin/orbitcard/snapshot', '/admin/orbitcard/catalog',
+    ])
+    expect(requests.post).not.toHaveBeenCalled()
+  })
+
+  it('disables card operations during credential rotation and discards a cancelled draft', async () => {
+    await mount(active)
+    await input('[data-api-secret]', 'test-secret')
+    expect(get('[data-save]').disabled).toBe(true)
+    await click('[data-cancel]')
+    expect(get('[data-api-secret]').value).toBe('')
+    expect(get('[data-writes]').getAttribute('aria-checked')).toBe('true')
+    await input('[data-api-key]', 'test-key')
+    await input('[data-api-secret]', 'test-secret')
+    expect(get('[data-writes]').disabled).toBe(true)
+    expect(get('[data-writes]').getAttribute('aria-checked')).toBe('false')
+    requests.put.mockResolvedValueOnce(reply({ ...active, live_writes: false, card_operations_enabled: false, version: 8 }))
+    await click('[data-save]')
+    expect(requests.put).toHaveBeenCalledExactlyOnceWith('/admin/orbitcard/config', expect.objectContaining({
+      api_key: 'test-key', api_secret: 'test-secret', card_operations_enabled: false,
+    }))
+    expect(get('[data-writes]').disabled).toBe(false)
+  })
+
+  it('requires confirmation before clearing credentials, connection, policy and all grants', async () => {
+    await mount({ ...active, detail_reconcile_enabled: true })
+    await click('[data-clear-credentials]')
+    document.querySelector<HTMLButtonElement>('[data-cancel-clear]')!.click()
+    await flush()
+    expect(requests.put).not.toHaveBeenCalled()
+    await click('[data-clear-credentials]')
+    requests.put.mockResolvedValueOnce(reply({ ...config, version: 8 }))
+    document.querySelector<HTMLButtonElement>('[data-confirm-clear]')!.click()
+    await flush()
+    expect(requests.put).toHaveBeenCalledExactlyOnceWith('/admin/orbitcard/config', {
+      mode: 'production', version: 7, clear_credentials: true, enabled: false, detail_reconcile_enabled: false,
+      card_operations_enabled: false, allowed_actions: [], max_amount: '',
+    })
+    expect(host.querySelector('[data-clear-credentials]')).toBeNull()
+    expect(get('[data-read]').disabled).toBe(true)
+  })
+
+  it('fails closed on missing site encryption key and still allows clearing stored credentials', async () => {
+    await mount({ key_ready: false, credentials_configured: true })
+    expect(get('[data-api-key]').disabled).toBe(true)
+    expect(get('[data-api-secret]').disabled).toBe(true)
+    expect(get('[data-clear-credentials]').disabled).toBe(false)
+    expect(host.textContent).toContain('app.secret_key')
+    expect(get('[data-read]').disabled).toBe(true)
+  })
+
+  it('allows a disabled policy to be prepared independently with exact limit validation', async () => {
+    await mount()
+    expect(get('[data-max-amount]').disabled).toBe(true)
+    await click('[data-allow-action=refund]')
+    for (const invalid of ['', '0', '0.00', '1e3', '01', '-10', '1234567890123', '1.001']) {
+      await input('[data-max-amount]', invalid)
+      expect(get('[data-save]').disabled).toBe(true)
+    }
+    await input('[data-max-amount]', '0.01')
+    await click('[data-allow-action=refund]')
+    expect(get('[data-max-amount]').value).toBe('')
+    expect(get('[data-save]').disabled).toBe(true)
+    await click('[data-allow-action=refund]')
+    await input('[data-max-amount]', '999999999999.99')
+    const policy = { allowed_actions: ['refund'], max_amount: '999999999999.99' }
+    requests.put.mockResolvedValueOnce(reply({ ...config, ...policy, version: 8 }))
+    await click('[data-save]')
+    expect(requests.put).toHaveBeenCalledExactlyOnceWith('/admin/orbitcard/config', {
+      mode: 'production', version: 7, enabled: false, detail_reconcile_enabled: false, card_operations_enabled: false, ...policy,
+    })
+    expect(get('[data-save]').disabled).toBe(true)
+  })
+
+  it('shows the updated limit and permissions before confirming changes to a live policy', async () => {
+    await mount(active)
+    await click('[data-allow-action=unfreeze]')
+    await input('[data-max-amount]', '12.34')
+    await click('[data-save]')
+    expect(requests.put).not.toHaveBeenCalled()
+    const dialog = document.querySelector('[role=dialog]')
+    expect(dialog?.textContent).toContain('12.34')
+    expect(dialog?.textContent).toContain(i18n.global.t('orbitcard.unfreeze'))
+    const policy = { allowed_actions: ['create', 'recharge', 'refund', 'freeze', 'unfreeze', 'delete'], max_amount: '12.34' }
+    requests.put.mockResolvedValueOnce(reply({ ...active, ...policy, version: 8 }))
+    document.querySelector<HTMLButtonElement>('[data-confirm-writes]')!.click()
+    await flush()
+    expect(requests.put).toHaveBeenCalledExactlyOnceWith('/admin/orbitcard/config', {
+      mode: 'production', version: 7, enabled: true, detail_reconcile_enabled: false, card_operations_enabled: true,
+      confirm_card_operations: true, ...policy,
+    })
   })
 
   it('requires independent opt-ins for card writes and billable order verification', async () => {
@@ -104,7 +226,7 @@ describe('OrbitCard admin', () => {
     expect(get('[data-writes]').disabled).toBe(true)
     await click('[data-read]')
     expect(get('[data-writes]').getAttribute('aria-checked')).toBe('false')
-    expect(get('[data-detail]').disabled).toBe(true)
+    expect(get('[data-detail]').getAttribute('aria-checked')).toBe('false')
     await click('[data-writes]')
     expect(host.textContent).toContain(i18n.global.t('orbitcard.realWarning'))
     requests.put.mockResolvedValueOnce(reply(active))
@@ -115,7 +237,8 @@ describe('OrbitCard admin', () => {
     confirmWrites!.click()
     await flush()
     expect(requests.put).toHaveBeenCalledWith('/admin/orbitcard/config',
-      { mode: 'production', enabled: true, detail_reconcile_enabled: false, card_operations_enabled: true, version: 7 })
+      { mode: 'production', enabled: true, detail_reconcile_enabled: false, card_operations_enabled: true, version: 7,
+        allowed_actions: active.allowed_actions, max_amount: active.max_amount, confirm_card_operations: true })
     expect(requests.post).not.toHaveBeenCalled()
   })
 
@@ -167,6 +290,11 @@ describe('OrbitCard admin', () => {
     expect(host.querySelector('[data-plan-count]')).toBeNull()
     expect(host.querySelector('[data-sync]')).toBeNull()
     expect(host.querySelector('[data-save]')).toBeNull()
+    expect(get('[data-api-key]').disabled).toBe(true)
+    expect(get('[data-api-secret]').disabled).toBe(true)
+    expect(get('[data-max-amount]').disabled).toBe(true)
+    expect(get('[data-allow-action=create]').disabled).toBe(true)
+    expect(host.querySelector('[data-clear-credentials]')).toBeNull()
     await click('[data-tab=money]')
     requests.get.mockResolvedValueOnce(reply({ available_balance: '0.00' }))
     await click('[data-query-balance]')
