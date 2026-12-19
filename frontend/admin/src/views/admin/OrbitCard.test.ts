@@ -28,7 +28,12 @@ const op = {
 }
 const operations = '/admin/orbitcard/card-operations'
 const reply = (data: unknown) => ({ data: { data } })
+const cache = {
+  policy_version: 1, ttl_seconds: 3600, refresh_interval_seconds: -1, status: 'fresh', refreshing: false,
+  synced_at: '2026-01-01T00:00:00Z', last_attempt_at: '2026-01-01T00:00:00Z', expires_at: '2026-01-01T01:00:00Z',
+}
 const catalog = {
+  cache,
   plans: {
     fetched_at: '2026-01-01T00:00:00Z',
     data: { enabled: true, tier_name: '', plans: [{ name: 'Plus', type: 'plus', service_code: 'chatgpt', fee_configured: true, service_fee: '0.15' }] },
@@ -270,6 +275,68 @@ describe('OrbitCard admin', () => {
     expect(requests.post).not.toHaveBeenCalled()
   })
 
+  it('saves the cache independently of connection and manual sync permissions using both revisions', async () => {
+    access.mockImplementation(permission => !permission.startsWith('POST:') && permission !== 'PUT:/admin/orbitcard/config')
+    await mount(active)
+    expect(host.querySelector('[data-sync]')).toBeNull()
+    expect(get('[data-cache-mode=manual]').getAttribute('aria-pressed')).toBe('true')
+    expect(get('[data-cache-ttl]').value).toBe('3600')
+    expect(get('[data-cache-save]').disabled).toBe(true)
+    await click('[data-cache-mode=fixed]')
+    for (const invalid of ['59', '86401', '60.9', '1e3']) {
+      await input('[data-cache-interval]', invalid)
+      expect(get('[data-cache-save]').disabled).toBe(true)
+    }
+    await input('[data-cache-interval]', '60')
+    await input('[data-cache-ttl]', '0')
+    expect(get('[data-cache-save]').disabled).toBe(true)
+    await input('[data-cache-ttl]', '86400')
+    const policy = { ...cache, policy_version: 2, ttl_seconds: 86400, refresh_interval_seconds: 60 }
+    requests.put.mockResolvedValueOnce(reply({ ...catalog, cache: policy }))
+    await click('[data-cache-save]')
+    expect(requests.put).toHaveBeenCalledExactlyOnceWith('/admin/orbitcard/catalog/cache',
+      { version: 7, policy_version: 1, ttl_seconds: 86400, refresh_interval_seconds: 60 })
+    expect(get('[data-cache-save]').disabled).toBe(true)
+    await click('[data-cache-mode=before]')
+    requests.put.mockResolvedValueOnce(reply({ ...catalog, cache: { ...policy, policy_version: 3, refresh_interval_seconds: 0 } }))
+    await click('[data-cache-save]')
+    expect(requests.put).toHaveBeenLastCalledWith('/admin/orbitcard/catalog/cache',
+      { version: 7, policy_version: 2, ttl_seconds: 86400, refresh_interval_seconds: 0 })
+    expect(requests.get).toHaveBeenCalledTimes(3)
+    expect(requests.post).not.toHaveBeenCalled()
+  })
+
+  it('keeps credential edits intact while reloading local status and blocks sync during supplier cooldown', async () => {
+    await mount(active)
+    await click('[data-cache-mode=before]')
+    await input('[data-api-key]', 'draft-key')
+    expect(get('[data-cache-save]').disabled).toBe(true)
+    const retry_at = new Date(Date.now() + 60000).toISOString()
+    requests.get.mockResolvedValueOnce(reply({ ...catalog, cache: { ...cache, status: 'partial', retry_at, next_refresh_at: retry_at } }))
+    await click('[data-cache-reload]')
+    expect(requests.get).toHaveBeenLastCalledWith('/admin/orbitcard/catalog', { params: { version: 7 } })
+    expect(get('[data-api-key]').value).toBe('draft-key')
+    expect(get('[data-cache-mode=before]').getAttribute('aria-pressed')).toBe('true')
+    await click('[data-cancel]')
+    expect(get('[data-sync]').disabled).toBe(true)
+    expect(get('[data-catalog-cache]').textContent).toContain(i18n.global.t('orbitcard.cachePartial'))
+    expect(get('[data-catalog-cache]').textContent).toContain(i18n.global.t('orbitcard.cacheKept'))
+    expect(host.querySelectorAll('[data-catalog-cache] time')).toHaveLength(4)
+    await click('[data-cache-reload]')
+    expect(get('[data-sync]').disabled).toBe(false)
+    expect(requests.post).not.toHaveBeenCalled()
+    expect(requests.put).not.toHaveBeenCalled()
+  })
+
+  it('shows read-only cache status without the cache policy permission', async () => {
+    access.mockImplementation(permission => permission !== 'PUT:/admin/orbitcard/catalog/cache')
+    await mount(active)
+    expect(get('[data-cache-ttl]').disabled).toBe(true)
+    expect(get('[data-cache-mode=fixed]').disabled).toBe(true)
+    expect(host.querySelector('[data-cache-save]')).toBeNull()
+    expect(get('[data-sync]').disabled).toBe(false)
+  })
+
   it('pins a manual catalog sync to the displayed version and keeps old entries with a warning on partial failure', async () => {
     await mount(active)
     requests.post.mockResolvedValueOnce(reply({ ...catalog, failed: { plans: true, products: false, regions: [] } }))
@@ -387,15 +454,23 @@ describe('OrbitCard admin', () => {
     await mount(active)
     await ledger([processing], 3)
     expect(host.querySelector('[data-decision]')).toBeNull()
+    expect(host.querySelector('[data-issuance-fees]')).toBeNull()
     requests.get.mockResolvedValueOnce(reply({ items: [processing], admin_id: 2 }))
     await click('[data-refresh]')
     await click('[data-decision=replay]')
     expect(document.querySelector('[role=dialog]')?.textContent).toContain(i18n.global.t('orbitcard.replayHint'))
     expect(requests.post).not.toHaveBeenCalled()
-    requests.post.mockResolvedValueOnce(reply({ ...processing, status: 'succeeded', can_reconcile: false }))
+    const issued = { ...processing, status: 'succeeded', can_reconcile: false, fee_amount: '0.50', total_debit_amount: '15.50' }
+    requests.post.mockResolvedValueOnce(reply({ ...issued, open_card_fee: '0.50000000', recharge_fee: '0' }))
     await confirm()
     expect(requests.post).toHaveBeenCalledExactlyOnceWith(operations + '/3/replay', { version: 7, confirmed: true })
     expect(host.querySelector('[data-decision]')).toBeNull()
+    const fees = () => Array.from(host.querySelectorAll('[data-issuance-fees] dd'), el => el.textContent)
+    expect(fees()).toEqual(['0.50000000', '0', '0.50', '15.50'])
+    requests.get.mockResolvedValueOnce(reply({ items: [{ ...issued, id: 4 }], admin_id: 2 }))
+    await click('[data-refresh]')
+    const missing = i18n.global.t('orbitcard.ledgerFeeMissing')
+    expect(fees()).toEqual([missing, missing, '0.50', '15.50'])
   })
 
   it('never replays a non-issuance action, and waits for server reconciliation eligibility', async () => {

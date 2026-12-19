@@ -118,6 +118,29 @@ func TestReaderCatalog(t *testing.T) {
 	}
 }
 
+func TestCatalogQuotesPreserveOnlyExplicitAmounts(t *testing.T) {
+	r := readFixture(t, "getSubscriptionPaymentRegions", `{"plan_type":"p"}`, `{"plan_type":"p","payment_regions":[
+ {"code":"PH","default":true,"payment":{"amount":14.99,"currency":"USD"}},
+ {"code":"JP","payment":{"amount":0,"currency":"JPY"}},
+ {"code":"GB","amount":"20","quoted_amount":"private-marker","currency":"USD"},
+ {"code":"US","payment":{"amount":25}},{"code":"DE","payment":{"amount":"invalid","currency":"EUR"}}]}`)
+	rows, err := r.Regions(t.Context(), "p")
+	if err != nil || len(rows) != 5 || rows[0].QuotedAmount != "14.99" || rows[0].QuotedCurrency != "USD" || rows[1].QuotedAmount != "0" || rows[1].QuotedCurrency != "JPY" {
+		t.Fatalf("regions: %v %+v", err, rows)
+	}
+	for _, row := range rows[2:] {
+		if row.QuotedAmount != "" || row.QuotedCurrency != "" {
+			t.Fatal("ambiguous or incomplete quote", row)
+		}
+	}
+	assertSafeRead(t, rows)
+	r = readFixture(t, "getProductCode", "{}", `{"list":[{"product_code":"CARD-A","currency":"USDT","open_card_fee":"1.12345678","recharge_fee":"0.00000000"},{"product_code":"CARD-B","min_initial_amount":"9.99","total_fee_amount":"1.00"}]}`)
+	cards, err := r.Products(t.Context())
+	if err != nil || len(cards) != 2 || cards[0].Currency != "USDT" || cards[0].OpenCardFee == nil || cards[0].OpenCardFee.String() != "1.12345678" || cards[0].RechargeFee == nil || cards[0].RechargeFee.String() != "0.00000000" || cards[1].OpenCardFee != nil || cards[1].RechargeFee != nil {
+		t.Fatal("product fee omission/zero lost", err)
+	}
+}
+
 func TestReaderAccountAndCards(t *testing.T) {
 	ctx := context.Background()
 	r := readFixture(t, "getAccountBalance", "{}", `{"available_balance":"12345678901234567.19999999","frozen_balance":"0.20",

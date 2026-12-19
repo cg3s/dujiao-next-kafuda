@@ -132,6 +132,7 @@ func (s *Service) Configure(ctx context.Context, actor uint, in ConfigInput) (St
 		if s.merchant != nil && in.CardOperationsEnabled && !in.ConfirmCardOperations && !conn.status(*cfg).LiveWrites {
 			return d.ErrBlocked
 		}
+		previousScope, previousMode := cfg.Scope, cfg.Mode
 		cfg.Enabled, cfg.Mode, cfg.DetailReconcileEnabled = in.Enabled, in.Mode, in.DetailReconcileEnabled
 		cfg.CardOperationsEnabled, cfg.CardPolicy = in.CardOperationsEnabled, ""
 		if cfg.CardOperationsEnabled {
@@ -143,6 +144,15 @@ func (s *Service) Configure(ctx context.Context, actor uint, in ConfigInput) (St
 		cfg.Scope = ""
 		if cfg.Enabled && cfg.Mode != d.ModeMock {
 			cfg.Scope = conn.live.Scope
+		}
+		// A credential or scope change must never inherit automatic access.
+		if previousScope != cfg.Scope || previousMode != cfg.Mode || in.ClearCredentials || in.APIKey != "" {
+			cfg.CatalogRefresh = d.CatalogRefresh{}
+		} else {
+			// Connection changes invalidate the versioned snapshots, not a
+			// previously saved schedule or an outstanding upstream cooldown.
+			p := catalogPolicy(*cfg)
+			cfg.CatalogRefresh = d.CatalogRefresh{CachePolicy: p.CachePolicy, ChangedAt: new(s.now().Truncate(time.Microsecond)), RetryAt: p.RetryAt}
 		}
 		cfg.Version++
 		out = conn.status(*cfg)
@@ -328,24 +338,28 @@ func (s *Service) saveSnapshots(ctx context.Context, version uint64, entries []d
 		if cfg.Version != version {
 			return d.ErrConflict
 		}
-		for i := range entries {
-			entry := &entries[i]
-			prev, err := r.Snapshot(entry.SnapshotKey)
-			if err != nil {
-				return err
-			}
-			if prev != nil {
-				if prev.Sequence >= entry.Sequence {
-					return d.ErrConflict
-				}
-				entry.ID = prev.ID
-			}
-			if err := r.SaveSnapshot(entry); err != nil {
-				return err
-			}
-		}
-		return nil
+		return writeSnapshots(r, entries)
 	})
+}
+
+func writeSnapshots(r c.Records, entries []d.StoredSnapshot) error {
+	for i := range entries {
+		entry := &entries[i]
+		prev, err := r.Snapshot(entry.SnapshotKey)
+		if err != nil {
+			return err
+		}
+		if prev != nil {
+			if prev.Sequence >= entry.Sequence {
+				return d.ErrConflict
+			}
+			entry.ID = prev.ID
+		}
+		if err := r.SaveSnapshot(entry); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Service) bind(ctx context.Context, scope string, version uint64, orders []d.Summary) error {

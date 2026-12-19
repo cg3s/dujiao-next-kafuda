@@ -1,5 +1,6 @@
 // Package orbitcard provides administrative tools only. There is no
-// storefront fulfillment handler, payment callback or background writer.
+// storefront fulfillment handler or payment callback. Optional scheduled
+// catalog reads never use subscription verification or card operations.
 package orbitcard
 
 import (

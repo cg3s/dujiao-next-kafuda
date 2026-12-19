@@ -96,6 +96,9 @@ export interface Product {
   open_card_inventory_mode: string
   min_initial_amount: string | null
   min_retained_balance: string | null
+  open_card_fee?: string | null
+  recharge_fee?: string | null
+  currency?: string
 }
 
 interface Transaction {
@@ -130,9 +133,29 @@ export interface OrbitQueries {
 export type Query = keyof OrbitQueries
 export type OrbitResult = { [K in Query]: { kind: K; data: OrbitQueries[K] } }[Query]
 export type FlowType = 'recharge' | 'refund'
-export interface OrbitRegion { code: string; default: boolean }
+export interface OrbitRegion {
+  code: string
+  default: boolean
+  quoted_amount?: string
+  quoted_currency?: string
+}
+export interface OrbitCachePolicy {
+  policy_version: number
+  ttl_seconds: number
+  refresh_interval_seconds: number
+}
+export interface OrbitCatalogCache extends OrbitCachePolicy {
+  status: 'empty' | 'fresh' | 'stale' | 'partial' | 'failed'
+  last_attempt_at?: string
+  synced_at?: string
+  expires_at?: string
+  next_refresh_at?: string
+  retry_at?: string
+  refreshing: boolean
+}
 export interface OrbitSnapshot<T> { fetched_at: string; data: T }
 export interface OrbitCatalog {
+  cache?: OrbitCatalogCache
   plans: OrbitSnapshot<OrbitQueries['plans']> | null
   products: OrbitSnapshot<Product[]> | null
   regions: Record<string, OrbitSnapshot<OrbitRegion[]>>
@@ -162,6 +185,8 @@ export interface CardOperation {
   status: 'awaiting_approval' | 'rejected' | 'submitting' | 'uncertain' | 'processing' | 'succeeded' | 'failed'
   order_no: string
   fee_amount: string
+  open_card_fee?: string
+  recharge_fee?: string
   total_debit_amount: string
   credit_amount: string
   refunded_amount: string
@@ -200,6 +225,10 @@ export const orbit = {
   },
   async syncCatalog(version: number): Promise<OrbitCatalog> {
     return (await api.post(root + '/catalog/sync', { version })).data.data
+  },
+  async saveCatalogCache(version: number, policy: OrbitCachePolicy): Promise<OrbitCatalog> {
+    const { policy_version, ttl_seconds, refresh_interval_seconds } = policy
+    return (await api.put(root + '/catalog/cache', { version, policy_version, ttl_seconds, refresh_interval_seconds })).data.data
   },
   async config(): Promise<OrbitConfig> {
     return readConfig((await api.get(root + '/config')).data.data)

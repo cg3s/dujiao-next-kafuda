@@ -1,7 +1,7 @@
 package domain
 
 // Read models are allowlists. Missing fees, limits and inventory are unknown,
-// not zero or unlimited. A region is a selection, never a price quote.
+// not zero or unlimited. A region code alone is never a price quote.
 type Plans struct {
 	Enabled  bool   `json:"enabled"`
 	TierID   int64  `json:"tier_id"`
@@ -21,8 +21,10 @@ type Plan struct {
 }
 
 type Region struct {
-	Code    string `json:"code"`
-	Default bool   `json:"default"`
+	Code           string `json:"code"`
+	Default        bool   `json:"default"`
+	QuotedAmount   string `json:"quoted_amount,omitempty"`
+	QuotedCurrency string `json:"quoted_currency,omitempty"`
 }
 
 type Balance struct {
@@ -43,6 +45,9 @@ type CardProduct struct {
 	RemainingOpenCardNum  *int64  `json:"remaining_open_card_num"`
 	MinInitialAmount      *Amount `json:"min_initial_amount"`
 	MinRetainedBalance    *Amount `json:"min_retained_balance"`
+	OpenCardFee           *Amount `json:"open_card_fee,omitempty"`
+	RechargeFee           *Amount `json:"recharge_fee,omitempty"`
+	Currency              string  `json:"currency,omitempty"`
 }
 
 type Card struct {

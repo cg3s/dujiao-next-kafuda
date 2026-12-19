@@ -9,6 +9,7 @@ import (
 	"github.com/dujiao-next/internal/app/jobs"
 	jobconsumer "github.com/dujiao-next/internal/app/jobs/consumer"
 	avanfinitywiring "github.com/dujiao-next/internal/bootstrap/avanfinity"
+	orbitcardwiring "github.com/dujiao-next/internal/bootstrap/orbitcard"
 	ticketwiring "github.com/dujiao-next/internal/bootstrap/ticket"
 	"github.com/dujiao-next/internal/config"
 	"github.com/dujiao-next/internal/constants"
@@ -41,6 +42,9 @@ func BuildRunner(cfg *config.Config, mode string) (*Runner, error) {
 			services = append(services, ticketwiring.NewWorker(dependencies.Tickets))
 		}
 		if worker := avanfinitywiring.NewWebhookWorker(dependencies.DirectPlugins[constants.FulfillmentTypeAvanfinity]); worker != nil {
+			services = append(services, worker)
+		}
+		if worker := orbitcardwiring.NewCatalogWorker(dependencies.DirectPlugins["orbitcard"]); worker != nil {
 			services = append(services, worker)
 		}
 	}

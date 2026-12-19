@@ -106,6 +106,43 @@ describe('OrbitCard catalog snapshot', () => {
     expect(find('tbody').textContent).toContain('2-1')
   })
 
+  it('keeps costs per region without substituting a different quote or the platform fee', async () => {
+    const data = snapshot()
+    data.regions['gpt-plus'] = { fetched_at, data: [
+      { code: 'PH', default: false, quoted_amount: '880.00000001', quoted_currency: 'PHP' },
+      { code: 'US', default: true },
+    ] }
+    data.regions['gpt-team'] = { fetched_at, data: [{ code: 'GB', default: true, quoted_amount: '0.00', quoted_currency: 'GBP' }] }
+    mount(data)
+    const row = find('[data-catalog-detail="gpt-plus"]').closest('tr')!
+    expect(row.querySelector('[data-quote=planCost]')?.textContent).toContain(t('unquoted'))
+    expect(row.querySelector('[data-quote=platformFee]')?.textContent).toContain('0.15000001 USDT')
+    expect(row.textContent).not.toContain('880')
+    expect(find('[data-catalog-detail="gpt-team"]').closest('tr')?.textContent).toContain('0.00 GBP')
+    await click('[data-catalog-detail="gpt-plus"]')
+    expect(find('[data-region=PH]').textContent).toContain('880.00000001 PHP')
+    expect(find('[data-region=US]').textContent).toContain(t('unquoted'))
+    expect(find('[data-region=US]').textContent).not.toContain('PHP')
+  })
+
+  it('separates opening and top-up amounts from minimum loads, missing fees and unspecified currency', async () => {
+    const data = snapshot()
+    data.products!.data.push({
+      ...data.products!.data[0]!, product_code: 'CARD-2', currency: 'USD', open_card_fee: '0', recharge_fee: '0.02500001',
+    })
+    mount(data)
+    await click('[data-catalog-filter="products"]')
+    const first = find('[data-catalog-detail="CARD-1"]').closest('tr')!
+    expect(first.querySelector('[data-quote=openCardFee]')?.textContent).toContain(t('unquoted'))
+    expect(first.querySelector('[data-quote=rechargeFee]')?.textContent).toContain(t('unquoted'))
+    expect(first.querySelector('[data-quote=minimum]')?.textContent).toContain('10.00 ' + t('missingCurrency'))
+    expect(first.textContent).not.toContain('USD')
+    const second = find('[data-catalog-detail="CARD-2"]').closest('tr')!
+    expect(second.querySelector('[data-quote=openCardFee]')?.textContent).toContain('0 USD')
+    expect(second.querySelector('[data-quote=rechargeFee]')?.textContent).toContain('0.02500001 USD')
+    expect(second.textContent).not.toContain('%')
+  })
+
   it('distinguishes no snapshot, a failed sync and a valid zero inventory', async () => {
     const data = snapshot()
     data.plans = null

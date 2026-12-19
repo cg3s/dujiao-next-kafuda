@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { formatDate } from '@/utils/format'
+import { formatDate, formatMoney } from '@/utils/format'
 
 const props = defineProps<{ catalog?: OrbitCatalog; busy: boolean; enabled: boolean }>()
 const { t, locale } = useI18n()
@@ -17,7 +17,7 @@ const search = ref('')
 const expanded = ref('')
 const page = ref(1)
 const { width } = useElementSize(useTemplateRef<HTMLElement>('catalogSection'))
-const pageSize = computed(() => width.value > 0 && width.value < 608 ? 2 : 4)
+const pageSize = computed(() => width.value > 0 && width.value < 672 ? 2 : 4)
 const plans = computed(() => props.catalog?.plans?.data.plans ?? [])
 const products = computed(() => props.catalog?.products?.data ?? [])
 const cards = computed(() => group.value === 'products')
@@ -51,6 +51,13 @@ const syncTime = computed(() => {
   }).format(new Date(time))
 })
 
+// Keep supplier decimals as text. A missing amount is different from a quoted zero.
+function quote(amount?: string | null, currency?: string) {
+  return amount?.trim() ? formatMoney(amount, currency || t('orbitcard.missingCurrency')) : undefined
+}
+const columns = computed(() => cards.value
+  ? ['openCardFee', 'rechargeFee', 'minimum']
+  : ['planCost', 'platformFee'])
 const rows = computed(() => {
   const query = search.value.trim().toLowerCase()
   const matches = (...values: string[]) => values.some(v => v.toLowerCase().includes(query))
@@ -59,7 +66,8 @@ const rows = computed(() => {
       key: product.product_code, name: product.product_code,
       code: [product.network, product.card_type].filter(Boolean).join(' · ') || '—',
       area: regionName(product.issuing_area), extra: 0, stale: false,
-      amount: product.min_initial_amount ?? '—', product,
+      prices: [product.open_card_fee, product.recharge_fee, product.min_initial_amount].map(v => quote(v, product.currency)),
+      product,
     }))
   }
   return plans.value.filter(p => (group.value === 'plans' || group.value === 'service:' + p.service_code)
@@ -71,7 +79,10 @@ const rows = computed(() => {
       key: plan.type, name: plan.name, code: plan.type,
       area: regionName(preferred?.code), extra: regions.length - 1,
       stale: !snapshot || failedRegions.value.has(plan.type),
-      amount: plan.fee_configured ? plan.service_fee ?? '—' : t('orbitcard.unready'),
+      prices: [
+        quote(preferred?.quoted_amount, preferred?.quoted_currency),
+        plan.fee_configured ? quote(plan.service_fee, 'USDT') : undefined,
+      ],
       plan, regions, fetchedAt: snapshot?.fetched_at,
     }
   })
@@ -80,9 +91,11 @@ const pageCount = computed(() => Math.max(1, Math.ceil(rows.value.length / pageS
 const visible = computed(() => rows.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value))
 watch(() => props.catalog, () => {
   if (!groups.value.some(g => g.key === group.value)) group.value = 'plans'
+  if (page.value > pageCount.value) page.value = pageCount.value
+  if (!visible.value.some(row => row.key === expanded.value)) expanded.value = ''
 })
 watch(group, () => { search.value = '' })
-watch([group, search, pageSize, () => props.catalog], () => { page.value = 1; expanded.value = '' })
+watch([group, search, pageSize], () => { page.value = 1; expanded.value = '' })
 watch(page, () => { expanded.value = '' })
 </script>
 
@@ -120,34 +133,47 @@ watch(page, () => { expanded.value = '' })
           <Badge v-if="!catalog.plans.data.enabled" variant="secondary">{{ t('orbitcard.plans') }} · {{ t('orbitcard.disabled') }}</Badge>
           {{ t('orbitcard.regionHint') }}
         </p>
+        <p v-else-if="cards" class="text-xs text-muted-foreground">{{ t('orbitcard.cardPriceHint') }}</p>
         <p v-if="!rows.length" class="py-5 text-center text-sm text-muted-foreground">{{ t(search.trim() ? 'orbitcard.catalogNoMatch' : 'orbitcard.empty') }}</p>
-        <Table v-else class="table-fixed text-xs tabular-nums @max-[38rem]:block">
-          <TableHeader class="@max-[38rem]:sr-only">
+        <Table v-else class="table-fixed text-xs tabular-nums @max-[42rem]:block">
+          <TableHeader class="@max-[42rem]:sr-only">
             <TableRow class="border-none bg-muted/60">
-              <TableHead class="h-9 w-[26%] rounded-l-md">{{ t(cards ? 'orbitcard.product' : 'orbitcard.catalogPlan') }}</TableHead>
-              <TableHead class="h-9 w-[23%]">{{ t(cards ? 'orbitcard.network' : 'orbitcard.catalogCode') }}</TableHead>
-              <TableHead class="h-9">{{ t(cards ? 'orbitcard.issuingRegion' : 'orbitcard.paymentRegion') }}</TableHead>
-              <TableHead class="h-9 w-[19%] text-right">{{ cards ? t('orbitcard.minimum') : t('orbitcard.serviceFee') + ' (USDT)' }}</TableHead>
+              <TableHead class="h-9 w-[24%] rounded-l-md">{{ t(cards ? 'orbitcard.product' : 'orbitcard.catalogPlan') }}</TableHead>
+              <TableHead class="h-9 w-[16%]">{{ t(cards ? 'orbitcard.issuingRegion' : 'orbitcard.paymentRegion') }}</TableHead>
+              <TableHead v-for="key in columns" :key="key" class="h-9 py-2 text-right">
+                {{ t('orbitcard.' + key) }}
+              </TableHead>
               <TableHead class="h-9 w-22 rounded-r-md text-right">{{ t('orbitcard.actions') }}</TableHead>
             </TableRow>
           </TableHeader>
-          <TableBody class="@max-[38rem]:block">
+          <TableBody class="@max-[42rem]:block">
             <template v-for="row in visible" :key="row.key">
-              <TableRow class="wrap-anywhere @max-[38rem]:grid @max-[38rem]:grid-cols-[minmax(0,1fr)_minmax(5rem,38%)] @max-[38rem]:items-center @max-[38rem]:gap-x-2 @max-[38rem]:py-2 @max-[38rem]:[&>td]:p-0">
-                <TableCell class="font-semibold @max-[38rem]:text-sm">{{ row.name }}</TableCell>
-                <TableCell class="font-mono text-muted-foreground @max-[38rem]:col-start-1">{{ row.code }}</TableCell>
-                <TableCell class="@max-[38rem]:col-start-1">
+              <TableRow class="wrap-anywhere @max-[42rem]:grid @max-[42rem]:grid-cols-[minmax(0,1fr)_auto] @max-[42rem]:items-center @max-[42rem]:gap-x-2 @max-[42rem]:gap-y-1.5 @max-[42rem]:py-3 @max-[42rem]:[&>td]:p-0">
+                <TableCell>
+                  <div class="font-semibold @max-[42rem]:text-sm">{{ row.name }}</div>
+                  <div class="mt-0.5 font-mono text-muted-foreground">
+                    <span class="sr-only">{{ t(cards ? 'orbitcard.network' : 'orbitcard.catalogCode') }}</span>
+                    {{ row.code }}
+                  </div>
+                </TableCell>
+                <TableCell class="@max-[42rem]:col-start-1">
                   <span class="flex flex-wrap items-center gap-1">
                     {{ row.area }}
                     <span v-if="row.extra > 0" class="rounded bg-muted px-1.5 text-[11px] text-muted-foreground">+{{ row.extra }}</span>
                     <span v-if="row.stale" class="text-amber-700 dark:text-amber-300">{{ t('orbitcard.regionStale') }}</span>
                   </span>
                 </TableCell>
-                <TableCell class="text-right font-medium @max-[38rem]:col-start-2 @max-[38rem]:row-span-2 @max-[38rem]:row-start-1">
-                  <span class="block text-[11px] font-normal text-muted-foreground @min-[38rem]:hidden">{{ cards ? t('orbitcard.minimum') : t('orbitcard.serviceFee') + ' · USDT' }}</span>
-                  {{ row.amount }}
+                <TableCell v-for="(key, index) in columns" :key="key" :data-quote="key"
+                  class="text-right @max-[42rem]:col-span-full @max-[42rem]:flex @max-[42rem]:justify-between @max-[42rem]:gap-2">
+                  <span class="text-left text-muted-foreground @min-[42rem]:hidden">{{ t('orbitcard.' + key) }}</span>
+                  <span :class="row.prices[index] ? 'font-medium' : 'text-muted-foreground'">
+                    {{ row.prices[index] ?? t('orbitcard.unquoted') }}
+                    <span v-if="key === 'platformFee' && 'plan' in row && !row.plan.fee_configured" class="block text-[11px]">
+                      {{ t('orbitcard.unready') }}
+                    </span>
+                  </span>
                 </TableCell>
-                <TableCell class="text-right @max-[38rem]:col-start-2 @max-[38rem]:row-start-3">
+                <TableCell class="text-right @max-[42rem]:col-start-2 @max-[42rem]:row-start-1">
                   <Button type="button" size="sm" variant="ghost" class="gap-1 px-1"
                     :aria-expanded="expanded === row.key" :data-catalog-detail="row.key"
                     :aria-label="row.name + ' · ' + t(expanded === row.key ? 'orbitcard.collapse' : 'orbitcard.details')"
@@ -157,23 +183,32 @@ watch(page, () => { expanded.value = '' })
                   </Button>
                 </TableCell>
               </TableRow>
-              <TableRow v-if="expanded === row.key" class="bg-muted/35 @max-[38rem]:block">
-                <TableCell :colspan="5" class="p-3 wrap-anywhere @max-[38rem]:block">
+              <TableRow v-if="expanded === row.key" class="bg-muted/35 @max-[42rem]:block">
+                <TableCell :colspan="3 + columns.length" class="p-3 wrap-anywhere @max-[42rem]:block">
                   <div v-if="'plan' in row" class="flex flex-wrap gap-x-5 gap-y-2">
                     <span>{{ t('orbitcard.category') }} · {{ [serviceName(row.plan.service_code), row.plan.category].filter(Boolean).join(' / ') }}</span>
                     <span v-if="row.plan.requires_seat_quantity || row.plan.seat_configuration">{{ t('orbitcard.seats') }} · {{ row.plan.seat_configuration || t('orbitcard.variable') }}</span>
-                    <div class="flex w-full flex-wrap items-center gap-1.5">
-                      {{ t('orbitcard.regions') }}
-                      <span v-if="!row.regions.length">{{ row.stale ? '—' : t('orbitcard.empty') }}</span>
-                      <Badge v-for="region in row.regions" :key="region.code" variant="outline">
-                        {{ regionName(region.code) }} {{ region.code }} {{ region.default ? t('orbitcard.default') : '' }}
-                      </Badge>
+                    <div class="w-full space-y-2">
+                      <span class="text-muted-foreground">{{ t('orbitcard.regions') }} · {{ t('orbitcard.planCost') }}</span>
+                      <span v-if="!row.regions.length"> — {{ t('orbitcard.unquoted') }}</span>
+                      <dl v-else class="grid gap-2 @min-[38rem]:grid-cols-2 @min-[58rem]:grid-cols-3">
+                        <div v-for="region in row.regions" :key="region.code" :data-region="region.code"
+                          class="flex flex-wrap items-center justify-between gap-1.5 rounded-md border bg-card px-2.5 py-2">
+                          <dt class="flex flex-wrap items-center gap-1.5">
+                            {{ regionName(region.code) }} {{ region.code }}
+                            <Badge v-if="region.default" variant="secondary">{{ t('orbitcard.default') }}</Badge>
+                          </dt>
+                          <dd :class="region.quoted_amount ? 'font-medium' : 'text-muted-foreground'">
+                            {{ quote(region.quoted_amount, region.quoted_currency) ?? t('orbitcard.unquoted') }}
+                          </dd>
+                        </div>
+                      </dl>
                     </div>
                     <span v-if="row.fetchedAt" class="text-muted-foreground">{{ t('orbitcard.snapshotAt') }} {{ formatDate(row.fetchedAt) }}</span>
                   </div>
                   <div v-else class="flex flex-wrap gap-x-5 gap-y-2">
                     <span>{{ t('orbitcard.inventory') }} · {{ row.product.remaining_open_card_num ?? '—' }} {{ row.product.open_card_inventory_mode }}</span>
-                    <span>{{ t('orbitcard.retained') }} · {{ row.product.min_retained_balance ?? '—' }}</span>
+                    <span>{{ t('orbitcard.retained') }} · {{ quote(row.product.min_retained_balance, row.product.currency) ?? t('orbitcard.unquoted') }}</span>
                   </div>
                 </TableCell>
               </TableRow>

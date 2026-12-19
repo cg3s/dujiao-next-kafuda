@@ -25,6 +25,13 @@ const writes = computed(() => props.config.enabled && props.config.live_writes &
 const requestAllowed = computed(() => writes.value && props.can('card-operations', 'POST') && props.config.allowed_actions.length > 0)
 const monetary = computed(() => action.value === 'create' || action.value === 'recharge' || action.value === 'refund')
 const amounts = ['fee_amount', 'total_debit_amount', 'credit_amount', 'refunded_amount'] as const
+const hasIssuanceReceipt = (op: CardOperation) => op.action === 'create' && op.status === 'succeeded'
+const issuanceFields = [
+  ['open_card_fee', 'ledgerOpenFee'],
+  ['recharge_fee', 'ledgerRechargeFee'],
+  ['fee_amount', 'ledgerFeeTotal'],
+  ['total_debit_amount', 'total_debit_amount'],
+] as const
 const isID = (id: number) => Number.isSafeInteger(id) && id > 0
 
 // Avoid binary floating point rounding even at the configured limit.
@@ -164,13 +171,22 @@ onMounted(() => reload())
           <div v-if="op.card_id"><dt class="text-xs text-muted-foreground">{{ t('orbitcard.cardId') }}</dt><dd>#{{ op.card_id }}</dd></div>
           <div v-if="op.amount"><dt class="text-xs text-muted-foreground">{{ t('orbitcard.principal') }}</dt><dd class="font-semibold tabular-nums">{{ op.amount }}</dd></div>
           <div v-if="op.order_no"><dt class="text-xs text-muted-foreground">{{ t('orbitcard.upstreamOrder') }}</dt><dd>{{ op.order_no }}</dd></div>
-          <div v-for="key in amounts.filter(k => op[k])" :key="key">
+          <div v-for="key in hasIssuanceReceipt(op) ? [] : amounts.filter(k => op[k])" :key="key">
             <dt class="text-xs text-muted-foreground">{{ t('orbitcard.' + key) }}</dt><dd class="tabular-nums">{{ op[key] }}</dd>
           </div>
           <div><dt class="text-xs text-muted-foreground">{{ t('orbitcard.actor') }}</dt><dd>#{{ op.actor }}</dd></div>
           <div v-if="op.approver"><dt class="text-xs text-muted-foreground">{{ t('orbitcard.approver') }}</dt><dd>#{{ op.approver }}</dd></div>
           <div><dt class="text-xs text-muted-foreground">{{ t('orbitcard.date') }}</dt><dd>{{ formatDate(op.created_at) }}</dd></div>
         </dl>
+        <section v-if="hasIssuanceReceipt(op)" data-issuance-fees class="space-y-2 rounded-lg border p-3">
+          <h3 class="font-medium">{{ t('orbitcard.ledgerFees') }}</h3>
+          <dl class="grid grid-cols-2 gap-3 break-all lg:grid-cols-4">
+            <div v-for="[key, label] in issuanceFields" :key="key">
+              <dt class="text-xs text-muted-foreground">{{ t('orbitcard.' + label) }}</dt>
+              <dd class="tabular-nums" :class="{ 'text-muted-foreground': !op[key] }">{{ op[key] || t('orbitcard.ledgerFeeMissing') }}</dd>
+            </div>
+          </dl>
+        </section>
         <p v-if="op.actor === viewer && op.status === 'awaiting_approval'" class="text-xs text-muted-foreground">{{ t('orbitcard.noSelfReview') }}</p>
         <p v-if="op.next_check_at" class="text-xs text-muted-foreground">{{ t('orbitcard.nextCheck') }} {{ formatDate(op.next_check_at) }}</p>
         <p v-if="needsManualCheck(op)" class="text-sm text-destructive">{{ t('orbitcard.manualCheck') }}</p>

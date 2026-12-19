@@ -16,10 +16,42 @@ type CatalogFailures struct {
 }
 
 type Catalog struct {
+	Cache    CatalogCache        `json:"cache"`
 	Plans    *Snapshot           `json:"plans"`
 	Products *Snapshot           `json:"products"`
 	Regions  map[string]Snapshot `json:"regions"`
 	Failed   CatalogFailures     `json:"failed"`
+}
+
+// Cache policy has a separate revision: changing it must never invalidate
+// merchant snapshots or affect the version used to authorize card operations.
+type CachePolicy struct {
+	PolicyVersion          uint64 `json:"policy_version"`
+	TTLSeconds             int    `json:"ttl_seconds"`
+	RefreshIntervalSeconds int    `json:"refresh_interval_seconds"`
+}
+
+type CatalogRefresh struct {
+	CachePolicy
+	ChangedAt           *time.Time
+	SyncedAt            *time.Time
+	LastAttemptAt       *time.Time
+	RetryAt             *time.Time
+	ConsecutiveFailures int
+	LeaseUntil          *time.Time
+	LeaseSequence       uint64
+	Automatic           bool
+}
+
+type CatalogCache struct {
+	CachePolicy
+	Status        string     `json:"status"`
+	LastAttemptAt *time.Time `json:"last_attempt_at,omitempty"`
+	SyncedAt      *time.Time `json:"synced_at,omitempty"`
+	ExpiresAt     *time.Time `json:"expires_at,omitempty"`
+	NextRefreshAt *time.Time `json:"next_refresh_at,omitempty"`
+	RetryAt       *time.Time `json:"retry_at,omitempty"`
+	Refreshing    bool       `json:"refreshing"`
 }
 
 type SnapshotKey struct {

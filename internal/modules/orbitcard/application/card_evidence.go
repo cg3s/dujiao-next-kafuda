@@ -139,6 +139,12 @@ func applyEvidence(r c.Records, op *d.Operation, res d.CardResult) error {
 					return nil
 				}
 				op.CardID = res.CardID
+				// A total alone cannot identify either fee, including an explicit zero.
+				opening, hasOpening := number(res.OpenCardFee)
+				recharge, hasRecharge := number(res.RechargeFee)
+				if hasOpening && hasRecharge && opening.Add(recharge).Equal(fee) {
+					op.OpenCardFee, op.RechargeFee = res.OpenCardFee, res.RechargeFee
+				}
 			}
 		case "freeze", "unfreeze":
 			if res.CardID != op.CardID {

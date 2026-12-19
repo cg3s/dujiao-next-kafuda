@@ -273,10 +273,13 @@ func createEvidence(in d.CardIntent, w cardReply, raw []byte) (d.CardResult, err
 	if order.TotalDebitAmount != nil {
 		result.TotalDebitAmount = order.TotalDebitAmount.String()
 	}
-	if order.Outcome == d.Succeeded && ((w.Success != nil && string(w.Success) != "true") ||
-		!amountSum(order.OpenCardFee, order.RechargeFee, order.TotalFeeAmount) ||
-		!amountSum(order.InitialAmount, order.TotalFeeAmount, order.TotalDebitAmount)) {
-		return result, nil
+	if order.Outcome == d.Succeeded {
+		if (w.Success != nil && string(w.Success) != "true") ||
+			!amountSum(order.OpenCardFee, order.RechargeFee, order.TotalFeeAmount) ||
+			!amountSum(order.InitialAmount, order.TotalFeeAmount, order.TotalDebitAmount) {
+			return result, nil
+		}
+		result.OpenCardFee, result.RechargeFee = order.OpenCardFee.String(), order.RechargeFee.String()
 	}
 	if order.Outcome == d.Failed && ((w.CardID != nil && *w.CardID != 0) ||
 		(w.Success != nil && string(w.Success) != "false")) {

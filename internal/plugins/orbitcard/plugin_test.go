@@ -130,9 +130,29 @@ func TestCatalogAdminAPI(t *testing.T) {
 	for _, req := range []string{`{}`, `{"version":1}`, `{"version":2,"version":2}`, `{"version":2,"action":"create"}`, `{"version":2,"task_no":"private-fixture"}`} {
 		do(1, "POST", "catalog/sync", req, 400)
 	}
-	if before := do(1, "GET", "catalog?version=2", "", 0); before != `{"plans":null,"products":null,"regions":{},"failed":{"plans":false,"products":false,"regions":[]}}` {
+	before := do(1, "GET", "catalog?version=2", "", 0)
+	var initial d.Catalog
+	if json.Unmarshal([]byte(before), &initial) != nil || initial.Cache.Status != "empty" || initial.Cache.PolicyVersion != 1 ||
+		initial.Cache.TTLSeconds != 3600 || initial.Cache.RefreshIntervalSeconds != -1 || initial.Cache.SyncedAt != nil ||
+		!strings.Contains(before, `"plans":null,"products":null,"regions":{},"failed":{"plans":false,"products":false,"regions":[]}`) {
 		t.Fatal("unexpected initial catalog", before)
 	}
+	const policy = `{"version":2,"policy_version":1,"ttl_seconds":600,"refresh_interval_seconds":120}`
+	do(0, "PUT", "catalog/cache", policy, 401)
+	for _, invalid := range []string{
+		`{}`, strings.Replace(policy, `"version":2`, `"version":1`, 1),
+		strings.Replace(policy, "600", "59", 1), strings.Replace(policy, "600", "86401", 1),
+		strings.Replace(policy, "120", "-2", 1), strings.Replace(policy, "120", "45", 1),
+		strings.Replace(policy, `"ttl_seconds":600,`, "", 1), strings.Replace(policy, "120", "null", 1),
+		strings.Replace(policy, "120", `120,"ttl_seconds":120`, 1), strings.Replace(policy, "120", `120,"max_amount":"2"`, 1),
+	} {
+		do(1, "PUT", "catalog/cache", invalid, 400)
+	}
+	updated := do(1, "PUT", "catalog/cache", policy, 0)
+	if !strings.Contains(updated, `"policy_version":2`) || !strings.Contains(updated, `"refresh_interval_seconds":120`) || strings.Contains(updated, "test-only") {
+		t.Fatal(updated)
+	}
+	do(1, "PUT", "catalog/cache", policy, 400)
 	synced := do(1, "POST", "catalog/sync", `{"version":2}`, 0)
 	if !strings.Contains(synced, `"gpt-plus":{"fetched_at"`) || !strings.Contains(synced, `"product_code":"DEMO"`) || strings.Contains(synced, "test-only") {
 		t.Fatal("unexpected catalog projection")

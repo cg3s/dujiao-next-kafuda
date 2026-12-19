@@ -602,14 +602,14 @@ func TestProductionCardReplayBoundToOriginalApproval(t *testing.T) {
 			t.Error("changed idempotency key or card arguments during recovery")
 		}
 		if f.calls.Load() == 1 {
-			return d.CardResult{Outcome: d.Pending, OrderNo: "TEST-CREATE-1", RetryAfterSeconds: 20}, nil
+			return d.CardResult{Outcome: d.Pending, OrderNo: "TEST-CREATE-1", RetryAfterSeconds: 20, OpenCardFee: "0.40", RechargeFee: "0.10", FeeAmount: "0.50"}, nil
 		}
-		return d.CardResult{Outcome: d.Succeeded, OrderNo: "TEST-CREATE-1", CardID: 80, FeeAmount: "0.50", TotalDebitAmount: "20.50"}, nil
+		return d.CardResult{Outcome: d.Succeeded, OrderNo: "TEST-CREATE-1", CardID: 80, OpenCardFee: "0.50000000", RechargeFee: "0.00000000", FeeAmount: "0.50", TotalDebitAmount: "20.50"}, nil
 	}
 	pending, err := s.ReviewCard(ctx, 2, v, o.ID, "approve")
 	readCheck(t, err)
-	if pending.Status != d.Processing || pending.CardID != 0 {
-		t.Fatal("processing issued a card")
+	if pending.Status != d.Processing || pending.CardID != 0 || pending.OpenCardFee != "" || pending.RechargeFee != "" {
+		t.Fatal("processing issued a card or recorded unsettled fees")
 	}
 	if _, err = s.ReviewCard(ctx, 2, v, o.ID, "replay"); err == nil {
 		t.Fatal("replayed before retry lower bound")
@@ -628,13 +628,18 @@ func TestProductionCardReplayBoundToOriginalApproval(t *testing.T) {
 	if done.Status != d.OperationSucceeded || done.CardID != 80 || f.calls.Load() != 2 {
 		t.Fatal("missing original card result")
 	}
+	receipt, err := json.Marshal(opLoad(t, db, o.ID))
+	readCheck(t, err)
+	if !strings.Contains(string(receipt), `"open_card_fee":"0.50000000"`) || !strings.Contains(string(receipt), `"recharge_fee":"0.00000000"`) {
+		t.Fatal("lost the final fee breakdown or explicit zero after replay")
+	}
 	next := opAsk(t, s, opRequest(v, "create"))
 	f.execute = func(context.Context, d.CardIntent) (d.CardResult, error) {
-		return d.CardResult{Outcome: d.Succeeded, OrderNo: "TEST-CREATE-2", CardID: 80, FeeAmount: "0.50", TotalDebitAmount: "20.50"}, nil
+		return d.CardResult{Outcome: d.Succeeded, OrderNo: "TEST-CREATE-2", CardID: 80, OpenCardFee: "0.40", RechargeFee: "0.10", FeeAmount: "0.50", TotalDebitAmount: "20.50"}, nil
 	}
 	duplicate, err := s.ReviewCard(ctx, 2, v, next.ID, "approve")
 	readCheck(t, err)
-	if duplicate.Status != d.Uncertain || duplicate.CardID != 0 {
-		t.Fatal("card id assigned to two create operations")
+	if duplicate.Status != d.Uncertain || duplicate.CardID != 0 || duplicate.OpenCardFee != "" || duplicate.RechargeFee != "" {
+		t.Fatal("card id or fees assigned to two create operations")
 	}
 }

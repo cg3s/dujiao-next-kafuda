@@ -71,8 +71,12 @@ func (r *reader) Regions(ctx context.Context, plan string) ([]domain.Region, err
 		return nil, invalidRead()
 	}
 	var data struct {
-		Type    string          `json:"plan_type"`
-		Regions []domain.Region `json:"payment_regions"`
+		Type    string `json:"plan_type"`
+		Regions []struct {
+			Code    string          `json:"code"`
+			Default bool            `json:"default"`
+			Payment json.RawMessage `json:"payment"`
+		} `json:"payment_regions"`
 	}
 	if err := r.read(ctx, "getSubscriptionPaymentRegions", readInput{PlanType: plan}, &data); err != nil {
 		return nil, err
@@ -82,9 +86,18 @@ func (r *reader) Regions(ctx context.Context, plan string) ([]domain.Region, err
 	}
 	seen := make(map[string]bool)
 	out := make([]domain.Region, 0, len(data.Regions))
-	for _, region := range data.Regions {
+	for _, row := range data.Regions {
+		region := domain.Region{Code: row.Code, Default: row.Default}
 		if !readerRegion.MatchString(region.Code) {
 			return nil, invalidData()
+		}
+		// The current contract only guarantees code/default. Accept an
+		// explicit payment pair on this exact row if supplied. Never guess
+		// from a bare amount, account points, plan name or order history.
+		var payment domain.Payment
+		if len(row.Payment) > 0 && json.Unmarshal(row.Payment, &payment) == nil {
+			region.QuotedAmount = payment.Amount.String()
+			region.QuotedCurrency = payment.Currency
 		}
 		if !seen[region.Code] {
 			out = append(out, region)

@@ -35,7 +35,19 @@ func (s *Service) Catalog(ctx context.Context, actor uint, version uint64) (d.Ca
 	if current.Version != version {
 		return d.Catalog{}, d.ErrConflict
 	}
-	return catalogView(rows)
+	view, err := catalogView(rows)
+	if err != nil {
+		return d.Catalog{}, err
+	}
+	p := catalogPolicy(current)
+	for i := range rows {
+		if rows[i].Resource == "catalog" {
+			inheritMarker(&p, &rows[i], version)
+			break
+		}
+	}
+	view.Cache = cacheStatus(p, view, s.now())
+	return view, nil
 }
 
 func catalogView(rows []d.StoredSnapshot) (d.Catalog, error) {
@@ -100,22 +112,40 @@ func (s *Service) SyncCatalog(ctx context.Context, actor uint, version uint64) (
 	if err != nil {
 		return d.Catalog{}, err
 	}
+	if cfg.Version != version {
+		return d.Catalog{}, d.ErrConflict
+	}
+	if err := s.syncCatalog(ctx, cfg, false); err != nil {
+		return d.Catalog{}, err
+	}
+	return s.Catalog(ctx, actor, version)
+}
+
+func (s *Service) syncCatalog(ctx context.Context, cfg d.Settings, auto bool) (err error) {
+	version := cfg.Version
 	reader, scope, err := s.forSettings(cfg).selectReader(cfg, version)
 	if err != nil {
-		return d.Catalog{}, err
+		return err
 	}
 	if !s.syncing.CompareAndSwap(false, true) {
-		return d.Catalog{}, d.ErrBusy
+		return d.ErrBusy
 	}
 	defer s.syncing.Store(false)
-	seq, err := s.reserveSnapshot(ctx, version)
+	seq, err := s.claimCatalog(ctx, version, auto)
 	if err != nil {
-		return d.Catalog{}, err
+		return err
 	}
 
 	// Keep time for the commit and readback within the admin client's timeout.
 	fetchCtx, cancel := context.WithTimeout(ctx, 40*time.Second)
 	defer cancel()
+	var backoff time.Duration
+	defer func() {
+		if err != nil {
+			s.releaseCatalog(ctx, version, seq, backoff)
+		}
+	}()
+	var mu sync.Mutex
 	fetch := func(resource, plan string) *d.StoredSnapshot {
 		key, err := d.NewSnapshotKey(scope, cfg.Mode, resource, plan)
 		if err != nil || fetchCtx.Err() != nil {
@@ -125,6 +155,9 @@ func (s *Service) SyncCatalog(ctx context.Context, actor uint, version uint64) (
 		if _, err := s.fetchSnapshot(fetchCtx, reader, &entry); err != nil {
 			var failure c.ReadError
 			if errors.As(err, &failure) && (failure.Category() == "rate_limited" || failure.RetryDelay() > 0) {
+				mu.Lock()
+				backoff = max(backoff, time.Minute, failure.RetryDelay())
+				mu.Unlock()
 				cancel()
 			}
 			return nil
@@ -159,10 +192,11 @@ func (s *Service) SyncCatalog(ctx context.Context, actor uint, version uint64) (
 			}
 			current, err := s.store.Settings(ctx)
 			if err != nil {
-				return d.Catalog{}, err
+				return err
 			}
-			if current.Version != version {
-				return d.Catalog{}, d.ErrConflict
+			if current.Version != version || current.CatalogRefresh.LeaseSequence != seq ||
+				(auto && catalogPolicy(current).RefreshIntervalSeconds == manualCatalog) {
+				return d.ErrConflict
 			}
 			n := min(3, len(remaining))
 			batch := make([]*d.StoredSnapshot, n)
@@ -181,8 +215,5 @@ func (s *Service) SyncCatalog(ctx context.Context, actor uint, version uint64) (
 		}
 	}
 	entries[0].FetchedAt = s.now().Truncate(time.Microsecond)
-	if err := s.saveSnapshots(ctx, version, entries); err != nil {
-		return d.Catalog{}, err
-	}
-	return s.Catalog(ctx, actor, version)
+	return s.publishCatalog(ctx, version, entries, backoff)
 }

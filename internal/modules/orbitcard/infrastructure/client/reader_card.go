@@ -48,6 +48,7 @@ func (r *reader) Products(ctx context.Context) ([]domain.CardProduct, error) {
 	seen := make(map[string]bool)
 	for _, p := range data.List {
 		if !readerID.MatchString(p.ProductCode) || seen[p.ProductCode] ||
+			(p.Currency != "" && p.Currency != "USDT" && !readerCurrency.MatchString(p.Currency)) ||
 			!validLabel(p.CardType) || !validLabel(p.Network) || !validLabel(p.IssuingArea) ||
 			(p.OpenCardInventoryMode != "" && !readerID.MatchString(p.OpenCardInventoryMode)) ||
 			(p.RemainingOpenCardNum != nil && *p.RemainingOpenCardNum < 0) {

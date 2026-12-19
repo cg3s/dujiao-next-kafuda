@@ -82,8 +82,12 @@ func TestOperatorExplicitCreateReplay(t *testing.T) {
 	if err != nil || count != 1 || pending.OrderNo != "ORD-7" || pending.Outcome != d.Pending || pending.CardID != 0 || pending.RetryAfterSeconds != 5 {
 		t.Fatal("pending result lost identity or was retried")
 	}
+	if pending.OpenCardFee != "" || pending.RechargeFee != "" {
+		t.Fatal("pending result exposed unsettled fees as charged")
+	}
 	success, err := op.Execute(t.Context(), intent)
 	if err != nil || count != 2 || success.OrderNo != pending.OrderNo || success.Outcome != d.Succeeded || success.CardID != 7 ||
+		success.OpenCardFee != "1.00000000" || success.RechargeFee != "0.20000000" ||
 		success.FeeAmount != "1.20000000" || success.TotalDebitAmount != "21.20000000" {
 		t.Fatal("invalid create evidence")
 	}
@@ -112,6 +116,9 @@ func TestOperatorCreateStatusAndRetryFloor(t *testing.T) {
 		result, err := op.Execute(t.Context(), intent)
 		if err != nil || result.Outcome != tc.want || result.RetryAfterSeconds != tc.wait || result.RefundedAmount != "" {
 			t.Fatal("incorrect creation outcome, retry floor or inferred refund", err)
+		}
+		if tc.want != d.Succeeded && (result.OpenCardFee != "" || result.RechargeFee != "") {
+			t.Fatal("unconfirmed card creation exposed a fee breakdown")
 		}
 	}
 }
@@ -164,6 +171,8 @@ func TestOperatorRejectsUnprovenOutcomes(t *testing.T) {
 		{"create", `{` + testCreateData + `,"status":"processing","completed":true,"card_id":7}`},
 		{"create", `{` + testCreateData + `,"status":"future","card_id":7}`},
 		{"create", `{` + testCreateData + `,"status":"failed","card_id":7}`},
+		{"create", `{` + testCreateData + `,"status":"success","card_id":7,"items":[]}`},
+		{"create", `{` + strings.Replace(testCreateData, `"recharge_fee":"0.20000000",`, "", 1) + `,"status":"success","card_id":7}`},
 		{"create", `{` + strings.Replace(testCreateData, "21.20000000", "21.20000001", 1) + `,"status":"success","card_id":7}`},
 		{"create", `{` + strings.Replace(testCreateData, "1.00000000", "1.00000001", 1) + `,"status":"success","card_id":7}`},
 		{"create", `{` + strings.Replace(testCreateData, "DEMO", "ANOTHER", 1) + `,"status":"success","card_id":7}`},
@@ -195,6 +204,9 @@ func TestOperatorRejectsUnprovenOutcomes(t *testing.T) {
 			got, err := op.Execute(t.Context(), in)
 			if got.Outcome == d.Succeeded || got.Outcome == d.Failed || (tc.action == "create" && got.CardID != 0) {
 				t.Fatal("unverified evidence became a terminal result", err)
+			}
+			if got.OpenCardFee != "" || got.RechargeFee != "" {
+				t.Fatal("unverified evidence exposed a fee breakdown")
 			}
 		})
 	}

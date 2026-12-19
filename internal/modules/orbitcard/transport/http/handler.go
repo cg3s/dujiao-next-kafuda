@@ -36,6 +36,7 @@ func Routes() []Route {
 		add("GET", key, "integration")
 	}
 	add("PUT", "config", "integration")
+	add("PUT", "catalog/cache", "integration")
 	for _, key := range []string{"orders/verify", "card-operations", "card-operations/:id/reconcile", "catalog/sync"} {
 		add("POST", key, "integration")
 	}
@@ -75,6 +76,15 @@ func dispatch(ctx *gin.Context, s *app.Service, actor uint, name string) (any, e
 			return nil, d.ErrInvalid
 		}
 		return s.Configure(c, actor, in)
+	case "catalog/cache":
+		var in struct {
+			Version uint64 `json:"version"`
+			d.CachePolicy
+		}
+		if !decode(ctx, &in, "version", "policy_version", "ttl_seconds", "refresh_interval_seconds") || in.Version == 0 {
+			return nil, d.ErrInvalid
+		}
+		return s.ConfigureCatalogCache(c, actor, in.Version, in.CachePolicy)
 	case "catalog/sync":
 		var in struct {
 			Version uint64 `json:"version"`

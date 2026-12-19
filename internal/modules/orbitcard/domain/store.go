@@ -35,8 +35,9 @@ type Settings struct {
 	CardPolicy             string   `json:"-"`
 	Scope                  string   `json:"-"`
 	NextOrder              uint
-	NextSnapshot           uint64   `json:"-"`
-	Book                   CardBook `gorm:"serializer:json;type:json" json:"-"`
+	NextSnapshot           uint64         `json:"-"`
+	CatalogRefresh         CatalogRefresh `gorm:"serializer:json;type:json" json:"-"`
+	Book                   CardBook       `gorm:"serializer:json;type:json" json:"-"`
 }
 
 func (Settings) TableName() string { return "orbitcard_settings" }

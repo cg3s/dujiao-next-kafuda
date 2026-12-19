@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
+import { useIntervalFn, useTimestamp } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import {
   ArrowRightLeft, Cable, ChevronDown, ClipboardCheck, CreditCard, Layers, ListOrdered,
@@ -12,13 +13,14 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import {
-  cardActions, orbit, type CardAction, type OrbitBalance, type OrbitCatalog, type OrbitConfig, type OrbitPanel,
+  cardActions, orbit, type CardAction, type OrbitBalance, type OrbitCachePolicy, type OrbitCatalog, type OrbitConfig, type OrbitPanel,
   type OrbitSettings, type OrbitSnapshot,
 } from '@/api/orbitcard'
 import { useAdminAuthStore } from '@/stores/auth'
 import { notifyError, notifySuccess } from '@/utils/notify'
 import { formatDate } from '@/utils/format'
 import OrbitCardCatalog from './components/OrbitCardCatalog.vue'
+import OrbitCardCatalogCache from './components/OrbitCardCatalogCache.vue'
 import OrbitCardRead from './components/OrbitCardRead.vue'
 import OrbitCardLedger from './components/OrbitCardLedger.vue'
 
@@ -87,6 +89,10 @@ const available = computed(() => {
   return (integer ?? '').replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (fraction ? '.' + fraction : '')
 })
 const canSync = computed(() => can('catalog') && can('catalog/sync', 'POST'))
+const canEditCache = computed(() => can('catalog') && can('catalog/cache', 'PUT'))
+const now = useTimestamp({ interval: 1000 })
+const cooling = computed(() => !!catalog.value?.cache?.retry_at && Date.parse(catalog.value.cache.retry_at) > now.value)
+const syncBlocked = computed(() => !canRead.value || cooling.value || catalog.value?.cache?.refreshing)
 
 const run: OrbitPanel['run'] = async operation => {
   if (busy.value) return
@@ -191,7 +197,7 @@ const testConnection = () => run(async () => {
   }
 })
 const sync = () => run(async () => {
-  if (!canRead.value || !config.value || !canSync.value) return
+  if (syncBlocked.value || !config.value || !canSync.value) return
   syncing.value = true
   try {
     const result = await orbit.syncCatalog(config.value.version)
@@ -204,6 +210,37 @@ const sync = () => run(async () => {
     syncing.value = false
   }
 })
+const saveCache = (policy: OrbitCachePolicy) => run(async () => {
+  if (!canEditCache.value || !canRead.value || !config.value || policy.policy_version !== catalog.value?.cache?.policy_version) return
+  catalog.value = await orbit.saveCatalogCache(config.value.version, policy)
+  notifySuccess(t('orbitcard.cacheSaved'))
+})
+const reloadCache = () => run(async () => {
+  if (!can('catalog') || !config.value?.enabled || !config.value.read_ready) return
+  catalog.value = await orbit.catalog(config.value.version)
+})
+
+// Only observe local snapshots when a scheduled update may have happened.
+// A late response must never overwrite a manual sync, a policy save or a new connection.
+let checking = false
+useIntervalFn(async () => {
+  const previous = catalog.value
+  const cache = previous?.cache
+  if (checking || busy.value || notice.value || active.value !== 'settings' || document.hidden ||
+      !config.value || !canRead.value || !can('catalog') || !cache) return
+  const due = (time?: string) => !!time && Date.parse(time) <= Date.now()
+  if (!cache.refreshing && !due(cache.next_refresh_at) && !due(cache.retry_at) &&
+      !(cache.status === 'fresh' && due(cache.expires_at))) return
+  checking = true
+  try {
+    const latest = await orbit.catalog(config.value.version)
+    if (!busy.value && catalog.value === previous) catalog.value = latest
+  } catch {
+    if (!busy.value && catalog.value === previous) notice.value = true
+  } finally {
+    checking = false
+  }
+}, 30_000)
 onMounted(reload)
 </script>
 
@@ -221,7 +258,7 @@ onMounted(reload)
           :disabled="busy || !canRead" @click="testConnection">
           <PlugZap />{{ t('orbitcard.testConnection') }}
         </Button>
-        <Button v-if="canSync" size="sm" variant="outline" data-sync :disabled="busy || !canRead" @click="sync">
+        <Button v-if="canSync" size="sm" variant="outline" data-sync :disabled="busy || syncBlocked" @click="sync">
           <RefreshCw :class="{ 'animate-spin': syncing }" />{{ t(syncing ? 'orbitcard.syncing' : 'orbitcard.syncCatalog') }}
         </Button>
         <Button v-if="can('config', 'PUT')" size="sm" data-save :disabled="!editable || !dirty || invalid" @click="save">
@@ -375,7 +412,11 @@ onMounted(reload)
             </p>
           </div>
         </section>
-        <OrbitCardCatalog v-if="can('catalog')" :catalog="catalog" :busy="busy" :enabled="config.enabled" />
+        <template v-if="can('catalog')">
+          <OrbitCardCatalogCache :cache="catalog?.cache" :busy="busy" :pending="dirty" :cooling="cooling"
+            :ready="config.enabled && config.read_ready" :editable="canEditCache" @reload="reloadCache" @save="saveCache" />
+          <OrbitCardCatalog v-if="config.enabled && config.read_ready" :catalog="catalog" :busy="busy" :enabled="config.enabled" />
+        </template>
       </template>
       <template v-else-if="active === 'ledger'">
         <p v-if="!config.read_ready" class="text-sm text-muted-foreground">{{ t('orbitcard.setupRequired') }}</p>

@@ -15,6 +15,7 @@ type CardIntent struct {
 type CardResult struct {
 	Outcome                                                            Outcome
 	OrderNo, FeeAmount, TotalDebitAmount, CreditAmount, RefundedAmount string
+	OpenCardFee, RechargeFee                                           string
 	CardID                                                             int64
 	RetryAfterSeconds                                                  int
 }
@@ -46,6 +47,8 @@ type Operation struct {
 	Status           string     `json:"status"`
 	OrderNo          string     `json:"order_no"`
 	FeeAmount        string     `json:"fee_amount"`
+	OpenCardFee      string     `json:"open_card_fee,omitempty"`
+	RechargeFee      string     `json:"recharge_fee,omitempty"`
 	TotalDebitAmount string     `json:"total_debit_amount"`
 	CreditAmount     string     `json:"credit_amount"`
 	RefundedAmount   string     `json:"refunded_amount"`
