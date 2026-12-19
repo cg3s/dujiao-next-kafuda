@@ -2302,9 +2302,9 @@
   },
   "chatgptBilling": {
     "title": "报销凭证",
-    "description": "登录本次充值的 ChatGPT 账号，在「发票」中按账期查找。",
+    "description": "登录本次充值的 ChatGPT 账号，在「账单」中按账期查找报销凭证。",
     "open": "查看官方账单",
-    "help": "找不到发票？",
+    "help": "找不到账单？",
     "hint": "请先核对登录账号，再点「查看全部」。如果通过 Apple App Store 或 Google Play 订阅，请在对应商店查看购买记录。"
   },
   "directPurchase": {

@@ -74,6 +74,8 @@ test('checkout invoice details and order invoice downloads', { timeout: 20_000 }
       }).use(createPinia()).use(i18n))
       const html = await render(success, true)
       assert.match(html, /报销凭证/)
+      assert.match(html, /找不到账单？/)
+      assert.doesNotMatch(html, /发票/)
       assert.match(html, /href="https:\/\/chatgpt\.com\/settings\/billing"[^>]*target="_blank"[^>]*rel="noopener noreferrer"/)
       assert.doesNotMatch(await render(success, false), /settings\/billing/)
       assert.doesNotMatch(await render('refunded', true), /settings\/billing/)
