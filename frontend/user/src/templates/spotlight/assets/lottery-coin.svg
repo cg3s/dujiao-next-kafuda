@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 82 76">
+  <defs>
+    <linearGradient id="pl-ribbon" x2=".3" y2="1"><stop stop-color="#fff8bf"/><stop offset=".55" stop-color="#ffd457"/><stop offset="1" stop-color="#ffab29"/></linearGradient>
+  </defs>
+  <circle cx="40" cy="40" r="26" fill="#f69431"/><circle cx="40" cy="36" r="26" fill="url(#pl-ribbon)"/><circle cx="40" cy="36" r="20" fill="#ffbf39" stroke="#f4a02c" stroke-width="2"/>
+  <path d="m31 26 9 11 9-11m-9 11v12m-8-12h16m-16 6h16" stroke="#fffbce" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <path transform="translate(56 5) scale(0.9)" fill="#ffe89b" d="m10 0 2.6 7.4L20 10l-7.4 2.6L10 20l-2.6-7.4L0 10l7.4-2.6Z"/>
+</svg>

@@ -2982,6 +2982,16 @@
   },
   "lottery": {
     "navLabel": "幸運抽獎",
+    "ticket": {
+      "remaining": "還可抽 {count} 次",
+      "guest": "登入後參與",
+      "empty": "暫無抽獎機會",
+      "enter": "去抽獎",
+      "view": "看獎池",
+      "earn": "取得機會",
+      "back": "返回",
+      "cost": "每次抽獎消耗 1 次機會"
+    },
     "orderReward": "本筆訂單贈送的抽獎機會還剩 {count} 次",
     "badge": "下單有禮 · 幸運九宮格",
     "emptyTitle": "目前暫無進行中的抽獎活動",

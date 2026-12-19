@@ -45,11 +45,21 @@ test('the lottery has a single entry independent of promotions, with a badge onl
         const entries = spotlightMenuEntries({ ...defaults, desktop, hasOffers, lotteryChances })
         assert.equal(entries.headerLottery, desktop && lotteryChances !== null)
         assert.equal(entries.menuLottery, !desktop && lotteryChances !== null)
+        assert.equal(entries.menuDraws, desktop ? 0 : lotteryChances ?? 0)
         assert.equal(entries.lotteryBadge, lotteryChances === 100 ? '99+' : lotteryChances ? '3' : '')
       }
     }
   }
   assert.equal(isExtraMenuLink('/lottery/'), false)
+})
+
+test('the mobile ticket uses the full chance count and only prompts for usable draws', () => {
+  const mobile = { ...defaults, desktop: false, hasOffers: false }
+  assert.equal(spotlightMenuEntries(mobile).menuLottery, false)
+  for (const lotteryChances of [undefined, null, 0, -1, NaN, 0.5]) {
+    assert.equal(spotlightMenuEntries({ ...mobile, lotteryChances }).menuDraws, 0)
+  }
+  assert.equal(spotlightMenuEntries({ ...mobile, lotteryChances: 120 }).menuDraws, 120)
 })
 
 test('account routes cannot reappear as separate menu rows', () => {

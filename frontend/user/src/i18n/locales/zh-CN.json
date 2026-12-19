@@ -2982,6 +2982,16 @@
   },
   "lottery": {
     "navLabel": "幸运抽奖",
+    "ticket": {
+      "remaining": "还可抽 {count} 次",
+      "guest": "登录后参与",
+      "empty": "暂无抽奖机会",
+      "enter": "去抽奖",
+      "view": "看奖池",
+      "earn": "获取机会",
+      "back": "返回",
+      "cost": "每次抽奖消耗 1 次机会"
+    },
     "orderReward": "本单赠送的抽奖机会还剩 {count} 次",
     "badge": "下单有礼 · 幸运九宫格",
     "emptyTitle": "当前暂无进行中的抽奖活动",

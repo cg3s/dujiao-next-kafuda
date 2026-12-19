@@ -2,7 +2,7 @@
 import { computed, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  ArrowRight, ArrowUpRight, ChevronDown, ChevronRight, FileText, Gift, Headphones, Languages,
+  ArrowRight, ArrowUpRight, ChevronDown, ChevronRight, FileText, Headphones, Languages,
   LayoutGrid, LogOut, Menu, MessagesSquare, Moon, ShoppingBag, TicketPercent, X,
 } from 'lucide-vue-next'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -11,9 +11,10 @@ import { useAppStore } from '../../../stores/app'
 import { useUserAuthStore } from '../../../stores/userAuth'
 import { useTicketStore } from '../../../stores/ticket'
 import { useTheme } from '../../../utils/theme'
+import lotteryGift from '../assets/lottery-gift.svg'
 import { isExtraMenuLink, spotlightMenuName, type spotlightMenuEntries } from '../utils/spotlightMenu'
 
-defineProps<{
+const props = defineProps<{
   entries: ReturnType<typeof spotlightMenuEntries>
   cartCount: number
   chatAvailable: boolean
@@ -33,6 +34,12 @@ const languageName = (code: string) => t('spotlight.nav.languages.' + code)
 const accountName = computed(() => auth.isAuthenticated
   ? spotlightMenuName(auth.user) || t('spotlight.nav.member')
   : t('spotlight.nav.guest'))
+const canDraw = computed(() => auth.isAuthenticated && props.entries.menuDraws > 0)
+const lotteryCaption = computed(() => {
+  if (!auth.isAuthenticated) return t('lottery.ticket.guest')
+  const count = props.entries.menuDraws
+  return count ? t('lottery.ticket.remaining', { count }, count) : t('lottery.ticket.empty')
+})
 
 const trigger = useTemplateRef('trigger')
 
@@ -52,11 +59,17 @@ function logout() {
     <PopoverTrigger as-child>
       <button
         ref="trigger" type="button" class="sp-menu-trigger"
-        :aria-label="open ? t('common.close') : t('navbar.more')"
+        :aria-label="open ? t('common.close') : canDraw ? [t('navbar.more'), t('lottery.navLabel'), lotteryCaption].join(' · ') : t('navbar.more')"
       >
         <template v-if="entries.desktop">
           <span class="sp-menu-avatar" aria-hidden="true" />
           <ChevronDown class="size-3.5 transition-transform" :class="{ 'rotate-180': open }" />
+        </template>
+        <template v-else-if="canDraw">
+          <span class="sp-menu-avatar sp-menu-draw-hint" aria-hidden="true">
+            <img :src="lotteryGift" alt="" />
+          </span>
+          <X v-if="open" class="absolute size-[22px]" aria-hidden="true" />
         </template>
         <component :is="open ? X : Menu" v-else class="size-[22px]" />
       </button>
@@ -89,6 +102,20 @@ function logout() {
           <ArrowRight class="size-4 shrink-0 text-[var(--menu-link)]" />
         </RouterLink>
 
+        <RouterLink
+          v-if="entries.menuLottery" to="/lottery" class="sp-menu-lottery"
+          @click="open = false"
+        >
+          <img :src="lotteryGift" alt="" />
+          <span class="min-w-0">
+            <strong>{{ t('lottery.navLabel') }}</strong>
+            <span class="sp-lottery-caption tabular-nums">{{ lotteryCaption }}</span>
+          </span>
+          <span class="sp-lottery-stub">
+            <span>{{ t(canDraw ? 'lottery.ticket.enter' : 'lottery.ticket.view') }}<ChevronRight aria-hidden="true" /></span>
+          </span>
+        </RouterLink>
+
         <nav :aria-label="t('spotlight.nav.groupServices')">
           <RouterLink v-if="entries.menuProducts" to="/products" class="sp-menu-line" @click="open = false">
             <LayoutGrid />{{ t('spotlight.nav.allProducts') }}<ChevronRight />
@@ -104,13 +131,6 @@ function logout() {
           <RouterLink v-if="entries.menuOffers" to="/promotions" class="sp-menu-line" @click="open = false">
             <TicketPercent />{{ t('spotlight.promotions.title') }}
             <span class="sp-menu-live">{{ t('spotlight.nav.ongoing') }}</span>
-            <ChevronRight />
-          </RouterLink>
-          <RouterLink v-if="entries.menuLottery" to="/lottery" class="sp-menu-line" @click="open = false">
-            <Gift class="text-[var(--menu-link)]!" aria-hidden="true" />{{ t('lottery.navLabel') }}
-            <span v-if="entries.lotteryBadge" class="sp-menu-count tabular-nums">
-              <span class="sr-only">{{ t('lottery.remainingChances') }}</span>{{ entries.lotteryBadge }}
-            </span>
             <ChevronRight />
           </RouterLink>
           <RouterLink v-if="tickets.visible" to="/me/tickets" class="sp-menu-line" @click="open = false">
@@ -161,6 +181,7 @@ function logout() {
 <!-- PopoverContent is teleported to body. Keep selectors local to the Spotlight menu. -->
 <style>
 .sp-menu-trigger {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -178,6 +199,25 @@ function logout() {
   border-radius: 50%;
   background: radial-gradient(circle at 50% 38%, #6889f2 22%, transparent 24%),
     radial-gradient(ellipse 48% 40% at 50% 99%, #3c60d9 95%, transparent 100%), #d9e6ff;
+}
+.sp-menu-draw-hint { position: relative; }
+.sp-menu-draw-hint img {
+  position: absolute;
+  width: 28px;
+  top: -8px;
+  right: -8px;
+  filter: drop-shadow(0 1px 1px var(--sp-bg-surface));
+  transform-origin: 50% 85%;
+}
+/* Keep the hint mounted so closing the menu doesn't replay the animation. */
+.sp-menu-trigger[aria-expanded=true] .sp-menu-draw-hint { visibility: hidden; }
+@media (prefers-reduced-motion: no-preference) {
+  .sp-menu-draw-hint img { animation: sp-draw-hop .72s .3s ease-in-out 2; }
+}
+@keyframes sp-draw-hop {
+  0%, 80%, 100% { transform: none; }
+  30% { transform: translateY(-4px) rotate(-14deg); }
+  58% { transform: translateY(1px) rotate(8deg); }
 }
 .sp-menu {
   --menu-link: #3456cb;
@@ -206,6 +246,58 @@ function logout() {
     linear-gradient(120deg, color-mix(in srgb, var(--menu-tint) 55%, var(--sp-bg-surface)), var(--menu-tint));
 }
 .sp-menu-account .sp-menu-avatar { box-shadow: 0 0 0 2px var(--sp-bg-surface); }
+.sp-menu-lottery {
+  display: grid;
+  grid-template-columns: clamp(52px, 17vw, 66px) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  min-height: 75px;
+  margin-top: 10px;
+  padding: 0 10px 0 5px;
+  border-radius: 14px;
+  background: linear-gradient(115deg, color-mix(in srgb, var(--sp-bg-surface) 89%, #7864ff), var(--menu-tint));
+  color: var(--sp-ink);
+  overflow: hidden;
+}
+.sp-menu-lottery > img { width: 100%; }
+.sp-menu-lottery strong { font-size: 15px; }
+.sp-lottery-caption { display: block; margin-top: 3px; font-size: 12px; color: var(--menu-link); overflow-wrap: anywhere; }
+.sp-lottery-stub {
+  position: relative;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  padding-left: 11px;
+  border-left: 1px dashed color-mix(in srgb, var(--menu-link) 25%, transparent);
+}
+.sp-lottery-stub::before, .sp-lottery-stub::after {
+  content: '';
+  position: absolute;
+  left: -7.5px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--sp-bg-surface);
+}
+.sp-lottery-stub::before { top: -7px; }
+.sp-lottery-stub::after { bottom: -7px; }
+.sp-lottery-stub > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 73px;
+  min-height: 33px;
+  padding: 5px 9px;
+  color: white;
+  background: #5156d9;
+  border-radius: 22px;
+  box-shadow: 0 3px 6px #514ed023;
+  font-size: 12px;
+  font-weight: 650;
+}
+.sp-lottery-stub svg { width: 13px; height: 13px; }
+.sp-menu-lottery:active .sp-lottery-stub > span { background: #4246c0; }
 .sp-menu-body nav { padding-block: 7px; }
 .sp-menu-line {
   display: flex;

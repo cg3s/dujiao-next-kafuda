@@ -2982,6 +2982,16 @@
   },
   "lottery": {
     "navLabel": "Lucky Draw",
+    "ticket": {
+      "remaining": "{count} draw left | {count} draws left",
+      "guest": "Sign in to play",
+      "empty": "No draws left",
+      "enter": "Play",
+      "view": "Prizes",
+      "earn": "Earn draws",
+      "back": "Back",
+      "cost": "Each draw uses one chance"
+    },
     "orderReward": "You have {count} draw left from this order | You have {count} draws left from this order",
     "badge": "Order & Win · Lucky 9-Grid",
     "emptyTitle": "No Active Lucky Draw Right Now",

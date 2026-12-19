@@ -3,8 +3,10 @@ import TicketServiceAction from '@/components/ticket/TicketServiceAction.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
+import { useMediaQuery } from '@vueuse/core'
 import {
   Check,
+  ChevronLeft,
   Copy,
   Gift,
   KeyRound,
@@ -28,12 +30,25 @@ import type {
 import { useAppStore } from '../stores/app'
 import { useUserAuthStore } from '../stores/userAuth'
 import { useLotteryEntry } from '../composables/useLotteryEntry'
+import { getActiveTemplate } from '../templates/registry'
+import giftArt from '../templates/spotlight/assets/lottery-gift.svg'
+import coinArt from '../templates/spotlight/assets/lottery-coin.svg'
+import couponArt from '../templates/spotlight/assets/lottery-coupon.svg'
 
 const { t, locale } = useI18n()
 const router = useRouter()
 const appStore = useAppStore()
 const userAuthStore = useUserAuthStore()
 const lotteryEntry = useLotteryEntry()
+const narrow = useMediaQuery('(max-width: 1023px)')
+const mobileSpotlight = computed(() => narrow.value && getActiveTemplate() === 'spotlight')
+const rulesDialog = ref<HTMLDialogElement | null>(null)
+const prizeArt = { wallet_balance: coinArt, coupon: couponArt, cdk: giftArt, thanks: giftArt }
+
+function goBack() {
+  if (window.history.state?.back) router.back()
+  else void router.replace('/')
+}
 
 // Clockwise mapping of the 9-grid cells (center cell is null).
 const GRID_LAYOUT: Array<number | null> = [0, 1, 2, 7, null, 3, 6, 5, 4]
@@ -157,6 +172,10 @@ const generateIdempotencyKey = () => {
 }
 
 const runSpinAnimation = (targetSlot: number): Promise<void> => {
+  if (mobileSpotlight.value && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    activeSlot.value = targetSlot
+    return Promise.resolve()
+  }
   return new Promise((resolve) => {
     const startSlot = activeSlot.value >= 0 ? activeSlot.value : 0
     const delta = (targetSlot - startSlot + 8) % 8
@@ -189,6 +208,10 @@ const handleCenterAction = async () => {
     return
   }
   if (remainingChances.value <= 0) {
+    if (mobileSpotlight.value) {
+      rulesDialog.value?.showModal()
+      return
+    }
     await router.push('/products')
     return
   }
@@ -257,6 +280,13 @@ const prizeBadgeText = (prize: LotteryPrizePublic) => {
   return t(`lottery.prizeTypes.${prize.prize_type}`)
 }
 
+const prizeDetail = (prize: LotteryPrizePublic) => {
+  const subtitle = localized(prize.subtitle)
+  if (subtitle) return subtitle
+  if (mobileSpotlight.value && (prize.prize_type === 'thanks' || prize.prize_type === 'cdk')) return ''
+  return prizeBadgeText(prize)
+}
+
 const grantRemaining = (g: LotteryGrantItem) => Math.max(0, g.total_chances - g.used_chances - g.revoked_chances)
 
 watch(() => userAuthStore.isAuthenticated, () => {
@@ -273,7 +303,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
+  <div class="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12" :class="{ 'sp-lucky': mobileSpotlight }">
     <!-- Loading -->
     <div v-if="loading" class="flex min-h-[360px] items-center justify-center">
       <div class="h-10 w-10 animate-spin rounded-full border-4 border-primary/25 border-t-primary" />
@@ -299,9 +329,31 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- Active Campaign -->
-    <div v-else class="space-y-8">
+    <div v-else :class="mobileSpotlight ? 'space-y-3' : 'space-y-8'">
       <!-- Hero Header -->
-      <section class="relative overflow-hidden rounded-3xl border border-border bg-card p-6 sm:p-8 shadow-sm">
+      <section v-if="mobileSpotlight">
+        <div class="flex items-center justify-between text-[13px] text-muted-foreground">
+          <button type="button" class="inline-flex min-h-11 items-center gap-1 pr-3" @click="goBack">
+            <ChevronLeft class="size-4" aria-hidden="true" />{{ t('lottery.ticket.back') }}
+          </button>
+          <button type="button" class="min-h-11 pl-3" aria-haspopup="dialog" @click="rulesDialog?.showModal()">
+            {{ t('lottery.rulesTitle') }}
+          </button>
+        </div>
+        <div class="flex items-center justify-between gap-2 px-1">
+          <div class="min-w-0 space-y-1 wrap-anywhere">
+            <h1 class="text-2xl font-extrabold tracking-tight">{{ localized(campaign.title) || t('lottery.navLabel') }}</h1>
+            <p v-if="localized(campaign.subtitle)" class="text-xs text-muted-foreground">{{ localized(campaign.subtitle) }}</p>
+            <p class="sp-lucky-chances text-sm font-semibold" aria-live="polite">
+              <template v-if="!userAuthStore.isAuthenticated">{{ t('lottery.loginToPlay') }}</template>
+              <template v-else-if="remainingChances > 0">{{ t('lottery.ticket.remaining', { count: remainingChances }, remainingChances) }}</template>
+              <template v-else>{{ t('lottery.ticket.empty') }}</template>
+            </p>
+          </div>
+          <img :src="giftArt" alt="" class="w-20 shrink-0" />
+        </div>
+      </section>
+      <section v-else class="relative overflow-hidden rounded-3xl border border-border bg-card p-6 sm:p-8 shadow-sm">
         <div class="pointer-events-none absolute -right-24 -top-24 h-64 w-64 rounded-full bg-primary/10 blur-3xl" />
         <div class="pointer-events-none absolute -bottom-24 -left-24 h-64 w-64 rounded-full bg-amber-400/10 blur-3xl" />
 
@@ -369,7 +421,7 @@ onBeforeUnmount(() => {
       <div class="grid gap-6 lg:grid-cols-12">
         <!-- 9-Grid Lucky Draw Board -->
         <div class="lg:col-span-7">
-          <div class="rounded-3xl border-2 border-primary/25 bg-gradient-to-br from-primary/10 via-card to-amber-500/10 p-3.5 sm:p-5 shadow-md">
+          <div :class="mobileSpotlight ? 'sp-lucky-board' : 'rounded-3xl border-2 border-primary/25 bg-gradient-to-br from-primary/10 via-card to-amber-500/10 p-3.5 sm:p-5 shadow-md'">
             <div class="grid grid-cols-3 gap-2.5 sm:gap-3.5">
               <template v-for="(slotIndex, cellIdx) in GRID_LAYOUT" :key="cellIdx">
                 <!-- Center Spin Trigger -->
@@ -381,15 +433,15 @@ onBeforeUnmount(() => {
                   class="group relative flex aspect-square flex-col items-center justify-center rounded-2xl bg-gradient-to-br from-primary via-primary to-indigo-600 p-2 text-center text-primary-foreground shadow-lg transition-all duration-200 hover:scale-[1.02] hover:shadow-xl active:scale-[0.98] disabled:cursor-wait disabled:opacity-80"
                   @click="handleCenterAction"
                 >
-                  <Sparkles class="h-6 w-6 sm:h-7 sm:w-7 transition-transform group-hover:rotate-12" :class="spinning ? 'animate-spin' : ''" />
-                  <span class="mt-1.5 text-sm font-extrabold tracking-tight sm:text-base">
+                  <Sparkles v-if="!mobileSpotlight" class="h-6 w-6 sm:h-7 sm:w-7 transition-transform group-hover:rotate-12" :class="spinning ? 'animate-spin' : ''" />
+                  <span class="text-sm font-extrabold tracking-tight sm:text-base" :class="{ 'mt-1.5': !mobileSpotlight }">
                     <template v-if="spinning">{{ t('lottery.drawing') }}</template>
                     <template v-else-if="!userAuthStore.isAuthenticated">{{ t('lottery.loginBtn') }}</template>
-                    <template v-else-if="remainingChances <= 0">{{ t('lottery.noChancesBtn') }}</template>
+                    <template v-else-if="remainingChances <= 0">{{ t(mobileSpotlight ? 'lottery.ticket.earn' : 'lottery.noChancesBtn') }}</template>
                     <template v-else>{{ t('lottery.drawButton') }}</template>
                   </span>
                   <span
-                    v-if="userAuthStore.isAuthenticated && !spinning"
+                    v-if="!mobileSpotlight && userAuthStore.isAuthenticated && !spinning"
                     class="mt-1 rounded-full bg-white/20 px-2 py-0.5 text-[11px] font-semibold"
                   >
                     {{ t('lottery.chancesUnit', { count: remainingChances }) }}
@@ -412,7 +464,7 @@ onBeforeUnmount(() => {
                 >
                   <template v-if="prizeBySlot.get(slotIndex)">
                     <span
-                      v-if="prizeBySlot.get(slotIndex)!.is_highlight"
+                      v-if="prizeBySlot.get(slotIndex)!.is_highlight && (!mobileSpotlight || prizeBySlot.get(slotIndex)!.in_stock)"
                       class="absolute right-1.5 top-1.5 rounded-full bg-amber-500 px-1.5 py-0.5 text-[9px] font-bold text-white"
                     >
                       {{ t('lottery.grandBadge') }}
@@ -424,7 +476,13 @@ onBeforeUnmount(() => {
                       {{ t('lottery.soldOut') }}
                     </span>
 
+                    <img
+                      v-if="mobileSpotlight"
+                      :src="prizeArt[prizeBySlot.get(slotIndex)!.prize_type]"
+                      alt="" class="sp-lucky-icon"
+                    />
                     <div
+                      v-else
                       class="grid h-9 w-9 place-items-center rounded-xl sm:h-11 sm:w-11"
                       :class="
                         prizeBySlot.get(slotIndex)!.prize_type === 'thanks'
@@ -436,21 +494,41 @@ onBeforeUnmount(() => {
                     >
                       <component :is="prizeIconComponent(prizeBySlot.get(slotIndex)!.prize_type)" class="h-5 w-5 sm:h-6 sm:w-6" />
                     </div>
-                    <div class="mt-1.5 line-clamp-2 text-xs font-bold leading-tight text-foreground sm:text-sm">
+                    <div class="mt-1.5 line-clamp-2 text-xs font-bold leading-tight text-foreground sm:text-sm" :class="{ 'sp-lucky-name': mobileSpotlight }">
                       {{ localized(prizeBySlot.get(slotIndex)!.name) }}
                     </div>
-                    <div class="mt-0.5 line-clamp-1 text-[10px] font-medium text-muted-foreground sm:text-[11px]">
-                      {{ localized(prizeBySlot.get(slotIndex)!.subtitle) || prizeBadgeText(prizeBySlot.get(slotIndex)!) }}
+                    <div class="mt-0.5 line-clamp-1 text-[10px] font-medium text-muted-foreground sm:text-[11px] empty:hidden">
+                      {{ prizeDetail(prizeBySlot.get(slotIndex)!) }}
                     </div>
                   </template>
                 </div>
               </template>
             </div>
           </div>
+          <div v-if="mobileSpotlight" class="mt-3 space-y-2 text-center text-xs text-muted-foreground">
+            <p v-if="userAuthStore.isAuthenticated && remainingChances > 0">{{ t('lottery.ticket.cost') }}</p>
+            <p v-if="userAuthStore.isAuthenticated && campaign.daily_draw_limit > 0">
+              {{ t('lottery.todayProgress', { used: todayDraws, limit: campaign.daily_draw_limit }) }}
+            </p>
+            <div v-if="currentTicker" class="flex items-center justify-center gap-2 rounded-xl bg-card p-2.5">
+              <Trophy class="size-4 shrink-0 text-amber-500" aria-hidden="true" />
+              <span class="truncate">{{ t('lottery.tickerItem', { user: currentTicker.masked_user, prize: localized(currentTicker.prize_name) }) }}</span>
+            </div>
+          </div>
         </div>
 
         <!-- Rules & Earn Chances Card -->
-        <div class="space-y-4 lg:col-span-5">
+        <component
+          :is="mobileSpotlight ? 'dialog' : 'div'" ref="rulesDialog"
+          :class="mobileSpotlight ? 'sp-lucky-rules' : 'space-y-4 lg:col-span-5'"
+          :aria-label="mobileSpotlight ? t('lottery.rulesTitle') : undefined"
+        >
+          <div v-if="mobileSpotlight" class="flex items-center justify-between pl-5">
+            <h2 class="font-bold">{{ t('lottery.rulesTitle') }}</h2>
+            <button type="button" class="grid size-11 place-items-center" :aria-label="t('common.close')" @click="rulesDialog?.close()">
+              <X class="size-5" />
+            </button>
+          </div>
           <div class="rounded-2xl border border-border bg-card p-5 space-y-3">
             <h2 class="flex items-center gap-2 text-sm font-bold text-foreground">
               <Gift class="h-4 w-4 text-primary" />
@@ -493,16 +571,16 @@ onBeforeUnmount(() => {
           </div>
 
           <div v-if="localized(campaign.rules)" class="rounded-2xl border border-border bg-card p-5 space-y-2.5">
-            <h2 class="text-sm font-bold text-foreground">{{ t('lottery.rulesTitle') }}</h2>
+            <h2 v-if="!mobileSpotlight" class="text-sm font-bold text-foreground">{{ t('lottery.rulesTitle') }}</h2>
             <div class="whitespace-pre-line text-xs leading-relaxed text-muted-foreground">
               {{ localized(campaign.rules) }}
             </div>
           </div>
-        </div>
+        </component>
       </div>
 
       <!-- Personal History Tabs (Authenticated) -->
-      <section v-if="userAuthStore.isAuthenticated" class="rounded-2xl border border-border bg-card p-5 sm:p-6 space-y-4">
+      <section v-if="userAuthStore.isAuthenticated" :class="mobileSpotlight ? 'sp-lucky-history space-y-3' : 'rounded-2xl border border-border bg-card p-5 sm:p-6 space-y-4'">
         <div class="flex flex-wrap items-center gap-2 border-b border-border pb-3">
           <button
             type="button"
@@ -604,8 +682,10 @@ onBeforeUnmount(() => {
       class="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
       @click.self="resultModal = null"
     >
-      <div class="w-full max-w-md rounded-3xl border border-border bg-card p-6 text-center shadow-2xl space-y-4">
+      <div class="w-full max-w-md rounded-3xl border border-border bg-card p-6 text-center shadow-2xl space-y-4" :class="{ 'sp-lucky-result': mobileSpotlight }">
+        <img v-if="mobileSpotlight && resultModal.prize_type !== 'thanks'" :src="prizeArt[resultModal.prize_type]" alt="" class="mx-auto w-20" />
         <div
+          v-else
           class="mx-auto grid h-14 w-14 place-items-center rounded-2xl"
           :class="resultModal.prize_type === 'thanks' ? 'bg-muted text-muted-foreground' : 'bg-amber-500/15 text-amber-500'"
         >
@@ -642,6 +722,9 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
+        <p v-if="mobileSpotlight && remainingChances > 0" class="text-sm text-muted-foreground">
+          {{ t('lottery.ticket.remaining', { count: remainingChances }, remainingChances) }}
+        </p>
         <div class="flex flex-wrap justify-center gap-2 pt-2">
           <RouterLink
             v-if="resultModal.prize_type === 'wallet_balance'"
@@ -677,3 +760,59 @@ onBeforeUnmount(() => {
     </div>
   </div>
 </template>
+
+<style scoped>
+.sp-lucky {
+  width: 100%;
+  max-width: 32rem;
+  padding: 0 clamp(10px, 4vw, 18px) 2rem;
+  color: var(--sp-ink);
+  background: radial-gradient(ellipse 85% 300px at 88% 0, var(--sp-accent-soft), transparent);
+}
+.sp-lucky-chances { color: #444fc5; }
+.dark .sp-lucky-chances { color: #b7bfff; }
+.sp-lucky-board {
+  padding: 10px;
+  border-radius: 22px;
+  background: linear-gradient(135deg, #797bff30, var(--sp-accent-soft) 48%, #797bff30);
+}
+.sp-lucky-board > div { gap: 7px; }
+.sp-lucky-board :is([data-lottery-slot], [data-lottery-draw-btn]) {
+  aspect-ratio: auto;
+  min-width: 0;
+  min-height: clamp(78px, 23vw, 106px);
+  border-radius: 14px;
+  padding: 6px 4px;
+  overflow-wrap: anywhere;
+}
+.sp-lucky-board [data-lottery-draw-btn] {
+  color: white;
+  background: linear-gradient(145deg, #7477f5, #5054ce 72%);
+  box-shadow: 0 3px 0 #393eb2;
+  translate: 0 -2px;
+}
+.sp-lucky-board [data-lottery-draw-btn] span { font-size: clamp(14px, 4.3vw, 17px); }
+.sp-lucky-icon { width: clamp(36px, 11vw, 48px); }
+.sp-lucky-name { margin-top: 2px; font-size: clamp(12px, 3.4vw, 14px); }
+.sp-lucky-board [data-lottery-slot]:has(> span) { padding-top: 17px; }
+.sp-lucky-board [data-lottery-slot] > span { top: 3px; right: 4px; font-size: 9px; line-height: 11px; }
+.sp-lucky-rules {
+  width: min(92vw, 26rem);
+  max-height: 84dvh;
+  margin: auto;
+  padding: 8px;
+  background: var(--sp-bg-surface);
+  color: var(--sp-ink);
+  border-radius: 22px;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+.sp-lucky-rules::backdrop { background: #12152866; backdrop-filter: blur(3px); }
+.sp-lucky-rules > div:not(:first-child) { border: none; padding: 12px; }
+.sp-lucky-history { border-top: 1px solid var(--sp-line); padding-top: 12px; }
+.sp-lucky-history > div:first-child button { min-height: 40px; padding-inline: 8px; }
+.sp-lucky-result { max-height: 90dvh; overflow-y: auto; padding: 20px; }
+.sp-lucky-result, .sp-lucky-history { overflow-wrap: anywhere; }
+.sp-lucky-result code, .sp-lucky-history code { min-width: 0; white-space: pre-wrap; }
+.sp-lucky-result button, .sp-lucky-history code + button { flex-shrink: 0; min-height: 44px; }
+</style>
