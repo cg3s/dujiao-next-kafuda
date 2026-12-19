@@ -586,7 +586,11 @@ func (r *Store) UpdateStatus(id uint, status string, updates map[string]interfac
 		updates = map[string]interface{}{}
 	}
 	updates["status"] = status
-	return r.db.Model(&orderdomain.Order{}).Where("orders.deleted_at IS NULL AND id = ?", id).Updates(updates).Error
+	res := r.db.Model(&orderdomain.Order{}).Where("orders.deleted_at IS NULL AND id = ? AND status <> ?", id, constants.OrderStatusRefundPending).Updates(updates)
+	if res.Error == nil && res.RowsAffected == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	return res.Error
 }
 
 // ListByUser 获取用户订单列表

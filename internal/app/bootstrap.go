@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	orderrefund "github.com/dujiao-next/internal/modules/order/application/refund"
 
 	"github.com/dujiao-next/internal/app/container"
 	"github.com/dujiao-next/internal/app/httpserver"
@@ -32,7 +33,7 @@ func BuildRunner(cfg *config.Config, mode string) (*Runner, error) {
 		engine := httpserver.SetupRouter(cfg, dependencies)
 		addr := cfg.Server.Host + ":" + cfg.Server.Port
 		httpService := NewHTTPService(addr, engine)
-		services = append(services, httpService)
+		services = append(services, httpService, orderrefund.NewWorker(dependencies.SelfRefunds))
 		if dependencies.ShopBot != nil {
 			services = append(services, shopbot.NewWorker(dependencies.ShopBot))
 		}

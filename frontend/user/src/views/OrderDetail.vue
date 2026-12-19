@@ -71,14 +71,15 @@
               {{ t('orderDetail.cancel') }}
             </Button>
             <OrderTicketAction ref="ticketAction" v-if="!adminAssist" :key="order.order_no" :order="order" />
+            <OrderRefundAction v-if="!adminAssist" :key="'refund-' + order.order_no" :order="order" />
           </template>
           <template #progress>
-            <DirectOrderStatus v-if="directOrderNo" :chatgpt-billing="chatGPTBilling" :status="directStatus" :unavailable="directStatusUnavailable" :format-date="formatDate" />
-            <DirectOrderAuthorization v-if="directOrderNo" :key="directOrderNo" :order-no="directOrderNo" :admin-assist="adminAssist"
+            <DirectOrderStatus v-if="directOrderNo && order.status !== 'refund_pending' && order.status !== 'refunded'" :chatgpt-billing="chatGPTBilling" :status="directStatus" :unavailable="directStatusUnavailable" :format-date="formatDate" />
+            <DirectOrderAuthorization v-if="directOrderNo && order.status !== 'refund_pending' && order.status !== 'refunded'" :key="directOrderNo" :order-no="directOrderNo" :admin-assist="adminAssist"
               :available="directStatus?.stage === 'waiting_session' && !directStatusUnavailable" @submitted="refreshDirectStatus" />
             <HostedRechargePanel
               hide-order-no
-              v-if="hostedRechargeOrderNo"
+              v-if="hostedRechargeOrderNo && order.status !== 'refund_pending' && order.status !== 'refunded'"
               :key="`hosted-${hostedRechargeOrderNo}`"
               :order-no="hostedRechargeOrderNo"
               :tier="hostedTier"
@@ -128,6 +129,7 @@
 <script setup lang="ts">
 import { useTemplateRef } from 'vue'
 import OrderReviews from '@/components/review/OrderReviews.vue'
+import OrderRefundAction from '@/components/OrderRefundAction.vue'
 import OrderTicketAction from '@/components/ticket/OrderTicketAction.vue'
 import { useI18n } from 'vue-i18n'
 import OrderDetailOverview from '../components/OrderDetailOverview.vue'

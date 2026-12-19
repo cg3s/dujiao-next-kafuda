@@ -50,11 +50,12 @@
               <router-link :to="`/pay?guest=1&order_no=${order.order_no}`">{{ t('orders.payNow') }}</router-link>
             </Button>
             <OrderTicketAction ref="ticketAction" :key="order.order_no" :order="order" :guest-auth="auth" />
+            <OrderRefundAction :guest-auth="auth" :key="'refund-' + order.order_no" :order="order" />
           </template>
           <template #progress>
-            <DirectOrderStatus v-if="directOrderNo" :chatgpt-billing="chatGPTBilling" :status="directStatus" :unavailable="directStatusUnavailable" :format-date="formatDate" />
+            <DirectOrderStatus v-if="directOrderNo && order.status !== 'refund_pending' && order.status !== 'refunded'" :chatgpt-billing="chatGPTBilling" :status="directStatus" :unavailable="directStatusUnavailable" :format-date="formatDate" />
             <DirectOrderAuthorization
-              v-if="directOrderNo"
+              v-if="directOrderNo && order.status !== 'refund_pending' && order.status !== 'refunded'"
               :key="directOrderNo"
               :order-no="directOrderNo"
               :guest-auth="auth"
@@ -63,7 +64,7 @@
             />
             <HostedRechargePanel
               hide-order-no
-              v-if="hostedRechargeOrderNo"
+              v-if="hostedRechargeOrderNo && order.status !== 'refund_pending' && order.status !== 'refunded'"
               :key="`hosted-${hostedRechargeOrderNo}`"
               :order-no="hostedRechargeOrderNo"
               :tier="hostedTier"
@@ -112,6 +113,7 @@
 <script setup lang="ts">
 import { useTemplateRef } from 'vue'
 import OrderReviews from '@/components/review/OrderReviews.vue'
+import OrderRefundAction from '@/components/OrderRefundAction.vue'
 import OrderTicketAction from '@/components/ticket/OrderTicketAction.vue'
 import { useI18n } from 'vue-i18n'
 import { Alert, AlertDescription } from '@/components/ui/alert'

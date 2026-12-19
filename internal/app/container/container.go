@@ -182,6 +182,7 @@ type Container struct {
 	CartService                   *cartapp.Service
 	WalletService                 *walletapp.Service
 	OrderRefundService            *orderrefund.Service
+	SelfRefunds                   *orderrefund.SelfService
 	OrderService                  *orderapp.OrderService
 	FulfillmentService            *fulfillmentapp.Service
 	CouponAdminService            *couponapp.AdminService

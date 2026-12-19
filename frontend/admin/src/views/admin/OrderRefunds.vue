@@ -6,6 +6,8 @@ import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
 import type { AdminOrderRefund } from '@/api/types'
 import IdCell from '@/components/IdCell.vue'
+import SelfRefunds from './components/SelfRefunds.vue'
+import { useAdminAuthStore } from '@/stores/auth'
 import OrderRefundsDialog from './components/OrderRefundsDialog.vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -17,6 +19,7 @@ import { formatDate, getLocalizedText, toRFC3339 } from '@/utils/format'
 import { formatSkuDisplayLabel } from '@/utils/sku'
 import { adminUrl } from '@/utils/adminBase'
 
+const auth = useAdminAuthStore()
 const loading = ref(true)
 const { refreshing, refreshList } = useListRefresh()
 const refunds = ref<AdminOrderRefund[]>([])
@@ -162,6 +165,8 @@ watch(
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <h1 class="text-2xl font-semibold">{{ t('admin.orderRefunds.title') }}</h1>
     </div>
+
+    <SelfRefunds v-if="auth.hasPermission('GET:/admin/self-refunds')" @settled="refresh" />
 
     <div class="rounded-xl border border-border bg-card p-4 shadow-sm">
       <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">

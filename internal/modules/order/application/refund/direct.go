@@ -15,6 +15,9 @@ import (
 // validateDirectRefund runs with the payment order already locked. Lock its
 // fulfillment child before the recharge and attempt, as upstream completion does.
 func validateDirectRefund(tx ordercontract.Transaction, parent *orderdomain.Order, confirmedAttemptID uint) error {
+	if parent.Status == constants.OrderStatusRefundPending {
+		return ErrOrderStatusInvalid
+	}
 	if parent.HasQuefaHosted() {
 		return validateQuefaRefund(tx, parent)
 	}

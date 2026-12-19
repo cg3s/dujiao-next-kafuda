@@ -647,6 +647,7 @@ func parseOrderSnapshot(raw []byte) (*quefacontract.OrderSnapshot, error) {
 		CollectionMode:            strings.ToLower(readString(m, "collection_mode")),
 		DeliveryMode:              strings.ToLower(readString(m, "delivery_mode")),
 		SaleAmount:                readDecimalPtr(m, "sale_amount"),
+		RefundedAmount:            readDecimalPtr(m, "refunded_amount"),
 		PaidAmount:                readDecimalPtr(m, "paid_amount", "pay_amount"),
 		Currency:                  strings.ToUpper(readString(m, "currency", "settlement_currency")),
 		PayURL:                    readString(m, "pay_url", "payment_url", "cashier_url", "qr_payload"),

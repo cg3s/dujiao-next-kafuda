@@ -936,6 +936,10 @@ export const adminAPI = {
     api.get(`/admin/orders/${id}/invoice-file`, { blob: true }),
   resendOrderInvoiceEmail: (id: number) =>
     api.post(`/admin/orders/${id}/invoice-send-email`),
+  selfRefunds: (params: Record<string, unknown>) => api.get('/admin/self-refunds', { params }),
+  selfRefundPolicy: () => api.get('/admin/settings/self-refunds'),
+  saveSelfRefundPolicy: (body: object) => api.put('/admin/settings/self-refunds', body),
+  decideSelfRefund: (id: number, body: object) => api.post('/admin/self-refunds/' + id, body),
   getOrderRefunds: (params?: Record<string, unknown>) => api.get('/admin/order-refunds', { params }),
   getOrderRefund: (id: number) => api.get(`/admin/order-refunds/${id}`),
   updateOrderRefundPaymentFee: (id: number, data: AdminUpdateRefundPaymentFeePayload) =>

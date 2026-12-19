@@ -151,7 +151,7 @@ const changePageSize = (size: number) => {
 
 const canUpdateStatus = (order: AdminOrder) => {
   if (!order) return false
-  return order.status !== 'completed' && order.status !== 'canceled' && order.status !== 'partially_refunded' && order.status !== 'refunded'
+  return order.status !== 'refund_pending' && order.status !== 'completed' && order.status !== 'canceled' && order.status !== 'partially_refunded' && order.status !== 'refunded'
 }
 
 const updateStatus = async (order: AdminOrder) => {
@@ -329,6 +329,7 @@ watch(
               <SelectItem value="paid">{{ t('order.status.paid') }}</SelectItem>
               <SelectItem value="fulfilling">{{ t('order.status.fulfilling') }}</SelectItem>
               <SelectItem value="partially_delivered">{{ t('order.status.partially_delivered') }}</SelectItem>
+              <SelectItem value="refund_pending">{{ t('order.status.refund_pending') }}</SelectItem>
               <SelectItem value="partially_refunded">{{ t('order.status.partially_refunded') }}</SelectItem>
               <SelectItem value="delivered">{{ t('order.status.delivered') }}</SelectItem>
               <SelectItem value="completed">{{ t('order.status.completed') }}</SelectItem>

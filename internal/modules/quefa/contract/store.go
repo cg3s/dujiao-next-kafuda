@@ -75,10 +75,10 @@ func CanRefundShopOrder(qOrder *quefadomain.Order) bool {
 	if qOrder == nil {
 		return false
 	}
-	if qOrder.Stage == quefadomain.StageSucceeded || qOrder.Stage == quefadomain.StageRecharging {
+	if qOrder.RefundHold || qOrder.Stage == quefadomain.StageSucceeded || qOrder.Stage == quefadomain.StageRecharging {
 		return false
 	}
-	if qOrder.CollectionMode == quefadomain.CollectionModePlatformCollect && qOrder.Stage != quefadomain.StageRefunded {
+	if qOrder.CollectionMode == quefadomain.CollectionModePlatformCollect {
 		return false
 	}
 	return true

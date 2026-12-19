@@ -136,8 +136,12 @@ func toBuyerStatus(record *quefadomain.Order, upstreamHost string) *quefacontrac
 	if record == nil {
 		return nil
 	}
+	stage := record.Stage
+	if record.RefundHold && !stage.IsTerminal() {
+		stage = quefadomain.StageRefunding
+	}
 	return &quefacontract.BuyerStatus{
-		Stage:               string(record.Stage),
+		Stage:               string(stage),
 		ProgressStage:       record.ProgressStage,
 		ProgressMessage:     sanitizeBuyerMessage(record.ProgressMessage, upstreamHost),
 		ProgressUpdatedAt:   record.ProgressUpdatedAt,
@@ -385,7 +389,7 @@ func (s *OrderService) CreateAgentCollectProcurement(ctx context.Context, childO
 		if record.CollectionMode != quefadomain.CollectionModeAgentCollect {
 			return nil
 		}
-		if record.Stage.IsTerminal() {
+		if record.Stage.IsTerminal() || record.RefundHold {
 			alreadyCreated = true
 			return nil
 		}
@@ -512,6 +516,25 @@ func (s *OrderService) SyncOrder(ctx context.Context, childOrderID uint) error {
 		s.handlePollError(ctx, record, err, cfgSnap.Config)
 		return err
 	}
+	if orderSnap.OrderID != *record.UpstreamOrderID || orderSnap.MerchantOrderNo != "" && orderSnap.MerchantOrderNo != record.MerchantOrderNo {
+		return quefadomain.ErrInvalidOrderSnapshot
+	}
+	if record.CollectionMode == quefadomain.CollectionModePlatformCollect && !record.RefundHold && orderSnap.PaymentStatus == "refunded" {
+		receipt := strings.TrimSpace(orderSnap.RefundRef)
+		if receipt == "" {
+			receipt = record.RefundRef
+		}
+		if receipt != "" {
+			verified, err := s.ReconcileRefund(ctx, quefacontract.RefundInput{OrderID: *record.UpstreamOrderID, MerchantOrderNo: record.MerchantOrderNo, Mode: record.CollectionMode, Amount: record.SaleAmount.Decimal.StringFixed(2), Receipt: receipt})
+			if err != nil {
+				return err
+			}
+			if verified.State == "succeeded" {
+				orderSnap.VerifiedRefund = true
+				orderSnap.RefundRef = receipt
+			}
+		}
+	}
 	if err := s.applyOrderSnapshot(ctx, childOrderID, orderSnap, cfgSnap.Config); err != nil {
 		return err
 	}
@@ -547,7 +570,7 @@ func (s *OrderService) OpenFulfillmentEntry(ctx context.Context, parentOrderID u
 	if record == nil {
 		return nil, quefadomain.ErrOrderNotFound
 	}
-	if record.RecoveryAction == "refund" || !record.Stage.CanOpenFulfillmentEntry() {
+	if record.RefundHold || record.RecoveryAction == "refund" || !record.Stage.CanOpenFulfillmentEntry() {
 		return nil, quefadomain.ErrFulfillmentNotAllowed
 	}
 
@@ -561,7 +584,7 @@ func (s *OrderService) OpenFulfillmentEntry(ctx context.Context, parentOrderID u
 		if record == nil {
 			return nil, quefadomain.ErrOrderNotFound
 		}
-		if record.RecoveryAction == "refund" || !record.Stage.CanOpenFulfillmentEntry() {
+		if record.RefundHold || record.RecoveryAction == "refund" || !record.Stage.CanOpenFulfillmentEntry() {
 			return nil, quefadomain.ErrFulfillmentNotAllowed
 		}
 	}
@@ -762,6 +785,14 @@ func (s *OrderService) RecordWebhookEvent(ctx context.Context, env quefacontract
 		}
 		if order != nil {
 			childOrderID = order.OrderID
+			// A signed callback is a lookup hint, not proof of a full refund.
+			if eventType == "refund.succeeded" && order.CollectionMode == quefadomain.CollectionModePlatformCollect && env.RefundRef != "" && order.UpstreamOrderID != nil && *order.UpstreamOrderID == env.OrderID && !order.Stage.IsTerminal() {
+				order.RefundRef = strings.TrimSpace(env.RefundRef)
+				order.RecoveryAction = "refund"
+				if err := tx.SaveOrder(order); err != nil {
+					return err
+				}
+			}
 			// Record procurement.refunded strictly for procurement reconciliation, never buyer refund.
 			if eventType == "procurement.refunded" && strings.TrimSpace(env.RefundRef) != "" {
 				order.ProcurementRefundRef = strings.TrimSpace(env.RefundRef)
@@ -886,7 +917,7 @@ func (s *OrderService) MarkAgentCollectRefunded(ctx context.Context, parentOrder
 		if err != nil || record == nil {
 			return err
 		}
-		if record.Stage == quefadomain.StageSucceeded {
+		if record.RefundHold || record.Stage == quefadomain.StageSucceeded {
 			return quefadomain.ErrConflict
 		}
 		record.Stage = quefadomain.StageRefunded
@@ -907,12 +938,11 @@ func (s *OrderService) CanRefundAgentCollect(ctx context.Context, parentOrderID 
 	if err != nil || record == nil {
 		return false, err
 	}
-	if record.Stage == quefadomain.StageSucceeded || record.Stage == quefadomain.StageRecharging {
+	if record.RefundHold || record.Stage == quefadomain.StageSucceeded || record.Stage == quefadomain.StageRecharging {
 		return false, nil
 	}
 	if record.CollectionMode == quefadomain.CollectionModePlatformCollect {
-		// Platform-collected orders must wait for verified Quefa refund.succeeded.
-		return record.Stage == quefadomain.StageRefunded, nil
+		return false, nil
 	}
 	return record.Stage == quefadomain.StageProcurementBlocked ||
 		record.Stage == quefadomain.StageManualReview ||
@@ -1029,7 +1059,7 @@ func (s *OrderService) applyOrderSnapshot(ctx context.Context, childOrderID uint
 
 		prevStage := record.Stage
 		switch {
-		case status == "refunded" || snap.SyncMark == "cancelled_refunded" || (snap.RecoveryAction == "refund" && strings.TrimSpace(snap.RefundRef) != "" && status != "succeeded"):
+		case snap.VerifiedRefund && !record.RefundHold && status == "refunded":
 			record.Stage = quefadomain.StageRefunded
 			record.RetryAllowed = false
 			record.PollStopped = true
@@ -1047,7 +1077,7 @@ func (s *OrderService) applyOrderSnapshot(ctx context.Context, childOrderID uint
 			next := computeNextPoll(now, snap.Hints, cfg.PollInterval())
 			record.NextPollAt = next
 			record.PollStopped = snap.Hints.PollStop
-		case snap.RecoveryAction == "refund":
+		case snap.RecoveryAction == "refund" || status == "refunded" || snap.SyncMark == "cancelled_refunded":
 			record.Stage = quefadomain.StageRefunding
 			record.RetryAllowed = false
 			next := computeNextPoll(now, snap.Hints, cfg.PollInterval())
@@ -1371,4 +1401,16 @@ func isPaidOrBeyond(status string) bool {
 	default:
 		return false
 	}
+}
+
+func (s *OrderService) ReconcileRefund(ctx context.Context, in quefacontract.RefundInput) (quefacontract.RefundResult, error) {
+	if s.configSvc != nil {
+		s.configSvc.RefreshIfStale(ctx)
+	}
+	cfg := s.currentConfig()
+	gateway, ok := cfg.Gateway.(quefacontract.RefundGateway)
+	if !ok || cfg.GatewayConfigInvalid || cfg.LoadError {
+		return quefacontract.RefundResult{}, ErrGatewayNotConfigured
+	}
+	return gateway.ReconcileRefund(ctx, in)
 }

@@ -174,6 +174,9 @@ func (s *OrderService) UpdateOrderStatus(orderID uint, targetStatus string) (*or
 		return nil, ErrOrderNotFound
 	}
 
+	if order.Status == constants.OrderStatusRefundPending {
+		return nil, ErrOrderStatusInvalid
+	}
 	target := strings.TrimSpace(targetStatus)
 	if target == "" {
 		return nil, ErrOrderStatusInvalid

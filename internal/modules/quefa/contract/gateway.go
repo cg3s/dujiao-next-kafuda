@@ -80,6 +80,7 @@ type PaymentCodeSnapshot struct {
 
 // OrderSnapshot is the normalized Quefa order payload returned by POST /v1/orders or GET /v1/orders/{id}.
 type OrderSnapshot struct {
+	VerifiedRefund            bool             `json:"-"`
 	OrderID                   string           `json:"order_id"`
 	MerchantOrderNo           string           `json:"merchant_order_no"`
 	ProductCode               string           `json:"product_code"`
@@ -93,6 +94,7 @@ type OrderSnapshot struct {
 	CollectionMode            string           `json:"collection_mode"`
 	DeliveryMode              string           `json:"delivery_mode"`
 	SaleAmount                *decimal.Decimal `json:"sale_amount,omitempty"`
+	RefundedAmount            *decimal.Decimal `json:"refunded_amount,omitempty"`
 	PaidAmount                *decimal.Decimal `json:"paid_amount,omitempty"`
 	Currency                  string           `json:"currency"`
 	PayURL                    string           `json:"pay_url"`

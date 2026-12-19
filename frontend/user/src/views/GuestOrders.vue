@@ -56,10 +56,11 @@
             </div>
             <div class="text-xs text-muted-foreground mt-1">{{ formatDate(order.created_at) }}</div>
           </div>
-          <div class="flex items-center gap-3">
+          <div class="flex flex-wrap items-center gap-3">
             <Badge :variant="statusVariant(order.status)" size="sm">
               {{ statusLabel(order.status) }}
             </Badge>
+            <OrderRefundAction compact :order="order" :guest-auth="savedAuth" />
             <RouterLink
               :to="{ name: 'guest-order-detail', params: { order_no: order.order_no } }"
               :class="buttonVariants({ variant: 'outline', size: 'sm' })"
@@ -96,6 +97,7 @@ import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import EmptyState from '../components/EmptyState.vue'
 import PaginationNav from '../components/PaginationNav.vue'
+import OrderRefundAction from '@/components/OrderRefundAction.vue'
 import { useGuestOrders } from '../composables/useGuestOrders'
 
 const { t } = useI18n()

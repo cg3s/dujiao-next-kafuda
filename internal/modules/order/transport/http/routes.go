@@ -1,6 +1,15 @@
 package orderhttp
 
-import "github.com/gin-gonic/gin"
+import (
+	"errors"
+	orderapp "github.com/dujiao-next/internal/modules/order/application"
+	refund "github.com/dujiao-next/internal/modules/order/application/refund"
+	d "github.com/dujiao-next/internal/modules/order/domain"
+	"github.com/dujiao-next/internal/platform/http/ginutil"
+	"github.com/dujiao-next/internal/platform/http/response"
+	"github.com/gin-gonic/gin"
+	"strconv"
+)
 
 // RegisterAdminRoutes 注册后台订单路由（列表/详情/状态更新）。
 func RegisterAdminRoutes(authorized gin.IRoutes, handler *AdminHandler) {
@@ -158,4 +167,91 @@ func RegisterGuestCreateAndPayRoute(guest gin.IRoutes, handler *CreateHandler) {
 		panic("order guest create-and-pay route: required dependency is nil")
 	}
 	guest.POST("/orders/create-and-pay", handler.CreateGuestOrderAndPay)
+}
+
+func refundError(c *gin.Context) {
+	ginutil.RespondError(c, response.CodeBadRequest, "error.self_refund", nil)
+}
+
+func RegisterSelfRefundBuyer(user, write, guest, guestWrite gin.IRoutes, orders *orderapp.OrderService, s *refund.SelfService) {
+	handler := func(isGuest bool) gin.HandlerFunc {
+		return func(c *gin.Context) {
+			no := c.Param("order_no")
+			var order *d.Order
+			var err error
+			if isGuest {
+				email, password, ok := ginutil.GetGuestCredentials(c)
+				if ok {
+					order, err = orders.GetOrderByGuestOrderNoForTenant(tenantFromRequest(c), no, email, password)
+				}
+			} else if uid, ok := ginutil.GetUserID(c); ok && uid != 0 {
+				order, err = orders.GetOrderByUserOrderNoForTenant(tenantFromRequest(c), no, uid)
+			}
+			if err != nil || order == nil || isGuest != (order.UserID == 0) {
+				ginutil.RespondError(c, response.CodeNotFound, "error.order_not_found", nil)
+				return
+			}
+			var in *refund.BuyerInput
+			if c.Request.Method == "POST" {
+				in = &refund.BuyerInput{}
+				if c.ShouldBindJSON(in) != nil {
+					refundError(c)
+					return
+				}
+			}
+			view, err := s.Buyer(c.Request.Context(), order, in)
+			if err != nil {
+				if in == nil && (errors.Is(err, refund.ErrSelfRefund) || errors.Is(err, refund.ErrOrderStatusInvalid)) {
+					response.Success(c, gin.H{"methods": []string{}})
+					return
+				}
+				refundError(c)
+				return
+			}
+			response.Success(c, view)
+		}
+	}
+	const path = "/orders/:order_no/self-refund"
+	user.GET(path, handler(false))
+	write.POST(path, handler(false))
+	guest.GET(path, handler(true))
+	guestWrite.POST(path, handler(true))
+}
+
+func RegisterSelfRefundAdmin(g gin.IRoutes, s *refund.SelfService) {
+	g.GET("/self-refunds", func(c *gin.Context) {
+		page, size := ginutil.ParsePagination(c)
+		rows, n, err := s.List(c.Query("status"), page, size)
+		if err != nil {
+			refundError(c)
+			return
+		}
+		response.SuccessWithPage(c, rows, response.BuildPagination(page, size, n))
+	})
+	g.POST("/self-refunds/:id", func(c *gin.Context) {
+		admin, ok := ginutil.GetAdminID(c)
+		id, err := strconv.ParseUint(c.Param("id"), 10, 32)
+		var in refund.Decision
+		if !ok || err != nil || c.ShouldBindJSON(&in) != nil || s.Decide(c.Request.Context(), uint(id), admin, in) != nil {
+			refundError(c)
+			return
+		}
+		response.Success(c, true)
+	})
+	g.GET("/settings/self-refunds", func(c *gin.Context) {
+		p, err := s.Policy()
+		if err != nil {
+			refundError(c)
+			return
+		}
+		response.Success(c, p)
+	})
+	g.PUT("/settings/self-refunds", func(c *gin.Context) {
+		var p d.RefundPolicy
+		if c.ShouldBindJSON(&p) != nil || s.SavePolicy(p) != nil {
+			refundError(c)
+			return
+		}
+		response.Success(c, true)
+	})
 }

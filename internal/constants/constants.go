@@ -2,6 +2,7 @@ package constants
 
 // 订单状态常量
 const (
+	OrderStatusRefundPending      = "refund_pending"
 	OrderStatusPendingPayment     = "pending_payment"
 	OrderStatusPaid               = "paid"
 	OrderStatusFulfilling         = "fulfilling"

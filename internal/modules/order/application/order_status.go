@@ -42,6 +42,9 @@ func SyncParentStatus(orderStore ordercontract.Store, parentID uint, now time.Ti
 }
 
 func CalcParentStatus(children []orderdomain.Order, currentStatus string) string {
+	if currentStatus == constants.OrderStatusRefundPending {
+		return currentStatus
+	}
 	if len(children) == 0 {
 		return currentStatus
 	}
@@ -125,9 +128,18 @@ func (s *OrderService) UpdateOrderInvoiceStatus(orderID uint, status string) (*o
 		return nil, ErrOrderInvoiceStatusInvalid
 	}
 	now := time.Now()
-	if err := s.orderStore.UpdateFields(order.ID, map[string]interface{}{
-		"invoice_status": normalized,
-		"updated_at":     now,
+	if err := s.orderStore.WithinTransaction(func(tx ordercontract.Transaction) error {
+		locked, e := tx.Orders().GetByIDForUpdateWithChildren(order.ID)
+		if e != nil {
+			return e
+		}
+		if locked == nil || normalized == constants.OrderInvoiceStatusIssued && (locked.Status == constants.OrderStatusRefundPending || !locked.RefundedAmount.IsZero()) {
+			return ErrOrderInvoiceStatusInvalid
+		}
+		return tx.Orders().UpdateFields(order.ID, map[string]interface{}{
+			"invoice_status": normalized,
+			"updated_at":     now,
+		})
 	}); err != nil {
 		return nil, ErrOrderUpdateFailed
 	}

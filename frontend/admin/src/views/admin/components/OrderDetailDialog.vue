@@ -491,6 +491,7 @@ const isDirectWaitingSession = (order: AdminOrder | null) => {
 }
 
 const canUseRefundMethod = (order: AdminOrder, action: 'refund-to-wallet' | 'manual-refund') => {
+  if (order.status === 'refund_pending') return false
   const recharge = order.direct_recharge
   if (recharge) {
     if (isDirectManualDelivery(order)) {

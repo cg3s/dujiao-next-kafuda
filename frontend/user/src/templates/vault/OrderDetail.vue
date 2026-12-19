@@ -54,13 +54,14 @@
           <Button v-if="!adminAssist && order.status === 'pending_payment'" type="button" variant="outline" size="sm" class="rounded-full border-destructive text-destructive hover:bg-destructive/10" @click="cancelOrder">{{ t('orderDetail.cancel') }}</Button>
         </div>
         <OrderTicketAction ref="ticketAction" v-if="!adminAssist" :key="order.order_no" :order="order" />
+        <OrderRefundAction v-if="!adminAssist" :key="'refund-' + order.order_no" :order="order" />
       </div>
 
-      <DirectOrderStatus v-if="directOrderNo" class="mb-[18px]" :chatgpt-billing="chatGPTBilling" :status="directStatus" :unavailable="directStatusUnavailable" :format-date="formatDate" />
-      <DirectOrderAuthorization v-if="directOrderNo" :key="directOrderNo" class="mb-[18px]" :order-no="directOrderNo" :admin-assist="adminAssist"
+      <DirectOrderStatus v-if="directOrderNo && order.status !== 'refund_pending' && order.status !== 'refunded'" class="mb-[18px]" :chatgpt-billing="chatGPTBilling" :status="directStatus" :unavailable="directStatusUnavailable" :format-date="formatDate" />
+      <DirectOrderAuthorization v-if="directOrderNo && order.status !== 'refund_pending' && order.status !== 'refunded'" :key="directOrderNo" class="mb-[18px]" :order-no="directOrderNo" :admin-assist="adminAssist"
         :available="directStatus?.stage === 'waiting_session' && !directStatusUnavailable" @submitted="refreshDirectStatus" />
       <HostedRechargePanel
-        v-if="hostedRechargeOrderNo"
+        v-if="hostedRechargeOrderNo && order.status !== 'refund_pending' && order.status !== 'refunded'"
         :key="`hosted-${hostedRechargeOrderNo}`"
         class="mb-[18px]"
         :order-no="hostedRechargeOrderNo"
@@ -89,6 +90,7 @@
 <script setup lang="ts">
 import { useTemplateRef } from 'vue'
 import OrderReviews from '@/components/review/OrderReviews.vue'
+import OrderRefundAction from '@/components/OrderRefundAction.vue'
 import OrderTicketAction from '@/components/ticket/OrderTicketAction.vue'
 import { useI18n } from 'vue-i18n'
 import { AlertCircle } from 'lucide-vue-next'

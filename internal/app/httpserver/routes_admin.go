@@ -181,6 +181,7 @@ func registerAdminRoutes(
 	ordertransport.RegisterAdminRoutes(authorized, adminOrderHandler)
 	ordertransport.RegisterAdminRefundWriteRoutes(authorized, adminOrderRefundHandler)
 	ordertransport.RegisterAdminRefundRoutes(authorized, adminOrderRefundHandler)
+	ordertransport.RegisterSelfRefundAdmin(authorized, c.SelfRefunds)
 	fulfillmenttransport.RegisterAdminRoutes(authorized, adminFulfillmentHandler)
 	cardsecrettransport.RegisterAdminRoutes(authorized, adminCardSecretHandler)
 	giftcardtransport.RegisterAdminRoutes(authorized, adminGiftCardHandler)

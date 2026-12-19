@@ -55,11 +55,12 @@
           </Button>
         </div>
         <OrderTicketAction ref="ticketAction" :key="order.order_no" :order="order" :guest-auth="auth" />
+        <OrderRefundAction :guest-auth="auth" :key="'refund-' + order.order_no" :order="order" />
       </div>
 
-      <DirectOrderStatus v-if="directOrderNo" class="mb-[18px]" :chatgpt-billing="chatGPTBilling" :status="directStatus" :unavailable="directStatusUnavailable" :format-date="formatDate" />
+      <DirectOrderStatus v-if="directOrderNo && order.status !== 'refund_pending' && order.status !== 'refunded'" class="mb-[18px]" :chatgpt-billing="chatGPTBilling" :status="directStatus" :unavailable="directStatusUnavailable" :format-date="formatDate" />
       <DirectOrderAuthorization
-        v-if="directOrderNo"
+        v-if="directOrderNo && order.status !== 'refund_pending' && order.status !== 'refunded'"
         :key="directOrderNo"
         class="mb-[18px]"
         :order-no="directOrderNo"
@@ -68,7 +69,7 @@
         @submitted="refreshDirectStatus"
       />
       <HostedRechargePanel
-        v-if="hostedRechargeOrderNo"
+        v-if="hostedRechargeOrderNo && order.status !== 'refund_pending' && order.status !== 'refunded'"
         :key="`hosted-${hostedRechargeOrderNo}`"
         class="mb-[18px]"
         :order-no="hostedRechargeOrderNo"
@@ -97,6 +98,7 @@
 <script setup lang="ts">
 import { useTemplateRef } from 'vue'
 import OrderReviews from '@/components/review/OrderReviews.vue'
+import OrderRefundAction from '@/components/OrderRefundAction.vue'
 import OrderTicketAction from '@/components/ticket/OrderTicketAction.vue'
 import { useI18n } from 'vue-i18n'
 import { AlertCircle } from 'lucide-vue-next'

@@ -153,3 +153,59 @@ func (r *Store) ListRefundRecordsAdmin(filter ordercontract.RefundRecordListFilt
 	}
 	return records, total, nil
 }
+
+func (s *Store) RefundPolicy() (orderdomain.RefundPolicy, error) {
+	var p orderdomain.RefundPolicy
+	err := s.db.Where("id=1").Limit(1).Find(&p).Error
+	if p.ID == 0 {
+		p = orderdomain.RefundPolicy{ID: 1, Guest: true, Member: true, Wallet: true, Original: true, Hours: 24, Limit: 1000, Daily: 3}
+	}
+	return p, err
+}
+
+func (s *Store) SaveRefundPolicy(p orderdomain.RefundPolicy) error {
+	p.ID = 1
+	return s.db.Clauses(clause.OnConflict{UpdateAll: true}).Create(&p).Error
+}
+
+func (s *Store) SelfRefund(orderID uint, lock bool) (*orderdomain.SelfRefund, error) {
+	var row orderdomain.SelfRefund
+	db := s.db.Where("order_id = ?", orderID)
+	if lock {
+		db = db.Clauses(clause.Locking{Strength: "UPDATE"})
+	}
+	err := db.Limit(1).Find(&row).Error
+	if row.ID == 0 {
+		return nil, err
+	}
+	return &row, err
+}
+
+func (s *Store) SaveSelfRefund(row *orderdomain.SelfRefund) error {
+	if row.ID == 0 {
+		return s.db.Create(row).Error
+	}
+	return s.db.Model(row).Select("Status", "AdminID", "ReviewNote", "RetailDispatched", "ReceiptKey", "ExternalRef", "UpstreamRef", "UpstreamDone", "Attempts", "NextCheck", "UpdatedAt").Updates(row).Error
+}
+
+func (s *Store) CountSelfRefunds(owner string, since time.Time) (int64, error) {
+	var n int64
+	err := s.db.Model(&orderdomain.SelfRefund{}).Where("owner = ? AND created_at >= ?", owner, since).Count(&n).Error
+	return n, err
+}
+
+func (s *Store) ListSelfRefunds(status string, due *time.Time, page, size int) ([]orderdomain.SelfRefund, int64, error) {
+	var rows []orderdomain.SelfRefund
+	var n int64
+	db := s.db.Model(&orderdomain.SelfRefund{})
+	if status != "" {
+		db = db.Where("status = ?", status)
+	}
+	if due != nil {
+		db = db.Where("next_check <= ?", *due).Order("next_check ASC")
+	} else if err := db.Count(&n).Error; err != nil {
+		return nil, 0, err
+	}
+	err := db.Order("id DESC").Offset((max(page, 1) - 1) * size).Limit(size).Find(&rows).Error
+	return rows, n, err
+}

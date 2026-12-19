@@ -60,6 +60,9 @@ func reserveParentRefund(orderStore ordercontract.Store, order *orderdomain.Orde
 		if parent == nil {
 			return 0, ErrOrderNotFound
 		}
+		if parent.Status == constants.OrderStatusRefundPending {
+			return 0, ErrOrderStatusInvalid
+		}
 		if parent.InvoiceRequested && parent.InvoiceStatus == constants.OrderInvoiceStatusIssued {
 			return 0, ErrOrderInvoiceIssuedRefundBlocked
 		}

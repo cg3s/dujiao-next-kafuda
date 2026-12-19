@@ -89,14 +89,15 @@
           </div>
           <div class="mt-4 empty:hidden">
             <OrderTicketAction ref="ticketAction" v-if="!adminAssist" :key="order.order_no" :order="order" />
+            <OrderRefundAction v-if="!adminAssist" :key="'refund-' + order.order_no" :order="order" />
           </div>
         </section>
 
-        <DirectOrderStatus v-if="directOrderNo" class="mb-[18px]" :chatgpt-billing="chatGPTBilling" :status="directStatus" :unavailable="directStatusUnavailable" :format-date="formatDate" />
-        <DirectOrderAuthorization v-if="directOrderNo" :key="directOrderNo" class="mb-[18px]" :order-no="directOrderNo" :admin-assist="adminAssist"
+        <DirectOrderStatus v-if="directOrderNo && order.status !== 'refund_pending' && order.status !== 'refunded'" class="mb-[18px]" :chatgpt-billing="chatGPTBilling" :status="directStatus" :unavailable="directStatusUnavailable" :format-date="formatDate" />
+        <DirectOrderAuthorization v-if="directOrderNo && order.status !== 'refund_pending' && order.status !== 'refunded'" :key="directOrderNo" class="mb-[18px]" :order-no="directOrderNo" :admin-assist="adminAssist"
           :available="directStatus?.stage === 'waiting_session' && !directStatusUnavailable" @submitted="refreshDirectStatus" />
         <HostedRechargePanel
-          v-if="hostedRechargeOrderNo"
+          v-if="hostedRechargeOrderNo && order.status !== 'refund_pending' && order.status !== 'refunded'"
           :key="`hosted-${hostedRechargeOrderNo}`"
           class="mb-[18px]"
           :order-no="hostedRechargeOrderNo"
@@ -152,6 +153,7 @@
 <script setup lang="ts">
 import { useTemplateRef } from 'vue'
 import OrderReviews from '@/components/review/OrderReviews.vue'
+import OrderRefundAction from '@/components/OrderRefundAction.vue'
 import OrderTicketAction from '@/components/ticket/OrderTicketAction.vue'
 import { useI18n } from 'vue-i18n'
 import { Badge } from '@/components/ui/badge'

@@ -1,3 +1,4 @@
+import { selfRefundMessages } from './selfRefund'
 import { createI18n } from 'vue-i18n'
 import { vcardMessages } from './vcard'
 import { avanfinityMessages } from './avanfinity'
@@ -10,6 +11,7 @@ import { telegramStaffMessages } from './telegramStaff'
 
 const messages = {
   'zh-CN': {
+    selfRefund: selfRefundMessages['zh-CN'],
     vcard: vcardMessages['zh-CN'],
     avanfinity: avanfinityMessages['zh-CN'],
     orbitcard: orbitcardMessages['zh-CN'],
@@ -463,6 +465,7 @@ const messages = {
         paid: '已支付',
         fulfilling: '交付中',
         partially_delivered: '部分交付',
+        refund_pending: '退款处理中',
         partially_refunded: '部分退款',
         delivered: '已交付',
         completed: '已完成',
@@ -5891,6 +5894,7 @@ const messages = {
     },
   },
   'zh-TW': {
+    selfRefund: selfRefundMessages['zh-TW'],
     vcard: vcardMessages['zh-TW'],
     avanfinity: avanfinityMessages['zh-TW'],
     orbitcard: orbitcardMessages['zh-TW'],
@@ -6344,6 +6348,7 @@ const messages = {
         paid: '已付款',
         fulfilling: '交付中',
         partially_delivered: '部分交付',
+        refund_pending: '退款處理中',
         partially_refunded: '部分退款',
         delivered: '已交付',
         completed: '已完成',
@@ -11772,6 +11777,7 @@ const messages = {
     },
   },
   'en-US': {
+    selfRefund: selfRefundMessages['en-US'],
     vcard: vcardMessages['en-US'],
     avanfinity: avanfinityMessages['en-US'],
     orbitcard: orbitcardMessages['en-US'],
@@ -12225,6 +12231,7 @@ const messages = {
         paid: 'Paid',
         fulfilling: 'Fulfilling',
         partially_delivered: 'Partially Delivered',
+        refund_pending: 'Refund in progress',
         partially_refunded: 'Partially Refunded',
         delivered: 'Delivered',
         completed: 'Completed',

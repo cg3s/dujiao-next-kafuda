@@ -62,6 +62,12 @@ type Store interface {
 	GetByIDForUpdate(id uint) (*orderdomain.Order, error)
 	GetByIDForUpdateWithChildren(id uint) (*orderdomain.Order, error)
 
+	RefundPolicy() (orderdomain.RefundPolicy, error)
+	SaveRefundPolicy(orderdomain.RefundPolicy) error
+	SelfRefund(orderID uint, lock bool) (*orderdomain.SelfRefund, error)
+	SaveSelfRefund(*orderdomain.SelfRefund) error
+	CountSelfRefunds(owner string, since time.Time) (int64, error)
+	ListSelfRefunds(status string, due *time.Time, page, size int) ([]orderdomain.SelfRefund, int64, error)
 	CreateRefundRecord(record *orderdomain.OrderRefundRecord) error
 	ApplyOrderRefund(userID uint, amount decimal.Decimal) error
 	GetRefundRecordByID(id uint) (*orderdomain.OrderRefundRecord, error)

@@ -58,7 +58,7 @@ func CompleteOrder(store ordercontract.Store, childID uint, now time.Time) (bool
 		if lockedChild.Status == constants.OrderStatusCompleted {
 			return nil
 		}
-		if lockedChild.Status == constants.OrderStatusRefunded || lockedChild.Status == constants.OrderStatusCanceled {
+		if lockedChild.Status == constants.OrderStatusRefundPending || lockedChild.Status == constants.OrderStatusRefunded || lockedChild.Status == constants.OrderStatusCanceled {
 			return orderapp.ErrOrderStatusInvalid
 		}
 		if lockedChild.PaidAt == nil {
@@ -180,7 +180,7 @@ func ApplyPlatformCollectRefunded(orderStore ordercontract.Store, walletSvc *wal
 		if err != nil || parent == nil {
 			return err
 		}
-		if parent.Status == constants.OrderStatusRefunded {
+		if parent.Status == constants.OrderStatusRefundPending || !parent.RefundedAmount.IsZero() || parent.Status == constants.OrderStatusRefunded {
 			return nil
 		}
 		if parent.PaidAt == nil {

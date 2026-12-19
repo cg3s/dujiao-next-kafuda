@@ -7,6 +7,7 @@ export const orderStatusLabel = (t: TranslateFn, status?: string) => {
     paid: t('order.status.paid'),
     fulfilling: t('order.status.fulfilling'),
     partially_delivered: t('order.status.partially_delivered'),
+    refund_pending: t('order.status.refund_pending'),
     partially_refunded: t('order.status.partially_refunded'),
     delivered: t('order.status.delivered'),
     completed: t('order.status.completed'),

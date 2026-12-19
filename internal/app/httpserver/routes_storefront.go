@@ -152,6 +152,11 @@ func registerStorefrontRoutes(
 	// 用户接口（需鉴权）
 	user := storefront.Group("")
 	user.Use(middleware.UserJWTAuthMiddleware(cfg.UserJWT.SecretKey, c.UserStore))
+	if c.SelfRefunds != nil {
+		mainOnly := middleware.RequireMainTenant("error.forbidden")
+		rule := middleware.RateLimitRule{Prefix: loginRule.Prefix + ":self-refunds", WindowSeconds: 60, MaxRequests: 12, BlockSeconds: 60, MessageKey: "error.rate_limited"}
+		ordertransport.RegisterSelfRefundBuyer(user.Group("", mainOnly), user.Group("", mainOnly, middleware.RateLimitMiddleware(redisClient, rule, middleware.KeyByUserIDAndIP)), guestRead.Group("", mainOnly), guestWrite.Group("", mainOnly), c.OrderService, c.SelfRefunds)
+	}
 	if c.Reviews != nil && c.Reviews.Handler != nil {
 		mainOnly := middleware.RequireMainTenant("error.forbidden")
 		rule := middleware.RateLimitRule{Prefix: loginRule.Prefix + ":review:write", WindowSeconds: 60, MaxRequests: 12, BlockSeconds: 60, MessageKey: "error.rate_limited"}

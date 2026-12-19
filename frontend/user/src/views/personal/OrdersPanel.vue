@@ -121,6 +121,7 @@
               <Badge :variant="statusVariant(order.status)" size="sm">
                 {{ statusLabel(order.status) }}
               </Badge>
+              <OrderRefundAction compact :order="order" />
               <Button v-if="tickets.canStart('order')" as-child size="sm" variant="outline"
                 class="h-9 gap-1.5 rounded-full border-indigo-200 bg-indigo-50 font-semibold text-indigo-700 hover:bg-indigo-100 hover:text-indigo-800 dark:border-indigo-400/40 dark:bg-indigo-400/15 dark:text-indigo-200 dark:hover:bg-indigo-400/25 dark:hover:text-indigo-100">
                 <router-link :to="{ path: '/orders/' + encodeURIComponent(order.order_no), query: { open_ticket: '1' } }">
@@ -248,6 +249,7 @@
 </template>
 
 <script setup lang="ts">
+import OrderRefundAction from '@/components/OrderRefundAction.vue'
 import TicketServiceAction from '@/components/ticket/TicketServiceAction.vue'
 import { useTicketStore } from '@/stores/ticket'
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
@@ -304,6 +306,7 @@ const orderStatusOptions = computed(() => [
   { value: 'paid', label: t('order.status.paid') },
   { value: 'fulfilling', label: t('order.status.fulfilling') },
   { value: 'partially_delivered', label: t('order.status.partially_delivered') },
+  { value: 'refund_pending', label: t('order.status.refund_pending') },
   { value: 'partially_refunded', label: t('order.status.partially_refunded') },
   { value: 'delivered', label: t('order.status.delivered') },
   { value: 'completed', label: t('order.status.completed') },
@@ -322,6 +325,7 @@ const finishedCount = computed(
   () =>
     (orderStats.value['delivered'] || 0) +
     (orderStats.value['completed'] || 0) +
+    (orderStats.value['refund_pending'] || 0) +
     (orderStats.value['partially_refunded'] || 0) +
     (orderStats.value['refunded'] || 0),
 )

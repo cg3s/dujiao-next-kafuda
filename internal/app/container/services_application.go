@@ -2,6 +2,8 @@ package container
 
 import (
 	"context"
+	"github.com/dujiao-next/internal/constants"
+	"github.com/dujiao-next/internal/modules/payment/infrastructure/gateway/epay"
 
 	"github.com/dujiao-next/internal/logger"
 	"github.com/dujiao-next/internal/modules/content/infrastructure/gormstore"
@@ -106,6 +108,14 @@ func (c *Container) initApplicationServices() {
 		Settings:    c.SettingService,
 		RateLimiter: orderrisklimiter.New(),
 	})
+	c.SelfRefunds = &orderrefund.SelfService{Service: c.OrderRefundService, Payments: c.PaymentStore, Gateway: epay.RefundGateway{}, Notify: func(id, record uint) {
+		if c.QueueClient != nil {
+			_ = c.QueueClient.EnqueueOrderStatusEmail(queue.OrderStatusEmailPayload{OrderID: id, Status: constants.OrderStatusRefunded, RefundRecordID: record})
+		}
+	}}
+	if c.Quefa != nil && c.Quefa.Orders != nil {
+		c.SelfRefunds.Upstream = c.Quefa.Orders
+	}
 	orderQueue := orderqueue.New(c.QueueClient)
 	var directCatalog kafudacontract.CommercePolicy
 	if c.KafudaGPT != nil {

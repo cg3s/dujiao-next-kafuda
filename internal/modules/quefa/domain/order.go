@@ -54,7 +54,7 @@ func (s Stage) CanOpenFulfillmentEntry() bool {
 
 // CanSubmitRedemption reports whether the buyer may submit or retry credentials in-page via POST /v1/redemptions.
 func (o *Order) CanSubmitRedemption() bool {
-	if o == nil || o.Paused || o.RecoveryAction == "refund" || o.Stage.IsTerminal() {
+	if o == nil || o.RefundHold || o.Paused || o.RecoveryAction == "refund" || o.Stage.IsTerminal() {
 		return false
 	}
 	if o.UpstreamOrderID == nil || strings.TrimSpace(*o.UpstreamOrderID) == "" {
@@ -104,6 +104,7 @@ type Order struct {
 	PayURL                 string       `gorm:"type:text;not null;default:''" json:"-"`
 	QRCode                 string       `gorm:"type:text;not null;default:''" json:"-"`
 	PayExpiresAt           *time.Time   `json:"pay_expires_at,omitempty"`
+	RefundHold             bool         `gorm:"not null;default:false" json:"-"`
 	RefundRef              string       `gorm:"type:varchar(128);not null;default:''" json:"refund_ref,omitempty"`
 	ProcurementRefundRef   string       `gorm:"type:varchar(128);not null;default:''" json:"procurement_refund_ref,omitempty"`
 	ExceptionCode          string       `gorm:"type:varchar(64);not null;default:''" json:"exception_code,omitempty"`

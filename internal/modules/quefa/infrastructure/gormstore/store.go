@@ -219,6 +219,7 @@ func (s *Store) SaveOrder(order *quefadomain.Order) error {
 		"pay_url":                   order.PayURL,
 		"qr_code":                   order.QRCode,
 		"pay_expires_at":            order.PayExpiresAt,
+		"refund_hold":               order.RefundHold,
 		"refund_ref":                order.RefundRef,
 		"procurement_refund_ref":    order.ProcurementRefundRef,
 		"exception_code":            order.ExceptionCode,
