@@ -9,12 +9,15 @@ import (
 	d "github.com/dujiao-next/internal/modules/orbitcard/domain"
 )
 
-// Live is deliberately a read capability. There is no constructor parameter
-// for a production checkout, card operation or subscription writer.
+// Reading, potentially billable order verification and card operations
+// have independent deployment grants. No session credentials are accepted.
 type Live struct {
-	Reader       c.Reader
-	Scope        string
-	AllowDetails bool
+	Reader         c.Reader
+	Scope          string
+	AllowDetails   bool
+	Operator       c.Operator
+	AllowedActions []string
+	MaxAmount      string
 }
 
 type Service struct {
@@ -25,6 +28,10 @@ type Service struct {
 }
 
 func New(store c.Store, sim c.Simulation, live Live) *Service {
+	live.AllowedActions = validGrants(live)
+	if len(live.AllowedActions) == 0 {
+		live.MaxAmount = ""
+	}
 	return &Service{store: store, mock: sim, live: live, now: func() time.Time { return time.Now().UTC() }}
 }
 
@@ -33,24 +40,36 @@ type ConfigInput struct {
 	Enabled                bool   `json:"enabled"`
 	Mode                   string `json:"mode"`
 	DetailReconcileEnabled bool   `json:"detail_reconcile_enabled"`
+	CardOperationsEnabled  bool   `json:"card_operations_enabled"`
 }
 type Status struct {
 	ConfigInput
-	ReadReady    bool     `json:"read_ready"`
-	DetailReady  bool     `json:"detail_ready"`
-	LiveWrites   bool     `json:"live_writes"`
-	SalesEnabled bool     `json:"sales_enabled"`
-	Blockers     []string `json:"blockers"`
+	ReadReady           bool     `json:"read_ready"`
+	DetailReady         bool     `json:"detail_ready"`
+	LiveWrites          bool     `json:"live_writes"`
+	CardOperationsReady bool     `json:"card_operations_ready"`
+	AllowedActions      []string `json:"allowed_actions"`
+	MaxAmount           string   `json:"max_amount"`
+	SalesEnabled        bool     `json:"sales_enabled"`
+	Blockers            []string `json:"blockers"`
 }
 
 func (s *Service) ready() bool { return s.live.Reader != nil && s.live.Scope != "" }
 func (s *Service) status(cfg d.Settings) Status {
 	ready := s.ready()
 	// Never imply that a rotated key inherits an earlier merchant's consent.
-	active := cfg.Enabled && (cfg.Mode == d.ModeMock || (cfg.Mode == d.ModeReadOnly && ready && cfg.Scope == s.live.Scope))
+	isLive := cfg.Mode == d.ModeProduction || cfg.Mode == d.ModeReadOnly
+	active := cfg.Enabled && ((cfg.Mode == d.ModeMock && s.mock.Reader != nil) || (isLive && ready && cfg.Scope == s.live.Scope))
+	mode := cfg.Mode
+	if s.mock.Reader == nil {
+		mode = d.ModeProduction
+	}
+	cardReady := ready && len(s.live.AllowedActions) > 0
+	writes := cardReady && active && cfg.Mode == d.ModeProduction && cfg.CardOperationsEnabled && cfg.CardPolicy == s.live.cardPolicy()
 	return Status{
-		ConfigInput: ConfigInput{Version: cfg.Version, Enabled: active, Mode: cfg.Mode, DetailReconcileEnabled: active && cfg.Mode == d.ModeReadOnly && cfg.DetailReconcileEnabled && s.live.AllowDetails},
-		ReadReady:   ready, DetailReady: ready && s.live.AllowDetails,
+		ConfigInput:         ConfigInput{Version: cfg.Version, Enabled: active, Mode: mode, DetailReconcileEnabled: active && isLive && cfg.DetailReconcileEnabled && s.live.AllowDetails, CardOperationsEnabled: writes},
+		CardOperationsReady: cardReady, AllowedActions: append([]string{}, s.live.AllowedActions...), MaxAmount: s.live.MaxAmount, LiveWrites: writes,
+		ReadReady: ready, DetailReady: ready && s.live.AllowDetails,
 		Blockers: []string{"scoped_authorization", "card_spend_cap", "regional_quote"},
 	}
 }
@@ -71,10 +90,11 @@ func (s *Service) Configure(ctx context.Context, actor uint, in ConfigInput) (St
 	if actor == 0 {
 		return Status{}, d.ErrForbidden
 	}
-	if in.Mode != d.ModeMock && in.Mode != d.ModeReadOnly {
+	if in.Mode != d.ModeProduction && (s.mock.Reader == nil || in.Mode != d.ModeMock && in.Mode != d.ModeReadOnly) {
 		return Status{}, d.ErrInvalid
 	}
-	if in.Enabled && in.Mode == d.ModeReadOnly && !s.ready() || in.DetailReconcileEnabled && (!in.Enabled || in.Mode != d.ModeReadOnly || !s.live.AllowDetails) {
+	if in.Enabled && in.Mode != d.ModeMock && !s.ready() || in.DetailReconcileEnabled && (!in.Enabled || in.Mode == d.ModeMock || !s.live.AllowDetails) ||
+		in.CardOperationsEnabled && (!in.Enabled || in.Mode != d.ModeProduction || len(s.live.AllowedActions) == 0) {
 		return Status{}, d.ErrBlocked
 	}
 	var out Status
@@ -83,8 +103,15 @@ func (s *Service) Configure(ctx context.Context, actor uint, in ConfigInput) (St
 			return d.ErrConflict
 		}
 		cfg.Enabled, cfg.Mode, cfg.DetailReconcileEnabled = in.Enabled, in.Mode, in.DetailReconcileEnabled
+		cfg.CardOperationsEnabled, cfg.CardPolicy = in.CardOperationsEnabled, ""
+		if cfg.CardOperationsEnabled {
+			cfg.CardPolicy = s.live.cardPolicy()
+		}
+		if cfg.Mode == d.ModeMock && cfg.Book.Mode == "" {
+			cfg.Book = d.NewCardBook()
+		}
 		cfg.Scope = ""
-		if cfg.Enabled && cfg.Mode == d.ModeReadOnly {
+		if cfg.Enabled && cfg.Mode != d.ModeMock {
 			cfg.Scope = s.live.Scope
 		}
 		cfg.Version++

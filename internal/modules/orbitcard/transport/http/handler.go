@@ -29,17 +29,19 @@ func Routes() []Route {
 	add := func(method, path string, roles ...string) {
 		routes = append(routes, Route{method, "/orbitcard/" + path, roles})
 	}
-	for _, key := range []string{"config", "balance", "transactions", "flows", "cardsim"} {
+	for _, key := range []string{"config", "balance", "transactions", "flows", "card-operations"} {
 		add("GET", key, "integration", "finance")
 	}
-	for _, key := range []string{"plans", "regions", "products", "cards", "cards/:id", "orders", "simulation", "snapshot"} {
+	for _, key := range []string{"plans", "regions", "products", "cards", "cards/:id", "orders", "snapshot"} {
 		add("GET", key, "integration")
 	}
 	add("PUT", "config", "integration")
-	for _, key := range []string{"orders/verify", "simulation/advance", "cardsim/request", "cardsim/reconcile"} {
+	for _, key := range []string{"orders/verify", "card-operations", "card-operations/:id/reconcile"} {
 		add("POST", key, "integration")
 	}
-	add("POST", "cardsim/approve", "finance")
+	for _, decision := range []string{"approve", "reject", "replay"} {
+		add("POST", "card-operations/:id/"+decision, "finance")
+	}
 	return routes
 }
 
@@ -69,41 +71,28 @@ func dispatch(ctx *gin.Context, s *app.Service, actor uint, name string) (any, e
 			return s.Config(c)
 		}
 		var in app.ConfigInput
-		if !decode(ctx, &in, "version", "mode", "enabled", "detail_reconcile_enabled") {
+		if !decode(ctx, &in, "version", "mode", "enabled", "detail_reconcile_enabled", "card_operations_enabled") || in.Mode != d.ModeProduction {
 			return nil, d.ErrInvalid
 		}
 		return s.Configure(c, actor, in)
-	case "simulation":
-		return s.Simulation(c, actor)
-	case "simulation/advance":
-		var cmd app.Command
-		if !decode(ctx, &cmd, "action", "version") {
+	case "card-operations":
+		if ctx.Request.Method == http.MethodPost {
+			var in app.CardRequest
+			if !decode(ctx, &in, "version", "request_id", "action") {
+				return nil, d.ErrInvalid
+			}
+			return s.RequestCard(c, actor, in)
+		}
+	case "card-operations/:id/approve", "card-operations/:id/reject", "card-operations/:id/replay", "card-operations/:id/reconcile":
+		var in struct {
+			Version   uint64 `json:"version"`
+			Confirmed bool   `json:"confirmed"`
+		}
+		id, err := strconv.ParseUint(ctx.Param("id"), 10, strconv.IntSize)
+		if err != nil || id == 0 || !decode(ctx, &in, "version", "confirmed") || !in.Confirmed {
 			return nil, d.ErrInvalid
 		}
-		return s.Advance(c, actor, cmd)
-	case "cardsim":
-		return s.Cards(c)
-	case "cardsim/approve", "cardsim/request", "cardsim/reconcile":
-		var cmd d.CardCommand
-		if !decode(ctx, &cmd, "action") {
-			return nil, d.ErrInvalid
-		}
-		// Neither approvers nor requesters may substitute a different operation.
-		switch cmd.Action {
-		case "approve", "reject":
-			if name != "cardsim/approve" {
-				return nil, d.ErrForbidden
-			}
-		case "verify":
-			if name != "cardsim/reconcile" {
-				return nil, d.ErrForbidden
-			}
-		default:
-			if name != "cardsim/request" {
-				return nil, d.ErrForbidden
-			}
-		}
-		return s.ChangeCard(c, actor, cmd)
+		return s.ReviewCard(c, actor, in.Version, uint(id), strings.TrimPrefix(name, "card-operations/:id/"))
 	}
 	version, err := strconv.ParseUint(ctx.Query("version"), 10, 64)
 	if err != nil || version == 0 {
@@ -118,6 +107,13 @@ func dispatch(ctx *gin.Context, s *app.Service, actor uint, name string) (any, e
 	}
 	q := app.Query{Resource: name, Version: version, Page: 1}
 	switch name {
+	case "card-operations":
+		page, err := strconv.Atoi(ctx.DefaultQuery("page", "1"))
+		if err != nil {
+			return nil, d.ErrInvalid
+		}
+		items, err := s.Operations(c, actor, version, page)
+		return gin.H{"items": items, "admin_id": actor}, err
 	case "snapshot":
 		q.Resource = ctx.Query("resource")
 		q.PlanType = ctx.Query("plan_type")
@@ -164,15 +160,14 @@ func dispatch(ctx *gin.Context, s *app.Service, actor uint, name string) (any, e
 	}
 }
 
-// Inputs are flat objects, with one optional nested price object. Reject
+// Inputs are flat objects. Reject
 // duplicate keys, nulls, credentials, and partial settings before dispatch.
 func decode(ctx *gin.Context, dst any, required ...string) bool {
 	if ctx.ContentType() != "application/json" {
 		return false
 	}
 	raw, err := io.ReadAll(http.MaxBytesReader(ctx.Writer, ctx.Request.Body, 16384))
-	_, allowPricing := dst.(*app.Command)
-	if err != nil || !validFields(raw, allowPricing, required...) {
+	if err != nil || !validFields(raw, required...) {
 		return false
 	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
@@ -180,7 +175,7 @@ func decode(ctx *gin.Context, dst any, required ...string) bool {
 	return decoder.Decode(dst) == nil
 }
 
-func validFields(raw []byte, allowPricing bool, required ...string) bool {
+func validFields(raw []byte, required ...string) bool {
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	if tok, err := decoder.Token(); err != nil || tok != json.Delim('{') {
 		return false
@@ -195,9 +190,6 @@ func validFields(raw []byte, allowPricing bool, required ...string) bool {
 		seen[key] = true
 		var val json.RawMessage
 		if decoder.Decode(&val) != nil || string(val) == "null" {
-			return false
-		}
-		if key == "pricing" && (!allowPricing || !validFields(val, false, "service_fee_usdt", "open_fee_usd", "funding_bps", "payment_bps", "shares", "markup_percent")) {
 			return false
 		}
 	}

@@ -12,25 +12,19 @@ vi.mock('@/stores/auth', () => ({ useAdminAuthStore: () => ({ hasPermission: acc
 vi.mock('@/utils/notify', () => ({ notifySuccess: vi.fn(), notifyError: vi.fn() }))
 
 const config = {
-  enabled: false, mode: 'mock', version: 7, detail_reconcile_enabled: false,
-  read_ready: false, detail_ready: false, sales_enabled: false, live_writes: false,
-  blockers: ['scoped_authorization', 'card_spend_cap', 'regional_quote'],
+  enabled: false, mode: 'production', version: 7, detail_reconcile_enabled: false, card_operations_enabled: false,
+  read_ready: false, detail_ready: false, sales_enabled: false, live_writes: false, card_operations_ready: false,
+  blockers: ['scoped_authorization', 'card_spend_cap', 'regional_quote'], allowed_actions: [], max_amount: '',
 }
-const sku = {
-  code: 'OCSIM:demo', plan_type: 'plus', name: 'Plus', region: 'US', available: true,
-  pricing: { payment_bps: 60, funding_bps: 100, service_fee_usdt: '0.15', open_fee_usd: '1.00', shares: 3, markup_percent: '10' },
+const active = {
+  ...config, enabled: true, read_ready: true, live_writes: true, card_operations_enabled: true, card_operations_ready: true,
+  allowed_actions: ['create', 'refund', 'recharge', 'freeze', 'delete'], max_amount: '100.00',
 }
-const order = {
-  id: 2, order_no: 'OCSIM-2', child_no: 'OCSIM-2-1', sku, stage: 'uncertain', buyer: 'guest',
-  scenario: 'late_success', delivered: false, fee_status: 'released',
+const op = {
+  id: 3, action: 'create', product_code: 'P-1', amount: '15.00', actor: 1, approver: 0,
+  status: 'awaiting_approval', can_reconcile: false, can_approve: true,
 }
-const state = { version: 26, skus: [sku], cart: [], orders: [order] }
-const book = {
-  mode: 'mock', currency: 'USD', balance: '1000.00', reserved: '0.00', fee_balance_usdt: '5.00', fee_reserved_usdt: '0.00',
-  cards: [{ id: 1, status: 'ACTIVE', currency: 'USD', balance: '100.00', held: '0.00' }],
-  operations: [{ id: 3, action: 'create', amount: '15.00', actor: 1, quantity: 1, scenario: 'success', status: 'awaiting_approval' }],
-  flows: [],
-}
+const operations = '/admin/orbitcard/card-operations'
 const reply = (data: unknown) => ({ data: { data } })
 const flush = async () => {
   await new Promise(resolve => setTimeout(resolve, 0))
@@ -66,39 +60,54 @@ afterEach(() => {
 })
 
 describe('OrbitCard admin', () => {
-  it('starts closed, does not query the supplier automatically and requires a new opt-in for live reads', async () => {
+  it('starts closed without automatic supplier calls or sales controls', async () => {
     await mount()
     expect(requests.get).toHaveBeenCalledTimes(1)
     expect(requests.get).toHaveBeenCalledWith('/admin/orbitcard/config')
-    expect(host.querySelectorAll('[role=switch]')).toHaveLength(1)
+    expect(host.querySelectorAll('[role=switch]')).toHaveLength(3)
+    expect(host.querySelectorAll('[role=switch]:disabled')).toHaveLength(3)
+    expect(host.querySelectorAll('[data-tab]')).toHaveLength(3)
     expect(get('[data-save]').disabled).toBe(true)
-    await click('[role=switch]')
-    await click('[data-mode="read_only"]')
-    expect(get('[role=switch]').getAttribute('aria-checked')).toBe('false')
-    await click('[role=switch]')
-    expect(get('[data-save]').disabled).toBe(true)
+    await click('[data-tab=lookup]')
+    expect(host.querySelector('[data-resource]')).toBeNull()
+    expect(requests.get).toHaveBeenCalledTimes(1)
     expect(requests.put).not.toHaveBeenCalled()
     expect(requests.post).not.toHaveBeenCalled()
   })
 
-  it('turns off paid checks when disabling reads and sends no credentials or live switches', async () => {
-    await mount({ mode: 'read_only', enabled: true, read_ready: true, detail_ready: true, detail_reconcile_enabled: true })
-    await click('[role=switch]')
-    requests.put.mockResolvedValueOnce(reply({ ...config, mode: 'read_only', version: 8 }))
+  it('turns off checks and writes when disabling the connection and never sends credentials', async () => {
+    await mount({ ...active, detail_ready: true, detail_reconcile_enabled: true })
+    await click('[data-read]')
+    requests.put.mockResolvedValueOnce(reply({ ...config, version: 8 }))
     await click('[data-save]')
     expect(requests.put).toHaveBeenCalledWith('/admin/orbitcard/config',
-      { mode: 'read_only', enabled: false, detail_reconcile_enabled: false, version: 7 })
+      { mode: 'production', enabled: false, detail_reconcile_enabled: false, card_operations_enabled: false, version: 7 })
   })
 
-  it('rejects a sales-capable config or unexpected mode', async () => {
-    for (const change of [{ sales_enabled: true }, { live_writes: true }, { mode: 'live' }]) {
+  it('requires independent opt-ins for card writes and billable order verification', async () => {
+    await mount({ ...active, enabled: false, card_operations_enabled: false, live_writes: false })
+    expect(get('[data-writes]').disabled).toBe(true)
+    await click('[data-read]')
+    expect(get('[data-writes]').getAttribute('aria-checked')).toBe('false')
+    expect(get('[data-detail]').disabled).toBe(true)
+    await click('[data-writes]')
+    expect(host.textContent).toContain(i18n.global.t('orbitcard.realWarning'))
+    requests.put.mockResolvedValueOnce(reply(active))
+    await click('[data-save]')
+    expect(requests.put).toHaveBeenCalledWith('/admin/orbitcard/config',
+      { mode: 'production', enabled: true, detail_reconcile_enabled: false, card_operations_enabled: true, version: 7 })
+    expect(requests.post).not.toHaveBeenCalled()
+  })
+
+  it('rejects sales, incomplete write grants and unexpected environments', async () => {
+    for (const change of [{ sales_enabled: true }, { live_writes: true }, { mode: 'sandbox' }]) {
       requests.get.mockResolvedValueOnce(reply({ ...config, ...change }))
       await expect(orbit.config()).rejects.toThrow()
     }
   })
 
   it('opens a versioned local snapshot without refreshing the merchant balance', async () => {
-    await mount({ enabled: true, mode: 'read_only', read_ready: true })
+    await mount({ enabled: true, read_ready: true })
     await click('[data-tab=lookup]')
     requests.get.mockResolvedValueOnce(reply({
       fetched_at: '2026-01-02T03:04:05Z', data: { available_balance: '72.05', updated_at: '2026-01-01T01:01:01Z' },
@@ -113,7 +122,7 @@ describe('OrbitCard admin', () => {
   })
 
   it('only verifies a listed task after explicit confirmation and pins both requests to the displayed version', async () => {
-    await mount({ mode: 'read_only', enabled: true, read_ready: true, detail_ready: true, detail_reconcile_enabled: true })
+    await mount({ enabled: true, read_ready: true, detail_ready: true, detail_reconcile_enabled: true })
     await click('[data-tab=lookup]')
     const resource = get('[data-resource]')
     resource.value = 'orders'
@@ -134,78 +143,134 @@ describe('OrbitCard admin', () => {
     expect(host.querySelector('[data-confirm]')).toBeNull()
   })
 
-  it('only offers original order reconciliation after timeout, never re-delivers a fee-pending success', async () => {
-    await mount()
-    requests.get.mockResolvedValueOnce(reply(state))
-    await click('[data-tab=simulation]')
-    expect(host.querySelector('[data-sync]')).toBeNull()
-    expect(host.querySelectorAll('[data-step]')).toHaveLength(1)
-    const completed = { ...order, stage: 'completed', delivered: true, fee_status: 'charge_pending' }
-    requests.post.mockResolvedValueOnce(reply({ ...state, version: 27, orders: [completed] }))
-    await click('[data-step=reconcile]')
-    expect(requests.post).toHaveBeenCalledWith('/admin/orbitcard/simulation/advance',
-      { action: 'reconcile', version: 26, order_id: 2 })
-    expect(host.querySelectorAll('[data-step]')).toHaveLength(1)
-    requests.post.mockResolvedValueOnce(reply({ ...state, version: 28, orders: [{ ...completed, fee_status: 'settled' }] }))
-    await click('[data-step=reconcile]')
-    expect(host.querySelectorAll('[data-step]')).toHaveLength(0)
-  })
-
-  it('can resume pending mock results while paused without submitting a new order', async () => {
-    await mount()
-    const newest = { ...order, id: 3, stage: 'pending_payment' }
-    requests.get.mockResolvedValueOnce(reply({ ...state, orders: [newest, order] }))
-    await click('[data-tab=simulation]')
-    requests.post.mockResolvedValueOnce(reply({ ...state, version: 27, orders: [newest,
-      { ...order, stage: 'awaiting_captcha', verification_round: 1 }] }))
-    await click('[data-recover]')
-    expect(requests.post).toHaveBeenCalledWith('/admin/orbitcard/simulation/advance', { action: 'recover', version: 26 })
-    expect(host.querySelector('[data-recover]')).toBeNull()
-    expect(host.querySelector('[data-step=verify]')).not.toBeNull()
-  })
-
-  it('uses basis points and per-SKU overrides for demo pricing', async () => {
-    await mount({ enabled: true })
-    requests.get.mockResolvedValueOnce(reply(state))
-    await click('[data-tab=simulation]')
-    await click('[data-price]')
-    const input = host.querySelectorAll('input')[2]!
-    input.value = '1.25'
-    input.dispatchEvent(new Event('input'))
+  async function ledger(items: object[] = [op], admin = 2) {
+    requests.get.mockResolvedValueOnce(reply({ items, admin_id: admin }))
+    await click('[data-tab=ledger]')
+    expect(requests.get).toHaveBeenLastCalledWith(operations, { params: { version: 7, page: 1 } })
+  }
+  async function input(selector: string, value: string) {
+    const control = get(selector)
+    control.value = value
+    control.dispatchEvent(new Event(control.tagName === 'SELECT' ? 'change' : 'input'))
     await flush()
-    requests.post.mockResolvedValueOnce(reply({ ...state, version: 27 }))
-    await click('button[type=submit]')
-    expect(requests.post).toHaveBeenCalledWith('/admin/orbitcard/simulation/advance',
-      { version: 26, action: 'price', sku: sku.code, pricing: { ...sku.pricing, funding_bps: 125 } })
+  }
+  async function confirm() {
+    const button = document.querySelector<HTMLButtonElement>('[data-confirm-decision]')
+    expect(button).not.toBeNull()
+    button!.click()
+    await flush()
+  }
+
+  it('does not let the requester approve or reject their own request', async () => {
+    await mount(active)
+    await ledger([op], 1)
+    expect(host.querySelector('[data-decision]')).toBeNull()
+    expect(host.textContent).toContain(i18n.global.t('orbitcard.noSelfReview'))
   })
 
-  it('separates finance approval from requests and never resubmits after an ambiguous response', async () => {
-    access.mockImplementation(key => ['GET:/admin/orbitcard/config', 'GET:/admin/orbitcard/cardsim', 'POST:/admin/orbitcard/cardsim/approve'].includes(key))
-    await mount({ enabled: true })
-    expect(host.querySelector('[data-tab=simulation]')).toBeNull()
-    expect(host.querySelector('[data-save]')).toBeNull()
-    requests.get.mockResolvedValueOnce(reply(book))
-    await click('[data-tab=ledger]')
+  it('requires explicit approval with the target and real debit impact, no retry on ambiguous response', async () => {
+    access.mockImplementation(key => !key.includes('POST') || key.endsWith('/approve'))
+    await mount(active)
+    await ledger()
     expect(host.querySelector('[data-request]')).toBeNull()
-    expect(host.textContent).toContain('5.00 USDT')
+    await click('[data-decision=approve]')
+    expect(requests.post).not.toHaveBeenCalled()
+    const text = document.querySelector('[role=dialog]')?.textContent
+    expect(text).toContain('P-1')
+    expect(text).toContain('15.00')
+    expect(text).toContain(i18n.global.t('orbitcard.createEffect'))
     requests.post.mockRejectedValueOnce(new Error('no response'))
-    await click('[data-approve]')
-    expect(requests.post).toHaveBeenCalledTimes(1)
-    expect(requests.post).toHaveBeenCalledWith('/admin/orbitcard/cardsim/approve', { action: 'approve', id: 3 })
+    await confirm()
+    expect(requests.post).toHaveBeenCalledExactlyOnceWith(operations + '/3/approve', { version: 7, confirmed: true })
+    expect(host.querySelector('[data-decision]')).toBeNull()
   })
 
-  it('reuses the idempotency key on a deliberate retry and does not offer finance buttons to integration staff', async () => {
-    access.mockImplementation(key => !key.endsWith('/approve'))
-    await mount({ enabled: true })
-    requests.get.mockResolvedValueOnce(reply(book))
-    await click('[data-tab=ledger]')
-    expect(host.querySelector('[data-approve]')).toBeNull()
-    requests.post.mockRejectedValueOnce(new Error('no response')).mockResolvedValueOnce(reply(book))
-    await click('button[type=submit]')
+  it('allows rejection only when disconnected', async () => {
+    await mount({ read_ready: true })
+    await ledger()
+    expect(host.querySelector('[data-request]')).toBeNull()
+    expect(host.querySelector('[data-decision=approve]')).toBeNull()
+    await click('[data-decision=reject]')
+    requests.post.mockResolvedValueOnce(reply({ ...op, status: 'rejected' }))
+    await confirm()
+    expect(requests.post).toHaveBeenCalledExactlyOnceWith(operations + '/3/reject', { version: 7, confirmed: true })
+    expect(host.querySelector('[data-decision]')).toBeNull()
+  })
+
+  it('keeps stale approvals and unresolved closures locked for manual review', async () => {
+    await mount(active)
+    await ledger([{ ...op, can_approve: false }, { ...op, id: 4, action: 'delete', status: 'uncertain', card_id: 11 }])
+    expect(host.querySelector('[data-decision=approve]')).toBeNull()
+    expect(host.querySelector('[data-decision=reconcile]')).toBeNull()
+    expect(host.textContent).toContain(i18n.global.t('orbitcard.manualCheck'))
+    expect(requests.post).not.toHaveBeenCalled()
+  })
+
+  it('only the original finance approver can replay issuance, with a charge warning', async () => {
+    const processing = { ...op, status: 'processing', approver: 2, can_reconcile: true }
+    await mount(active)
+    await ledger([processing], 3)
+    expect(host.querySelector('[data-decision]')).toBeNull()
+    requests.get.mockResolvedValueOnce(reply({ items: [processing], admin_id: 2 }))
+    await click('[data-refresh]')
+    await click('[data-decision=replay]')
+    expect(document.querySelector('[role=dialog]')?.textContent).toContain(i18n.global.t('orbitcard.replayHint'))
+    expect(requests.post).not.toHaveBeenCalled()
+    requests.post.mockResolvedValueOnce(reply({ ...processing, status: 'succeeded', can_reconcile: false }))
+    await confirm()
+    expect(requests.post).toHaveBeenCalledExactlyOnceWith(operations + '/3/replay', { version: 7, confirmed: true })
+    expect(host.querySelector('[data-decision]')).toBeNull()
+  })
+
+  it('never replays a non-issuance action, and waits for server reconciliation eligibility', async () => {
+    const processing = { ...op, action: 'recharge', card_id: 11, status: 'uncertain', approver: 2, can_reconcile: true }
+    await mount(active)
+    await ledger([processing, { ...processing, id: 4, can_reconcile: false }])
+    expect(host.querySelectorAll('[data-decision]')).toHaveLength(1)
+    await click('[data-decision=reconcile]')
+    requests.post.mockResolvedValueOnce(reply({ ...processing, status: 'succeeded', can_reconcile: false }))
+    await confirm()
+    expect(requests.post).toHaveBeenCalledExactlyOnceWith(operations + '/3/reconcile', { version: 7, confirmed: true })
+  })
+
+  it('only offers allowed actions and validates exact amount and ID before sending one request', async () => {
+    access.mockImplementation(key => !key.endsWith('/approve') && !key.endsWith('/reject'))
+    await mount(active)
+    await ledger()
+    expect(host.querySelector('[data-decision]')).toBeNull()
+    expect(host.querySelector('[value="unfreeze"]')).toBeNull()
+    await input('[data-action]', 'recharge')
+    await input('[data-card-id]', '9007199254740992')
+    await input('[data-amount]', '20')
+    expect(get('[type=submit]').disabled).toBe(true)
+    await input('[data-card-id]', '9')
+    for (const invalid of ['0.00', '-1', '1e1', '12.345', '100.01']) {
+      await input('[data-amount]', invalid)
+      expect(get('[type=submit]').disabled).toBe(true)
+    }
+    await input('[data-amount]', '100.00')
+    requests.post.mockResolvedValueOnce(reply({ ...op, id: 6, actor: 2, action: 'recharge', card_id: 9, amount: '100.00' }))
+    await click('[type=submit]')
+    expect(requests.post).toHaveBeenCalledExactlyOnceWith(operations,
+      { version: 7, action: 'recharge', card_id: 9, amount: '100.00', request_id: expect.stringMatching(/^[a-f0-9-]{36}$/) })
+    expect(host.querySelector('[data-amount]')).toBeNull()
+  })
+
+  it('preserves the request ID after an uncertain submission and a manual refresh', async () => {
+    await mount(active)
+    await ledger([])
+    await input('[data-action]', 'create')
+    await input('[data-product]', 'P-1')
+    await input('[data-amount]', '15.00')
+    requests.post.mockRejectedValueOnce(new Error('no response'))
+    await click('[type=submit]')
     expect(requests.post).toHaveBeenCalledTimes(1)
-    await click('button[type=submit]')
+    expect(get('[type=submit]').disabled).toBe(true)
+    requests.get.mockResolvedValueOnce(reply({ items: [], admin_id: 2 }))
+    await click('[data-refresh]')
+    requests.post.mockResolvedValueOnce(reply({ ...op, actor: 2 }))
+    await click('[type=submit]')
     expect(requests.post.mock.calls[0]).toEqual(requests.post.mock.calls[1])
-    expect(requests.post.mock.calls[0]?.[1]).toMatchObject({ action: 'create', amount: '20.00', key: expect.stringMatching(/^[a-f0-9]{32}$/) })
   })
 
   it('has the same keys for all admin locales', () => {

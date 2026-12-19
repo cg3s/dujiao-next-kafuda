@@ -2,15 +2,19 @@ import { api } from './client'
 
 export interface OrbitSettings {
   version: number
-  mode: 'mock' | 'read_only'
+  mode: 'production'
   enabled: boolean
   detail_reconcile_enabled: boolean
+  card_operations_enabled: boolean
 }
 
 export interface OrbitConfig extends OrbitSettings {
   read_ready: boolean
   detail_ready: boolean
-  live_writes: false
+  live_writes: boolean
+  card_operations_ready: boolean
+  allowed_actions: CardAction[]
+  max_amount: string
   sales_enabled: false
   blockers: string[]
 }
@@ -119,94 +123,53 @@ export type OrbitResult = { [K in Query]: { kind: K; data: OrbitQueries[K] } }[Q
 export type FlowType = 'recharge' | 'refund'
 export interface OrbitRegion { code: string; default: boolean }
 
-export interface OrbitPricing {
-  service_fee_usdt: string
-  open_fee_usd: string
-  funding_bps: number
-  payment_bps: number
-  shares: number
-  markup_percent: string
-}
+export const cardActions = ['create', 'recharge', 'refund', 'freeze', 'unfreeze', 'delete'] as const
+export type CardAction = typeof cardActions[number]
+export type CardDecision = 'approve' | 'reject' | 'reconcile' | 'replay'
 
-export interface OrbitSKU {
-  code: string
-  service_code: string
-  plan_type: string
-  name: string
-  region: string
-  category: string
-  seat_configuration?: string
-  amount_usd?: string
-  deposit_usd?: string
-  subtotal_cny?: string
-  payment_fee_cny?: string
-  cost_cny?: string
-  sale_cny?: string
-  pricing: OrbitPricing
-  available: boolean
-}
-
-export type Scenario = 'success' | 'captcha' | 'captcha_rotate' | 'timeout' | 'failed' | 'late_success' | 'fee_pending'
-export type Buyer = 'member' | 'guest'
-export interface SimOrder {
-  id: number
-  order_no: string
-  child_no: string
-  sku: OrbitSKU
-  buyer: Buyer
-  scenario: Scenario
-  stage: string
-  fee_status: string
-  subscription_cancelled?: boolean | null
-  card_id?: number
-  delivered: boolean
-  verification_round?: number
-}
-export interface OrbitState { version: number; skus: OrbitSKU[]; cart: string[]; orders: SimOrder[]; synced_at?: string }
-export type Advance =
-  | { action: 'sync' | 'recover' }
-  | { action: 'price'; sku: string; pricing: OrbitPricing }
-  | { action: 'add' | 'remove'; sku: string }
-  | { action: 'checkout'; sku: string; scenario: Scenario; buyer: Buyer }
-  | { action: 'authorize'; order_id: number; card_id: number }
-  | { action: 'query' | 'verify' | 'pay' | 'refund' | 'reconcile'; order_id: number }
-
-export type CardAction = 'create' | 'recharge' | 'refund' | 'freeze' | 'unfreeze' | 'delete'
-export type CardScenario = 'success' | 'processing' | 'timeout' | 'failed'
-export interface CardCommand {
+export interface CardRequest {
   action: CardAction
-  key: string
-  scenario: CardScenario
+  request_id: string
   card_id?: number
+  product_code?: string
   amount?: string
-  quantity?: number
 }
-export interface CardBook {
-  mode: 'mock'
-  currency: string
-  balance: string
-  reserved: string
-  fee_balance_usdt: string
-  fee_reserved_usdt: string
-  cards: Array<{id: number; status: string; balance: string; currency: string; held: string; operation_id: number; order_id: number}>
-  operations: Array<{id: number; action: CardAction; card_id: number; amount: string; quantity: number; scenario: CardScenario; status: string; actor: number; approver: number; card_ids?: number[]}>
-  flows: Array<{id: number; action: string; card_id: number; operation_id: number; order_id: number; amount: string; card_balance: string; balance: string; created_at: string}>
+
+export interface CardOperation {
+  id: number
+  action: CardAction
+  actor: number
+  approver: number
+  product_code: string
+  card_id: number
+  amount: string
+  status: 'awaiting_approval' | 'rejected' | 'submitting' | 'uncertain' | 'processing' | 'succeeded' | 'failed'
+  order_no: string
+  fee_amount: string
+  total_debit_amount: string
+  credit_amount: string
+  refunded_amount: string
+  created_at: string
+  updated_at: string
+  next_check_at?: string
+  can_reconcile: boolean
+  can_approve: boolean
 }
+export interface CardPage { admin_id: number; items: CardOperation[] }
 
 const root = '/admin/orbitcard'
+const operations = root + '/card-operations'
+const validID = (id: number) => Number.isSafeInteger(id) && id > 0
 const readConfig = (data: OrbitConfig) => {
-  if (!['mock', 'read_only'].includes(data.mode) || data.live_writes !== false || data.sales_enabled !== false ||
-      typeof data.enabled !== 'boolean' || !Number.isSafeInteger(data.version)) throw new Error('Invalid OrbitCard configuration')
-  return data
+  // Never infer permissions from the connection switch or stale configuration.
+  if (data.mode !== 'production' || data.sales_enabled !== false || !validID(data.version) ||
+      typeof data.enabled !== 'boolean' || typeof data.live_writes !== 'boolean' ||
+      typeof data.card_operations_enabled !== 'boolean' || typeof data.card_operations_ready !== 'boolean' ||
+      (data.live_writes && !(data.enabled && data.read_ready && data.card_operations_enabled && data.card_operations_ready))) {
+    throw new Error('Invalid OrbitCard configuration')
+  }
+  return { ...data, allowed_actions: cardActions.filter(a => data.allowed_actions?.includes(a)), blockers: data.blockers ?? [] }
 }
-const cardBook = (data: CardBook) => {
-  if (data.mode !== 'mock') throw new Error('Invalid OrbitCard simulation')
-  return data
-}
-const validCard = (id: number) => Number.isSafeInteger(id) && id > 0
-const workspace = (state: OrbitState) => ({
-  ...state, skus: state.skus ?? [], cart: state.cart ?? [], orders: state.orders ?? [],
-})
 
 export const orbit = {
   async snapshot<R extends 'balance' | 'plans' | 'products' | 'regions'>(version: number, resource: R, plan_type?: string) {
@@ -217,12 +180,15 @@ export const orbit = {
   async config(): Promise<OrbitConfig> {
     return readConfig((await api.get(root + '/config')).data.data)
   },
-  async save({ enabled, mode, version, detail_reconcile_enabled }: OrbitSettings) {
-    if (!enabled || mode !== 'read_only') detail_reconcile_enabled = false
-    return readConfig((await api.put(root + '/config', { enabled, mode, version, detail_reconcile_enabled })).data.data)
+  async save({ enabled, version, detail_reconcile_enabled, card_operations_enabled }: OrbitSettings) {
+    return readConfig((await api.put(root + '/config', {
+      mode: 'production', enabled, version,
+      detail_reconcile_enabled: enabled && detail_reconcile_enabled,
+      card_operations_enabled: enabled && card_operations_enabled,
+    })).data.data)
   },
   async query(version: number, kind: Query, page = 1, card?: number, type?: FlowType): Promise<OrbitResult> {
-    if (['flows', 'transactions'].includes(kind) && (!card || !validCard(card))) throw new Error('Invalid card')
+    if (['flows', 'transactions'].includes(kind) && (!card || !validID(card))) throw new Error('Invalid card')
     const params = ['orders', 'cards', 'flows', 'transactions'].includes(kind)
       ? { version, page, card_id: card, type } : { version }
     const { data } = await api.get(root + '/' + kind, { params })
@@ -235,7 +201,7 @@ export const orbit = {
     return { items: data.data.items ?? [] }
   },
   async card(version: number, id: number): Promise<Card> {
-    if (!validCard(id)) throw new Error('Invalid card')
+    if (!validID(id)) throw new Error('Invalid card')
     const card = (await api.get(root + '/cards/' + id, { params: { version } })).data.data
     if (card?.card_id !== id) throw new Error('Card mismatch')
     return card
@@ -245,20 +211,20 @@ export const orbit = {
     if (data.data?.task_no !== task_no) throw new Error('Order mismatch')
     return data.data
   },
-  async simulation(): Promise<OrbitState> {
-    return workspace((await api.get(root + '/simulation')).data.data)
+  async operations(version: number, page: number): Promise<CardPage> {
+    const { data } = await api.get(operations, { params: { version, page } })
+    if (!validID(data.data.admin_id)) throw new Error('Missing reviewer identity')
+    return { admin_id: data.data.admin_id, items: data.data.items ?? [] }
   },
-  async advance(version: number, command: Advance): Promise<OrbitState> {
-    return workspace((await api.post(root + '/simulation/advance', { version, ...command })).data.data)
+  async request(version: number, command: CardRequest): Promise<CardOperation> {
+    const { data } = await api.post(operations, { version, ...command })
+    if (!validID(data.data?.id) || data.data.action !== command.action) throw new Error('Request mismatch')
+    return data.data
   },
-  async book() {
-    return cardBook((await api.get(root + '/cardsim')).data.data)
-  },
-  async request(command: CardCommand) {
-    return cardBook((await api.post(root + '/cardsim/request', command)).data.data)
-  },
-  async review(id: number, action: 'approve' | 'reject' | 'verify') {
-    const path = action === 'verify' ? '/cardsim/reconcile' : '/cardsim/approve'
-    return cardBook((await api.post(root + path, { id, action })).data.data)
+  async review(version: number, id: number, decision: CardDecision): Promise<CardOperation> {
+    if (!validID(id)) throw new Error('Invalid operation')
+    const { data } = await api.post(`${operations}/${id}/${decision}`, { version, confirmed: true })
+    if (data.data?.id !== id) throw new Error('Operation mismatch')
+    return data.data
   },
 }

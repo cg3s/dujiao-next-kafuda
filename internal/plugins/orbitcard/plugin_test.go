@@ -1,6 +1,7 @@
 package orbitcard_test
 
 import (
+	"context"
 	"encoding/json"
 	"net/http/httptest"
 	"strconv"
@@ -8,6 +9,11 @@ import (
 	"testing"
 
 	"github.com/dujiao-next/internal/authz"
+	app "github.com/dujiao-next/internal/modules/orbitcard/application"
+	c "github.com/dujiao-next/internal/modules/orbitcard/contract"
+	d "github.com/dujiao-next/internal/modules/orbitcard/domain"
+	"github.com/dujiao-next/internal/modules/orbitcard/infrastructure/gormstore"
+	"github.com/dujiao-next/internal/modules/orbitcard/infrastructure/mock"
 	"github.com/dujiao-next/internal/plugin/directfulfillment"
 	"github.com/dujiao-next/internal/plugins/orbitcard"
 	"github.com/gin-gonic/gin"
@@ -16,7 +22,16 @@ import (
 	"gorm.io/gorm/logger"
 )
 
-func admin(t *testing.T) func(uint, string, string, string, int) string {
+type localCardOperator struct{}
+
+func (localCardOperator) Execute(ctx context.Context, in d.CardIntent) (d.CardResult, error) {
+	if in.Action != "freeze" || in.CardID != 1 || in.Key == "" {
+		return d.CardResult{}, d.ErrInvalid
+	}
+	return d.CardResult{Outcome: d.Succeeded, CardID: 1}, nil
+}
+
+func admin(t *testing.T, withReader bool) func(uint, string, string, string, int) string {
 	t.Helper()
 	t.Setenv("ORBITCARD_ALLOW_READS", "")
 	t.Setenv("ORBITCARD_ALLOW_VERIFICATION", "")
@@ -43,6 +58,12 @@ func admin(t *testing.T) func(uint, string, string, string, int) string {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if db.Migrator().HasTable("orbitcard_simulations") {
+		t.Fatal("simulation tables included in production migrations")
+	}
+	if withReader {
+		service = app.New(gormstore.New(db), c.Simulation{}, app.Live{Reader: mock.Reader{}, Scope: "test-only", AllowDetails: true, Operator: localCardOperator{}, AllowedActions: []string{"freeze"}, MaxAmount: "50.00"})
+	}
 	r := gin.New()
 	group := r.Group("/api/v1/admin", func(c *gin.Context) {
 		if s := c.GetHeader("X-Test-Actor"); s != "" {
@@ -51,6 +72,11 @@ func admin(t *testing.T) func(uint, string, string, string, int) string {
 		}
 	})
 	plugin.RegisterAdminRoutes(group, service)
+	for _, route := range r.Routes() {
+		if strings.Contains(route.Path, "/simulation") || strings.Contains(route.Path, "/cardsim") {
+			t.Fatal("retired route registered")
+		}
+	}
 	return func(actor uint, method, path, body string, code int) string {
 		t.Helper()
 		req := httptest.NewRequest(method, "/api/v1/admin/orbitcard/"+path, strings.NewReader(body))
@@ -73,10 +99,20 @@ func admin(t *testing.T) func(uint, string, string, string, int) string {
 	}
 }
 
-const enable = `{"enabled":true,"mode":"mock","version":1,"detail_reconcile_enabled":false}`
+const enable = `{"enabled":true,"mode":"production","version":1,"detail_reconcile_enabled":true,"card_operations_enabled":true}`
 
+func TestClosedWithoutProductionCredentials(t *testing.T) {
+	do := admin(t, false)
+	cfg := do(1, "GET", "config", "", 0)
+	if !strings.Contains(cfg, `"mode":"production"`) || !strings.Contains(cfg, `"enabled":false`) {
+		t.Fatal(cfg)
+	}
+	do(1, "PUT", "config", enable, 400)
+	do(1, "PUT", "config", `{"version":1,"mode":"mock","enabled":true,"card_operations_enabled":false,"detail_reconcile_enabled":false}`, 400)
+	do(1, "GET", "balance?version=1", "", 400)
+}
 func TestIsolatedAdminAPI(t *testing.T) {
-	do := admin(t)
+	do := admin(t, true)
 	do(0, "GET", "config", "", 401)
 	if cfg := do(1, "GET", "config", "", 0); !strings.Contains(cfg, `"sales_enabled":false`) || !strings.Contains(cfg, `"live_writes":false`) {
 		t.Fatal("live capabilities must be closed")
@@ -84,7 +120,7 @@ func TestIsolatedAdminAPI(t *testing.T) {
 	do(1, "GET", "plans?version=1", "", 400)
 	for _, body := range []string{
 		"null", "{}", enable + "{}", strings.Replace(enable, "true", "null", 1),
-		strings.Replace(enable, "mock", "live", 1), strings.Replace(enable, "mock", "read_only", 1),
+		strings.Replace(enable, "production", "live", 1), strings.Replace(enable, "production", "read_only", 1),
 		strings.Replace(enable, `"enabled":true`, `"enabled":false,"enabled":true`, 1),
 		strings.Replace(enable, `"enabled":true`, `"enabled":true,"sales_enabled":true`, 1),
 		strings.Replace(enable, `"enabled":true`, `"enabled":true,"api_key":"private-fixture"`, 1),
@@ -110,28 +146,24 @@ func TestIsolatedAdminAPI(t *testing.T) {
 	do(1, "POST", "orders/verify?version=2", `{"task_no":"DEMO-SUB-001","confirmed":false}`, 403)
 	do(1, "POST", "orders/verify?version=2", `{"task_no":"DEMO-SUB-001","confirmed":true}`, 0)
 	do(1, "POST", "orders/verify?version=2", `{"task_no":"DEMO-SUB-001","confirmed":true}`, 429)
-	do(1, "POST", "simulation/advance", `{"version":1,"action":"sync","credential":"private-fixture"}`, 400)
-	do(1, "POST", "simulation/advance", `{"version":1,"action":"sync"}`, 0)
-	do(1, "POST", "simulation/advance", `{"version":2,"action":"price","sku":"OCSIM:chatgpt:gpt-plus:US:","pricing":{"shares":1}}`, 400)
-	do(1, "POST", "simulation/advance", `{"version":2,"action":"price","sku":"OCSIM:chatgpt:gpt-plus:US:","pricing":{"shares":1,"service_fee_usdt":"0","open_fee_usd":"1","funding_bps":0,"payment_bps":0,"markup_percent":"10"}}`, 0)
+
 }
 
 func TestCardApprovalCannotBypassRoute(t *testing.T) {
-	do := admin(t)
+	do := admin(t, true)
 	do(1, "PUT", "config", enable, 0)
-	request := `{"key":"private-fixture","action":"recharge","amount":"10.00","card_id":1,"scenario":"timeout"}`
-	approve := `{"action":"approve","id":1}`
-	verify := `{"action":"verify","id":1}`
-	do(1, "POST", "cardsim/approve", request, 403)
-	do(1, "POST", "cardsim/request", request, 0)
-	do(2, "POST", "cardsim/request", approve, 403)
-	do(2, "POST", "cardsim/reconcile", approve, 403)
-	do(1, "POST", "cardsim/approve", approve, 403)
-	do(2, "POST", "cardsim/approve", approve, 0)
-	do(2, "POST", "cardsim/approve", verify, 403)
-	do(1, "POST", "cardsim/reconcile", verify, 0)
-	if got := do(1, "GET", "cardsim", "", 0); !strings.Contains(got, `"balance":"110.00"`) {
-		t.Fatal("reconciliation did not post once")
+	request := `{"version":2,"request_id":"17594efe-c13c-4d29-a5ce-0884c8bfad39","action":"freeze","card_id":1}`
+	approve := `{"version":2,"confirmed":true}`
+	do(1, "POST", "card-operations", strings.Replace(request, `"action"`, `"scenario":"success","action"`, 1), 400)
+	do(1, "POST", "card-operations", request, 0)
+	do(2, "POST", "card-operations/1/approve", request, 400)
+	do(2, "POST", "card-operations/1/approve", `{"version":2,"confirmed":false}`, 400)
+	do(1, "POST", "card-operations/1/approve", approve, 403)
+	do(2, "POST", "card-operations/1/approve", approve, 0)
+	do(2, "POST", "card-operations/1/approve", approve, 400)
+	out := do(2, "GET", "card-operations?version=2&page=1", "", 0)
+	if !strings.Contains(out, `"status":"succeeded"`) || !strings.Contains(out, `"admin_id":2`) || strings.Contains(out, "request_id") || strings.Contains(out, "oc_") {
+		t.Fatal("missing result or leaked idempotency key")
 	}
 }
 
@@ -146,7 +178,7 @@ func TestRouteSeeds(t *testing.T) {
 				if role.Role == rule.Role {
 					found = true
 				}
-				if strings.HasSuffix(p.Object, "/cardsim/approve") && role.Role != "finance" {
+				if (strings.HasSuffix(p.Object, "/approve") || strings.HasSuffix(p.Object, "/reject") || strings.HasSuffix(p.Object, "/replay")) && strings.HasPrefix(p.Object, "/admin/orbitcard/") && role.Role != "finance" {
 					t.Fatal("approval must be finance only")
 				}
 			}

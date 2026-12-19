@@ -15,7 +15,11 @@ type Store struct{ db *gorm.DB }
 func New(db *gorm.DB) *Store { return &Store{db: db} }
 
 func Models() []any {
-	return []any{&d.Settings{}, &d.Binding{}, &d.Audit{}, &d.Workspace{}, &d.StoredSnapshot{}}
+	return append(ProductionModels(), &d.Workspace{})
+}
+
+func ProductionModels() []any {
+	return []any{&d.Settings{}, &d.Binding{}, &d.Audit{}, &d.StoredSnapshot{}, &d.Operation{}}
 }
 
 func (s *Store) Settings(ctx context.Context) (d.Settings, error) {

@@ -111,7 +111,7 @@ func TestReadDefaultDisabledAndMockOnly(t *testing.T) {
 	s := readService(db, app.Live{})
 	cfg, err := s.Config(ctx)
 	readCheck(t, err)
-	if cfg.Version != 1 || cfg.Mode != d.ModeMock || cfg.Enabled || cfg.ReadReady || cfg.DetailReady ||
+	if cfg.Version != 1 || cfg.Mode != d.ModeProduction || cfg.Enabled || cfg.ReadReady || cfg.DetailReady ||
 		cfg.LiveWrites || cfg.SalesEnabled || cfg.DetailReconcileEnabled {
 		t.Fatal("fresh installation enabled a capability")
 	}

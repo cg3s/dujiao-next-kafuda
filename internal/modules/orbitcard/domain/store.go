@@ -27,6 +27,8 @@ type Settings struct {
 	Enabled                bool
 	Mode                   string
 	DetailReconcileEnabled bool
+	CardOperationsEnabled  bool
+	CardPolicy             string `json:"-"`
 	Scope                  string `json:"-"`
 	NextOrder              uint
 	NextSnapshot           uint64   `json:"-"`
@@ -36,7 +38,7 @@ type Settings struct {
 func (Settings) TableName() string { return "orbitcard_settings" }
 
 func Defaults() Settings {
-	return Settings{ID: 1, Mode: ModeMock, Version: 1, Book: NewCardBook()}
+	return Settings{ID: 1, Mode: ModeProduction, Version: 1}
 }
 
 // A binding is created from a merchant order list, never from arbitrary

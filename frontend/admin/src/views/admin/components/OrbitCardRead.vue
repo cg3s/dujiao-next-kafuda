@@ -15,7 +15,7 @@ const resources: Query[] = ['balance', 'plans', 'orders', 'products', 'cards', '
 const kinds = computed(() => resources.filter(k => props.can(k)))
 const kind = ref<Query>(kinds.value[0] ?? 'balance')
 const page = ref(1)
-const cardID = ref('1')
+const cardID = ref('')
 const flowType = ref<FlowType>('recharge')
 const needsCard = computed(() => kind.value === 'transactions' || kind.value === 'flows')
 const valid = computed(() => !needsCard.value || (/^[1-9]\d*$/.test(cardID.value) && Number.isSafeInteger(Number(cardID.value))))
@@ -27,7 +27,7 @@ const card = shallowRef<Awaited<ReturnType<typeof orbit.card>>>()
 const confirmTask = ref('')
 const evidence = shallowRef<OrbitEvidence>()
 const canVerify = computed(() => props.can('orders/verify', 'POST') &&
-  (props.config.mode === 'mock' || (props.config.detail_reconcile_enabled && props.config.detail_ready)))
+  props.config.detail_reconcile_enabled && props.config.detail_ready)
 const label = (value?: string) => value && te('orbitcard.' + value) ? t('orbitcard.' + value) : value || '—'
 const money = (amount?: string | number | null, currency?: string) => formatMoney(amount ?? undefined, currency)
 const balanceKeys = ['available_balance', 'frozen_balance', 'total_balance', 'pending_deposit_amount', 'estimated_card_balance'] as const
@@ -136,7 +136,7 @@ const rows = computed<{ columns: string[]; lines: Line[] } | undefined>(() => {
 </script>
 
 <template>
-  <section class="space-y-4 rounded-xl border bg-card p-4">
+  <section class="min-w-0 space-y-4 rounded-xl border bg-card p-4">
     <div class="flex flex-wrap items-center gap-2">
       <Badge variant="secondary">{{ t('orbitcard.' + config.mode) }}</Badge>
       <span class="text-sm text-muted-foreground">{{ t('orbitcard.lookupHint') }}</span>
@@ -212,7 +212,7 @@ const rows = computed<{ columns: string[]; lines: Line[] } | undefined>(() => {
       </p>
       <div v-if="confirmTask" class="space-y-3 rounded-lg border border-amber-500/40 bg-amber-500/5 p-4 text-sm">
         <strong class="break-all">{{ confirmTask }}</strong>
-        <p>{{ t(config.mode === 'mock' ? 'orbitcard.mockHint' : 'orbitcard.feeWarning') }}</p>
+        <p>{{ t('orbitcard.feeWarning') }}</p>
         <div class="flex gap-2">
           <Button size="sm" data-confirm :disabled="busy" @click="verify">{{ t('orbitcard.confirm') }}</Button>
           <Button size="sm" variant="outline" @click="confirmTask = ''">{{ t('orbitcard.cancel') }}</Button>
