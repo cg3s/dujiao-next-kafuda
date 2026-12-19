@@ -3,6 +3,9 @@ package orderhttp
 import (
 	"context"
 	"errors"
+	"net/url"
+	"regexp"
+	"strings"
 
 	paymentpresenter "github.com/dujiao-next/internal/modules/payment/transport/presenter"
 
@@ -14,6 +17,7 @@ import (
 	captcha "github.com/dujiao-next/internal/modules/captcha/contract"
 	captchahttp "github.com/dujiao-next/internal/modules/captcha/transport/http"
 	orderpresenter "github.com/dujiao-next/internal/modules/order/transport/presenter"
+	reseller "github.com/dujiao-next/internal/modules/reseller/contract"
 	"github.com/dujiao-next/internal/platform/http/ginutil"
 	"github.com/dujiao-next/internal/platform/http/response"
 	"github.com/dujiao-next/internal/shared/jsonmap"
@@ -62,6 +66,7 @@ type CreateOrderAndPayRequest struct {
 	CouponCode          string                  `json:"coupon_code"`
 	AffiliateCode       string                  `json:"affiliate_code"`
 	AffiliateVisitorKey string                  `json:"affiliate_visitor_key"`
+	SourceDomain        string                  `json:"source_domain"`
 	ManualFormData      map[string]jsonmap.JSON `json:"manual_form_data"`
 	InvoiceRequested    bool                    `json:"invoice_requested"`
 	InvoiceInfo         jsonmap.JSON            `json:"invoice_info"`
@@ -77,6 +82,7 @@ type CreateGuestOrderAndPayRequest struct {
 	CouponCode          string                            `json:"coupon_code"`
 	AffiliateCode       string                            `json:"affiliate_code"`
 	AffiliateVisitorKey string                            `json:"affiliate_visitor_key"`
+	SourceDomain        string                            `json:"source_domain"`
 	ManualFormData      map[string]jsonmap.JSON           `json:"manual_form_data"`
 	InvoiceRequested    bool                              `json:"invoice_requested"`
 	InvoiceInfo         jsonmap.JSON                      `json:"invoice_info"`
@@ -97,6 +103,49 @@ func NewCreateHandler(orders OrderCreateService, payments PaymentChannelPolicy, 
 		panic("order create handler: orders is nil")
 	}
 	return &CreateHandler{orders: orders, payments: payments, captcha: captcha, pay: pay}
+}
+
+var sourceDomainLabel = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
+var sourceNumericSuffix = regexp.MustCompile(`^(?:[0-9]+|0x[a-f0-9]+)$`)
+
+// orderSourceDomain 仅接收前台上报的站外域名，用于来源统计，不作为分佣依据。
+// 无效来源直接丢弃，避免将地址中的路径、参数或凭据写入订单。
+func orderSourceDomain(c *gin.Context, raw string) string {
+	host := strings.TrimSuffix(strings.TrimSpace(raw), ".")
+	if host == "" || len(host) > 253 {
+		return ""
+	}
+	host = strings.ToLower(host)
+	labels := strings.Split(host, ".")
+	suffix := labels[len(labels)-1]
+	if len(labels) < 2 || len(suffix) < 2 || sourceNumericSuffix.MatchString(suffix) {
+		return ""
+	}
+	for _, label := range labels {
+		if !sourceDomainLabel.MatchString(label) {
+			return ""
+		}
+	}
+	switch suffix {
+	case "localhost", "local", "internal", "lan":
+		return ""
+	}
+	if host == "home.arpa" || strings.HasSuffix(host, ".home.arpa") {
+		return ""
+	}
+
+	tenant := tenantFromRequest(c)
+	site := strings.TrimPrefix(host, "www.")
+	sameSite := func(other string) bool {
+		return site == strings.TrimPrefix(reseller.NormalizeHost(other), "www.")
+	}
+	if sameSite(c.Request.Host) || sameSite(tenant.Host) || sameSite(tenant.PrimaryDomain) {
+		return ""
+	}
+	if origin, err := url.Parse(c.GetHeader("Origin")); err == nil && sameSite(origin.Hostname()) {
+		return ""
+	}
+	return host
 }
 
 // CreateOrder 创建订单
@@ -120,6 +169,7 @@ func (h *CreateHandler) CreateOrder(c *gin.Context) {
 		AffiliateCode:       req.AffiliateCode,
 		AffiliateVisitorKey: req.AffiliateVisitorKey,
 		ClientIP:            c.ClientIP(),
+		SourceDomain:        orderSourceDomain(c, req.SourceDomain),
 		ManualFormData:      req.ManualFormData,
 		InvoiceRequested:    req.InvoiceRequested,
 		InvoiceInfo:         req.InvoiceInfo,
@@ -155,6 +205,7 @@ func (h *CreateHandler) CreateGuestOrder(c *gin.Context) {
 		AffiliateCode:       req.AffiliateCode,
 		AffiliateVisitorKey: req.AffiliateVisitorKey,
 		ClientIP:            c.ClientIP(),
+		SourceDomain:        orderSourceDomain(c, req.SourceDomain),
 		ManualFormData:      req.ManualFormData,
 		InvoiceRequested:    req.InvoiceRequested,
 		InvoiceInfo:         req.InvoiceInfo,
@@ -189,6 +240,7 @@ func (h *CreateHandler) CreateOrderAndPay(c *gin.Context) {
 		AffiliateCode:       req.AffiliateCode,
 		AffiliateVisitorKey: req.AffiliateVisitorKey,
 		ClientIP:            c.ClientIP(),
+		SourceDomain:        orderSourceDomain(c, req.SourceDomain),
 		ManualFormData:      req.ManualFormData,
 		InvoiceRequested:    req.InvoiceRequested,
 		InvoiceInfo:         req.InvoiceInfo,
@@ -233,6 +285,7 @@ func (h *CreateHandler) CreateGuestOrderAndPay(c *gin.Context) {
 		AffiliateCode:       req.AffiliateCode,
 		AffiliateVisitorKey: req.AffiliateVisitorKey,
 		ClientIP:            c.ClientIP(),
+		SourceDomain:        orderSourceDomain(c, req.SourceDomain),
 		ManualFormData:      req.ManualFormData,
 		InvoiceRequested:    req.InvoiceRequested,
 		InvoiceInfo:         req.InvoiceInfo,

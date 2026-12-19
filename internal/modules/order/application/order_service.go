@@ -185,6 +185,7 @@ type CreateOrderInput struct {
 	AffiliateCode       string
 	AffiliateVisitorKey string
 	ClientIP            string
+	SourceDomain        string
 	ManualFormData      map[string]jsonmap.JSON
 	InvoiceRequested    bool
 	InvoiceInfo         jsonmap.JSON
@@ -205,6 +206,7 @@ type CreateGuestOrderInput struct {
 	AffiliateCode       string
 	AffiliateVisitorKey string
 	ClientIP            string
+	SourceDomain        string
 	ManualFormData      map[string]jsonmap.JSON
 	InvoiceRequested    bool
 	InvoiceInfo         jsonmap.JSON
@@ -287,6 +289,7 @@ func (s *OrderService) CreateOrder(input CreateOrderInput) (*orderdomain.Order, 
 		AffiliateCode:       input.AffiliateCode,
 		AffiliateVisitorKey: input.AffiliateVisitorKey,
 		ClientIP:            input.ClientIP,
+		SourceDomain:        input.SourceDomain,
 		ManualFormData:      input.ManualFormData,
 		InvoiceRequested:    input.InvoiceRequested,
 		InvoiceInfo:         input.InvoiceInfo,
@@ -318,6 +321,7 @@ func (s *OrderService) CreateGuestOrder(input CreateGuestOrderInput) (*orderdoma
 		AffiliateCode:       input.AffiliateCode,
 		AffiliateVisitorKey: input.AffiliateVisitorKey,
 		ClientIP:            input.ClientIP,
+		SourceDomain:        input.SourceDomain,
 		IsGuest:             true,
 		ManualFormData:      input.ManualFormData,
 		InvoiceRequested:    input.InvoiceRequested,
@@ -337,6 +341,7 @@ type orderCreateParams struct {
 	AffiliateCode            string
 	AffiliateVisitorKey      string
 	ClientIP                 string
+	SourceDomain             string
 	RiskIP                   string
 	RiskPaymentExpireMinutes int
 	RiskCheckResult          orderriskcontract.CheckResult
@@ -628,6 +633,7 @@ func (s *OrderService) createOrder(input orderCreateParams) (*orderdomain.Order,
 		AffiliateCode:            affiliateCode,
 		ExpiresAt:                &expiresAt,
 		ClientIP:                 strings.TrimSpace(input.ClientIP),
+		SourceDomain:             input.SourceDomain,
 		RiskIP:                   input.RiskIP,
 		CreatedAt:                now,
 		UpdatedAt:                now,
@@ -739,6 +745,7 @@ func (s *OrderService) createOrder(input orderCreateParams) (*orderdomain.Order,
 				AffiliateCode:            affiliateCode,
 				ExpiresAt:                &expiresAt,
 				ClientIP:                 order.ClientIP,
+				SourceDomain:             order.SourceDomain,
 				RiskIP:                   order.RiskIP,
 				CreatedAt:                now,
 				UpdatedAt:                now,

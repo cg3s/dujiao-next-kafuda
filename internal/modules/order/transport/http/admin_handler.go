@@ -140,6 +140,7 @@ type OrderListFilter struct {
 	OrderNo        string
 	GuestEmail     string
 	ProductKeyword string
+	SourceDomain   string
 	CreatedFrom    *time.Time
 	CreatedTo      *time.Time
 	SortBy         string
@@ -297,6 +298,7 @@ func NewAdminHandler(
 // AdminOrderListItem 管理端订单列表返回
 type AdminOrderListItem struct {
 	orderdomain.Order
+	SourceDomain    string `json:"source_domain,omitempty"`
 	UserEmail       string `json:"user_email,omitempty"`
 	UserDisplayName string `json:"user_display_name,omitempty"`
 }
@@ -311,6 +313,7 @@ type AdminOrderPaymentItem struct {
 // AdminOrderDetail 管理端订单详情返回
 type AdminOrderDetail struct {
 	orderdomain.Order
+	SourceDomain    string                  `json:"source_domain,omitempty"`
 	UserEmail       string                  `json:"user_email,omitempty"`
 	UserDisplayName string                  `json:"user_display_name,omitempty"`
 	CouponCode      string                  `json:"coupon_code,omitempty"`
@@ -503,6 +506,7 @@ func (h *AdminHandler) AdminListOrders(c *gin.Context) {
 		OrderNo:        orderNo,
 		GuestEmail:     guestEmail,
 		ProductKeyword: productKeyword,
+		SourceDomain:   strings.TrimSpace(c.Query("source_domain")),
 		CreatedFrom:    createdFrom,
 		CreatedTo:      createdTo,
 		SortBy:         sortBy,
@@ -548,6 +552,7 @@ func (h *AdminHandler) AdminListOrders(c *gin.Context) {
 		}
 		items = append(items, AdminOrderListItem{
 			Order:           order,
+			SourceDomain:    order.SourceDomain,
 			UserEmail:       email,
 			UserDisplayName: displayName,
 		})
@@ -712,6 +717,7 @@ func (h *AdminHandler) AdminGetOrder(c *gin.Context) {
 	order.TruncateFulfillmentPayload()
 	response.Success(c, AdminOrderDetail{
 		Order:           *order,
+		SourceDomain:    order.SourceDomain,
 		UserEmail:       email,
 		UserDisplayName: displayName,
 		CouponCode:      couponCode,

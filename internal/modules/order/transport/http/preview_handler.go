@@ -96,6 +96,7 @@ type CreateOrderRequest struct {
 	CouponCode          string                  `json:"coupon_code"`
 	AffiliateCode       string                  `json:"affiliate_code"`
 	AffiliateVisitorKey string                  `json:"affiliate_visitor_key"`
+	SourceDomain        string                  `json:"source_domain"`
 	ManualFormData      map[string]jsonmap.JSON `json:"manual_form_data"`
 	InvoiceRequested    bool                    `json:"invoice_requested"`
 	InvoiceInfo         jsonmap.JSON            `json:"invoice_info"`
@@ -109,6 +110,7 @@ type CreateGuestOrderRequest struct {
 	CouponCode          string                            `json:"coupon_code"`
 	AffiliateCode       string                            `json:"affiliate_code"`
 	AffiliateVisitorKey string                            `json:"affiliate_visitor_key"`
+	SourceDomain        string                            `json:"source_domain"`
 	ManualFormData      map[string]jsonmap.JSON           `json:"manual_form_data"`
 	InvoiceRequested    bool                              `json:"invoice_requested"`
 	InvoiceInfo         jsonmap.JSON                      `json:"invoice_info"`
@@ -145,6 +147,7 @@ type CreateOrderInput struct {
 	AffiliateCode       string
 	AffiliateVisitorKey string
 	ClientIP            string
+	SourceDomain        string
 	ManualFormData      map[string]jsonmap.JSON
 	InvoiceRequested    bool
 	InvoiceInfo         jsonmap.JSON
@@ -161,6 +164,7 @@ type CreateGuestOrderInput struct {
 	AffiliateCode       string
 	AffiliateVisitorKey string
 	ClientIP            string
+	SourceDomain        string
 	ManualFormData      map[string]jsonmap.JSON
 	InvoiceRequested    bool
 	InvoiceInfo         jsonmap.JSON

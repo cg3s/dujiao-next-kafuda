@@ -1240,6 +1240,13 @@ onUnmounted(() => { detailSession++ })
                 <div class="break-all text-sm text-foreground">{{ selectedOrder.client_ip || '-' }}</div>
               </CardContent>
             </Card>
+            <Card class="min-w-0 rounded-lg border-border bg-background shadow-none md:col-span-2">
+              <CardContent class="space-y-1 p-3">
+                <div class="text-xs text-muted-foreground">{{ t('admin.orders.table.source') }}</div>
+                <bdi data-order-source-detail dir="ltr" class="block break-all text-sm text-foreground">{{ selectedOrder.source_domain || '—' }}</bdi>
+                <p class="text-xs text-muted-foreground">{{ t('admin.orders.sourceHint') }}</p>
+              </CardContent>
+            </Card>
           </div>
 
           <section v-if="selectedOrder.direct_recharge" class="rounded-xl border border-border bg-muted/20 p-4">

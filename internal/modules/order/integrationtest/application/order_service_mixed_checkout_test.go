@@ -21,6 +21,7 @@ import (
 	"github.com/dujiao-next/internal/constants"
 	cardsecretdomain "github.com/dujiao-next/internal/modules/cardsecret/domain"
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
+	userstore "github.com/dujiao-next/internal/modules/identity/user/infrastructure/gormstore"
 	userauthapp "github.com/dujiao-next/internal/modules/identity/userauth/application"
 	kafudadomain "github.com/dujiao-next/internal/modules/kafudagpt/domain"
 	notificationcontract "github.com/dujiao-next/internal/modules/notification/contract"
@@ -39,6 +40,7 @@ import (
 	walletapp "github.com/dujiao-next/internal/modules/wallet/application"
 	walletdomain "github.com/dujiao-next/internal/modules/wallet/domain"
 	walletstore "github.com/dujiao-next/internal/modules/wallet/infrastructure/gormstore"
+	"github.com/dujiao-next/internal/platform/http/response"
 	"github.com/dujiao-next/internal/shared/jsonmap"
 	"github.com/dujiao-next/internal/shared/money"
 
@@ -71,6 +73,85 @@ func (n *mixedCheckoutNotifications) Enqueue(input notificationcontract.EnqueueI
 		n.manualOrderIDs = append(n.manualOrderIDs, input.BizID)
 	}
 	return nil
+}
+
+func TestStorefrontOrderSource(t *testing.T) {
+	f := newCouponLimitRaceFixture(t, "source-domain", 0, 0)
+	if err := f.db.Model(&f.product).Update("purchase_type", constants.ProductPurchaseGuest).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := f.db.AutoMigrate(&paymentdomain.Payment{}); err != nil {
+		t.Fatal(err)
+	}
+	handlers := orderwiring.New(&container.Container{
+		OrderService: f.service(f.couponRepo, f.usageRepo),
+		UserStore:    userstore.New(f.db),
+		PaymentStore: paymentstore.New(f.db, "test-guest-credential-secret-with-32-bytes"),
+	})
+	create := func(handler gin.HandlerFunc, source, want string) uint {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		body := fmt.Sprintf(`{"source_domain":%q,"email":"guest@example.test","order_password":"example123","items":[{"product_id":%d,"sku_id":%d,"quantity":1}]}`, source, f.product.ID, f.sku.ID)
+		c.Request = httptest.NewRequest(http.MethodPost, "https://shop.example.com/orders", strings.NewReader(body))
+		c.Request.Header.Set("Content-Type", "application/json")
+		c.Request.Header.Set("Origin", "https://store.example.org")
+		c.Request = c.Request.WithContext(resellercontract.WithTenantContext(c.Request.Context(), resellercontract.MainTenantContext("tenant.example.org")))
+		c.Set("user_id", f.users[0].ID)
+		handler(c)
+		var resp response.Response
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil || resp.StatusCode != 0 || strings.Contains(rec.Body.String(), "source_domain") {
+			t.Fatalf("unexpected checkout response for %s: %s", source, rec.Body)
+		}
+
+		var order orderdomain.Order
+		if err := f.db.Where("parent_id IS NULL").Preload("Children").Last(&order).Error; err != nil {
+			t.Fatal(err)
+		}
+		if order.SourceDomain != want || len(order.Children) != 1 || order.Children[0].SourceDomain != want {
+			t.Fatalf("source for %q did not propagate to both orders: parent %q, children %d", source, order.SourceDomain, len(order.Children))
+		}
+		return order.ID
+	}
+	target := create(handlers.Create.CreateOrder, " ChatGPT.COM. ", "chatgpt.com")
+	create(handlers.Create.CreateGuestOrder, "search.chatgpt.com", "search.chatgpt.com")
+	create(handlers.Create.CreateOrderAndPay, "www.example.org", "www.example.org")
+	create(handlers.Create.CreateGuestOrderAndPay, "xn--fsqu00a.example", "xn--fsqu00a.example")
+	for _, raw := range []string{
+		"", "shop.example.com", "www.SHOP.example.com", "store.example.org", "tenant.example.org",
+		"127.0.0.1", "127.0xff", "[::1]", "localhost", "a.localhost", "test.internal", "host.home.arpa",
+		"chatgpt", "chatgpt.com:80", "https://chatgpt.com", "chatgpt.com/?key=private", "user@example.com",
+		"host..com", "-host.com", "host-.com", "host.com..", "a\nb.com", strings.Repeat("x", 64) + ".com",
+		strings.Repeat("site.", 51) + "com",
+	} {
+		create(handlers.Create.CreateOrder, raw, "")
+	}
+
+	router := gin.New()
+	orderhttp.RegisterAdminRoutes(router.Group("/admin"), handlers.Admin)
+	get := func(path string, result any) {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if err := json.Unmarshal(rec.Body.Bytes(), result); err != nil || !strings.Contains(rec.Body.String(), `"status_code":0`) {
+			t.Fatalf("unexpected admin response: %s", rec.Body)
+		}
+	}
+	var list struct {
+		Data       []orderhttp.AdminOrderListItem `json:"data"`
+		Pagination response.Pagination            `json:"pagination"`
+	}
+	get("/admin/orders?source_domain=CHATGPT.COM.", &list)
+	if list.Pagination.Total != 1 || len(list.Data) != 1 || list.Data[0].ID != target || list.Data[0].SourceDomain != "chatgpt.com" {
+		t.Fatalf("unexpected filtered orders, total %d, count %d", list.Pagination.Total, len(list.Data))
+	}
+	var detail struct {
+		Data orderhttp.AdminOrderDetail `json:"data"`
+	}
+	get(fmt.Sprintf("/admin/orders/%d", target), &detail)
+	if detail.Data.SourceDomain != "chatgpt.com" {
+		t.Errorf("unexpected detail source %q", detail.Data.SourceDomain)
+	}
 }
 
 func TestMixedCheckoutPaymentsAndFulfillment(t *testing.T) {

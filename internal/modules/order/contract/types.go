@@ -13,6 +13,7 @@ type ListFilter struct {
 	OrderNo        string
 	GuestEmail     string
 	ProductKeyword string
+	SourceDomain   string
 	CreatedFrom    *time.Time
 	CreatedTo      *time.Time
 	SortBy         string

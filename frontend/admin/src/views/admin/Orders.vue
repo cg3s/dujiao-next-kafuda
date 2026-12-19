@@ -48,6 +48,7 @@ const filters = reactive({
   userId: '',
   userKeyword: '',
   productKeyword: '',
+  sourceDomain: '',
   sortBy: '',
   sortOrder: '',
   directReview: false,
@@ -102,6 +103,7 @@ const fetchOrders = async (page = 1, options: ListFetchOptions = {}): Promise<vo
       order_no: filters.orderNo || undefined,
       guest_email: filters.guestEmail || undefined,
       product_keyword: filters.productKeyword || undefined,
+      source_domain: filters.sourceDomain.trim().toLowerCase() || undefined,
       created_from: toRFC3339(filters.createdFrom),
       created_to: toRFC3339(filters.createdTo),
       ...parseSortValue(normalizeFilterValue(filters.sortBy)),
@@ -290,6 +292,14 @@ watch(
         <div class="w-full md:w-48">
           <Input v-model="filters.productKeyword" :placeholder="t('admin.orders.filterProductKeyword')" @update:modelValue="debouncedSearch" />
         </div>
+        <div class="w-full md:w-56">
+          <Input
+            v-model="filters.sourceDomain"
+            type="search" name="source_domain" inputmode="url" autocapitalize="none" :spellcheck="false"
+            :placeholder="t('admin.orders.filterSourceDomain')" :aria-label="t('admin.orders.filterSourceDomain')"
+            @update:modelValue="debouncedSearch"
+          />
+        </div>
         <div class="flex w-full flex-col gap-2 md:w-auto md:flex-row md:flex-wrap md:items-center">
           <span class="text-xs text-muted-foreground whitespace-nowrap">{{ t('admin.orders.filterCreatedRange') }}</span>
           <Input
@@ -361,40 +371,46 @@ watch(
     </div>
 
     <div class="rounded-xl border border-border bg-card overflow-x-auto relative">
-      <Table class="min-w-[880px]">
+      <Table class="min-w-[880px] xl:max-2xl:[&_th]:px-2 xl:max-2xl:[&_td]:px-2">
         <TableHeader class="bg-muted/40 text-xs uppercase text-muted-foreground">
           <TableRow>
-            <TableHead class="px-4 py-3">{{ t('admin.orders.table.id') }}</TableHead>
+            <TableHead class="hidden px-4 py-3 sm:table-cell">{{ t('admin.orders.table.id') }}</TableHead>
             <TableHead class="px-4 py-3 min-w-[140px]">{{ t('admin.orders.table.orderNo') }}</TableHead>
             <TableHead class="px-4 py-3 min-w-[140px]">{{ t('admin.orders.table.items') }}</TableHead>
             <TableHead class="px-4 py-3 min-w-[140px]">{{ t('admin.orders.table.user') }}</TableHead>
             <TableHead class="px-4 py-3 hidden xl:table-cell">{{ t('admin.orders.table.ip') }}</TableHead>
             <TableHead class="px-4 py-3">{{ t('admin.orders.table.amount') }}</TableHead>
             <TableHead class="px-4 py-3">{{ t('admin.orders.table.status') }}</TableHead>
+            <TableHead class="hidden min-w-32 px-4 py-3 xl:table-cell" :title="t('admin.orders.sourceHint')">{{ t('admin.orders.table.source') }}</TableHead>
             <TableHead class="px-4 py-3">{{ t('admin.orders.table.createdAt') }}</TableHead>
             <TableHead class="px-4 py-3">{{ t('admin.orders.table.updatedAt') }}</TableHead>
-            <TableHead class="px-4 py-3 min-w-[140px] text-right sticky right-0 bg-muted/40 z-10">{{ t('admin.orders.table.action') }}</TableHead>
+            <TableHead class="px-4 py-3 min-w-[140px] text-right sticky right-0 bg-muted z-10">{{ t('admin.orders.table.action') }}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody class="divide-y divide-border">
           <TableRow v-if="loading">
-            <TableCell :colspan="10" class="p-0">
-              <TableSkeleton :columns="10" :rows="5" />
+            <TableCell :colspan="11" class="p-0">
+              <TableSkeleton :columns="11" :rows="5" />
             </TableCell>
           </TableRow>
           <TableRow v-else-if="orders.length === 0">
-            <TableCell colspan="10" class="px-4 py-8 text-center text-muted-foreground">{{ t('admin.orders.empty') }}</TableCell>
+            <TableCell colspan="11" class="px-4 py-8 text-center text-muted-foreground">{{ t('admin.orders.empty') }}</TableCell>
           </TableRow>
           <TableRow v-for="order in orders" :key="order.id" class="hover:bg-muted/30">
-            <TableCell class="px-4 py-3">
+            <TableCell class="hidden px-4 py-3 sm:table-cell">
               <IdCell :value="order.id" />
             </TableCell>
-            <TableCell class="min-w-[140px] px-4 py-3">
+            <TableCell class="min-w-[140px] px-4 py-3 max-sm:min-w-[clamp(140px,calc(100vw-11rem),18rem)]">
+              <div class="mb-1 sm:hidden"><IdCell :value="order.id" /></div>
               <div class="flex items-center gap-1.5">
                 <span class="break-all font-medium text-foreground text-xs">{{ order.order_no }}</span>
                 <button type="button" class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-border/60 text-muted-foreground hover:text-foreground hover:border-border" :title="t('admin.common.copy')" @click="handleCopyOrderNo(order.order_no)">
                   <Copy class="h-3 w-3" />
                 </button>
+              </div>
+              <div data-order-source-compact class="mt-1 flex items-center gap-1 text-xs text-muted-foreground xl:hidden">
+                <span class="shrink-0">{{ t('admin.orders.table.source') }}</span>
+                <bdi dir="ltr" class="w-0 max-w-40 flex-1 truncate text-foreground" :title="order.source_domain">{{ order.source_domain || '—' }}</bdi>
               </div>
             </TableCell>
             <TableCell class="min-w-[140px] px-4 py-3">
@@ -433,6 +449,10 @@ watch(
                   ? t('admin.orders.filterInvoicePending')
                   : t(`admin.orders.invoice.status.${order.invoice_status}`) }}
               </div>
+            </TableCell>
+            <TableCell data-order-source class="hidden px-4 py-3 text-xs xl:table-cell">
+              <bdi v-if="order.source_domain" dir="ltr" class="block max-w-28 truncate text-foreground 2xl:max-w-40" :title="order.source_domain">{{ order.source_domain }}</bdi>
+              <span v-else class="text-muted-foreground">—</span>
             </TableCell>
             <TableCell class="px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">{{ formatDate(order.created_at) }}</TableCell>
             <TableCell class="px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">{{ formatDate(order.updated_at) }}</TableCell>

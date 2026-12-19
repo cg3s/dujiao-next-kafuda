@@ -16,6 +16,64 @@ const flush = async () => {
   await nextTick()
 }
 
+it('shows a text-only order source and keeps exact domain searches across pages', async () => {
+  const order = { id: 1, order_no: 'DEMO', status: 'completed' }
+  const longDomain = 'referral.subdomain.example.com'
+  getOrders.mockClear().mockImplementation(({ page }) => ({
+    data: {
+      data: [{ ...order, source_domain: longDomain }, { ...order, id: 2, order_no: 'OLDER' }],
+      pagination: { page, page_size: 20, total: 21, total_page: 2 },
+    },
+  }))
+  const host = document.createElement('div')
+  document.body.append(host)
+  const app = createApp(Orders).use(i18n)
+  try {
+    app.mount(host)
+    await flush()
+    expect(getOrders.mock.lastCall?.[0].source_domain).toBeUndefined()
+    const headers = Array.from(host.querySelectorAll('th'), el => el.textContent?.trim())
+    expect(headers[headers.indexOf('状态') + 1]).toBe('来源')
+    const sources = host.querySelectorAll<HTMLTableCellElement>('td[data-order-source]')
+    expect(sources[0]?.cellIndex).toBe(headers.indexOf('来源'))
+    expect(sources[0]?.textContent).toBe(longDomain)
+    expect(sources[0]?.querySelector('[title]')?.getAttribute('title')).toBe(longDomain)
+    expect(sources[0]?.querySelector('a')).toBeNull()
+    expect(sources[1]?.textContent).toBe('—')
+    const compact = host.querySelectorAll('[data-order-source-compact] bdi')
+    expect(compact[0]?.textContent).toBe(longDomain)
+    expect(compact[1]?.textContent).toBe('—')
+
+    const nextPage = [...host.querySelectorAll('button')].find(el => el.textContent?.trim() === '下一页')!
+    const input = host.querySelector<HTMLInputElement>('input[name="source_domain"]')!
+    const search = async (value: string) => {
+      input.value = value
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+      await nextTick()
+    }
+    nextPage.click()
+    await flush()
+    expect(getOrders.mock.lastCall?.[0].page).toBe(2)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    await search('chat')
+    await search(' ChatGPT.COM ')
+    expect(getOrders).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(300)
+    expect(getOrders).toHaveBeenCalledTimes(3)
+    expect(getOrders.mock.lastCall?.[0]).toMatchObject({ source_domain: 'chatgpt.com', page: 1 })
+    nextPage.click()
+    await nextTick()
+    expect(getOrders.mock.lastCall?.[0]).toMatchObject({ source_domain: 'chatgpt.com', page: 2 })
+    await search('  ')
+    await vi.advanceTimersByTimeAsync(300)
+    expect(getOrders.mock.lastCall?.[0]).toMatchObject({ source_domain: undefined, page: 1 })
+  } finally {
+    vi.useRealTimers()
+    app.unmount()
+    host.remove()
+  }
+})
+
 it('filters by invoice and order status independently across pages and refreshes', async () => {
   const order = { id: 1, order_no: 'DEMO', status: 'completed', invoice_requested: true }
   getOrders.mockImplementation(({ page, invoice_status }) => ({

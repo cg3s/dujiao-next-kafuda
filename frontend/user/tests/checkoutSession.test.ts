@@ -984,4 +984,32 @@ test('storefront purchase flows use the correct product selection and browser se
       { path: '/api/v1/admin/order-delivery/DJ-OTHER-9/hosted-recharge/status', auth: 'Bearer admin-fallback-token' },
     ])
   })
+
+  await t.test('the landing domain is sent only on member and guest order creation', async scenario => {
+    const { userOrderAPI, guestOrderAPI, paymentAPI } = await vite.ssrLoadModule('/src/api/order.ts')
+    const { captureOrderSource } = await vite.ssrLoadModule('/src/utils/orderSource.ts')
+    Object.assign(browserWindow, { location: new URL('https://shop.example.com/'), sessionStorage: memoryStorage() })
+    Object.assign(browserDocument, { referrer: 'https://chatgpt.com/private?token=secret' })
+    const calls: Array<[string, unknown]> = []
+    scenario.mock.method(globalThis, 'fetch', async (url: string, opts: RequestInit) => {
+      calls.push([url, JSON.parse(String(opts.body))])
+      return Response.json({ status_code: 0, data: {} })
+    })
+    const payload = Object.freeze({ items: [] })
+    await userOrderAPI.create(payload)
+    captureOrderSource()
+    await userOrderAPI.create(payload)
+    await userOrderAPI.createAndPay(payload, 'test')
+    await guestOrderAPI.create(payload)
+    await guestOrderAPI.createAndPay(payload)
+    await guestOrderAPI.preview(payload)
+    await userOrderAPI.preview(payload)
+    await paymentAPI.create(payload)
+    const sourced = { ...payload, source_domain: 'chatgpt.com' }
+    assert.deepEqual(calls, [
+      ['/api/v1/orders', payload], ['/api/v1/orders', sourced], ['/api/v1/orders/create-and-pay', sourced],
+      ['/api/v1/guest/orders', sourced], ['/api/v1/guest/orders/create-and-pay', sourced],
+      ['/api/v1/guest/orders/preview', payload], ['/api/v1/orders/preview', payload], ['/api/v1/payments', payload],
+    ])
+  })
 })

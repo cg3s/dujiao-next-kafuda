@@ -1,5 +1,6 @@
 import { api, userApi } from './client'
 import type { CreatePaymentPayload } from './types'
+import { withOrderSource } from '../utils/orderSource'
 
 type GuestAuthInput = {
     email?: string
@@ -44,8 +45,8 @@ export function withGuestAuth(input: GuestAuthInput, options: Record<string, any
 export const userOrderAPI = {
     preview: (data: any) => userApi.post('/orders/preview', data),
     getPaymentChannels: (data: any) => userApi.post('/order/payment-channels', data),
-    create: (data: any) => userApi.post('/orders', data),
-    createAndPay: (data: any, authToken: string) => userApi.post('/orders/create-and-pay', data, { authToken }),
+    create: (data: any) => userApi.post('/orders', withOrderSource(data)),
+    createAndPay: (data: any, authToken: string) => userApi.post('/orders/create-and-pay', withOrderSource(data), { authToken }),
     list: (params?: any) => userApi.get('/orders', { params }),
     stats: (params?: any) => userApi.get('/orders/stats', { params }),
     detail: (orderNo: string, options?: any) => userApi.get(`/orders/${encodeURIComponent(orderNo)}`, options),
@@ -62,8 +63,8 @@ export const userOrderAPI = {
 
 export const guestOrderAPI = {
     preview: (data: any) => userApi.post('/guest/orders/preview', data),
-    create: (data: any) => userApi.post('/guest/orders', data),
-    createAndPay: (data: any) => userApi.post('/guest/orders/create-and-pay', data),
+    create: (data: any) => userApi.post('/guest/orders', withOrderSource(data)),
+    createAndPay: (data: any) => userApi.post('/guest/orders/create-and-pay', withOrderSource(data)),
     list: (params: GuestAuthInput) => {
         const request = withGuestAuth(params)
         return userApi.get('/guest/orders', { ...request.options, params: request.payload })

@@ -523,6 +523,9 @@ func (r *Store) ListAdmin(filter ordercontract.ListFilter) ([]orderdomain.Order,
 	if filter.GuestEmail != "" {
 		query = query.Where("guest_email = ?", filter.GuestEmail)
 	}
+	if source := strings.TrimSpace(filter.SourceDomain); source != "" {
+		query = query.Where("orders.source_domain = ?", strings.TrimSuffix(strings.ToLower(source), "."))
+	}
 	if keyword := strings.TrimSpace(filter.ProductKeyword); keyword != "" {
 		like := "%" + keyword + "%"
 		cond1, argCount1 := gormutil.BuildLocalizedLikeCondition(r.db, nil, []string{"oi.title_json"})

@@ -142,6 +142,16 @@ const settle = async () => {
 
 const reconcileInput = () => host.querySelector<HTMLInputElement>('#direct-reconcile-id')
 
+it.each(['a.long.referral.example.com', undefined])('displays the full source domain or a dash in order details (%s)', async source => {
+  const order = orderFixture(42)
+  api.getOrder.mockResolvedValue(response({ ...order, source_domain: source }))
+  const { context } = mountDialog()
+  context.order = order
+  context.open = true
+  await vi.waitFor(() => expect(host.querySelector('[data-order-source-detail]')?.textContent).toBe(source || '—'))
+  expect(host.textContent).toContain('admin.orders.sourceHint')
+})
+
 const enterReconciliationID = async (id: string) => {
   const input = reconcileInput()
   expect(input).not.toBeNull()

@@ -231,6 +231,7 @@ export interface AdminOrder {
   affiliate_profile_id?: number
   affiliate_code?: string
   client_ip?: string
+  source_domain?: string
   expires_at?: string
   paid_at?: string
   canceled_at?: string
