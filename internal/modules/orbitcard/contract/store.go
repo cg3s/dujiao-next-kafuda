@@ -29,6 +29,7 @@ type Store interface {
 	Operations(ctx context.Context, scope string, page int) ([]d.Operation, error)
 	Settings(context.Context) (d.Settings, error)
 	Snapshot(context.Context, d.SnapshotKey) (*d.StoredSnapshot, error)
+	CatalogSnapshots(ctx context.Context, scope, mode string, version uint64) ([]d.StoredSnapshot, error)
 	Workspace(context.Context, uint) (*d.Workspace, error)
 	Change(context.Context, func(Records, *d.Settings) error) error
 }

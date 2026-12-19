@@ -32,11 +32,11 @@ func Routes() []Route {
 	for _, key := range []string{"config", "balance", "transactions", "flows", "card-operations"} {
 		add("GET", key, "integration", "finance")
 	}
-	for _, key := range []string{"plans", "regions", "products", "cards", "cards/:id", "orders", "snapshot"} {
+	for _, key := range []string{"plans", "regions", "products", "cards", "cards/:id", "orders", "snapshot", "catalog"} {
 		add("GET", key, "integration")
 	}
 	add("PUT", "config", "integration")
-	for _, key := range []string{"orders/verify", "card-operations", "card-operations/:id/reconcile"} {
+	for _, key := range []string{"orders/verify", "card-operations", "card-operations/:id/reconcile", "catalog/sync"} {
 		add("POST", key, "integration")
 	}
 	for _, decision := range []string{"approve", "reject", "replay"} {
@@ -75,6 +75,14 @@ func dispatch(ctx *gin.Context, s *app.Service, actor uint, name string) (any, e
 			return nil, d.ErrInvalid
 		}
 		return s.Configure(c, actor, in)
+	case "catalog/sync":
+		var in struct {
+			Version uint64 `json:"version"`
+		}
+		if !decode(ctx, &in, "version") || in.Version == 0 {
+			return nil, d.ErrInvalid
+		}
+		return s.SyncCatalog(c, actor, in.Version)
 	case "card-operations":
 		if ctx.Request.Method == http.MethodPost {
 			var in app.CardRequest
@@ -107,6 +115,8 @@ func dispatch(ctx *gin.Context, s *app.Service, actor uint, name string) (any, e
 	}
 	q := app.Query{Resource: name, Version: version, Page: 1}
 	switch name {
+	case "catalog":
+		return s.Catalog(c, actor, version)
 	case "card-operations":
 		page, err := strconv.Atoi(ctx.DefaultQuery("page", "1"))
 		if err != nil {
@@ -119,6 +129,9 @@ func dispatch(ctx *gin.Context, s *app.Service, actor uint, name string) (any, e
 		q.PlanType = ctx.Query("plan_type")
 		snap, err := s.Snapshot(c, actor, q)
 		if errors.Is(err, d.ErrInvalid) {
+			if q.Resource == "balance" && ctx.Query("optional") == "1" {
+				return nil, nil
+			}
 			return nil, errNoSnapshot
 		}
 		return snap, err

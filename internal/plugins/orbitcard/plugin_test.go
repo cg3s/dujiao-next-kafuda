@@ -110,6 +110,43 @@ func TestClosedWithoutProductionCredentials(t *testing.T) {
 	do(1, "PUT", "config", enable, 400)
 	do(1, "PUT", "config", `{"version":1,"mode":"mock","enabled":true,"card_operations_enabled":false,"detail_reconcile_enabled":false}`, 400)
 	do(1, "GET", "balance?version=1", "", 400)
+	do(1, "GET", "snapshot?version=1&resource=balance&optional=1", "", 400)
+	do(1, "GET", "catalog?version=1", "", 400)
+	do(1, "POST", "catalog/sync", `{"version":1}`, 400)
+}
+
+func TestCatalogAdminAPI(t *testing.T) {
+	do := admin(t, true)
+	do(1, "PUT", "config", enable, 0)
+	do(1, "GET", "snapshot?version=2&resource=balance", "", 400)
+	do(1, "GET", "snapshot?version=2&resource=plans&optional=1", "", 400)
+	if data := do(1, "GET", "snapshot?version=2&resource=balance&optional=1", "", 0); data != "null" {
+		t.Fatal("missing balance was not null")
+	}
+	do(1, "GET", "snapshot?version=1&resource=balance&optional=1", "", 400)
+	do(1, "GET", "catalog", "", 400)
+	do(0, "GET", "catalog?version=2", "", 401)
+	do(0, "POST", "catalog/sync", `{"version":2}`, 401)
+	for _, req := range []string{`{}`, `{"version":1}`, `{"version":2,"version":2}`, `{"version":2,"action":"create"}`, `{"version":2,"task_no":"private-fixture"}`} {
+		do(1, "POST", "catalog/sync", req, 400)
+	}
+	if before := do(1, "GET", "catalog?version=2", "", 0); before != `{"plans":null,"products":null,"regions":{},"failed":{"plans":false,"products":false,"regions":[]}}` {
+		t.Fatal("unexpected initial catalog", before)
+	}
+	synced := do(1, "POST", "catalog/sync", `{"version":2}`, 0)
+	if !strings.Contains(synced, `"gpt-plus":{"fetched_at"`) || !strings.Contains(synced, `"product_code":"DEMO"`) || strings.Contains(synced, "test-only") {
+		t.Fatal("unexpected catalog projection")
+	}
+	if saved := do(1, "GET", "catalog?version=2", "", 0); saved != synced {
+		t.Fatal("catalog readback changed stored results")
+	}
+	if data := do(1, "GET", "snapshot?version=2&resource=balance&optional=1", "", 0); data != "null" {
+		t.Fatal("catalog sync queried balance")
+	}
+	do(1, "GET", "balance?version=2", "", 0)
+	if data := do(1, "GET", "snapshot?version=2&resource=balance&optional=1", "", 0); !strings.Contains(data, `"available_balance":"1000.00"`) {
+		t.Fatal("missing saved balance")
+	}
 }
 func TestIsolatedAdminAPI(t *testing.T) {
 	do := admin(t, true)
@@ -177,6 +214,9 @@ func TestRouteSeeds(t *testing.T) {
 				}
 				if role.Role == rule.Role {
 					found = true
+				}
+				if strings.HasPrefix(p.Object, "/admin/orbitcard/catalog") && role.Role != "integration" {
+					t.Fatal("catalog must be integration only")
 				}
 				if (strings.HasSuffix(p.Object, "/approve") || strings.HasSuffix(p.Object, "/reject") || strings.HasSuffix(p.Object, "/replay")) && strings.HasPrefix(p.Object, "/admin/orbitcard/") && role.Role != "finance" {
 					t.Fatal("approval must be finance only")

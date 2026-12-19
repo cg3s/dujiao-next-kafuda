@@ -7,6 +7,21 @@ type Snapshot struct {
 	Data      any       `json:"data"`
 }
 
+// Failed records which parts of the last directory refresh could not be
+// replaced. Neither supplier messages nor credentials are persisted.
+type CatalogFailures struct {
+	Plans    bool     `json:"plans"`
+	Products bool     `json:"products"`
+	Regions  []string `json:"regions"`
+}
+
+type Catalog struct {
+	Plans    *Snapshot           `json:"plans"`
+	Products *Snapshot           `json:"products"`
+	Regions  map[string]Snapshot `json:"regions"`
+	Failed   CatalogFailures     `json:"failed"`
+}
+
 type SnapshotKey struct {
 	Scope    string `gorm:"uniqueIndex:idx_orbitcard_snapshot"`
 	Mode     string `gorm:"uniqueIndex:idx_orbitcard_snapshot"`
@@ -36,6 +51,8 @@ type SnapshotData struct {
 	Regions  *[]Region      `json:"regions,omitempty"`
 	Products *[]CardProduct `json:"products,omitempty"`
 	Balance  *Balance       `json:"balance,omitempty"`
+	// Internal sync marker, never exposed via the single-resource endpoint.
+	Failures *CatalogFailures `json:"failures,omitempty"`
 }
 
 type StoredSnapshot struct {

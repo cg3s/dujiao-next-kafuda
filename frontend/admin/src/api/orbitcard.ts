@@ -35,7 +35,7 @@ export interface OrbitBalance {
   updated_at: string
 }
 
-interface Plan {
+export interface Plan {
   type: string
   name: string
   category: string
@@ -78,7 +78,7 @@ export interface OrbitEvidence {
   payment?: { amount: number; currency: string }
 }
 
-interface Product {
+export interface Product {
   product_code: string
   card_type: string
   network: string
@@ -122,6 +122,13 @@ export type Query = keyof OrbitQueries
 export type OrbitResult = { [K in Query]: { kind: K; data: OrbitQueries[K] } }[Query]
 export type FlowType = 'recharge' | 'refund'
 export interface OrbitRegion { code: string; default: boolean }
+export interface OrbitSnapshot<T> { fetched_at: string; data: T }
+export interface OrbitCatalog {
+  plans: OrbitSnapshot<OrbitQueries['plans']> | null
+  products: OrbitSnapshot<Product[]> | null
+  regions: Record<string, OrbitSnapshot<OrbitRegion[]>>
+  failed: { plans: boolean; products: boolean; regions: string[] }
+}
 
 export const cardActions = ['create', 'recharge', 'refund', 'freeze', 'unfreeze', 'delete'] as const
 export type CardAction = typeof cardActions[number]
@@ -172,10 +179,15 @@ const readConfig = (data: OrbitConfig) => {
 }
 
 export const orbit = {
-  async snapshot<R extends 'balance' | 'plans' | 'products' | 'regions'>(version: number, resource: R, plan_type?: string) {
-    const { data } = await api.get(root + '/snapshot', { params: { version, resource, plan_type } })
-    type Data = { balance: OrbitBalance; plans: OrbitQueries['plans']; products: Product[]; regions: OrbitRegion[] }
-    return data.data as { fetched_at: string; data: Data[R] }
+  async balanceSnapshot(version: number): Promise<OrbitSnapshot<OrbitBalance> | null> {
+    const { data } = await api.get(root + '/snapshot', { params: { version, resource: 'balance', optional: 1 } })
+    return data.data ?? null
+  },
+  async catalog(version: number): Promise<OrbitCatalog> {
+    return (await api.get(root + '/catalog', { params: { version } })).data.data
+  },
+  async syncCatalog(version: number): Promise<OrbitCatalog> {
+    return (await api.post(root + '/catalog/sync', { version })).data.data
   },
   async config(): Promise<OrbitConfig> {
     return readConfig((await api.get(root + '/config')).data.data)
@@ -195,10 +207,6 @@ export const orbit = {
     if (kind === 'plans') data.data.plans ??= []
     else if (kind !== 'balance') data.data.items ??= []
     return { kind, data: data.data } as OrbitResult
-  },
-  async regions(version: number, plan_type: string): Promise<Rows<OrbitRegion>> {
-    const { data } = await api.get(root + '/regions', { params: { version, plan_type } })
-    return { items: data.data.items ?? [] }
   },
   async card(version: number, id: number): Promise<Card> {
     if (!validID(id)) throw new Error('Invalid card')

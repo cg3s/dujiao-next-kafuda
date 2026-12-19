@@ -39,6 +39,13 @@ func (s *Store) Snapshot(ctx context.Context, key d.SnapshotKey) (*d.StoredSnaps
 	return records{s.db.WithContext(ctx)}.Snapshot(key)
 }
 
+func (s *Store) CatalogSnapshots(ctx context.Context, scope, mode string, version uint64) ([]d.StoredSnapshot, error) {
+	var rows []d.StoredSnapshot
+	err := s.db.WithContext(ctx).Where("scope = ? AND mode = ? AND version = ? AND resource IN ?",
+		scope, mode, version, []string{"catalog", "plans", "products", "regions"}).Find(&rows).Error
+	return rows, err
+}
+
 func (s *Store) Change(ctx context.Context, f func(c.Records, *d.Settings) error) error {
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// First write serializes SQLite too. All commands use the same lock order.

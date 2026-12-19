@@ -26,6 +26,14 @@ const op = {
 }
 const operations = '/admin/orbitcard/card-operations'
 const reply = (data: unknown) => ({ data: { data } })
+const catalog = {
+  plans: {
+    fetched_at: '2026-01-01T00:00:00Z',
+    data: { enabled: true, tier_name: '', plans: [{ name: 'Plus', type: 'plus', service_code: 'chatgpt', fee_configured: true, service_fee: '0.15' }] },
+  },
+  products: null, regions: {}, failed: { plans: false, products: false, regions: [] },
+}
+const snapshot = { fetched_at: '2026-01-02T03:04:05Z', data: { available_balance: '72.05', updated_at: '2026-01-01T01:01:01Z' } }
 const flush = async () => {
   await new Promise(resolve => setTimeout(resolve, 0))
   await nextTick()
@@ -52,6 +60,11 @@ async function click(selector: string) {
 beforeEach(() => {
   vi.resetAllMocks()
   access.mockReturnValue(true)
+  requests.get.mockImplementation(async (url: string) => {
+    if (url.endsWith('/catalog')) return reply(catalog)
+    if (url.endsWith('/snapshot')) return reply(snapshot)
+    throw new Error('Unexpected automatic request: ' + url)
+  })
 })
 afterEach(() => {
   app?.unmount()
@@ -66,10 +79,12 @@ describe('OrbitCard admin', () => {
     expect(requests.get).toHaveBeenCalledWith('/admin/orbitcard/config')
     expect(host.querySelectorAll('[role=switch]')).toHaveLength(3)
     expect(host.querySelectorAll('[role=switch]:disabled')).toHaveLength(3)
-    expect(host.querySelectorAll('[data-tab]')).toHaveLength(3)
+    expect(host.querySelectorAll('[data-tab]')).toHaveLength(4)
     expect(get('[data-save]').disabled).toBe(true)
-    await click('[data-tab=lookup]')
-    expect(host.querySelector('[data-resource]')).toBeNull()
+    expect(get('[data-test-connection]').disabled).toBe(true)
+    expect(get('[data-sync]').disabled).toBe(true)
+    await click('[data-tab=orders]')
+    expect(host.querySelector('[data-query-orders]')).toBeNull()
     expect(requests.get).toHaveBeenCalledTimes(1)
     expect(requests.put).not.toHaveBeenCalled()
     expect(requests.post).not.toHaveBeenCalled()
@@ -94,6 +109,11 @@ describe('OrbitCard admin', () => {
     expect(host.textContent).toContain(i18n.global.t('orbitcard.realWarning'))
     requests.put.mockResolvedValueOnce(reply(active))
     await click('[data-save]')
+    expect(requests.put).not.toHaveBeenCalled()
+    const confirmWrites = document.querySelector<HTMLButtonElement>('[data-confirm-writes]')
+    expect(confirmWrites).not.toBeNull()
+    confirmWrites!.click()
+    await flush()
     expect(requests.put).toHaveBeenCalledWith('/admin/orbitcard/config',
       { mode: 'production', enabled: true, detail_reconcile_enabled: false, card_operations_enabled: true, version: 7 })
     expect(requests.post).not.toHaveBeenCalled()
@@ -106,30 +126,58 @@ describe('OrbitCard admin', () => {
     }
   })
 
-  it('opens a versioned local snapshot without refreshing the merchant balance', async () => {
+  it('loads only local snapshots and never reports a connection until a successful balance test', async () => {
     await mount({ enabled: true, read_ready: true })
-    await click('[data-tab=lookup]')
-    requests.get.mockResolvedValueOnce(reply({
-      fetched_at: '2026-01-02T03:04:05Z', data: { available_balance: '72.05', updated_at: '2026-01-01T01:01:01Z' },
-    }))
-    await click('[data-snapshot]')
-    expect(requests.get).toHaveBeenCalledTimes(2)
-    expect(requests.get).toHaveBeenLastCalledWith('/admin/orbitcard/snapshot', {
-      params: { version: 7, resource: 'balance', plan_type: undefined },
+    expect(requests.get).toHaveBeenCalledTimes(3)
+    expect(requests.get).toHaveBeenCalledWith('/admin/orbitcard/catalog', { params: { version: 7 } })
+    expect(requests.get).toHaveBeenCalledWith('/admin/orbitcard/snapshot', {
+      params: { version: 7, resource: 'balance', optional: 1 },
     })
-    expect(host.textContent).toContain('72.05')
+    expect(get('[data-balance]').textContent).toBe('72.05')
+    expect(get('[data-connection]').textContent).toContain(i18n.global.t('orbitcard.untested'))
+    expect(host.textContent).toContain('Plus')
+    requests.get.mockResolvedValueOnce(reply({ available_balance: '10000.00000001' }))
+    await click('[data-test-connection]')
+    expect(requests.get).toHaveBeenLastCalledWith('/admin/orbitcard/balance', { params: { version: 7 } })
+    expect(get('[data-connection]').textContent).toContain(i18n.global.t('orbitcard.connected'))
+    expect(get('[data-balance]').textContent).toBe('10,000.00000001')
+    requests.get.mockRejectedValueOnce(new Error('timeout'))
+    await click('[data-test-connection]')
+    expect(get('[data-connection]').textContent).toContain(i18n.global.t('orbitcard.connectionFailed'))
     expect(requests.post).not.toHaveBeenCalled()
+  })
+
+  it('pins a manual catalog sync to the displayed version and keeps old entries with a warning on partial failure', async () => {
+    await mount(active)
+    requests.post.mockResolvedValueOnce(reply({ ...catalog, failed: { plans: true, products: false, regions: [] } }))
+    await click('[data-sync]')
+    expect(requests.post).toHaveBeenCalledExactlyOnceWith('/admin/orbitcard/catalog/sync', { version: 7 })
+    expect(host.textContent).toContain(i18n.global.t('orbitcard.catalogStale'))
+    expect(host.textContent).toContain('Plus')
+    await click('[data-read]')
+    expect(get('[data-sync]').disabled).toBe(true)
+    expect(get('[data-tab=orders]').disabled).toBe(true)
+  })
+
+  it('keeps catalog and order data out of a finance-only view', async () => {
+    access.mockImplementation(p => /\/(balance|config|flows|transactions|card-operations)$/.test(p) && p.startsWith('GET:'))
+    await mount(active)
+    expect(requests.get).toHaveBeenCalledTimes(1)
+    expect(host.querySelector('[data-tab=orders]')).toBeNull()
+    expect(host.querySelector('[data-plan-count]')).toBeNull()
+    expect(host.querySelector('[data-sync]')).toBeNull()
+    expect(host.querySelector('[data-save]')).toBeNull()
+    await click('[data-tab=money]')
+    requests.get.mockResolvedValueOnce(reply({ available_balance: '0.00' }))
+    await click('[data-query-balance]')
+    expect(get('[data-balance]').textContent).toBe('0.00')
   })
 
   it('only verifies a listed task after explicit confirmation and pins both requests to the displayed version', async () => {
     await mount({ enabled: true, read_ready: true, detail_ready: true, detail_reconcile_enabled: true })
-    await click('[data-tab=lookup]')
-    const resource = get('[data-resource]')
-    resource.value = 'orders'
-    resource.dispatchEvent(new Event('change'))
-    await flush()
+    await click('[data-tab=orders]')
     requests.get.mockResolvedValueOnce(reply({ items: [{ client_order_no: 'D1', task_no: 'S1', plan_type: 'test', status: 'succeeded' }] }))
-    await click('button[type=submit]')
+    await click('[data-query-orders]')
     expect(requests.get).toHaveBeenLastCalledWith('/admin/orbitcard/orders', { params: { version: 7, page: 1 } })
     await click('[data-verify]')
     expect(requests.post).not.toHaveBeenCalled()

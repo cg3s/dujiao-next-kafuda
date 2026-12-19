@@ -1,235 +1,261 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Search } from 'lucide-vue-next'
+import { CreditCard, ListOrdered, RefreshCw, Search, Wallet } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatDate, formatMoney } from '@/utils/format'
-import { orbit, type FlowType, type OrbitEvidence, type OrbitPanel, type OrbitRegion, type OrbitResult, type Query } from '@/api/orbitcard'
+import {
+  orbit, type FlowType, type OrbitBalance, type OrbitEvidence, type OrbitPanel,
+  type OrbitQueries, type OrbitResult, type OrbitSnapshot,
+} from '@/api/orbitcard'
 
-const props = defineProps<OrbitPanel>()
+const props = defineProps<OrbitPanel & { section: 'orders' | 'money'; balance?: OrbitSnapshot<OrbitBalance> }>()
+const emit = defineEmits<{ balance: [snapshot: OrbitSnapshot<OrbitBalance>] }>()
 const { t, te } = useI18n()
-const resources: Query[] = ['balance', 'plans', 'orders', 'products', 'cards', 'transactions', 'flows']
-const kinds = computed(() => resources.filter(k => props.can(k)))
-const kind = ref<Query>(kinds.value[0] ?? 'balance')
+const balanceKeys = ['available_balance', 'frozen_balance', 'total_balance', 'pending_deposit_amount', 'estimated_card_balance'] as const
+const moneyKinds = ['cards', 'transactions', 'flows'] as const
+type Kind = typeof moneyKinds[number] | 'orders'
+type Order = OrbitQueries['orders']['items'][number]
+const available = computed<Kind[]>(() => props.section === 'orders'
+  ? (props.can('orders') ? ['orders'] : []) : moneyKinds.filter(k => props.can(k)))
+const kind = ref<Kind | undefined>(available.value[0])
 const page = ref(1)
 const cardID = ref('')
 const flowType = ref<FlowType>('recharge')
 const needsCard = computed(() => kind.value === 'transactions' || kind.value === 'flows')
-const valid = computed(() => !needsCard.value || (/^[1-9]\d*$/.test(cardID.value) && Number.isSafeInteger(Number(cardID.value))))
-const result = shallowRef<OrbitResult>()
-const regions = shallowRef<{ plan: string; items: OrbitRegion[]; fetchedAt?: string }>()
-const snapshotAt = ref('')
-const canSnapshot = computed(() => props.can('snapshot') && ['balance', 'products', 'plans'].includes(kind.value))
+const validID = (id: number) => Number.isSafeInteger(id) && id > 0
+const valid = computed(() => !needsCard.value || (/^[1-9]\d*$/.test(cardID.value) && validID(Number(cardID.value))))
+const result = shallowRef<Extract<OrbitResult, { kind: Kind }>>()
 const card = shallowRef<Awaited<ReturnType<typeof orbit.card>>>()
 const confirmTask = ref('')
 const evidence = shallowRef<OrbitEvidence>()
-const canVerify = computed(() => props.can('orders/verify', 'POST') &&
-  props.config.detail_reconcile_enabled && props.config.detail_ready)
+const canVerify = computed(() => props.config.enabled && props.config.detail_reconcile_enabled &&
+  props.config.detail_ready && props.can('orders') && props.can('orders/verify', 'POST'))
+const bound = (row: Order) => row.task_no && row.client_order_no && row.plan_type &&
+  (!row.service_code || ['chatgpt', 'grok'].includes(row.service_code))
 const label = (value?: string) => value && te('orbitcard.' + value) ? t('orbitcard.' + value) : value || '—'
 const money = (amount?: string | number | null, currency?: string) => formatMoney(amount ?? undefined, currency)
-const balanceKeys = ['available_balance', 'frozen_balance', 'total_balance', 'pending_deposit_amount', 'estimated_card_balance'] as const
+const success = 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
 
 function clear() {
-  snapshotAt.value = ''
   result.value = undefined
-  regions.value = undefined
   card.value = undefined
   evidence.value = undefined
   confirmTask.value = ''
   page.value = 1
 }
-watch([kind, cardID, flowType], clear)
+watch([kind, cardID, flowType, () => props.config.version, () => props.config.enabled], clear)
+watch(available, kinds => {
+  if (!kind.value || !kinds.includes(kind.value)) kind.value = kinds[0]
+})
+
 function search(next = 1) {
-  if (!valid.value || !props.config.enabled || !props.can(kind.value)) return
+  const query = kind.value
+  if (!props.config.enabled || !query || !available.value.includes(query) || !valid.value || props.busy) return
+  const version = props.config.version
+  const id = needsCard.value ? Number(cardID.value) : undefined
+  const type = query === 'flows' ? flowType.value : undefined
   props.run(async () => {
     clear()
-    result.value = await orbit.query(props.config.version, kind.value, next,
-      needsCard.value ? Number(cardID.value) : undefined, kind.value === 'flows' ? flowType.value : undefined)
+    const response = await orbit.query(version, query, next, id, type)
+    if (version !== props.config.version || !props.config.enabled || !props.can(query) ||
+        query !== kind.value || response.kind !== query || (id && id !== Number(cardID.value)) ||
+        (type && type !== flowType.value)) return
+    result.value = response
     page.value = next
   })
 }
-function getRegions(plan?: string) {
-  if (!plan) return
+
+function refreshBalance() {
+  if (props.section !== 'money' || props.busy || !props.config.enabled || !props.can('balance')) return
+  const version = props.config.version
   props.run(async () => {
-    regions.value = undefined
-    if (snapshotAt.value) {
-      const saved = await orbit.snapshot(props.config.version, 'regions', plan)
-      regions.value = { plan, items: saved.data, fetchedAt: saved.fetched_at }
-      return
+    const response = await orbit.query(version, 'balance')
+    if (response.kind === 'balance' && props.config.version === version && props.config.enabled && props.can('balance')) {
+      emit('balance', { fetched_at: new Date().toISOString(), data: response.data })
     }
-    const response = await orbit.regions(props.config.version, plan)
-    regions.value = { plan, items: response.items }
   })
 }
-function showSnapshot() {
-  const resource = kind.value
-  if (!canSnapshot.value || (resource !== 'balance' && resource !== 'plans' && resource !== 'products')) return
-  props.run(async () => {
-    clear()
-    const saved = await orbit.snapshot(props.config.version, resource)
-    snapshotAt.value = saved.fetched_at
-    result.value = { kind: resource, data: resource === 'products' ? { items: saved.data } : saved.data } as OrbitResult
-  })
-}
-function getCard(id?: number) {
-  if (!id) return
+
+function getCard(id: number) {
+  const current = result.value
+  if (props.busy || !props.config.enabled || !props.can('cards') || !props.can('cards/:id') ||
+      current?.kind !== 'cards' || !validID(id) || !current.data.items.some(c => c.card_id === id)) return
+  const version = props.config.version
   props.run(async () => {
     card.value = undefined
-    card.value = await orbit.card(props.config.version, id)
+    const detail = await orbit.card(version, id)
+    if (props.config.version === version && current === result.value && props.can('cards/:id')) card.value = detail
   })
 }
+
 function verify() {
   const task = confirmTask.value
-  if (!canVerify.value || !task || result.value?.kind !== 'orders' ||
-      !result.value.data.items.some(order => order.task_no === task)) return
+  const current = result.value
+  if (props.busy || !task || !canVerify.value || current?.kind !== 'orders' ||
+      !current.data.items.some(row => row.task_no === task && bound(row))) return
+  const version = props.config.version
   props.run(async () => {
     confirmTask.value = ''
     evidence.value = undefined
-    evidence.value = await orbit.verify(props.config.version, task)
+    const detail = await orbit.verify(version, task)
+    if (props.config.version === version && current === result.value && canVerify.value) evidence.value = detail
   })
 }
-interface Line {
-  values: Array<string | number | null>
-  card?: number
-  plan?: string
-  task?: string
-}
-const rows = computed<{ columns: string[]; lines: Line[] } | undefined>(() => {
-  const r = result.value
-  if (!r) return
-  switch (r.kind) {
-    case 'balance': return
-    case 'products': return {
-      columns: ['code', 'network', 'area', 'inventory', 'minimum', 'retained'],
-      lines: r.data.items.map(x => ({ values: [x.product_code, [x.network, x.card_type].join(' · '), x.issuing_area,
-        [x.remaining_open_card_num ?? '—', x.open_card_inventory_mode].filter(Boolean).join(' · '), x.min_initial_amount, x.min_retained_balance] })),
-    }
-    case 'plans': return {
-      columns: ['name', 'code', 'category', 'seats', 'serviceFee'],
-      lines: r.data.plans.map(x => ({ plan: x.type, values: [x.name, x.type, [x.service_code, x.category].join(' · '),
-        x.seat_configuration || (x.requires_seat_quantity ? t('orbitcard.variable') : '—'),
-        x.fee_configured ? money(x.service_fee, 'USDT') : t('orbitcard.unready')] })),
-    }
-    case 'cards': return {
-      columns: ['cardId', 'code', 'lastFour', 'status', 'balance'],
-      lines: r.data.items.map(x => ({ card: x.card_id, values: [x.card_id, x.product_code, x.last_four, label(x.status), x.balance] })),
-    }
-    case 'orders': return {
-      columns: ['task', 'merchant', 'plan', 'area', 'status', 'serviceFee', 'feeStatus'],
-      lines: r.data.items.map(x => ({ task: x.client_order_no && x.plan_type ? x.task_no : '', values: [x.task_no, x.client_order_no, x.plan_type, x.payment_region,
-        [label(x.status), x.stage && label(x.stage)].filter(Boolean).join(' · '), money(x.service_fee, 'USDT'), label(x.fee_status)] })),
-    }
-    case 'transactions': return {
-      columns: ['cardId', 'transactionId', 'type', 'status', 'authAmount', 'settlement'],
-      lines: r.data.items.map(x => ({ values: [x.card_id, x.transaction_id, x.transaction_type, label(x.status),
-        money(x.authorization_amount, x.authorization_currency), money(x.settlement_amount, x.settlement_currency)] })),
-    }
-    case 'flows': return {
-      columns: ['order', 'status', 'amount', 'fee'],
-      lines: r.data.items.map(x => ({ values: [x.order_no, label(x.status), x.amount, x.fee_amount] })),
-    }
-  }
-})
 </script>
 
 <template>
-  <section class="min-w-0 space-y-4 rounded-xl border bg-card p-4">
-    <div class="flex flex-wrap items-center gap-2">
-      <Badge variant="secondary">{{ t('orbitcard.' + config.mode) }}</Badge>
-      <span class="text-sm text-muted-foreground">{{ t('orbitcard.lookupHint') }}</span>
-    </div>
-    <form class="flex flex-wrap items-end gap-3" @submit.prevent="search()">
-      <label class="space-y-1 text-sm">
-        <span>{{ t('orbitcard.resource') }}</span>
-        <select v-model="kind" data-resource class="block h-9 rounded-md border bg-background px-3" :disabled="busy">
-          <option v-for="k in kinds" :key="k" :value="k">{{ t('orbitcard.' + k) }}</option>
-        </select>
-      </label>
-      <label v-if="needsCard" class="space-y-1 text-sm">
-        <span>{{ t('orbitcard.cardId') }}</span>
-        <Input v-model="cardID" inputmode="numeric" class="w-32" :disabled="busy" required />
-      </label>
-      <select v-if="kind === 'flows'" v-model="flowType" class="h-9 rounded-md border bg-background px-3 text-sm"
-        :aria-label="t('orbitcard.type')" :disabled="busy">
-        <option value="recharge">{{ t('orbitcard.recharge') }}</option>
-        <option value="refund">{{ t('orbitcard.transfer') }}</option>
-      </select>
-      <Button type="submit" :disabled="busy || !valid"><Search class="size-4" />{{ t('orbitcard.search') }}</Button>
-      <Button v-if="canSnapshot" data-snapshot type="button" variant="outline" :disabled="busy" @click="showSnapshot">{{ t('orbitcard.viewSnapshot') }}</Button>
-    </form>
-    <p v-if="snapshotAt" class="text-sm text-muted-foreground">{{ t('orbitcard.snapshotAt') }} {{ formatDate(snapshotAt) }}</p>
-    <template v-if="result?.kind === 'balance'">
-      <div class="grid grid-cols-2 gap-2 lg:grid-cols-5">
-        <div v-for="key in balanceKeys" :key="key" class="rounded-lg bg-muted/50 p-3">
-          <span class="text-xs text-muted-foreground">{{ t('orbitcard.' + key) }}</span>
-          <p class="mt-1 break-all font-semibold tabular-nums">{{ result.data[key] ?? '—' }}</p>
-        </div>
+  <section v-if="config.enabled" class="min-w-0 space-y-4 rounded-xl border bg-card p-4 text-sm sm:p-5">
+    <template v-if="section === 'orders' && can('orders')">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="flex items-center gap-2 text-base font-semibold"><ListOrdered class="size-4" />{{ t('orbitcard.orders') }}</h2>
+        <Button data-query-orders size="sm" variant="outline" :disabled="busy" @click="search()">
+          <RefreshCw />{{ t('orbitcard.queryOrders') }}
+        </Button>
       </div>
-      <p class="text-xs text-muted-foreground">{{ t('orbitcard.updated') }} {{ formatDate(result.data.updated_at) }}</p>
+      <p class="text-xs text-muted-foreground">{{ t(result ? 'orbitcard.summaryHint' : 'orbitcard.orderPrompt') }}</p>
+      <p v-if="result && can('orders/verify', 'POST') && !canVerify" class="text-xs text-muted-foreground">{{ t('orbitcard.verifyDisabled') }}</p>
     </template>
-    <template v-else-if="rows && result">
-      <p v-if="result.kind === 'plans'" class="text-sm text-muted-foreground">
-        {{ result.data.tier_name }} · {{ t(result.data.enabled ? 'orbitcard.enabled' : 'orbitcard.disabled') }} · {{ t('orbitcard.regionHint') }}
-      </p>
-      <p v-if="result.kind === 'orders'" class="text-sm text-muted-foreground">{{ t('orbitcard.summaryHint') }}</p>
-      <p v-if="!rows.lines.length" class="py-5 text-center text-sm text-muted-foreground">{{ t('orbitcard.empty') }}</p>
-      <Table v-else>
-        <TableHeader><TableRow>
-          <TableHead v-for="col in rows.columns" :key="col">{{ t('orbitcard.' + col) }}</TableHead>
-          <TableHead v-if="['plans', 'cards', 'orders'].includes(kind)">{{ t('orbitcard.details') }}</TableHead>
-        </TableRow></TableHeader>
-        <TableBody>
-          <TableRow v-for="(line, i) in rows.lines" :key="i">
-            <TableCell v-for="(value, j) in line.values" :key="j">{{ value ?? '—' }}</TableCell>
-            <TableCell v-if="line.plan !== undefined">
-              <Button v-if="can('regions')" variant="outline" size="sm" :disabled="busy" @click="getRegions(line.plan)">{{ t('orbitcard.regions') }}</Button>
-            </TableCell>
-            <TableCell v-else-if="line.card !== undefined">
-              <Button v-if="can('cards/:id')" variant="outline" size="sm" :disabled="busy" @click="getCard(line.card)">{{ t('orbitcard.details') }}</Button>
-            </TableCell>
-            <TableCell v-else-if="line.task !== undefined">
-              <Button v-if="can('orders/verify', 'POST')" variant="outline" size="sm" data-verify
-                :disabled="busy || !canVerify || !line.task" @click="confirmTask = line.task || ''; evidence = undefined">
+
+    <template v-else-if="section === 'money'">
+      <template v-if="can('balance')">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="flex items-center gap-2 text-base font-semibold"><Wallet class="size-4" />{{ t('orbitcard.money') }}</h2>
+          <Button data-query-balance size="sm" variant="outline" :disabled="busy" @click="refreshBalance">
+            <RefreshCw />{{ t('orbitcard.queryBalance') }}
+          </Button>
+        </div>
+        <dl class="grid grid-cols-2 gap-3 break-words lg:grid-cols-5">
+          <div v-for="key in balanceKeys" :key="key" class="min-w-0">
+            <dt class="text-xs text-muted-foreground">{{ t('orbitcard.' + key) }}</dt>
+            <dd class="mt-1 break-all text-base font-semibold tabular-nums">{{ balance?.data[key] ?? '—' }}</dd>
+          </div>
+        </dl>
+        <p v-if="balance" class="flex flex-wrap gap-x-4 text-xs text-muted-foreground">
+          <span>{{ t('orbitcard.snapshotAt') }} {{ formatDate(balance.fetched_at) }}</span>
+          <span v-if="balance.data.updated_at">{{ t('orbitcard.updated') }} {{ formatDate(balance.data.updated_at) }}</span>
+        </p>
+      </template>
+      <form v-if="kind" class="space-y-3" :class="{ 'border-t pt-4': can('balance') }" @submit.prevent="search()">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <Button v-for="k in available" :key="k" type="button" :data-kind="k" size="sm" class="rounded-full"
+            :variant="kind === k ? 'default' : 'outline'" :aria-pressed="kind === k" :disabled="busy" @click="kind = k">
+            {{ t('orbitcard.' + k) }}
+          </Button>
+          <Button v-if="kind === 'cards'" data-query-cards type="submit" size="sm" variant="outline" class="sm:ml-auto" :disabled="busy">
+            <Search />{{ t('orbitcard.queryCards') }}
+          </Button>
+        </div>
+        <div v-if="needsCard" class="flex flex-wrap items-end gap-2">
+          <label class="grid min-w-0 flex-1 basis-32 gap-1 sm:max-w-56">
+            <span class="text-xs text-muted-foreground">{{ t('orbitcard.cardId') }}</span>
+            <Input v-model.trim="cardID" data-query-id inputmode="numeric" :disabled="busy" autocomplete="off" required />
+          </label>
+          <select v-if="kind === 'flows'" v-model="flowType" data-flow-type class="h-9 rounded-md border bg-background px-3 text-sm"
+            :aria-label="t('orbitcard.type')" :disabled="busy">
+            <option value="recharge">{{ t('orbitcard.recharge') }}</option>
+            <option value="refund">{{ t('orbitcard.transfer') }}</option>
+          </select>
+          <Button type="submit" :disabled="busy || !valid"><Search />{{ t('orbitcard.search') }}</Button>
+        </div>
+      </form>
+    </template>
+
+    <template v-if="result && available.includes(result.kind)">
+      <p v-if="!result.data.items.length" class="py-5 text-center text-sm text-muted-foreground">{{ t('orbitcard.empty') }}</p>
+      <div v-else class="divide-y border-t">
+        <template v-if="result.kind === 'orders'">
+          <article v-for="order in result.data.items" :key="order.task_no" class="space-y-3 py-4 last:pb-0">
+            <div class="flex flex-wrap items-center gap-3">
+              <div class="min-w-0 flex-1 basis-40 break-all">
+                <strong>{{ order.plan_type }}</strong>
+                <span v-if="order.payment_region" class="ml-2 text-xs text-muted-foreground">{{ order.payment_region }}</span>
+                <p class="mt-1 text-xs text-muted-foreground">{{ t('orbitcard.task') }} {{ order.task_no }}</p>
+                <p class="mt-0.5 text-xs text-muted-foreground">{{ t('orbitcard.merchant') }} {{ order.client_order_no || '—' }}</p>
+              </div>
+              <div class="grid gap-0.5 text-xs">
+                <span class="tabular-nums">{{ t('orbitcard.serviceFee') }} {{ money(order.service_fee, 'USDT') }}</span>
+                <span class="text-muted-foreground">{{ label(order.fee_status) }}</span>
+              </div>
+              <Badge variant="secondary" class="max-w-full break-all" :class="order.status === 'succeeded' ? success : ''">
+                {{ label(order.status) }}<template v-if="order.stage"> · {{ label(order.stage) }}</template>
+              </Badge>
+              <Button v-if="can('orders/verify', 'POST')" size="sm" variant="outline" data-verify
+                :disabled="busy || !canVerify || !bound(order)" @click="confirmTask = order.task_no; evidence = undefined">
                 {{ t('orbitcard.verify') }}
               </Button>
-            </TableCell>
-          </TableRow>
-        </TableBody>
-      </Table>
-      <div v-if="regions" class="flex flex-wrap items-center gap-2 text-sm">
-        {{ regions.plan }} · {{ t('orbitcard.regions') }}
-        <span v-if="regions.fetchedAt" class="text-xs text-muted-foreground">{{ t('orbitcard.snapshotAt') }} {{ formatDate(regions.fetchedAt) }}</span>
-        <Badge v-for="r in regions.items" :key="r.code" :variant="r.default ? 'default' : 'secondary'">
-          {{ r.code }} {{ r.default ? t('orbitcard.default') : '' }}
-        </Badge>
-        <span v-if="!regions.items.length">{{ t('orbitcard.empty') }}</span>
+            </div>
+            <div v-if="confirmTask === order.task_no && canVerify" class="space-y-2 rounded-lg border border-amber-500/40 bg-amber-500/5 p-3">
+              <strong class="break-all">{{ confirmTask }}</strong>
+              <p>{{ t('orbitcard.feeWarning') }}</p>
+              <div class="flex flex-wrap gap-2">
+                <Button size="sm" data-confirm :disabled="busy" @click="verify">{{ t('orbitcard.confirm') }}</Button>
+                <Button size="sm" variant="outline" @click="confirmTask = ''">{{ t('orbitcard.cancel') }}</Button>
+              </div>
+            </div>
+            <div v-if="canVerify && evidence?.task_no === order.task_no" role="status" class="space-y-1 break-words rounded-lg bg-muted/50 p-3">
+              <strong>{{ t('orbitcard.status') }} · {{ evidence.outcome ? label(evidence.outcome) : t('orbitcard.unknown') }}</strong>
+              <p>{{ t('orbitcard.source') }} {{ label(evidence.query_source) }}
+                <span v-if="evidence.result_at"> · {{ formatDate(evidence.result_at) }}</span>
+                <span v-if="evidence.stage"> · {{ label(evidence.stage) }}</span>
+              </p>
+              <p>{{ t('orbitcard.feeStatus') }} {{ label(evidence.fee_status) }} · {{ t('orbitcard.renewal') }}
+                {{ t(evidence.subscription_cancelled == null ? 'orbitcard.unknown' : evidence.subscription_cancelled ? 'orbitcard.off' : 'orbitcard.notOff') }}
+              </p>
+              <p v-if="evidence.payment">{{ t('orbitcard.amount') }} {{ money(evidence.payment.amount, evidence.payment.currency) }}</p>
+            </div>
+          </article>
+        </template>
+
+        <template v-else-if="result.kind === 'cards'">
+          <article v-for="row in result.data.items" :key="row.card_id" class="space-y-2 py-3 last:pb-0">
+            <div class="flex flex-wrap items-center gap-3">
+              <div class="min-w-0 flex-1 basis-32 break-all">
+                <strong class="flex items-center gap-2"><CreditCard class="size-4 shrink-0" />{{ row.last_four ? '•••• ' + row.last_four : '—' }}</strong>
+                <p class="text-xs text-muted-foreground">#{{ row.card_id }} · {{ row.product_code || '—' }}</p>
+              </div>
+              <span class="break-all tabular-nums">{{ row.balance ?? '—' }}</span>
+              <Badge variant="secondary" class="max-w-full break-all" :class="row.status === 'ACTIVE' ? success : ''">{{ label(row.status) }}</Badge>
+              <Button v-if="can('cards/:id')" data-card-detail variant="outline" size="sm" :disabled="busy || !validID(row.card_id)" @click="getCard(row.card_id)">{{ t('orbitcard.details') }}</Button>
+            </div>
+            <p v-if="can('cards/:id') && card?.card_id === row.card_id" role="status" class="break-all rounded-lg bg-muted/50 p-3">
+              #{{ card.card_id }} · {{ card.product_code }} · {{ card.last_four ? '•••• ' + card.last_four : '—' }} · {{ label(card.status) }} · {{ t('orbitcard.cardBalance') }} {{ card.balance ?? '—' }}
+            </p>
+          </article>
+        </template>
+        <template v-else-if="result.kind === 'transactions'">
+          <article v-for="tx in result.data.items" :key="tx.transaction_id" class="flex flex-wrap items-center gap-3 py-3 last:pb-0">
+            <div class="min-w-0 flex-1 basis-36 break-all">
+              <strong>{{ tx.transaction_type }} · #{{ tx.card_id }}</strong>
+              <p class="text-xs text-muted-foreground">{{ t('orbitcard.transactionId') }} {{ tx.transaction_id }}</p>
+            </div>
+            <Badge variant="secondary" class="max-w-full break-all">{{ label(tx.status) }}</Badge>
+            <div class="break-all tabular-nums sm:text-right">
+              <p>{{ t('orbitcard.authAmount') }} {{ money(tx.authorization_amount, tx.authorization_currency) }}</p>
+              <p>{{ t('orbitcard.settlement') }} {{ money(tx.settlement_amount, tx.settlement_currency) }}</p>
+            </div>
+          </article>
+        </template>
+        <template v-else>
+          <article v-for="flow in result.data.items" :key="flow.order_no" class="flex flex-wrap items-center gap-3 py-3 last:pb-0">
+            <div class="min-w-0 flex-1 basis-36 break-all">
+              <strong>{{ t('orbitcard.' + flowType) }} · #{{ cardID }}</strong>
+              <p class="text-xs text-muted-foreground">{{ t('orbitcard.order') }} {{ flow.order_no }}</p>
+            </div>
+            <Badge variant="secondary" class="max-w-full break-all">{{ label(flow.status) }}</Badge>
+            <div class="break-all tabular-nums sm:text-right">
+              <p>{{ t('orbitcard.amount') }} {{ flow.amount ?? '—' }}</p>
+              <p class="text-xs text-muted-foreground">{{ t('orbitcard.fee') }} {{ flow.fee_amount ?? '—' }}</p>
+            </div>
+          </article>
+        </template>
       </div>
-      <p v-if="card" class="rounded-lg bg-muted/50 p-3 text-sm">
-        #{{ card.card_id }} · {{ card.product_code }} · •••• {{ card.last_four }} · {{ label(card.status) }} · {{ t('orbitcard.balance') }} {{ card.balance ?? '—' }}
-      </p>
-      <div v-if="confirmTask" class="space-y-3 rounded-lg border border-amber-500/40 bg-amber-500/5 p-4 text-sm">
-        <strong class="break-all">{{ confirmTask }}</strong>
-        <p>{{ t('orbitcard.feeWarning') }}</p>
-        <div class="flex gap-2">
-          <Button size="sm" data-confirm :disabled="busy" @click="verify">{{ t('orbitcard.confirm') }}</Button>
-          <Button size="sm" variant="outline" @click="confirmTask = ''">{{ t('orbitcard.cancel') }}</Button>
-        </div>
-      </div>
-      <div v-if="evidence" class="space-y-2 rounded-lg bg-muted/50 p-3 text-sm">
-        <strong class="break-all">{{ evidence.task_no }} · {{ label(evidence.outcome) }}</strong>
-        <p>{{ t('orbitcard.source') }} {{ label(evidence.query_source) }} · {{ formatDate(evidence.result_at) }} {{ label(evidence.stage) }}</p>
-        <p>{{ t('orbitcard.feeStatus') }} {{ label(evidence.fee_status) }} · {{ t('orbitcard.renewal') }}
-          {{ t(evidence.subscription_cancelled == null ? 'orbitcard.unknown' : evidence.subscription_cancelled ? 'orbitcard.off' : 'orbitcard.notOff') }}
-        </p>
-        <p v-if="evidence.payment">{{ t('orbitcard.amount') }} {{ money(evidence.payment.amount, evidence.payment.currency) }}</p>
-      </div>
-      <div v-if="kind !== 'products' && kind !== 'plans'" class="flex items-center justify-end gap-2 text-sm">
+      <div v-if="page > 1 || result.data.items.length === 20" class="flex flex-wrap items-center justify-end gap-2 text-sm">
         <Button size="sm" variant="outline" :disabled="busy || page <= 1" @click="search(page - 1)">{{ t('orbitcard.prev') }}</Button>
         {{ page }}
-        <Button size="sm" variant="outline" :disabled="busy || page >= 100 || !rows.lines.length" @click="search(page + 1)">{{ t('orbitcard.next') }}</Button>
+        <Button size="sm" variant="outline" :disabled="busy || page >= 100 || result.data.items.length < 20" @click="search(page + 1)">{{ t('orbitcard.next') }}</Button>
       </div>
     </template>
   </section>

@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 	"time"
 
 	c "github.com/dujiao-next/internal/modules/orbitcard/contract"
@@ -21,10 +22,11 @@ type Live struct {
 }
 
 type Service struct {
-	store c.Store
-	mock  c.Simulation
-	live  Live
-	now   func() time.Time
+	syncing atomic.Bool
+	store   c.Store
+	mock    c.Simulation
+	live    Live
+	now     func() time.Time
 }
 
 func New(store c.Store, sim c.Simulation, live Live) *Service {
@@ -236,22 +238,39 @@ func (s *Service) refreshSnapshot(ctx context.Context, reader c.Reader, mode, sc
 	if err != nil {
 		return nil, err
 	}
-	entry := d.StoredSnapshot{SnapshotKey: key, Version: q.Version}
-	// Allocate before I/O. This orders attempts across processes without
-	// relying on synchronized clocks or holding a lock during a request.
-	err = s.store.Change(ctx, func(_ c.Records, cfg *d.Settings) error {
-		if cfg.Version != q.Version {
-			return d.ErrConflict
-		}
-		cfg.NextSnapshot++
-		entry.Sequence = cfg.NextSnapshot
-		return nil
-	})
+	sequence, err := s.reserveSnapshot(ctx, q.Version)
 	if err != nil {
 		return nil, err
 	}
+	entry := d.StoredSnapshot{SnapshotKey: key, Version: q.Version, Sequence: sequence}
+	view, err := s.fetchSnapshot(ctx, reader, &entry)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.saveSnapshots(ctx, q.Version, []d.StoredSnapshot{entry}); err != nil {
+		return nil, err
+	}
+	return view.Data, nil
+}
 
-	switch q.Resource {
+func (s *Service) reserveSnapshot(ctx context.Context, version uint64) (uint64, error) {
+	var seq uint64
+	// Allocate before I/O. This orders attempts across processes without
+	// relying on synchronized clocks or holding a lock during a request.
+	err := s.store.Change(ctx, func(_ c.Records, cfg *d.Settings) error {
+		if cfg.Version != version {
+			return d.ErrConflict
+		}
+		cfg.NextSnapshot++
+		seq = cfg.NextSnapshot
+		return nil
+	})
+	return seq, err
+}
+
+func (s *Service) fetchSnapshot(ctx context.Context, reader c.Reader, entry *d.StoredSnapshot) (d.Snapshot, error) {
+	var err error
+	switch entry.Resource {
 	case "balance":
 		val, fetchErr := reader.Balance(ctx)
 		entry.Content.Balance, err = &val, fetchErr
@@ -262,37 +281,43 @@ func (s *Service) refreshSnapshot(ctx context.Context, reader c.Reader, mode, sc
 		val, fetchErr := reader.Products(ctx)
 		entry.Content.Products, err = &val, fetchErr
 	case "regions":
-		val, fetchErr := reader.Regions(ctx, q.PlanType)
+		val, fetchErr := reader.Regions(ctx, entry.PlanType)
 		entry.Content.Regions, err = &val, fetchErr
 	}
 	if err != nil {
-		return nil, err
+		return d.Snapshot{}, err
 	}
 	entry.FetchedAt = s.now().Truncate(time.Microsecond)
 	view, err := entry.View()
 	if err != nil {
-		return nil, d.ErrUpstream
+		return d.Snapshot{}, d.ErrUpstream
 	}
-	err = s.store.Change(ctx, func(r c.Records, cfg *d.Settings) error {
-		if cfg.Version != q.Version {
+	return view, nil
+}
+
+func (s *Service) saveSnapshots(ctx context.Context, version uint64, entries []d.StoredSnapshot) error {
+	return s.store.Change(ctx, func(r c.Records, cfg *d.Settings) error {
+		if cfg.Version != version {
 			return d.ErrConflict
 		}
-		prev, err := r.Snapshot(key)
-		if err != nil {
-			return err
-		}
-		if prev != nil {
-			if prev.Sequence >= entry.Sequence {
-				return d.ErrConflict
+		for i := range entries {
+			entry := &entries[i]
+			prev, err := r.Snapshot(entry.SnapshotKey)
+			if err != nil {
+				return err
 			}
-			entry.ID = prev.ID
+			if prev != nil {
+				if prev.Sequence >= entry.Sequence {
+					return d.ErrConflict
+				}
+				entry.ID = prev.ID
+			}
+			if err := r.SaveSnapshot(entry); err != nil {
+				return err
+			}
 		}
-		return r.SaveSnapshot(&entry)
+		return nil
 	})
-	if err != nil {
-		return nil, err
-	}
-	return view.Data, nil
 }
 
 func (s *Service) bind(ctx context.Context, scope string, version uint64, orders []d.Summary) error {
