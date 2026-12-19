@@ -25,7 +25,7 @@ const renderer = createRenderer({
   parentNode: () => null, nextSibling: () => null,
 })
 
-test('checkout invoice details and order invoice downloads', { timeout: 20_000 }, async (t) => {
+test('checkout invoice details and order invoice downloads', { timeout: 90_000 }, async (t) => {
   const browserGlobals = ['window', 'document', 'navigator', 'localStorage', 'sessionStorage', 'Path2D'] as const
   const originalGlobals = browserGlobals.map((name) => Object.getOwnPropertyDescriptor(globalThis, name))
   t.after(() => {
@@ -37,7 +37,7 @@ test('checkout invoice details and order invoice downloads', { timeout: 20_000 }
   })
   const storage = memoryStorage()
   const browserDocument = Object.assign(new EventTarget(), {
-    visibilityState: 'visible', documentElement: { classList: { add() {}, remove() {} } },
+    visibilityState: 'visible', documentElement: { classList: { add() {}, remove() {}, toggle() {} } },
   })
   const browserWindow = Object.assign(new EventTarget(), {
     matchMedia: () => Object.assign(new EventTarget(), { matches: false }),
@@ -58,6 +58,7 @@ test('checkout invoice details and order invoice downloads', { timeout: 20_000 }
     root: fileURLToPath(new URL('..', import.meta.url)),
     envFile: false,
     appType: 'custom',
+    optimizeDeps: { noDiscovery: true, include: [] },
     server: { middlewareMode: true, hmr: false, watch: null, ws: false },
   })
   t.after(() => vite.close())

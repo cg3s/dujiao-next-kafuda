@@ -1230,6 +1230,8 @@ export interface AdminResellerWithdraw {
   id: number
   reseller_id: number
   amount: number | string
+  fee_amount?: number | string
+  actual_amount?: number | string
   currency: string
   channel: string
   account: string
@@ -1308,6 +1310,8 @@ export interface AdminResellerOperationsFinance {
     profit_earned: string
     refund_deducted: string
     withdraw_paid: string
+    withdraw_fee: string
+    withdraw_actual: string
   }>
   current_currency_rows: Array<{
     currency: string

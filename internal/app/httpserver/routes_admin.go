@@ -148,6 +148,7 @@ func registerAdminRoutes(
 		shopbothttp.RegisterAdminRoutes(authorized, shopbothttp.New(c.ShopBot))
 	}
 	adminauthtransport.RegisterAdminPasswordRoutes(authorized, adminLoginHandler)
+	adminauthtransport.RegisterAdminSessionRoutes(authorized, adminLoginHandler)
 
 	// 系统信息与版本检测
 	systemtransport.RegisterAdminRoutes(authorized, systemtransport.NewAdminHandler(nil))

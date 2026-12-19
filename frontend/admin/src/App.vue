@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { RouterView } from 'vue-router'
 import NoticeHost from '@/components/NoticeHost.vue'
 import ConfirmDialogHost from '@/components/ConfirmDialogHost.vue'
+import ReloginDialogHost from '@/components/ReloginDialogHost.vue'
 import { useSiteBrandStore } from '@/stores/siteBrand'
 import SiteLogoFilter from '../../shared/SiteLogoFilter.vue'
 
@@ -23,4 +24,5 @@ watchEffect(() => {
   <RouterView />
   <NoticeHost />
   <ConfirmDialogHost />
+  <ReloginDialogHost />
 </template>

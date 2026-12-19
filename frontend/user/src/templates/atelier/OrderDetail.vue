@@ -70,19 +70,19 @@
 
             <div class="flex flex-wrap items-center gap-2.5">
               <Badge :variant="statusVariant(order.status)" size="sm">
-                {{ statusLabel(order.status) }}
+                {{ order.payment_review_pending ? t('payment.reviewPending') : statusLabel(order.status) }}
               </Badge>
               <OrderInvoiceDownload :order="order" :downloading="invoiceDownloading" :admin-assist="adminAssist"
                 @download="handleDownloadInvoice" />
               <Button
-                v-if="!adminAssist && order.status === 'pending_payment'"
+                v-if="!adminAssist && order.status === 'pending_payment' && !order.payment_review_pending"
                 as-child
                 size="sm"
                 class="rounded-[10px] bg-primary px-4 font-semibold text-primary-foreground hover:bg-primary/90"
               >
                 <RouterLink :to="`/pay?order_no=${order.order_no}`">{{ t('orderDetail.payNow') }}</RouterLink>
               </Button>
-              <Button v-if="!adminAssist && order.status === 'pending_payment'" variant="destructive" size="sm" class="rounded-[10px] px-4" @click="cancelOrder">
+              <Button v-if="!adminAssist && order.status === 'pending_payment' && !order.payment_review_pending" variant="destructive" size="sm" class="rounded-[10px] px-4" @click="cancelOrder">
                 {{ t('orderDetail.cancel') }}
               </Button>
             </div>

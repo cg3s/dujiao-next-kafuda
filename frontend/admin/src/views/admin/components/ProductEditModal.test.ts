@@ -1,4 +1,6 @@
 import { createApp, h, nextTick, reactive, type App } from 'vue'
+import { createPinia } from 'pinia'
+import { useConfirmStore } from '@/stores/confirm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '@/i18n'
 import ProductEditModal from './ProductEditModal.vue'
@@ -95,6 +97,8 @@ let host: HTMLDivElement
 
 beforeEach(() => {
   vi.resetAllMocks()
+  sessionStorage.clear()
+  localStorage.setItem('admin_token', `test.${btoa(JSON.stringify({ admin_id: 7 }))}.test`)
   host = document.createElement('div')
   document.body.append(host)
   api.getPaymentChannels.mockResolvedValue({ data: { data: [] } })
@@ -106,6 +110,8 @@ beforeEach(() => {
 afterEach(() => {
   app?.unmount()
   app = undefined
+  localStorage.removeItem('admin_token')
+  sessionStorage.clear()
   host.remove()
 })
 
@@ -124,6 +130,7 @@ const mountModal = () => {
       'onUpdate:modelValue': (open: boolean) => { context.open = open },
     }),
   })
+  app.use(createPinia())
   app.mount(host)
   return context
 }
@@ -142,6 +149,52 @@ const submitUpdate = () => {
 }
 
 describe('ProductEditModal product loading', () => {
+  it('restores listing copy without accepting old SKU, price, activation or binding data', async () => {
+    const product = productResponse(1, 'PH')
+    Object.assign(product.data.data.skus[0]!, { direct_catalog_revision: 4 })
+    api.getProduct.mockResolvedValue(product)
+    api.getKafudaCatalog.mockResolvedValue(catalogResponse([
+      { ...catalogOptions[0]!, catalog_revision: 4, estimated_cost_cny: 81 },
+    ]))
+    sessionStorage.setItem('admin-form-draft:7:product-1', JSON.stringify({
+      title: { 'zh-CN': 'draft title' }, id: 999, is_active: false, kafudaPercent: 45,
+      fulfillment_type: 'manual', price_amount: 2, cost_price_amount: 1, skus: [],
+    }))
+    const context = mountModal()
+    context.productId = 1
+    context.open = true
+    await flushRequests()
+    const dialog = useConfirmStore()
+    expect(dialog.open).toBe(true)
+    dialog.confirm()
+    await flushRequests()
+
+    const payload = submitUpdate()
+    expect(api.updateProduct.mock.calls[0]?.[0]).toBe(1)
+    expect(payload).toMatchObject({
+      title: { 'zh-CN': 'draft title' }, fulfillment_type: 'kafuda_gpt_direct',
+      kafuda_pricing: { percent: 0 }, price_amount: 81, cost_price_amount: 81,
+      skus: [{ id: 1, sku_code: 'KGPT_PH', direct_catalog_revision: 4, cost_price_amount: 81 }],
+    })
+    expect(payload).not.toHaveProperty('is_active')
+    await flushRequests()
+    expect(sessionStorage.getItem('admin-form-draft:7:product-1')).toBeNull()
+  })
+
+  it('does not autosave a catalog update as a manual edit', async () => {
+    api.getProduct.mockResolvedValue(productResponse(1, 'PH'))
+    api.getKafudaCatalog.mockResolvedValue(catalogResponse([
+      { ...catalogOptions[0]!, catalog_revision: 2, estimated_cost_cny: 92 },
+    ]))
+    const context = mountModal()
+    context.productId = 1
+    context.open = true
+    await flushRequests()
+    app!.unmount()
+    app = undefined
+    expect(sessionStorage.getItem('admin-form-draft:7:product-1')).toBeNull()
+  })
+
   it('ignores a late response and omits unchanged Direct product and SKU activation', async () => {
     const first = deferredProduct()
     const second = deferredProduct()

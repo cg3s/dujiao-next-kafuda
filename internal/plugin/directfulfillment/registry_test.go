@@ -21,9 +21,9 @@ func (s stubPlugin) Init(*gorm.DB, *config.Config, ordercontract.Store, *queue.C
 	return nil, nil
 }
 func (s stubPlugin) RegisterAdminRoutes(gin.IRoutes, any) {}
-func (s stubPlugin) RBACRules() []RBACRule                     { return nil }
-func (s stubPlugin) AutoMigrateModels() []any                  { return nil }
-func (s stubPlugin) PostMigrate(*gorm.DB) error                { return nil }
+func (s stubPlugin) RBACRules() []RBACRule                { return nil }
+func (s stubPlugin) AutoMigrateModels() []any             { return nil }
+func (s stubPlugin) PostMigrate(*gorm.DB) error           { return nil }
 
 func TestRegistryRegisterAndQuery(t *testing.T) {
 	mu.Lock()

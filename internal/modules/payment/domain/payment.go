@@ -4,9 +4,20 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dujiao-next/internal/constants"
 	"github.com/dujiao-next/internal/shared/jsonmap"
 	"github.com/dujiao-next/internal/shared/money"
 )
+
+// HasPendingReview 表示本单已有成功收款，必须由管理员核对后才能继续处理。
+func HasPendingReview(payments []Payment) bool {
+	for _, p := range payments {
+		if p.Status == constants.PaymentStatusSuccess && p.ExceptionCode == constants.PaymentExceptionPayerIPMismatch {
+			return true
+		}
+	}
+	return false
+}
 
 // PayerIPCheckSummary 是支付异步回调 IP 一致性校验的非敏感只读摘要，供后台脱敏响应展示。
 type PayerIPCheckSummary struct {

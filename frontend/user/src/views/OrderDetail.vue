@@ -64,10 +64,10 @@
           :invoice-downloading="invoiceDownloading" :admin-assist="adminAssist"
           @download="handleDownloadFulfillment" @download-invoice="handleDownloadInvoice">
           <template #actions>
-            <Button v-if="!adminAssist && order.status === 'pending_payment'" as-child size="sm" class="rounded-full bg-foreground font-semibold text-background hover:bg-foreground/85">
+            <Button v-if="!adminAssist && order.status === 'pending_payment' && !order.payment_review_pending" as-child size="sm" class="rounded-full bg-foreground font-semibold text-background hover:bg-foreground/85">
               <router-link :to="`/pay?order_no=${order.order_no}`">{{ t('orderDetail.payNow') }}</router-link>
             </Button>
-            <Button v-if="!adminAssist && order.status === 'pending_payment'" variant="destructive" size="sm" @click="cancelOrder">
+            <Button v-if="!adminAssist && order.status === 'pending_payment' && !order.payment_review_pending" variant="destructive" size="sm" @click="cancelOrder">
               {{ t('orderDetail.cancel') }}
             </Button>
             <OrderTicketAction ref="ticketAction" v-if="!adminAssist" :key="order.order_no" :order="order" />

@@ -340,6 +340,7 @@ export function useOrderDetail() {
   }, { flush: 'sync' })
 
   const cancelOrder = async () => {
+    if (order.value?.payment_review_pending) return
     if (adminAssist.value) return
     const number = order.value?.order_no
     const isCurrent = () => isCurrentSession() && number === orderNo.value

@@ -29,6 +29,7 @@ export interface OrderDisplayItem {
 }
 
 export interface OrderDisplayData {
+  payment_review_pending?: boolean
   order_no: string
   status: string
   currency?: string

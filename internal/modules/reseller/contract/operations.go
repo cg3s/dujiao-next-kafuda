@@ -66,6 +66,7 @@ type OperationsPeriodCurrencyRow struct {
 	ProfitEarned   decimal.Decimal
 	RefundDeducted decimal.Decimal
 	WithdrawPaid   decimal.Decimal
+	WithdrawFee    decimal.Decimal
 }
 
 type OperationsCurrentCurrencyRow struct {

@@ -17,6 +17,19 @@ import (
 	"github.com/dujiao-next/internal/logger"
 )
 
+var errPaymentUnderReview = errors.New("payment pending review")
+
+func checkCancellationPayment(tx ordercontract.Transaction, orderID uint) error {
+	pending, err := tx.HasPendingPaymentReview(orderID)
+	if err != nil {
+		return err
+	}
+	if pending {
+		return errPaymentUnderReview
+	}
+	return nil
+}
+
 // cancelOrderWithChildren 取消父订单并级联子订单
 func (s *OrderService) cancelOrderWithChildren(order *orderdomain.Order, rollbackCoupon bool) error {
 	if order == nil {
@@ -38,6 +51,9 @@ func (s *OrderService) cancelOrderWithChildren(order *orderdomain.Order, rollbac
 		// 只有未支付订单可以取消：已支付订单取消会退回钱包、释放已消耗库存，必须走退款流程
 		if locked.Status != order.Status || locked.Status != constants.OrderStatusPendingPayment {
 			return ErrOrderCancelNotAllowed
+		}
+		if err := checkCancellationPayment(tx, locked.ID); err != nil {
+			return err
 		}
 		updates := map[string]interface{}{
 			"canceled_at": now,
@@ -147,6 +163,9 @@ func (s *OrderService) CancelOrder(orderID uint, userID uint) (*orderdomain.Orde
 	}
 	// 未支付订单取消时同步回滚优惠券用量
 	if err := s.cancelOrderWithChildren(order, true); err != nil {
+		if errors.Is(err, errPaymentUnderReview) {
+			return nil, ErrOrderCancelNotAllowed
+		}
 		if errors.Is(err, ErrOrderCancelNotAllowed) {
 			return nil, err
 		}
@@ -206,6 +225,9 @@ func (s *OrderService) UpdateOrderStatus(orderID uint, targetStatus string) (*or
 				return nil, ErrOrderStatusInvalid
 			}
 			if err := s.cancelOrderWithChildren(order, true); err != nil {
+				if errors.Is(err, errPaymentUnderReview) {
+					return nil, ErrOrderCancelNotAllowed
+				}
 				return nil, ErrOrderUpdateFailed
 			}
 			if s.affiliateSvc != nil {
@@ -550,6 +572,12 @@ func (s *OrderService) cancelSingleOrderInTx(tx ordercontract.Transaction, order
 	if locked == nil || locked.Status != constants.OrderStatusPendingPayment || locked.PaidAt != nil || locked.ParentID != nil || len(locked.Children) != 0 {
 		return ErrOrderStatusInvalid
 	}
+	if err := checkCancellationPayment(tx, locked.ID); err != nil {
+		if errors.Is(err, errPaymentUnderReview) {
+			return ErrOrderStatusInvalid
+		}
+		return err
+	}
 	locked.Fulfillment = order.Fulfillment // Preserve the association loaded for the admin response.
 	*order = *locked
 
@@ -610,6 +638,9 @@ func (s *OrderService) CancelExpiredOrder(orderID uint) (*orderdomain.Order, err
 		return order, nil
 	}
 	if err := s.cancelOrderWithChildren(order, true); err != nil {
+		if errors.Is(err, errPaymentUnderReview) {
+			return order, nil
+		}
 		return nil, err
 	}
 	if s.affiliateSvc != nil {

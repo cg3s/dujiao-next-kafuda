@@ -549,6 +549,7 @@ const (
 	SettingFieldSiteCurrency           = "currency"
 	SettingFieldStorefrontTemplate     = "storefront_template"
 	SettingFieldPaymentExpireMinutes   = "payment_expire_minutes"
+	SettingFieldSiteDefaultTheme       = "default_theme"
 
 	SettingKeyNavConfig = "nav_config"
 
@@ -605,6 +606,14 @@ const (
 	StorefrontTemplateAurora    = "aurora"
 	StorefrontTemplateSpotlight = "spotlight"
 	StorefrontTemplateDefault   = StorefrontTemplateClassic
+)
+
+// 站点默认主题常量（仅在用户未手动切换过主题时生效）
+const (
+	SiteThemeSystem  = "system"
+	SiteThemeLight   = "light"
+	SiteThemeDark    = "dark"
+	SiteThemeDefault = SiteThemeLight
 )
 
 // 站点语言常量

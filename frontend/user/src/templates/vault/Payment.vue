@@ -36,6 +36,7 @@
     </div>
 
     <!-- 结果视图 -->
+    <PaymentReviewNotice v-else-if="reviewPending" @refresh="handleRefresh" />
     <div v-else-if="showResultView" class="mb-[18px] rounded-xl border bg-card p-[22px]">
       <div class="flex flex-wrap items-start justify-between gap-4">
         <div>
@@ -257,6 +258,7 @@ import { Input } from '@/components/ui/input'
 import PaymentAmountBreakdown from '../../components/payment/PaymentAmountBreakdown.vue'
 import PaymentChannelSelector from '../../components/payment/PaymentChannelSelector.vue'
 import VaultCheckoutSteps from './components/VaultCheckoutSteps.vue'
+import PaymentReviewNotice from '@/components/payment/PaymentReviewNotice.vue'
 import { usePayment } from '../../composables/usePayment'
 
 const { t } = useI18n()
@@ -268,7 +270,7 @@ const {
   selectedChannel, selectedChannelName, cachedChannelName, resultChannelName, interactionLabel,
   paymentResultTitle, paymentGuideTitle, paymentGuideTip, showPayLink, showTelegramPayHint, payLinkOpenedTip,
   cryptoWalletAddress, cryptoPaymentDetails, hasCryptoPaymentDetails, qrUsingPayLinkFallback, showQRCode, qrImageUrl,
-  orderExpired, orderCanceled, paymentAlert, countdownExpired, countdownText, showCountdown, showResultView, pollingActive, orderItems,
+  orderExpired, orderCanceled, reviewPending, paymentAlert, countdownExpired, countdownText, showCountdown, showResultView, pollingActive, orderItems,
   customerFeeApplied, customerFeeAmountDisplay, payableAmountDisplay, walletBalanceDisplay,
   expectedWalletPaidDisplay, expectedOnlinePayDisplay, expectedOnlinePayCents, requiresOnlineChannel,
   paymentWalletPaidDisplay, paymentOnlinePayDisplay, isChannelDisabledForAmount, channelAmountLimitHint, canSubmitPayment,

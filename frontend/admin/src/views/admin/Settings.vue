@@ -233,6 +233,7 @@ const form = reactive({
   footer_links: [] as FooterLinkItem[],
   storefront_template: 'classic' as 'classic' | 'vault' | 'atelier' | 'aurora' | 'spotlight',
   template_mode: 'card' as 'card' | 'list',
+  default_theme: 'light' as 'light' | 'dark' | 'system',
   aurora_config: {} as Record<string, unknown>,
   spotlight_config: {} as Record<string, unknown>,
   invoice_config: {
@@ -488,6 +489,10 @@ const fetchSettings = async () => {
         ? rawStorefrontTemplate
         : 'classic'
 
+      const rawDefaultTheme = String(data.default_theme || 'light').trim()
+      form.default_theme = rawDefaultTheme === 'dark' || rawDefaultTheme === 'system'
+        ? rawDefaultTheme
+        : 'light'
       form.aurora_config = data.aurora_config && typeof data.aurora_config === 'object'
         ? (data.aurora_config as Record<string, unknown>)
         : {}
@@ -683,6 +688,7 @@ const saveSiteSettings = async (contact: typeof form.contact) => {
       footer_links: form.footer_links,
       storefront_template: form.storefront_template,
       template_mode: form.template_mode,
+      default_theme: form.default_theme,
       aurora_config: auroraPanelRef.value ? auroraPanelRef.value.buildAuroraPayload() : form.aurora_config,
       spotlight_config: spotlightPanelRef.value ? spotlightPanelRef.value.buildSpotlightPayload() : form.spotlight_config,
       invoice_config: {
@@ -1638,6 +1644,32 @@ onMounted(() => {
               </div>
             </Label>
           </RadioGroup>
+        </div>
+      </div>
+
+      <!-- Default theme: system / light / dark -->
+      <div class="rounded-xl border border-border bg-card">
+        <div class="flex flex-col gap-3 border-b border-border bg-muted/40 px-6 py-4">
+          <div>
+            <h2 class="text-lg font-semibold">{{ t('admin.settings.template.defaultThemeTitle') }}</h2>
+            <p class="mt-1 text-xs text-muted-foreground">{{ t('admin.settings.template.defaultThemeSubtitle') }}</p>
+          </div>
+        </div>
+        <div class="px-6 py-6">
+          <div class="max-w-xs space-y-2">
+            <label class="text-xs font-medium text-muted-foreground">{{ t('admin.settings.template.defaultThemeLabel') }}</label>
+            <Select v-model="form.default_theme">
+              <SelectTrigger class="h-10 w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="dark">{{ t('admin.settings.template.themeDark') }}</SelectItem>
+                <SelectItem value="light">{{ t('admin.settings.template.themeLight') }}</SelectItem>
+                <SelectItem value="system">{{ t('admin.settings.template.themeSystem') }}</SelectItem>
+              </SelectContent>
+            </Select>
+            <p class="text-xs text-muted-foreground">{{ t('admin.settings.template.defaultThemeHint') }}</p>
+          </div>
         </div>
       </div>
 

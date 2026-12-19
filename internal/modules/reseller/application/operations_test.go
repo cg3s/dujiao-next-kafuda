@@ -64,6 +64,8 @@ func TestResellerOperationsServiceFinanceFormatsCurrencyRows(t *testing.T) {
 				GMVPaid:        decimal.RequireFromString("120"),
 				ProfitEarned:   decimal.RequireFromString("30"),
 				RefundDeducted: decimal.RequireFromString("4"),
+				WithdrawPaid:   decimal.RequireFromString("10"),
+				WithdrawFee:    decimal.RequireFromString("2.68"),
 			}},
 			CurrentCurrencyRows: []resellercontract.OperationsCurrentCurrencyRow{{
 				Currency:              "usd",
@@ -79,6 +81,9 @@ func TestResellerOperationsServiceFinanceFormatsCurrencyRows(t *testing.T) {
 	}
 	if resp.PeriodCurrencyRows[0].Currency != "USD" || resp.PeriodCurrencyRows[0].GMVPaid != "120.00" {
 		t.Fatalf("unexpected period row: %+v", resp.PeriodCurrencyRows[0])
+	}
+	if row := resp.PeriodCurrencyRows[0]; row.WithdrawPaid != "10.00" || row.WithdrawFee != "2.68" || row.WithdrawActual != "7.32" {
+		t.Fatalf("incorrect gross, fee or actual payout: %+v", row)
 	}
 	if resp.CurrentCurrencyRows[0].PendingWithdrawAmount != "8.00" {
 		t.Fatalf("unexpected current row: %+v", resp.CurrentCurrencyRows[0])

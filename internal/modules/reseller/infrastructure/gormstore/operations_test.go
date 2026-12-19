@@ -141,6 +141,15 @@ func TestResellerOperationsRepositoryFinanceSplitsPeriodAndCurrentCurrencyRows(t
 		t.Fatalf("create withdraw failed: %v", err)
 	}
 
+	for _, fee := range []string{"2.68", "0.00"} {
+		if err := db.Create(&resellerdomain.WithdrawRequest{
+			ResellerID: profile.ID, Currency: "USD", Channel: "USDT", Account: "Tops",
+			Amount: money.FromDecimal(decimal.NewFromInt(10)), FeeAmount: money.FromDecimal(decimal.RequireFromString(fee)),
+			Status: resellerdomain.WithdrawStatusPaid, ProcessedAt: &now,
+		}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
 	rows, err := repo.GetFinance(now.Add(-24*time.Hour), now.Add(time.Hour))
 	if err != nil {
 		t.Fatalf("GetFinance failed: %v", err)
@@ -149,6 +158,9 @@ func TestResellerOperationsRepositoryFinanceSplitsPeriodAndCurrentCurrencyRows(t
 		t.Fatalf("unexpected period rows: %+v", rows.PeriodCurrencyRows)
 	}
 	period := rows.PeriodCurrencyRows[0]
+	if !period.WithdrawPaid.Equal(decimal.NewFromInt(20)) || !period.WithdrawFee.Equal(decimal.RequireFromString("2.68")) {
+		t.Fatalf("incorrect paid withdrawal totals: %+v", period)
+	}
 	if !period.GMVPaid.Equal(decimal.RequireFromString("120.00")) || !period.ProfitEarned.Equal(decimal.RequireFromString("30.00")) || !period.RefundDeducted.Equal(decimal.RequireFromString("4.00")) {
 		t.Fatalf("unexpected period money row: %+v", period)
 	}

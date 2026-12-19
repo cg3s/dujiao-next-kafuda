@@ -1728,6 +1728,8 @@
       },
       "withdrawTable": {
         "amount": "Amount",
+        "fee": "Fee",
+        "actual": "Paid",
         "channel": "Channel",
         "status": "Status",
         "createdAt": "Created At",
@@ -2141,6 +2143,8 @@
     "createFailed": "Failed to create payment",
     "captureFailed": "Failed to confirm payment, please refresh and retry",
     "redirecting": "Payment confirmed, redirecting to order detail...",
+    "reviewPending": "Verifying payment",
+    "reviewHint": "We’ve received your payment notification. Please don’t pay again. Your order status will update automatically after verification.",
     "orderExpired": "Order expired, please place a new order",
     "orderCanceled": "Order canceled, payment is unavailable",
     "guestAuthTitle": "Verify your order",

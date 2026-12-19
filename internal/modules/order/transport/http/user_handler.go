@@ -54,6 +54,8 @@ type AvailablePaymentChannelFilter struct {
 
 // PaymentChannelPolicy 订单可用支付渠道端口。
 type PaymentChannelPolicy interface {
+	PendingPaymentReviewOrderIDs(orderIDs []uint) (map[uint]bool, error)
+	HasPendingPaymentReview(orderID uint) (bool, error)
 	GetAllowedChannelIDsForOrder(items []orderdomain.OrderItem) []uint
 	GetAvailableChannels(filter AvailablePaymentChannelFilter) ([]map[string]interface{}, error)
 }
@@ -452,7 +454,7 @@ func (h *UserHandler) ListOrders(c *gin.Context) {
 	}
 
 	pagination := response.BuildPagination(page, pageSize, total)
-	response.SuccessWithPage(c, orderpresenter.NewOrderSummaryList(orders), pagination)
+	response.SuccessWithPage(c, orderSummariesWithReviews(h.payments, orders), pagination)
 }
 
 // OrderStats 按状态聚合当前用户订单数量（基于全量数据，仅复用关键词筛选）
@@ -732,9 +734,44 @@ func (h *UserHandler) CancelOrder(c *gin.Context) {
 	response.Success(c, orderpresenter.NewOrderDetail(order))
 }
 
+func orderSummariesWithReviews(payments PaymentChannelPolicy, orders []orderdomain.Order) []orderpresenter.OrderSummary {
+	rows := orderpresenter.NewOrderSummaryList(orders)
+	if payments == nil {
+		return rows
+	}
+	var ids []uint
+	for _, order := range orders {
+		if order.Status == constants.OrderStatusPendingPayment {
+			ids = append(ids, order.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return rows
+	}
+	reviews, err := payments.PendingPaymentReviewOrderIDs(ids)
+	if err != nil {
+		logger.Warnw("order_list_payment_review_lookup_failed", "error", err)
+		return rows
+	}
+	for i := range rows {
+		rows[i].PaymentReviewPending = reviews[orders[i].ID]
+	}
+	return rows
+}
+
 func enrichOrderWithAllowedChannels(payments PaymentChannelPolicy, order *orderdomain.Order, detail *orderpresenter.OrderDetail) {
 	if payments == nil || order == nil || detail == nil {
 		return
+	}
+	if order.Status == constants.OrderStatusPendingPayment {
+		pending, err := payments.HasPendingPaymentReview(order.ID)
+		if err != nil {
+			logger.Warnw("order_payment_review_lookup_failed", "order_id", order.ID, "error", err)
+		} else if pending {
+			detail.PaymentReviewPending = true
+			detail.AllowedPaymentChannelIDs = &[]uint{}
+			return
+		}
 	}
 	allItems := order.Items
 	for _, child := range order.Children {

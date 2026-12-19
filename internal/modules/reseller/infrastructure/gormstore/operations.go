@@ -304,10 +304,11 @@ func (r *Store) scanPeriodCurrencyRows(startAt, endAt time.Time) ([]resellercont
 	type withdrawCurrencyScan struct {
 		Currency     string
 		WithdrawPaid decimal.Decimal
+		WithdrawFee  decimal.Decimal
 	}
 	withdrawRows := []withdrawCurrencyScan{}
 	if err := r.db.Model(&resellerdomain.WithdrawRequest{}).
-		Select("currency, COALESCE(SUM(amount), 0) AS withdraw_paid").
+		Select("currency, COALESCE(SUM(amount), 0) AS withdraw_paid, COALESCE(SUM(fee_amount), 0) AS withdraw_fee").
 		Where("status = ? AND processed_at IS NOT NULL AND processed_at >= ? AND processed_at < ? AND deleted_at IS NULL", resellerdomain.WithdrawStatusPaid, startAt, endAt).
 		Group("currency").
 		Scan(&withdrawRows).Error; err != nil {
@@ -316,6 +317,7 @@ func (r *Store) scanPeriodCurrencyRows(startAt, endAt time.Time) ([]resellercont
 	for _, row := range withdrawRows {
 		target := resellerOperationsPeriodCurrencyTarget(rowsByCurrency, row.Currency)
 		target.WithdrawPaid = row.WithdrawPaid.Round(2)
+		target.WithdrawFee = row.WithdrawFee.Round(2)
 	}
 
 	return resellerOperationsSortedPeriodRows(rowsByCurrency), nil

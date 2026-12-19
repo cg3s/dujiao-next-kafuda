@@ -1728,6 +1728,8 @@
       },
       "withdrawTable": {
         "amount": "金額",
+        "fee": "手續費",
+        "actual": "實付",
         "channel": "渠道",
         "status": "狀態",
         "createdAt": "申請時間",
@@ -2141,6 +2143,8 @@
     "createFailed": "支付建立失敗",
     "captureFailed": "支付確認失敗，請點擊重新整理後再試",
     "redirecting": "支付完成，正在跳轉訂單詳情...",
+    "reviewPending": "付款核對中",
+    "reviewHint": "我們已收到付款通知，正在核對。請勿重複付款，核對完成後訂單狀態會自動更新。",
     "orderExpired": "訂單已過期，請重新下單後支付",
     "orderCanceled": "訂單已取消，無法繼續支付",
     "guestAuthTitle": "驗證訂單資訊",

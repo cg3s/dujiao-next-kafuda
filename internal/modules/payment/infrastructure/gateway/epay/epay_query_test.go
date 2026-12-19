@@ -228,7 +228,7 @@ func TestQueryOrderV1SuccessAndFallbacks(t *testing.T) {
 		if err != nil {
 			t.Fatalf("QueryOrder v1 failed: %v", err)
 		}
-		if res.Status != 1 || res.ClientIP != "198.51.100.12" {
+		if res.Status != 1 || res.ClientIP != "198.51.100.12" || res.OutTradeNo != "O-V1-1" {
 			t.Fatalf("unexpected result: %#v", res)
 		}
 	})

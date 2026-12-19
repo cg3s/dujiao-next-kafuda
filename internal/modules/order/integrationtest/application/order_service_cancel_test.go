@@ -28,6 +28,37 @@ import (
 )
 
 func TestCancelExpiredOrderExpiresPendingPayments(t *testing.T) {
+	t.Run("payment review blocks buyer and admin cancellation and automatic expiry", func(t *testing.T) {
+		db := setupCancelPaymentTestDB(t, "payment_review")
+		now := time.Now()
+		expired := now.Add(-time.Hour)
+		order := newPendingOrderForCancel("REVIEW-HOLD", 91, nil, now)
+		order.ExpiresAt = &expired
+		order.WalletPaidAmount = money.FromDecimal(decimal.NewFromInt(5))
+		if err := db.Create(order).Error; err != nil {
+			t.Fatal(err)
+		}
+		payment := newPaymentForOrder(order.ID, constants.PaymentStatusSuccess, now)
+		payment.ExceptionCode = constants.PaymentExceptionPayerIPMismatch
+		if err := db.Create(payment).Error; err != nil {
+			t.Fatal(err)
+		}
+		svc := NewOrderService(OrderServiceOptions{OrderStore: ordergormstore.New(db, "test-guest-credential-secret-with-32-bytes")})
+		if _, err := svc.CancelOrder(order.ID, order.UserID); err != ErrOrderCancelNotAllowed {
+			t.Fatalf("buyer cancellation = %v", err)
+		}
+		if _, err := svc.UpdateOrderStatus(order.ID, constants.OrderStatusCanceled); err != ErrOrderStatusInvalid {
+			t.Fatalf("admin cancellation = %v", err)
+		}
+		if got, err := svc.CancelExpiredOrder(order.ID); err != nil || got == nil || got.Status != constants.OrderStatusPendingPayment {
+			t.Fatalf("expiration failed to keep the review open: %v, %v", got, err)
+		}
+		got, err := svc.GetOrderByUser(order.ID, order.UserID)
+		if err != nil || got == nil || got.Status != constants.OrderStatusPendingPayment || got.CanceledAt != nil || !got.WalletPaidAmount.Decimal.Equal(decimal.NewFromInt(5)) {
+			t.Fatalf("unexpected lazy cancellation or wallet release: %v, %v", got, err)
+		}
+	})
+
 	dsn := fmt.Sprintf("file:order_service_expire_payments_%d?mode=memory&cache=shared", time.Now().UnixNano())
 	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
 	if err != nil {

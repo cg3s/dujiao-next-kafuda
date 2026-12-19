@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"strconv"
 
+	paymentcontract "github.com/dujiao-next/internal/modules/payment/contract"
 	paymentpresenter "github.com/dujiao-next/internal/modules/payment/transport/presenter"
 
 	paymentdomain "github.com/dujiao-next/internal/modules/payment/domain"
@@ -336,6 +338,7 @@ var paymentProviderGatewayErrorRules = []mappedError{
 
 var paymentCreateErrorRules = concatMappedErrors(
 	[]mappedError{
+		{target: paymentcontract.ErrPaymentReviewPending, code: http.StatusConflict, key: "error.payment_review_pending"},
 		{target: ErrPaymentInvalid, code: response.CodeBadRequest, key: "error.payment_invalid"},
 		{target: ErrOrderNotFound, code: response.CodeNotFound, key: "error.order_not_found"},
 		{target: ErrOrderStatusInvalid, code: response.CodeBadRequest, key: "error.order_status_invalid"},

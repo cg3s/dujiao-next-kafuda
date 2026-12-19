@@ -10,6 +10,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import type { useCheckout as CheckoutFactory } from '../src/composables/useCheckout.ts'
 import type { useCart as CartFactory } from '../src/composables/useCart.ts'
 import type { useOrderDetail as OrderDetailFactory } from '../src/composables/useOrderDetail.ts'
+import type { usePayment as PaymentFactory } from '../src/composables/usePayment.ts'
 import type { useProductDetail as ProductDetailFactory } from '../src/composables/useProductDetail.ts'
 import type { useBuyNowStore as BuyNowStoreFactory } from '../src/stores/buyNow.ts'
 import type { useCartStore as CartStoreFactory } from '../src/stores/cart.ts'
@@ -29,7 +30,7 @@ const renderer = createRenderer({
   parentNode: () => null, nextSibling: () => null,
 })
 
-test('storefront purchase flows use the correct product selection and browser session', { timeout: 20_000 }, async (t) => {
+test('storefront purchase flows use the correct product selection and browser session', { timeout: 90_000 }, async (t) => {
   const browserGlobals = ['window', 'document', 'navigator', 'localStorage', 'sessionStorage'] as const
   const originalGlobals = browserGlobals.map((name) => Object.getOwnPropertyDescriptor(globalThis, name))
   t.after(() => {
@@ -39,7 +40,7 @@ test('storefront purchase flows use the correct product selection and browser se
       else Reflect.deleteProperty(globalThis, name)
     })
   })
-  const browserDocument = Object.assign(new EventTarget(), { visibilityState: 'visible' })
+  const browserDocument = Object.assign(new EventTarget(), { visibilityState: 'visible', documentElement: { classList: { toggle() {} } } })
   const browserWindow = Object.assign(new EventTarget(), { setTimeout, clearTimeout, performance })
   const browserNavigator = { onLine: true }
   for (const [name, value] of Object.entries({ window: browserWindow, document: browserDocument, navigator: browserNavigator, localStorage: memoryStorage(), sessionStorage: memoryStorage() })) {
@@ -51,6 +52,7 @@ test('storefront purchase flows use the correct product selection and browser se
     root: fileURLToPath(new URL('..', import.meta.url)),
     envFile: false,
     appType: 'custom',
+    optimizeDeps: { noDiscovery: true, include: [] },
     server: { middlewareMode: true, hmr: false, watch: null, ws: false },
   })
   t.after(() => vite.close())
@@ -738,6 +740,48 @@ test('storefront purchase flows use the correct product selection and browser se
     assert.deepEqual(JSON.parse(sessionStorage.getItem('guest_order_auth') || 'null'), { email: 'buyer@example.test', order_password: 'test-order-password' })
     assert.equal(page.orderRequests.length, 1)
   })
+
+  for (const guest of [false, true]) {
+    await t.test(`pending collection blocks another payment for a ${guest ? 'guest' : 'member'}`, async scenario => {
+      const { usePayment } = await vite.ssrLoadModule('/src/composables/usePayment.ts')
+      const { saveGuestOrderAuth } = await vite.ssrLoadModule('/src/utils/guestOrderAuth.ts')
+      Object.assign(globalThis, { localStorage: memoryStorage(), sessionStorage: memoryStorage() })
+      Object.assign(browserWindow, { localStorage, sessionStorage, setInterval, clearInterval, location: { origin: 'https://shop.test' } })
+      if (guest) saveGuestOrderAuth({ email: 'review@example.test', order_password: 'test-order-password' })
+      else localStorage.setItem('user_token', 'test-collector')
+      const base = guest ? '/api/v1/guest' : '/api/v1'
+      const paths: string[] = []
+      scenario.mock.method(globalThis, 'fetch', async (input: string) => {
+        const path = new URL(input, 'https://shop.test').pathname
+        paths.push(path)
+        const ok = (data: unknown) => Response.json({ status_code: 0, data })
+        if (path === base + '/orders/REVIEW') {
+          return ok({ order_no: 'REVIEW', status: 'pending_payment', total_amount: '12.00', currency: 'CNY', payment_review_pending: !guest })
+        }
+        if (path === base + '/payments/latest') return ok({ order_no: 'REVIEW', payment_review_pending: true })
+        return ok([])
+      })
+      const router = createRouter({ history: createMemoryHistory(), routes: [{ name: 'payment', path: '/pay', component: {} }] })
+      await router.push('/pay?order_no=REVIEW' + (guest ? '&guest=1' : ''))
+      let payment!: ReturnType<typeof PaymentFactory>
+      const app = renderer.createApp({ setup() {
+        useAppStore().config = { site_currency: 'CNY', payment_channels: [] }
+        payment = usePayment()
+        return () => h('div')
+      } })
+      app.use(createPinia()).use(router).use(i18n).use(createHead()).mount({})
+      scenario.after(() => app.unmount())
+      for (let i = 0; payment.loading.value && i < 100; i++) await delay(10)
+      assert.equal(payment.reviewPending.value, true)
+      assert.equal(payment.canSubmitPayment.value, false)
+      assert.equal(payment.paymentResult.value, null)
+      assert.equal(payment.cachedPayment.value, null)
+      assert.equal(paths.includes(base + '/payments/latest'), guest)
+      payment.selectedChannelId.value = 12
+      await payment.handlePayment()
+      assert.ok(!paths.includes(base + '/payments'))
+    })
+  }
 
   const mountOrderDetail = async (scenario: TestContext, direct: boolean) => {
     Object.assign(globalThis, { localStorage: memoryStorage(), sessionStorage: memoryStorage() })

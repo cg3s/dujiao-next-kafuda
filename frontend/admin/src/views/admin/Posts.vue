@@ -22,6 +22,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { notifyError } from '@/utils/notify'
 import { confirmAction } from '@/utils/confirm'
 import { useFormValidation, rules } from '@/composables/useFormValidation'
+import { useFormDraft } from '@/composables/useFormDraft'
 
 interface RelatedProductRef {
   id: number
@@ -82,7 +83,42 @@ const form = reactive({
   product_ids: [] as number[],
 })
 
+let editRevision = 0
 const relatedProducts = ref<RelatedProductRef[]>([])
+const postDraftKey = (postId: number) => (postId > 0 ? `post-${postId}` : 'post-new')
+
+const postDraft = useFormDraft({
+  key: () => (showModal.value ? postDraftKey(isEditing.value ? form.id : 0) : ''),
+  snapshot: () => ({
+    title: { ...form.title },
+    slug: form.slug,
+    summary: { ...form.summary },
+    content: { ...form.content },
+    type: form.type,
+    thumbnail: form.thumbnail,
+    is_published: form.is_published,
+    category_id: form.category_id,
+    related: [...relatedProducts.value],
+  }),
+  apply: ({ related, ...draft }) => {
+    if (!Array.isArray(related)) return
+    const product_ids = related.map(product => product.id)
+    relatedProducts.value = related
+    Object.assign(form, draft, { product_ids })
+  },
+  hasContent: (draft) =>
+    Object.values(draft.title || {}).some((value) => String(value || '').trim() !== '') ||
+    String(draft.slug || '').trim() !== '' ||
+    Object.values(draft.content || {}).some((value) => String(value || '').trim() !== ''),
+})
+
+const offerDraftRestore = () => postDraft.open(() =>
+  confirmAction({
+    description: t('draft.found'),
+    confirmText: t('draft.restore'),
+    cancelText: t('draft.discard'),
+  }))
+
 const productSearch = ref('')
 const productSearchResults = ref<RelatedProductRef[]>([])
 const productSearchLoading = ref(false)
@@ -93,17 +129,6 @@ const resetRelatedProductsState = () => {
   productSearch.value = ''
   productSearchResults.value = []
   productSearchLoading.value = false
-}
-
-const fetchPostRelatedProducts = async (postId: number) => {
-  try {
-    const res = await adminAPI.getPostRelatedProducts(postId)
-    relatedProducts.value = (res.data.data || []) as RelatedProductRef[]
-    form.product_ids = relatedProducts.value.map((p) => p.id)
-  } catch {
-    relatedProducts.value = []
-    form.product_ids = []
-  }
 }
 
 const runProductSearch = async () => {
@@ -246,6 +271,8 @@ const changePageSize = (size: number) => {
 }
 
 const openCreateModal = () => {
+  editRevision++
+  postDraft.pause()
   isEditing.value = false
   currentLang.value = 'zh-CN'
   clearErrors()
@@ -263,37 +290,54 @@ const openCreateModal = () => {
     product_ids: [],
   })
   showModal.value = true
+  void offerDraftRestore()
 }
 
-const openEditModal = (post: AdminPost) => {
+const openEditModal = async (post: AdminPost) => {
+  const request = ++editRevision
+  // 关联商品属于文章原始数据，必须在建立草稿基线前读完。
+  let related: RelatedProductRef[] = []
+  if (post.type === 'blog') {
+    try {
+      const res = await adminAPI.getPostRelatedProducts(post.id)
+      if (request !== editRevision) return
+      related = (res.data.data || []) as RelatedProductRef[]
+    } catch (err) {
+      if (request === editRevision) notifyError(t('admin.posts.errors.operationFailed', { message: (err as Error).message || '' }))
+      return
+    }
+  }
+  postDraft.pause()
   isEditing.value = true
   currentLang.value = 'zh-CN'
   resetRelatedProductsState()
+  relatedProducts.value = related
   Object.assign(form, {
     id: post.id,
-    title: post.title || { 'zh-CN': '', 'zh-TW': '', 'en-US': '' },
+    title: { ...post.title },
     slug: post.slug,
-    summary: post.summary || { 'zh-CN': '', 'zh-TW': '', 'en-US': '' },
-    content: post.content || { 'zh-CN': '', 'zh-TW': '', 'en-US': '' },
+    summary: { ...post.summary },
+    content: { ...post.content },
     type: post.type,
     thumbnail: post.thumbnail,
     is_published: post.is_published,
     category_id: post.category_id ?? null,
-    product_ids: [],
+    product_ids: related.map(product => product.id),
   })
   showModal.value = true
-  if (post.type === 'blog') {
-    fetchPostRelatedProducts(post.id)
-  }
+  void offerDraftRestore()
 }
 
 const closeModal = () => {
+  editRevision++
+  postDraft.pause()
   showModal.value = false
   clearErrors()
 }
 
 const handleSubmit = async () => {
   if (!validate({ slug: form.slug, type: form.type, title: form.title['zh-CN'] } as Record<string, unknown>)) return
+  const request = editRevision
   submitting.value = true
   try {
     const { product_ids, ...rest } = form
@@ -305,7 +349,10 @@ const handleSubmit = async () => {
     } else {
       await adminAPI.createPost(payload)
     }
-    closeModal()
+    if (request === editRevision) {
+      postDraft.clear(postDraftKey(form.id))
+      closeModal()
+    }
     fetchPosts()
   } catch (err) {
     notifyError(t('admin.posts.errors.operationFailed', { message: (err as Error).message || '' }))
@@ -326,13 +373,14 @@ const handleDelete = async (post: AdminPost) => {
 }
 
 const openEditById = async (rawId: unknown) => {
+  const request = ++editRevision
   const id = Number(rawId)
   if (!Number.isFinite(id) || id <= 0) return
   try {
     const res = await adminAPI.getPost(id)
-    openEditModal(res.data.data)
+    if (request === editRevision) void openEditModal(res.data.data)
   } catch (err) {
-    notifyError(t('admin.posts.errors.operationFailed', { message: (err as Error).message || '' }))
+    if (request === editRevision) notifyError(t('admin.posts.errors.operationFailed', { message: (err as Error).message || '' }))
   }
 }
 
@@ -356,9 +404,7 @@ watch(
 watch(
   () => route.query.post_id,
   (value) => {
-    if (value) {
-      openEditById(value)
-    }
+    void openEditById(value)
   }
 )
 </script>

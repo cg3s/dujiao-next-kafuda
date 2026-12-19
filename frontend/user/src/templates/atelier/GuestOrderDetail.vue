@@ -57,12 +57,12 @@
             </div>
             <div class="flex flex-wrap items-center gap-2.5">
               <Badge :variant="statusVariant(order.status)" size="sm">
-                {{ statusLabel(order.status) }}
+                {{ order.payment_review_pending ? t('payment.reviewPending') : statusLabel(order.status) }}
               </Badge>
               <OrderInvoiceDownload :order="order" :downloading="invoiceDownloading"
                 @download="handleDownloadInvoice" />
               <Button
-                v-if="order.status === 'pending_payment'"
+                v-if="order.status === 'pending_payment' && !order.payment_review_pending"
                 as-child
                 size="sm"
                 class="rounded-[10px] bg-primary px-4 font-semibold text-primary-foreground hover:bg-primary/90"

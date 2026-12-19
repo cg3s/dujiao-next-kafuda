@@ -3,6 +3,7 @@ import { ApiRequestError } from '../api/client'
 import type { CartItem } from '../stores/cart'
 import { isDirectSkuAvailable, isSingleItemDirectType } from './directPurchase'
 import { resolveCartPricingSnapshot } from './cartPricingSnapshot'
+import { normalizeAutoStock } from './publicStock'
 import { normalizeSkuId } from './sku'
 
 interface CartStoreLike {
@@ -138,7 +139,7 @@ export const refreshCartStockSnapshots = async (cartStore: CartStoreLike) => {
     const manualStockTotal = normalizeManualStockTotal(matchedSku?.manual_stock_total)
     const manualStockLocked = normalizeStockNumber(matchedSku?.manual_stock_locked)
     const manualStockSold = normalizeStockNumber(matchedSku?.manual_stock_sold)
-    const autoStockAvailable = normalizeStockNumber(matchedSku?.auto_stock_available)
+    const autoStockAvailable = normalizeAutoStock(matchedSku?.auto_stock_available)
     const upstreamStock = normalizeManualStockTotal(matchedSku?.upstream_stock)
     const skuStockEnforced = shouldEnforceSkuStock(product, matchedSku)
     const stockRangeMin = normalizeStockNumber(matchedSku?.stock_range_min)

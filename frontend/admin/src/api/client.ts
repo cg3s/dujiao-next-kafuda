@@ -1,7 +1,7 @@
 import i18n from '@/i18n'
 import type { ApiResponse } from './types'
 import { notifyError } from '@/utils/notify'
-import { adminUrl } from '@/utils/adminBase'
+import { pageSessionMatches, recoverSession, sameAdmin } from './session'
 
 export type { ApiResponse }
 
@@ -10,25 +10,24 @@ const t = (key: string, params?: Record<string, unknown>) =>
 
 interface NotifiedError extends Error {
   __notified?: boolean
+  statusCode?: number
 }
 
-const createNotifiedError = (message: string): NotifiedError => {
+const createNotifiedError = (message: string, statusCode?: number): NotifiedError => {
   const error = new Error(message) as NotifiedError
   error.__notified = true
+  error.statusCode = statusCode
   return error
 }
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || ''
 const API_PREFIX = '/api/v1'
 
-const redirectToLogin = () => {
-  localStorage.removeItem('admin_token')
-  window.location.href = adminUrl('/login')
-}
-
-const isLoginEndpoint = (url: string) => /\/admin\/login\b/.test(url)
+// 登录、续期与登录时读取权限自身不能递归恢复，否则会等待当前尚未关闭的重登框。
+const isAuthEndpoint = (url: string) => /^\/admin\/(login\b|auth\/refresh\b|authz\/me\b)/.test(url)
 
 interface RequestOptions {
+  loginToken?: string
   params?: Record<string, any>
   headers?: Record<string, string>
   blob?: boolean
@@ -87,7 +86,34 @@ async function readBlobErrorMessage(blob: Blob, fallbackMessage: string): Promis
   }
 }
 
-async function request(method: string, path: string, bodyOrOptions?: any, options?: RequestOptions): Promise<{ data: any; headers?: Record<string, string> }> {
+// 同一管理员的读取只重试一次。修改、退款、打款等由原操作者核实后重新提交。
+async function recoverAndRetry(
+  originalToken: string,
+  method: string,
+  path: string,
+  bodyOrOptions: any,
+  options: RequestOptions | undefined,
+  isRetry: boolean,
+): Promise<{ data: any; headers?: Record<string, string> } | null> {
+  if (!originalToken || isRetry || isAuthEndpoint(path) || !path.startsWith('/admin/')) return null
+  const current = localStorage.getItem('admin_token')
+  const token = current === originalToken ? await recoverSession() : current
+  if (!token || !sameAdmin(originalToken, token) || localStorage.getItem('admin_token') !== token) return null
+  if (method !== 'GET') {
+    const message = t('relogin.retryWrite')
+    notifyError(message)
+    throw createNotifiedError(message)
+  }
+  return request(method, path, bodyOrOptions, options, true)
+}
+
+async function request(
+  method: string,
+  path: string,
+  bodyOrOptions?: any,
+  options?: RequestOptions,
+  isRetry = false,
+): Promise<{ data: any; headers?: Record<string, string> }> {
   let body: any = undefined
   let opts: RequestOptions = {}
 
@@ -109,9 +135,16 @@ async function request(method: string, path: string, bodyOrOptions?: any, option
     headers['X-Lang'] = locale
   }
 
-  const token = localStorage.getItem('admin_token')
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`
+  const token = localStorage.getItem('admin_token') || ''
+  if (!pageSessionMatches(token)) {
+    const message = t('relogin.sameAccount')
+    notifyError(message)
+    throw createNotifiedError(message)
+  }
+  // 新登录的令牌仅用于核验本人权限，通过后才交给其余请求使用。
+  const bearer = method === 'GET' && path === '/admin/authz/me' && opts.loginToken ? opts.loginToken : token
+  if (bearer) {
+    headers['Authorization'] = `Bearer ${bearer}`
   }
 
   if (body !== undefined && !(body instanceof FormData)) {
@@ -146,8 +179,9 @@ async function request(method: string, path: string, bodyOrOptions?: any, option
       const message = contentType.includes('application/json')
         ? await readBlobErrorMessage(blob, fallbackMessage)
         : fallbackMessage
-      if (response.status === 401 && !isLoginEndpoint(path)) {
-        redirectToLogin()
+      if (response.status === 401) {
+        const recovered = await recoverAndRetry(token, method, path, bodyOrOptions, options, isRetry)
+        if (recovered) return recovered
       }
       notifyError(message)
       return Promise.reject(createNotifiedError(message))
@@ -169,11 +203,12 @@ async function request(method: string, path: string, bodyOrOptions?: any, option
     if (!response.ok) {
       const status = response.status
       const message = getHttpErrorMessage(status)
-      if (status === 401 && !isLoginEndpoint(path)) {
-        redirectToLogin()
+      if (status === 401) {
+        const recovered = await recoverAndRetry(token, method, path, bodyOrOptions, options, isRetry)
+        if (recovered) return recovered
       }
       notifyError(message)
-      return Promise.reject(createNotifiedError(message))
+      return Promise.reject(createNotifiedError(message, status))
     }
     const message = t('common.api.responseMissing')
     notifyError(message)
@@ -184,28 +219,30 @@ async function request(method: string, path: string, bodyOrOptions?: any, option
   if (!response.ok) {
     const status = response.status
     const message = data?.msg || getHttpErrorMessage(status)
-    if (status === 401 && !isLoginEndpoint(path)) {
-      redirectToLogin()
+    if (status === 401) {
+      const recovered = await recoverAndRetry(token, method, path, bodyOrOptions, options, isRetry)
+      if (recovered) return recovered
     }
     notifyError(message)
-    return Promise.reject(createNotifiedError(message))
+    return Promise.reject(createNotifiedError(message, status))
   }
 
   // Business error check
   if (typeof data.status_code !== 'undefined' && data.status_code !== 0) {
     const fallbackMessage = t('common.api.requestFailed')
     const message = data.msg || fallbackMessage
-    if (data.status_code === 401 && !isLoginEndpoint(path)) {
+    if (data.status_code === 401) {
+      const recovered = await recoverAndRetry(token, method, path, bodyOrOptions, options, isRetry)
+      if (recovered) return recovered
       notifyError(message)
-      redirectToLogin()
-      return Promise.reject(createNotifiedError(message))
+      return Promise.reject(createNotifiedError(message, data.status_code))
     }
     // 合规声明拦截：消息由路由守卫/页面 wrapper 处理，不展示通用 toast
     if (message === 'compliance_required' || message === 'compliance_required_by_super_admin') {
       return Promise.reject(createNotifiedError(message))
     }
     notifyError(message)
-    return Promise.reject(createNotifiedError(message))
+    return Promise.reject(createNotifiedError(message, data.status_code))
   }
 
   return { data }

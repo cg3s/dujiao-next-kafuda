@@ -1,11 +1,15 @@
 package contract
 
 import (
+	"errors"
 	"time"
 
 	ordercontract "github.com/dujiao-next/internal/modules/order/contract"
 	paymentdomain "github.com/dujiao-next/internal/modules/payment/domain"
 )
+
+// ErrPaymentReviewPending 表示已收到付款，需人工核对，不能再向用户提供支付入口。
+var ErrPaymentReviewPending = errors.New("payment pending review")
 
 // Store 是支付记录持久化与事务边界。
 type Store interface {
@@ -16,6 +20,8 @@ type Store interface {
 	GetByGatewayOrderNo(gatewayOrderNo string) (*paymentdomain.Payment, error)
 	GetLatestByProviderRef(providerRef string) (*paymentdomain.Payment, error)
 	ListByOrderID(orderID uint) ([]paymentdomain.Payment, error)
+	HasPendingPaymentReview(orderID uint) (bool, error)
+	PendingPaymentReviewOrderIDs(orderIDs []uint) (map[uint]bool, error)
 	GetLatestPendingByOrder(orderID uint, now time.Time) (*paymentdomain.Payment, error)
 	GetLatestPendingByOrderChannel(orderID, channelID uint, now time.Time) (*paymentdomain.Payment, error)
 	SupersedePendingByOrderID(orderID, replacementPaymentID uint, supersededAt time.Time) (int64, error)

@@ -281,11 +281,13 @@ onMounted(() => {
                 <TableHead class="px-5 py-3">{{ t('admin.resellerOperations.table.profitEarned') }}</TableHead>
                 <TableHead class="px-5 py-3">{{ t('admin.resellerOperations.table.refundDeducted') }}</TableHead>
                 <TableHead class="px-5 py-3">{{ t('admin.resellerOperations.table.withdrawPaid') }}</TableHead>
+                <TableHead class="px-5 py-3">{{ t('admin.resellerOperations.table.withdrawFee') }}</TableHead>
+                <TableHead class="px-5 py-3">{{ t('admin.resellerOperations.table.withdrawActual') }}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               <TableRow v-if="periodCurrencyRows.length === 0">
-                <TableCell colspan="7" class="px-5 py-8 text-center text-sm text-muted-foreground">
+                <TableCell colspan="9" class="px-5 py-8 text-center text-sm text-muted-foreground">
                   {{ loadingFinance ? t('admin.common.loading') : t('admin.resellerOperations.empty.financeRows') }}
                 </TableCell>
               </TableRow>
@@ -297,6 +299,8 @@ onMounted(() => {
                 <TableCell class="px-5 py-4 font-mono text-sm">{{ money(item.profit_earned, item.currency) }}</TableCell>
                 <TableCell class="px-5 py-4 font-mono text-sm">{{ money(item.refund_deducted, item.currency) }}</TableCell>
                 <TableCell class="px-5 py-4 font-mono text-sm">{{ money(item.withdraw_paid, item.currency) }}</TableCell>
+                <TableCell class="px-5 py-4 font-mono text-sm">{{ money(item.withdraw_fee, item.currency) }}</TableCell>
+                <TableCell class="px-5 py-4 font-mono text-sm font-semibold">{{ money(item.withdraw_actual, item.currency) }}</TableCell>
               </TableRow>
             </TableBody>
           </Table>

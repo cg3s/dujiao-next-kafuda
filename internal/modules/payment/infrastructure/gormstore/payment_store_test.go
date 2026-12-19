@@ -122,6 +122,32 @@ func TestPaymentStoresExcludeSoftDeletedRecords(t *testing.T) {
 	}
 }
 
+func TestPendingPaymentReviewOrderIDs(t *testing.T) {
+	repo, db := setupStoreTest(t)
+	now := time.Now()
+	review := constants.PaymentExceptionPayerIPMismatch
+	payments := []paymentdomain.Payment{
+		{OrderID: 0, Status: constants.PaymentStatusSuccess, ExceptionCode: review},
+		{OrderID: 1, Status: constants.PaymentStatusSuccess, ExceptionCode: review},
+		{OrderID: 1, Status: constants.PaymentStatusSuccess, ExceptionCode: review},
+		{OrderID: 2, Status: constants.PaymentStatusPending, ExceptionCode: review},
+		{OrderID: 3, Status: constants.PaymentStatusSuccess, ExceptionCode: review, DeletedAt: &now},
+		{OrderID: 4, Status: constants.PaymentStatusSuccess, ExceptionCode: constants.PaymentExceptionUnderpaidSucceeded},
+		{OrderID: 5, Status: constants.PaymentStatusSuccess, ExceptionCode: review, SupersededAt: &now},
+		{OrderID: 6, Status: constants.PaymentStatusSuccess, ExceptionCode: review},
+	}
+	if err := db.Create(&payments).Error; err != nil {
+		t.Fatal(err)
+	}
+	if ids, err := repo.PendingPaymentReviewOrderIDs(nil); err != nil || len(ids) != 0 {
+		t.Fatalf("empty request returned ids=%v err=%v", ids, err)
+	}
+	ids, err := repo.PendingPaymentReviewOrderIDs([]uint{0, 1, 1, 2, 3, 4, 5})
+	if err != nil || len(ids) != 2 || !ids[1] || !ids[5] {
+		t.Fatalf("expected only order 1 and 5 under review, ids=%v err=%v", ids, err)
+	}
+}
+
 func TestStoreListAdminByUserIncludesWalletRechargePayments(t *testing.T) {
 	repo, db := setupStoreTest(t)
 	now := time.Now().UTC().Truncate(time.Second)

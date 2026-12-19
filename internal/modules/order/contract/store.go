@@ -101,6 +101,7 @@ type Transaction interface {
 	Affiliates() affiliatecontract.Store
 	ResellerOrders() ResellerOrderStore
 	ResellerAccounting() resellercontract.AccountingLedgerStore
+	HasPendingPaymentReview(orderID uint) (bool, error)
 	ExpirePendingPaymentsByOrderIDs(orderIDs []uint, expiredAt time.Time) (int64, error)
 }
 

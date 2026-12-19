@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -103,6 +104,15 @@ func (s *PaymentService) CreatePayment(input CreatePaymentInput) (*CreatePayment
 		}
 
 		paymentRepo := tx.Payments()
+		// 易支付已收款但 IP 待核实时订单仍为待支付。与回调持有同一订单锁，
+		// 在复用旧码、更换渠道、抵扣或退还余额之前阻止所有再次付款。
+		pendingReview, err := paymentRepo.HasPendingPaymentReview(lockedOrder.ID)
+		if err != nil {
+			return ErrPaymentCreateFailed
+		}
+		if pendingReview {
+			return paymentcontract.ErrPaymentReviewPending
+		}
 		channelRepo := tx.PaymentChannels()
 		if input.ChannelID != 0 {
 			if channel == nil {
@@ -372,6 +382,9 @@ func (s *PaymentService) CreatePayment(input CreatePaymentInput) (*CreatePayment
 			_, refundErr := orderapp.ReleaseWalletBalance(s.walletSvc, tx, lockedOrder, constants.WalletTxnTypeOrderRefund, "在线支付创建失败，退回余额")
 			return refundErr
 		})
+		if errors.Is(rollbackErr, paymentcontract.ErrPaymentReviewPending) {
+			return nil, rollbackErr
+		}
 		if rollbackErr != nil {
 			log.Errorw("payment_create_provider_failed_with_rollback_error",
 				"payment_id", payment.ID,
@@ -418,6 +431,9 @@ func (s *PaymentService) CreatePayment(input CreatePaymentInput) (*CreatePayment
 		_, err = tx.Payments().SupersedePendingByOrderID(order.ID, payment.ID, now)
 		return err
 	}); err != nil {
+		if errors.Is(err, paymentcontract.ErrPaymentReviewPending) {
+			return nil, err
+		}
 		log.Errorw("payment_create_supersede_previous_failed",
 			"payment_id", payment.ID,
 			"order_id", order.ID,
@@ -469,6 +485,10 @@ func lockPaymentAttempt(tx paymentcontract.Transaction, orderID, paymentID uint)
 	payments, err := tx.Payments().ListByOrderID(orderID)
 	if err != nil {
 		return nil, nil, 0, ErrPaymentUpdateFailed
+	}
+	// 创建请求在网关处理中时，同一订单的其他支付尝试可能已收款待核实。
+	if order.Status == constants.OrderStatusPendingPayment && paymentdomain.HasPendingReview(payments) {
+		return nil, nil, 0, paymentcontract.ErrPaymentReviewPending
 	}
 	return order, current, newerActivePaymentID(payments, paymentID), nil
 }

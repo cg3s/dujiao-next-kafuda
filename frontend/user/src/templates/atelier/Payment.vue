@@ -61,6 +61,7 @@
       />
 
       <!-- 支付凭证结果视图（扫码 / 加密地址 / 外部支付链接） -->
+      <PaymentReviewNotice v-else-if="reviewPending" @refresh="handleRefresh" />
       <div v-else-if="showResultView" class="atelier-card rounded-[16px] bg-card p-5 md:p-7">
         <div class="flex flex-col justify-between gap-4 border-b pb-5 md:flex-row md:items-center">
           <div>
@@ -459,6 +460,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Badge } from '@/components/ui/badge'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import PaymentReviewNotice from '@/components/payment/PaymentReviewNotice.vue'
 import { usePayment } from '../../composables/usePayment'
 
 const { t } = useI18n()
@@ -470,7 +472,7 @@ const {
   selectedChannel, selectedChannelName, cachedChannelName, resultChannelName, interactionLabel,
   paymentResultTitle, paymentGuideTitle, paymentGuideTip, showPayLink, showTelegramPayHint, payLinkOpenedTip,
   cryptoWalletAddress, cryptoPaymentDetails, hasCryptoPaymentDetails, qrUsingPayLinkFallback, showQRCode, qrImageUrl,
-  orderExpired, orderCanceled, paymentAlert, countdownExpired, countdownText, showCountdown, showResultView, pollingActive, orderItems,
+  orderExpired, orderCanceled, reviewPending, paymentAlert, countdownExpired, countdownText, showCountdown, showResultView, pollingActive, orderItems,
   customerFeeApplied, customerFeeAmountDisplay, payableAmountDisplay, walletBalanceDisplay,
   expectedWalletPaidDisplay, expectedOnlinePayDisplay, expectedOnlinePayCents, requiresOnlineChannel,
   paymentWalletPaidDisplay, paymentOnlinePayDisplay, isChannelDisabledForAmount, channelAmountLimitHint, canSubmitPayment,

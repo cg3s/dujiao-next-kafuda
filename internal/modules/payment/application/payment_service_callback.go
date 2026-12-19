@@ -410,7 +410,8 @@ func (s *PaymentService) applyPaymentUpdate(payment *paymentdomain.Payment, orde
 			if err != nil {
 				return ErrPaymentUpdateFailed
 			}
-			if newerActivePaymentID(payments, lockedPayment.ID) == 0 {
+			// 更早的链接也可能已收款待核实，不能因后一次尝试失败而释放余额。
+			if !paymentdomain.HasPendingReview(payments) && newerActivePaymentID(payments, lockedPayment.ID) == 0 {
 				if _, err := orderapp.ReleaseWalletBalance(s.walletSvc, tx, lockedOrder, constants.WalletTxnTypeOrderRefund, "在线支付失败，退回余额"); err != nil {
 					return err
 				}

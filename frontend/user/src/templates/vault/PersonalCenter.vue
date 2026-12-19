@@ -196,9 +196,9 @@
                   <div class="text-[12.5px] text-muted-foreground">{{ formatDate(order.created_at) }}</div>
                 </div>
                 <div class="flex flex-wrap items-center gap-2.5">
-                  <Badge :variant="statusVariant(order.status)" class="rounded-full">{{ statusLabel(order.status) }}</Badge>
+                  <Badge :variant="statusVariant(order.status)" class="rounded-full">{{ order.payment_review_pending ? t('payment.reviewPending') : statusLabel(order.status) }}</Badge>
                   <Button as-child variant="outline" size="sm" class="rounded-full"><RouterLink :to="`/orders/${order.order_no}`">{{ t('orders.viewDetails') }}</RouterLink></Button>
-                  <Button v-if="order.status === 'pending_payment'" as-child size="sm" class="rounded-full"><RouterLink :to="`/pay?order_no=${order.order_no}`">{{ t('orders.payNow') }}</RouterLink></Button>
+                  <Button v-if="order.status === 'pending_payment' && !order.payment_review_pending" as-child size="sm" class="rounded-full"><RouterLink :to="`/pay?order_no=${order.order_no}`">{{ t('orders.payNow') }}</RouterLink></Button>
                 </div>
               </div>
             </div>

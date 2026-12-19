@@ -6,11 +6,36 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
+	"github.com/dujiao-next/internal/constants"
+	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
+	paymentcontract "github.com/dujiao-next/internal/modules/payment/contract"
+	paymentdomain "github.com/dujiao-next/internal/modules/payment/domain"
 	"github.com/dujiao-next/internal/platform/http/response"
 
 	"github.com/gin-gonic/gin"
 )
+
+type paymentReviewLookup struct{}
+
+func (paymentReviewLookup) GetLatestPendingByOrder(uint, time.Time) (*paymentdomain.Payment, error) {
+	return nil, paymentcontract.ErrPaymentReviewPending
+}
+
+func TestLatestPaymentPendingReviewDoesNotExposeLink(t *testing.T) {
+	c, recorder := newResponseTestContext()
+	handler := LatestHandler{payments: paymentReviewLookup{}}
+	handler.respondLatestPayment(c, &orderdomain.Order{ID: 1, OrderNo: "review", Status: constants.OrderStatusPendingPayment})
+	var body response.Response
+	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	data, ok := body.Data.(map[string]any)
+	if !ok || body.StatusCode != response.CodeOK || len(data) != 2 || data["order_no"] != "review" || data["payment_review_pending"] != true {
+		t.Fatalf("unexpected pending review response: %+v", body)
+	}
+}
 
 func TestRespondPaymentCreateError(t *testing.T) {
 	gin.SetMode(gin.TestMode)
@@ -21,6 +46,12 @@ func TestRespondPaymentCreateError(t *testing.T) {
 		code int
 		msg  string
 	}{
+		{
+			name: "payment pending review",
+			err:  paymentcontract.ErrPaymentReviewPending,
+			code: http.StatusConflict,
+			msg:  "已收到付款通知，正在核对，请勿重复付款。",
+		},
 		{
 			name: "gateway response invalid",
 			err:  ErrPaymentGatewayResponseInvalid,

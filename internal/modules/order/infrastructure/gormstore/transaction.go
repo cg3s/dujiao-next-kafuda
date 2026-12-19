@@ -111,6 +111,14 @@ func (tx transaction) ResellerAccounting() resellercontract.AccountingLedgerStor
 	return resellergormstore.New(tx.db)
 }
 
+// HasPendingPaymentReview 在锁住父单后查询本事务中的收款异常，防止取消时退回组合支付余额。
+func (tx transaction) HasPendingPaymentReview(orderID uint) (bool, error) {
+	var payment paymentdomain.Payment
+	result := tx.db.Select("id").Where("order_id = ? AND deleted_at IS NULL AND status = ? AND exception_code = ?",
+		orderID, constants.PaymentStatusSuccess, constants.PaymentExceptionPayerIPMismatch).Limit(1).Find(&payment)
+	return result.RowsAffected > 0, result.Error
+}
+
 func (tx transaction) ExpirePendingPaymentsByOrderIDs(orderIDs []uint, expiredAt time.Time) (int64, error) {
 	if len(orderIDs) == 0 {
 		return 0, nil

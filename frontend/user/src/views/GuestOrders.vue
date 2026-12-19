@@ -58,7 +58,7 @@
           </div>
           <div class="flex flex-wrap items-center gap-3">
             <Badge :variant="statusVariant(order.status)" size="sm">
-              {{ statusLabel(order.status) }}
+              {{ order.payment_review_pending ? t('payment.reviewPending') : statusLabel(order.status) }}
             </Badge>
             <OrderRefundAction compact :order="order" :guest-auth="savedAuth" />
             <RouterLink
@@ -68,7 +68,7 @@
               <Eye class="h-4 w-4 opacity-60" />
               {{ t('guestOrders.viewDetails') }}
             </RouterLink>
-            <Button v-if="order.status === 'pending_payment'" as-child size="sm" class="rounded-full bg-foreground font-semibold text-background hover:bg-foreground/85">
+            <Button v-if="order.status === 'pending_payment' && !order.payment_review_pending" as-child size="sm" class="rounded-full bg-foreground font-semibold text-background hover:bg-foreground/85">
               <router-link :to="`/pay?guest=1&order_no=${order.order_no}`">
                 <CreditCard class="h-4 w-4" />
                 {{ t('guestOrders.payNow') }}

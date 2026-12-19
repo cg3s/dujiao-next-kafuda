@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	paymentcontract "github.com/dujiao-next/internal/modules/payment/contract"
 	paymentpresenter "github.com/dujiao-next/internal/modules/payment/transport/presenter"
 
 	paymentdomain "github.com/dujiao-next/internal/modules/payment/domain"
@@ -209,6 +210,10 @@ func (h *Handler) GetLatestPayment(c *gin.Context) {
 	}
 
 	payment, err := h.PaymentStore.GetLatestPendingByOrder(order.ID, time.Now())
+	if errors.Is(err, paymentcontract.ErrPaymentReviewPending) {
+		respondChannelPaymentCreateError(c, err)
+		return
+	}
 	if err != nil {
 		respondChannelError(c, 500, response.CodeInternal, "internal_error", "error.payment_fetch_failed", err)
 		return

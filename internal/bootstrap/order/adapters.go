@@ -480,6 +480,21 @@ func (a orderUserQueryAdapter) CancelOrder(orderID uint, userID uint) (*orderdom
 
 type orderUserPaymentChannelAdapter struct {
 	payments *paymentapp.PaymentService
+	reviews  paymentcontract.Store
+}
+
+func (a orderUserPaymentChannelAdapter) PendingPaymentReviewOrderIDs(orderIDs []uint) (map[uint]bool, error) {
+	if a.reviews == nil {
+		return nil, nil
+	}
+	return a.reviews.PendingPaymentReviewOrderIDs(orderIDs)
+}
+
+func (a orderUserPaymentChannelAdapter) HasPendingPaymentReview(orderID uint) (bool, error) {
+	if a.reviews == nil {
+		return false, nil
+	}
+	return a.reviews.HasPendingPaymentReview(orderID)
 }
 
 func (a orderUserPaymentChannelAdapter) GetAllowedChannelIDsForOrder(items []orderdomain.OrderItem) []uint {

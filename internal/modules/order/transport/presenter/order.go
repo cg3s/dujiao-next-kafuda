@@ -15,6 +15,7 @@ import (
 
 // OrderSummary 订单列表响应（精简字段）
 type OrderSummary struct {
+	PaymentReviewPending     bool            `json:"payment_review_pending,omitempty"`
 	OrderNo                  string          `json:"order_no"`
 	Status                   string          `json:"status"`
 	Currency                 string          `json:"currency"`
@@ -91,6 +92,7 @@ type OrderDetail struct {
 	PaidAt                   *time.Time        `json:"paid_at"`
 	CanceledAt               *time.Time        `json:"canceled_at"`
 	CreatedAt                time.Time         `json:"created_at"`
+	PaymentReviewPending     bool              `json:"payment_review_pending,omitempty"`
 	AllowedPaymentChannelIDs *[]uint           `json:"allowed_payment_channel_ids,omitempty"`
 	RefundRecords            []OrderRefundResp `json:"refund_records,omitempty"`
 	Items                    []OrderItemResp   `json:"items,omitempty"`

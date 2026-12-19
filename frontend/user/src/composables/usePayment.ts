@@ -55,6 +55,16 @@ export function usePayment() {
   const openedPayWindow = ref(false)
   const latestLoaded = ref(false)
   const cachedPayment = ref<any>(null)
+  // Keep a confirmed payment on hold even if an older poll finishes afterwards.
+  const reviewPending = ref(false)
+  const markPaymentReview = () => {
+    reviewPending.value = true
+    paymentResult.value = null
+    cachedPayment.value = null
+    selectedChannelId.value = null
+    error.value = ''
+    stopCountdown()
+  }
   const guestAuth = ref({
     email: '',
     order_password: '',
@@ -387,7 +397,7 @@ export function usePayment() {
     return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
   })
 
-  const showCountdown = computed(() => Boolean(expiresAtMs.value && order.value?.status === 'pending_payment'))
+  const showCountdown = computed(() => Boolean(!reviewPending.value && expiresAtMs.value && order.value?.status === 'pending_payment'))
   const showResultView = computed(() => Boolean(paymentResult.value && order.value && order.value.status === 'pending_payment' && !orderExpired.value && !orderCanceled.value))
   const pollingActive = computed(() => pollTimer.value !== null)
   const orderItems = computed(() => (Array.isArray(order.value?.items) ? order.value.items : []))
@@ -506,7 +516,7 @@ export function usePayment() {
     return channelAmountLimitHint(channel)
   })
   const canSubmitPayment = computed(() => {
-    if (submitting.value) return false
+    if (submitting.value || reviewPending.value || order.value?.status !== 'pending_payment') return false
     if (walletOnlyPayment.value && (isHostedRecharge.value || expectedOnlinePayCents.value > 0)) return false
     if (!walletOnlyPayment.value && requiresOnlineChannel.value && !selectedChannelId.value) return false
     if (requiresOnlineChannel.value && selectedChannelAmountHint.value) return false
@@ -639,6 +649,11 @@ export function usePayment() {
     } finally {
       try {
         if (isCurrent() && order.value) {
+          if (order.value.status === 'pending_payment' && (order.value.payment_review_pending || reviewPending.value)) {
+            markPaymentReview()
+            return
+          }
+          if (order.value.status !== 'pending_payment') reviewPending.value = false
           if (orderCanceled.value) {
             if (!silent) {
               error.value = t('payment.orderCanceled')
@@ -667,7 +682,7 @@ export function usePayment() {
   const debouncedLoadOrder = debounceAsync(loadOrder, 250)
 
   const startCountdown = () => {
-    if (!expiresAtMs.value || countdownTimer.value) return
+    if (reviewPending.value || !expiresAtMs.value || countdownTimer.value) return
     if (order.value?.status !== 'pending_payment') return
     now.value = appStore.getServerTime()
     countdownTimer.value = window.setInterval(() => {
@@ -829,8 +844,10 @@ export function usePayment() {
       } else {
         response = await paymentAPI.latest({ order_no: orderNo })
       }
-      if (!isCurrent() || orderNoResolved.value !== orderNo || order.value?.status !== 'pending_payment' || paymentResult.value) return
+      if (!isCurrent() || orderNoResolved.value !== orderNo || order.value?.status !== 'pending_payment' || reviewPending.value) return
       const data = response.data.data
+      if (data?.payment_review_pending) return markPaymentReview()
+      if (paymentResult.value) return
       if (data && (data.pay_url || data.qr_code)) {
         cachedPayment.value = data
         paymentResult.value = data
@@ -961,7 +978,7 @@ export function usePayment() {
   }
 
   const performPayment = async (isCurrent: () => boolean) => {
-    if (!isCurrent() || submitting.value) return
+    if (!isCurrent() || submitting.value || reviewPending.value) return
     error.value = ''
     if (!order.value || !orderNoResolved.value) {
       error.value = t('payment.orderNotFound')
@@ -1006,7 +1023,7 @@ export function usePayment() {
           order_no: orderNoResolved.value,
           channel_id: selectedChannelId.value,
         })
-        if (!isCurrent()) return
+        if (!isCurrent() || reviewPending.value || order.value?.status !== 'pending_payment') return
         paymentResult.value = response.data.data
         if (paymentResult.value?.pay_url || paymentResult.value?.qr_code) {
           cachedPayment.value = paymentResult.value
@@ -1023,7 +1040,7 @@ export function usePayment() {
           payload.channel_id = selectedChannelId.value
         }
         const response = await paymentAPI.create(payload)
-        if (!isCurrent()) return
+        if (!isCurrent() || reviewPending.value || order.value?.status !== 'pending_payment') return
         const created = response.data.data || {}
         if (created.order_paid && !created.payment_id) {
           paymentResult.value = null
@@ -1054,7 +1071,12 @@ export function usePayment() {
         openPayLinkInCompatibleWindow(true)
       }
     } catch (err: any) {
-      if (isCurrent()) error.value = err.message || t('payment.createFailed')
+      if (!isCurrent()) return
+      if (err?.kind === 'business' && err.status === 409) {
+        markPaymentReview()
+        return
+      }
+      error.value = err.message || t('payment.createFailed')
     } finally {
       if (isCurrent()) submitting.value = false
     }
@@ -1137,6 +1159,7 @@ export function usePayment() {
 
   const resetPaymentRouteState = () => {
     paymentContextVersion++
+    reviewPending.value = false
     stopPolling()
     stopCountdown()
     debouncedLoadOrder.cancel()
@@ -1406,6 +1429,7 @@ export function usePayment() {
 
   return {
     // state
+    reviewPending,
     loading,
     submitting,
     order,

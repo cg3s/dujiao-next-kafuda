@@ -4,6 +4,7 @@ import (
 	"errors"
 	"time"
 
+	paymentcontract "github.com/dujiao-next/internal/modules/payment/contract"
 	paymentpresenter "github.com/dujiao-next/internal/modules/payment/transport/presenter"
 
 	paymentdomain "github.com/dujiao-next/internal/modules/payment/domain"
@@ -138,6 +139,10 @@ func (h *LatestHandler) respondLatestPayment(c *gin.Context, order *orderdomain.
 	}
 
 	payment, err := h.payments.GetLatestPendingByOrder(order.ID, time.Now())
+	if errors.Is(err, paymentcontract.ErrPaymentReviewPending) {
+		response.Success(c, gin.H{"order_no": order.OrderNo, "payment_review_pending": true})
+		return
+	}
 	if err != nil {
 		ginutil.RespondError(c, response.CodeInternal, "error.payment_fetch_failed", err)
 		return

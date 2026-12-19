@@ -274,7 +274,7 @@ func (h *GuestHandler) ListGuestOrders(c *gin.Context) {
 			Total:     1,
 			TotalPage: 1,
 		}
-		response.SuccessWithPage(c, orderpresenter.NewOrderSummaryList([]orderdomain.Order{*order}), pagination)
+		response.SuccessWithPage(c, orderSummariesWithReviews(h.payments, []orderdomain.Order{*order}), pagination)
 		return
 	}
 
@@ -286,7 +286,7 @@ func (h *GuestHandler) ListGuestOrders(c *gin.Context) {
 		return
 	}
 	pagination := response.BuildPagination(page, pageSize, total)
-	response.SuccessWithPage(c, orderpresenter.NewOrderSummaryList(orders), pagination)
+	response.SuccessWithPage(c, orderSummariesWithReviews(h.payments, orders), pagination)
 }
 
 // GetGuestOrderByOrderNo 按订单号获取游客订单详情

@@ -95,6 +95,8 @@ type OperationsPeriodCurrencyResponse struct {
 	ProfitEarned   string `json:"profit_earned"`
 	RefundDeducted string `json:"refund_deducted"`
 	WithdrawPaid   string `json:"withdraw_paid"`
+	WithdrawFee    string `json:"withdraw_fee"`
+	WithdrawActual string `json:"withdraw_actual"`
 }
 
 type OperationsCurrentCurrencyResponse struct {
@@ -151,6 +153,8 @@ func (s *OperationsService) GetFinance(_ context.Context, input reportingdomain.
 			ProfitEarned:   formatOperationsDecimal(row.ProfitEarned),
 			RefundDeducted: formatOperationsDecimal(row.RefundDeducted),
 			WithdrawPaid:   formatOperationsDecimal(row.WithdrawPaid),
+			WithdrawFee:    formatOperationsDecimal(row.WithdrawFee),
+			WithdrawActual: formatOperationsDecimal(row.WithdrawPaid.Sub(row.WithdrawFee)),
 		})
 	}
 	resp.CurrentCurrencyRows = make([]OperationsCurrentCurrencyResponse, 0, len(rows.CurrentCurrencyRows))

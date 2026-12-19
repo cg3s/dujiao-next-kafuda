@@ -106,8 +106,41 @@ func (r *Store) ListByOrderID(orderID uint) ([]paymentdomain.Payment, error) {
 	return payments, nil
 }
 
+// 已过期或被替换的链接也可能实际收款。排除 order_id 为 0 的钱包充值记录。
+func (r *Store) pendingPaymentReviews() *gorm.DB {
+	return r.db.Model(&paymentdomain.Payment{}).
+		Where("order_id > 0 AND deleted_at IS NULL AND status = ? AND exception_code = ?",
+			constants.PaymentStatusSuccess, constants.PaymentExceptionPayerIPMismatch)
+}
+
+func (r *Store) HasPendingPaymentReview(orderID uint) (bool, error) {
+	var payment paymentdomain.Payment
+	result := r.pendingPaymentReviews().Select("id").Where("order_id = ?", orderID).Limit(1).Find(&payment)
+	return result.RowsAffected > 0, result.Error
+}
+
+func (r *Store) PendingPaymentReviewOrderIDs(orderIDs []uint) (map[uint]bool, error) {
+	if len(orderIDs) == 0 {
+		return map[uint]bool{}, nil
+	}
+	var ids []uint
+	if err := r.pendingPaymentReviews().Where("order_id IN ?", orderIDs).Distinct().Pluck("order_id", &ids).Error; err != nil {
+		return nil, err
+	}
+	pending := make(map[uint]bool, len(ids))
+	for _, id := range ids {
+		pending[id] = true
+	}
+	return pending, nil
+}
+
 // GetLatestPendingByOrder 获取订单最新待支付记录
 func (r *Store) GetLatestPendingByOrder(orderID uint, now time.Time) (*paymentdomain.Payment, error) {
+	if pending, err := r.HasPendingPaymentReview(orderID); err != nil {
+		return nil, err
+	} else if pending {
+		return nil, paymentcontract.ErrPaymentReviewPending
+	}
 	var payment paymentdomain.Payment
 	result := r.db.
 		Select("payments.*, payment_channels.name AS channel_name").

@@ -71,7 +71,7 @@
 
           <div class="flex flex-wrap items-center gap-2.5">
             <Badge :variant="statusVariant(order.status)" size="sm">
-              {{ statusLabel(order.status) }}
+              {{ order.payment_review_pending ? t('payment.reviewPending') : statusLabel(order.status) }}
             </Badge>
             <RouterLink
               :to="{ name: 'guest-order-detail', params: { order_no: order.order_no } }"
@@ -81,7 +81,7 @@
               {{ t('guestOrders.viewDetails') }}
             </RouterLink>
             <Button
-              v-if="order.status === 'pending_payment'"
+              v-if="order.status === 'pending_payment' && !order.payment_review_pending"
               as-child
               size="sm"
               class="rounded-[10px] bg-primary px-4 font-semibold text-primary-foreground hover:bg-primary/90"

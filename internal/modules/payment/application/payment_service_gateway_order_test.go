@@ -1605,6 +1605,49 @@ func TestCreatePaymentLateSuccessDoesNotSupersedeNewerAttempt(t *testing.T) {
 	}
 }
 
+func TestPaymentReviewDuringChannelSwitchKeepsWalletDebit(t *testing.T) {
+	var svc *PaymentService
+	var first *paymentdomain.Payment
+	svc, db, order, channel := setupCreateRaceFixture(t, 30, nil, func(paymentcontract.GatewayCreateInput) error {
+		// 切换渠道期间，旧链接的收款回调先到，但需要核实。
+		if _, err := svc.HandleCallback(PaymentCallbackInput{
+			PaymentID: first.ID, OrderNo: first.GatewayOrderNo, ChannelID: first.ChannelID,
+			Status: constants.PaymentStatusSuccess, Amount: first.Amount, Currency: first.Currency, payerIPMismatch: true,
+		}); err != nil {
+			t.Fatalf("old payment callback: %v", err)
+		}
+		return errScriptedGatewayDown
+	})
+	result, err := svc.CreatePayment(CreatePaymentInput{OrderID: order.ID, ChannelID: channel.ID, UseBalance: true, Context: t.Context()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	first = result.Payment
+	second := *channel
+	second.ID, second.Name = 0, "Race Gateway 2"
+	if err := db.Create(&second).Error; err != nil {
+		t.Fatal(err)
+	}
+	if retry, err := svc.CreatePayment(CreatePaymentInput{OrderID: order.ID, ChannelID: second.ID, UseBalance: true, Context: t.Context()}); retry != nil || !errors.Is(err, paymentcontract.ErrPaymentReviewPending) {
+		t.Fatalf("in-flight switch must report pending review, result=%+v err=%v", retry, err)
+	}
+	_, _, payments, _ := loadRaceState(t, db, order.ID)
+	if len(payments) != 2 {
+		t.Fatalf("unexpected attempts: %d", len(payments))
+	}
+	later := payments[1]
+	if _, err := svc.HandleCallback(PaymentCallbackInput{
+		PaymentID: later.ID, OrderNo: later.GatewayOrderNo, ChannelID: later.ChannelID,
+		Status: constants.PaymentStatusFailed, Amount: later.Amount, Currency: later.Currency,
+	}); err != nil {
+		t.Fatalf("late failure callback: %v", err)
+	}
+	stored, account, _, refunds := loadRaceState(t, db, order.ID)
+	if stored.Status != constants.OrderStatusPendingPayment || account.Balance.StringFixed(2) != "0.00" || refunds != 0 || stored.WalletPaidAmount.StringFixed(2) != "30.00" {
+		t.Fatalf("payment review must retain wallet debit: status=%s wallet=%s balance=%s refunds=%d", stored.Status, stored.WalletPaidAmount, account.Balance, refunds)
+	}
+}
+
 func TestStalePaymentFailedCallbackKeepsNewerAttemptWallet(t *testing.T) {
 	var svc *PaymentService
 	var db *gorm.DB

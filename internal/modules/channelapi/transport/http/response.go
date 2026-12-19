@@ -10,6 +10,7 @@ import (
 	couponcontract "github.com/dujiao-next/internal/modules/coupon/contract"
 	telegramauthapp "github.com/dujiao-next/internal/modules/identity/telegramauth/application"
 	userauthapp "github.com/dujiao-next/internal/modules/identity/userauth/application"
+	paymentcontract "github.com/dujiao-next/internal/modules/payment/contract"
 	promotioncontract "github.com/dujiao-next/internal/modules/promotion/contract"
 	"github.com/dujiao-next/internal/platform/http/ginutil"
 	"github.com/dujiao-next/internal/platform/http/response"
@@ -72,6 +73,7 @@ var channelOrderCreateErrorRules = []mappedChannelError{
 }
 
 var channelPaymentCreateErrorRules = []mappedChannelError{
+	channelErrorRule(paymentcontract.ErrPaymentReviewPending, http.StatusConflict, http.StatusConflict, "payment_review_pending", "error.payment_review_pending"),
 	channelErrorRule(ErrPaymentInvalid, http.StatusBadRequest, response.CodeBadRequest, "validation_error", "error.payment_invalid"),
 	channelErrorRule(ErrOrderNotFound, http.StatusNotFound, response.CodeNotFound, "order_not_found", "error.order_not_found"),
 	channelErrorRule(ErrOrderStatusInvalid, http.StatusBadRequest, response.CodeBadRequest, "order_status_invalid", "error.order_status_invalid"),

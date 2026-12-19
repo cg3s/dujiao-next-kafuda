@@ -16,7 +16,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Dialog, DialogScrollContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { notifyError } from '@/utils/notify'
+import { confirmAction } from '@/utils/confirm'
 import { getLocalizedText } from '@/utils/format'
+import { useFormDraft } from '@/composables/useFormDraft'
 import { buildAdminCategoryPath, createAdminCategoryChildCountMap, createAdminCategoryMap, flattenAdminCategories, isAdminProductCategorySelectable } from '@/utils/category'
 import {
   resolveQuefaDeliveryModeKey,
@@ -300,6 +302,41 @@ const form = reactive({
   sort_order: 0,
   manual_form_schema: { fields: [] as ManualFormField[] },
 })
+
+const productDraftKey = (productId: number | null | undefined) =>
+  productId != null && productId > 0 ? `product-${productId}` : 'product-new'
+
+const originalFulfillmentType = ref('')
+const usesCatalog = (type: string) => ['kafuda_gpt_direct', 'avanfinity', 'quefa_hosted'].includes(type)
+
+const productDraft = useFormDraft({
+  key: () => (props.modelValue ? productDraftKey(props.productId) : ''),
+  snapshot: (): Partial<typeof form> => {
+    if (editingIsMapped.value || usesCatalog(originalFulfillmentType.value) || usesCatalog(form.fulfillment_type)) {
+      // 目录的异步更新不属于人工编辑。仅恢复展示内容，不恢复报价、SKU、库存或启用状态。
+      const { title, slug, seo_meta, description, content, instructions, images, tags } = form
+      return {
+        title, slug, seo_meta, description, content, instructions, images, tags,
+        ...(!isEditing.value && { fulfillment_type: form.fulfillment_type, category_id: form.category_id }),
+      }
+    }
+    const { id: _id, ...editable } = form
+    return editable
+  },
+  apply: (draft) => {
+    Object.assign(form, draft)
+  },
+  hasContent: (draft) =>
+    Object.values(draft.title || {}).some((value) => String(value || '').trim() !== '') ||
+    String(draft.slug || '').trim() !== '',
+})
+
+const offerProductDraftRestore = () => productDraft.open(() =>
+  confirmAction({
+    description: t('draft.found'),
+    confirmText: t('draft.restore'),
+    cancelText: t('draft.discard'),
+  }))
 
 const loadPaymentChannels = async () => {
   try {
@@ -705,7 +742,6 @@ const resetDirectCatalog = () => {
   directCostConfirmations.clear()
 }
 
-const originalFulfillmentType = ref('')
 const isDirectTypeChangeWarning = computed(() => {
   if (!isEditing.value || !originalFulfillmentType.value || form.fulfillment_type === originalFulfillmentType.value) {
     return false
@@ -1256,6 +1292,7 @@ const closeModal = () => {
 
 const handleSubmit = async () => {
   if (productLoading.value || submitting.value || !props.modelValue) return
+  const targetId = props.productId
   submitting.value = true
   try {
     const normalizedCategoryID = Number(form.category_id)
@@ -1360,7 +1397,8 @@ const handleSubmit = async () => {
     } else {
       await adminAPI.createProduct(payload as unknown as Partial<AdminProduct>)
     }
-    closeModal()
+    productDraft.clear(productDraftKey(targetId))
+    if (props.productId === targetId) closeModal()
     emit('success')
   } catch (err: any) {
     if (isNotifiedError(err)) return
@@ -1384,6 +1422,7 @@ const removeTag = (index: number) => {
 watch(
   [() => props.modelValue, () => props.productId],
   async ([open, productId], _, onCleanup) => {
+    productDraft.pause()
     resetDirectCatalog()
     resetQuefaCatalog()
     productLoading.value = false
@@ -1395,7 +1434,10 @@ watch(
     if (paymentChannels.value.length === 0) {
       void loadPaymentChannels()
     }
-    if (productId == null || productId <= 0) return
+    if (productId == null || productId <= 0) {
+      void offerProductDraftRestore()
+      return
+    }
 
     let canceled = false
     onCleanup(() => { canceled = true })
@@ -1407,6 +1449,7 @@ watch(
       const product = res.data.data
       editingIsMapped.value = Boolean(product.is_mapped)
       populateForm(product)
+      void offerProductDraftRestore()
     } catch (err: any) {
       if (!isCurrent()) return
       if (!isNotifiedError(err)) {

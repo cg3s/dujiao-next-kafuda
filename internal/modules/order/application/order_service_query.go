@@ -1,6 +1,7 @@
 package application
 
 import (
+	"errors"
 	"sort"
 	"strings"
 	"time"
@@ -92,6 +93,9 @@ func (s *OrderService) ensureOrderCanceledIfExpired(order *orderdomain.Order) er
 		return nil
 	}
 	if err := s.cancelOrderWithChildren(order, true); err != nil {
+		if errors.Is(err, errPaymentUnderReview) {
+			return nil
+		}
 		return err
 	}
 	return nil

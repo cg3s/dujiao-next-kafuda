@@ -109,14 +109,14 @@ func New(c *container.Container) Handlers {
 		AdminRefund: NewAdminRefundHandler(c),
 		User: ordertransport.NewUserHandler(
 			orderUserQueryAdapter{orders: c.OrderService},
-			orderUserPaymentChannelAdapter{payments: c.PaymentService},
+			orderUserPaymentChannelAdapter{payments: c.PaymentService, reviews: c.PaymentStore},
 			orderUserRefundRecordAdapter{records: c.OrderStore},
 			orderUserLookupAdapter{users: c.UserStore},
 			newDirectStatusReader(c),
 		),
 		Guest: ordertransport.NewGuestHandler(
 			orderGuestQueryAdapter{orders: c.OrderService},
-			orderUserPaymentChannelAdapter{payments: c.PaymentService},
+			orderUserPaymentChannelAdapter{payments: c.PaymentService, reviews: c.PaymentStore},
 			orderUserRefundRecordAdapter{records: c.OrderStore},
 		),
 		Preview: ordertransport.NewPreviewHandler(
@@ -152,7 +152,7 @@ func New(c *container.Container) Handlers {
 	handlers.Guest.SetDirectAuthorizer(newGuestDirectAuthorizer(c))
 
 	adminAssist := ordertransport.AdminOrderDeliveryAssist{
-		Payments:        orderUserPaymentChannelAdapter{payments: c.PaymentService},
+		Payments:        orderUserPaymentChannelAdapter{payments: c.PaymentService, reviews: c.PaymentStore},
 		Refunds:         orderUserRefundRecordAdapter{records: c.OrderStore},
 		DirectStatus:    newAdminDeliveryDirectStatusReader(c),
 		AuthorizeDirect: newAdminDirectAuthorizer(c),

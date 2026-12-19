@@ -1514,6 +1514,8 @@
       },
       "withdrawTable": {
         "amount": "金额",
+        "fee": "手续费",
+        "actual": "实付",
         "channel": "渠道",
         "status": "状态",
         "createdAt": "申请时间",
@@ -1927,6 +1929,8 @@
     "createFailed": "支付创建失败",
     "captureFailed": "支付确认失败，请点击刷新后重试",
     "redirecting": "支付完成，正在跳转订单详情...",
+    "reviewPending": "付款核对中",
+    "reviewHint": "我们已收到付款通知，正在核对。请勿重复付款，核对完成后订单状态会自动更新。",
     "orderExpired": "订单已过期，请重新下单后支付",
     "orderCanceled": "订单已取消，无法继续支付",
     "guestAuthTitle": "验证订单信息",

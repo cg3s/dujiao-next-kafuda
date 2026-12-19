@@ -17,7 +17,7 @@
       <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
         <OrderInvoiceDownload :order="order" :downloading="invoiceDownloading" :admin-assist="adminAssist"
           @download="emit('downloadInvoice')" />
-        <Badge :variant="statusVariant(order.status)" size="sm">{{ statusLabel(order.status) }}</Badge>
+        <Badge :variant="statusVariant(order.status)" size="sm">{{ order.payment_review_pending ? t('payment.reviewPending') : statusLabel(order.status) }}</Badge>
       </div>
     </div>
     <div class="mt-3 flex flex-wrap items-center justify-between gap-3 border-t pt-4">

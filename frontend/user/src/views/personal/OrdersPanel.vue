@@ -119,7 +119,7 @@
 
             <div class="flex flex-wrap items-center gap-3">
               <Badge :variant="statusVariant(order.status)" size="sm">
-                {{ statusLabel(order.status) }}
+                {{ order.payment_review_pending ? t('payment.reviewPending') : statusLabel(order.status) }}
               </Badge>
               <OrderRefundAction compact :order="order" />
               <Button v-if="tickets.canStart('order')" as-child size="sm" variant="outline"
@@ -131,7 +131,7 @@
               <Button as-child variant="outline" size="sm">
                 <router-link :to="`/orders/${order.order_no}`">{{ t('orders.viewDetails') }}</router-link>
               </Button>
-              <Button v-if="order.status === 'pending_payment'" as-child size="sm">
+              <Button v-if="order.status === 'pending_payment' && !order.payment_review_pending" as-child size="sm">
                 <router-link :to="`/pay?order_no=${order.order_no}`">{{ t('orders.payNow') }}</router-link>
               </Button>
             </div>

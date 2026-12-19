@@ -1,11 +1,14 @@
 import { defineStore } from 'pinia'
 import {
   adminAPI,
+  type AdminAuthzMeResponse,
   type AdminAuthzPolicy,
   type AdminLoginRequest,
   type AdminLoginChallengeResponse,
   type AdminLoginPasswordResponse,
 } from '@/api/admin'
+import { cancelSessionKeepAlive, getAdminSessionId, sameAdmin, scheduleSessionKeepAlive } from '@/api/session'
+import i18n from '@/i18n'
 
 const TOKEN_KEY = 'admin_token'
 const ROLES_KEY = 'admin_roles'
@@ -92,7 +95,7 @@ export const useAdminAuthStore = defineStore('adminAuth', {
     requiresTotp: false as boolean,
   }),
   actions: {
-    async login(payload: AdminLoginRequest): Promise<{ requiresTotp: boolean }> {
+    async login(payload: AdminLoginRequest, originalToken?: string): Promise<{ requiresTotp: boolean }> {
       this.loading = true
       try {
         const response = await adminAPI.login(payload)
@@ -104,20 +107,14 @@ export const useAdminAuthStore = defineStore('adminAuth', {
           this.requiresTotp = true
           return { requiresTotp: true }
         }
-        const ok = data as AdminLoginPasswordResponse
-        this.token = ok.token
-        localStorage.setItem(TOKEN_KEY, ok.token)
-        this.requiresTotp = false
-        this.challengeToken = ''
-        this.challengeExpiresAt = ''
-        await this.loadAuthz()
+        await this.acceptLogin(data as AdminLoginPasswordResponse, originalToken)
         return { requiresTotp: false }
       } finally {
         this.loading = false
       }
     },
 
-    async verify2FA(payload: { code?: string; recovery_code?: string }) {
+    async verify2FA(payload: { code?: string; recovery_code?: string }, originalToken?: string) {
       if (!this.challengeToken) {
         throw new Error('No active 2FA challenge')
       }
@@ -127,16 +124,41 @@ export const useAdminAuthStore = defineStore('adminAuth', {
           challenge_token: this.challengeToken,
           ...payload,
         })
-        const data = response.data.data as AdminLoginPasswordResponse
-        this.token = data.token
-        localStorage.setItem(TOKEN_KEY, data.token)
-        this.requiresTotp = false
-        this.challengeToken = ''
-        this.challengeExpiresAt = ''
-        await this.loadAuthz()
+        await this.acceptLogin(response.data.data as AdminLoginPasswordResponse, originalToken)
       } finally {
         this.loading = false
       }
+    },
+
+    async acceptLogin(data: AdminLoginPasswordResponse, originalToken?: string) {
+      // 在覆盖 token、角色或权限前核对原身份。口令和二次验证均走此处。
+      const previous = originalToken ?? ''
+      const unchanged = () => this.token === previous && (localStorage.getItem(TOKEN_KEY) || '') === previous
+      if (!unchanged() || getAdminSessionId(data.token) !== data.user.id ||
+        (originalToken !== undefined && !sameAdmin(originalToken, data.token))) {
+        throw new Error(i18n.global.t('relogin.sameAccount'))
+      }
+      // 先核验新令牌，避免权限请求失败时覆盖旧会话，或在另一个标签页退出后重新登录。
+      this.clearChallenge()
+      let permissions: AdminAuthzMeResponse
+      try {
+        const response = await adminAPI.getAuthzMe(data.token)
+        permissions = response.data.data
+      } catch (error) {
+        if (unchanged()) {
+          const status = (error as { statusCode?: number })?.statusCode
+          if (status === 401 || status === 403) this.logout()
+          else this.clearAuthzCache()
+        }
+        throw error
+      }
+      if (!unchanged() || permissions?.admin_id !== data.user.id) {
+        throw new Error(i18n.global.t('relogin.sameAccount'))
+      }
+      this.token = data.token
+      localStorage.setItem(TOKEN_KEY, data.token)
+      this.applyAuthz(permissions)
+      scheduleSessionKeepAlive()
     },
 
     clearChallenge() {
@@ -150,8 +172,14 @@ export const useAdminAuthStore = defineStore('adminAuth', {
         this.clearAuthzCache()
         return
       }
+      const requestedBy = this.token
       const response = await adminAPI.getAuthzMe()
-      const payload = response.data.data
+      const stored = localStorage.getItem(TOKEN_KEY) || ''
+      if (requestedBy !== stored && !sameAdmin(requestedBy, stored)) return
+      this.applyAuthz(response.data.data)
+    },
+
+    applyAuthz(payload: AdminAuthzMeResponse) {
       this.isSuper = Boolean(payload?.is_super)
       this.roles = Array.isArray(payload?.roles) ? payload.roles : []
       this.permissions = Array.isArray(payload?.policies) ? buildPermissionKeys(payload.policies) : []
@@ -193,6 +221,8 @@ export const useAdminAuthStore = defineStore('adminAuth', {
     logout() {
       this.token = ''
       localStorage.removeItem(TOKEN_KEY)
+      // 登出后必须停掉保活定时器，否则残留的定时续期还会再打一次 refresh。
+      cancelSessionKeepAlive()
       this.clearAuthzCache()
       // 重置合规声明 store，避免下次登录时残留旧状态
       // 动态 import 防止模块加载期循环依赖

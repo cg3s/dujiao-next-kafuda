@@ -11,10 +11,12 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/dujiao-next/internal/constants"
 	userdomain "github.com/dujiao-next/internal/modules/identity/user/domain"
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
+	paymentcontract "github.com/dujiao-next/internal/modules/payment/contract"
 	paymentdomain "github.com/dujiao-next/internal/modules/payment/domain"
 	walletdomain "github.com/dujiao-next/internal/modules/wallet/domain"
 	"github.com/dujiao-next/internal/shared/jsonmap"
@@ -402,6 +404,12 @@ func TestHandleSyncCallbackEpayPayerIPCheck(t *testing.T) {
 		if refreshedOrder.Status != constants.OrderStatusPendingPayment {
 			t.Fatalf("duplicate callback must not fulfill order, got %s", refreshedOrder.Status)
 		}
+		if _, err := svc.CreatePayment(CreatePaymentInput{OrderID: order.ID, ChannelID: ch.ID, Context: t.Context()}); !errors.Is(err, paymentcontract.ErrPaymentReviewPending) {
+			t.Fatalf("IP mismatch must block payment retries, got %v", err)
+		}
+		if ids, err := svc.paymentRepo.PendingPaymentReviewOrderIDs([]uint{order.ID, order.ID + 1}); err != nil || len(ids) != 1 || !ids[order.ID] {
+			t.Fatalf("pending review missing from order list: ids=%v err=%v", ids, err)
+		}
 
 		// 管理员人工确认放行：应清除 ExceptionCode 并标记订单已支付
 		confirmed, err := svc.ManualConfirmPayment(ManualConfirmPaymentInput{
@@ -415,6 +423,12 @@ func TestHandleSyncCallbackEpayPayerIPCheck(t *testing.T) {
 		}
 		if confirmed.ExceptionCode != "" {
 			t.Fatalf("expected ExceptionCode cleared after manual confirm, got %s", confirmed.ExceptionCode)
+		}
+		if pending, err := svc.paymentRepo.HasPendingPaymentReview(order.ID); err != nil || pending {
+			t.Fatalf("manual confirmation must release payment review, pending=%t err=%v", pending, err)
+		}
+		if ids, err := svc.paymentRepo.PendingPaymentReviewOrderIDs([]uint{order.ID}); err != nil || len(ids) != 0 {
+			t.Fatalf("cleared review must disappear from order list: ids=%v err=%v", ids, err)
 		}
 		_ = db.First(&refreshedOrder, order.ID).Error
 		if refreshedOrder.Status != constants.OrderStatusPaid || refreshedOrder.PaidAt == nil {
@@ -634,12 +648,11 @@ func TestHandleSyncCallbackEpayPayerIPCheck(t *testing.T) {
 		}
 	})
 
-	t.Run("query failure or unpaid returns error so epay retries", func(t *testing.T) {
+	t.Run("query failure or unpaid records payment and blocks fulfillment with query_failed", func(t *testing.T) {
 		for _, tc := range []struct {
-			name     string
-			status   int
-			body     string
-			wantPaid string
+			name   string
+			status int
+			body   string
 		}{
 			{name: "http 502", status: http.StatusBadGateway, body: ""},
 			{name: "not paid status 0", status: http.StatusOK, body: `{"code":1,"trade_no":"T1","out_trade_no":"ORD-RETRY-1","status":0,"clientip":"203.0.113.10"}`},
@@ -657,7 +670,9 @@ func TestHandleSyncCallbackEpayPayerIPCheck(t *testing.T) {
 				defer srv.Close()
 
 				ch := newChannel(srv.URL, true)
-				_ = db.Create(ch).Error
+				if err := db.Create(ch).Error; err != nil {
+					t.Fatal(err)
+				}
 				order := &orderdomain.Order{
 					OrderNo:     "ORD-RETRY-1",
 					Status:      constants.OrderStatusPendingPayment,
@@ -665,7 +680,9 @@ func TestHandleSyncCallbackEpayPayerIPCheck(t *testing.T) {
 					TotalAmount: money.FromDecimal(decimal.NewFromInt(12)),
 					ClientIP:    "203.0.113.10",
 				}
-				_ = db.Create(order).Error
+				if err := db.Create(order).Error; err != nil {
+					t.Fatal(err)
+				}
 				pay := &paymentdomain.Payment{
 					OrderID:         order.ID,
 					ChannelID:       ch.ID,
@@ -677,29 +694,83 @@ func TestHandleSyncCallbackEpayPayerIPCheck(t *testing.T) {
 					Status:          constants.PaymentStatusPending,
 					GatewayOrderNo:  order.OrderNo,
 				}
-				_ = db.Create(pay).Error
+				if err := db.Create(pay).Error; err != nil {
+					t.Fatal(err)
+				}
 
-				if _, err := svc.HandleSyncCallback(ch, buildSignedEpayCallbackForm(map[string]string{
+				updated, err := svc.HandleSyncCallback(ch, buildSignedEpayCallbackForm(map[string]string{
 					"pid":          merchantID,
 					"out_trade_no": order.OrderNo,
 					"trade_no":     "T1",
 					"money":        "12.00",
 					"trade_status": constants.EpayTradeStatusSuccess,
-				}, merchantKey), nil); err == nil {
-					t.Fatalf("expected error so epay retries")
+				}, merchantKey), nil)
+				if err != nil {
+					t.Fatalf("expected payment recorded with query_failed instead of dropping, got err: %v", err)
+				}
+				if updated.Status != constants.PaymentStatusSuccess || updated.ExceptionCode != constants.PaymentExceptionPayerIPMismatch {
+					t.Fatalf("unexpected payment state: status=%s exception=%s", updated.Status, updated.ExceptionCode)
+				}
+				rawCheck, _ := updated.ProviderPayload["payer_ip_check"].(jsonmap.JSON)
+				if rawCheck == nil {
+					if m, ok := updated.ProviderPayload["payer_ip_check"].(map[string]interface{}); ok {
+						rawCheck = jsonmap.JSON(m)
+					}
+				}
+				if rawCheck == nil || rawCheck["reason_code"] != payerIPCheckReasonQueryFailed || rawCheck["order_ip"] != "203.0.113.10" {
+					t.Fatalf("unexpected payer_ip_check: %#v", rawCheck)
 				}
 
-				var refreshedPay paymentdomain.Payment
-				_ = db.First(&refreshedPay, pay.ID).Error
-				if refreshedPay.Status != constants.PaymentStatusPending {
-					t.Fatalf("payment status should remain pending, got %s", refreshedPay.Status)
-				}
 				var refreshedOrder orderdomain.Order
 				if err := db.First(&refreshedOrder, order.ID).Error; err != nil {
 					t.Fatal(err)
 				}
-				if refreshedOrder.Status != constants.OrderStatusPendingPayment {
+				if refreshedOrder.Status != constants.OrderStatusPendingPayment || refreshedOrder.PaidAt != nil {
 					t.Fatalf("order status should remain pending_payment, got %s", refreshedOrder.Status)
+				}
+
+				// 模拟历史数据里仍有其他渠道的旧付款链接，不能复用或改用余额。
+				other := newChannel(srv.URL, false)
+				other.Name = "second channel"
+				if err := db.Create(other).Error; err != nil {
+					t.Fatal(err)
+				}
+				stale := &paymentdomain.Payment{
+					OrderID: order.ID, ChannelID: other.ID, ProviderType: other.ProviderType, ChannelType: other.ChannelType,
+					InteractionMode: other.InteractionMode, Currency: "CNY", Amount: pay.Amount,
+					Status: constants.PaymentStatusPending, PayURL: "https://example.com/old-payment",
+				}
+				if err := db.Create(stale).Error; err != nil {
+					t.Fatal(err)
+				}
+				if latest, err := svc.paymentRepo.GetLatestPendingByOrder(order.ID, time.Now()); latest != nil || !errors.Is(err, paymentcontract.ErrPaymentReviewPending) {
+					t.Fatalf("pending review must hide stale payment link: latest=%v err=%v", latest, err)
+				}
+				for _, retry := range []CreatePaymentInput{
+					{OrderID: order.ID, ChannelID: ch.ID},
+					{OrderID: order.ID, ChannelID: other.ID},
+					{OrderID: order.ID, UseBalance: true},
+				} {
+					retry.Context = t.Context()
+					if result, err := svc.CreatePayment(retry); result != nil || !errors.Is(err, paymentcontract.ErrPaymentReviewPending) {
+						t.Fatalf("query failure must block every retry: result=%v err=%v", result, err)
+					}
+				}
+				if attempts, err := svc.paymentRepo.ListByOrderID(order.ID); err != nil || len(attempts) != 2 {
+					t.Fatalf("retry created an extra payment: count=%d err=%v", len(attempts), err)
+				}
+
+				confirmed, err := svc.ManualConfirmPayment(ManualConfirmPaymentInput{
+					OrderID:   order.ID,
+					PaymentID: pay.ID,
+					AdminID:   1,
+					Remark:    "上游不支持查单接口，人工确认放行",
+				})
+				if err != nil {
+					t.Fatalf("ManualConfirmPayment failed: %v", err)
+				}
+				if confirmed.ExceptionCode != "" {
+					t.Fatalf("expected ExceptionCode cleared, got %s", confirmed.ExceptionCode)
 				}
 			})
 		}

@@ -683,7 +683,7 @@ export const adminAPI = {
   disable2FA: (data: { code?: string; recovery_code?: string }) => api.post('/admin/2fa/disable', data),
   regenerateRecoveryCodes: (data: { code: string }) => api.post('/admin/2fa/recovery-codes/regenerate', data),
   resetAdmin2FA: (id: number) => api.post(`/admin/authz/admins/${id}/2fa/reset`, {}),
-  getAuthzMe: () => api.get('/admin/authz/me'),
+  getAuthzMe: (loginToken?: string) => api.get('/admin/authz/me', { loginToken }),
   listAuthzRoles: () => api.get('/admin/authz/roles', { params: { include_metadata: true } }),
   listAuthzAdmins: () => api.get("/admin/authz/admins"),
   listAdminAPITokens: (id: number) => api.get(`/admin/authz/admins/${id}/api-tokens`),
@@ -848,8 +848,8 @@ export const adminAPI = {
     api.get('/admin/resellers/withdraws', { params }),
   rejectResellerWithdraw: (id: number, data: { reason?: string }) =>
     api.post(`/admin/resellers/withdraws/${id}/reject`, data),
-  payResellerWithdraw: (id: number) =>
-    api.post(`/admin/resellers/withdraws/${id}/pay`, {}),
+  payResellerWithdraw: (id: number, data?: { fee_amount?: string }) =>
+    api.post(`/admin/resellers/withdraws/${id}/pay`, data ?? {}),
   getResellerProfiles: (params?: Record<string, unknown>) =>
     api.get('/admin/resellers/profiles', { params }),
   getResellerProfile: (id: number) =>

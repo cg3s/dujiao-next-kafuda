@@ -88,8 +88,6 @@ type QueryResult struct {
 	Status     int
 	Money      string
 	ClientIP   string
-	Buyer      string
-	Raw        map[string]interface{}
 }
 
 // CreateInput 易支付下单输入
@@ -559,8 +557,6 @@ func queryV2(ctx context.Context, cfg *Config, input QueryInput) (*QueryResult, 
 		Status:     status,
 		Money:      strings.TrimSpace(parseJSONString(raw["money"])),
 		ClientIP:   strings.TrimSpace(parseJSONString(raw["clientip"])),
-		Buyer:      strings.TrimSpace(parseJSONString(raw["buyer"])),
-		Raw:        raw,
 	}, nil
 }
 
@@ -620,8 +616,6 @@ func queryV1(ctx context.Context, cfg *Config, input QueryInput) (*QueryResult, 
 		Status:     status,
 		Money:      strings.TrimSpace(parseJSONString(raw["money"])),
 		ClientIP:   clientIP,
-		Buyer:      strings.TrimSpace(parseJSONString(raw["buyer"])),
-		Raw:        raw,
 	}, nil
 }
 

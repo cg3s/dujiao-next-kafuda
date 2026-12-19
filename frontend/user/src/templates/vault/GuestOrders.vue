@@ -43,7 +43,7 @@
           <div class="text-[13px] text-muted-foreground">{{ formatDate(order.created_at) }}</div>
         </div>
         <div class="flex flex-wrap items-center gap-2.5">
-          <Badge :variant="statusVariant(order.status)" class="rounded-full">{{ statusLabel(order.status) }}</Badge>
+          <Badge :variant="statusVariant(order.status)" class="rounded-full">{{ order.payment_review_pending ? t('payment.reviewPending') : statusLabel(order.status) }}</Badge>
           <RouterLink
             :to="{ name: 'guest-order-detail', params: { order_no: order.order_no } }"
             :class="buttonVariants({ variant: 'outline', size: 'sm' })"
@@ -51,7 +51,7 @@
           >
             <Eye /> {{ t('guestOrders.viewDetails') }}
           </RouterLink>
-          <Button v-if="order.status === 'pending_payment'" as-child size="sm" class="rounded-full">
+          <Button v-if="order.status === 'pending_payment' && !order.payment_review_pending" as-child size="sm" class="rounded-full">
             <RouterLink :to="`/pay?guest=1&order_no=${order.order_no}`"><CreditCard /> {{ t('guestOrders.payNow') }}</RouterLink>
           </Button>
         </div>
