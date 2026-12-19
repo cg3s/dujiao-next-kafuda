@@ -3,6 +3,7 @@ import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { cartCheckoutItems, cartIdentity as cartItemKey, useCartStore, type CartItem } from '../stores/cart'
 import { useBuyNowStore } from '../stores/buyNow'
+import { activeIntent, groupKey, quoteValid, type GroupQuote } from '../utils/groupBuy'
 import {
   directCheckoutRestriction,
   GPT_DIRECT,
@@ -363,6 +364,50 @@ export function useCheckout() {
   const walletBalance = ref('0')
   let walletBalanceRequestId = 0
 
+  // A team choice belongs only to this authenticated single-item checkout.
+  const groupIntent = computed(() => isBuyNowMode.value && route.query.team === '1'
+    && userAuthStore.isAuthenticated && !appStore.isResellerTenant
+    ? activeIntent(buyNowStore.group, Number(userAuthStore.user?.id), buyNowStore.item ?? undefined) : '')
+  const groupQuote = ref<GroupQuote | null>(null)
+  const groupConfirmed = ref(false)
+  let groupRequestKey = ''
+  let groupTimer: ReturnType<typeof setTimeout> | undefined
+  const resetGroupQuote = () => {
+    clearTimeout(groupTimer)
+    groupConfirmed.value = false
+    groupQuote.value = null
+    groupRequestKey = ''
+  }
+  const setGroupQuote = (quote?: GroupQuote) => {
+    resetGroupQuote()
+    if (!groupIntent.value || !quote) return
+    groupQuote.value = quote
+    if (quoteValid(quote, appStore.getServerTime())) {
+      groupRequestKey = groupKey()
+      groupTimer = setTimeout(() => {
+        groupConfirmed.value = false
+        error.value = t('groupBuy.requote')
+      }, Math.max(0, Date.parse(quote.expires_at) - appStore.getServerTime()))
+    }
+  }
+  const chooseGroup = (mode: 'ordinary' | 'team' | 'refresh') => {
+    if (submitting.value || !groupIntent.value || !isCurrentSession()) return
+    error.value = ''
+    if (mode === 'team') {
+      groupConfirmed.value = quoteValid(groupQuote.value, appStore.getServerTime())
+      return
+    }
+    resetGroupQuote()
+    if (mode === 'ordinary') {
+      buyNowStore.group = null
+      resetPreview()
+      void router.replace('/checkout?mode=buynow')
+    } else {
+      debouncedLoadPreview.cancel()
+      void loadPreview()
+    }
+  }
+
   // Payment channels
   const paymentChannels = computed(() => {
     const list = userAuthStore.isAuthenticated
@@ -411,6 +456,7 @@ export function useCheckout() {
   const isResellerTenant = computed(() => appStore.isResellerTenant)
   const showBalanceOption = computed(() => userAuthStore.isAuthenticated)
   const expectedWalletPaidCents = computed(() => {
+    if (groupConfirmed.value) return amountToCents(groupQuote.value?.team.wallet) ?? 0
     if (!showBalanceOption.value || !useBalance.value) return 0
     const balance = amountToCents(walletBalance.value)
     const total = amountToCents(previewTotal.value)
@@ -418,6 +464,7 @@ export function useCheckout() {
     return Math.min(balance, total)
   })
   const expectedOnlinePayCents = computed(() => {
+    if (groupConfirmed.value) return amountToCents(groupQuote.value?.team.online) ?? 0
     const total = amountToCents(previewTotal.value)
     if (total === null) return 0
     return Math.max(total - expectedWalletPaidCents.value, 0)
@@ -918,6 +965,7 @@ export function useCheckout() {
   }
 
   const submitBlockedReason = computed(() => {
+    if (route.query.team === '1' && !groupIntent.value) return t('groupBuy.notEligible')
     if (directCheckoutError.value) return t(directCheckoutError.value)
     if (syncingStock.value) return t('checkout.stockSyncing')
     if (cartItems.value.length === 0) return t('checkout.errors.emptyCart')
@@ -946,6 +994,9 @@ export function useCheckout() {
     const selectedChannel = hasDirectItems.value ? selectedPaymentChannel.value : selectedChannelId.value
     if (!walletOnlyPayment.value && requiresOnlineChannel.value && !selectedChannel) return t('checkout.errors.selectPayment')
     if (requiresOnlineChannel.value && selectedChannelAmountHint.value) return selectedChannelAmountHint.value
+    if (groupIntent.value && (!groupConfirmed.value || !quoteValid(groupQuote.value, appStore.getServerTime()))) {
+      return t('groupBuy.choose')
+    }
     if (guestCaptchaEnabled.value) {
       if ((captchaProvider.value === 'image' && (!guestCaptchaPayload.value.captcha_id || !guestCaptchaPayload.value.captcha_code))
         || (captchaProvider.value === 'turnstile' && !guestTurnstileToken.value)) {
@@ -993,6 +1044,13 @@ export function useCheckout() {
       affiliate_visitor_key: getAffiliateVisitorKey() || undefined,
       items: buildItemsPayload(),
       manual_form_data: buildManualFormDataPayload(),
+    }
+    // Online team pricing needs the channel. The initial regular preview
+    // populates the channel list but never permits submission on its own.
+    if (groupIntent.value && (selectedChannelId.value || !requiresOnlineChannel.value)) {
+      payload.group_buy_intent = groupIntent.value
+      payload.channel_id = requiresOnlineChannel.value ? (selectedChannelId.value || undefined) : undefined
+      payload.use_balance = useBalance.value
     }
     if (invoiceEnabled.value && invoiceRequested.value) {
       payload.invoice_requested = true
@@ -1066,6 +1124,7 @@ export function useCheckout() {
   }
 
   const resetPreview = () => {
+    resetGroupQuote()
     previewRequestId.value++
     orderPaymentChannelsRequestId.value++
     preview.value = null
@@ -1092,6 +1151,7 @@ export function useCheckout() {
 
   const loadPreview = async (orderPayload?: ReturnType<typeof buildOrderPayload>) => {
     if (!isCurrentSession()) return false
+    resetGroupQuote()
     if (directCheckoutError.value || !canPreviewBuyer.value || syncingStock.value || cartItems.value.length === 0
       || cartItems.value.some((item) => itemStockExceeded(item) || itemMinNotMet(item))) {
       resetPreview()
@@ -1123,11 +1183,14 @@ export function useCheckout() {
       previewInvoiceAllowed.value = typeof result?.invoice_allowed === 'boolean' ? result.invoice_allowed : undefined
       if (!isCurrentRequest()) return false
       preview.value = result
+      setGroupQuote(result?.group_buy)
       return true
     } catch (err: any) {
       if (isCurrentRequest()) {
-        preview.value = null
-        orderPaymentChannels.value = []
+        if (!groupIntent.value) {
+          preview.value = null
+          orderPaymentChannels.value = []
+        }
         previewError.value = err.message || t('checkout.previewFailed')
         if (hasDirectItems.value && err instanceof ApiRequestError) {
           const status = err.status ?? 0
@@ -1187,9 +1250,13 @@ export function useCheckout() {
     orderPaymentChannelsRequestId.value++
     try {
       const orderPayload = buildOrderPayload()
-      const hasPreview = await loadPreview(orderPayload)
+      // Creating another quote here would replace the one the buyer reviewed.
+      const quote = groupIntent.value ? groupQuote.value : null
+      const intent = groupIntent.value
+      const idempotencyKey = groupRequestKey
+      const hasPreview = intent ? groupConfirmed.value && quoteValid(quote, appStore.getServerTime()) : await loadPreview(orderPayload)
       if (!isCurrentCheckout(revision)) return
-      if (previewError.value || (directSubmission && (!hasPreview || !isCurrentPaymentPreference()))) {
+      if (previewError.value || ((directSubmission || intent) && (!hasPreview || !isCurrentPaymentPreference()))) {
         error.value = previewError.value || t('checkout.previewFailed')
         return
       }
@@ -1221,8 +1288,14 @@ export function useCheckout() {
         }
       }
 
+      if (intent && (!groupConfirmed.value || !quoteValid(quote, appStore.getServerTime())
+        || quote !== groupQuote.value || !idempotencyKey || !isCurrentPaymentPreference())) {
+        error.value = t('groupBuy.requote')
+        return
+      }
       const payload = {
         ...orderPayload,
+        ...(intent && quote ? { group_buy_quote_id: quote.quote_id, group_buy_confirmed: true } : {}),
         channel_id: requiresOnlineChannel.value ? (selectedChannelId.value || undefined) : undefined,
         use_balance: directSubmission ? useWallet : useBalance.value,
       }
@@ -1237,7 +1310,7 @@ export function useCheckout() {
           ...guestAuth,
           captcha_payload: getGuestCaptchaPayload(),
         })
-        : await userOrderAPI.createAndPay(payload, sessionToken)
+        : await userOrderAPI.createAndPay(payload, sessionToken, idempotencyKey || undefined)
       if (!isCurrentSession()) return
 
       const responseData = response.data.data
@@ -1259,10 +1332,15 @@ export function useCheckout() {
       const query = authenticated
         ? `order_no=${encodeURIComponent(responseData.order_no)}`
         : `guest=1&order_no=${encodeURIComponent(responseData.order_no)}`
-      if (isCurrentSession()) void router.push(`/pay?${query}`)
+      const check = intent && responseData.payment_error === 'PAYMENT_VERIFYING' ? '&team_check=1' : ''
+      if (isCurrentSession()) void router.push(`/pay?${query}${check}`)
     } catch (err: any) {
       if (!isCurrentCheckout(revision)) return
       error.value = err.message || t('checkout.errors.submitFailed')
+      if (groupIntent.value && err instanceof ApiRequestError && err.kind === 'business') {
+        resetGroupQuote()
+        error.value = err.message || t('groupBuy.requote')
+      }
       if (guestCaptchaEnabled.value && captchaProvider.value === 'image') {
         guestImageCaptchaRef.value?.refresh()
       }
@@ -1285,9 +1363,12 @@ export function useCheckout() {
   watch(
     () => [cartItems.value, manualFormFingerprint.value, normalizedCouponCode.value, checkoutMode.value,
       userAuthStore.isAuthenticated, userAuthStore.token,
-      directCheckoutError.value, route.fullPath, invoiceRequested.value, invoiceType.value],
+      directCheckoutError.value, route.fullPath, invoiceRequested.value, invoiceType.value,
+      groupIntent.value, groupIntent.value && selectedChannelId.value, groupIntent.value && useBalance.value,
+      groupIntent.value && requiresOnlineChannel.value],
     () => {
       checkoutRevision++
+      resetGroupQuote()
       directPreviewRetryable.value = false
       if (isCurrentSession() && !submitting.value) debouncedLoadPreview()
     },
@@ -1382,6 +1463,10 @@ export function useCheckout() {
       await appStore.loadConfig()
     }
     if (!isCurrentSession()) return
+    if (route.query.team === '1' && (!groupIntent.value || !isBuyNowMode.value)) {
+      void router.replace('/me/group-buys')
+      return
+    }
     await syncCartStockSnapshots()
     if (!isCurrentSession() || submitting.value) return
     if (!isBuyNowMode.value && !cartItems.value.length && (route.query.direct !== undefined || cartStore.items.length)) {
@@ -1395,6 +1480,8 @@ export function useCheckout() {
 
   onUnmounted(() => {
     disposed = true
+    resetGroupQuote()
+    if (buyNowStore.group) buyNowStore.clear()
     debouncedLoadPreview.cancel()
     debouncedLoadOrderPaymentChannels.cancel()
     if (invoiceTitleSearchTimer) {
@@ -1671,6 +1758,10 @@ export function useCheckout() {
     formatChannelFeeRate,
     formatChannelFixedFee,
     // submit
+    groupIntent,
+    groupQuote,
+    groupConfirmed,
+    chooseGroup,
     submitting,
     canSubmit,
     handleSubmit,

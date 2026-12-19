@@ -46,7 +46,7 @@
         </div>
         <div class="flex flex-wrap gap-2">
           <Button variant="outline" size="sm" class="rounded-full" :disabled="loading" @click="handleRefresh">{{ t('payment.refreshStatus') }}</Button>
-          <Button variant="outline" size="sm" class="rounded-full" @click="handleChangePaymentMethod">{{ t('payment.changeMethod') }}</Button>
+          <Button variant="outline" size="sm" class="rounded-full" v-if="!order?.group_buy" @click="handleChangePaymentMethod">{{ t('payment.changeMethod') }}</Button>
         </div>
       </div>
 
@@ -189,7 +189,7 @@
                   <div class="text-xs text-muted-foreground">{{ t('payment.walletBalanceLabel') }}</div>
                   <div class="mt-0.5 font-bold text-foreground">{{ walletLoading ? t('common.loading') : walletBalanceDisplay }}</div>
                 </div>
-                <label class="inline-flex items-center gap-1.5 text-xs text-muted-foreground"><input v-model="useBalance" type="checkbox" class="h-4 w-4 accent-[var(--ui-accent)]" :disabled="walletOnlyPayment" /><span>{{ t('payment.useBalance') }}</span></label>
+                <label class="inline-flex items-center gap-1.5 text-xs text-muted-foreground"><input v-model="useBalance" type="checkbox" class="h-4 w-4 accent-[var(--ui-accent)]" :disabled="walletOnlyPayment || !!order?.group_buy" /><span>{{ t('payment.useBalance') }}</span></label>
               </div>
               <div v-if="walletOnlyPayment" class="mt-2 text-xs text-warning">{{ t('payment.walletOnlyHint') }}</div>
               <div v-if="useBalance" class="mt-2.5 grid gap-0.5 text-xs text-muted-foreground">

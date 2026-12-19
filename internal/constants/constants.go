@@ -453,6 +453,7 @@ const (
 	TaskSmsVerifyPollOrder            = "smsverify:poll_order"
 	TaskSmsVerifyRefreshCatalog       = "smsverify:refresh_catalog"
 	TaskTicketMaintenance             = "tickets:maintenance"
+	TaskGroupBuyMaintenance           = "groupbuy:maintenance"
 	TaskUpstreamSyncProducts          = "upstream:sync_products"
 	TaskUpstreamSyncStock             = "upstream:sync_stock"
 	TaskReconciliationRun             = "reconciliation:run"

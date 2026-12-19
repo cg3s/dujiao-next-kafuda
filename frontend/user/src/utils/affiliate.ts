@@ -78,6 +78,12 @@ export const getAffiliateVisitorKey = () => {
     return ensureVisitorKey()
 }
 
+// Only accept a server-confirmed referral after the member chose to join.
+export const rememberGroupAffiliate = (value?: string) => {
+    const code = normalizeAffiliateCode(value || '')
+    if (code && !getAffiliateCode()) writeAttribution(code)
+}
+
 export const clearAffiliateCode = () => {
     if (typeof window === 'undefined') return
     localStorage.removeItem(AFFILIATE_STORAGE_KEY)

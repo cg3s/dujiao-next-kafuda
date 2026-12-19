@@ -87,6 +87,9 @@ type ResellerOrderStore interface {
 // Transaction 是已打开事务的订单工作单元。
 // 每个方法只暴露相应领域端口，保证事务原子性同时隔离 GORM。
 type Transaction interface {
+	// GroupBuyTx binds the checkout extension to this transaction. Only its store unwraps the handle.
+	GroupBuyTx() any
+	GroupBuyDispatchPending(orderID uint) (bool, error)
 	KafudaGPT() KafudaOrderTransaction
 	Avanfinity() AvanfinityOrderTransaction
 	Quefa() QuefaOrderTransaction

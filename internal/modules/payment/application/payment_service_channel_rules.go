@@ -240,7 +240,19 @@ func (s *PaymentService) GetAllowedChannelIDsForOrder(items []orderdomain.OrderI
 	}
 
 	mode := ""
-	if s.quefaCollectionMode != nil {
+	if hasQuefa && items[0].OrderID != 0 {
+		// Existing orders retain the mode recorded on their fulfillment child.
+		if s.paymentRepo == nil || s.paymentRepo.WithinTransaction(func(tx paymentcontract.Transaction) error {
+			record, err := tx.Quefa().GetOrderByOrderID(items[0].OrderID)
+			if err != nil || record == nil {
+				return ErrPaymentInvalid
+			}
+			mode = record.CollectionMode
+			return nil
+		}) != nil {
+			return []uint{}
+		}
+	} else if s.quefaCollectionMode != nil {
 		mode = s.quefaCollectionMode()
 	}
 
@@ -273,6 +285,9 @@ func (s *PaymentService) GetAllowedChannelIDsForOrder(items []orderdomain.OrderI
 	}
 	ids := make([]uint, 0, len(scoped))
 	for _, ch := range scoped {
+		if mode == "platform_collect" && (!ch.FeeRate.IsZero() || !ch.FixedFee.IsZero()) {
+			continue
+		}
 		if allowedSet != nil {
 			if _, ok := allowedSet[ch.ID]; !ok {
 				continue

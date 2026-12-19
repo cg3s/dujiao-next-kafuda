@@ -188,6 +188,7 @@
               </div>
             </div>
 
+            <GroupOfferHint v-if="canPurchase && quantity === 1" :product-id="product.id" :sku-id="selectedSkuId" />
             <Alert v-if="purchaseWarning" variant="destructive">
               <AlertDescription>{{ purchaseWarning }}</AlertDescription>
             </Alert>
@@ -251,6 +252,7 @@
 </template>
 
 <script setup lang="ts">
+import GroupOfferHint from '@/components/groupBuy/GroupOfferHint.vue'
 import ProductReviews from '@/components/review/ProductReviews.vue'
 import { computed, watch } from 'vue'
 import { useRoute } from 'vue-router'

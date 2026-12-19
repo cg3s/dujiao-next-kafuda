@@ -317,6 +317,160 @@ func TestPlatformCollectDomainBlockTimeoutRecoveryAndMonotonicCompletion(t *test
 	}
 }
 
+func TestGroupBuyDispatchAndPaymentEvidence(t *testing.T) {
+	gw := &stubGateway{}
+	store, _, _, svc := setupAppTest(t, gw)
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Second)
+	svc.now = func() time.Time { return now }
+	const merchant = "QF-GB"
+	sale, supply, margin := decimal.NewFromInt(123), decimal.NewFromInt(110), decimal.NewFromInt(13)
+	if err := store.CreateCheckout(quefacontract.CheckoutInput{
+		GroupBuy: true, OrderID: 91, ParentOrderID: 90, ProductID: 1, SKUID: 2, MerchantOrderNo: merchant,
+		ProductCode: "plus", CollectionMode: quefadomain.CollectionModePlatformCollect, DeliveryMode: quefadomain.DeliveryModeAutoRecharge,
+		SettlementCurrency: "CNY", CostFloorAmount: money.FromDecimal(supply), CreatedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.WithinTransaction(ctx, func(tx quefacontract.Transaction) error {
+		return quefacontract.FreezePlatformDispatch(tx, 90, money.FromDecimal(sale), now)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	issuedAt := now
+	paidAt, expiresAt := now.Add(time.Minute), now.Add(10*time.Minute)
+	calls := 0
+	gw.createOrderFn = func(_ context.Context, r quefacontract.CreateOrderRequest, key string) (*quefacontract.OrderSnapshot, error) {
+		if r.SaleAmount != "123.00" || key != "quefa-order-"+merchant {
+			t.Fatal("changed request")
+		}
+		calls++
+		return nil, &quefacontract.APIError{Category: "network_error"}
+	}
+	for _, amount := range []decimal.Decimal{sale, sale, sale.Add(decimal.NewFromInt(1))} {
+		if _, err := svc.CreatePlatformCollectPayment(ctx, 90, amount, ""); err == nil {
+			t.Fatal("ambiguous payment should not be payable again")
+		}
+	}
+	if calls != 1 {
+		t.Fatalf("created %d orders", calls)
+	}
+	now = now.Add(12 * time.Minute)
+	if result, err := svc.EvaluateCancelOrExpire(ctx, 90); err == nil || result.CanClose {
+		t.Fatal("one 404 released the seat")
+	}
+	gw.lookupMerchantFn = func(_ context.Context, no string) (*quefacontract.OrderSnapshot, error) {
+		return &quefacontract.OrderSnapshot{OrderID: "orig", MerchantOrderNo: no, Status: "paid"}, nil
+	}
+	snap := quefacontract.OrderSnapshot{OrderID: "orig", MerchantOrderNo: merchant, ProductCode: "plus", Quantity: 1, Purpose: "subscription",
+		PaymentScope: "retail", CollectionMode: quefadomain.CollectionModePlatformCollect, Currency: "CNY", SaleAmount: &sale, SupplyAmount: &supply,
+		MerchantMargin: &margin, PaymentStatus: "paid", Status: "paid", ExpiresAt: &expiresAt, PaidAt: &paidAt}
+	paid := 0
+	svc.SetHooks(LifecycleHooks{OnPlatformOrderPaid: func(context.Context, *quefadomain.Order, *quefacontract.OrderSnapshot) error { paid++; return nil }})
+	for _, bad := range []string{"purpose", "scope", "currency", "quantity", "sale", "paid", "merchant", "valid"} {
+		now = now.Add(3 * time.Minute)
+		got := snap
+		switch bad {
+		case "purpose":
+			got.Purpose = "payment_test"
+		case "scope":
+			got.PaymentScope = "procurement"
+		case "currency":
+			got.Currency = ""
+		case "quantity":
+			got.Quantity = 2
+		case "sale":
+			got.SaleAmount = &supply
+		case "paid":
+			got.PaidAmount = &supply
+		case "merchant":
+			got.MerchantOrderNo = "wrong"
+		}
+		gw.getOrderFn = func(context.Context, string) (*quefacontract.OrderSnapshot, error) { return &got, nil }
+		if err := svc.SyncOrder(ctx, 91); err != nil && bad != "merchant" {
+			t.Fatal(err)
+		}
+		if bad != "valid" && paid != 0 {
+			t.Fatalf("%s was not blocked", bad)
+		}
+	}
+	got, err := store.GetOrderByOrderID(ctx, 91)
+	if err != nil || paid != 1 || got.PaymentVerifiedAt == nil || !got.PaymentVerifiedAt.Equal(now) || got.PaymentEvidenceIssue != "" ||
+		got.UpstreamPaidAt == nil || !got.UpstreamPaidAt.Equal(paidAt) || !got.UpstreamExpiresAt.Equal(expiresAt) ||
+		got.UpstreamMerchantMargin == nil || !got.UpstreamMerchantMargin.Equal(margin) || !got.FirstDispatchAt.Equal(issuedAt) {
+		t.Fatalf("wrong payment evidence %+v err=%v paid=%d", got, err, paid)
+	}
+}
+
+func TestGroupBuyPollLeaseBackoffAndReview(t *testing.T) {
+	gw := &stubGateway{}
+	store, _, _, svc := setupAppTest(t, gw)
+	ctx := t.Context()
+	now := time.Now().UTC()
+	svc.now = func() time.Time { return now }
+	sale := money.FromDecimal(decimal.NewFromInt(123))
+	upstream := "orig"
+	r := &quefadomain.Order{
+		GroupBuy: true, OrderID: 201, ParentOrderID: 200, ProductID: 1, SKUID: 2, MerchantOrderNo: "poll",
+		ProductCode: "plus", CollectionMode: quefadomain.CollectionModePlatformCollect, DeliveryMode: quefadomain.DeliveryModeAutoRecharge,
+		SettlementCurrency: "CNY", SaleAmount: sale, CostFloorAmount: sale, CreatedAt: now, CreateDispatched: true,
+		UpstreamOrderID: &upstream, Stage: quefadomain.StageWaitingPayment,
+	}
+	if err := store.CreateOrder(r); err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	gw.getOrderFn = func(context.Context, string) (*quefacontract.OrderSnapshot, error) {
+		calls++
+		if calls == 1 {
+			if err := svc.SyncOrder(ctx, 201); err != nil {
+				t.Fatal(err)
+			}
+			if check, _ := svc.EvaluateCancelOrExpire(ctx, 200); check.CanClose {
+				t.Fatal("cancel during poll")
+			}
+		}
+		return nil, &quefacontract.APIError{Category: "rate_limited", StatusCode: 429, Hints: quefacontract.PollHints{RetryAfter: 4 * time.Minute, PollAfter: 5 * time.Minute}}
+	}
+	if err := svc.SyncOrder(ctx, 201); err == nil {
+		t.Fatal("expected rate limit")
+	}
+	now = now.Add(4 * time.Minute)
+	if err := svc.SyncOrder(ctx, 201); err != nil || calls != 1 {
+		t.Fatalf("early poll %v calls=%d", err, calls)
+	}
+	now = now.Add(48 * time.Hour)
+	if err := svc.SyncOrder(ctx, 201); err == nil || calls != 2 {
+		t.Fatalf("missing final poll %v calls=%d", err, calls)
+	}
+	got, err := store.GetOrderByOrderID(ctx, 201)
+	if err != nil || !got.PollStopped || got.NextPollAt != nil || got.Stage != quefadomain.StageManualReview {
+		t.Fatalf("expected review got %+v %v", got, err)
+	}
+}
+
+func TestVerifiedPureAdjustmentPreservesPayment(t *testing.T) {
+	sale, supply, margin, adjustment := decimal.NewFromInt(135), decimal.NewFromInt(110), decimal.NewFromInt(25), decimal.NewFromInt(10)
+	now := time.Now().UTC()
+	upstream := "orig"
+	o := quefadomain.Order{MerchantOrderNo: "merchant", UpstreamOrderID: &upstream, ProductCode: "plus", CollectionMode: quefadomain.CollectionModePlatformCollect, SettlementCurrency: "CNY", SaleAmount: money.FromDecimal(sale), PaymentEvidenceIssue: "refund_verify", RefundRef: "rf_10"}
+	snap := quefacontract.OrderSnapshot{DetailResponse: true, OrderID: upstream, MerchantOrderNo: "merchant", ProductCode: "plus", Quantity: 1, Purpose: "subscription",
+		PaymentScope: "retail", CollectionMode: quefadomain.CollectionModePlatformCollect, Currency: "CNY", SaleAmount: &sale, SupplyAmount: &supply,
+		MerchantMargin: &margin, PaymentStatus: "paid", ExpiresAt: &now, PaidAt: &now, PriceAdjustmentAmount: &adjustment}
+	if recordPaymentEvidence(&o, &snap, now) || o.PaymentEvidenceIssue == "" {
+		t.Fatal("missing receipt was accepted")
+	}
+	snap.RefundEvidence = &quefacontract.RefundEvidence{Receipt: "rf_10", Kind: "price_adjustment", Amount: adjustment}
+	if !recordPaymentEvidence(&o, &snap, now) || o.PaymentEvidenceIssue != "" || o.UpstreamMerchantMargin == nil || !o.UpstreamMerchantMargin.Equal(margin) {
+		t.Fatal("pure adjustment changed earned margin")
+	}
+	snap.RefundEvidence.Kind = "partial"
+	snap.PaymentStatus = "partially_refunded"
+	if recordPaymentEvidence(&o, &snap, now) || o.PaymentEvidenceIssue != "ordinary_refund" {
+		t.Fatal("ordinary refund retained eligibility")
+	}
+}
+
 func TestProcurementRefundedDoesNotTriggerBuyerRefund(t *testing.T) {
 	gw := &stubGateway{}
 	store, _, _, ordSvc := setupAppTest(t, gw)

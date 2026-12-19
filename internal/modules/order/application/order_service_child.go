@@ -55,6 +55,14 @@ func (s *OrderService) cancelOrderWithChildren(order *orderdomain.Order, rollbac
 		if err := checkCancellationPayment(tx, locked.ID); err != nil {
 			return err
 		}
+		if locked.GroupBuy {
+			// The gateway guard ran outside this transaction. Recheck after acquiring
+			// the parent lock so a concurrent dispatch cannot release its own wallet hold.
+			if blocked, err := tx.GroupBuyDispatchPending(locked.ID); err != nil || blocked {
+				return errPaymentUnderReview
+			}
+			order.WalletPaidAmount = locked.WalletPaidAmount
+		}
 		updates := map[string]interface{}{
 			"canceled_at": now,
 			"updated_at":  now,

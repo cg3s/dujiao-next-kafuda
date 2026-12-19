@@ -11,12 +11,69 @@ import (
 	"github.com/dujiao-next/internal/logger"
 	"github.com/dujiao-next/internal/shared/jsonmap"
 
+	groupbuy "github.com/dujiao-next/internal/modules/groupbuy/contract"
 	orderapp "github.com/dujiao-next/internal/modules/order/application"
+	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
 	paymentcontract "github.com/dujiao-next/internal/modules/payment/contract"
 	paymentdomain "github.com/dujiao-next/internal/modules/payment/domain"
+	quefa "github.com/dujiao-next/internal/modules/quefa/contract"
 	walletcontract "github.com/dujiao-next/internal/modules/wallet/contract"
 	walletdomain "github.com/dujiao-next/internal/modules/wallet/domain"
 )
+
+func (s *PaymentService) SetGroupBuy(checkout groupbuy.Checkout) { s.groupBuy = checkout }
+
+// FrozenPayment reads existing payment constraints without creating an attempt.
+// The latest-payment endpoint and the order page must not re-expose an obsolete QR code.
+func (s *PaymentService) FrozenPayment(order *orderdomain.Order) *groupbuy.Frozen {
+	if order == nil || !order.GroupBuy {
+		return nil
+	}
+	blocked := &groupbuy.Frozen{Verifying: true}
+	if s.groupBuy == nil {
+		return blocked
+	}
+	frozen, err := s.groupBuy.Frozen(nil, order.ID)
+	if err != nil || frozen == nil {
+		return blocked
+	}
+	if frozen.PaymentID == 0 || order.Status != constants.OrderStatusPendingPayment {
+		return frozen
+	}
+	p, err := s.paymentRepo.GetLatestPendingByOrderChannel(order.ID, frozen.ChannelID, time.Now())
+	if err != nil || !matchingFrozenPayment(order, frozen, p) {
+		frozen.Verifying = true
+		return frozen
+	}
+	channel, err := s.channelRepo.GetByID(frozen.ChannelID)
+	if err != nil || channel == nil || !channel.IsActive || channel.ProviderType != p.ProviderType ||
+		channel.ChannelType != p.ChannelType || validateOrderChannelEligibility(*channel, order) != nil ||
+		validatePaymentAmountForChannel(frozen.Online.Decimal, channel) != nil ||
+		(frozen.Mode == "platform_collect") != (p.ProviderType == constants.PaymentProviderQuefa) {
+		frozen.Verifying = true
+	}
+	if frozen.Mode == "platform_collect" && !frozen.Verifying {
+		if !channel.FeeRate.IsZero() || !channel.FixedFee.IsZero() || s.paymentRepo.WithinTransaction(func(tx paymentcontract.Transaction) error {
+			record, err := tx.Quefa().GetOrderByParentOrderID(order.ID)
+			if err != nil || !quefa.CanReusePayment(record, frozen.Online, time.Now()) {
+				return groupbuy.ErrVerifying
+			}
+			return nil
+		}) != nil {
+			frozen.Verifying = true
+		}
+	}
+	return frozen
+}
+
+func matchingFrozenPayment(o *orderdomain.Order, f *groupbuy.Frozen, p *paymentdomain.Payment) bool {
+	return p != nil && p.ID == f.PaymentID && p.OrderID == o.ID && p.ChannelID == f.ChannelID &&
+		p.Status == constants.PaymentStatusPending && hasProviderResult(p) &&
+		(p.ExpiredAt == nil || p.ExpiredAt.After(time.Now())) &&
+		p.FeeAmount.Equal(f.Fee.Decimal) && o.WalletPaidAmount.Equal(f.Wallet.Decimal) &&
+		o.OnlinePaidAmount.Equal(f.Online.Decimal) && o.TotalAmount.Equal(f.Online.Add(f.Wallet.Decimal)) &&
+		paymentCoveredOrderAmount(p, p.Amount.Decimal).Equal(f.Online.Decimal)
+}
 
 // CapturePaymentInput 捕获支付输入。
 type CapturePaymentInput struct {

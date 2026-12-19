@@ -181,6 +181,7 @@ func respondTelegramLoginSuccess(c *gin.Context, h *UserTelegramHandler, res *Au
 		return
 	}
 	h.recordLogin(c, res.User.Email, res.User.ID, constants.LoginLogStatusSuccess, "", constants.LoginLogSourceTelegram)
+	c.Set("registered_user_id", res.User.ID)
 	response.Success(c, gin.H{
 		"requires_totp": false,
 		"user":          userpresenter.NewUserAuthBriefResp(res.User),

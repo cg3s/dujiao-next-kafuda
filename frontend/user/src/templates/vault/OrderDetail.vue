@@ -74,6 +74,7 @@
         @refresh="refreshHostedRechargeStatus"
       />
 
+      <GroupOrderCard v-if="!adminAssist" :order="order" class="mb-[18px]" />
       <OrderReviews v-if="!adminAssist" :order="order" class="mb-[18px]"
         :support="ticketAction?.available ? ticketAction.start : undefined" />
 
@@ -89,6 +90,7 @@
 
 <script setup lang="ts">
 import { useTemplateRef } from 'vue'
+import GroupOrderCard from '@/components/groupBuy/GroupOrderCard.vue'
 import OrderReviews from '@/components/review/OrderReviews.vue'
 import OrderRefundAction from '@/components/OrderRefundAction.vue'
 import OrderTicketAction from '@/components/ticket/OrderTicketAction.vue'

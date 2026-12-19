@@ -295,6 +295,7 @@
           <ProfilePanel v-else-if="currentSection === 'profile'" />
           <SecurityPanel v-else-if="currentSection === 'security'" />
           <OrdersPanel v-else-if="currentSection === 'orders'" />
+          <GroupBuysPanel v-else-if="currentSection === 'groupBuys'" />
           <TicketsPanel v-else-if="currentSection === 'tickets'" />
           <WalletPanel v-else-if="currentSection === 'wallet'" />
           <AffiliatePanel v-else-if="currentSection === 'affiliate'" />
@@ -326,6 +327,7 @@ import { Button } from '@/components/ui/button'
 import EnterprisePanel from '../../views/personal/EnterprisePanel.vue'
 import ProfilePanel from '../../views/personal/ProfilePanel.vue'
 import SecurityPanel from '../../views/personal/SecurityPanel.vue'
+import GroupBuysPanel from '@/views/personal/GroupBuysPanel.vue'
 import OrdersPanel from '../../views/personal/OrdersPanel.vue'
 import TicketsPanel from '../../views/personal/TicketsPanel.vue'
 import WalletPanel from '../../views/personal/WalletPanel.vue'

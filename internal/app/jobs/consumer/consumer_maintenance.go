@@ -44,6 +44,10 @@ func (c *Consumer) handleNotificationDispatch(ctx context.Context, task *asynq.T
 }
 
 // handleAffiliateOrderPaid 重试支付后失败的佣金创建；返回错误交由队列按退避重试。
+func (c *Consumer) handleGroupBuyMaintenance(_ context.Context, _ *asynq.Task) error {
+	return c.GroupBuy.Store.Tick(time.Now().UTC())
+}
+
 func (c *Consumer) handleAffiliateOrderPaid(_ context.Context, task *asynq.Task) error {
 	if c == nil || task == nil || c.AffiliateService == nil {
 		return nil

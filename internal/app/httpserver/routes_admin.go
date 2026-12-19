@@ -243,6 +243,9 @@ func registerAdminRoutes(
 	if c.Tickets != nil && c.Tickets.Handler != nil {
 		tickethttp.RegisterAdminRoutes(authorized, c.Tickets.Handler)
 	}
+	if c.GroupBuy != nil && c.GroupBuy.Handler != nil {
+		c.GroupBuy.Handler.Admin(authorized)
+	}
 	if c.Reviews != nil && c.Reviews.Handler != nil {
 		reviewhttp.RegisterAdminRoutes(authorized, c.Reviews.Handler)
 	}

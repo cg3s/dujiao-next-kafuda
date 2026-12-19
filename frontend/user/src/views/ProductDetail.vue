@@ -174,6 +174,7 @@
 
             <!-- 购买按钮：小屏滚出视野后由底部固定条接管 -->
             <div ref="purchaseActionsRef" class="mt-6 space-y-3">
+              <GroupOfferHint v-if="canPurchase && quantity === 1" :product-id="product.id" :sku-id="selectedSkuId" />
               <p v-if="isDirect" class="text-sm leading-relaxed text-muted-foreground">{{ t(isHostedRecharge ? 'hostedRecharge.notice' : 'directPurchase.notice') }}</p>
               <Alert v-if="cannotPurchaseReason" variant="destructive">
                 <AlertDescription class="font-semibold">{{ cannotPurchaseReason }}</AlertDescription>
@@ -286,6 +287,7 @@
 </template>
 
 <script setup lang="ts">
+import GroupOfferHint from '@/components/groupBuy/GroupOfferHint.vue'
 import ProductReviews from '@/components/review/ProductReviews.vue'
 import { computed, ref, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'

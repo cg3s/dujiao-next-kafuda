@@ -231,6 +231,7 @@ func (h *UserGoogleHandler) respondGoogleLoginResult(c *gin.Context, result *Aut
 		return
 	}
 	h.recordLogin(c, result.User.Email, result.User.ID, constants.LoginLogStatusSuccess, "")
+	c.Set("registered_user_id", result.User.ID)
 	response.Success(c, gin.H{
 		"requires_totp": false,
 		"user":          userpresenter.NewUserAuthBriefResp(result.User),

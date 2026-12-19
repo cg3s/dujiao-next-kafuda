@@ -18,6 +18,7 @@ type Store interface {
 	Language(botID, chatID int64) (string, error)
 	SetLanguage(botID, chatID int64, lang string) error
 	Subscribe(sub domain.Subscription) error
+	Subscriptions(botID int64, userID uint) ([]domain.Subscription, error)
 	Forget(botID, chatID int64) error
 	Due(botID, now int64, limit int) ([]domain.Subscription, error)
 	Reschedule(sub domain.Subscription) error

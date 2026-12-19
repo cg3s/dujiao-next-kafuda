@@ -2,6 +2,7 @@ package contract
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	quefadomain "github.com/dujiao-next/internal/modules/quefa/domain"
@@ -10,6 +11,7 @@ import (
 
 // CheckoutInput carries immutable Quefa snapshot fields persisted inside the order creation transaction.
 type CheckoutInput struct {
+	GroupBuy           bool
 	OrderID            uint
 	ParentOrderID      uint
 	ProductID          uint
@@ -26,6 +28,38 @@ type CheckoutInput struct {
 // CheckoutRepository is passed into order creation transactions to atomically persist quefa_orders.
 type CheckoutRepository interface {
 	CreateCheckout(input CheckoutInput) error
+}
+
+// FreezePlatformDispatch writes the exact immutable Quefa create request under the
+// same parent-order lock as the payment attempt and wallet reservation.
+func FreezePlatformDispatch(tx Transaction, parentID uint, amount money.Amount, now time.Time) error {
+	r, err := tx.GetOrderByParentOrderIDForUpdate(parentID)
+	if err != nil {
+		return err
+	}
+	if r == nil || !r.GroupBuy || r.CollectionMode != quefadomain.CollectionModePlatformCollect ||
+		r.FirstDispatchAt != nil || r.CreateDispatched || r.UpstreamOrderID != nil ||
+		r.Stage != quefadomain.StageWaitingPayment || !amount.IsPositive() || amount.LessThan(r.CostFloorAmount.Decimal) {
+		return quefadomain.ErrInvalidOrderSnapshot
+	}
+	raw, err := json.Marshal(CreateOrderRequest{
+		MerchantOrderNo: r.MerchantOrderNo, ProductCode: r.ProductCode, Quantity: 1,
+		SaleAmount: amount.StringFixed(2), CollectionMode: r.CollectionMode, DeliveryMode: r.DeliveryMode,
+	})
+	if err != nil {
+		return err
+	}
+	r.FirstDispatchAt, r.SaleAmount, r.UpdatedAt = &now, amount, now
+	r.IdempotencyKey, r.CreateRequestSnapshot = "quefa-order-"+r.MerchantOrderNo, string(raw)
+	return tx.SaveOrder(r)
+}
+
+// CanReusePayment checks the original upstream order and the payment code independently.
+func CanReusePayment(r *quefadomain.Order, amount money.Amount, now time.Time) bool {
+	return r != nil && r.CreateDispatched && r.Stage == quefadomain.StageWaitingPayment &&
+		r.UpstreamOrderID != nil && *r.UpstreamOrderID != "" && r.SaleAmount.Equal(amount.Decimal) &&
+		r.UpstreamExpiresAt != nil && r.UpstreamExpiresAt.After(now) && r.PaymentEvidenceIssue == "" &&
+		(r.PayExpiresAt == nil || r.PayExpiresAt.After(now))
 }
 
 // SettingStore persists encrypted Quefa global configuration.

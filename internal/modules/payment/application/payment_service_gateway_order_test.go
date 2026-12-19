@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	groupbuy "github.com/dujiao-next/internal/modules/groupbuy/contract"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -1445,6 +1446,91 @@ func (g scriptedGateway) CreatePayment(_ context.Context, _ jsonmap.JSON, input 
 
 var errScriptedGatewayDown = errors.New("gateway 502")
 
+type checkoutPaymentProbe struct {
+	groupbuy.Checkout
+	frozen groupbuy.Frozen
+}
+
+func (p *checkoutPaymentProbe) Frozen(_ any, _ uint) (*groupbuy.Frozen, error) {
+	copy := p.frozen
+	return &copy, nil
+}
+
+func (p *checkoutPaymentProbe) Dispatch(raw any, orderID, paymentID uint, _ time.Time) error {
+	tx, ok := raw.(*gorm.DB)
+	if !ok || tx == nil || p.frozen.PaymentID != 0 {
+		return groupbuy.ErrVerifying
+	}
+	var attempt paymentdomain.Payment
+	if err := tx.Where("id=? AND order_id=?", paymentID, orderID).First(&attempt).Error; err != nil {
+		return err
+	}
+	p.frozen.PaymentID = paymentID
+	return nil
+}
+
+func TestGroupBuyPaymentFreezesOneAttempt(t *testing.T) {
+	for _, scenario := range []string{"reuse", "timeout", "insufficient", "wallet"} {
+		t.Run(scenario, func(t *testing.T) {
+			balance := int64(50)
+			if scenario == "insufficient" {
+				balance = 4
+			}
+			svc, db, o, ch := setupCreateRaceFixture(t, balance, func(paymentcontract.GatewayCreateInput) error {
+				if scenario == "timeout" {
+					return errScriptedGatewayDown
+				}
+				return nil
+			})
+			if err := db.Model(o).Update("group_buy", true).Error; err != nil {
+				t.Fatal(err)
+			}
+			probe := &checkoutPaymentProbe{frozen: groupbuy.Frozen{Mode: "agent_collect", ChannelID: ch.ID, UseBalance: true, Wallet: money.FromDecimal(decimal.NewFromInt(5)), Online: money.FromDecimal(decimal.NewFromInt(45))}}
+			if scenario == "wallet" {
+				probe.frozen.ChannelID = 0
+				probe.frozen.Wallet = money.FromDecimal(decimal.NewFromInt(50))
+				probe.frozen.Online = money.FromDecimal(decimal.Zero)
+			}
+			svc.SetGroupBuy(probe)
+			request := CreatePaymentInput{OrderID: o.ID, ChannelID: probe.frozen.ChannelID, UseBalance: true, Context: context.Background()}
+			changed := request
+			changed.UseBalance = false
+			if _, err := svc.CreatePayment(changed); !errors.Is(err, groupbuy.ErrRequote) {
+				t.Fatalf("changed balance accepted: %v", err)
+			}
+			out, err := svc.CreatePayment(request)
+			if scenario == "wallet" {
+				if err != nil || !out.OrderPaid || probe.frozen.PaymentID == 0 {
+					t.Fatalf("wallet result=%+v err=%v", out, err)
+				}
+				return
+			}
+			if scenario == "insufficient" {
+				if err == nil {
+					t.Fatal("changed wallet balance accepted")
+				}
+				_, a, rows, _ := loadRaceState(t, db, o.ID)
+				if len(rows) != 0 || !a.Balance.Equal(decimal.NewFromInt(4)) {
+					t.Fatal("mismatch charged wallet or left a payment")
+				}
+				return
+			}
+			retry, retryErr := svc.CreatePayment(request)
+			if scenario == "timeout" {
+				if !errors.Is(err, groupbuy.ErrVerifying) || !errors.Is(retryErr, groupbuy.ErrVerifying) {
+					t.Fatalf("errors %v / %v", err, retryErr)
+				}
+			} else if err != nil || retryErr != nil || out.Payment.ID != retry.Payment.ID {
+				t.Fatalf("original entry not reused %v / %v", err, retryErr)
+			}
+			_, account, rows, refunds := loadRaceState(t, db, o.ID)
+			if !account.Balance.Equal(decimal.NewFromInt(45)) || len(rows) != 1 || rows[0].ID != probe.frozen.PaymentID || refunds != 0 {
+				t.Fatalf("wallet=%s attempts=%d refunds=%d", account.Balance, len(rows), refunds)
+			}
+		})
+	}
+}
+
 func setupCreateRaceFixture(t *testing.T, balance int64, steps ...func(paymentcontract.GatewayCreateInput) error) (*PaymentService, *gorm.DB, *orderdomain.Order, *paymentdomain.PaymentChannel) {
 	t.Helper()
 	svc, db := setupPaymentServiceWalletTest(t)
@@ -1788,6 +1874,21 @@ func TestGetAllowedChannelIDsForOrderIsolatesQuefaChannels(t *testing.T) {
 	gotAgent := svc.GetAllowedChannelIDsForOrder(quefaItem)
 	if len(gotAgent) != 1 || gotAgent[0] != normalCh.ID {
 		t.Fatalf("agent_collect quefa order expected [%d], got %v", normalCh.ID, gotAgent)
+	}
+	if err := db.Exec("CREATE TABLE quefa_orders (id INTEGER PRIMARY KEY, order_id INTEGER UNIQUE, collection_mode TEXT NOT NULL)").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("INSERT INTO quefa_orders(order_id,collection_mode) VALUES (1, 'platform_collect'),(2, 'agent_collect')").Error; err != nil {
+		t.Fatal(err)
+	}
+	quefaItem[0].OrderID = 1
+	if actual := svc.GetAllowedChannelIDsForOrder(quefaItem); len(actual) != 1 || actual[0] != quefaCh.ID {
+		t.Fatalf("switched to merchant mode changed an existing platform order: %v", actual)
+	}
+	mode = "platform_collect"
+	quefaItem[0].OrderID = 2
+	if actual := svc.GetAllowedChannelIDsForOrder(quefaItem); len(actual) != 1 || actual[0] != normalCh.ID {
+		t.Fatalf("switched to platform mode changed an existing merchant order: %v", actual)
 	}
 
 	// Wallet recharge excludes quefaCh

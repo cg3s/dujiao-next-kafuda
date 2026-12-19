@@ -4,6 +4,7 @@ import (
 	"github.com/dujiao-next/internal/authz"
 	avanfinitywiring "github.com/dujiao-next/internal/bootstrap/avanfinity"
 	enterprisewiring "github.com/dujiao-next/internal/bootstrap/enterprise"
+	groupbuywiring "github.com/dujiao-next/internal/bootstrap/groupbuy"
 	kafudawiring "github.com/dujiao-next/internal/bootstrap/kafudagpt"
 	lotterywiring "github.com/dujiao-next/internal/bootstrap/lottery"
 	quefawiring "github.com/dujiao-next/internal/bootstrap/quefa"
@@ -104,6 +105,7 @@ type Container struct {
 	Enterprise    *enterprisewiring.Module
 	Lottery       *lotterywiring.Module
 	Reviews       *reviewwiring.Module
+	GroupBuy      *groupbuywiring.Module
 	Tickets       *ticketwiring.Module
 	ShopBot       *shopbot.Service
 	VCard         *vcardwiring.Module

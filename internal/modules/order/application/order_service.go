@@ -1,7 +1,11 @@
 package application
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -13,6 +17,7 @@ import (
 	couponcontract "github.com/dujiao-next/internal/modules/coupon/contract"
 	coupondomain "github.com/dujiao-next/internal/modules/coupon/domain"
 	enterprisecontract "github.com/dujiao-next/internal/modules/enterprise/contract"
+	groupbuy "github.com/dujiao-next/internal/modules/groupbuy/contract"
 	usercontract "github.com/dujiao-next/internal/modules/identity/user/contract"
 	kafudacontract "github.com/dujiao-next/internal/modules/kafudagpt/contract"
 	memberlevelapp "github.com/dujiao-next/internal/modules/memberlevel/application"
@@ -39,6 +44,7 @@ import (
 
 // OrderService 订单服务
 type OrderService struct {
+	groupBuy                groupbuy.Checkout
 	directCatalog           kafudacontract.CommercePolicy
 	avanfinityCatalog       avanfinitycontract.CommercePolicy
 	quefaCatalog            quefacontract.CommercePolicy
@@ -64,6 +70,8 @@ type OrderService struct {
 	quefaLazyExpireHook     func(parentOrderID uint) bool
 	expireMinutes           int
 }
+
+func (s *OrderService) SetGroupBuy(checkout groupbuy.Checkout) { s.groupBuy = checkout }
 
 // SetQuefaCancelHooks injects upstream verification for Quefa cancel/expire and non-blocking lazy-expire.
 func (s *OrderService) SetQuefaCancelHooks(canClose func(parentOrderID uint) bool, deferLazyExpire func(parentOrderID uint) bool) {
@@ -176,6 +184,7 @@ func NewOrderService(opts OrderServiceOptions) *OrderService {
 
 // CreateOrderInput 创建订单输入
 type CreateOrderInput struct {
+	GroupBuy groupbuy.Selection
 	// StorefrontRequest is set by main-site adapters, never request JSON.
 	StorefrontRequest   bool `json:"-"`
 	UserID              uint
@@ -281,6 +290,7 @@ func (s *OrderService) CreateOrder(input CreateOrderInput) (*orderdomain.Order, 
 		return nil, ErrInvalidOrderItem
 	}
 	return s.createOrder(orderCreateParams{
+		GroupBuy:            input.GroupBuy,
 		StorefrontRequest:   input.StorefrontRequest,
 		UserID:              input.UserID,
 		Tenant:              input.Tenant,
@@ -330,6 +340,7 @@ func (s *OrderService) CreateGuestOrder(input CreateGuestOrderInput) (*orderdoma
 }
 
 type orderCreateParams struct {
+	GroupBuy                 groupbuy.Selection
 	StorefrontRequest        bool
 	UserID                   uint
 	GuestEmail               string
@@ -357,6 +368,7 @@ type orderCreateParams struct {
 
 // OrderPreview 订单金额预览
 type OrderPreview struct {
+	GroupBuy                 *groupbuy.Quote    `json:"group_buy,omitempty"`
 	Currency                 string             `json:"currency"`
 	OriginalAmount           money.Amount       `json:"original_amount"`
 	MemberDiscountAmount     money.Amount       `json:"member_discount_amount"`
@@ -415,6 +427,7 @@ func (s *OrderService) PreviewOrder(input CreateOrderInput) (*OrderPreview, erro
 		return nil, ErrInvalidOrderItem
 	}
 	params := orderCreateParams{
+		GroupBuy:            input.GroupBuy,
 		StorefrontRequest:   input.StorefrontRequest,
 		UserID:              input.UserID,
 		Tenant:              input.Tenant,
@@ -427,6 +440,9 @@ func (s *OrderService) PreviewOrder(input CreateOrderInput) (*OrderPreview, erro
 		InvoiceRequested:    input.InvoiceRequested,
 		InvoiceInfo:         input.InvoiceInfo,
 		SkipManualFormCheck: true,
+	}
+	if params.GroupBuy.Requested() && (!s.validGroupBuy(params) || params.GroupBuy.QuoteID != "" || params.GroupBuy.Confirmed) {
+		return nil, groupbuy.ErrRequote
 	}
 	if err := s.checkOrderRisk(&params, false); err != nil {
 		return nil, err
@@ -477,6 +493,24 @@ func (s *OrderService) previewOrder(input orderCreateParams) (*OrderPreview, err
 		return nil, err
 	}
 	finalTotal := normalizeOrderAmount(result.TotalAmount.Add(invoice.FeeAmount))
+	var quote *groupbuy.Quote
+	if input.GroupBuy.Requested() {
+		var affiliateID *uint
+		if s.affiliateSvc != nil {
+			affiliateID, _, err = s.affiliateSvc.ResolveOrderAffiliateSnapshot(input.UserID, affiliatedomain.NormalizeCode(input.AffiliateCode), strings.TrimSpace(input.AffiliateVisitorKey))
+			if err != nil {
+				return nil, err
+			}
+		}
+		pricing, err := s.groupBuyPricing(input, result, finalTotal, affiliateID)
+		if err != nil {
+			return nil, err
+		}
+		quote, err = s.groupBuy.Preview(pricing)
+		if err != nil || quote == nil {
+			return nil, groupbuy.ErrRequote
+		}
+	}
 	items := make([]OrderPreviewItem, 0, len(result.Plans))
 	for _, plan := range result.Plans {
 		item := plan.Item
@@ -500,6 +534,7 @@ func (s *OrderService) previewOrder(input orderCreateParams) (*OrderPreview, err
 		})
 	}
 	return &OrderPreview{
+		GroupBuy:                 quote,
 		Currency:                 result.Currency,
 		OriginalAmount:           money.FromDecimal(result.OriginalAmount),
 		MemberDiscountAmount:     money.FromDecimal(result.MemberDiscountAmount),
@@ -516,7 +551,94 @@ func (s *OrderService) previewOrder(input orderCreateParams) (*OrderPreview, err
 	}, nil
 }
 
+func (s *OrderService) validGroupBuy(in orderCreateParams) bool {
+	return s.groupBuy != nil && in.StorefrontRequest && in.UserID > 0 && !in.IsGuest &&
+		in.Tenant.IsMain && in.Tenant.ResellerID == nil && !in.Tenant.Unavailable &&
+		!in.SkipRiskControl && !in.SkipIPRiskControl && len(in.Items) == 1 && in.Items[0].Quantity == 1 &&
+		strings.TrimSpace(in.GroupBuy.Intent) != "" && len(in.GroupBuy.Intent) <= 128
+}
+
+func (s *OrderService) createdGroupBuy(in orderCreateParams) (*orderdomain.Order, error) {
+	id, err := s.groupBuy.FindCreated(in.UserID, in.GroupBuy)
+	if err != nil {
+		return nil, groupbuy.ErrRequote
+	}
+	if id == 0 {
+		return nil, nil
+	}
+	order, err := s.orderStore.GetByIDAndUser(id, in.UserID)
+	if err != nil || order == nil || !order.GroupBuy || order.ParentID != nil || order.ResellerID != nil {
+		return nil, groupbuy.ErrRequote
+	}
+	FillOrderItemsFromChildren(order)
+	return order, nil
+}
+
+func (s *OrderService) groupBuyPricing(input orderCreateParams, result *orderBuildResult, total decimal.Decimal, affiliateID *uint) (groupbuy.Pricing, error) {
+	var p groupbuy.Pricing
+	if len(result.Plans) != 1 || !total.IsPositive() {
+		return p, groupbuy.ErrRequote
+	}
+	plan := result.Plans[0]
+	item := plan.Item
+	if plan.Product == nil {
+		return p, groupbuy.ErrRequote
+	}
+	if allowed := productdomain.DecodePaymentChannelIDs(plan.Product.PaymentChannelIDs); input.GroupBuy.ChannelID != 0 && len(allowed) > 0 && !slices.Contains(allowed, input.GroupBuy.ChannelID) {
+		return p, groupbuy.ErrRequote
+	}
+	p = groupbuy.Pricing{
+		Selection: input.GroupBuy, UserID: input.UserID, ProductID: item.ProductID, SKUID: item.SKUID,
+		Mode: "agent_collect", Currency: result.Currency, FulfillmentType: item.FulfillmentType,
+		Goods: money.FromDecimal(item.TotalPrice.Sub(item.CouponDiscount.Decimal)), Total: money.FromDecimal(total),
+		Cost: item.CostPrice, AffiliateProfileID: affiliateID, MemberLevelID: result.MemberLevelID,
+		HasDiscount: result.AppliedCoupon != nil || result.MemberDiscountAmount.IsPositive() ||
+			result.EnterpriseDiscountAmount.IsPositive() || result.PromotionDiscountAmount.IsPositive() || result.WholesaleDiscountAmount.IsPositive(),
+	}
+	if s.settingService != nil {
+		p.CustomerFeeEnabled = s.settingService.GetPaymentFeeConfig().CustomerFeeEnabled
+	}
+	switch item.FulfillmentType {
+	case constants.FulfillmentTypeQuefaHosted:
+		if plan.QuefaTerms == nil {
+			return p, groupbuy.ErrRequote
+		}
+		p.Mode = plan.QuefaTerms.CollectionMode
+		p.Floor = money.FromDecimal(plan.QuefaTerms.CostFloor)
+	case constants.FulfillmentTypeKafudaGPT, constants.FulfillmentTypeAvanfinity:
+		if plan.SKU == nil || plan.SKU.DirectPaymentEstimate.IsNegative() {
+			return p, groupbuy.ErrRequote
+		}
+		// Match the net cost written on the order item, excluding the estimated channel fee.
+		p.Cost = money.FromDecimal(item.CostPrice.Sub(plan.SKU.DirectPaymentEstimate.Decimal))
+	default:
+		return p, groupbuy.ErrRequote
+	}
+	if item.Quantity != 1 || p.Cost.IsNegative() || !p.Goods.IsPositive() {
+		return p, groupbuy.ErrRequote
+	}
+	return p, nil
+}
+
 func (s *OrderService) createOrder(input orderCreateParams) (*orderdomain.Order, error) {
+	if input.GroupBuy.Requested() {
+		sel := &input.GroupBuy
+		if !s.validGroupBuy(input) || !sel.Confirmed || strings.TrimSpace(sel.QuoteID) == "" || len(sel.QuoteID) > 128 ||
+			sel.IdempotencyKey == "" || len(sel.IdempotencyKey) > 128 {
+			return nil, groupbuy.ErrRequote
+		}
+		// Exclude transient request context (IP, server risk state) and never store the raw body.
+		raw, err := json.Marshal([]any{*sel, input.Items, input.CouponCode, input.AffiliateCode, input.AffiliateVisitorKey,
+			input.ManualFormData, input.InvoiceRequested, input.InvoiceInfo})
+		if err != nil {
+			return nil, groupbuy.ErrRequote
+		}
+		hash := sha256.Sum256(raw)
+		sel.Fingerprint = hex.EncodeToString(hash[:])
+		if order, err := s.createdGroupBuy(input); err != nil || order != nil {
+			return order, err
+		}
+	}
 	if s.queueClient == nil || !s.queueClient.Enabled() {
 		return nil, ErrQueueUnavailable
 	}
@@ -584,6 +706,13 @@ func (s *OrderService) createOrder(input orderCreateParams) (*orderdomain.Order,
 	if len(input.Items) == 0 {
 		return nil, ErrInvalidOrderItem
 	}
+	var pricing groupbuy.Pricing
+	if input.GroupBuy.Requested() {
+		pricing, err = s.groupBuyPricing(input, result, result.TotalAmount, affiliateProfileID)
+		if err != nil {
+			return nil, err
+		}
+	}
 	if s.productSKURepo == nil {
 		return nil, ErrProductSKUInvalid
 	}
@@ -603,6 +732,7 @@ func (s *OrderService) createOrder(input orderCreateParams) (*orderdomain.Order,
 	now := time.Now()
 	expiresAt := now.Add(time.Duration(expireMinutes) * time.Minute)
 	order := &orderdomain.Order{
+		GroupBuy:                 input.GroupBuy.Requested(),
 		OrderNo:                  generateOrderNo(),
 		UserID:                   input.UserID,
 		GuestEmail:               input.GuestEmail,
@@ -649,6 +779,7 @@ func (s *OrderService) createOrder(input orderCreateParams) (*orderdomain.Order,
 		order.CouponID = &result.AppliedCoupon.ID
 	}
 
+	var groupBuyChildID uint
 	err = s.orderStore.WithinTransaction(func(tx ordercontract.Transaction) error {
 		orderStore := tx.Orders()
 		productSKURepo := tx.ProductSKUs()
@@ -667,6 +798,11 @@ func (s *OrderService) createOrder(input orderCreateParams) (*orderdomain.Order,
 			}
 			if product == nil || !product.IsActive || productdomain.NormalizeFulfillmentType(product.FulfillmentType) != plan.Item.FulfillmentType {
 				return ErrProductNotAvailable
+			}
+			if order.GroupBuy && pricing.ChannelID != 0 {
+				if allowed := productdomain.DecodePaymentChannelIDs(product.PaymentChannelIDs); len(allowed) > 0 && !slices.Contains(allowed, pricing.ChannelID) {
+					return groupbuy.ErrRequote
+				}
 			}
 			if invoice.Requested && !product.AllowsInvoice() {
 				return ErrProductInvoiceDisabled
@@ -763,6 +899,9 @@ func (s *OrderService) createOrder(input orderCreateParams) (*orderdomain.Order,
 			if err := orderStore.Create(childOrder, items); err != nil {
 				return err
 			}
+			if order.GroupBuy {
+				groupBuyChildID = childOrder.ID
+			}
 			if len(items) > 0 {
 				result.Plans[idx].Item = items[0]
 				plan.Item = items[0]
@@ -808,6 +947,7 @@ func (s *OrderService) createOrder(input orderCreateParams) (*orderdomain.Order,
 			if plan.Item.FulfillmentType == constants.FulfillmentTypeQuefaHosted && plan.QuefaTerms != nil {
 				terms := plan.QuefaTerms
 				qInput := quefacontract.CheckoutInput{
+					GroupBuy:           order.GroupBuy,
 					OrderID:            childOrder.ID,
 					ParentOrderID:      order.ID,
 					ProductID:          plan.Item.ProductID,
@@ -901,9 +1041,24 @@ func (s *OrderService) createOrder(input orderCreateParams) (*orderdomain.Order,
 				return err
 			}
 		}
+		if order.GroupBuy {
+			if groupBuyChildID == 0 || !pricing.Cost.Equal(result.Plans[0].Item.CostPrice.Decimal) ||
+				s.groupBuy.Reserve(tx.GroupBuyTx(), pricing, order.ID, groupBuyChildID) != nil {
+				return groupbuy.ErrRequote
+			}
+		}
 		return nil
 	})
 	if err != nil {
+		if order.GroupBuy {
+			// A competing request may have committed while we waited for the product lock.
+			if existing, replayErr := s.createdGroupBuy(input); existing != nil || replayErr != nil {
+				return existing, replayErr
+			}
+			if errors.Is(err, groupbuy.ErrRequote) {
+				return nil, err
+			}
+		}
 		for _, couponErr := range []error{
 			couponcontract.ErrNotFound,
 			couponcontract.ErrUsageLimit,

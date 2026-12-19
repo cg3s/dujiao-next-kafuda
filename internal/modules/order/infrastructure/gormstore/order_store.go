@@ -920,7 +920,9 @@ func (r *Store) GetByIDForUpdateWithChildren(id uint) (*orderdomain.Order, error
 	err := r.db.Clauses(clause.Locking{Strength: "UPDATE"}).
 		Where("orders.deleted_at IS NULL").
 		Preload("Items", "deleted_at IS NULL").
-		Preload("Children", "deleted_at IS NULL").
+		Preload("Children", func(tx *gorm.DB) *gorm.DB {
+			return tx.Where("deleted_at IS NULL").Order("id ASC").Clauses(clause.Locking{Strength: "UPDATE"})
+		}).
 		Preload("Children.Items", "deleted_at IS NULL").
 		First(&order, id).Error
 	if err != nil {

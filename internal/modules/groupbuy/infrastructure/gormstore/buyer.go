@@ -1,0 +1,262 @@
+package gormstore
+
+import (
+	"crypto/hmac"
+	app "github.com/dujiao-next/internal/modules/groupbuy/application"
+	d "github.com/dujiao-next/internal/modules/groupbuy/domain"
+	"gorm.io/gorm"
+	"slices"
+	"strings"
+	"time"
+)
+
+func offer(a d.Campaign) M {
+	r := a.Rules
+	return M{"campaign_id": a.ID, "rule_version": a.RuleVersion, "name": r.Name, "names": r.Names, "poster": r.Poster, "terms": r.Terms, "mode": r.Mode, "product_id": r.ProductID, "product_slug": r.Slug, "sku_ids": r.SKUs, "leader_reward": r.Leader, "member_reward": r.Member, "invite_hours": r.InviteHours, "confirm_hours": r.ConfirmHours, "allow_public": r.Public, "tiers": r.Tiers}
+}
+func matches(c app.Command, r d.Rules) bool {
+	p, k := num(c.Query["product_id"]), num(c.Query["sku_id"])
+	return (p == 0 || r.ProductID == p) && (k == 0 || slices.Contains(r.SKUs, k))
+}
+func (s *Store) view(db *gorm.DB, c app.Command, g d.Group, a d.Campaign, flags d.Controls) (M, error) {
+	out := M{"id": g.ID, "role": "member", "count": g.Count, "size": g.Size, "expires_at": g.ExpiresAt, "confirm_at": g.ConfirmAt, "status": g.Status, "public": g.Public && flags.Public, "offer": offer(a), "reward": g.Rules.Member, "server_time": c.Now}
+	if c.User == 0 {
+		return out, nil
+	}
+	var m d.Member
+	if err := db.Where("group_id=? AND user_id=?", g.ID, c.User).Order("id DESC").Limit(1).Find(&m).Error; err != nil {
+		return nil, err
+	}
+	if m.ID == 0 {
+		var in d.Intent
+		if e := db.Where("group_id=? AND user_id=?", g.ID, c.User).Order("created_at DESC").Take(&in).Error; e != nil {
+			return nil, d.ErrUnavailable
+		}
+		if in.AcceptedAt != nil && in.OrderID == 0 && g.CanJoin(flags, c.Now) {
+			out["intent"] = in.ID
+		}
+	} else {
+		out["role"], out["order_no"], out["reward"] = m.Role, m.OrderNo, d.Yuan(m.Reward)
+		if m.Status == "released" {
+			out["status"] = "expired"
+		}
+		if m.Role == "leader" && g.CanJoin(flags, c.Now) {
+			out["share_token"] = g.ID + "." + s.sign("invite", g.ID)
+		}
+	}
+	if g.Status == "review" {
+		out["reason"] = "REVIEW_PENDING"
+	}
+	return out, nil
+}
+func (s *Store) buyer(db *gorm.DB, c app.Command) (app.Result, error) {
+	flags, e := controls(db)
+	if e != nil {
+		return fail(e)
+	}
+	switch c.Op {
+	case "offers":
+		list, e := active(db, flags, c.Now)
+		if e != nil {
+			return fail(e)
+		}
+		items := []M{}
+		for _, a := range list {
+			_, _, budget := a.Rules.Exposure()
+			if len(a.Rules.Pilot) == 0 && (a.Rules.Rollout == nil || *a.Rules.Rollout == 100) && matches(c, a.Rules) && a.Budget-a.Spent-a.Reserved >= budget {
+				items = append(items, offer(a))
+			}
+		}
+		return ok(M{"enabled": flags.Enabled && flags.Payout && !flags.Frozen, "public_enabled": flags.Public && flags.Enabled && flags.Payout && !flags.Frozen, "items": items})
+	case "public", "mine":
+		return s.list(db, c, flags)
+	case "resolve":
+		return s.resolve(db, c, flags)
+	}
+	if c.User == 0 {
+		return fail(d.ErrEligibility)
+	}
+	switch c.Op {
+	case "preferences", "preferences.update":
+		v := c.Preference
+		v.UserID = c.User
+		if c.Op == "preferences.update" {
+			e = db.Save(&v).Error
+		} else {
+			e = db.Where("user_id=?", c.User).Limit(1).Find(&v).Error
+		}
+		return app.Result{Body: v}, e
+	case "create", "eligibility":
+		return s.open(db, c, flags)
+	}
+	var g d.Group
+	var a d.Campaign
+	q := db
+	if c.Digest != "" {
+		q = lock(q)
+	}
+	if err := q.Where("id=?", c.ID).Take(&g).Error; err != nil {
+		return fail(d.ErrUnavailable)
+	}
+	if e = db.First(&a, g.CampaignID).Error; e != nil {
+		return fail(e)
+	}
+	switch c.Op {
+	case "accept":
+		if !g.CanJoin(flags, c.Now) || g.LeaderID == c.User {
+			return fail(d.ErrUnavailable)
+		}
+		var in d.Intent
+		if e := lock(db).Where("user_id=? AND group_id=?", c.User, g.ID).Order("created_at DESC").Take(&in).Error; e != nil || in.OrderID != 0 || !in.ExpiresAt.After(c.Now) {
+			return fail(d.ErrEligibility)
+		}
+		if in.AcceptedAt == nil && in.Public && (!g.Public || !flags.Public) {
+			return fail(d.ErrUnavailable)
+		}
+		if _, e := activeUser(db, c.User, true); e != nil {
+			return fail(e)
+		}
+		if e := freeUser(db, c.User); e != nil {
+			return fail(e)
+		}
+		if e := first(db, c.User, 0); e != nil {
+			return fail(e)
+		}
+		code, e := attribution(db, c, g, &in)
+		if e != nil {
+			return fail(e)
+		}
+		in.AcceptedAt = &c.Now
+		if e := db.Save(&in).Error; e != nil {
+			return fail(e)
+		}
+		return ok(M{"id": g.ID, "intent": in.ID, "offer": offer(a), "affiliate_code": code})
+	case "visibility":
+		if g.LeaderID != c.User || c.Form.Visible && (!flags.Public || !g.Rules.Public || !a.Available(flags, c.Now) || !g.Joinable(c.Now)) {
+			return fail(d.ErrEligibility)
+		}
+		if e := db.Model(&g).Update("public", c.Form.Visible).Error; e != nil {
+			return fail(e)
+		}
+	}
+	out, e := s.view(db, c, g, a, flags)
+	return app.Result{Body: out}, e
+}
+
+func (s *Store) list(db *gorm.DB, c app.Command, f d.Controls) (app.Result, error) {
+	items := []M{}
+	q := db.Model(&d.Group{})
+	if c.Op == "public" {
+		if !f.Public || !f.Enabled || f.Frozen {
+			return ok(M{"items": items, "total": 0})
+		}
+		list, e := active(db, f, c.Now)
+		if e != nil {
+			return fail(e)
+		}
+		ids := []uint{}
+		for _, a := range list {
+			if matches(c, a.Rules) && a.Rules.Public {
+				ids = append(ids, a.ID)
+			}
+		}
+		q = q.Where("public=? AND campaign_id IN ? AND status=? AND count < size AND expires_at>?", true, ids, "open", c.Now.Add(2*time.Minute)).Order("expires_at ASC, created_at ASC,id")
+	} else {
+		if c.User == 0 {
+			return fail(d.ErrEligibility)
+		}
+		q = q.Where("(id IN (?) OR id IN (?))", db.Model(&d.Member{}).Select("group_id").Where("user_id=?", c.User), db.Model(&d.Intent{}).Select("group_id").Where("user_id=?", c.User)).Order("created_at DESC")
+		if st := c.Query["status"]; st != "" {
+			q = q.Where("status=?", st)
+		}
+		if role := c.Query["role"]; role == "leader" {
+			q = q.Where("leader_id=?", c.User)
+		} else if role == "member" {
+			q = q.Where("leader_id<>?", c.User)
+		}
+	}
+	var list []d.Group
+	var total int64
+	if e := q.Count(&total).Error; e != nil {
+		return fail(e)
+	}
+	if e := q.Offset((c.Page - 1) * c.Limit).Limit(c.Limit).Find(&list).Error; e != nil {
+		return fail(e)
+	}
+	for _, g := range list {
+		var a d.Campaign
+		if e := db.First(&a, g.CampaignID).Error; e != nil {
+			return fail(e)
+		}
+		row, e := s.view(db, c, g, a, f)
+		if e != nil {
+			return fail(e)
+		}
+		items = append(items, row)
+	}
+	return ok(M{"items": items, "total": total, "enabled": f.Enabled && f.Payout && !f.Frozen})
+}
+func (s *Store) resolve(db *gorm.DB, c app.Command, f d.Controls) (app.Result, error) {
+	public := c.ID != ""
+	if c.Form.Token != "" {
+		id, sig, yes := strings.Cut(c.Form.Token, ".")
+		if !yes || s.Secret == "" || !hmac.Equal([]byte(sig), []byte(s.sign("invite", id))) {
+			return fail(d.ErrUnavailable)
+		}
+		c.ID = id
+		public = false
+	} else if c.ID == "" {
+		var in d.Intent
+		if c.Cookie == "" || db.Where("digest=?", app.Hash(c.Cookie)).Take(&in).Error != nil || !in.ExpiresAt.After(c.Now) || c.Now.Sub(in.CreatedAt) > 30*time.Minute {
+			return fail(d.ErrUnavailable)
+		}
+		c.ID = in.GroupID
+		public = in.Public
+		c.Form.Select = false
+	}
+	var g d.Group
+	var a d.Campaign
+	if db.Where("id=?", c.ID).Take(&g).Error != nil || !g.CanJoin(f, c.Now) || public && (!g.Public || !f.Public) || db.First(&a, g.CampaignID).Error != nil {
+		return fail(d.ErrUnavailable)
+	}
+	row, e := s.view(db, c, g, a, f)
+	if e != nil {
+		return fail(e)
+	}
+	out := app.Result{Body: row}
+	if c.Form.Select {
+		var prev d.Intent
+		if c.Cookie != "" && db.Where("digest=?", app.Hash(c.Cookie)).Take(&prev).Error == nil && c.Now.Sub(prev.CreatedAt) < 30*time.Minute && prev.GroupID == g.ID && prev.ExpiresAt.After(c.Now) && prev.Public == public {
+			return out, nil
+		}
+		out.Cookie = nonce() + nonce()
+		in := d.Intent{ID: nonce(), Digest: app.Hash(out.Cookie), GroupID: g.ID, CreatedAt: c.Now, ExpiresAt: g.ExpiresAt, Public: public}
+		if e := db.Create(&in).Error; e != nil {
+			return fail(e)
+		}
+	}
+	return out, nil
+}
+
+// BindRegistration runs only on successful registration or identity-provider
+// return. The auth callback supplies the account ID, never the browser.
+func (s *Store) BindRegistration(cookie string, uid uint) error {
+	if cookie == "" || uid == 0 {
+		return nil
+	}
+	return s.DB.Transaction(func(tx *gorm.DB) error {
+		var i d.Intent
+		if e := lock(tx).Where("digest=? AND user_id=0", app.Hash(cookie)).Take(&i).Error; e != nil {
+			return e
+		}
+		registered, e := activeUser(tx, uid, true)
+		if e != nil || registered.Before(i.CreatedAt) || !registered.Before(i.ExpiresAt) || !time.Now().Before(i.ExpiresAt) || time.Since(i.CreatedAt) > 30*time.Minute {
+			return d.ErrEligibility
+		}
+		var n int64
+		if e := tx.Model(&d.Intent{}).Where("user_id=?", uid).Count(&n).Error; e != nil || n > 0 {
+			return d.ErrEligibility
+		}
+		return tx.Model(&i).Update("user_id", uid).Error
+	})
+}

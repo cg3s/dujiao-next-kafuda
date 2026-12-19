@@ -137,6 +137,9 @@ func registerStorefrontRoutes(
 
 	// 用户认证接口
 	auth := storefront.Group("/auth")
+	if c.GroupBuy != nil && c.GroupBuy.Handler != nil {
+		auth.Use(c.GroupBuy.Handler.AfterRegistration)
+	}
 	{
 		userauthtransport.RegisterUserVerifyAuthRoutes(auth, userVerifyHandler, authRateLimit)
 		userauthtransport.RegisterUserRegisterAuthRoutes(auth, userLoginHandler, authRateLimit)
@@ -156,6 +159,13 @@ func registerStorefrontRoutes(
 		mainOnly := middleware.RequireMainTenant("error.forbidden")
 		rule := middleware.RateLimitRule{Prefix: loginRule.Prefix + ":self-refunds", WindowSeconds: 60, MaxRequests: 12, BlockSeconds: 60, MessageKey: "error.rate_limited"}
 		ordertransport.RegisterSelfRefundBuyer(user.Group("", mainOnly), user.Group("", mainOnly, middleware.RateLimitMiddleware(redisClient, rule, middleware.KeyByUserIDAndIP)), guestRead.Group("", mainOnly), guestWrite.Group("", mainOnly), c.OrderService, c.SelfRefunds)
+	}
+	if c.GroupBuy != nil && c.GroupBuy.Handler != nil {
+		mainOnly := middleware.RequireMainTenant("error.forbidden")
+		rule := middleware.RateLimitRule{Prefix: loginRule.Prefix + ":groupbuy:public", WindowSeconds: 60, MaxRequests: 60, BlockSeconds: 60, MessageKey: "error.rate_limited"}
+		pub := public.Group("", mainOnly, middleware.RateLimitMiddleware(redisClient, rule, middleware.KeyByIP))
+		rule.Prefix = loginRule.Prefix + ":groupbuy:member"
+		c.GroupBuy.Handler.Storefront(pub, user.Group("", mainOnly, middleware.RateLimitMiddleware(redisClient, rule, middleware.KeyByUserIDAndIP)))
 	}
 	if c.Reviews != nil && c.Reviews.Handler != nil {
 		mainOnly := middleware.RequireMainTenant("error.forbidden")

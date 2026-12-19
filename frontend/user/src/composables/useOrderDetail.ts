@@ -184,6 +184,7 @@ export function useOrderDetail() {
           return
         }
         order.value = response.data.data
+        if (order.value?.group_buy?.verifying) order.value.payment_review_pending = true
         orderLoadFailed.value = false
         retryableFailure = false
         retries = 0

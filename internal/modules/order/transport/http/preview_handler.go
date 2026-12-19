@@ -13,6 +13,7 @@ import (
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
 	"github.com/dujiao-next/internal/modules/catalog/product/manualform"
 	couponcontract "github.com/dujiao-next/internal/modules/coupon/contract"
+	groupbuy "github.com/dujiao-next/internal/modules/groupbuy/contract"
 	promotioncontract "github.com/dujiao-next/internal/modules/promotion/contract"
 	resellermodule "github.com/dujiao-next/internal/modules/reseller/contract"
 	"github.com/dujiao-next/internal/platform/http/ginutil"
@@ -92,6 +93,7 @@ type OrderItemRequest struct {
 
 // CreateOrderRequest 用户订单预览/创建请求体（preview 使用）。
 type CreateOrderRequest struct {
+	groupbuy.Selection
 	Items               []OrderItemRequest      `json:"items" binding:"required"`
 	CouponCode          string                  `json:"coupon_code"`
 	AffiliateCode       string                  `json:"affiliate_code"`
@@ -104,6 +106,7 @@ type CreateOrderRequest struct {
 
 // CreateGuestOrderRequest 游客创建订单请求体。
 type CreateGuestOrderRequest struct {
+	groupbuy.Selection
 	Email               string                            `json:"email" binding:"required"`
 	OrderPassword       string                            `json:"order_password" binding:"required"`
 	Items               []OrderItemRequest                `json:"items" binding:"required"`
@@ -119,6 +122,7 @@ type CreateGuestOrderRequest struct {
 
 // PreviewGuestOrderRequest 游客订单预览请求体（预览阶段不要求已填邮箱和查单密码）。
 type PreviewGuestOrderRequest struct {
+	groupbuy.Selection
 	Email               string                  `json:"email"`
 	OrderPassword       string                  `json:"order_password"`
 	Items               []OrderItemRequest      `json:"items" binding:"required"`
@@ -140,6 +144,7 @@ type CreateOrderItem struct {
 
 // CreateOrderInput 用户订单预览输入。
 type CreateOrderInput struct {
+	GroupBuy            groupbuy.Selection
 	UserID              uint
 	Tenant              resellermodule.TenantContext
 	Items               []CreateOrderItem
@@ -172,6 +177,7 @@ type CreateGuestOrderInput struct {
 
 // OrderPreview 订单金额预览。
 type OrderPreview struct {
+	GroupBuy                 *groupbuy.Quote    `json:"group_buy,omitempty"`
 	Currency                 string             `json:"currency"`
 	OriginalAmount           money.Amount       `json:"original_amount"`
 	MemberDiscountAmount     money.Amount       `json:"member_discount_amount"`
@@ -238,7 +244,12 @@ func (h *PreviewHandler) PreviewOrder(c *gin.Context) {
 		return
 	}
 
+	if req.Requested() && c.Query("admin_assist") != "" {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.group_buy_requote", nil)
+		return
+	}
 	preview, err := h.orders.PreviewOrder(CreateOrderInput{
+		GroupBuy:            req.Selection,
 		UserID:              uid,
 		Tenant:              tenantFromRequest(c),
 		Items:               mapOrderItems(req.Items),
@@ -265,6 +276,10 @@ func (h *PreviewHandler) PreviewGuestOrder(c *gin.Context) {
 		return
 	}
 
+	if req.Requested() {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.group_buy_requote", nil)
+		return
+	}
 	preview, err := h.orders.PreviewGuestOrder(CreateGuestOrderInput{
 		Email:               req.Email,
 		OrderPassword:       req.OrderPassword,
@@ -373,6 +388,7 @@ var guestOrderCreateExtraErrorRules = []mappedError{
 }
 
 var userOrderCommonErrorRules = []mappedError{
+	{target: groupbuy.ErrRequote, code: response.CodeBadRequest, key: "error.group_buy_requote"},
 	{target: ErrProductSKURequired, code: response.CodeBadRequest, key: "error.order_item_invalid"},
 	{target: productcontract.ErrProductSKUInvalid, code: response.CodeBadRequest, key: "error.order_item_invalid"},
 	{target: productdomain.ErrPurchaseQuantityInvalid, code: response.CodeBadRequest, key: "error.order_item_invalid"},

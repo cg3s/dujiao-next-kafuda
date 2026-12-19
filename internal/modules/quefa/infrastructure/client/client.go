@@ -323,6 +323,7 @@ func (c *Client) GetOrder(ctx context.Context, upstreamOrderID string) (*quefaco
 		return nil, &quefacontract.APIError{StatusCode: statusCode, Category: "invalid_response", Hints: hints}
 	}
 	snap.Hints = hints
+	snap.DetailResponse = true
 	return snap, nil
 }
 
@@ -634,6 +635,14 @@ func parseOrderSnapshot(raw []byte) (*quefacontract.OrderSnapshot, error) {
 	}
 
 	snap := &quefacontract.OrderSnapshot{
+		Purpose:                   readString(m, "purpose"),
+		PaymentScope:              readString(m, "payment_scope"),
+		Quantity:                  readInt(m, "quantity"),
+		SupplyAmount:              readDecimalPtr(m, "supply_amount"),
+		PriceAdjustmentAmount:     readDecimalPtr(m, "price_adjustment_amount"),
+		MerchantMargin:            readDecimalPtr(m, "merchant_margin"),
+		PaidAt:                    readTimePtr(m, "paid_at"),
+		ExpiresAt:                 readTimePtr(m, "expires_at"),
 		OrderID:                   orderID,
 		MerchantOrderNo:           readString(m, "merchant_order_no"),
 		ProductCode:               readString(m, "product_code"),
@@ -665,6 +674,23 @@ func parseOrderSnapshot(raw []byte) (*quefacontract.OrderSnapshot, error) {
 		RecoveryAction:            strings.ToLower(readString(m, "recovery_action")),
 		RefundRef:                 readString(m, "refund_ref", "refund_id"),
 		ProcurementRefundRef:      readString(m, "procurement_refund_ref"),
+	}
+	// Preserve the legacy adapters' aliases but require exact fields and cent precision
+	// before using this response as evidence for a marketing reward.
+	snap.InvalidEvidence = readString(m, "order_id") == "" || readString(m, "currency") != "CNY"
+	if _, present := m["payment_scope"]; present && snap.PaymentScope == "" {
+		snap.InvalidEvidence = true
+	}
+	if raw, present := m["paid_at"]; present && string(raw) != "null" && snap.PaidAt == nil {
+		snap.InvalidEvidence = true
+	}
+	for _, key := range []string{"sale_amount", "paid_amount", "supply_amount", "merchant_margin", "refunded_amount", "price_adjustment_amount"} {
+		if raw, present := m[key]; present && string(raw) != "null" {
+			exact, err := decimal.NewFromString(readString(m, key))
+			if err != nil || !exact.Equal(exact.Round(2)) {
+				snap.InvalidEvidence = true
+			}
+		}
 	}
 	return snap, nil
 }

@@ -6,6 +6,7 @@ import (
 
 	"github.com/dujiao-next/internal/constants"
 	fulfillmentdomain "github.com/dujiao-next/internal/modules/fulfillment/domain"
+	groupbuy "github.com/dujiao-next/internal/modules/groupbuy/contract"
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
 
 	"github.com/dujiao-next/internal/shared/jsonmap"
@@ -67,6 +68,7 @@ func NewOrderSummaryList(orders []orderdomain.Order) []OrderSummary {
 
 // OrderDetail 订单详情响应（完整字段）
 type OrderDetail struct {
+	GroupBuy                 *groupbuy.Frozen  `json:"group_buy,omitempty"`
 	ChatGPTBilling           bool              `json:"chatgpt_billing_enabled,omitempty"`
 	OrderNo                  string            `json:"order_no"`
 	GuestEmail               string            `json:"guest_email,omitempty"`

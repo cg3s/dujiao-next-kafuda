@@ -359,6 +359,7 @@
               <Alert v-if="cannotPurchaseReason" variant="destructive">
                 <AlertDescription class="font-semibold">{{ cannotPurchaseReason }}</AlertDescription>
               </Alert>
+              <GroupOfferHint v-if="canPurchase && quantity === 1" :product-id="product.id" :sku-id="selectedSkuId" />
               <Alert v-if="purchaseWarning" class="border-warning/40 text-warning">
                 <AlertDescription class="font-semibold text-warning">{{ purchaseWarning }}</AlertDescription>
               </Alert>
@@ -464,6 +465,7 @@
 </template>
 
 <script setup lang="ts">
+import GroupOfferHint from '@/components/groupBuy/GroupOfferHint.vue'
 import ProductReviews from '@/components/review/ProductReviews.vue'
 import { computed, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'

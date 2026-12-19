@@ -406,6 +406,11 @@ func (s *PaymentService) applyPaymentUpdate(payment *paymentdomain.Payment, orde
 		}
 		// 已被替代或已有更新尝试时，钱包占款归更新的尝试所有，旧链接的失败/过期回调不能退还。
 		if (status == constants.PaymentStatusFailed || status == constants.PaymentStatusExpired) && lockedOrder.Status == constants.OrderStatusPendingPayment && s.walletSvc != nil && lockedPayment.SupersededAt == nil {
+			// The code and the upstream Quefa order have separate expiry times.
+			// The verified upstream closure path releases a group order's wallet hold.
+			if lockedOrder.GroupBuy && lockedPayment.ProviderType == constants.PaymentProviderQuefa {
+				return nil
+			}
 			payments, err := paymentRepo.ListByOrderID(lockedOrder.ID)
 			if err != nil {
 				return ErrPaymentUpdateFailed

@@ -1,6 +1,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserAuthStore } from '../stores/userAuth'
+import { teamRedirect } from '../utils/groupBuyLink'
 import { useI18n } from 'vue-i18n'
 import { debounceAsync } from '../utils/debounce'
 import { useAppStore } from '../stores/app'
@@ -97,7 +98,10 @@ export function useLogin() {
   // 透传 ?invite=，方便站长分发的邀请链接在登录/注册间切换时不丢失
   const registerLink = computed(() => ({
     path: '/auth/register',
-    query: typeof route.query.invite === 'string' ? { invite: route.query.invite } : {},
+    query: {
+      ...(typeof route.query.invite === 'string' ? { invite: route.query.invite } : {}),
+      ...teamRedirect(route.query.redirect),
+    },
   }))
   const emailVerificationEnabled = computed(() => appStore.config?.email_verification_enabled !== false)
   const isTelegramUrlEnv = isTelegramUrlEnvironment()

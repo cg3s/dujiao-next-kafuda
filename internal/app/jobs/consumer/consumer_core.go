@@ -92,6 +92,9 @@ func (c *Consumer) Register(mux *asynq.ServeMux) {
 		mux.HandleFunc(queue.TaskQuefaPollOrders, withPanicRecovery(queue.TaskQuefaPollOrders, c.handleQuefaPollOrders))
 		mux.HandleFunc(queue.TaskQuefaRefreshCatalog, withPanicRecovery(queue.TaskQuefaRefreshCatalog, c.handleQuefaRefreshCatalog))
 	}
+	if c.GroupBuy != nil {
+		mux.HandleFunc(queue.TaskGroupBuyMaintenance, withPanicRecovery(queue.TaskGroupBuyMaintenance, c.handleGroupBuyMaintenance))
+	}
 	if c.Tickets != nil {
 		mux.HandleFunc(queue.TaskTicketMaintenance, withPanicRecovery(queue.TaskTicketMaintenance, func(ctx context.Context, _ *asynq.Task) error {
 			return c.Tickets.Tick(ctx)

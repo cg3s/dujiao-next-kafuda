@@ -20,6 +20,7 @@ import (
 	"github.com/dujiao-next/internal/config"
 	"github.com/dujiao-next/internal/constants"
 	fulfillmentdomain "github.com/dujiao-next/internal/modules/fulfillment/domain"
+	groupbuy "github.com/dujiao-next/internal/modules/groupbuy/contract"
 	userauthapp "github.com/dujiao-next/internal/modules/identity/userauth/application"
 	kafudaapp "github.com/dujiao-next/internal/modules/kafudagpt/application"
 	kafudadomain "github.com/dujiao-next/internal/modules/kafudagpt/domain"
@@ -30,6 +31,7 @@ import (
 	paymentdomain "github.com/dujiao-next/internal/modules/payment/domain"
 	"github.com/dujiao-next/internal/modules/payment/infrastructure/gateway/provider"
 	paymentstore "github.com/dujiao-next/internal/modules/payment/infrastructure/gormstore"
+	paymenthttp "github.com/dujiao-next/internal/modules/payment/transport/http"
 	paymentcallback "github.com/dujiao-next/internal/modules/payment/transport/http/callback"
 	resellercontract "github.com/dujiao-next/internal/modules/reseller/contract"
 	walletapp "github.com/dujiao-next/internal/modules/wallet/application"
@@ -47,10 +49,30 @@ func TestDirectCheckoutPaymentsPreserveRechargeSnapshot(t *testing.T) {
 	testDirectCheckoutPaymentsPreserveRechargeSnapshot(t, newDirectCheckoutFixture)
 }
 
+type frozenCheckoutProbe struct {
+	checkoutOrderProbe
+	paymentID uint
+}
+
+func (p *frozenCheckoutProbe) Frozen(_ any, orderID uint) (*groupbuy.Frozen, error) {
+	if p.id != orderID {
+		return nil, groupbuy.ErrVerifying
+	}
+	return &groupbuy.Frozen{PaymentID: p.paymentID, ChannelID: p.quote.ChannelID, Online: p.quote.Total, Mode: p.quote.Mode}, nil
+}
+
+func (p *frozenCheckoutProbe) Dispatch(_ any, orderID, paymentID uint, _ time.Time) error {
+	if orderID != p.id || p.paymentID != 0 {
+		return groupbuy.ErrVerifying
+	}
+	p.paymentID = paymentID
+	return nil
+}
+
 func testDirectCheckoutPaymentsPreserveRechargeSnapshot(t *testing.T, fixture func(*testing.T) directCheckoutFixture) {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
-	for _, method := range []string{"wallet", "online_callback"} {
+	for _, method := range []string{"wallet", "online_callback", "group_online"} {
 		t.Run(method, func(t *testing.T) {
 			f := fixture(t)
 			if err := f.db.AutoMigrate(&kafudadomain.Attempt{}, &paymentdomain.Payment{}, &paymentdomain.PaymentChannel{}, &walletdomain.Account{}, &walletdomain.Transaction{}); err != nil {
@@ -109,6 +131,12 @@ func testDirectCheckoutPaymentsPreserveRechargeSnapshot(t *testing.T, fixture fu
 				PaymentStore: payments, PaymentChannelStore: channels,
 				KafudaGPT: &kafudawiring.Module{Store: f.store},
 			}
+			group := method == "group_online"
+			if group {
+				probe := &frozenCheckoutProbe{}
+				orders.SetGroupBuy(probe)
+				paymentService.SetGroupBuy(probe)
+			}
 
 			const userJWTSecret = "direct-checkout-payment-integration-test-key"
 			auth := userauthapp.NewService(&config.Config{UserJWT: config.JWTConfig{SecretKey: userJWTSecret}}, f.options.UserStore, nil, nil, nil, nil, nil)
@@ -120,6 +148,8 @@ func testDirectCheckoutPaymentsPreserveRechargeSnapshot(t *testing.T, fixture fu
 			api := router.Group("/api/v1")
 			buyer := api.Group("", middleware.UserJWTAuthMiddleware(userJWTSecret, f.options.UserStore))
 			orderHandlers := orderwiring.New(deps)
+			orderhttp.RegisterUserPreviewRoute(buyer, orderHandlers.Preview)
+			paymenthttp.RegisterUserLatestRoute(buyer, paymentwiring.New(deps).Latest)
 			orderhttp.RegisterUserCreateAndPayRoute(buyer, orderHandlers.Create)
 			orderhttp.RegisterUserReadRoutes(buyer, orderHandlers.User)
 			paymentcallback.RegisterRoutes(api, paymentwiring.New(deps).Callback)
@@ -132,12 +162,23 @@ func testDirectCheckoutPaymentsPreserveRechargeSnapshot(t *testing.T, fixture fu
 					req.Header.Set("Authorization", "Bearer "+bearer)
 				}
 				req.Header.Set("Content-Type", contentType)
+				if group {
+					req.Header.Set("Idempotency-Key", "test-order-key")
+				}
 				result := httptest.NewRecorder()
 				router.ServeHTTP(result, req)
 				return result
 			}
 			body := fmt.Sprintf(`{"items":[{"product_id":%d,"sku_id":%d,"quantity":1}],"coupon_code":%q,"use_balance":%t,"channel_id":%d}`,
 				f.product.ID, f.sku.ID, f.coupon.Code, walletPayment, channel.ID)
+			if group {
+				body = strings.TrimSuffix(body, "}") + `,"group_buy_intent":"invite"}`
+				preview := request(http.MethodPost, "/api/v1/orders/preview", body, "application/json", token)
+				if !strings.Contains(preview.Body.String(), `"quote_id":"quote"`) {
+					t.Fatalf("missing quote: %s", preview.Body.String())
+				}
+				body = strings.TrimSuffix(body, "}") + `,"group_buy_quote_id":"quote","group_buy_confirmed":true}`
+			}
 			created := request(http.MethodPost, "/api/v1/orders/create-and-pay", body, "application/json", token)
 			assertDirectCheckoutPrivate(t, created.Body.Bytes())
 			var result struct {
@@ -154,6 +195,29 @@ func testDirectCheckoutPaymentsPreserveRechargeSnapshot(t *testing.T, fixture fu
 				t.Fatalf("unexpected create-and-pay result: %s, %v", created.Body.String(), err)
 			}
 			var replayOnlinePayment func()
+			if group {
+				detail := request(http.MethodGet, "/api/v1/orders/"+result.Data.OrderNo, "", "", token)
+				var detailData struct {
+					Data struct {
+						Frozen *groupbuy.Frozen `json:"group_buy"`
+					} `json:"data"`
+				}
+				if err := json.Unmarshal(detail.Body.Bytes(), &detailData); err != nil {
+					t.Fatal(err)
+				}
+				frozen := detailData.Data.Frozen
+				if frozen == nil || frozen.Verifying || frozen.ChannelID != channel.ID || !frozen.Online.Equal(wantAmount.Decimal) || frozen.UseBalance {
+					t.Fatalf("frozen detail mismatch: %s", detail.Body.String())
+				}
+				latest := request(http.MethodGet, "/api/v1/payments/latest?order_no="+result.Data.OrderNo, "", "", token)
+				if !strings.Contains(latest.Body.String(), "checkout.example.test") {
+					t.Fatalf("original payment absent: %s", latest.Body.String())
+				}
+				replay := request(http.MethodPost, "/api/v1/orders/create-and-pay", body, "application/json", token)
+				if !strings.Contains(replay.Body.String(), result.Data.OrderNo) || !strings.Contains(replay.Body.String(), "checkout.example.test") || queue.enqueued.Load() != 1 {
+					t.Fatalf("duplicate request: %s", replay.Body.String())
+				}
+			}
 			if !walletPayment {
 				if result.Data.PaymentID == 0 || gateway.created.PaymentID != result.Data.PaymentID || gateway.created.OrderNo == "" ||
 					!gateway.created.Amount.Equal(wantAmount.Decimal) {

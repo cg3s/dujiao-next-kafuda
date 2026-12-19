@@ -44,6 +44,7 @@ export function usePayment() {
   const loading = ref(true)
   const submitting = ref(false)
   const order = ref<any>(null)
+  const groupPayment = computed(() => order.value?.group_buy)
   const paymentResult = ref<any>(null)
   const error = ref('')
   const selectedChannelId = ref<number | null>(null)
@@ -155,7 +156,8 @@ export function usePayment() {
       const allowedSet = new Set(allowedIds.map(Number))
       filtered = filtered.filter((ch: any) => allowedSet.has(Number(ch?.id)))
     }
-    return filtered.filter((ch: any) => !isChannelHiddenForAmount(ch))
+    return filtered.filter((ch: any) => (!groupPayment.value || Number(ch.id) === Number(groupPayment.value.channel_id))
+      && !isChannelHiddenForAmount(ch))
   }
 
   const configReady = computed(() => !appStore.loading && (!!appStore.config || (!isGuest.value && orderPaymentChannelsLoaded.value)))
@@ -433,6 +435,7 @@ export function usePayment() {
   })
   const walletBalanceDisplay = computed(() => formatMoney(walletBalance.value, order.value?.currency))
   const expectedWalletPaidCents = computed(() => {
+    if (groupPayment.value) return amountToCents(groupPayment.value.wallet) ?? 0
     if (!showBalanceOption.value || !useBalance.value) return 0
     const balance = amountToCents(walletBalance.value)
     const total = amountToCents(order.value?.total_amount)
@@ -440,6 +443,7 @@ export function usePayment() {
     return Math.min(balance, total)
   })
   const expectedOnlinePayCents = computed(() => {
+    if (groupPayment.value) return amountToCents(groupPayment.value.online) ?? 0
     const total = amountToCents(order.value?.total_amount)
     if (total === null) return 0
     return Math.max(total - expectedWalletPaidCents.value, 0)
@@ -515,7 +519,16 @@ export function usePayment() {
     if (!isChannelDisabledForAmount(channel)) return ''
     return channelAmountLimitHint(channel)
   })
+  const validGroupPayment = computed(() => {
+    const saved = groupPayment.value
+    if (!saved) return true
+    if (saved.verifying || useBalance.value !== saved.use_balance
+      || amountToCents(saved.wallet) === null || amountToCents(saved.online) === null) return false
+    return !requiresOnlineChannel.value || (orderPaymentChannelsLoaded.value && !!selectedChannel.value
+      && selectedChannelId.value === Number(saved.channel_id))
+  })
   const canSubmitPayment = computed(() => {
+    if (!validGroupPayment.value) return false
     if (submitting.value || reviewPending.value || order.value?.status !== 'pending_payment') return false
     if (walletOnlyPayment.value && (isHostedRecharge.value || expectedOnlinePayCents.value > 0)) return false
     if (!walletOnlyPayment.value && requiresOnlineChannel.value && !selectedChannelId.value) return false
@@ -649,7 +662,12 @@ export function usePayment() {
     } finally {
       try {
         if (isCurrent() && order.value) {
-          if (order.value.status === 'pending_payment' && (order.value.payment_review_pending || reviewPending.value)) {
+          if (order.value.status === 'pending_payment' && groupPayment.value) {
+            useBalance.value = !!groupPayment.value.use_balance
+            selectedChannelId.value = Number(groupPayment.value.channel_id) || null
+          }
+          const groupOnHold = groupPayment.value && (groupPayment.value.verifying || readRouteQueryValue('team_check') === '1')
+          if (order.value.status === 'pending_payment' && (order.value.payment_review_pending || reviewPending.value || groupOnHold)) {
             markPaymentReview()
             return
           }
@@ -847,6 +865,9 @@ export function usePayment() {
       if (!isCurrent() || orderNoResolved.value !== orderNo || order.value?.status !== 'pending_payment' || reviewPending.value) return
       const data = response.data.data
       if (data?.payment_review_pending) return markPaymentReview()
+      if (groupPayment.value && data?.channel_id && Number(data.channel_id) !== Number(groupPayment.value.channel_id)) {
+        return markPaymentReview()
+      }
       if (paymentResult.value) return
       if (data && (data.pay_url || data.qr_code)) {
         cachedPayment.value = data
@@ -978,7 +999,7 @@ export function usePayment() {
   }
 
   const performPayment = async (isCurrent: () => boolean) => {
-    if (!isCurrent() || submitting.value || reviewPending.value) return
+    if (!isCurrent() || submitting.value || reviewPending.value || !validGroupPayment.value) return
     error.value = ''
     if (!order.value || !orderNoResolved.value) {
       error.value = t('payment.orderNotFound')
@@ -1227,7 +1248,7 @@ export function usePayment() {
 
   const handleChangePaymentMethod = () => {
     const isCurrent = capturePaymentContext()
-    if (isCurrent()) resetPayment('change_payment_method')
+    if (isCurrent() && !groupPayment.value) resetPayment('change_payment_method')
   }
 
   const formatDate = (raw?: string) => {
@@ -1369,6 +1390,7 @@ export function usePayment() {
   watch(
     () => [channels.value, expectedOnlinePayCents.value, requiresOnlineChannel.value],
     () => {
+      if (groupPayment.value) return
       if (!selectedChannelId.value) return
       const selected = findChannelByID(selectedChannelId.value)
       if (!selected || isChannelDisabledForAmount(selected)) {

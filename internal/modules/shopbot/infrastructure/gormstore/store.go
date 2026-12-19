@@ -96,6 +96,13 @@ func (s *Store) Advance(version uint, worker string, now, next int64) error {
 func (s *Store) Subscribe(sub domain.Subscription) error {
 	return s.db.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "bot_id"}, {Name: "chat_id"}}, UpdateAll: true}).Create(&sub).Error
 }
+
+func (s *Store) Subscriptions(botID int64, userID uint) ([]domain.Subscription, error) {
+	var rows []domain.Subscription
+	err := s.db.Where("bot_id = ? AND user_id = ? AND chat_id > 0", botID, userID).Order("chat_id").Find(&rows).Error
+	return rows, err
+}
+
 func (s *Store) Forget(botID, chatID int64) error {
 	return s.db.Where("bot_id = ? AND chat_id = ?", botID, chatID).Delete(&domain.Subscription{}).Error
 }

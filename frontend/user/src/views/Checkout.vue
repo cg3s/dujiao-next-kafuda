@@ -257,12 +257,16 @@
             </div>
           </div>
 
+          <GroupCheckout v-if="groupIntent" :quote="groupQuote" :confirmed="groupConfirmed" :loading="previewLoading"
+            :busy="submitting" @choose="chooseGroup" />
+          <GroupOfferHint v-else-if="isBuyNowMode && userAuthStore.isAuthenticated && cartItems[0]?.quantity === 1"
+            checkout :product-id="cartItems[0].productId" :sku-id="cartItems[0].skuId" />
           <Button
             class="mt-6 h-12 w-full rounded-full bg-foreground font-semibold text-background hover:bg-foreground/85"
             :disabled="!canSubmit"
             @click="handleSubmit"
           >
-            {{ submitting ? t('checkout.submitting') : t('checkout.submitButton') }}
+            {{ submitting ? t('checkout.submitting') : groupConfirmed ? t('groupBuy.pay', { amount: expectedOnlinePayDisplay }) : t('checkout.submitButton') }}
           </Button>
           <p class="mt-3 text-xs leading-relaxed text-muted-foreground">{{ t('checkout.submitHint') }}</p>
         </aside>
@@ -272,6 +276,8 @@
 </template>
 
 <script setup lang="ts">
+import GroupCheckout from '@/components/groupBuy/GroupCheckout.vue'
+import GroupOfferHint from '@/components/groupBuy/GroupOfferHint.vue'
 import { useI18n } from 'vue-i18n'
 import { pageAlertVariant, pageAlertToneClass } from '../utils/alerts'
 import ImageCaptcha from '../components/captcha/ImageCaptcha.vue'
@@ -308,6 +314,7 @@ const {
   expectedWalletPaidDisplay, expectedOnlinePayDisplay, expectedOnlinePayCents,
   requiresOnlineChannel, paymentChannels, selectedChannelId, isChannelDisabledForAmount, channelAmountLimitHint,
   handleSelectChannel, formatChannelFeeRate, formatChannelFixedFee,
+  groupIntent, groupQuote, groupConfirmed, chooseGroup,
   submitting, canSubmit, handleSubmit,
 } = useCheckout()
 

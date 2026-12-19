@@ -117,6 +117,18 @@ type Order struct {
 	CreatedAt              time.Time    `gorm:"not null" json:"created_at"`
 	UpdatedAt              time.Time    `gorm:"not null" json:"updated_at"`
 	CompletedAt            *time.Time   `json:"completed_at,omitempty"`
+
+	// Upstream evidence stays private, separate from public payment credentials.
+	GroupBuy               bool          `gorm:"not null;default:false" json:"-"`
+	FirstDispatchAt        *time.Time    `json:"-"`
+	UpstreamExpiresAt      *time.Time    `json:"-"`
+	UpstreamPaidAt         *time.Time    `json:"-"`
+	PaymentVerifiedAt      *time.Time    `json:"-"`
+	PaymentEvidenceIssue   string        `gorm:"type:varchar(64);not null;default:''" json:"-"`
+	UpstreamSupplyAmount   *money.Amount `gorm:"type:decimal(20,2)" json:"-"`
+	UpstreamMerchantMargin *money.Amount `gorm:"type:decimal(20,2)" json:"-"`
+	UpstreamRefundType     string        `gorm:"type:varchar(32);not null;default:''" json:"-"`
+	UpstreamRefundAmount   *money.Amount `gorm:"type:decimal(20,2)" json:"-"`
 }
 
 func (Order) TableName() string { return "quefa_orders" }

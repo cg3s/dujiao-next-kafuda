@@ -119,6 +119,7 @@ func (s *Store) CreateCheckout(input quefacontract.CheckoutInput) error {
 		stage = quefadomain.StageWaitingProcurement
 	}
 	record := &quefadomain.Order{
+		GroupBuy:           input.GroupBuy,
 		OrderID:            input.OrderID,
 		ParentOrderID:      input.ParentOrderID,
 		ProductID:          input.ProductID,
@@ -198,6 +199,15 @@ func (s *Store) SaveOrder(order *quefadomain.Order) error {
 		"idempotency_key":           order.IdempotencyKey,
 		"create_request_snapshot":   order.CreateRequestSnapshot,
 		"create_dispatched":         order.CreateDispatched,
+		"first_dispatch_at":         order.FirstDispatchAt,
+		"upstream_expires_at":       order.UpstreamExpiresAt,
+		"upstream_paid_at":          order.UpstreamPaidAt,
+		"payment_verified_at":       order.PaymentVerifiedAt,
+		"payment_evidence_issue":    order.PaymentEvidenceIssue,
+		"upstream_supply_amount":    order.UpstreamSupplyAmount,
+		"upstream_merchant_margin":  order.UpstreamMerchantMargin,
+		"upstream_refund_type":      order.UpstreamRefundType,
+		"upstream_refund_amount":    order.UpstreamRefundAmount,
 		"upstream_order_id":         order.UpstreamOrderID,
 		"latest_redemption_id":      order.LatestRedemptionID,
 		"attempt_no":                order.AttemptNo,

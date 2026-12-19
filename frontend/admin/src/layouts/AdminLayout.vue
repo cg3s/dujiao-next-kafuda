@@ -9,6 +9,7 @@ import {
   CreditCard,
   Package,
   Users,
+  UsersRound,
   FileText,
   BadgePercent,
   Radio,
@@ -71,11 +72,13 @@ import { useSiteBrandStore } from '@/stores/siteBrand'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
 import { adminUrl } from '@/utils/adminBase'
+import { groupBuyPermissions } from '@/utils/groupBuyPermissions'
 
 interface NavGroupItem {
   label: string
   to: string
   permission?: string
+  anyPermission?: string[]
   icon?: any
 }
 
@@ -364,6 +367,12 @@ const navGroups = computed<NavGroup[]>(() => {
           permission: 'GET:/admin/promotions',
         },
         {
+          label: t('groupBuys.title'),
+          to: '/group-buys',
+          icon: UsersRound,
+          anyPermission: groupBuyPermissions,
+        },
+        {
           label: t('admin.navItems.lotteries'),
           to: '/lotteries',
           icon: Sparkles,
@@ -650,7 +659,9 @@ const navGroups = computed<NavGroup[]>(() => {
   return groups
     .map((group) => ({
       ...group,
-      items: group.items.filter((item) => authStore.hasPermission(item.permission)),
+      items: group.items.filter((item) => item.anyPermission
+        ? item.anyPermission.some(key => authStore.hasPermission(key))
+        : authStore.hasPermission(item.permission)),
     }))
     .filter((group) => group.items.length > 0)
 })

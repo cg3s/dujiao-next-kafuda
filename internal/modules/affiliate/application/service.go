@@ -18,14 +18,15 @@ const (
 
 // Service 推广返利业务服务
 type Service struct {
-	repo        affiliatecontract.Store
-	userRepo    usercontract.Store
-	orderRepo   affiliatecontract.OrderReader
-	productRepo affiliatecontract.ProductReader
-	skuRepo     affiliatecontract.SKUReader
-	settings    affiliatecontract.SettingsReader
-	aliasKey    [32]byte
-	rebates     struct {
+	GroupBuyDecision func(uint) (bool, error)
+	repo             affiliatecontract.Store
+	userRepo         usercontract.Store
+	orderRepo        affiliatecontract.OrderReader
+	productRepo      affiliatecontract.ProductReader
+	skuRepo          affiliatecontract.SKUReader
+	settings         affiliatecontract.SettingsReader
+	aliasKey         [32]byte
+	rebates          struct {
 		sync.Mutex
 		expires time.Time
 		rows    []affiliatecontract.PublicRebate

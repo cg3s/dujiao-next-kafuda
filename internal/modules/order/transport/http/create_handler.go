@@ -16,6 +16,7 @@ import (
 	"github.com/dujiao-next/internal/i18n"
 	captcha "github.com/dujiao-next/internal/modules/captcha/contract"
 	captchahttp "github.com/dujiao-next/internal/modules/captcha/transport/http"
+	groupbuy "github.com/dujiao-next/internal/modules/groupbuy/contract"
 	orderpresenter "github.com/dujiao-next/internal/modules/order/transport/presenter"
 	reseller "github.com/dujiao-next/internal/modules/reseller/contract"
 	"github.com/dujiao-next/internal/platform/http/ginutil"
@@ -62,6 +63,7 @@ type OrderPaymentCreator interface {
 
 // CreateOrderAndPayRequest 创建订单并发起支付请求
 type CreateOrderAndPayRequest struct {
+	groupbuy.Selection
 	Items               []OrderItemRequest      `json:"items" binding:"required"`
 	CouponCode          string                  `json:"coupon_code"`
 	AffiliateCode       string                  `json:"affiliate_code"`
@@ -76,6 +78,7 @@ type CreateOrderAndPayRequest struct {
 
 // CreateGuestOrderAndPayRequest 游客创建订单并发起支付请求
 type CreateGuestOrderAndPayRequest struct {
+	groupbuy.Selection
 	Email               string                            `json:"email" binding:"required"`
 	OrderPassword       string                            `json:"order_password" binding:"required"`
 	Items               []OrderItemRequest                `json:"items" binding:"required"`
@@ -161,7 +164,13 @@ func (h *CreateHandler) CreateOrder(c *gin.Context) {
 		return
 	}
 
+	if req.Requested() && c.Query("admin_assist") != "" {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.group_buy_requote", nil)
+		return
+	}
+	req.IdempotencyKey = strings.TrimSpace(c.GetHeader("Idempotency-Key"))
 	order, err := h.orders.CreateOrder(CreateOrderInput{
+		GroupBuy:            req.Selection,
 		UserID:              uid,
 		Tenant:              tenantFromRequest(c),
 		Items:               mapOrderItems(req.Items),
@@ -189,6 +198,10 @@ func (h *CreateHandler) CreateGuestOrder(c *gin.Context) {
 	var req CreateGuestOrderRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		ginutil.RespondBindError(c, err)
+		return
+	}
+	if req.Requested() {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.group_buy_requote", nil)
 		return
 	}
 	if !h.verifyGuestCreateCaptcha(c, req.CaptchaPayload) {
@@ -232,7 +245,14 @@ func (h *CreateHandler) CreateOrderAndPay(c *gin.Context) {
 		return
 	}
 
+	if req.Requested() && c.Query("admin_assist") != "" {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.group_buy_requote", nil)
+		return
+	}
+	req.IdempotencyKey = strings.TrimSpace(c.GetHeader("Idempotency-Key"))
+	req.Selection.ChannelID, req.Selection.UseBalance = req.ChannelID, req.UseBalance
 	order, err := h.orders.CreateOrder(CreateOrderInput{
+		GroupBuy:            req.Selection,
 		UserID:              uid,
 		Tenant:              tenantFromRequest(c),
 		Items:               mapOrderItems(req.Items),
@@ -253,6 +273,10 @@ func (h *CreateHandler) CreateOrderAndPay(c *gin.Context) {
 	orderResp := orderpresenter.NewOrderDetail(order)
 	enrichOrderWithAllowedChannels(h.payments, order, &orderResp)
 
+	if order.GroupBuy && order.PaidAt != nil {
+		response.Success(c, gin.H{"order": orderResp, "order_no": order.OrderNo, "order_paid": true})
+		return
+	}
 	if req.ChannelID == 0 && !req.UseBalance {
 		response.Success(c, gin.H{
 			"order":    orderResp,
@@ -269,6 +293,10 @@ func (h *CreateHandler) CreateGuestOrderAndPay(c *gin.Context) {
 	var req CreateGuestOrderAndPayRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		ginutil.RespondBindError(c, err)
+		return
+	}
+	if req.Requested() {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.group_buy_requote", nil)
 		return
 	}
 	if !h.verifyGuestCreateCaptcha(c, req.CaptchaPayload) {
@@ -346,10 +374,18 @@ func (h *CreateHandler) respondCreateAndPay(c *gin.Context, order *orderdomain.O
 		RequestScheme: ginutil.RequestScheme(c),
 	})
 	if err != nil {
+		paymentError := err.Error()
+		if order.GroupBuy {
+			paymentError = "REQUOTE_REQUIRED"
+			if errors.Is(err, groupbuy.ErrVerifying) {
+				paymentError = "PAYMENT_VERIFYING"
+			}
+			enrichOrderWithAllowedChannels(h.payments, order, &orderResp)
+		}
 		response.Success(c, gin.H{
 			"order":         orderResp,
 			"order_no":      order.OrderNo,
-			"payment_error": err.Error(),
+			"payment_error": paymentError,
 		})
 		return
 	}

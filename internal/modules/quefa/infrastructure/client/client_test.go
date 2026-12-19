@@ -19,6 +19,21 @@ import (
 
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
+func TestOrderEvidenceFields(t *testing.T) {
+	raw := `{"order_id":"id","currency":"CNY","purpose":"subscription","payment_scope":"retail","quantity":1,"sale_amount":"123.00","supply_amount":"123.00","merchant_margin":"0.00","paid_at":null,"expires_at":"2026-12-23T11:35:01Z"}`
+	snap, err := parseOrderSnapshot([]byte(raw))
+	if err != nil || snap.InvalidEvidence || snap.Quantity != 1 || snap.Purpose != "subscription" || snap.PaymentScope != "retail" ||
+		snap.PaidAt != nil || snap.ExpiresAt == nil || snap.SupplyAmount == nil || snap.MerchantMargin == nil || !snap.MerchantMargin.IsZero() {
+		t.Fatalf("parsed snapshot: %+v err=%v", snap, err)
+	}
+	for _, change := range []string{`"paid_amount":"123.001"`, `"paid_amount":"invalid"`, `"payment_scope":null`, `"paid_at":"bad"`} {
+		snap, err = parseOrderSnapshot([]byte(strings.TrimSuffix(raw, "}") + "," + change + "}"))
+		if err != nil || !snap.InvalidEvidence {
+			t.Fatalf("accepted malformed evidence %s", change)
+		}
+	}
+}
+
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func newMockResponse(status int, body string, headers map[string]string) *http.Response {

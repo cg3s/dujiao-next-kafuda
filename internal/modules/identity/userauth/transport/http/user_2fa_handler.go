@@ -328,6 +328,7 @@ func (h *User2FAHandler) VerifyUser2FA(c *gin.Context) {
 		return
 	}
 	h.recordLogin(c, loginRes.User.Email, loginRes.User.ID, constants.LoginLogStatusSuccess, "", resolvedChallengeLoginSource(claims))
+	c.Set("registered_user_id", loginRes.User.ID)
 	response.Success(c, gin.H{
 		"requires_totp": false,
 		"user":          userpresenter.NewUserAuthBriefResp(loginRes.User),

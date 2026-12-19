@@ -177,6 +177,8 @@
         </span>
       </RouterLink>
 
+      <GroupOfferHint v-if="canPurchase && effectiveQty === 1" :product-id="product?.id" :sku-id="selectedSkuId" />
+
       <!-- Validation / Stock Warning -->
       <div
         v-if="purchaseWarning"
@@ -288,6 +290,7 @@ import HostedRechargeSkuPicker from '../../../components/HostedRechargeSkuPicker
 import SpotlightProductHeader from './SpotlightProductHeader.vue'
 import type { SpotlightProductTag } from '../utils/spotlightProductTags'
 import type { DirectSkuSpecOption, HostedSkuChoice } from '../../../utils/directPurchase'
+import GroupOfferHint from '@/components/groupBuy/GroupOfferHint.vue'
 import { normalizeSkuId } from '../../../utils/sku'
 import { useTheme } from '../../../utils/theme'
 import {

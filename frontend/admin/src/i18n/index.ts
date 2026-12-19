@@ -6,6 +6,7 @@ import { orbitcardMessages } from './orbitcard'
 import { lotteryMessages } from './lottery'
 import { ticketMessages } from './tickets'
 import { reviewMessages } from './reviews'
+import { groupBuyMessages } from './groupBuys'
 import { telegramAssistantMessages } from './telegramAssistant'
 import { telegramStaffMessages } from './telegramStaff'
 
@@ -18,6 +19,7 @@ const messages = {
     lottery: lotteryMessages['zh-CN'],
     tickets: ticketMessages['zh-CN'],
     reviews: reviewMessages['zh-CN'],
+    groupBuys: groupBuyMessages['zh-CN'],
     telegramAssistant: telegramAssistantMessages['zh-CN'],
     telegramStaff: telegramStaffMessages['zh-CN'],
     quefa: {
@@ -5951,6 +5953,7 @@ const messages = {
     lottery: lotteryMessages['zh-TW'],
     tickets: ticketMessages['zh-TW'],
     reviews: reviewMessages['zh-TW'],
+    groupBuys: groupBuyMessages['zh-TW'],
     telegramAssistant: telegramAssistantMessages['zh-TW'],
     telegramStaff: telegramStaffMessages['zh-TW'],
     quefa: {
@@ -11884,6 +11887,7 @@ const messages = {
     lottery: lotteryMessages['en-US'],
     tickets: ticketMessages['en-US'],
     reviews: reviewMessages['en-US'],
+    groupBuys: groupBuyMessages['en-US'],
     telegramAssistant: telegramAssistantMessages['en-US'],
     telegramStaff: telegramStaffMessages['en-US'],
     quefa: {

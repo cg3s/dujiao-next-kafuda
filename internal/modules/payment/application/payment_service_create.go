@@ -6,7 +6,9 @@ import (
 	"strings"
 	"time"
 
+	groupbuy "github.com/dujiao-next/internal/modules/groupbuy/contract"
 	paymentcontract "github.com/dujiao-next/internal/modules/payment/contract"
+	quefacontract "github.com/dujiao-next/internal/modules/quefa/contract"
 
 	paymentdomain "github.com/dujiao-next/internal/modules/payment/domain"
 
@@ -113,7 +115,24 @@ func (s *PaymentService) CreatePayment(input CreatePaymentInput) (*CreatePayment
 		if pendingReview {
 			return paymentcontract.ErrPaymentReviewPending
 		}
+		var frozen *groupbuy.Frozen
+		if lockedOrder.GroupBuy {
+			if s.groupBuy == nil || lockedOrder.UserID == 0 || lockedOrder.ResellerID != nil {
+				return groupbuy.ErrVerifying
+			}
+			frozen, err = s.groupBuy.Frozen(tx.GroupBuyTx(), lockedOrder.ID)
+			if err != nil || frozen == nil || frozen.Verifying {
+				return groupbuy.ErrVerifying
+			}
+			if frozen.ChannelID != input.ChannelID || frozen.UseBalance != input.UseBalance ||
+				frozen.Wallet.IsNegative() || frozen.Online.IsNegative() ||
+				!frozen.Wallet.Add(frozen.Online.Decimal).Equal(lockedOrder.TotalAmount.Decimal) ||
+				(!frozen.UseBalance && !frozen.Wallet.IsZero()) || (frozen.ChannelID == 0 && !frozen.Online.IsZero()) {
+				return groupbuy.ErrRequote
+			}
+		}
 		channelRepo := tx.PaymentChannels()
+		var existing *paymentdomain.Payment
 		if input.ChannelID != 0 {
 			if channel == nil {
 				// 事务内必须使用 tx 绑定仓储，避免在单连接池下发生自锁等待。
@@ -147,11 +166,11 @@ func (s *PaymentService) CreatePayment(input CreatePaymentInput) (*CreatePayment
 				return err
 			}
 
-			existing, err := paymentRepo.GetLatestPendingByOrderChannel(lockedOrder.ID, channel.ID, time.Now())
+			existing, err = paymentRepo.GetLatestPendingByOrderChannel(lockedOrder.ID, channel.ID, time.Now())
 			if err != nil {
 				return ErrPaymentCreateFailed
 			}
-			if existing != nil && hasProviderResult(existing) {
+			if frozen == nil && existing != nil && hasProviderResult(existing) {
 				legacyFeePayment := existing.FeeAmount.Decimal.IsPositive() &&
 					(existing.FeePolicy == "" || existing.FeePolicy == constants.PaymentFeePolicyLegacyCustomerSurcharge)
 				if !legacyFeePayment || feeConfig.ReuseLegacyOrderFeePayment {
@@ -180,6 +199,15 @@ func (s *PaymentService) CreatePayment(input CreatePaymentInput) (*CreatePayment
 				return ErrPaymentInvalid
 			}
 			isPlatformCollect := strings.EqualFold(quefaOrder.CollectionMode, "platform_collect")
+			if frozen != nil {
+				if !quefaOrder.GroupBuy || frozen.Mode != quefaOrder.CollectionMode ||
+					frozen.Online.LessThan(quefaOrder.CostFloorAmount.Decimal) {
+					return groupbuy.ErrRequote
+				}
+				if isPlatformCollect && frozen.PaymentID != 0 && !quefacontract.CanReusePayment(quefaOrder, frozen.Online, time.Now()) {
+					return groupbuy.ErrVerifying
+				}
+			}
 			if isPlatformCollect {
 				if channel == nil || !strings.EqualFold(channel.ProviderType, constants.PaymentProviderQuefa) {
 					return ErrPaymentChannelNotAllowedForProduct
@@ -200,6 +228,33 @@ func (s *PaymentService) CreatePayment(input CreatePaymentInput) (*CreatePayment
 			return ErrPaymentChannelNotAllowedForProduct
 		}
 
+		if frozen != nil {
+			if (frozen.Mode == "platform_collect") != (channel != nil && channel.ProviderType == constants.PaymentProviderQuefa) {
+				return groupbuy.ErrRequote
+			}
+			if channel != nil {
+				_, fee, _ := calculatePaymentAmounts(frozen.Online.Decimal, feeRate, channel.FixedFee.Decimal, feeConfig.CustomerFeeEnabled)
+				if !fee.Equal(frozen.Fee.Decimal) || (fee.IsPositive() && feeConfig.CustomerFeeEnabled != frozen.CustomerFeeEnabled) ||
+					validatePaymentAmountForChannel(frozen.Online.Decimal, channel) != nil || validatePaymentCurrencyForChannel(lockedOrder.Currency, channel) != nil {
+					return groupbuy.ErrRequote
+				}
+			}
+			// A dispatched attempt may only return its own still-valid entry. Never issue
+			// a second payment or reapply a wallet debit after an uncertain result.
+			if frozen.PaymentID != 0 {
+				if channel == nil || !matchingFrozenPayment(&lockedOrder, frozen, existing) ||
+					existing.ProviderType != channel.ProviderType || existing.ChannelType != channel.ChannelType {
+					return groupbuy.ErrVerifying
+				}
+				reusedPending, payment, order = true, existing, &lockedOrder
+				return nil
+			}
+			if existing != nil || !lockedOrder.WalletPaidAmount.IsZero() {
+				return groupbuy.ErrVerifying
+			}
+			quefaWalletCap = &frozen.Wallet
+		}
+
 		if s.walletSvc != nil {
 			if input.UseBalance {
 				if _, err := orderapp.ApplyWalletBalanceWithCap(s.walletSvc, tx, &lockedOrder, true, quefaWalletCap); err != nil {
@@ -213,6 +268,9 @@ func (s *PaymentService) CreatePayment(input CreatePaymentInput) (*CreatePayment
 		}
 
 		onlineAmount := normalizeOrderAmount(lockedOrder.TotalAmount.Decimal.Sub(lockedOrder.WalletPaidAmount.Decimal))
+		if frozen != nil && (!lockedOrder.WalletPaidAmount.Equal(frozen.Wallet.Decimal) || !onlineAmount.Equal(frozen.Online.Decimal)) {
+			return groupbuy.ErrRequote
+		}
 		if isQuefaOrder && onlineAmount.LessThanOrEqual(decimal.Zero) {
 			return ErrPaymentChannelNotAllowedForProduct
 		}
@@ -238,6 +296,9 @@ func (s *PaymentService) CreatePayment(input CreatePaymentInput) (*CreatePayment
 			}
 			if err := paymentRepo.Create(payment); err != nil {
 				return ErrPaymentCreateFailed
+			}
+			if frozen != nil && s.groupBuy.Dispatch(tx.GroupBuyTx(), lockedOrder.ID, payment.ID, paidAt) != nil {
+				return groupbuy.ErrRequote
 			}
 			// 余额已覆盖全额，订单遗留的在线链接必须同时作废，避免用户再付一次。
 			if _, err := paymentRepo.SupersedePendingByOrderID(lockedOrder.ID, payment.ID, paidAt); err != nil {
@@ -308,6 +369,17 @@ func (s *PaymentService) CreatePayment(input CreatePaymentInput) (*CreatePayment
 		}
 		lockedOrder.OnlinePaidAmount = money.FromDecimal(onlineAmount)
 		lockedOrder.UpdatedAt = time.Now()
+		if frozen != nil {
+			dispatchAt := time.Now().UTC()
+			if frozen.Mode == "platform_collect" {
+				if err := quefacontract.FreezePlatformDispatch(tx.Quefa(), lockedOrder.ID, frozen.Online, dispatchAt); err != nil {
+					return groupbuy.ErrVerifying
+				}
+			}
+			if err := s.groupBuy.Dispatch(tx.GroupBuyTx(), lockedOrder.ID, payment.ID, dispatchAt); err != nil {
+				return groupbuy.ErrRequote
+			}
+		}
 		order = &lockedOrder
 		return nil
 	})
@@ -361,6 +433,14 @@ func (s *PaymentService) CreatePayment(input CreatePaymentInput) (*CreatePayment
 	// takenOver 非空表示网关请求期间订单已被并发支付接管，记录接管后的订单快照。
 	var takenOver *orderdomain.Order
 	if err := s.applyProviderPayment(input, order, channel, payment); err != nil {
+		if order.GroupBuy {
+			// The request may have succeeded upstream. Leave the original payment
+			// and wallet allocation untouched until the result is reconciled.
+			if current, fetchErr := s.orderRepo.GetByID(order.ID); fetchErr == nil && current != nil && current.PaidAt != nil {
+				return takenOverResult(current)
+			}
+			return nil, groupbuy.ErrVerifying
+		}
 		rollbackErr := s.paymentRepo.WithinTransaction(func(tx paymentcontract.Transaction) error {
 			lockedOrder, current, newerID, lockErr := lockPaymentAttempt(tx, order.ID, payment.ID)
 			if lockErr != nil {

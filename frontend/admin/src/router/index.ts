@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAdminAuthStore } from '@/stores/auth'
 import { ADMIN_BASE } from '@/utils/adminBase'
+import { groupBuyPermissions } from '@/utils/groupBuyPermissions'
 
 const routes = [
   {
@@ -219,6 +220,12 @@ const routes = [
         name: 'promotions',
         component: () => import('@/views/admin/Promotions.vue'),
         meta: { permission: 'GET:/admin/promotions' },
+      },
+      {
+        path: 'group-buys',
+        name: 'group-buys',
+        component: () => import('@/views/admin/GroupBuys.vue'),
+        meta: { anyPermission: groupBuyPermissions },
       },
       {
         path: 'lotteries',
@@ -561,7 +568,9 @@ router.beforeEach(async (to) => {
   }
 
   const requiredPermission = typeof to.meta.permission === 'string' ? to.meta.permission : ''
-  if (requiredPermission && !authStore.hasPermission(requiredPermission)) {
+  const anyPermission = to.meta.anyPermission
+  if ((requiredPermission && !authStore.hasPermission(requiredPermission))
+    || (Array.isArray(anyPermission) && !anyPermission.some(key => authStore.hasPermission(key)))) {
     if (to.path !== '/forbidden') {
       return {
         path: '/forbidden',

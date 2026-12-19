@@ -356,7 +356,7 @@ test('storefront purchase flows use the correct product selection and browser se
 
   const mountCheckout = async (scenario: TestContext, {
     guest = false, direct = !guest, online = guest, initialPreviewFailure, coupon = '', fillGuestCredentials = guest, previewData,
-    cartRoute, missingSku = false,
+    cartRoute, missingSku = false, group = false,
   }: {
     guest?: boolean
     direct?: boolean
@@ -367,16 +367,19 @@ test('storefront purchase flows use the correct product selection and browser se
     previewData?: Record<string, unknown>
     cartRoute?: string
     missingSku?: boolean
+    group?: boolean
   } = {}) => {
     Object.assign(globalThis, { localStorage: memoryStorage(), sessionStorage: memoryStorage() })
     let reloads = 0
     Object.assign(browserWindow, { localStorage, sessionStorage, location: { reload: () => { reloads++ } } })
     if (!guest) localStorage.setItem('user_token', 'initial-buyer-test-token')
+    if (group) localStorage.setItem('user_profile', JSON.stringify({ id: 42 }))
     const submitted = Promise.withResolvers<string | undefined>()
     const result = Promise.withResolvers<Response>()
     const response = (data: unknown) => Response.json({ status_code: 0, data })
     const requests: string[] = []
     const orderRequests: string[] = []
+    const postedOrders: Array<{ body: Record<string, unknown>; key: string | null }> = []
     const submittedItems: unknown[] = []
     const previewRequests: unknown[] = []
     const orderPath = guest ? '/api/v1/guest/orders' : '/api/v1/orders'
@@ -410,6 +413,7 @@ test('storefront purchase flows use the correct product selection and browser se
       if (path === '/api/v1/order/payment-channels') return response([channel])
       if (path === `${orderPath}/create-and-pay`) {
         orderRequests.push(path)
+        postedOrders.push({ body: JSON.parse(String(opts.body)), key: new Headers(opts.headers).get('Idempotency-Key') })
         submittedItems.push(JSON.parse(String(opts.body)).items)
         submitted.resolve(new Headers(opts.headers).get('Authorization') ?? undefined)
         return result.promise
@@ -421,7 +425,7 @@ test('storefront purchase flows use the correct product selection and browser se
       { name: 'checkout', path: '/checkout', component: {} },
       { name: 'payment', path: '/pay', component: {} },
     ] })
-    await router.push(cartRoute ?? '/checkout?mode=buynow')
+    await router.push(cartRoute ?? (group ? '/checkout?mode=buynow&team=1' : '/checkout?mode=buynow'))
     let checkout!: ReturnType<typeof CheckoutFactory>
     let buyNow!: ReturnType<typeof BuyNowStoreFactory>
     let cart!: ReturnType<typeof CartStoreFactory>
@@ -429,6 +433,7 @@ test('storefront purchase flows use the correct product selection and browser se
       useAppStore().config = { wallet_only_payment: !online, site_currency: 'CNY', payment_channels: [channel] }
       buyNow = useBuyNowStore()
       buyNow.setItem({ productId: 1, skuId: 7, slug: 'demo', title: { 'zh-CN': 'Test product' }, priceAmount: '100.00', quantity: 1, fulfillmentType: direct ? 'gpt_direct' : 'manual', purchaseType: guest ? 'guest' : 'member' })
+      if (group) buyNow.group = { intent: 'test-intent', userId: 42, productId: 1, skuId: 7 }
       cart = useCartStore()
       if (cartRoute) {
         cart.addItem({ ...buyNow.item!, slug: '1', fulfillmentType: 'gpt_direct' })
@@ -458,11 +463,16 @@ test('storefront purchase flows use the correct product selection and browser se
         assert.equal(checkout.paymentChannels.value.length, 1)
         checkout.handleSelectChannel(channel)
       }
-      for (let attempt = 0; !checkout.canSubmit.value && attempt < 500; attempt++) await delay(10)
-      assert.equal(checkout.canSubmit.value, true)
+      if (group) {
+        for (let attempt = 0; !checkout.groupQuote.value && attempt < 500; attempt++) await delay(10)
+        assert.equal(checkout.canSubmit.value, false)
+      } else {
+        for (let attempt = 0; !checkout.canSubmit.value && attempt < 500; attempt++) await delay(10)
+        assert.equal(checkout.canSubmit.value, true)
+      }
     }
     return {
-      checkout, buyNow, cart, router, channel, submitted: submitted.promise, submittedItems, requests, orderRequests, previewRequests,
+      checkout, buyNow, cart, router, channel, submitted: submitted.promise, submittedItems, requests, orderRequests, previewRequests, postedOrders,
       failRequestsTo: (path: string) => { unavailablePath = path },
       acceptOrder: () => result.resolve(response({ order_no: 'ORDER-1' })),
       replaceBuyer: () => {
@@ -472,6 +482,102 @@ test('storefront purchase flows use the correct product selection and browser se
       reloads: () => reloads,
     }
   }
+
+  const groupPreview = () => ({
+    total_amount: '100.00', currency: 'CNY', group_buy: {
+      eligible: true, mode: 'merchant', quote_id: 'reviewed-quote', rule_version: 1, currency: 'CNY', total: '100.00',
+      ordinary: { wallet: '0.00', online: '100.00' }, team: { wallet: '0.00', online: '100.00', reward: '5.00' },
+      expires_at: new Date(Date.now() + 120000).toISOString(),
+    },
+  })
+  await t.test('team metrics pin the current member, deduplicate actions and never redirect on failure', async scenario => {
+    const { useGroupEvents } = await vite.ssrLoadModule('/src/composables/useGroupEvents.ts')
+    const { useUserAuthStore } = await vite.ssrLoadModule('/src/stores/userAuth.ts')
+    Object.assign(globalThis, { localStorage: memoryStorage() })
+    localStorage.setItem('user_token', 'fixture-session')
+    const events: Array<{ path: string; payload: Record<string, unknown>; headers: Headers }> = []
+    scenario.mock.method(globalThis, 'fetch', async (input: string, opts: RequestInit) => {
+      const path = new URL(input, 'http://shop.test').pathname
+      events.push({ path, payload: JSON.parse(String(opts.body)), headers: new Headers(opts.headers) })
+      return Response.json({ status_code: 401, msg: 'test-only' })
+    })
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ name: 'order-detail', path: '/orders/:id', component: {} }] })
+    await router.push('/orders/example')
+    let record!: (event: Record<string, unknown>) => void
+    const pinia = createPinia()
+    const app = renderer.createApp({ setup() {
+      useAppStore().config = { site_currency: 'CNY' }
+      record = useGroupEvents()
+      return () => h('div')
+    } })
+    app.use(pinia).use(router).use(i18n).use(createHead()).mount({})
+    scenario.after(() => app.unmount())
+    const exposure = { order_no: 'example', campaign_id: 1, action: 'exposed' }
+    record(exposure)
+    record(exposure)
+    record({ group_id: 'demo', action: 'copy' })
+    record({ group_id: 'demo', action: 'poster' })
+    await delay(10)
+    assert.deepEqual(events.map(event => event.payload), [exposure, { group_id: 'demo', action: 'copy' }, { group_id: 'demo', action: 'poster' }])
+    for (const event of events) {
+      assert.equal(event.path, '/api/v1/group-buys/events')
+      assert.equal(event.headers.get('Authorization'), 'Bearer fixture-session')
+      assert.match(event.headers.get('Idempotency-Key')!, /^[a-f0-9]{32}$/)
+    }
+    assert.equal(localStorage.getItem('user_token'), 'fixture-session')
+    await router.replace('/orders/example?admin_assist=1')
+    record(exposure)
+    await router.replace('/orders/example')
+    localStorage.setItem('user_token', 'other-session')
+    record(exposure)
+    useUserAuthStore(pinia).token = ''
+    record(exposure)
+    await delay(10)
+    assert.equal(events.length, 3)
+  })
+
+  await t.test('group checkout sends only a confirmed quote and keeps channel selection bound to it', async scenario => {
+    const page = await mountCheckout(scenario, { online: true, group: true, previewData: groupPreview() })
+    const { checkout } = page
+    assert.equal(Object.hasOwn(page.previewRequests[0] as object, 'group_buy_intent'), false)
+    assert.equal((page.previewRequests.at(-1) as any).channel_id, 12)
+    await checkout.handleSubmit()
+    assert.equal(page.postedOrders.length, 0)
+    checkout.chooseGroup('team')
+    assert.equal(checkout.canSubmit.value, true)
+    checkout.couponCode.value = 'changed'
+    assert.equal(checkout.canSubmit.value, false)
+    assert.equal(checkout.groupQuote.value, null)
+    for (let attempt = 0; !checkout.groupQuote.value && attempt < 500; attempt++) await delay(10)
+    assert.equal(checkout.groupConfirmed.value, false)
+    checkout.chooseGroup('team')
+    const before = page.previewRequests.length
+    const request = checkout.handleSubmit()
+    await page.submitted
+    assert.equal(page.previewRequests.length, before)
+    const { body, key } = page.postedOrders[0]!
+    assert.match(key!, /^[a-f0-9]{32}$/)
+    assert.equal(body.group_buy_intent, 'test-intent')
+    assert.equal(body.group_buy_quote_id, 'reviewed-quote')
+    assert.equal(body.group_buy_confirmed, true)
+    assert.equal(body.channel_id, 12)
+    page.acceptOrder()
+    await request
+    assert.equal(page.buyNow.group, null)
+  })
+
+  await t.test('changing payment invalidates a team quote and opting out previews without team fields', async scenario => {
+    const page = await mountCheckout(scenario, { online: true, group: true, previewData: groupPreview() })
+    const { checkout } = page
+    checkout.chooseGroup('team')
+    checkout.useBalance.value = true
+    assert.equal(checkout.canSubmit.value, false)
+    assert.equal(checkout.groupConfirmed.value, false)
+    checkout.chooseGroup('ordinary')
+    await delay(400)
+    assert.equal(checkout.groupIntent.value, '')
+    assert.equal(Object.hasOwn(page.previewRequests.at(-1) as object, 'group_buy_intent'), false)
+  })
 
   for (const [cartRoute, productId, expectedType, count, remaining] of [
     ['/checkout?direct=1:7', 1, 'gpt_direct', 1, ['1:8', '2:7', '3:7']],
@@ -741,8 +847,9 @@ test('storefront purchase flows use the correct product selection and browser se
     assert.equal(page.orderRequests.length, 1)
   })
 
-  for (const guest of [false, true]) {
-    await t.test(`pending collection blocks another payment for a ${guest ? 'guest' : 'member'}`, async scenario => {
+  for (const buyer of ['member', 'guest', 'team'] as const) {
+    const guest = buyer === 'guest'
+    await t.test(`pending collection blocks another payment for a ${buyer}`, async scenario => {
       const { usePayment } = await vite.ssrLoadModule('/src/composables/usePayment.ts')
       const { saveGuestOrderAuth } = await vite.ssrLoadModule('/src/utils/guestOrderAuth.ts')
       Object.assign(globalThis, { localStorage: memoryStorage(), sessionStorage: memoryStorage() })
@@ -756,7 +863,11 @@ test('storefront purchase flows use the correct product selection and browser se
         paths.push(path)
         const ok = (data: unknown) => Response.json({ status_code: 0, data })
         if (path === base + '/orders/REVIEW') {
-          return ok({ order_no: 'REVIEW', status: 'pending_payment', total_amount: '12.00', currency: 'CNY', payment_review_pending: !guest })
+          return ok({
+            order_no: 'REVIEW', status: 'pending_payment', total_amount: '12.00', currency: 'CNY',
+            payment_review_pending: buyer === 'member',
+            group_buy: buyer === 'team' ? { verifying: true, wallet: '2.00', online: '10.00', use_balance: true, channel_id: 12 } : undefined,
+          })
         }
         if (path === base + '/payments/latest') return ok({ order_no: 'REVIEW', payment_review_pending: true })
         return ok([])

@@ -92,6 +92,7 @@
             />
           </template>
         </OrderDetailOverview>
+        <GroupOrderCard v-if="!adminAssist" :order="order" />
         <OrderReviews v-if="!adminAssist" :order="order"
           :support="ticketAction?.available ? ticketAction.start : undefined" />
         <slot v-if="!adminAssist" name="order-reward" :order="order" />
@@ -128,6 +129,7 @@
 
 <script setup lang="ts">
 import { useTemplateRef } from 'vue'
+import GroupOrderCard from '@/components/groupBuy/GroupOrderCard.vue'
 import OrderReviews from '@/components/review/OrderReviews.vue'
 import OrderRefundAction from '@/components/OrderRefundAction.vue'
 import OrderTicketAction from '@/components/ticket/OrderTicketAction.vue'

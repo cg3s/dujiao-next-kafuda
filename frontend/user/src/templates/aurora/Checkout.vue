@@ -372,13 +372,17 @@
             {{ t('checkout.walletCoversAll') }}
           </div>
 
+          <GroupCheckout v-if="groupIntent" :quote="groupQuote" :confirmed="groupConfirmed" :loading="previewLoading"
+            :busy="submitting" @choose="chooseGroup" />
+          <GroupOfferHint v-else-if="isBuyNowMode && userAuthStore.isAuthenticated && cartItems[0]?.quantity === 1"
+            checkout :product-id="cartItems[0].productId" :sku-id="cartItems[0].skuId" />
           <button
             type="button"
             :disabled="!canSubmit"
             class="au-btn-gradient inline-flex h-11 w-full items-center justify-center gap-1.5 rounded-full text-sm font-bold disabled:opacity-45"
             @click="handleSubmit"
           >
-            <span>{{ submitting ? t('checkout.submitting') : t('checkout.submitButton') }}</span>
+            <span>{{ submitting ? t('checkout.submitting') : groupConfirmed ? t('groupBuy.pay', { amount: expectedOnlinePayDisplay }) : t('checkout.submitButton') }}</span>
             <ArrowRight v-if="!submitting" class="h-4 w-4" />
           </button>
           <p class="text-[11px] leading-relaxed text-muted-foreground">{{ t('checkout.submitHint') }}</p>
@@ -389,6 +393,8 @@
 </template>
 
 <script setup lang="ts">
+import GroupCheckout from '@/components/groupBuy/GroupCheckout.vue'
+import GroupOfferHint from '@/components/groupBuy/GroupOfferHint.vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowRight, Check } from 'lucide-vue-next'
 import { pageAlertToneClass, pageAlertVariant } from '../../utils/alerts'
@@ -425,6 +431,8 @@ const {
   expectedWalletPaidDisplay, expectedOnlinePayDisplay,
   requiresOnlineChannel, paymentChannels, selectedChannelId, isChannelDisabledForAmount, channelAmountLimitHint,
   handleSelectChannel, formatChannelFeeRate, formatChannelFixedFee,
+  isBuyNowMode,
+  groupIntent, groupQuote, groupConfirmed, chooseGroup, previewLoading,
   submitting, canSubmit, handleSubmit,
 } = useCheckout()
 

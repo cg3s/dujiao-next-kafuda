@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	groupbuy "github.com/dujiao-next/internal/modules/groupbuy/contract"
 	"strconv"
 
 	"github.com/dujiao-next/internal/app/container"
@@ -483,6 +484,13 @@ type orderUserPaymentChannelAdapter struct {
 	reviews  paymentcontract.Store
 }
 
+func (a orderUserPaymentChannelAdapter) FrozenPayment(order *orderdomain.Order) *groupbuy.Frozen {
+	if a.payments == nil {
+		return nil
+	}
+	return a.payments.FrozenPayment(order)
+}
+
 func (a orderUserPaymentChannelAdapter) PendingPaymentReviewOrderIDs(orderIDs []uint) (map[uint]bool, error) {
 	if a.reviews == nil {
 		return nil, nil
@@ -672,6 +680,7 @@ type orderCreateAdapter struct {
 
 func (a orderCreateAdapter) CreateOrder(input ordertransport.CreateOrderInput) (*orderdomain.Order, error) {
 	order, err := a.orders.CreateOrder(orderapp.CreateOrderInput{
+		GroupBuy:            input.GroupBuy,
 		StorefrontRequest:   true,
 		UserID:              input.UserID,
 		Tenant:              input.Tenant,
@@ -752,6 +761,7 @@ func (a orderPaymentCreatorAdapter) CreatePayment(input ordertransport.CreatePay
 
 func (a orderPreviewAdapter) PreviewOrder(input ordertransport.CreateOrderInput) (*ordertransport.OrderPreview, error) {
 	preview, err := a.orders.PreviewOrder(orderapp.CreateOrderInput{
+		GroupBuy:            input.GroupBuy,
 		StorefrontRequest:   true,
 		UserID:              input.UserID,
 		Tenant:              input.Tenant,
@@ -831,6 +841,7 @@ func mapOrderPreview(preview *orderapp.OrderPreview) *ordertransport.OrderPrevie
 		})
 	}
 	return &ordertransport.OrderPreview{
+		GroupBuy:                 preview.GroupBuy,
 		Currency:                 preview.Currency,
 		OriginalAmount:           preview.OriginalAmount,
 		MemberDiscountAmount:     preview.MemberDiscountAmount,

@@ -16,7 +16,7 @@ export function filterVisiblePersonalSections<T extends { key: string }>(
   return items.filter((item) => {
     if (item.key === 'reseller') return options.canAccessResellerConsole
     if (item.key === 'affiliate') return isAffiliateAvailableOnSite(options.isResellerTenant)
-    if (item.key === 'enterprise') return !options.isResellerTenant
+    if (item.key === 'enterprise' || item.key === 'groupBuys') return !options.isResellerTenant
     return true
   })
 }

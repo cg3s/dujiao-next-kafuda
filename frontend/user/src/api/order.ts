@@ -46,7 +46,10 @@ export const userOrderAPI = {
     preview: (data: any) => userApi.post('/orders/preview', data),
     getPaymentChannels: (data: any) => userApi.post('/order/payment-channels', data),
     create: (data: any) => userApi.post('/orders', withOrderSource(data)),
-    createAndPay: (data: any, authToken: string) => userApi.post('/orders/create-and-pay', withOrderSource(data), { authToken }),
+    createAndPay: (data: any, authToken: string, groupKey?: string) => userApi.post('/orders/create-and-pay', withOrderSource(data), {
+        authToken,
+        ...(groupKey ? { headers: { 'Idempotency-Key': groupKey }, silentBusinessError: true } : {}),
+    }),
     list: (params?: any) => userApi.get('/orders', { params }),
     stats: (params?: any) => userApi.get('/orders/stats', { params }),
     detail: (orderNo: string, options?: any) => userApi.get(`/orders/${encodeURIComponent(orderNo)}`, options),

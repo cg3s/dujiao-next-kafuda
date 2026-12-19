@@ -23,6 +23,12 @@ func (s *Service) HandleOrderPaid(orderID uint) error {
 	if orderID == 0 || s.repo == nil || s.orderRepo == nil {
 		return nil
 	}
+	if s.GroupBuyDecision != nil {
+		held, e := s.GroupBuyDecision(orderID)
+		if e != nil || held {
+			return e
+		}
+	}
 	setting, err := s.settings.GetAffiliateSetting()
 	if err != nil {
 		return err

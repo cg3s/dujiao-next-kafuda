@@ -1,0 +1,97 @@
+export interface Tier {
+  size: number
+  leader_reward: string
+  member_reward: string
+}
+
+export interface Offer {
+  campaign_id: number
+  rule_version: number
+  name: string
+  names?: Record<string, string>
+  poster?: Record<string, string>
+  terms?: Record<string, string>
+  product_id: number
+  product_slug: string
+  sku_ids: number[]
+  leader_reward: string
+  member_reward: string
+  invite_hours: number
+  confirm_hours: number
+  allow_public: boolean
+  tiers?: Tier[]
+}
+
+export const groupStatuses = [
+  'open', 'reserved', 'payment_verifying', 'awaiting_delivery', 'confirming',
+  'review', 'rewarded', 'expired', 'void',
+] as const
+
+export interface Group {
+  id: string
+  status: typeof groupStatuses[number]
+  role?: 'leader' | 'member'
+  size: number
+  count: number
+  expires_at: string
+  confirm_at?: string
+  reward?: string
+  order_no?: string
+  share_token?: string
+  offer: Offer
+  public: boolean
+  reason?: string
+  intent?: string
+}
+
+export interface GroupOrder {
+  intent: string
+  userId: number
+  productId: number
+  skuId: number
+}
+
+export interface GroupQuote {
+  eligible: boolean
+  reason?: string
+  mode: string
+  quote_id: string
+  rule_version: number
+  currency: string
+  total: string
+  ordinary: { wallet: string; online: string }
+  team: { wallet: string; online: string; reward: string }
+  expires_at: string
+}
+
+export function activeIntent(order: GroupOrder | null, userId: number, item?: {
+  productId: number; skuId?: number; quantity: number
+}) {
+  return order && userId && order.userId === userId && order.productId === item?.productId
+    && order.skuId === item.skuId && item.quantity === 1 ? order.intent : ''
+}
+
+export function showGroupEntry(result: { enabled?: boolean; total: number }) {
+  return result.enabled === true || result.total > 0
+}
+
+export function canJoin(group: Group, now: number) {
+  return group.status === 'open' && group.count < group.size && Date.parse(group.expires_at) > now + 120000
+}
+
+export function timeLeft(deadline: string, now: number) {
+  const seconds = Math.max(Math.floor((Date.parse(deadline) - now) / 1000), 0)
+  if (!Number.isFinite(seconds)) return '—'
+  return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+    .map(n => String(n).padStart(2, '0')).join(':')
+}
+
+export function quoteValid(quote: GroupQuote | null, now: number) {
+  if (!quote?.eligible || !quote.quote_id || !(Date.parse(quote.expires_at) > now)) return false
+  return [quote.total, quote.team?.online, quote.team?.wallet, quote.team?.reward,
+    quote.ordinary?.online, quote.ordinary?.wallet].every(value => /^\d+(?:\.\d{1,2})?$/.test(value))
+}
+
+export function groupKey() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, '0')).join('')
+}

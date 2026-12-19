@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 
 	q "github.com/dujiao-next/internal/modules/quefa/contract"
@@ -13,6 +14,42 @@ import (
 )
 
 var _ q.RefundGateway = (*Client)(nil)
+var _ q.RefundReader = (*Client)(nil)
+
+var refundReceiptPattern = regexp.MustCompile(`^rf_[A-Za-z0-9_-]{1,125}$`)
+
+// ReadRefund is GET only. Quefa v1 binds the currency through the original
+// order, which the caller must verify separately. Reject conflicting values.
+func (c *Client) ReadRefund(ctx context.Context, orderID, receipt string) (*q.RefundEvidence, error) {
+	if orderID == "" || !refundReceiptPattern.MatchString(receipt) {
+		return nil, invalidRefund()
+	}
+	body, status, _, err := c.do(ctx, http.MethodGet, "/v1/refunds/"+url.PathEscape(receipt), nil, nil, "")
+	if err != nil {
+		return nil, err
+	}
+	if status != http.StatusOK {
+		return nil, invalidRefund()
+	}
+	data, err := unwrapData(body)
+	if err != nil || readString(data, "refund_id") != receipt || readString(data, "order_id") != orderID ||
+		readString(data, "merchant_refund_no") == "" || readString(data, "status") != "succeeded" {
+		return nil, invalidRefund()
+	}
+	if _, ok := data["currency"]; ok && readString(data, "currency") != "CNY" {
+		return nil, invalidRefund()
+	}
+	amount, err := decimal.NewFromString(readString(data, "amount"))
+	if err != nil || !amount.IsPositive() || !amount.Equal(amount.Round(2)) {
+		return nil, invalidRefund()
+	}
+	kind := readString(data, "type")
+	switch kind {
+	case "full", "partial", "price_adjustment":
+		return &q.RefundEvidence{Receipt: receipt, Kind: kind, Amount: amount}, nil
+	}
+	return nil, invalidRefund()
+}
 
 func invalidRefund() error { return &q.APIError{Category: "invalid_response"} }
 

@@ -4,6 +4,7 @@
       <div class="relative z-10 min-w-0 w-full sm:w-3/5">
         <h1 class="text-[30px] font-semibold tracking-[-0.04em] sm:text-[40px]">{{ t('spotlight.promotions.title') }}</h1>
         <p class="mt-2 max-w-md text-sm leading-relaxed text-[var(--sp-ink-2)] sm:text-[15px]">{{ t('spotlight.promotions.subtitle') }}</p>
+        <GroupOfferHint find-only />
         <RouterLink to="/products" class="mt-5 inline-flex items-center gap-1.5 text-sm font-medium hover:underline">
           {{ t('spotlight.nav.allProducts') }} <ArrowUpRight class="size-4" />
         </RouterLink>
@@ -124,6 +125,7 @@
 </template>
 
 <script setup lang="ts">
+import GroupOfferHint from '@/components/groupBuy/GroupOfferHint.vue'
 import { computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'

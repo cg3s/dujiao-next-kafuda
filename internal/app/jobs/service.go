@@ -155,6 +155,12 @@ func registerPeriodicTasks(scheduler *asynq.Scheduler, consumer *jobconsumer.Con
 			logger.Infow("scheduler_register_quefa_refresh_catalog_ok", "entry_id", entryID, "interval", scheduleInterval.String(), "mode", mode)
 		}
 	}
+	if consumer.GroupBuy != nil {
+		task := asynq.NewTask(queue.TaskGroupBuyMaintenance, nil)
+		if _, err := scheduler.Register("@every 1m", task, asynq.Queue(queue.DefaultQueue), asynq.Unique(time.Minute)); err != nil {
+			logger.Warnw("scheduler_register_group_buy_failed", "error", err)
+		}
+	}
 	if consumer.Tickets != nil {
 		task := asynq.NewTask(queue.TaskTicketMaintenance, nil)
 		if _, err := scheduler.Register("@every 30s", task, asynq.Queue(queue.DefaultQueue), asynq.Unique(30*time.Second)); err != nil {

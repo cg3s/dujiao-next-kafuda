@@ -4,6 +4,7 @@ import (
 	"context"
 	catalogmappingbootstrap "github.com/dujiao-next/internal/bootstrap/catalogmapping"
 	enterprisewiring "github.com/dujiao-next/internal/bootstrap/enterprise"
+	groupbuywiring "github.com/dujiao-next/internal/bootstrap/groupbuy"
 	lotterywiring "github.com/dujiao-next/internal/bootstrap/lottery"
 	reviewwiring "github.com/dujiao-next/internal/bootstrap/review"
 	"github.com/dujiao-next/internal/bootstrap/shopbotdata"
@@ -178,6 +179,10 @@ func (c *Container) initIntegrationServices() {
 		PaymentProviderRegistry: c.PaymentProviderRegistry,
 		ResellerAccounting:      c.ResellerAccountingLedger,
 	})
+	c.GroupBuy = groupbuywiring.New(gormdb.DB, c.Config.App.SecretKey, c.WalletService, c.AuthzService)
+	c.OrderService.SetGroupBuy(c.GroupBuy.Store)
+	c.PaymentService.SetGroupBuy(c.GroupBuy.Store)
+	c.AffiliateService.GroupBuyDecision = c.GroupBuy.Store.BlocksCommission
 	c.ProcurementOrderService = procurementapp.NewService(procurementapp.Options{
 		Repository:         c.ProcurementOrderRepo,
 		Orders:             procurementorder.New(c.OrderStore),
@@ -224,6 +229,7 @@ func (c *Container) initIntegrationServices() {
 		telegramNotifyService,
 	)
 	c.ShopBot.AttachContent(c.SettingService.TelegramContent)
+	c.GroupBuy.Store.Notify = groupbuywiring.NewNotifier(c.ShopBot)
 	c.ShopBot.AttachStaff(shopbotstaff.New(shopbotstaff.Dependencies{Admins: c.AdminStore, Authz: c.AuthzService, Tickets: c.Tickets.Service}))
 	c.Tickets.Service.StaffEvents = c.ShopBot.StaffEvents
 	c.Tickets.Service.NotifyStaff = c.ShopBot.NotifyStaff

@@ -202,8 +202,12 @@
           <div v-if="!requiresOnlineChannel" class="text-[13px] text-[color:var(--teal-strong)]">{{ t('checkout.walletCoversAll') }}</div>
         </div>
 
+        <GroupCheckout v-if="groupIntent" :quote="groupQuote" :confirmed="groupConfirmed" :loading="previewLoading"
+          :busy="submitting" @choose="chooseGroup" />
+        <GroupOfferHint v-else-if="isBuyNowMode && userAuthStore.isAuthenticated && cartItems[0]?.quantity === 1"
+          checkout :product-id="cartItems[0].productId" :sku-id="cartItems[0].skuId" />
         <Button class="h-11 w-full rounded-full font-bold" :disabled="!canSubmit" @click="handleSubmit">
-          {{ submitting ? t('checkout.submitting') : t('checkout.submitButton') }}
+          {{ submitting ? t('checkout.submitting') : groupConfirmed ? t('groupBuy.pay', { amount: expectedOnlinePayDisplay }) : t('checkout.submitButton') }}
         </Button>
       </aside>
     </div>
@@ -211,6 +215,8 @@
 </template>
 
 <script setup lang="ts">
+import GroupCheckout from '@/components/groupBuy/GroupCheckout.vue'
+import GroupOfferHint from '@/components/groupBuy/GroupOfferHint.vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronRight, Package, ShoppingCart } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
@@ -240,6 +246,7 @@ const {
   expectedWalletPaidDisplay, expectedOnlinePayDisplay, expectedOnlinePayCents,
   requiresOnlineChannel, paymentChannels, selectedChannelId, isChannelDisabledForAmount, channelAmountLimitHint,
   handleSelectChannel, formatChannelFeeRate, formatChannelFixedFee,
+  groupIntent, groupQuote, groupConfirmed, chooseGroup,
   submitting, canSubmit, handleSubmit,
 } = useCheckout()
 

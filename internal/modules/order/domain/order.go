@@ -62,6 +62,7 @@ func (o Order) HasQuefaHosted() bool {
 
 // Order 订单表
 type Order struct {
+	GroupBuy                 bool         `gorm:"not null;default:false" json:"-"`
 	ChatGPTBilling           bool         `gorm:"-" json:"-"`                                                                       // 仅在买家查单时读取当前商品设置。
 	ID                       uint         `gorm:"primarykey" json:"id"`                                                             // 主键
 	OrderNo                  string       `gorm:"uniqueIndex;not null" json:"order_no"`                                             // 订单编号

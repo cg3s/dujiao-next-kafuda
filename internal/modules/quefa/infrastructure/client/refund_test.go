@@ -8,6 +8,40 @@ import (
 	"testing"
 )
 
+func TestReadRefundRequiresMatchingSuccessfulReceipt(t *testing.T) {
+	const good = `{"refund_id":"rf_10","order_id":"O1","merchant_refund_no":"M1","type":"price_adjustment","amount":"10.00","status":"succeeded"}`
+	status, body := http.StatusOK, good
+	client, err := NewForTest("https://tibo.ink", "pt_1", "key_1", "sec_1", &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.Method != http.MethodGet || r.URL.Path != "/v1/refunds/rf_10" {
+			t.Fatalf("unexpected request %s %s", r.Method, r.URL.Path)
+		}
+		return newMockResponse(status, body, nil), nil
+	})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := client.ReadRefund(t.Context(), "O1", "rf_10")
+	if err != nil || got.Kind != "price_adjustment" || got.Amount.StringFixed(2) != "10.00" {
+		t.Fatalf("evidence=%+v error=%v", got, err)
+	}
+	for _, body = range []string{
+		strings.Replace(good, "O1", "O2", 1), strings.Replace(good, "rf_10", "rf_11", 1),
+		strings.Replace(good, "succeeded", "approved", 1), strings.Replace(good, "10.00", "10.001", 1),
+		strings.Replace(good, "price_adjustment", "unknown", 1), strings.TrimSuffix(good, "}") + `,"currency":"USD"}`,
+	} {
+		if _, err := client.ReadRefund(t.Context(), "O1", "rf_10"); err == nil {
+			t.Fatalf("accepted %s", body)
+		}
+	}
+	status, body = http.StatusAccepted, good
+	if _, err := client.ReadRefund(t.Context(), "O1", "rf_10"); err == nil {
+		t.Fatal("202 is not settlement")
+	}
+	if _, err := client.ReadRefund(t.Context(), "O1", ""); err == nil {
+		t.Fatal("missing receipt must not trigger a POST")
+	}
+}
+
 func TestRefundAcceptedThenVerified(t *testing.T) {
 	for _, procurement := range []bool{false, true} {
 		input := q.RefundInput{OrderID: "QF1", MerchantOrderNo: "M1", Mode: "platform_collect", Amount: "80.00", Number: "RF123456789", Reason: "delay"}

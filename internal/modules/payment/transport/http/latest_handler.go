@@ -152,5 +152,14 @@ func (h *LatestHandler) respondLatestPayment(c *gin.Context, order *orderdomain.
 		return
 	}
 
+	if order.GroupBuy {
+		guard, ok := h.payments.(interface {
+			CanResume(*orderdomain.Order, uint) bool
+		})
+		if !ok || !guard.CanResume(order, payment.ID) {
+			ginutil.RespondError(c, response.CodeBadRequest, "error.group_buy_verifying", nil)
+			return
+		}
+	}
 	response.Success(c, paymentpresenter.NewLatestPaymentResp(payment, order.OrderNo))
 }

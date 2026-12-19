@@ -26,6 +26,7 @@ import (
 	coupondomain "github.com/dujiao-next/internal/modules/coupon/domain"
 	fulfillmentapp "github.com/dujiao-next/internal/modules/fulfillment/application"
 	fulfillmentdomain "github.com/dujiao-next/internal/modules/fulfillment/domain"
+	groupbuy "github.com/dujiao-next/internal/modules/groupbuy/contract"
 	userstore "github.com/dujiao-next/internal/modules/identity/user/infrastructure/gormstore"
 	userauthapp "github.com/dujiao-next/internal/modules/identity/userauth/application"
 	kafudaapp "github.com/dujiao-next/internal/modules/kafudagpt/application"
@@ -2439,6 +2440,74 @@ func assertDirectCheckoutPrivate(t *testing.T, raw []byte) {
 		}
 	}
 }
+
+type checkoutOrderProbe struct {
+	groupbuy.Checkout
+	quote groupbuy.Pricing
+	deny  bool
+	id    uint
+}
+
+func (p *checkoutOrderProbe) Preview(q groupbuy.Pricing) (*groupbuy.Quote, error) {
+	p.quote = q
+	return &groupbuy.Quote{Eligible: true, QuoteID: "quote", Total: q.Total}, nil
+}
+func (p *checkoutOrderProbe) FindCreated(_ uint, _ groupbuy.Selection) (uint, error) {
+	return p.id, nil
+}
+func (p *checkoutOrderProbe) Reserve(raw any, q groupbuy.Pricing, orderID, childID uint) error {
+	tx, ok := raw.(*gorm.DB)
+	if !ok || tx == nil || orderID == 0 || childID == 0 || p.deny || q.Fingerprint == "" || q.QuoteID != "quote" || !q.Total.Equal(p.quote.Total.Decimal) || !q.Cost.Equal(p.quote.Cost.Decimal) {
+		return groupbuy.ErrRequote
+	}
+	var count int64
+	if err := tx.Model(&kafudadomain.Recharge{}).Where("order_id=?", childID).Count(&count).Error; err != nil || count != 1 {
+		return groupbuy.ErrRequote
+	}
+	p.id = orderID
+	return nil
+}
+
+func TestGroupBuyCheckoutRollbackAndReplay(t *testing.T) {
+	f := newDirectCheckoutFixture(t)
+	if err := f.db.Model(&f.sku).Updates(map[string]any{"cost_price_amount": 45.90, "direct_payment_estimate": 0.90}).Error; err != nil {
+		t.Fatal(err)
+	}
+	svc := orderapp.NewOrderService(f.options)
+	probe := &checkoutOrderProbe{deny: true}
+	svc.SetGroupBuy(probe)
+	in := f.input
+	in.GroupBuy = groupbuy.Selection{Intent: "intent", ChannelID: 1}
+	preview, err := svc.PreviewOrder(in)
+	if err != nil || preview.GroupBuy == nil || !probe.quote.Cost.Equal(decimal.NewFromInt(45)) || !probe.quote.Goods.Equal(decimal.NewFromInt(100)) {
+		t.Fatalf("invalid preview: %+v %v", preview, err)
+	}
+	in.GroupBuy.QuoteID = preview.GroupBuy.QuoteID
+	in.GroupBuy.IdempotencyKey = "first"
+	if _, err = svc.CreateOrder(in); !errors.Is(err, groupbuy.ErrRequote) {
+		t.Fatalf("unconfirmed quote accepted: %v", err)
+	}
+	in.GroupBuy.Confirmed = true
+	if _, err = svc.CreateOrder(in); !errors.Is(err, groupbuy.ErrRequote) {
+		t.Fatalf("denied reservation: %v", err)
+	}
+	assertNoDirectCheckoutRows(t, f)
+	probe.deny = false
+	order, err := svc.CreateOrder(in)
+	if err != nil || !order.GroupBuy || order.ID != probe.id {
+		t.Fatalf("reserve failed: %v", err)
+	}
+	in.GroupBuy.IdempotencyKey = "retry"
+	replay, err := svc.CreateOrder(in)
+	if err != nil || replay.ID != order.ID || f.queue.enqueued.Load() != 1 {
+		t.Fatalf("retry did not return original: %v", err)
+	}
+	in.Tenant = resellercontract.TenantContext{IsMain: false}
+	if _, err = svc.CreateOrder(in); !errors.Is(err, groupbuy.ErrRequote) {
+		t.Fatal("reseller replay allowed")
+	}
+}
+
 func TestCreateDirectCheckoutPersistsImmutableChildSnapshot(t *testing.T) {
 	for _, scenario := range []string{"plain", "coupon", "zero_cost", "estimated_channel_fee"} {
 		t.Run(scenario, func(t *testing.T) {

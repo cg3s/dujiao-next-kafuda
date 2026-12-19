@@ -48,6 +48,15 @@ func (a userOrderLookupAdapter) GetOrderByUserForTenant(tenant reseller.TenantCo
 
 type pendingLookupAdapter struct {
 	payments paymentcontract.Store
+	service  *paymentapp.PaymentService
+}
+
+func (a pendingLookupAdapter) CanResume(order *orderdomain.Order, paymentID uint) bool {
+	if a.service == nil {
+		return false
+	}
+	f := a.service.FrozenPayment(order)
+	return f != nil && !f.Verifying && f.PaymentID == paymentID
 }
 
 func (a pendingLookupAdapter) GetLatestPendingByOrder(orderID uint, now time.Time) (*paymentdomain.Payment, error) {

@@ -20,6 +20,7 @@ import (
 	enterprisegormstore "github.com/dujiao-next/internal/modules/enterprise/infrastructure/gormstore"
 	fulfillmentdomain "github.com/dujiao-next/internal/modules/fulfillment/domain"
 	giftcarddomain "github.com/dujiao-next/internal/modules/giftcard/domain"
+	groupbuydomain "github.com/dujiao-next/internal/modules/groupbuy/domain"
 	admindomain "github.com/dujiao-next/internal/modules/identity/admin/domain"
 	adminapitokendomain "github.com/dujiao-next/internal/modules/identity/adminapitoken/domain"
 	emailverificationdomain "github.com/dujiao-next/internal/modules/identity/emailverification/domain"
@@ -55,6 +56,9 @@ import (
 // AutoMigrate owns the application-wide schema registry and ordered data migrations.
 func AutoMigrate() error {
 	db := gormdb.DB
+	if err := db.AutoMigrate(groupbuydomain.Models()...); err != nil {
+		return err
+	}
 	if err := db.AutoMigrate(
 		&admindomain.Admin{},
 		&adminapitokendomain.Token{},

@@ -16,6 +16,7 @@ import (
 
 	"github.com/dujiao-next/internal/constants"
 	"github.com/dujiao-next/internal/logger"
+	groupbuy "github.com/dujiao-next/internal/modules/groupbuy/contract"
 	orderpresenter "github.com/dujiao-next/internal/modules/order/transport/presenter"
 	quefacontract "github.com/dujiao-next/internal/modules/quefa/contract"
 	reseller "github.com/dujiao-next/internal/modules/reseller/contract"
@@ -54,6 +55,7 @@ type AvailablePaymentChannelFilter struct {
 
 // PaymentChannelPolicy 订单可用支付渠道端口。
 type PaymentChannelPolicy interface {
+	FrozenPayment(order *orderdomain.Order) *groupbuy.Frozen
 	PendingPaymentReviewOrderIDs(orderIDs []uint) (map[uint]bool, error)
 	HasPendingPaymentReview(orderID uint) (bool, error)
 	GetAllowedChannelIDsForOrder(items []orderdomain.OrderItem) []uint
@@ -661,6 +663,9 @@ func (h *UserHandler) GetOrderPaymentChannels(c *gin.Context) {
 			allItems = append(allItems, child.Items...)
 		}
 		allowedIDs = h.payments.GetAllowedChannelIDsForOrder(allItems)
+		if order.GroupBuy {
+			allowedIDs = frozenChannels(allowedIDs, h.payments.FrozenPayment(order))
+		}
 	case len(req.Items) > 0:
 		orderItems := make([]orderdomain.OrderItem, 0, len(req.Items))
 		for _, item := range req.Items {
@@ -764,6 +769,12 @@ func enrichOrderWithAllowedChannels(payments PaymentChannelPolicy, order *orderd
 		return
 	}
 	if order.Status == constants.OrderStatusPendingPayment {
+		if order.GroupBuy {
+			detail.GroupBuy = payments.FrozenPayment(order)
+			if detail.GroupBuy == nil {
+				detail.GroupBuy = &groupbuy.Frozen{Verifying: true}
+			}
+		}
 		pending, err := payments.HasPendingPaymentReview(order.ID)
 		if err != nil {
 			logger.Warnw("order_payment_review_lookup_failed", "order_id", order.ID, "error", err)
@@ -778,9 +789,28 @@ func enrichOrderWithAllowedChannels(payments PaymentChannelPolicy, order *orderd
 		allItems = append(allItems, child.Items...)
 	}
 	allowed := payments.GetAllowedChannelIDsForOrder(allItems)
+	if order.GroupBuy {
+		allowed = frozenChannels(allowed, detail.GroupBuy)
+	}
 	if allowed != nil {
 		detail.AllowedPaymentChannelIDs = &allowed
 	}
+}
+
+func frozenChannels(allowed []uint, f *groupbuy.Frozen) []uint {
+	if f == nil || f.Verifying || f.ChannelID == 0 {
+		return []uint{}
+	}
+	if allowed == nil {
+		return []uint{f.ChannelID}
+	}
+	for _, id := range allowed {
+		if id == f.ChannelID {
+			return []uint{id}
+		}
+	}
+	f.Verifying = true
+	return []uint{}
 }
 
 func collectRefundRelevantOrderIDs(order *orderdomain.Order) []uint {

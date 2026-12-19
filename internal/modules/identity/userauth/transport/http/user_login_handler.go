@@ -128,6 +128,7 @@ func (h *UserLoginHandler) UserRegister(c *gin.Context) {
 		return
 	}
 
+	c.Set("registered_user_id", user.ID)
 	response.Success(c, gin.H{
 		"user":       userpresenter.NewUserAuthBriefResp(user),
 		"token":      token,

@@ -9,6 +9,7 @@ import { GOOGLE_REDIRECT_FRONTEND_CALLBACK_PATH } from '../utils/googleRedirect'
 import { waitForListScrollSignal } from '../utils/listScrollSignal'
 import { hasAdminAssistToken } from '../api/order'
 import { registerSmsRoute } from '../utils/smsRoute'
+import { teamPath } from '../utils/groupBuyLink'
 
 type RouteComponentLoader = () => Promise<unknown>
 
@@ -139,6 +140,11 @@ const router = createRouter({
             component: templateView('Home', homeViewLoader),
         },
         {
+            path: '/promotions/team',
+            name: 'group-buy',
+            component: templateView('GroupBuy', () => import('../views/GroupBuy.vue')),
+        },
+        {
             path: '/promotions',
             name: 'promotions',
             component: templateView('Promotions', productsViewLoader),
@@ -244,6 +250,13 @@ const router = createRouter({
             name: 'personal-center-security',
             component: templateView('PersonalCenter', () => import('../views/PersonalCenter.vue')),
             props: { section: 'security' },
+            meta: { requiresUserAuth: true }
+        },
+        {
+            path: '/me/group-buys',
+            name: 'personal-center-group-buys',
+            component: templateView('PersonalCenter', () => import('../views/PersonalCenter.vue')),
+            props: { section: 'groupBuys' },
             meta: { requiresUserAuth: true }
         },
         {
@@ -427,6 +440,9 @@ router.beforeEach(async (to, _from, next) => {
 
     const smsRedirect = syncSmsRoute(to, appStore.smsVerifyPath)
     if (smsRedirect) return next(smsRedirect)
+    if (appStore.isResellerTenant && (to.name === 'group-buy' || to.name === 'personal-center-group-buys')) {
+        return next('/products')
+    }
     void captureAffiliateFromRoute(to)
 
     if (to.meta.requiresUserAuth) {
@@ -444,7 +460,7 @@ router.beforeEach(async (to, _from, next) => {
     }
     else if (to.meta.userGuest) {
         if (userAuthStore.isAuthenticated) {
-            next('/me/orders')
+            next(to.query.redirect === teamPath ? teamPath : '/me/orders')
         } else {
             next()
         }

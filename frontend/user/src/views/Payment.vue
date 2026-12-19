@@ -79,7 +79,7 @@
               <Button variant="secondary" class="rounded-full font-semibold" :disabled="loading" @click="handleRefresh">
                 {{ t('payment.refreshStatus') }}
               </Button>
-              <Button variant="secondary" class="rounded-full font-semibold" @click="handleChangePaymentMethod">
+              <Button variant="secondary" class="rounded-full font-semibold" v-if="!order?.group_buy" @click="handleChangePaymentMethod">
                 {{ t('payment.changeMethod') }}
               </Button>
             </div>
@@ -331,7 +331,7 @@
                     </div>
                   </div>
                   <label class="inline-flex items-center gap-2 text-xs text-muted-foreground">
-                    <Checkbox v-model="useBalance" class="bg-card" :disabled="walletOnlyPayment" />
+                    <Checkbox v-model="useBalance" class="bg-card" :disabled="walletOnlyPayment || !!order?.group_buy" />
                     <span>{{ t('payment.useBalance') }}</span>
                   </label>
                 </div>

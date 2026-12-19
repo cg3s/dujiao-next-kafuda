@@ -1,6 +1,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserAuthStore } from '../stores/userAuth'
+import { teamPath, teamRedirect } from '../utils/groupBuyLink'
 import { useI18n } from 'vue-i18n'
 import { debounceAsync } from '../utils/debounce'
 import { useAppStore } from '../stores/app'
@@ -54,7 +55,7 @@ export function useRegister() {
   const inviteOnlyEnabled = computed(() => appStore.config?.invite_only_enabled === true)
   const loginLink = computed(() => ({
     path: '/auth/login',
-    query: inviteCode.value ? { invite: inviteCode.value } : {},
+    query: { ...(inviteCode.value ? { invite: inviteCode.value } : {}), ...teamRedirect(route.query.redirect) },
   }))
   const emailDomainAllowlistEnabled = computed(() => appStore.config?.email_domain_allowlist_enabled === true)
   const allowedEmailDomains = computed(() => {
@@ -228,7 +229,7 @@ export function useRegister() {
         agreement_accepted: agreed.value,
         invite_code: inviteOnlyEnabled.value ? inviteCode.value.trim() : undefined,
       })
-      router.push('/me/orders')
+      router.push(route.query.redirect === teamPath ? teamPath : '/me/orders')
     } catch (err: any) {
       error.value = err.message || t('auth.register.errors.registerFailed')
     }

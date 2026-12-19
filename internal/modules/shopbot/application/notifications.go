@@ -19,6 +19,63 @@ func fingerprint(rows []contract.Record) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
+// NotifyGroupBuy sends only a private link. Neither order details nor group
+// identifiers leave the store. Never pick a chat from a stale account binding.
+func (s *Service) NotifyGroupBuy(ctx context.Context, userID uint, kind string) error {
+	if s == nil || s.data == nil || userID == 0 {
+		return nil
+	}
+	c, err := s.store.Config()
+	if err != nil {
+		return ErrStorage
+	}
+	if !c.Enabled || !c.NotificationsEnabled || c.BotID <= 0 || c.SiteURL == "" {
+		return nil
+	}
+	rows, err := s.store.Subscriptions(c.BotID, userID)
+	if err != nil {
+		return ErrStorage
+	}
+	for _, sub := range rows {
+		if sub.ChatID <= 0 || sub.UserID != userID || sub.BotID != c.BotID {
+			continue
+		}
+		uid, err := s.data.User(sub.ChatID)
+		if err != nil {
+			return ErrStorage
+		}
+		if uid != userID {
+			continue
+		}
+		token, err := s.token(c, "")
+		if err != nil {
+			return err
+		}
+		current, err := s.store.Config()
+		if err != nil {
+			return ErrStorage
+		}
+		if current.Version != c.Version || !current.Enabled || !current.NotificationsEnabled {
+			return nil
+		}
+		key := "shopbot.groupbuy.updated"
+		switch kind {
+		case "reminder", "confirming", "rewarded", "review":
+			key = "shopbot.groupbuy." + kind
+		}
+		msg := contract.Message{
+			ChatID: sub.ChatID, Text: s.translate(sub.Locale, key),
+			Buttons: []contract.Button{{Text: s.translate(sub.Locale, "shopbot.groupbuy.open"), URL: c.SiteURL + "/me/group-buys"}},
+		}
+		err = s.telegram.Send(ctx, token, msg)
+		if errors.Is(err, contract.ErrBlocked) {
+			return s.store.Forget(sub.BotID, sub.ChatID)
+		}
+		return err
+	}
+	return nil
+}
+
 func (s *Service) snapshot(sub *domain.Subscription) error {
 	orders, err := s.data.Orders(sub.UserID, "")
 	if err != nil {

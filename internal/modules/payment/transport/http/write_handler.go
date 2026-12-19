@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 
+	groupbuy "github.com/dujiao-next/internal/modules/groupbuy/contract"
 	paymentcontract "github.com/dujiao-next/internal/modules/payment/contract"
 	paymentpresenter "github.com/dujiao-next/internal/modules/payment/transport/presenter"
 
@@ -338,6 +339,8 @@ var paymentProviderGatewayErrorRules = []mappedError{
 
 var paymentCreateErrorRules = concatMappedErrors(
 	[]mappedError{
+		{target: groupbuy.ErrRequote, code: http.StatusConflict, key: "error.group_buy_requote"},
+		{target: groupbuy.ErrVerifying, code: http.StatusConflict, key: "error.group_buy_verifying"},
 		{target: paymentcontract.ErrPaymentReviewPending, code: http.StatusConflict, key: "error.payment_review_pending"},
 		{target: ErrPaymentInvalid, code: response.CodeBadRequest, key: "error.payment_invalid"},
 		{target: ErrOrderNotFound, code: response.CodeNotFound, key: "error.order_not_found"},

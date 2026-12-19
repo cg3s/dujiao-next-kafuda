@@ -53,6 +53,7 @@ const (
 	// TaskSmsVerifyRefreshCatalog 定时刷新接码上游服务与地区目录缓存。
 	TaskSmsVerifyRefreshCatalog = constants.TaskSmsVerifyRefreshCatalog
 	TaskTicketMaintenance       = constants.TaskTicketMaintenance
+	TaskGroupBuyMaintenance     = constants.TaskGroupBuyMaintenance
 	// TaskDownstreamCallback 下游回调通知任务
 	TaskDownstreamCallback = constants.TaskDownstreamCallback
 	// TaskReconciliationRun 对账执行任务

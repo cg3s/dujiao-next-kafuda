@@ -732,7 +732,7 @@ export function useProductDetail(options: {
     toast.success(t('toast.addedToCart'))
   }
 
-  const buyNow = () => {
+  const startCheckout = (intent?: string) => {
     purchaseWarning.value = ''
     if (!canPurchase.value) return
     if (!product.value) return
@@ -751,8 +751,18 @@ export function useProductDetail(options: {
       return
     }
 
-    buyNowStore.setItem(buildItemPayload(sku))
-    router.push('/checkout?mode=buynow')
+    const item = buildItemPayload(sku)
+    buyNowStore.setItem(item, intent ? {
+      intent, userId: Number(userAuthStore.user?.id), productId: item.productId, skuId: item.skuId,
+    } : null)
+    router.push(intent ? '/checkout?mode=buynow&team=1' : '/checkout?mode=buynow')
+  }
+
+  const buyNow = () => startCheckout()
+  const buyWithGroup = (intent: string) => {
+    if (intent && userAuthStore.user?.id && !appStore.isResellerTenant && quantity.value === 1) {
+      startCheckout(intent)
+    }
   }
 
   // 移动端购买条价格展示
@@ -1042,7 +1052,7 @@ export function useProductDetail(options: {
     loading, product, isDirect, isHostedRecharge, relatedPosts, currentImage, selectedSkuId, activeSkuSpec, quantity, purchaseWarning,
     activeSkus, directSkuSpecs, visibleSkus, selectedSku, hostedRegionOptions, hostedChannelOptions,
     // 价格计算
-    selectedSkuMemberPrice, hasMemberPrice,
+    selectedSkuMemberPrice, hasMemberPrice, getSkuComparablePriceCents,
     hasSelectedSkuWholesalePrice, selectedSkuWholesaleFinalIsMember, selectedSkuWholesaleFinalPrice,
     selectedSkuWholesaleRules,
     selectedSkuPromotionPrice, selectedSkuPromotionFinalIsMember, selectedSkuPromotionFinalPrice,
@@ -1055,7 +1065,7 @@ export function useProductDetail(options: {
     categoryName, images,
     backToListTo,
     // 动作
-    addToCart, buyNow, goLogin, loadProduct,
+    addToCart, buyNow, buyWithGroup, goLogin, loadProduct,
     // 推广返利：复制带推广码的单品链接
     ...affiliate,
     // 移动端购买条

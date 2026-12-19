@@ -6,6 +6,7 @@ import (
 	"github.com/dujiao-next/internal/config"
 	"github.com/dujiao-next/internal/logger"
 	productcontract "github.com/dujiao-next/internal/modules/catalog/product/contract"
+	groupbuy "github.com/dujiao-next/internal/modules/groupbuy/contract"
 	externalidentitycontract "github.com/dujiao-next/internal/modules/identity/externalidentity/contract"
 	usercontract "github.com/dujiao-next/internal/modules/identity/user/contract"
 	notificationcontract "github.com/dujiao-next/internal/modules/notification/contract"
@@ -48,6 +49,7 @@ var (
 
 // PaymentService 支付服务
 type PaymentService struct {
+	groupBuy                groupbuy.Checkout
 	orderRepo               ordercontract.Store
 	productRepo             productcontract.Repository
 	productSKURepo          productcontract.SKURepository

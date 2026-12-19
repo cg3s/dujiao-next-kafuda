@@ -61,6 +61,22 @@ func (tx transaction) Orders() ordercontract.Store {
 	return &Store{db: tx.db, guestCredentialSecret: tx.guestCredentialSecret}
 }
 
+func (tx transaction) GroupBuyTx() any { return tx.db }
+
+func (tx transaction) GroupBuyDispatchPending(orderID uint) (bool, error) {
+	var payment paymentdomain.Payment
+	err := tx.db.Select("id", "provider_type", "status").Where("order_id = ? AND deleted_at IS NULL", orderID).
+		Order("id DESC").Limit(1).Find(&payment).Error
+	if err != nil || payment.ID == 0 {
+		return false, err
+	}
+	if payment.ProviderType != constants.PaymentProviderQuefa {
+		return payment.Status == constants.PaymentStatusInitiated, nil
+	}
+	record, err := tx.Quefa().GetOrderByParentOrderIDForUpdate(orderID)
+	return record == nil || record.Stage != "closed", err
+}
+
 func (tx transaction) KafudaGPT() ordercontract.KafudaOrderTransaction { return kafudastore.New(tx.db) }
 
 func (tx transaction) Avanfinity() ordercontract.AvanfinityOrderTransaction {

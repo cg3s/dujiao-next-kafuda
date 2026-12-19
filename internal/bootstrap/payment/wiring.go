@@ -28,7 +28,7 @@ func New(c *container.Container) Handlers {
 		Latest: paymenttransport.NewLatestHandler(
 			guestOrders,
 			userOrders,
-			pendingLookupAdapter{payments: c.PaymentStore},
+			pendingLookupAdapter{payments: c.PaymentStore, service: c.PaymentService},
 		),
 		Write: paymenttransport.NewWriteHandler(
 			guestOrders,
