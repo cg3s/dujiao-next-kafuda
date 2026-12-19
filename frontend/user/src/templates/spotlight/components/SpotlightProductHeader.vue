@@ -4,8 +4,10 @@ import { refAutoReset } from '@vueuse/core'
 import { Check, ChevronDown, Info, Share2, Tag, Zap } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import type { SpotlightProductTag } from '../utils/spotlightProductTags'
+import ProductReviews from '../../../components/review/ProductReviews.vue'
 
 const props = defineProps<{
+  productId: number
   title: string
   subtitle?: string
   fulfillmentLabel?: string
@@ -107,6 +109,7 @@ async function copyLink() {
         {{ stockLabel }}
       </span>
     </div>
+    <ProductReviews :product-id="productId" :title="title" />
     <p v-if="subtitle" :title="subtitle" class="mt-1.5 truncate text-[14px] leading-relaxed text-[var(--sp-ink-2)]">
       {{ subtitle }}
     </p>

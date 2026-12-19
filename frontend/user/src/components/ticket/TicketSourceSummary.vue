@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronDown } from 'lucide-vue-next'
 import type { TicketSource } from '../../api/ticket'
+import { lotteryGrantSourceKey } from '../../api/lottery'
 import { visibleSourceFields } from '../../utils/ticket'
 import { orderStatusLabel } from '../../utils/status'
 
@@ -17,7 +18,7 @@ function format(key: string, value: string) {
     return Number.isFinite(date) ? new Date(date).toLocaleString(locale.value) : t('tickets.unknown')
   }
   if (key === 'wait_seconds') return t('tickets.center.seconds', { n: value })
-  if (key === 'source') return t(value === 'order' ? 'lottery.grantSourceOrder' : 'lottery.grantSourceAdmin')
+  if (key === 'source') return t(lotteryGrantSourceKey(value))
   if (key === 'prize_type') return te('lottery.prizeTypes.' + value) ? t('lottery.prizeTypes.' + value) : t('tickets.unknown')
   if (key === 'status' || key === 'coupon_status') {
     if (props.source.type === 'lottery_order') return orderStatusLabel(t, value)

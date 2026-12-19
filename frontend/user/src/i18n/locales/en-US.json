@@ -1,4 +1,76 @@
 {
+  "reviews": {
+    "title": "Buyer reviews",
+    "open": "Read reviews, {score} out of 5 from {n} ratings",
+    "count": "{count} rating | {count} ratings",
+    "publicCount": "{count} review | {count} reviews",
+    "verifiedOnly": "Verified purchases only",
+    "all": "All",
+    "low": "≤ {n} ★",
+    "buyer": "Buyer {alias}",
+    "noMatch": "No reviews match these filters.",
+    "ratingsOnly": "Ratings are available, but no reviews have been published yet.",
+    "more": "More reviews",
+    "loading": "Loading…",
+    "retry": "Could not load reviews. Try again",
+    "stars": "{n} out of 5 stars",
+    "starUnit": " stars",
+    "reply": "Seller reply",
+    "product": "Product #{id}",
+    "chooseProduct": "Choose a product to review",
+    "granted": "Your review reward has been added to your lucky draw balance.",
+    "guestReward": "You can review a guest purchase anonymously. Only member orders earn draw chances.",
+    "reward": "Get {count} draw chance for any rating, once per order. | Get {count} draw chances for any rating, once per order.",
+    "saveFailed": "Could not submit your review. Please try again later.",
+    "reload": "Reload reviews",
+    "edit": "Edit review",
+    "reason": "Reason for return · {reason}",
+    "question": "How was your purchase?",
+    "help": "Need help with this order?",
+    "contact": "Contact support",
+    "tagLabel": "Tags (optional, up to {n})",
+    "content": "Your experience (optional)",
+    "prompt": "What went well? What could we improve?",
+    "manual": "Your rating is anonymous. Comments and tags appear after moderation.",
+    "auto": "Your review will be published anonymously.",
+    "privacy": "Do not include contact details, order numbers or sign-in credentials.",
+    "saving": "Submitting…",
+    "save": "Save changes",
+    "submit": "Submit anonymously",
+    "groups": {
+      "plus": "Plus",
+      "pro": "Pro",
+      "codex": "Codex"
+    },
+    "status": {
+      "rating": "Rating counted",
+      "pending": "Rating counted · Review pending",
+      "published": "Review published",
+      "returned": "Rating counted · Review returned"
+    },
+    "rating": {
+      "0": "Choose a rating",
+      "1": "Very dissatisfied",
+      "2": "Dissatisfied",
+      "3": "Average",
+      "4": "Satisfied",
+      "5": "Very satisfied"
+    },
+    "tags": {
+      "fast": "Fast delivery",
+      "clear": "Clear steps",
+      "helpful": "Helpful support",
+      "value": "Good value",
+      "slow": "Long wait",
+      "unclear": "Unclear steps",
+      "invoice": "Invoice issues",
+      "support": "Slow support"
+    },
+    "errors": {
+      "length": "Keep your review within {n} characters.",
+      "sensitive": "Remove contact details, links, order numbers and sensitive information before submitting."
+    }
+  },
   "tickets": {
     "center": {
       "create": "New ticket",
@@ -3022,6 +3094,7 @@
     "recordsEmpty": "No draws yet. Try your luck on the 9-grid above!",
     "grantsEmpty": "No chance grants yet. Complete a paid order to earn chances automatically.",
     "grantSourceOrder": "Order Reward",
+    "grantSourceReview": "Review Reward",
     "grantSourceAdmin": "Manual Grant",
     "grantDetail": "Granted {total} · Used {used} · Left {rem}",
     "grantRevoked": "Revoked {count}",

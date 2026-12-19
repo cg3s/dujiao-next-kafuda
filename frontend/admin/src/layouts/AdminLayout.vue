@@ -18,6 +18,7 @@ import {
   KeyRound,
   Download,
   ListOrdered,
+  Star,
   WalletCards,
   ReceiptText,
   UserRound,
@@ -193,6 +194,12 @@ const navGroups = computed<NavGroup[]>(() => {
           to: '/tickets',
           icon: Headset,
           permission: 'GET:/admin/tickets',
+        },
+        {
+          label: t('reviews.title'),
+          to: '/reviews',
+          icon: Star,
+          permission: 'GET:/admin/reviews',
         },
         {
           label: t('admin.navItems.orderRiskControl'),
@@ -606,6 +613,12 @@ const navGroups = computed<NavGroup[]>(() => {
           to: '/settings/tickets',
           icon: MessagesSquare,
           permission: 'GET:/admin/settings/tickets',
+        },
+        {
+          label: t('reviews.settings'),
+          to: '/settings/reviews',
+          icon: Star,
+          permission: 'GET:/admin/settings/reviews',
         },
         {
           label: t('admin.navItems.telegramBotChannelClients'),

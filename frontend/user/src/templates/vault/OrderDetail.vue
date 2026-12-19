@@ -53,7 +53,7 @@
           </Button>
           <Button v-if="!adminAssist && order.status === 'pending_payment'" type="button" variant="outline" size="sm" class="rounded-full border-destructive text-destructive hover:bg-destructive/10" @click="cancelOrder">{{ t('orderDetail.cancel') }}</Button>
         </div>
-        <OrderTicketAction v-if="!adminAssist" :key="order.order_no" :order="order" />
+        <OrderTicketAction ref="ticketAction" v-if="!adminAssist" :key="order.order_no" :order="order" />
       </div>
 
       <DirectOrderStatus v-if="directOrderNo" class="mb-[18px]" :chatgpt-billing="chatGPTBilling" :status="directStatus" :unavailable="directStatusUnavailable" :format-date="formatDate" />
@@ -73,6 +73,9 @@
         @refresh="refreshHostedRechargeStatus"
       />
 
+      <OrderReviews v-if="!adminAssist" :order="order" class="mb-[18px]"
+        :support="ticketAction?.available ? ticketAction.start : undefined" />
+
       <VaultOrderBody
         :order="order"
         variant="user"
@@ -84,6 +87,8 @@
 </template>
 
 <script setup lang="ts">
+import { useTemplateRef } from 'vue'
+import OrderReviews from '@/components/review/OrderReviews.vue'
 import OrderTicketAction from '@/components/ticket/OrderTicketAction.vue'
 import { useI18n } from 'vue-i18n'
 import { AlertCircle } from 'lucide-vue-next'
@@ -97,6 +102,7 @@ import DirectOrderAuthorization from '../../components/DirectOrderAuthorization.
 import HostedRechargePanel from '../../components/HostedRechargePanel.vue'
 
 const { t } = useI18n()
+const ticketAction = useTemplateRef<InstanceType<typeof OrderTicketAction>>('ticketAction')
 
 const {
   invoiceDownloading, handleDownloadInvoice,

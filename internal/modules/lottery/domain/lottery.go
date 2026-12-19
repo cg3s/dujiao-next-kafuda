@@ -18,8 +18,9 @@ const (
 	PrizeTypeCDK           = "cdk"
 	PrizeTypeThanks        = "thanks"
 
-	GrantSourceOrder = "order"
-	GrantSourceAdmin = "admin"
+	GrantSourceOrder  = "order"
+	GrantSourceReview = "review"
+	GrantSourceAdmin  = "admin"
 
 	CodeStatusAvailable = "available"
 	CodeStatusClaimed   = "claimed"

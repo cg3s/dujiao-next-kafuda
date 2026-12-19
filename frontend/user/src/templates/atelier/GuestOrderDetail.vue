@@ -72,7 +72,7 @@
             </div>
           </div>
           <div class="mt-4 empty:hidden">
-            <OrderTicketAction :key="order.order_no" :order="order" :guest-auth="auth" />
+            <OrderTicketAction ref="ticketAction" :key="order.order_no" :order="order" :guest-auth="auth" />
           </div>
         </section>
 
@@ -99,6 +99,9 @@
           :format-date="formatDate"
           @refresh="refreshHostedRechargeStatus"
         />
+
+        <OrderReviews :order="order" :guest-auth="auth"
+          :support="ticketAction?.available ? ticketAction.start : undefined" />
 
         <AtelierOrderBody
           :order="order"
@@ -136,6 +139,8 @@
 </template>
 
 <script setup lang="ts">
+import { useTemplateRef } from 'vue'
+import OrderReviews from '@/components/review/OrderReviews.vue'
 import OrderTicketAction from '@/components/ticket/OrderTicketAction.vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronLeft } from 'lucide-vue-next'
@@ -152,6 +157,7 @@ import DirectOrderStatus from '../../components/DirectOrderStatus.vue'
 import HostedRechargePanel from '../../components/HostedRechargePanel.vue'
 
 const { t } = useI18n()
+const ticketAction = useTemplateRef<InstanceType<typeof OrderTicketAction>>('ticketAction')
 
 const {
   invoiceDownloading, handleDownloadInvoice,

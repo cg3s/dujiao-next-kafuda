@@ -52,6 +52,7 @@ func (s *Service) AdminRefundToWallet(
 	var (
 		transactionResult  *walletdomain.Transaction
 		refundRecordResult *orderdomain.OrderRefundRecord
+		fullyRefundedID    uint
 	)
 
 	config, err := s.loadRefundConfig()
@@ -96,7 +97,8 @@ func (s *Service) AdminRefundToWallet(
 		if amount.GreaterThan(refundable) {
 			return walletcontract.ErrRefundExceeded
 		}
-		if err := reserveParentRefund(orderRepository, &order, amount, now); err != nil {
+		fullyRefundedID, err = reserveParentRefund(orderRepository, &order, amount, now)
+		if err != nil {
 			return err
 		}
 
@@ -189,15 +191,15 @@ func (s *Service) AdminRefundToWallet(
 		return nil, nil, nil, err
 	}
 
+	if s.lotteryRefund != nil && fullyRefundedID != 0 {
+		_ = s.lotteryRefund.OnOrderRefunded(fullyRefundedID)
+	}
 	order, err := s.orderStore.GetByID(input.OrderID)
 	if err != nil {
 		return nil, nil, nil, ErrOrderFetchFailed
 	}
 	if order == nil {
 		return nil, nil, nil, ErrOrderNotFound
-	}
-	if s.lotteryRefund != nil && order.Status == constants.OrderStatusRefunded {
-		_ = s.lotteryRefund.OnOrderRefunded(order.ID)
 	}
 	return order, transactionResult, refundRecordResult, nil
 }

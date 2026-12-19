@@ -23,6 +23,7 @@ import (
 	paymentcallbacktransport "github.com/dujiao-next/internal/modules/payment/transport/http/callback"
 	quefahttp "github.com/dujiao-next/internal/modules/quefa/transport/http"
 	resellertransport "github.com/dujiao-next/internal/modules/reseller/transport/http/user"
+	reviewhttp "github.com/dujiao-next/internal/modules/review/transport/http"
 	publicconfigtransport "github.com/dujiao-next/internal/modules/settings/transport/http/public"
 	smsverifytransport "github.com/dujiao-next/internal/modules/smsverify/transport/http"
 	tickethttp "github.com/dujiao-next/internal/modules/ticket/transport/http"
@@ -151,6 +152,12 @@ func registerStorefrontRoutes(
 	// 用户接口（需鉴权）
 	user := storefront.Group("")
 	user.Use(middleware.UserJWTAuthMiddleware(cfg.UserJWT.SecretKey, c.UserStore))
+	if c.Reviews != nil && c.Reviews.Handler != nil {
+		mainOnly := middleware.RequireMainTenant("error.forbidden")
+		rule := middleware.RateLimitRule{Prefix: loginRule.Prefix + ":review:write", WindowSeconds: 60, MaxRequests: 12, BlockSeconds: 60, MessageKey: "error.rate_limited"}
+		reviewhttp.RegisterPublicRoutes(public.Group("", mainOnly), c.Reviews.Handler)
+		reviewhttp.RegisterBuyerRoutes(user.Group("", mainOnly), user.Group("", mainOnly, middleware.RateLimitMiddleware(redisClient, rule, middleware.KeyByUserIDAndIP)), guestRead.Group("", mainOnly), guestWrite.Group("", mainOnly), c.Reviews.Handler)
+	}
 	if c.Tickets != nil && c.Tickets.Handler != nil {
 		mainOnly := middleware.RequireMainTenant("error.forbidden")
 		tickethttp.RegisterGuestRoutes(guestRead.Group("", mainOnly), guestWrite.Group("", mainOnly), c.Tickets.Handler)

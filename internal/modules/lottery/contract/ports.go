@@ -57,7 +57,7 @@ type Store interface {
 	DeleteUnclaimedPrizeCode(campaignID, prizeID, codeID uint) error
 
 	CreateGrantIdempotent(grant *lotterydomain.Grant) (bool, error)
-	RevokeUnusedGrantsBySource(source, sourceRef string, now time.Time) (int64, error)
+	RevokeUnusedOrderGrants(sourceRef string, now time.Time) (int64, error)
 	ListGrantsByUser(userID, campaignID uint, page, pageSize int) ([]lotterydomain.Grant, int64, error)
 	CountRemainingChances(campaignID, userID uint, now time.Time) (int, error)
 	CountEntryChances(campaignID, userID uint, orderNo string, now time.Time) (remaining, forOrder int, err error)

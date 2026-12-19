@@ -88,7 +88,7 @@
             </div>
           </div>
           <div class="mt-4 empty:hidden">
-            <OrderTicketAction v-if="!adminAssist" :key="order.order_no" :order="order" />
+            <OrderTicketAction ref="ticketAction" v-if="!adminAssist" :key="order.order_no" :order="order" />
           </div>
         </section>
 
@@ -108,6 +108,9 @@
           :admin-assist="adminAssist"
           @refresh="refreshHostedRechargeStatus"
         />
+
+        <OrderReviews v-if="!adminAssist" :order="order"
+          :support="ticketAction?.available ? ticketAction.start : undefined" />
 
         <AtelierOrderBody
           :order="order"
@@ -147,6 +150,8 @@
 </template>
 
 <script setup lang="ts">
+import { useTemplateRef } from 'vue'
+import OrderReviews from '@/components/review/OrderReviews.vue'
 import OrderTicketAction from '@/components/ticket/OrderTicketAction.vue'
 import { useI18n } from 'vue-i18n'
 import { Badge } from '@/components/ui/badge'
@@ -162,6 +167,7 @@ import DirectOrderAuthorization from '../../components/DirectOrderAuthorization.
 import HostedRechargePanel from '../../components/HostedRechargePanel.vue'
 
 const { t } = useI18n()
+const ticketAction = useTemplateRef<InstanceType<typeof OrderTicketAction>>('ticketAction')
 
 const {
   invoiceDownloading, handleDownloadInvoice,

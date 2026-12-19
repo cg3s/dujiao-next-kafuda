@@ -44,6 +44,7 @@
             <h1 class="text-balance text-2xl font-bold leading-snug tracking-tight md:text-[28px]">
               {{ getLocalizedText(product.title) }}
             </h1>
+            <ProductReviews :product-id="product.id" :title="getLocalizedText(product.title)" />
 
             <p v-if="getLocalizedText(product.description)" class="mt-3 text-[15px] leading-relaxed text-muted-foreground">
               {{ getLocalizedText(product.description) }}
@@ -285,6 +286,7 @@
 </template>
 
 <script setup lang="ts">
+import ProductReviews from '@/components/review/ProductReviews.vue'
 import { computed, ref, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowLeft, Clock, Link2, Lock, Minus, Plus, RotateCw, ShoppingCart, Tag, UserPlus, Zap } from 'lucide-vue-next'

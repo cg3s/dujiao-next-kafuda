@@ -1,4 +1,76 @@
 {
+  "reviews": {
+    "title": "买家评价",
+    "open": "查看评价，{score} 分，{n} 次评分",
+    "count": "{count} 次评分",
+    "publicCount": "购买体验 · {count} 条",
+    "verifiedOnly": "仅已购用户可评",
+    "all": "全部",
+    "low": "{n} 星及以下",
+    "buyer": "买家 {alias}",
+    "noMatch": "暂无符合条件的评价",
+    "ratingsOnly": "已有评分，暂无公开短评",
+    "more": "更多评价",
+    "loading": "加载中…",
+    "retry": "加载失败，点击重试",
+    "stars": "{n} 星",
+    "starUnit": "星",
+    "reply": "商家回复",
+    "product": "商品 #{id}",
+    "chooseProduct": "选择要评价的商品",
+    "granted": "评价赠送的抽奖机会已到账",
+    "guestReward": "游客可匿名评价，抽奖机会仅赠送给会员订单。",
+    "reward": "首次评价赠送 {count} 次抽奖机会。不限星级，每单仅送一次。",
+    "saveFailed": "暂时无法提交评价，请稍后重试。",
+    "reload": "重新加载评价",
+    "edit": "修改评价",
+    "reason": "退回原因 · {reason}",
+    "question": "这次购买体验怎么样？",
+    "help": "订单还需要帮助吗？",
+    "contact": "联系售后",
+    "tagLabel": "体验标签（选填，最多 {n} 个）",
+    "content": "写下您的体验（选填）",
+    "prompt": "哪些环节顺利，哪些地方还可以改进？",
+    "manual": "匿名展示，短评与标签审核后公开。",
+    "auto": "评价将匿名公开。",
+    "privacy": "请勿填写联系方式、订单号或登录凭证。",
+    "saving": "提交中…",
+    "save": "保存修改",
+    "submit": "匿名提交",
+    "groups": {
+      "plus": "Plus",
+      "pro": "Pro",
+      "codex": "Codex"
+    },
+    "status": {
+      "rating": "评分已计入",
+      "pending": "评分已计入，短评待审核",
+      "published": "评价已公开",
+      "returned": "评分已计入，内容已退回"
+    },
+    "rating": {
+      "0": "请选择星级",
+      "1": "很不满意",
+      "2": "不满意",
+      "3": "一般",
+      "4": "满意",
+      "5": "非常满意"
+    },
+    "tags": {
+      "fast": "到账快",
+      "clear": "步骤清楚",
+      "helpful": "服务及时",
+      "value": "价格合适",
+      "slow": "等待较久",
+      "unclear": "步骤不清",
+      "invoice": "开票不便",
+      "support": "客服响应慢"
+    },
+    "errors": {
+      "length": "请将短评控制在 {n} 字以内。",
+      "sensitive": "请移除联系方式、链接、订单号和敏感信息后再提交。"
+    }
+  },
   "tickets": {
     "center": {
       "create": "新建工单",
@@ -3022,6 +3094,7 @@
     "recordsEmpty": "还没有抽奖记录，快来开启第一抽吧！",
     "grantsEmpty": "暂无次数发放记录，完成下单支付后自动到账。",
     "grantSourceOrder": "订单支付赠送",
+    "grantSourceReview": "商品评价赠送",
     "grantSourceAdmin": "系统补发",
     "grantDetail": "获得 {total} 次 · 已用 {used} 次 · 剩余 {rem} 次",
     "grantRevoked": "已回收 {count} 次",

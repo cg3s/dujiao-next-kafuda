@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-vue-next'
 import { lotteryAPI } from '../api'
+import { lotteryGrantSourceKey } from '../api/lottery'
 import type {
   LotteryDrawResult,
   LotteryGrantItem,
@@ -659,7 +660,7 @@ onBeforeUnmount(() => {
           >
             <div class="space-y-0.5">
               <div class="font-semibold text-foreground">
-                {{ g.source === 'order' ? t('lottery.grantSourceOrder') : t('lottery.grantSourceAdmin') }}
+                {{ t(lotteryGrantSourceKey(g.source)) }}
                 <span v-if="g.remark" class="ml-1.5 font-mono text-muted-foreground">{{ g.remark }}</span>
               </div>
               <div class="text-[11px] text-muted-foreground">{{ formatTime(g.created_at) }}</div>

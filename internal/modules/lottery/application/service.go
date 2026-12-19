@@ -600,7 +600,7 @@ func (s *Service) OnOrderRefunded(orderID uint) error {
 	if orderID == 0 {
 		return nil
 	}
-	_, err := s.store.RevokeUnusedGrantsBySource(lotterydomain.GrantSourceOrder, fmt.Sprintf("order:%d", orderID), time.Now().UTC())
+	_, err := s.store.RevokeUnusedOrderGrants(fmt.Sprintf("order:%d", orderID), time.Now().UTC())
 	return err
 }
 

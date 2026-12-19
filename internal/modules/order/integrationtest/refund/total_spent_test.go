@@ -13,6 +13,9 @@ import (
 	"gorm.io/gorm"
 
 	userdomain "github.com/dujiao-next/internal/modules/identity/user/domain"
+	lotteryapp "github.com/dujiao-next/internal/modules/lottery/application"
+	lotterydomain "github.com/dujiao-next/internal/modules/lottery/domain"
+	lotterystore "github.com/dujiao-next/internal/modules/lottery/infrastructure/gormstore"
 	memberleveldomain "github.com/dujiao-next/internal/modules/memberlevel/domain"
 	refundapp "github.com/dujiao-next/internal/modules/order/application/refund"
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
@@ -184,6 +187,71 @@ func TestParentAndChildRefundsOnlyDeductActualRefundAmount(t *testing.T) {
 				t.Fatalf("refund records: count=%d error=%v", count, err)
 			}
 		})
+	}
+}
+
+func TestLotteryGrantsRevokedOnlyAfterFullParentRefund(t *testing.T) {
+	for _, mode := range []string{"manual", "wallet"} {
+		for _, tc := range []struct {
+			name       string
+			childTotal int64
+		}{
+			{"refund_parent", 0},
+			{"refund_children", 100},
+			{"refund_children_then_remaining_parent_fee", 95},
+		} {
+			t.Run(mode+"/"+tc.name, func(t *testing.T) {
+				svc, db, parent := setupSpentRefund(t, 250)
+				if err := db.AutoMigrate(&lotterydomain.Grant{}); err != nil {
+					t.Fatal(err)
+				}
+				svc.SetLotteryRefundHook(lotteryapp.NewService(lotterystore.New(db), nil, nil, nil))
+				for _, source := range []string{lotterydomain.GrantSourceOrder, lotterydomain.GrantSourceReview} {
+					grant := lotterydomain.Grant{CampaignID: 1, UserID: parent.UserID, Source: source,
+						SourceRef: fmt.Sprintf("order:%d", parent.ID), TotalChances: 3, UsedChances: 1}
+					if err := db.Create(&grant).Error; err != nil {
+						t.Fatal(err)
+					}
+				}
+				check := func(revoked int) {
+					t.Helper()
+					var count int64
+					if err := db.Model(&lotterydomain.Grant{}).Where("used_chances = 1 AND revoked_chances = ?", revoked).Count(&count).Error; err != nil || count != 2 {
+						t.Fatalf("expected both grants to retain 1 used and %d revoked, matching=%d err=%v", revoked, count, err)
+					}
+				}
+				if tc.childTotal > 0 {
+					amounts := []int64{60, tc.childTotal - 60}
+					var ids []uint
+					for i, amount := range amounts {
+						child := createTestOrder(t, db, parent.UserID, fmt.Sprintf("LOTTERY-CHILD-%d", i), decimal.NewFromInt(amount))
+						child.ParentID, child.PaidAt, child.Status = &parent.ID, parent.PaidAt, constants.OrderStatusCompleted
+						if err := db.Save(child).Error; err != nil {
+							t.Fatal(err)
+						}
+						ids = append(ids, child.ID)
+					}
+					for i, id := range ids {
+						if err := refundOrderForMode(svc, mode, id, amounts[i]); err != nil {
+							t.Fatal(err)
+						}
+						if i == 0 || tc.childTotal < 100 {
+							check(0)
+						}
+					}
+				}
+				if tc.childTotal < 100 {
+					if err := refundOrderForMode(svc, mode, parent.ID, 100-tc.childTotal); err != nil {
+						t.Fatal(err)
+					}
+				}
+				check(2)
+				if err := refundOrderForMode(svc, mode, parent.ID, 1); !errors.Is(err, walletcontract.ErrRefundExceeded) {
+					t.Fatalf("duplicate refund: %v", err)
+				}
+				check(2)
+			})
+		}
 	}
 }
 

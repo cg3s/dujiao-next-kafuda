@@ -48,10 +48,13 @@ export interface LotteryRecordItem {
   created_at: string
 }
 
+export const lotteryGrantSourceKey = (source: string) =>
+  source === 'review' ? 'lottery.grantSourceReview' : source === 'order' ? 'lottery.grantSourceOrder' : 'lottery.grantSourceAdmin'
+
 export interface LotteryGrantItem {
   id: number
   campaign_id: number
-  source: 'order' | 'admin'
+  source: 'order' | 'admin' | 'review'
   source_ref: string
   total_chances: number
   used_chances: number

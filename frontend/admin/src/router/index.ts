@@ -79,6 +79,12 @@ const routes = [
         meta: { permission: 'GET:/admin/tickets' },
       },
       {
+        path: 'reviews',
+        name: 'reviews',
+        component: () => import('@/views/admin/Reviews.vue'),
+        meta: { permission: 'GET:/admin/reviews' },
+      },
+      {
         path: 'order-risk-control',
         name: 'order-risk-control',
         component: () => import('@/views/admin/OrderRiskControl.vue'),
@@ -267,6 +273,12 @@ const routes = [
         name: 'ticket-settings',
         component: () => import('@/views/admin/TicketSettings.vue'),
         meta: { permission: 'GET:/admin/settings/tickets' },
+      },
+      {
+        path: 'settings/reviews',
+        name: 'review-settings',
+        component: () => import('@/views/admin/ReviewSettings.vue'),
+        meta: { permission: 'GET:/admin/settings/reviews' },
       },
       {
         path: 'security',

@@ -285,6 +285,7 @@ func (s *Service) AdminManualRefund(input AdminManualRefundInput) (*orderdomain.
 	}
 	recordRemark := strings.TrimSpace(input.Remark)
 	var createdRecord *orderdomain.OrderRefundRecord
+	var fullyRefundedID uint
 	if s == nil || s.orderStore == nil {
 		return nil, nil, ErrOrderFetchFailed
 	}
@@ -342,7 +343,8 @@ func (s *Service) AdminManualRefund(input AdminManualRefundInput) (*orderdomain.
 			return walletcontract.ErrRefundExceeded
 		}
 		now := time.Now()
-		if err := reserveParentRefund(orders, &order, amount, now); err != nil {
+		fullyRefundedID, err = reserveParentRefund(orders, &order, amount, now)
+		if err != nil {
 			return err
 		}
 
@@ -422,15 +424,15 @@ func (s *Service) AdminManualRefund(input AdminManualRefundInput) (*orderdomain.
 		return nil, nil, err
 	}
 
+	if s.lotteryRefund != nil && fullyRefundedID != 0 {
+		_ = s.lotteryRefund.OnOrderRefunded(fullyRefundedID)
+	}
 	order, err := s.orderStore.GetByID(input.OrderID)
 	if err != nil {
 		return nil, nil, ErrOrderFetchFailed
 	}
 	if order == nil {
 		return nil, nil, ErrOrderNotFound
-	}
-	if s.lotteryRefund != nil && order.Status == constants.OrderStatusRefunded {
-		_ = s.lotteryRefund.OnOrderRefunded(order.ID)
 	}
 	return order, createdRecord, nil
 }

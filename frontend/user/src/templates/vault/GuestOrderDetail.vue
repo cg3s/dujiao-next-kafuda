@@ -54,7 +54,7 @@
             <RouterLink :to="`/pay?guest=1&order_no=${order.order_no}`">{{ t('orders.payNow') }}</RouterLink>
           </Button>
         </div>
-        <OrderTicketAction :key="order.order_no" :order="order" :guest-auth="auth" />
+        <OrderTicketAction ref="ticketAction" :key="order.order_no" :order="order" :guest-auth="auth" />
       </div>
 
       <DirectOrderStatus v-if="directOrderNo" class="mb-[18px]" :chatgpt-billing="chatGPTBilling" :status="directStatus" :unavailable="directStatusUnavailable" :format-date="formatDate" />
@@ -81,6 +81,9 @@
         @refresh="refreshHostedRechargeStatus"
       />
 
+      <OrderReviews :order="order" :guest-auth="auth" class="mb-[18px]"
+        :support="ticketAction?.available ? ticketAction.start : undefined" />
+
       <VaultOrderBody
         :order="order"
         variant="guest"
@@ -92,6 +95,8 @@
 </template>
 
 <script setup lang="ts">
+import { useTemplateRef } from 'vue'
+import OrderReviews from '@/components/review/OrderReviews.vue'
 import OrderTicketAction from '@/components/ticket/OrderTicketAction.vue'
 import { useI18n } from 'vue-i18n'
 import { AlertCircle } from 'lucide-vue-next'
@@ -106,6 +111,7 @@ import VaultOrderBody from './components/VaultOrderBody.vue'
 import { useGuestOrderDetail } from '../../composables/useGuestOrderDetail'
 
 const { t } = useI18n()
+const ticketAction = useTemplateRef<InstanceType<typeof OrderTicketAction>>('ticketAction')
 
 const {
   invoiceDownloading, handleDownloadInvoice,

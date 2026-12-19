@@ -1,4 +1,76 @@
 {
+  "reviews": {
+    "title": "買家評價",
+    "open": "查看評價，{score} 分，{n} 次評分",
+    "count": "{count} 次評分",
+    "publicCount": "購買體驗 · {count} 則",
+    "verifiedOnly": "僅已購用戶可評",
+    "all": "全部",
+    "low": "{n} 星及以下",
+    "buyer": "買家 {alias}",
+    "noMatch": "暫無符合條件的評價",
+    "ratingsOnly": "已有評分，暫無公開短評",
+    "more": "更多評價",
+    "loading": "載入中…",
+    "retry": "載入失敗，點擊重試",
+    "stars": "{n} 星",
+    "starUnit": "星",
+    "reply": "商家回覆",
+    "product": "商品 #{id}",
+    "chooseProduct": "選擇要評價的商品",
+    "granted": "評價贈送的抽獎機會已入帳",
+    "guestReward": "訪客可匿名評價，抽獎機會僅贈送給會員訂單。",
+    "reward": "首次評價贈送 {count} 次抽獎機會。不限星級，每筆訂單僅送一次。",
+    "saveFailed": "暫時無法提交評價，請稍後再試。",
+    "reload": "重新載入評價",
+    "edit": "修改評價",
+    "reason": "退回原因 · {reason}",
+    "question": "這次購買體驗如何？",
+    "help": "訂單還需要協助嗎？",
+    "contact": "聯絡客服",
+    "tagLabel": "體驗標籤（選填，最多 {n} 個）",
+    "content": "寫下您的體驗（選填）",
+    "prompt": "哪些環節順利，哪些地方還可以改進？",
+    "manual": "匿名展示，短評與標籤審核後公開。",
+    "auto": "評價將匿名公開。",
+    "privacy": "請勿填寫聯絡方式、訂單編號或登入憑證。",
+    "saving": "提交中…",
+    "save": "儲存修改",
+    "submit": "匿名提交",
+    "groups": {
+      "plus": "Plus",
+      "pro": "Pro",
+      "codex": "Codex"
+    },
+    "status": {
+      "rating": "評分已計入",
+      "pending": "評分已計入，短評待審核",
+      "published": "評價已公開",
+      "returned": "評分已計入，內容已退回"
+    },
+    "rating": {
+      "0": "請選擇星級",
+      "1": "非常不滿意",
+      "2": "不滿意",
+      "3": "普通",
+      "4": "滿意",
+      "5": "非常滿意"
+    },
+    "tags": {
+      "fast": "入帳快",
+      "clear": "步驟清楚",
+      "helpful": "服務及時",
+      "value": "價格合適",
+      "slow": "等待較久",
+      "unclear": "步驟不清",
+      "invoice": "開立發票不便",
+      "support": "客服回應慢"
+    },
+    "errors": {
+      "length": "請將短評控制在 {n} 字以內。",
+      "sensitive": "請移除聯絡方式、連結、訂單編號及敏感資訊後再提交。"
+    }
+  },
   "tickets": {
     "center": {
       "create": "建立工單",
@@ -3022,6 +3094,7 @@
     "recordsEmpty": "還沒有抽獎紀錄，快來開啟第一抽吧！",
     "grantsEmpty": "暫無次數發放紀錄，完成下單付款後自動到帳。",
     "grantSourceOrder": "訂單付款贈送",
+    "grantSourceReview": "商品評價贈送",
     "grantSourceAdmin": "系統補發",
     "grantDetail": "獲得 {total} 次 · 已用 {used} 次 · 剩餘 {rem} 次",
     "grantRevoked": "已回收 {count} 次",

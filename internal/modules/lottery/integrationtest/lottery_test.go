@@ -17,6 +17,7 @@ import (
 	lotteryapp "github.com/dujiao-next/internal/modules/lottery/application"
 	lotterycontract "github.com/dujiao-next/internal/modules/lottery/contract"
 	lotterydomain "github.com/dujiao-next/internal/modules/lottery/domain"
+	lotterystore "github.com/dujiao-next/internal/modules/lottery/infrastructure/gormstore"
 	lotteryhttp "github.com/dujiao-next/internal/modules/lottery/transport/http"
 	walletapp "github.com/dujiao-next/internal/modules/wallet/application"
 	walletdomain "github.com/dujiao-next/internal/modules/wallet/domain"
@@ -198,6 +199,112 @@ func TestLotteryEntryFollowsActiveCampaignPriorityAndVisibility(t *testing.T) {
 	entry, err = svc.GetEntry(user.ID, "ORD-201")
 	require.NoError(t, err)
 	require.Equal(t, &lotteryapp.EntryView{CampaignID: first.ID, ShowEntry: true, RemainingChances: 1, OrderChances: 1}, entry)
+}
+
+func TestReviewGrantOrderEntryAndRefund(t *testing.T) {
+	db, svc, _, user := setupLotteryTest(t)
+	store := lotterystore.New(db)
+	now := time.Now().UTC().Truncate(time.Second)
+	campaign, err := svc.CreateCampaign(lotteryapp.CampaignInput{
+		Slug: "review", Title: jsonmap.JSON{"en-US": "Review"}, Status: lotterydomain.CampaignStatusActive,
+		ChancesPerOrder: 1, ChanceExpireDays: 2, Prizes: baseEightPrizes([8]int{0, 0, 0, 1}),
+	})
+	require.NoError(t, err)
+	for _, args := range []struct {
+		orderID, userID uint
+		no              string
+		chances         int
+	}{
+		{0, user.ID, "ORD-9", 1}, {9, 0, "ORD-9", 1}, {9, user.ID, " ", 1},
+		{9, user.ID, "ORD-9", 0}, {9, user.ID, "ORD-9", 11},
+	} {
+		granted, err := store.GrantReview(args.orderID, args.userID, args.no, args.chances, now)
+		require.ErrorIs(t, err, lotterycontract.ErrGrantInvalid)
+		require.False(t, granted)
+	}
+	cancel := fmt.Errorf("rollback review")
+	err = db.Transaction(func(tx *gorm.DB) error {
+		ok, err := store.WithTx(tx).GrantReview(9, user.ID, "ORD-9", 3, now)
+		require.NoError(t, err)
+		require.True(t, ok)
+		return cancel
+	})
+	require.ErrorIs(t, err, cancel)
+	granted, err := store.GrantReview(9, user.ID, " ORD-9 ", 3, now)
+	require.NoError(t, err)
+	require.True(t, granted)
+	granted, err = store.GrantReview(9, user.ID, "ORD-9", 10, now)
+	require.NoError(t, err)
+	require.False(t, granted)
+	var g lotterydomain.Grant
+	require.NoError(t, db.Where("source = ? AND source_ref = ?", "review", "order:9").Take(&g).Error)
+	require.Equal(t, "ORD-9", g.Remark)
+	require.Equal(t, 3, g.TotalChances)
+	require.NotNil(t, g.ExpiresAt)
+	require.True(t, g.ExpiresAt.Equal(now.AddDate(0, 0, 2)))
+	balance, err := store.CountRemainingChances(campaign.ID, user.ID, *g.ExpiresAt)
+	require.NoError(t, err)
+	require.Zero(t, balance)
+
+	_, err = svc.Draw(lotteryapp.DrawInput{CampaignID: campaign.ID, UserID: user.ID, IdempotencyKey: "review-draw"})
+	require.NoError(t, err)
+	require.NoError(t, svc.OnOrderPaid(9, user.ID, decimal.NewFromInt(50), "ORD-9"))
+	_, err = svc.GrantChancesManual(lotteryapp.ManualGrantInput{CampaignID: campaign.ID, UserID: user.ID, Chances: 1, Remark: "ORD-9"})
+	require.NoError(t, err)
+	orderGrants, err := store.SupportOrderGrants(user.ID, []string{"order:9"})
+	require.NoError(t, err)
+	require.Len(t, orderGrants, 2)
+	entry, err := svc.GetEntry(user.ID, "ORD-9")
+	require.NoError(t, err)
+	require.Equal(t, 4, entry.RemainingChances)
+	require.Equal(t, 3, entry.OrderChances)
+	require.NoError(t, svc.OnOrderRefunded(9))
+	require.NoError(t, svc.OnOrderRefunded(9))
+	require.NoError(t, db.First(&g, g.ID).Error)
+	require.Equal(t, 1, g.UsedChances)
+	require.Equal(t, 2, g.RevokedChances)
+	entry, err = svc.GetEntry(user.ID, "ORD-9")
+	require.NoError(t, err)
+	require.Equal(t, 1, entry.RemainingChances)
+	require.Zero(t, entry.OrderChances)
+}
+
+func TestReviewGrantUsesVisibleCurrentCampaign(t *testing.T) {
+	db, svc, _, user := setupLotteryTest(t)
+	store := lotterystore.New(db)
+	now := time.Date(2026, 10, 10, 12, 0, 0, 0, time.FixedZone("UTC+8", 8*60*60))
+	check := func(id uint, want bool) {
+		t.Helper()
+		ok, err := store.ReviewCampaignAvailable(now)
+		require.NoError(t, err)
+		require.Equal(t, want, ok)
+		granted, err := store.GrantReview(id, user.ID, fmt.Sprintf("ORD-%d", id), 1, now.UTC())
+		require.NoError(t, err)
+		require.Equal(t, want, granted)
+	}
+	check(1, false)
+	in := lotteryapp.CampaignInput{
+		Slug: "first", Title: jsonmap.JSON{"en-US": "Entry"}, Status: lotterydomain.CampaignStatusActive,
+		StartsAt: new(now.Add(-time.Hour)), EndsAt: new(now.Add(time.Hour)),
+		Prizes: baseEightPrizes([8]int{0, 0, 0, 1}),
+	}
+	first, err := svc.CreateCampaign(in)
+	require.NoError(t, err)
+	check(2, true)
+	in.Slug, in.SortOrder, in.ShowEntry = "hidden", 2, new(false)
+	top, err := svc.CreateCampaign(in)
+	require.NoError(t, err)
+	check(3, false)
+	in.ShowEntry, in.StartsAt, in.EndsAt = new(true), nil, new(now.Add(-time.Hour))
+	_, err = svc.UpdateCampaign(top.ID, in)
+	require.NoError(t, err)
+	check(4, true)
+	var grants []lotterydomain.Grant
+	require.NoError(t, db.Find(&grants).Error)
+	require.Len(t, grants, 2)
+	for _, grant := range grants {
+		require.Equal(t, first.ID, grant.CampaignID)
+	}
 }
 
 func TestLotteryOrderGrantRefundAndAllRewardTypes(t *testing.T) {

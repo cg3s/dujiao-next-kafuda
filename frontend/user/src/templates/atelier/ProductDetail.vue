@@ -78,6 +78,7 @@
                   <h1 class="mt-2.5 text-balance text-xl font-bold leading-snug tracking-[-0.025em] sm:text-2xl">
                     {{ getLocalizedText(product.title) }}
                   </h1>
+                  <ProductReviews :product-id="product.id" :title="getLocalizedText(product.title)" />
 
                   <p v-if="getLocalizedText(product.description)" class="mt-2 text-sm leading-relaxed text-muted-foreground">
                     {{ getLocalizedText(product.description) }}
@@ -463,6 +464,7 @@
 </template>
 
 <script setup lang="ts">
+import ProductReviews from '@/components/review/ProductReviews.vue'
 import { computed, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {

@@ -37,6 +37,7 @@ import (
 	promotiontransport "github.com/dujiao-next/internal/modules/promotion/transport/http"
 	reconciliationtransport "github.com/dujiao-next/internal/modules/reconciliation/transport/http"
 	resellertransport "github.com/dujiao-next/internal/modules/reseller/transport/http/admin"
+	reviewhttp "github.com/dujiao-next/internal/modules/review/transport/http"
 	settingstransport "github.com/dujiao-next/internal/modules/settings/transport/http"
 	shopbothttp "github.com/dujiao-next/internal/modules/shopbot/transport/http"
 	siteconnectiontransport "github.com/dujiao-next/internal/modules/siteconnection/transport/http"
@@ -239,6 +240,9 @@ func registerAdminRoutes(
 	}
 	if c.Tickets != nil && c.Tickets.Handler != nil {
 		tickethttp.RegisterAdminRoutes(authorized, c.Tickets.Handler)
+	}
+	if c.Reviews != nil && c.Reviews.Handler != nil {
+		reviewhttp.RegisterAdminRoutes(authorized, c.Reviews.Handler)
 	}
 	if c.Lottery != nil && c.Lottery.Handler != nil {
 		lotteryhttp.RegisterAdminRoutes(authorized, c.Lottery.Handler)

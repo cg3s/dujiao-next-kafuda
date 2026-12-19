@@ -7,6 +7,7 @@ import (
 	kafudawiring "github.com/dujiao-next/internal/bootstrap/kafudagpt"
 	lotterywiring "github.com/dujiao-next/internal/bootstrap/lottery"
 	quefawiring "github.com/dujiao-next/internal/bootstrap/quefa"
+	reviewwiring "github.com/dujiao-next/internal/bootstrap/review"
 	smsverifywiring "github.com/dujiao-next/internal/bootstrap/smsverify"
 	ticketwiring "github.com/dujiao-next/internal/bootstrap/ticket"
 	vcardwiring "github.com/dujiao-next/internal/bootstrap/vcard"
@@ -102,6 +103,7 @@ type Container struct {
 	SmsVerify     *smsverifywiring.Module
 	Enterprise    *enterprisewiring.Module
 	Lottery       *lotterywiring.Module
+	Reviews       *reviewwiring.Module
 	Tickets       *ticketwiring.Module
 	ShopBot       *shopbot.Service
 	VCard         *vcardwiring.Module

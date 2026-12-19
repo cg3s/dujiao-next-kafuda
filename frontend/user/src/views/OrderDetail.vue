@@ -70,7 +70,7 @@
             <Button v-if="!adminAssist && order.status === 'pending_payment'" variant="destructive" size="sm" @click="cancelOrder">
               {{ t('orderDetail.cancel') }}
             </Button>
-            <OrderTicketAction v-if="!adminAssist" :key="order.order_no" :order="order" />
+            <OrderTicketAction ref="ticketAction" v-if="!adminAssist" :key="order.order_no" :order="order" />
           </template>
           <template #progress>
             <DirectOrderStatus v-if="directOrderNo" :chatgpt-billing="chatGPTBilling" :status="directStatus" :unavailable="directStatusUnavailable" :format-date="formatDate" />
@@ -91,6 +91,8 @@
             />
           </template>
         </OrderDetailOverview>
+        <OrderReviews v-if="!adminAssist" :order="order"
+          :support="ticketAction?.available ? ticketAction.start : undefined" />
         <slot v-if="!adminAssist" name="order-reward" :order="order" />
 
         <div v-if="showRefundRecordsCard" class="theme-float rounded-[22px] bg-card p-5 md:p-6">
@@ -124,6 +126,8 @@
 </template>
 
 <script setup lang="ts">
+import { useTemplateRef } from 'vue'
+import OrderReviews from '@/components/review/OrderReviews.vue'
 import OrderTicketAction from '@/components/ticket/OrderTicketAction.vue'
 import { useI18n } from 'vue-i18n'
 import OrderDetailOverview from '../components/OrderDetailOverview.vue'
@@ -137,6 +141,7 @@ import DirectOrderStatus from '../components/DirectOrderStatus.vue'
 import HostedRechargePanel from '../components/HostedRechargePanel.vue'
 
 const { t } = useI18n()
+const ticketAction = useTemplateRef<InstanceType<typeof OrderTicketAction>>('ticketAction')
 
 const {
   adminAssist, loading, order, orderOffline, orderLoadFailed, debouncedLoadOrder, cancelOrder,

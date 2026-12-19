@@ -16,6 +16,7 @@
     <div v-else-if="product" class="space-y-3.5 sm:space-y-5">
       <SpotlightProductHeader
         :key="product.slug"
+        :product-id="product.id"
         :tags="tags"
         :title="title"
         :subtitle="subtitle"

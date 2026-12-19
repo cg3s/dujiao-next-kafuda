@@ -2,11 +2,14 @@ package gormstore
 
 import (
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	lotterycontract "github.com/dujiao-next/internal/modules/lottery/contract"
 	lotterydomain "github.com/dujiao-next/internal/modules/lottery/domain"
+	"github.com/dujiao-next/internal/persistence/gormutil"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -87,26 +90,43 @@ func (s *Store) ListCampaigns(filter lotterycontract.CampaignListFilter) ([]lott
 	return rows, total, nil
 }
 
-func (s *Store) activeCampaigns(now time.Time) *gorm.DB {
-	return s.db.Model(&lotterydomain.Campaign{}).
+func (s *Store) activeCampaigns(now time.Time, entryOnly bool) ([]lotterydomain.Campaign, error) {
+	query := s.db.Model(&lotterydomain.Campaign{}).
 		Where("deleted_at IS NULL AND status = ?", lotterydomain.CampaignStatusActive).
-		Where("(starts_at IS NULL OR starts_at <= ?)", now).
-		Where("(ends_at IS NULL OR ends_at >= ?)", now).
 		Order("sort_order DESC, id DESC")
+	sqlite := gormutil.DialectName(s.db) == "sqlite"
+	if !sqlite {
+		query = query.Where("(starts_at IS NULL OR starts_at <= ?)", now).
+			Where("(ends_at IS NULL OR ends_at >= ?)", now)
+	}
+	if entryOnly {
+		query = query.Select("id", "status", "starts_at", "ends_at", "show_entry", "chance_expire_days")
+		if !sqlite {
+			query = query.Limit(1)
+		}
+	}
+	var rows []lotterydomain.Campaign
+	if err := query.Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	if sqlite {
+		// SQLite compares offset-bearing timestamps as text. Compare instants
+		// before selecting the highest priority campaign, just as Draw does.
+		rows = slices.DeleteFunc(rows, func(c lotterydomain.Campaign) bool { return !c.IsRunning(now) })
+	}
+	return rows, nil
 }
 
 func (s *Store) GetActiveEntryCampaign(now time.Time) (*lotterydomain.Campaign, error) {
-	var campaign lotterydomain.Campaign
-	result := s.activeCampaigns(now).Select("id", "show_entry", "ends_at").Limit(1).Find(&campaign)
-	if result.Error != nil || result.RowsAffected == 0 {
-		return nil, result.Error
+	rows, err := s.activeCampaigns(now, true)
+	if err != nil || len(rows) == 0 {
+		return nil, err
 	}
-	return &campaign, nil
+	return &rows[0], nil
 }
 
 func (s *Store) ListActiveCampaigns(now time.Time) ([]lotterydomain.Campaign, error) {
-	var rows []lotterydomain.Campaign
-	err := s.activeCampaigns(now).Find(&rows).Error
+	rows, err := s.activeCampaigns(now, false)
 	if err != nil {
 		return nil, err
 	}
@@ -418,12 +438,44 @@ func (s *Store) CreateGrantIdempotent(grant *lotterydomain.Grant) (bool, error) 
 	return res.RowsAffected > 0, nil
 }
 
-func (s *Store) RevokeUnusedGrantsBySource(source, sourceRef string, now time.Time) (int64, error) {
+func (s *Store) ReviewCampaignAvailable(now time.Time) (bool, error) {
+	campaign, err := s.GetActiveEntryCampaign(now)
+	return campaign != nil && campaign.ShowEntry, err
+}
+
+// GrantReview uses the caller's transaction. The review module enforces the
+// once-per-parent-order rule across campaigns; the grant key guards retries.
+func (s *Store) GrantReview(orderID, userID uint, orderNo string, chances int, now time.Time) (bool, error) {
+	orderNo = strings.TrimSpace(orderNo)
+	if orderID == 0 || userID == 0 || orderNo == "" || chances < 1 || chances > 10 {
+		return false, lotterycontract.ErrGrantInvalid
+	}
+	now = now.UTC()
+	campaign, err := s.GetActiveEntryCampaign(now)
+	if err != nil || campaign == nil || !campaign.ShowEntry {
+		return false, err
+	}
+	var expires *time.Time
+	if campaign.ChanceExpireDays > 0 {
+		expires = new(now.AddDate(0, 0, campaign.ChanceExpireDays))
+	}
+	return s.CreateGrantIdempotent(&lotterydomain.Grant{
+		CampaignID: campaign.ID, UserID: userID, Source: lotterydomain.GrantSourceReview,
+		SourceRef: fmt.Sprintf("order:%d", orderID), Remark: orderNo, TotalChances: chances,
+		ExpiresAt: expires, CreatedAt: now, UpdatedAt: now,
+	})
+}
+
+func orderGrantSources() []string {
+	return []string{lotterydomain.GrantSourceOrder, lotterydomain.GrantSourceReview}
+}
+
+func (s *Store) RevokeUnusedOrderGrants(sourceRef string, now time.Time) (int64, error) {
 	var totalRevoked int64
 	err := s.db.Transaction(func(tx *gorm.DB) error {
 		var grants []lotterydomain.Grant
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("source = ? AND source_ref = ?", source, sourceRef).
+			Where("source IN ? AND source_ref = ?", orderGrantSources(), sourceRef).
 			Find(&grants).Error; err != nil {
 			return err
 		}
@@ -479,14 +531,14 @@ func (s *Store) CountEntryChances(campaignID, userID uint, orderNo string, now t
 	fields := "COALESCE(SUM(" + remaining + "), 0) AS total"
 	var args []any
 	if orderNo != "" {
-		fields += ", COALESCE(SUM(CASE WHEN source = ? AND remark = ? THEN " + remaining + " ELSE 0 END), 0) AS for_order"
-		args = []any{lotterydomain.GrantSourceOrder, orderNo}
+		fields += ", COALESCE(SUM(CASE WHEN source IN ? AND remark = ? THEN " + remaining + " ELSE 0 END), 0) AS for_order"
+		args = []any{orderGrantSources(), orderNo}
 	}
 	var counts struct{ Total, ForOrder int }
 	err := s.db.Model(&lotterydomain.Grant{}).Select(fields, args...).
 		Where("campaign_id = ? AND user_id = ?", campaignID, userID).
 		Where("("+remaining+") > 0").
-		Where("(expires_at IS NULL OR expires_at > ?)", now).
+		Where("(expires_at IS NULL OR expires_at > ?)", now.UTC()).
 		Scan(&counts).Error
 	return counts.Total, counts.ForOrder, err
 }
@@ -496,7 +548,7 @@ func (s *Store) ConsumeOneChance(campaignID, userID uint, now time.Time) (uint, 
 	err := s.db.Clauses(clause.Locking{Strength: "UPDATE"}).
 		Where("campaign_id = ? AND user_id = ?", campaignID, userID).
 		Where("(total_chances - used_chances - revoked_chances) > 0").
-		Where("(expires_at IS NULL OR expires_at > ?)", now).
+		Where("(expires_at IS NULL OR expires_at > ?)", now.UTC()).
 		Order("CASE WHEN expires_at IS NULL THEN 1 ELSE 0 END ASC, expires_at ASC, id ASC").
 		Take(&grant).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {

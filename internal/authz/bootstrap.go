@@ -142,6 +142,10 @@ func BuiltinRoleSeeds() []RoleSeed {
 			Inherits: []string{"readonly_auditor"},
 			Policies: []Policy{
 				{Object: "/admin/tickets", Action: "GET"},
+				{Object: "/admin/reviews", Action: "GET"},
+				{Object: "/admin/review-stats", Action: "GET"},
+				{Object: "/admin/reviews/:id/moderate", Action: "POST"},
+				{Object: "/admin/reviews/:id/reply", Action: "POST"},
 				{Object: "/admin/ticket-statistics", Action: "GET"},
 				{Object: "/admin/tickets/:id/attachments/:attachment_id", Action: "GET"},
 				{Object: "/admin/tickets/:id", Action: "GET"},
@@ -329,6 +333,8 @@ func BuiltinRoleSeeds() []RoleSeed {
 			Policies: []Policy{
 				{Object: "/admin/settings/tickets", Action: "GET"},
 				{Object: "/admin/settings/tickets", Action: "PUT"},
+				{Object: "/admin/settings/reviews", Action: "GET"},
+				{Object: "/admin/settings/reviews", Action: "PUT"},
 				// 系统设置
 				{Object: "/admin/settings", Action: "*"},
 				{Object: "/admin/settings/smtp", Action: "*"},

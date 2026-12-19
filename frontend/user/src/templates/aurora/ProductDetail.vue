@@ -79,6 +79,7 @@
               <h1 class="text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">
                 {{ getLocalizedText(product.title) }}
               </h1>
+              <ProductReviews :product-id="product.id" :title="getLocalizedText(product.title)" />
               <p v-if="detailHighlights.summary" class="mt-2 text-sm leading-relaxed text-muted-foreground">
                 {{ detailHighlights.summary }}
               </p>
@@ -250,6 +251,7 @@
 </template>
 
 <script setup lang="ts">
+import ProductReviews from '@/components/review/ProductReviews.vue'
 import { computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'

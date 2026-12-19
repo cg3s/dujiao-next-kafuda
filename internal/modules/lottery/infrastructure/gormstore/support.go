@@ -10,7 +10,7 @@ import (
 // editable metadata, never evidence of ownership. SQLite and PostgreSQL both
 // support text concatenation and CAST AS TEXT.
 func supportGrants(q *gorm.DB, userID uint) *gorm.DB {
-	return q.Joins("LEFT JOIN orders o ON g.source = ? AND o.user_id = g.user_id AND o.deleted_at IS NULL AND o.parent_id IS NULL AND o.reseller_id IS NULL AND g.source_ref = ('order:' || CAST(o.id AS TEXT))", domain.GrantSourceOrder).
+	return q.Joins("LEFT JOIN orders o ON g.source IN ? AND o.user_id = g.user_id AND o.deleted_at IS NULL AND o.parent_id IS NULL AND o.reseller_id IS NULL AND g.source_ref = ('order:' || CAST(o.id AS TEXT))", orderGrantSources()).
 		Where("g.user_id = ? AND (g.source = ? OR o.id IS NOT NULL)", userID, domain.GrantSourceAdmin)
 }
 
@@ -59,7 +59,7 @@ func (s *Store) SupportOrderGrants(userID uint, refs []string) ([]domain.Grant, 
 		return nil, nil
 	}
 	var rows []domain.Grant
-	err := s.db.Where("user_id = ? AND source = ? AND source_ref IN ?", userID, domain.GrantSourceOrder, refs).
+	err := s.db.Where("user_id = ? AND source IN ? AND source_ref IN ?", userID, orderGrantSources(), refs).
 		Select("source_ref,total_chances,used_chances,revoked_chances,expires_at").Find(&rows).Error
 	return rows, err
 }

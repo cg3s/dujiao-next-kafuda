@@ -543,6 +543,7 @@ const (
 	SettingKeyOrderEmailTemplateConfig = "order_email_template_config"
 	SettingKeyInvoiceLookupConfig      = "invoice_lookup_config"
 	SettingKeyTickets                  = "support_ticket_config"
+	SettingKeyReviews                  = "product_review_config"
 	SettingKeyStorefrontTutorials      = "storefront_tutorials"
 	SettingFieldSiteCurrency           = "currency"
 	SettingFieldStorefrontTemplate     = "storefront_template"

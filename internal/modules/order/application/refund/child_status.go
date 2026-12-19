@@ -43,27 +43,42 @@ func applyParentRefundChildStatusUpdates(orderStore ordercontract.Store, parentO
 }
 
 // reserveParentRefund 子订单退款同时受父订单剩余可退金额约束，并累加到父订单已退金额。
-// 父订单退款只看父订单自身的已退金额，若子订单退款不计入父订单，就能"先退子单、再退父单"重复退款。
-func reserveParentRefund(orderStore ordercontract.Store, order *orderdomain.Order, amount decimal.Decimal, now time.Time) error {
-	if order == nil || order.ParentID == nil || *order.ParentID == 0 {
-		return nil
+// 仅在本次退款用尽父订单剩余金额时返回父订单 ID，供事务提交后回收该单的抽奖机会。
+// 子单全部退款时父单仍可能有发票附加费未退，不能只依据子单状态判断。
+func reserveParentRefund(orderStore ordercontract.Store, order *orderdomain.Order, amount decimal.Decimal, now time.Time) (uint, error) {
+	if order == nil {
+		return 0, nil
 	}
-	parent, err := orderStore.GetByIDForUpdate(*order.ParentID)
-	if err != nil {
-		return err
-	}
-	if parent == nil {
-		return ErrOrderNotFound
-	}
-	if parent.InvoiceRequested && parent.InvoiceStatus == constants.OrderInvoiceStatusIssued {
-		return ErrOrderInvoiceIssuedRefundBlocked
+	parent := order
+	child := order.ParentID != nil && *order.ParentID > 0
+	if child {
+		var err error
+		parent, err = orderStore.GetByIDForUpdate(*order.ParentID)
+		if err != nil {
+			return 0, err
+		}
+		if parent == nil {
+			return 0, ErrOrderNotFound
+		}
+		if parent.InvoiceRequested && parent.InvoiceStatus == constants.OrderInvoiceStatusIssued {
+			return 0, ErrOrderInvoiceIssuedRefundBlocked
+		}
 	}
 	parentRefunded := parent.RefundedAmount.Decimal.Round(2)
-	if amount.GreaterThan(parent.TotalAmount.Decimal.Sub(parentRefunded).Round(2)) {
-		return walletcontract.ErrRefundExceeded
+	remaining := parent.TotalAmount.Decimal.Sub(parentRefunded).Round(2)
+	if amount.GreaterThan(remaining) {
+		return 0, walletcontract.ErrRefundExceeded
 	}
-	return orderStore.UpdateFields(parent.ID, map[string]interface{}{
-		"refunded_amount": money.FromDecimal(parentRefunded.Add(amount).Round(2)),
-		"updated_at":      now,
-	})
+	if child {
+		if err := orderStore.UpdateFields(parent.ID, map[string]interface{}{
+			"refunded_amount": money.FromDecimal(parentRefunded.Add(amount).Round(2)),
+			"updated_at":      now,
+		}); err != nil {
+			return 0, err
+		}
+	}
+	if amount.Equal(remaining) {
+		return parent.ID, nil
+	}
+	return 0, nil
 }

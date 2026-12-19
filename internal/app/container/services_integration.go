@@ -5,6 +5,7 @@ import (
 	catalogmappingbootstrap "github.com/dujiao-next/internal/bootstrap/catalogmapping"
 	enterprisewiring "github.com/dujiao-next/internal/bootstrap/enterprise"
 	lotterywiring "github.com/dujiao-next/internal/bootstrap/lottery"
+	reviewwiring "github.com/dujiao-next/internal/bootstrap/review"
 	"github.com/dujiao-next/internal/bootstrap/shopbotdata"
 	"github.com/dujiao-next/internal/bootstrap/shopbotstaff"
 	smsverifywiring "github.com/dujiao-next/internal/bootstrap/smsverify"
@@ -131,6 +132,7 @@ func (c *Container) initIntegrationServices() {
 		tickets.Quefa = c.Quefa.Store
 	}
 	c.Tickets = ticketwiring.New(tickets)
+	c.Reviews = reviewwiring.New(gormdb.DB, c.SettingRepo, c.ProductRepo, c.Config.App.SecretKey)
 	c.Lottery = lotterywiring.New(lotterywiring.Dependencies{
 		DB:             gormdb.DB,
 		WalletService:  c.WalletService,

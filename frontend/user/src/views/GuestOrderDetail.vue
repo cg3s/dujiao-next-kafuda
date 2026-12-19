@@ -49,7 +49,7 @@
             <Button v-if="order.status === 'pending_payment'" as-child size="sm" class="rounded-full bg-foreground font-semibold text-background hover:bg-foreground/85">
               <router-link :to="`/pay?guest=1&order_no=${order.order_no}`">{{ t('orders.payNow') }}</router-link>
             </Button>
-            <OrderTicketAction :key="order.order_no" :order="order" :guest-auth="auth" />
+            <OrderTicketAction ref="ticketAction" :key="order.order_no" :order="order" :guest-auth="auth" />
           </template>
           <template #progress>
             <DirectOrderStatus v-if="directOrderNo" :chatgpt-billing="chatGPTBilling" :status="directStatus" :unavailable="directStatusUnavailable" :format-date="formatDate" />
@@ -76,6 +76,8 @@
             />
           </template>
         </OrderDetailOverview>
+        <OrderReviews :order="order" :guest-auth="auth"
+          :support="ticketAction?.available ? ticketAction.start : undefined" />
 
         <div v-if="showRefundRecordsCard" class="theme-float rounded-[22px] bg-card p-5 md:p-6">
           <h2 class="mb-4 text-[17px] font-bold">{{ t('orderDetail.refundRecordsTitle') }}</h2>
@@ -108,6 +110,8 @@
 </template>
 
 <script setup lang="ts">
+import { useTemplateRef } from 'vue'
+import OrderReviews from '@/components/review/OrderReviews.vue'
 import OrderTicketAction from '@/components/ticket/OrderTicketAction.vue'
 import { useI18n } from 'vue-i18n'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -121,6 +125,7 @@ import HostedRechargePanel from '../components/HostedRechargePanel.vue'
 import { useGuestOrderDetail } from '../composables/useGuestOrderDetail'
 
 const { t } = useI18n()
+const ticketAction = useTemplateRef<InstanceType<typeof OrderTicketAction>>('ticketAction')
 
 const {
   order, directOrderNo, directStatus, directStatusUnavailable, refreshDirectStatus,

@@ -41,7 +41,7 @@ type updateRequest struct {
 // Get 获取设置。
 func (h *AdminHandler) Get(c *gin.Context) {
 	key := c.DefaultQuery("key", constants.SettingKeySiteConfig)
-	if strings.TrimSpace(key) == constants.SettingKeyTickets {
+	if strings.TrimSpace(key) == constants.SettingKeyTickets || strings.TrimSpace(key) == constants.SettingKeyReviews {
 		ginutil.RespondError(c, response.CodeForbidden, "error.forbidden", nil)
 		return
 	}
@@ -71,6 +71,7 @@ var settingFieldErrorKeys = map[string]string{
 // 走通用接口会跳过这些步骤，导致配置不生效或写入未校验的值。
 var dedicatedSettingEndpoints = map[string]string{
 	constants.SettingKeyTickets:                  "/admin/settings/tickets",
+	constants.SettingKeyReviews:                  "/admin/settings/reviews",
 	constants.SettingKeySMTPConfig:               "/admin/settings/smtp",
 	constants.SettingKeyCaptchaConfig:            "/admin/settings/captcha",
 	constants.SettingKeyTelegramAuthConfig:       "/admin/settings/telegram-auth",

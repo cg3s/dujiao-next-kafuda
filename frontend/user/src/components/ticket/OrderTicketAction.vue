@@ -53,6 +53,8 @@ function start() {
   else screen.value = 'list'
 }
 
+defineExpose({ start, available: computed(() => active.value && (canCreate.value || !!data.value?.total)) })
+
 watch([() => auth.token, active], dismiss)
 watch(data, (result, previous) => {
   if (!previous && result && canCreate.value && route.query.open_ticket === '1' && !scope.guest && !screen.value) {
