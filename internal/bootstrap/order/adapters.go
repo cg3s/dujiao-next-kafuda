@@ -448,7 +448,11 @@ type orderUserQueryAdapter struct {
 }
 
 func (a orderUserQueryAdapter) ListOrdersByUserForTenant(tenant reseller.TenantContext, filter ordertransport.UserOrderListFilter) ([]orderdomain.Order, int64, error) {
-	return a.orders.ListOrdersByUserForTenant(tenant, ordercontract.ListFilter{
+	list := a.orders.ListOrdersByUserForTenant
+	if filter.ReadOnly {
+		list = a.orders.ListUserOrderSnapshotsForTenant
+	}
+	return list(tenant, ordercontract.ListFilter{
 		Page:     filter.Page,
 		PageSize: filter.PageSize,
 		UserID:   filter.UserID,
@@ -466,6 +470,11 @@ func (a orderUserQueryAdapter) StatsOrdersByUserForTenant(tenant reseller.Tenant
 
 func (a orderUserQueryAdapter) GetOrderByUserOrderNoForTenant(tenant reseller.TenantContext, orderNo string, userID uint) (*orderdomain.Order, error) {
 	order, err := a.orders.GetOrderByUserOrderNoForTenant(tenant, orderNo, userID)
+	return order, mapOrderTransportError(err)
+}
+
+func (a orderUserQueryAdapter) GetUserOrderSnapshotForTenant(tenant reseller.TenantContext, orderNo string, userID uint) (*orderdomain.Order, error) {
+	order, err := a.orders.GetUserOrderSnapshotForTenant(tenant, orderNo, userID)
 	return order, mapOrderTransportError(err)
 }
 

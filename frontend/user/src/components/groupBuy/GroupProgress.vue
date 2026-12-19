@@ -78,6 +78,7 @@ import { useLocalized } from '@/composables/useProduct'
 import { copyText } from '@/utils/clipboard'
 import { canJoin, type Group } from '@/utils/groupBuy'
 import { teamLink, teamPath } from '@/utils/groupBuyLink'
+import { isMemberView } from '@/utils/memberView'
 import GroupRules from './GroupRules.vue'
 import GroupFaces from './GroupFaces.vue'
 
@@ -90,7 +91,7 @@ const title = computed(() => getLocalizedText(props.group.offer.names) || props.
 const joinable = computed(() => canJoin(props.group, now.value))
 const reward = computed(() => ['expired', 'void'].includes(props.group.status) ? '0.00'
   : props.group.reward ?? (props.group.role === 'leader' ? props.group.offer.leader_reward : props.group.offer.member_reward))
-const shareUrl = computed(() => props.group.role === 'leader' && joinable.value && props.group.share_token
+const shareUrl = computed(() => !isMemberView() && props.group.role === 'leader' && joinable.value && props.group.share_token
   ? teamLink(props.group.share_token) : '')
 const record = useGroupEvents()
 function trackShare(action: 'copy' | 'poster') {

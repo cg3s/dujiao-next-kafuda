@@ -56,6 +56,7 @@ import (
 	externalidentitycontract "github.com/dujiao-next/internal/modules/identity/externalidentity/contract"
 	googleauthapp "github.com/dujiao-next/internal/modules/identity/googleauth/application"
 	invitecodeapp "github.com/dujiao-next/internal/modules/identity/invitecode/application"
+	memberviewhttp "github.com/dujiao-next/internal/modules/identity/memberview/transport/http"
 	telegramauthapp "github.com/dujiao-next/internal/modules/identity/telegramauth/application"
 	usercontract "github.com/dujiao-next/internal/modules/identity/user/contract"
 	userauthapp "github.com/dujiao-next/internal/modules/identity/userauth/application"
@@ -194,6 +195,7 @@ type Container struct {
 	GiftCardService               *giftcardapp.Service
 	UserLoginLogService           *auditlogapp.UserLoginService
 	AuthzAuditService             *auditlogapp.AuthzService
+	StorefrontSessions            *memberviewhttp.Handler
 	AdminLoginLogService          *auditlogapp.AdminLoginService
 	NotificationLogService        *notificationapp.LogService
 	DashboardService              *dashboardapp.Service

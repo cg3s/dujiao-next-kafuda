@@ -11,6 +11,7 @@ import { resolveAutoStockLimit } from '../utils/publicStock'
 import { getImageUrl } from '../utils/image'
 import { useCartItemLabels, useLocalized } from './useProduct'
 import { toast } from './useToast'
+import { isMemberView } from '../utils/memberView'
 
 /**
  * 购物车页面共享逻辑（classic + vault 双模板共用）。
@@ -19,6 +20,7 @@ import { toast } from './useToast'
 export function useCart() {
   const cartStore = useCartStore()
   const { t } = useI18n()
+  const viewing = isMemberView()
 
   const { getLocalizedText, siteCurrency, formatPrice } = useLocalized()
   const { getFulfillmentTypeLabel, itemSkuDisplay } = useCartItemLabels()
@@ -27,7 +29,10 @@ export function useCart() {
   const cartItems = computed(() => cartStore.items)
   const totalItems = computed(() => cartStore.totalItems)
   const regularItems = computed(() => cartCheckoutItems(cartItems.value))
-  const splitCheckout = computed(() => cartItems.value.length > 1 && regularItems.value.length < cartItems.value.length)
+  const splitCheckout = computed(() => !viewing && cartItems.value.length > 1 && regularItems.value.length < cartItems.value.length)
+  const cartSubtitle = computed(() => viewing
+    ? t(cartStore.syncedCartFailed ? 'memberView.cartFailed' : 'memberView.cartHint')
+    : t(splitCheckout.value ? 'cart.separateHint' : 'cart.subtitle'))
   const mixedCart = computed(() => splitCheckout.value && regularItems.value.length > 0)
   // With only direct items the summary shows the whole cart, but each row checks out separately.
   const summaryItems = computed(() => mixedCart.value ? regularItems.value : cartItems.value)
@@ -35,6 +40,7 @@ export function useCart() {
   const summaryTitle = computed(() => t(mixedCart.value ? 'cart.regularSummary' : 'cart.summaryTitle'))
   const directCheckoutTo = (item: CartItem) => ({ path: '/checkout', query: { direct: cartItemKey(item) } })
   const checkoutTo = computed(() => {
+    if (viewing) return null
     if (regularItems.value.length) return '/checkout'
     const item = cartItems.value[0]
     return item && !splitCheckout.value && itemMaxQuantity(item) > 0 ? directCheckoutTo(item) : null
@@ -52,6 +58,7 @@ export function useCart() {
   })
 
   const removeWithUndo = (item: CartItem) => {
+    if (isMemberView()) return void toast.info(t('memberView.readOnlyAction'))
     const removedItem = { ...item }
     cartStore.removeItem(item.productId, item.skuId)
     toast.info(t('cart.removed'), {
@@ -75,6 +82,7 @@ export function useCart() {
   }
 
   const updateQty = (item: CartItem, qty: number) => {
+    if (isMemberView()) return void toast.info(t('memberView.readOnlyAction'))
     const key = cartItemKey(item)
     quantityWarnings.value[key] = ''
     const max = itemMaxQuantity(item)
@@ -169,6 +177,7 @@ export function useCart() {
   }
 
   const itemStockHint = (item: CartItem) => {
+    if (viewing) return ''
     const available = itemAvailableStock(item)
     const purchaseLimit = itemPurchaseLimit(item)
     const maxQuantity = itemMaxQuantity(item)
@@ -183,7 +192,7 @@ export function useCart() {
   const quantityWarning = (item: CartItem) => quantityWarnings.value[cartItemKey(item)] || ''
 
   onMounted(() => {
-    void refreshCartStockSnapshots(cartStore)
+    if (!isMemberView()) void refreshCartStockSnapshots(cartStore)
   })
 
   return {
@@ -194,6 +203,8 @@ export function useCart() {
     getFulfillmentTypeLabel,
     // state
     cartItems,
+    viewing,
+    cartSubtitle,
     totalItems,
     totalAmount,
     summaryTitle,

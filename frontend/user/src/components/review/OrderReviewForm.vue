@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isMemberView } from '../../utils/memberView'
 import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Check, Headset, ShieldCheck, Star } from 'lucide-vue-next'
@@ -44,7 +45,7 @@ function submit() {
       <div class="flex flex-wrap items-center gap-3">
         <ReviewStars :value="item.review.rating" class="text-lg" />
         <span role="status" class="text-sm text-muted-foreground">{{ t('reviews.status.' + item.review.status) }}</span>
-        <Button v-if="policy.allow_edit && item.can_review" type="button" variant="outline" size="sm"
+        <Button v-if="policy.allow_edit && item.can_review && !isMemberView()" type="button" variant="outline" size="sm"
           class="ml-auto rounded-full" @click="editing = true">{{ t('reviews.edit') }}</Button>
       </div>
       <p v-if="item.review.reason" class="mt-3 text-sm text-amber-800 dark:text-amber-300 [overflow-wrap:anywhere]">
@@ -52,7 +53,7 @@ function submit() {
       </p>
       <ReviewContent :review="item.review" class="mt-3" />
     </template>
-    <fieldset v-else-if="item.can_review" class="min-w-0 text-center" :disabled="saving">
+    <fieldset v-else-if="item.can_review" class="min-w-0 text-center" :disabled="saving || isMemberView()">
       <legend class="mx-auto font-semibold">{{ t('reviews.question') }}</legend>
       <div class="mt-1 flex justify-center">
         <button v-for="n in 5" :key="n" type="button" :aria-label="t('reviews.stars', { n }) + ' ' + t('reviews.rating.' + n)"

@@ -28,14 +28,19 @@ type UserProfileService interface {
 
 // UserProfileHandler 处理当前用户资料 HTTP 请求。
 type UserProfileHandler struct {
-	service UserProfileService
+	service   UserProfileService
+	viewUsers profileReader
 }
 
-func NewUserProfileHandler(service UserProfileService) *UserProfileHandler {
+type profileReader interface {
+	GetByID(uint) (*userdomain.User, error)
+}
+
+func NewUserProfileHandler(service UserProfileService, viewUsers profileReader) *UserProfileHandler {
 	if service == nil {
 		panic("user profile handler: service is nil")
 	}
-	return &UserProfileHandler{service: service}
+	return &UserProfileHandler{service: service, viewUsers: viewUsers}
 }
 
 // UserProfileUpdateRequest 更新资料请求。
@@ -51,6 +56,20 @@ func (h *UserProfileHandler) GetCurrentUser(c *gin.Context) {
 		return
 	}
 
+	// The ordinary profile service may repair Telegram placeholder accounts on read.
+	if c.GetBool("storefront_session") {
+		if h.viewUsers == nil {
+			ginutil.RespondError(c, response.CodeForbidden, "error.forbidden", nil)
+			return
+		}
+		user, err := h.viewUsers.GetByID(id)
+		if err != nil || user == nil {
+			ginutil.RespondError(c, response.CodeInternal, "error.user_fetch_failed", err)
+			return
+		}
+		response.Success(c, userpresenter.NewUserProfileResp(user, "", ""))
+		return
+	}
 	user, err := h.service.GetUserByID(id)
 	if err != nil {
 		ginutil.RespondError(c, response.CodeInternal, "error.user_fetch_failed", err)

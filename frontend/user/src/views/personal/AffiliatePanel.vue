@@ -31,7 +31,7 @@
             <div class="text-xs text-muted-foreground">{{ t('personalCenter.affiliate.affiliateCode') }}</div>
             <div class="mt-2 flex flex-wrap items-center gap-2">
               <span class="rounded-lg border border-border bg-muted/30 px-2 py-1 font-mono text-sm text-foreground">{{ dashboard?.affiliate_code || '-' }}</span>
-              <Button type="button" variant="outline" size="sm" @click="copyPromotionUrl">
+              <Button type="button" variant="outline" size="sm" :disabled="readOnly" @click="copyPromotionUrl">
                 {{ t('personalCenter.affiliate.copyPromotionUrl') }}
               </Button>
             </div>
@@ -61,13 +61,13 @@
 
       <div v-else class="rounded-xl border border-dashed p-5">
         <p class="text-sm text-muted-foreground">{{ t('personalCenter.affiliate.notOpened') }}</p>
-        <Button type="button" :disabled="opening" class="mt-4 font-bold" @click="openAffiliate">
+        <Button type="button" :disabled="opening || readOnly" class="mt-4 font-bold" @click="openAffiliate">
           {{ opening ? t('personalCenter.affiliate.opening') : t('personalCenter.affiliate.openButton') }}
         </Button>
       </div>
     </div>
 
-    <div v-if="dashboard?.opened" class="rounded-2xl border bg-card p-7 shadow-sm">
+    <div v-if="dashboard?.opened && !readOnly" class="rounded-2xl border bg-card p-7 shadow-sm">
       <h3 class="text-lg font-bold text-foreground">{{ t('personalCenter.affiliate.withdrawTitle') }}</h3>
       <p class="mt-1 text-sm text-muted-foreground">{{ t('personalCenter.affiliate.withdrawSubtitle') }}</p>
       <form class="mt-5 grid grid-cols-1 gap-4 md:grid-cols-4" @submit.prevent="handleApplyWithdraw">
@@ -165,7 +165,7 @@
       />
     </div>
 
-    <div v-if="dashboard?.opened" class="rounded-2xl border bg-card p-7 shadow-sm">
+    <div v-if="dashboard?.opened && !readOnly" class="rounded-2xl border bg-card p-7 shadow-sm">
       <div class="mb-4 flex items-center justify-between">
         <h3 class="text-lg font-bold text-foreground">{{ t('personalCenter.affiliate.withdrawRecordTitle') }}</h3>
         <Button type="button" variant="outline" size="sm" @click="loadWithdraws(withdrawsPagination.page)">
@@ -219,6 +219,7 @@
 </template>
 
 <script setup lang="ts">
+import { isMemberView } from '../../utils/memberView'
 import TicketServiceAction from '@/components/ticket/TicketServiceAction.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -306,6 +307,7 @@ const formatDate = (raw?: string) => {
   return date.toLocaleString()
 }
 
+const readOnly = isMemberView()
 const loadDashboard = async () => {
   try {
     const response = await affiliateAPI.dashboard()
@@ -352,7 +354,7 @@ const loadWithdraws = async (page = 1) => {
 
 const reloadOpenedData = async () => {
   if (!dashboard.value?.opened) return
-  await Promise.all([loadCommissions(1), loadWithdraws(1)])
+  await Promise.all([loadCommissions(1), readOnly ? undefined : loadWithdraws(1)])
 }
 
 const initialize = async () => {

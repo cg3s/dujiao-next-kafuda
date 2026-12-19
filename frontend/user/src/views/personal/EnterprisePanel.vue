@@ -77,6 +77,7 @@
             <div class="flex items-center gap-2">
               <Button
                 v-if="!confirmingUnbind"
+                :disabled="isMemberView()"
                 variant="outline"
                 size="sm"
                 @click="confirmingUnbind = true"
@@ -216,7 +217,7 @@
         </div>
 
         <!-- 2-Step Corporate Email OTP Form -->
-        <form class="space-y-4" @submit.prevent="handleConfirm">
+        <form class="space-y-4" :inert="isMemberView()" @submit.prevent="handleConfirm">
           <div>
             <Label class="mb-2 block">{{ t('personalCenter.enterprise.workEmailLabel') }}</Label>
             <div class="flex flex-col gap-2 sm:flex-row">
@@ -343,11 +344,11 @@
 
           <div class="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-3">
             <div class="text-[11px] text-muted-foreground">
-              <div class="font-mono font-semibold text-foreground">{{ coupon.code }}</div>
+              <div v-if="coupon.code" class="font-mono font-semibold text-foreground">{{ coupon.code }}</div>
               <div v-if="coupon.ends_at">{{ t('personalCenter.enterprise.myCoupons.validUntil', { date: formatDate(coupon.ends_at) }) }}</div>
             </div>
             <div class="flex items-center gap-1.5">
-              <Button size="sm" variant="outline" class="h-7 px-2.5 text-xs" @click="copyCouponCode(coupon.code)">
+              <Button v-if="coupon.code" size="sm" variant="outline" class="h-7 px-2.5 text-xs" @click="copyCouponCode(coupon.code)">
                 <Copy class="mr-1 h-3 w-3" />
                 {{ copiedCode === coupon.code ? t('personalCenter.enterprise.myCoupons.copied') : t('personalCenter.enterprise.myCoupons.copy') }}
               </Button>
@@ -363,6 +364,7 @@
 </template>
 
 <script setup lang="ts">
+import { isMemberView } from '../../utils/memberView'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { BadgeCheck, Building2, CheckCircle2, Copy, Lock, Mail, ShieldCheck, Tag, Ticket } from 'lucide-vue-next'

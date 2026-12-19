@@ -29,7 +29,7 @@ func New(c *container.Container) Handlers {
 
 	return Handlers{
 		Profile: userauthtransport.NewUserProfileHandler(
-			userProfileTransportAdapter{service: c.UserAuthService},
+			userProfileTransportAdapter{service: c.UserAuthService}, c.UserStore,
 		),
 		Email: userauthtransport.NewUserEmailHandler(
 			userEmailTransportAdapter{service: c.UserAuthService},

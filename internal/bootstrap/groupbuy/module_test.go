@@ -98,9 +98,18 @@ func invite(t *testing.T, m *Module, db *gorm.DB, now time.Time) string {
 	require.NoError(t, db.Model(&d.Controls{}).Where("id=1").Update("enabled", true).Error)
 	require.Equal(t, false, call(eligibility)["eligible"])
 	require.NoError(t, db.Model(&d.Controls{}).Where("id=1").Update("payout", true).Error)
+	viewEligibility := eligibility
+	viewEligibility.ReadOnly = true
+	require.Equal(t, true, call(viewEligibility)["eligible"])
+	var observations int64
+	require.NoError(t, db.Model(&d.Observation{}).Count(&observations).Error)
+	require.Zero(t, observations, "a member view must not affect conversion metrics")
 	require.Equal(t, true, call(eligibility)["eligible"])
 	create := app.Command{Op: "create", User: 1, Key: "create", Form: app.Form{OrderNo: "TEST11", CampaignID: 1, RuleVersion: 1}}
 	g := call(create)
+	preview := call(app.Command{Op: "mine.get", ID: g["id"].(string), User: 1, ReadOnly: true})
+	require.NotContains(t, preview, "share_token")
+	require.Equal(t, g["id"], preview["id"])
 	require.Equal(t, g["id"], call(create)["id"])
 	var a d.Campaign
 	require.NoError(t, db.First(&a).Error)

@@ -6,6 +6,7 @@ import (
 	enterprisewiring "github.com/dujiao-next/internal/bootstrap/enterprise"
 	groupbuywiring "github.com/dujiao-next/internal/bootstrap/groupbuy"
 	lotterywiring "github.com/dujiao-next/internal/bootstrap/lottery"
+	memberviewwiring "github.com/dujiao-next/internal/bootstrap/memberview"
 	reviewwiring "github.com/dujiao-next/internal/bootstrap/review"
 	"github.com/dujiao-next/internal/bootstrap/shopbotdata"
 	"github.com/dujiao-next/internal/bootstrap/shopbotstaff"
@@ -67,6 +68,7 @@ func (c *Container) initIntegrationServices() {
 	c.AdminAPITokenService = adminapitokenapp.NewService(c.AdminAPITokenStore, c.AdminStore)
 	c.UserLoginLogService = auditlogapp.NewUserLoginService(c.UserLoginLogRepo)
 	c.AuthzAuditService = auditlogapp.NewAuthzService(c.AuthzAuditLogRepo)
+	c.StorefrontSessions = memberviewwiring.New(gormdb.DB, c.AdminStore, c.UserStore, c.AuthzService, c.AuthzAuditService)
 	c.AdminLoginLogService = auditlogapp.NewAdminLoginService(c.AdminLoginLogRepo)
 	c.NotificationLogService = notificationapp.NewLogService(c.NotificationLogRepo)
 	c.DashboardService = dashboardapp.NewService(c.DashboardRepo, c.SettingService)

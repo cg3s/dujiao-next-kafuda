@@ -141,6 +141,29 @@ func TestDirectCartRejectsAndCleansInvalidSelections(t *testing.T) {
 	}
 }
 
+func TestListByUserReadOnlyFiltersWithoutCleaningUp(t *testing.T) {
+	valid := directCartRecord(constants.FulfillmentTypeKafudaGPT)
+	inactive := directCartRecord(constants.FulfillmentTypeKafudaGPT)
+	inactive.Product.IsActive = false
+	stale := directCartRecord(constants.FulfillmentTypeKafudaGPT)
+	stale.Product.FulfillmentType = constants.FulfillmentTypeAvanfinity
+	missingSKU := directCartRecord(constants.FulfillmentTypeKafudaGPT)
+	missingSKU.SKU = nil
+	disabledSKU := directCartRecord(constants.FulfillmentTypeKafudaGPT)
+	disabledSKU.SKU.IsActive = false
+	outOfStock := directCartRecord(constants.FulfillmentTypeManual)
+	outOfStock.SKU.ManualStockTotal = 0
+	store := &boundaryCartStore{records: []contract.StoredItem{inactive, stale, missingSKU, disabledSKU, outOfStock, valid}}
+	svc := NewService(store, nil, nil, boundaryPromotions{}, nil)
+	rows, err := svc.ListByUserReadOnly(3)
+	if err != nil || len(rows) != 1 || rows[0].SKU != valid.SKU || rows[0].UnitPrice.String() != "128.00" {
+		t.Fatalf("unexpected visible items: %+v err=%v", rows, err)
+	}
+	if len(store.deleted) != 0 || len(store.writes) != 0 {
+		t.Fatalf("read-only listing mutated cart: deleted=%v writes=%v", store.deleted, store.writes)
+	}
+}
+
 func TestListByUserRemovesChangedDirectProviderOrDeliveryType(t *testing.T) {
 	for _, kind := range []string{constants.FulfillmentTypeAvanfinity, constants.FulfillmentTypeQuefaHosted, constants.FulfillmentTypeAuto} {
 		t.Run(kind, func(t *testing.T) {

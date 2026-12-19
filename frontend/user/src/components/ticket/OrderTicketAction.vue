@@ -12,6 +12,7 @@ import type { TicketScope } from '../../api/ticket'
 import type { OrderDisplayData } from '../../utils/orderPresentation'
 import { hasContactChannels } from '../../utils/siteContact'
 import { orderTicketLabels } from '../../utils/ticket'
+import { isMemberView } from '../../utils/memberView'
 import TicketDialog from './TicketDialog.vue'
 import TicketList from './TicketList.vue'
 
@@ -29,7 +30,8 @@ const screen = ref<'list' | 'create' | 'thread'>()
 const ticketNo = ref('')
 const related = ref('')
 const { data, page, error, loading, refresh } = useTicketList(scope, () => active.value, () => screen.value === 'list')
-const canCreate = computed(() => data.value?.can_create && !!data.value.categories?.length)
+const readOnly = isMemberView()
+const canCreate = computed(() => !readOnly && data.value?.can_create && !!data.value.categories?.length)
 const labels = computed(() => orderTicketLabels(props.order))
 const title = computed(() => t(screen.value === 'create' ? labels.value.action : screen.value === 'list' ? 'tickets.history' : 'tickets.thread'))
 
@@ -50,7 +52,9 @@ function open(no: string) {
 }
 
 function start() {
-  if (!data.value?.total) create()
+  if (readOnly) {
+    if (data.value?.total) screen.value = 'list'
+  } else if (!data.value?.total) create()
   else if (data.value.total === 1 && data.value.items[0]) open(data.value.items[0].ticket_no)
   else screen.value = 'list'
 }

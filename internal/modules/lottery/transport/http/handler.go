@@ -6,6 +6,7 @@ import (
 
 	lotteryapp "github.com/dujiao-next/internal/modules/lottery/application"
 	lotterycontract "github.com/dujiao-next/internal/modules/lottery/contract"
+	lotterydomain "github.com/dujiao-next/internal/modules/lottery/domain"
 	"github.com/dujiao-next/internal/platform/http/ginutil"
 	"github.com/dujiao-next/internal/platform/http/response"
 	"github.com/dujiao-next/internal/shared/jsonmap"
@@ -112,6 +113,9 @@ func (h *Handler) UserGetCampaign(c *gin.Context) {
 		respondLotteryError(c, err)
 		return
 	}
+	if c.GetBool("storefront_session") {
+		hideAwardCodes(view.MyRecentRecords)
+	}
 	response.Success(c, view)
 }
 
@@ -152,7 +156,17 @@ func (h *Handler) UserListRecords(c *gin.Context) {
 		respondLotteryError(c, err)
 		return
 	}
+	if c.GetBool("storefront_session") {
+		hideAwardCodes(rows)
+	}
 	response.SuccessWithPage(c, rows, response.BuildPagination(page, pageSize, total))
+}
+
+func hideAwardCodes(rows []lotterydomain.Record) {
+	for i := range rows {
+		rows[i].RewardCode = ""
+		rows[i].ClientIP = ""
+	}
 }
 
 // UserListGrants lists the authenticated user's chance grants.

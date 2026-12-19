@@ -20,7 +20,7 @@
       </div>
       <div v-if="preferences" class="flex flex-wrap gap-x-4 text-sm">
         <label v-for="field in fields" :key="field" class="flex min-h-11 cursor-pointer items-center gap-2">
-          <input type="checkbox" class="size-4 accent-indigo-600" :disabled="saving" :checked="preferences[field]" @change="toggle(field)" />
+          <input type="checkbox" class="size-4 accent-indigo-600" :disabled="saving || readOnly" :checked="preferences[field]" @change="toggle(field)" />
           {{ t('groupBuy.' + field) }}
         </label>
       </div>
@@ -47,10 +47,12 @@ import { useI18n } from 'vue-i18n'
 import { RefreshCw } from 'lucide-vue-next'
 import { groupBuyAPI, type Preferences } from '@/api/groupBuy'
 import { groupStatuses, type Group } from '@/utils/groupBuy'
+import { isMemberView } from '@/utils/memberView'
 import GroupProgress from '@/components/groupBuy/GroupProgress.vue'
 import { useUserAuthStore } from '@/stores/userAuth'
 
 const auth = useUserAuthStore()
+const readOnly = isMemberView()
 const { t } = useI18n()
 const items = ref<Group[]>([])
 const role = ref('')
@@ -82,7 +84,7 @@ async function load() {
 
 async function toggle(field: keyof Preferences) {
   const current = preferences.value
-  if (!current || saving.value) return
+  if (readOnly || !current || saving.value) return
   saveError.value = false
   saving.value = true
   preferences.value = { ...current, [field]: !current[field] }

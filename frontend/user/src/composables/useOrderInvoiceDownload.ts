@@ -4,6 +4,7 @@ import { adminAssistOrderAPI, guestOrderAPI, userOrderAPI } from '../api'
 import type { GuestOrderAuth } from '../utils/guestOrderAuth'
 import { invoiceDownloadState, type OrderDisplayData } from '../utils/orderPresentation'
 import { toast } from './useToast'
+import { isMemberView } from '../utils/memberView'
 
 type InvoiceAccess = {
   isCurrent: () => boolean
@@ -18,6 +19,7 @@ export function useOrderInvoiceDownload(order: Readonly<Ref<OrderDisplayData | n
   const handleDownloadInvoice = async () => {
     const current = order.value
     const assist = access.adminAssist?.value
+    if (isMemberView()) return void toast.info(t('memberView.readOnlyAction'))
     if (invoiceDownloading.value || !current || !access.isCurrent() || invoiceDownloadState(current, assist) !== 'ready') return
     const stillCurrent = () => access.isCurrent() && access.adminAssist?.value === assist && order.value?.order_no === current.order_no
     invoiceDownloading.value = true

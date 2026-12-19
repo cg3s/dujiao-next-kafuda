@@ -1,8 +1,9 @@
 <template>
-  <div id="app" class="min-h-screen bg-background text-foreground flex flex-col">
+  <div id="app" class="min-h-screen bg-background text-foreground flex flex-col" :class="{ 'member-view': viewing }">
+    <MemberViewBanner v-if="viewing" />
     <SiteLogoFilter />
     <!-- 首次访问还不知道站点用哪套模板时先不渲染外壳，等配置返回（见 shellReady） -->
-    <template v-if="shellReady">
+    <template v-if="showStorefront && shellReady">
       <!-- Keep the current shopper's navbar, cart and account controls out of the support view. -->
       <ErrorBoundary v-if="isAdminPreview">
         <RouterView :key="route.path" />
@@ -49,9 +50,11 @@
       </template>
     </template>
 
-    <Loading :loading="appStore.loading" />
-    <Toast />
-    <ConfirmDialog />
+    <template v-if="showStorefront">
+      <Loading :loading="appStore.loading" />
+      <Toast />
+      <ConfirmDialog />
+    </template>
   </div>
 </template>
 
@@ -70,6 +73,10 @@ import ErrorBoundary from './components/ErrorBoundary.vue'
 import StorefrontRouteView from './components/StorefrontRouteView.vue'
 import BackToTop from './components/BackToTop.vue'
 import MobileBottomNav from './components/MobileBottomNav.vue'
+import MemberViewBanner from './components/MemberViewBanner.vue'
+import { isMemberView, memberViewState } from './utils/memberView'
+import { useCartStore } from './stores/cart'
+import { userApi } from './api/client'
 
 // 独立模板外壳按需加载，classic 用户不会拉取其 chunk/样式
 const VaultLayout = defineAsyncComponent(() => import('./templates/vault/layout/VaultLayout.vue'))
@@ -79,6 +86,11 @@ const SpotlightLayout = defineAsyncComponent(() => import('./templates/spotlight
 
 // config 由 router.beforeEach 统一加载，无需在此重复调用
 const appStore = useAppStore()
+const viewing = isMemberView()
+const showStorefront = computed(() => !viewing || memberViewState.value === 'active')
+if (viewing && memberViewState.value === 'active') {
+  void useCartStore().loadSyncedCart(async () => (await userApi.get('/cart')).data.data.items)
+}
 const route = useRoute()
 const router = useRouter()
 // A cached template can mount before the initial route's async component loads.
@@ -93,15 +105,24 @@ const activeTemplate = computed(() => getActiveTemplate())
 // 模板来自异步的站点配置。已有线索（预览覆盖 / 上次访问记住的模板）时立即渲染外壳；
 // 首次访问则等配置返回再渲染，避免先闪一下 classic 外壳。配置加载失败时由首个路由就绪兜底
 // （守卫里的加载无论成败都会结束），不会一直停在空白。
-const shellReady = ref(hasTemplateHint())
+const shellReady = ref(!viewing && hasTemplateHint())
 if (!shellReady.value) {
   watch(() => appStore.config, (config) => { if (config) shellReady.value = true }, { immediate: true })
   void router.isReady().catch(() => {}).finally(() => { shellReady.value = true })
 }
-watch(() => appStore.config?.storefront_template, (value) => rememberTemplate(value), { immediate: true })
+if (!viewing) watch(() => appStore.config?.storefront_template, (value) => rememberTemplate(value), { immediate: true })
 </script>
 
 <style>
+.member-view {
+  --member-view-height: 48px;
+}
+.member-view > nav.fixed,
+.member-view > .atelier-scope > .fixed.top-0,
+.member-view > :is(.vault-scope, .aurora-scope, .spotlight-scope) > header.sticky {
+  top: var(--member-view-height);
+}
+
 .page-fade-enter-active,
 .page-fade-leave-active {
   transition: opacity 200ms ease;

@@ -21,6 +21,7 @@
           <Label class="mb-2 block">{{ t('personalCenter.profile.nicknameLabel') }}</Label>
           <Input
             v-model="profileForm.nickname"
+            :readonly="readOnly"
             :placeholder="t('personalCenter.profile.nicknamePlaceholder')"
             maxlength="32"
             class="h-11"
@@ -29,7 +30,7 @@
 
         <div>
           <Label class="mb-2 block">{{ t('personalCenter.profile.localeLabel') }}</Label>
-          <Select v-model="profileForm.locale">
+          <Select v-model="profileForm.locale" :disabled="readOnly">
             <SelectTrigger class="h-11 w-full">
               <SelectValue />
             </SelectTrigger>
@@ -44,7 +45,7 @@
 
       <div class="flex flex-col gap-3 border-t pt-5 sm:flex-row sm:items-center sm:justify-between">
         <p class="text-xs text-muted-foreground">{{ t('personalCenter.profile.subtitle') }}</p>
-        <Button type="submit" :disabled="userProfileStore.savingProfile" class="h-11 font-bold">
+        <Button type="submit" :disabled="readOnly || userProfileStore.savingProfile" class="h-11 font-bold">
           {{ userProfileStore.savingProfile ? t('personalCenter.profile.saving') : t('personalCenter.profile.save') }}
         </Button>
       </div>
@@ -53,6 +54,7 @@
 </template>
 
 <script setup lang="ts">
+import { isMemberView } from '../../utils/memberView'
 import { reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UserCircle } from 'lucide-vue-next'
@@ -67,6 +69,7 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
 const { t } = useI18n()
+const readOnly = isMemberView()
 const userProfileStore = useUserProfileStore()
 
 const profileForm = reactive({

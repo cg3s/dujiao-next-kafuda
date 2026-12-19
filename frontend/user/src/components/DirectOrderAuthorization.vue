@@ -1,5 +1,5 @@
 <template>
-  <section v-if="available" class="rounded-xl border bg-card p-5">
+  <section v-if="available && !isMemberView()" class="rounded-xl border bg-card p-5">
     <h2 class="text-lg font-semibold">{{ t('directPurchase.authorization.title') }}</h2>
     <p class="mt-2 text-sm text-muted-foreground">{{ t('directPurchase.authorization.description') }}</p>
     <form class="mt-4 space-y-3" @submit.prevent="submit">
@@ -36,6 +36,7 @@
 </template>
 
 <script setup lang="ts">
+import { isMemberView } from '../utils/memberView'
 import { onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { adminAssistOrderAPI, guestOrderAPI, userOrderAPI } from '../api'

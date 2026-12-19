@@ -19,6 +19,7 @@ import (
 // Service 购物车应用端口。
 type Service interface {
 	ListByUser(userID uint) ([]cartapp.ItemDetail, error)
+	ListByUserReadOnly(userID uint) ([]cartapp.ItemDetail, error)
 	UpsertItem(input cartapp.UpsertItemInput) error
 	RemoveItem(userID, productID, skuID uint) error
 }
@@ -50,7 +51,11 @@ func (h *UserHandler) GetCart(c *gin.Context) {
 		return
 	}
 
-	items, err := h.carts.ListByUser(uid)
+	list := h.carts.ListByUser
+	if c.GetBool("storefront_session") {
+		list = h.carts.ListByUserReadOnly
+	}
+	items, err := list(uid)
 	if err != nil {
 		switch {
 		case errors.Is(err, cartcontract.ErrInvalidItem):

@@ -120,8 +120,10 @@ func (s *Store) open(db *gorm.DB, c app.Command, flags d.Controls) (app.Result, 
 		if !participates {
 			action = "control"
 		}
-		if err := recordObservation(db, a.ID, c.User, row.ID, action); err != nil {
-			return fail(err)
+		if !c.ReadOnly {
+			if err := recordObservation(db, a.ID, c.User, row.ID, action); err != nil {
+				return fail(err)
+			}
 		}
 		if !participates {
 			return reject()

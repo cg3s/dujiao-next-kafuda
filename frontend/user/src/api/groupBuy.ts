@@ -1,6 +1,7 @@
 import { api, userApi } from './client'
 import { getAffiliateCode, getAffiliateVisitorKey } from '../utils/affiliate'
 import { groupKey, type Group, type Offer } from '../utils/groupBuy'
+import { currentUserToken, isMemberView } from '../utils/memberView'
 
 export interface Eligibility {
   eligible: boolean
@@ -23,7 +24,7 @@ const data = async <T>(request: Promise<{ data: any }>): Promise<T> => (await re
 
 export const groupBuyAPI = {
   async event(event: GroupEvent, token: string) {
-    if (!token || token !== localStorage.getItem('user_token')) return
+    if (isMemberView() || !token || token !== currentUserToken()) return
     // A background metric must not redirect an expired session during another action.
     const request = write()
     await api.post(path + '/events', event, {

@@ -154,7 +154,8 @@ func registerStorefrontRoutes(
 
 	// 用户接口（需鉴权）
 	user := storefront.Group("")
-	user.Use(middleware.UserJWTAuthMiddleware(cfg.UserJWT.SecretKey, c.UserStore))
+	user.Use(middleware.UserJWTAuthMiddleware(cfg.UserJWT.SecretKey, c.UserStore, c.StorefrontSessions.Authenticate))
+	user.DELETE("/storefront-session", c.StorefrontSessions.End)
 	if c.SelfRefunds != nil {
 		mainOnly := middleware.RequireMainTenant("error.forbidden")
 		rule := middleware.RateLimitRule{Prefix: loginRule.Prefix + ":self-refunds", WindowSeconds: 60, MaxRequests: 12, BlockSeconds: 60, MessageKey: "error.rate_limited"}

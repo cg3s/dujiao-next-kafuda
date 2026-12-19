@@ -80,6 +80,7 @@
 </template>
 
 <script setup lang="ts">
+import { preferenceStorage } from '../../../utils/memberView'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Sparkles, X } from 'lucide-vue-next'
@@ -105,7 +106,7 @@ const ctaHref = computed(() => {
 const shouldShow = () => {
   if (!cfg.value?.enabled || !content.value) return false
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
+    const raw = preferenceStorage().getItem(STORAGE_KEY)
     if (!raw) return true
     const saved = JSON.parse(raw) as { version?: string; forever?: boolean; until?: number }
     if (saved.version !== version.value) return true
@@ -133,7 +134,7 @@ const dismissToday = () => {
   try {
     const endOfDay = new Date()
     endOfDay.setHours(23, 59, 59, 999)
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: version.value, until: endOfDay.getTime() }))
+    preferenceStorage().setItem(STORAGE_KEY, JSON.stringify({ version: version.value, until: endOfDay.getTime() }))
   } catch {
     // Ignore storage failures.
   }
@@ -142,7 +143,7 @@ const dismissToday = () => {
 
 const dismissForever = () => {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: version.value, forever: true }))
+    preferenceStorage().setItem(STORAGE_KEY, JSON.stringify({ version: version.value, forever: true }))
   } catch {
     // Ignore storage failures.
   }

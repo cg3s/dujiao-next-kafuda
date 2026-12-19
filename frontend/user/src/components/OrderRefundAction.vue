@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { ChevronRight, RotateCcw, Wallet, CreditCard } from 'lucide-vue-next'
 import { userApi } from '../api/client'
 import { withGuestAuth } from '../api/order'
+import { isMemberView } from '../utils/memberView'
 import type { TicketScope } from '../api/ticket'
 import TicketDialog from './ticket/TicketDialog.vue'
 
@@ -42,7 +43,7 @@ const label = computed(() => preview.value?.status ? t('selfRefund.' + preview.v
 watch([method, reason], () => { agreed.value = false })
 
 async function refresh() {
-  if (busy.value) return
+  if (isMemberView() || busy.value) return
   busy.value = true
   error.value = false
   try {

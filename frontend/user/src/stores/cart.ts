@@ -1,6 +1,16 @@
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { isSingleItemDirectType } from '../utils/directPurchase.ts'
+import { currentUserToken, isMemberView, viewedMember } from '../utils/memberView.ts'
+
+interface SyncedCartItem {
+    product_id: number
+    sku_id: number
+    quantity: number
+    unit_price: string | number
+    fulfillment_type: string
+    product: { slug: string; title: Record<string, string>; images?: string[]; purchase_type: string }
+}
 
 export interface CartItem {
     productId: number
@@ -134,15 +144,37 @@ const loadCartItems = (): CartItem[] => {
 }
 
 export const useCartStore = defineStore('cart', () => {
-    const items = ref<CartItem[]>(loadCartItems())
+    const viewing = isMemberView()
+    const items = ref<CartItem[]>(viewing ? [] : loadCartItems())
+    const syncedCartFailed = ref(false)
+    if (viewing) watch(viewedMember, () => { items.value = [] })
+
+    // A browser's local cart belongs to its regular shopper and is never merged.
+    const loadSyncedCart = async (read: () => Promise<SyncedCartItem[]>) => {
+        if (!viewing || !currentUserToken()) return
+        try {
+            const rows = await read()
+            if (!currentUserToken()) return
+            items.value = rows.map(row => ({
+                productId: row.product_id, skuId: row.sku_id, quantity: row.quantity,
+                priceAmount: String(row.unit_price), fulfillmentType: row.fulfillment_type,
+                slug: row.product.slug, title: row.product.title, image: row.product.images?.[0],
+                purchaseType: row.product.purchase_type,
+            }))
+        } catch {
+            syncedCartFailed.value = true
+        }
+    }
 
     const totalItems = computed(() => items.value.reduce((sum, item) => sum + item.quantity, 0))
 
     const persist = () => {
+        if (viewing) return
         localStorage.setItem('cart_items', JSON.stringify(items.value))
     }
 
     const addItem = (item: CartItem, quantity = 1) => {
+        if (viewing) return
         const normalizedItem: CartItem = {
             ...item,
             productId: Math.trunc(Number(item.productId)),
@@ -205,6 +237,7 @@ export const useCartStore = defineStore('cart', () => {
     }
 
     const updateQuantity = (productId: number, quantity: number, skuId?: number) => {
+        if (viewing) return
         const identity = `${Math.trunc(Number(productId))}:${normalizeSkuId(skuId)}`
         const target = items.value.find((entry) => cartIdentity(entry) === identity)
         if (!target) return
@@ -214,6 +247,7 @@ export const useCartStore = defineStore('cart', () => {
     }
 
     const patchItem = (productId: number, skuId: number | undefined, patch: Partial<CartItem>) => {
+        if (viewing) return
         const identity = `${Math.trunc(Number(productId))}:${normalizeSkuId(skuId)}`
         const target = items.value.find((entry) => cartIdentity(entry) === identity)
         if (!target) return
@@ -239,12 +273,14 @@ export const useCartStore = defineStore('cart', () => {
     }
 
     const removeItem = (productId: number, skuId?: number) => {
+        if (viewing) return
         const identity = `${Math.trunc(Number(productId))}:${normalizeSkuId(skuId)}`
         items.value = items.value.filter((entry) => cartIdentity(entry) !== identity)
         persist()
     }
 
     const removeItems = (selection: CartItem[]) => {
+        if (viewing) return
         const keys = new Set(selection.map(cartIdentity))
         items.value = items.value.filter(item => !keys.has(cartIdentity(item)))
         persist()
@@ -252,6 +288,8 @@ export const useCartStore = defineStore('cart', () => {
 
     return {
         items,
+        loadSyncedCart,
+        syncedCartFailed,
         totalItems,
         addItem,
         updateQuantity,

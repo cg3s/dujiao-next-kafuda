@@ -66,6 +66,14 @@ func NewOrderSummaryList(orders []orderdomain.Order) []OrderSummary {
 	return result
 }
 
+// RedactForStorefrontSession 只清理响应副本，不改动原始订单及用户提交的数据。
+func (s *OrderSummary) RedactForStorefrontSession() {
+	redactOrderItems(s.Items)
+	for i := range s.Children {
+		s.Children[i].RedactForStorefrontSession()
+	}
+}
+
 // OrderDetail 订单详情响应（完整字段）
 type OrderDetail struct {
 	GroupBuy                 *groupbuy.Frozen  `json:"group_buy,omitempty"`
@@ -109,6 +117,29 @@ type OrderRefundResp struct {
 	Currency  string       `json:"currency"`
 	Remark    string       `json:"remark,omitempty"`
 	CreatedAt time.Time    `json:"created_at"`
+}
+
+// RedactForStorefrontSession 保留交易金额和进度，递归剔除交付、开票和联系方式等敏感内容。
+func (d *OrderDetail) RedactForStorefrontSession() {
+	d.GuestEmail = ""
+	d.GuestLocale = ""
+	d.Fulfillment = nil
+	d.InvoiceInfo = nil
+	for i := range d.RefundRecords {
+		d.RefundRecords[i].Remark = ""
+	}
+	redactOrderItems(d.Items)
+	for i := range d.Children {
+		d.Children[i].RedactForStorefrontSession()
+	}
+}
+
+func redactOrderItems(items []OrderItemResp) {
+	for i := range items {
+		items[i].ManualFormSchemaSnapshot = nil
+		items[i].ManualFormSubmission = nil
+		items[i].Instructions = nil
+	}
 }
 
 // NewOrderDetail 从 orderdomain.Order 构造 OrderDetail，

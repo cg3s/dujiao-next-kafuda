@@ -35,6 +35,7 @@ type UserOrderListFilter struct {
 	UserID   uint
 	Status   string
 	OrderNo  string
+	ReadOnly bool
 }
 
 // UserOrderQuery 用户订单查询与取消端口。
@@ -42,6 +43,7 @@ type UserOrderQuery interface {
 	ListOrdersByUserForTenant(tenant reseller.TenantContext, filter UserOrderListFilter) ([]orderdomain.Order, int64, error)
 	StatsOrdersByUserForTenant(tenant reseller.TenantContext, filter UserOrderListFilter) (map[string]int64, error)
 	GetOrderByUserOrderNoForTenant(tenant reseller.TenantContext, orderNo string, userID uint) (*orderdomain.Order, error)
+	GetUserOrderSnapshotForTenant(tenant reseller.TenantContext, orderNo string, userID uint) (*orderdomain.Order, error)
 	GetAnyOrderByUserOrderNoForTenant(tenant reseller.TenantContext, orderNo string, userID uint) (*orderdomain.Order, error)
 	CancelOrder(orderID uint, userID uint) (*orderdomain.Order, error)
 }
@@ -212,6 +214,15 @@ func (h *UserHandler) GetHostedRechargeStatus(c *gin.Context) {
 		ginutil.RespondError(c, response.CodeNotFound, "error.order_not_found", nil)
 		return
 	}
+	readOnly := c.GetBool("storefront_session")
+	if readOnly {
+		// 现有托管状态查询只按订单号和用户定位，代看时额外限定主站订单。
+		order, err := h.orders.GetUserOrderSnapshotForTenant(tenant, orderNo, uid)
+		if err != nil || order == nil {
+			ginutil.RespondError(c, response.CodeNotFound, "error.order_not_found", nil)
+			return
+		}
+	}
 	st, err := h.hostedStatus(c.Request.Context(), orderNo, uid)
 	if err != nil {
 		ginutil.RespondError(c, response.CodeInternal, "error.order_fetch_failed", nil)
@@ -220,6 +231,13 @@ func (h *UserHandler) GetHostedRechargeStatus(c *gin.Context) {
 	if st == nil {
 		ginutil.RespondError(c, response.CodeNotFound, "error.order_not_found", nil)
 		return
+	}
+	if readOnly {
+		// 只展示进度，不返回上游自由文本、账号提示或可操作入口。
+		st = &quefacontract.BuyerStatus{
+			Stage: st.Stage, ProgressStage: st.ProgressStage, ProgressUpdatedAt: st.ProgressUpdatedAt,
+			AttemptNo: st.AttemptNo, Paused: st.Paused, UpdatedAt: st.UpdatedAt, CompletedAt: st.CompletedAt,
+		}
 	}
 	response.Success(c, st)
 }
@@ -443,12 +461,14 @@ func (h *UserHandler) ListOrders(c *gin.Context) {
 	status := strings.TrimSpace(c.Query("status"))
 	orderNo := strings.TrimSpace(c.Query("order_no"))
 
+	readOnly := c.GetBool("storefront_session")
 	orders, total, err := h.orders.ListOrdersByUserForTenant(tenantFromRequest(c), UserOrderListFilter{
 		Page:     page,
 		PageSize: pageSize,
 		UserID:   uid,
 		Status:   status,
 		OrderNo:  orderNo,
+		ReadOnly: readOnly,
 	})
 	if err != nil {
 		ginutil.RespondError(c, response.CodeInternal, "error.order_fetch_failed", err)
@@ -456,7 +476,13 @@ func (h *UserHandler) ListOrders(c *gin.Context) {
 	}
 
 	pagination := response.BuildPagination(page, pageSize, total)
-	response.SuccessWithPage(c, orderSummariesWithReviews(h.payments, orders), pagination)
+	rows := orderSummariesWithReviews(h.payments, orders)
+	if readOnly {
+		for i := range rows {
+			rows[i].RedactForStorefrontSession()
+		}
+	}
+	response.SuccessWithPage(c, rows, pagination)
 }
 
 // OrderStats 按状态聚合当前用户订单数量（基于全量数据，仅复用关键词筛选）
@@ -499,7 +525,12 @@ func (h *UserHandler) GetOrderByOrderNo(c *gin.Context) {
 		return
 	}
 
-	order, err := h.orders.GetOrderByUserOrderNoForTenant(tenantFromRequest(c), orderNo, uid)
+	readOnly := c.GetBool("storefront_session")
+	getOrder := h.orders.GetOrderByUserOrderNoForTenant
+	if readOnly {
+		getOrder = h.orders.GetUserOrderSnapshotForTenant
+	}
+	order, err := getOrder(tenantFromRequest(c), orderNo, uid)
 	if err != nil {
 		if errors.Is(err, ErrOrderNotFound) {
 			ginutil.RespondError(c, response.CodeNotFound, "error.order_not_found", nil)
@@ -512,6 +543,9 @@ func (h *UserHandler) GetOrderByOrderNo(c *gin.Context) {
 	orderDetail := orderpresenter.NewOrderDetailTruncated(order)
 	enrichOrderWithAllowedChannels(h.payments, order, &orderDetail)
 	enrichOrderWithRefundRecords(h.refunds, order, &orderDetail)
+	if readOnly {
+		orderDetail.RedactForStorefrontSession()
+	}
 	response.Success(c, orderDetail)
 }
 

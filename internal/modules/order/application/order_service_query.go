@@ -302,6 +302,18 @@ func (s *OrderService) fillChatGPTBilling(order *orderdomain.Order) {
 
 // GetOrderByUserOrderNoForTenant 按订单号获取当前租户上下文中的用户订单详情。
 func (s *OrderService) GetOrderByUserOrderNoForTenant(tenant resellercontract.TenantContext, orderNo string, userID uint) (*orderdomain.Order, error) {
+	return s.getUserOrderForTenant(tenant, orderNo, userID, true)
+}
+
+// GetUserOrderSnapshotForTenant 仅读取已保存的用户订单，不触发过期取消或退款状态同步。
+func (s *OrderService) GetUserOrderSnapshotForTenant(tenant resellercontract.TenantContext, orderNo string, userID uint) (*orderdomain.Order, error) {
+	if userID == 0 {
+		return nil, ErrOrderNotFound
+	}
+	return s.getUserOrderForTenant(tenant, orderNo, userID, false)
+}
+
+func (s *OrderService) getUserOrderForTenant(tenant resellercontract.TenantContext, orderNo string, userID uint, syncStatus bool) (*orderdomain.Order, error) {
 	orderNo = strings.TrimSpace(orderNo)
 	if orderNo == "" {
 		return nil, ErrOrderNotFound
@@ -313,11 +325,13 @@ func (s *OrderService) GetOrderByUserOrderNoForTenant(tenant resellercontract.Te
 	if order == nil {
 		return nil, ErrOrderNotFound
 	}
-	if err := s.ensureOrderCanceledIfExpired(order); err != nil {
-		return nil, ErrOrderUpdateFailed
-	}
-	if err := s.ensureOrderRefundStatusSynced(order); err != nil {
-		return nil, ErrOrderUpdateFailed
+	if syncStatus {
+		if err := s.ensureOrderCanceledIfExpired(order); err != nil {
+			return nil, ErrOrderUpdateFailed
+		}
+		if err := s.ensureOrderRefundStatusSynced(order); err != nil {
+			return nil, ErrOrderUpdateFailed
+		}
 	}
 	FillOrderItemsFromChildren(order)
 	s.fillChatGPTBilling(order)
@@ -469,6 +483,15 @@ func (s *OrderService) ListOrdersByUser(filter ordercontract.ListFilter) ([]orde
 
 // ListOrdersByUserForTenant 获取当前租户上下文中的用户订单列表。
 func (s *OrderService) ListOrdersByUserForTenant(tenant resellercontract.TenantContext, filter ordercontract.ListFilter) ([]orderdomain.Order, int64, error) {
+	return s.listUserOrdersForTenant(tenant, filter, true)
+}
+
+// ListUserOrderSnapshotsForTenant 使用正常订单列表的用户、租户和分页范围，跳过状态回写。
+func (s *OrderService) ListUserOrderSnapshotsForTenant(tenant resellercontract.TenantContext, filter ordercontract.ListFilter) ([]orderdomain.Order, int64, error) {
+	return s.listUserOrdersForTenant(tenant, filter, false)
+}
+
+func (s *OrderService) listUserOrdersForTenant(tenant resellercontract.TenantContext, filter ordercontract.ListFilter, syncStatus bool) ([]orderdomain.Order, int64, error) {
 	if filter.UserID == 0 {
 		return nil, 0, ErrOrderFetchFailed
 	}
@@ -476,11 +499,13 @@ func (s *OrderService) ListOrdersByUserForTenant(tenant resellercontract.TenantC
 	if err != nil {
 		return nil, 0, ErrOrderFetchFailed
 	}
-	if err := s.ensureOrdersCanceledIfExpired(orders); err != nil {
-		return nil, 0, ErrOrderUpdateFailed
-	}
-	if err := s.ensureOrdersRefundStatusSynced(orders); err != nil {
-		return nil, 0, ErrOrderUpdateFailed
+	if syncStatus {
+		if err := s.ensureOrdersCanceledIfExpired(orders); err != nil {
+			return nil, 0, ErrOrderUpdateFailed
+		}
+		if err := s.ensureOrdersRefundStatusSynced(orders); err != nil {
+			return nil, 0, ErrOrderUpdateFailed
+		}
 	}
 	FillOrdersItemsFromChildren(orders)
 	return orders, total, nil

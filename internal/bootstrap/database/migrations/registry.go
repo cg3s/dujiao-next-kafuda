@@ -26,6 +26,7 @@ import (
 	emailverificationdomain "github.com/dujiao-next/internal/modules/identity/emailverification/domain"
 	externalidentitydomain "github.com/dujiao-next/internal/modules/identity/externalidentity/domain"
 	invitecodedomain "github.com/dujiao-next/internal/modules/identity/invitecode/domain"
+	memberviewdomain "github.com/dujiao-next/internal/modules/identity/memberview/domain"
 	userdomain "github.com/dujiao-next/internal/modules/identity/user/domain"
 	lotterydomain "github.com/dujiao-next/internal/modules/lottery/domain"
 	memberleveldomain "github.com/dujiao-next/internal/modules/memberlevel/domain"
@@ -63,6 +64,7 @@ func AutoMigrate() error {
 		&admindomain.Admin{},
 		&adminapitokendomain.Token{},
 		&userdomain.User{},
+		&memberviewdomain.Session{},
 		&externalidentitydomain.Identity{},
 		&invitecodedomain.InviteCode{},
 		&affiliatedomain.Profile{},

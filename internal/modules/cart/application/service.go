@@ -35,6 +35,15 @@ func NewService(cartRepo contract.Repository, productRepo contract.ProductReader
 
 // ListByUser 获取用户购物车
 func (s *Service) ListByUser(userID uint) ([]ItemDetail, error) {
+	return s.listByUser(userID, true)
+}
+
+// ListByUserReadOnly 按相同规则过滤和计价，保留用户购物车中的失效项。
+func (s *Service) ListByUserReadOnly(userID uint) ([]ItemDetail, error) {
+	return s.listByUser(userID, false)
+}
+
+func (s *Service) listByUser(userID uint, cleanup bool) ([]ItemDetail, error) {
 	if userID == 0 {
 		return nil, contract.ErrInvalidItem
 	}
@@ -45,6 +54,12 @@ func (s *Service) ListByUser(userID uint) ([]ItemDetail, error) {
 	currency := s.siteCurrency()
 	details := make([]ItemDetail, 0, len(items))
 	promotionService := promotionapp.NewService(s.promotionRepo)
+	removeInvalid := func(item contract.StoredItem) error {
+		if !cleanup {
+			return nil
+		}
+		return s.cartRepo.DeleteByUserProductSKU(userID, item.ProductID, item.SKUID)
+	}
 	for _, item := range items {
 		product := item.Product
 		if product == nil || product.ID == 0 {
@@ -55,7 +70,7 @@ func (s *Service) ListByUser(userID uint) ([]ItemDetail, error) {
 			product = p
 		}
 		if product == nil || !product.IsActive {
-			_ = s.cartRepo.DeleteByUserProductSKU(userID, item.ProductID, item.SKUID)
+			_ = removeInvalid(item)
 			continue
 		}
 		fulfillmentType := strings.TrimSpace(product.FulfillmentType)
@@ -67,7 +82,7 @@ func (s *Service) ListByUser(userID uint) ([]ItemDetail, error) {
 		if (direct || constants.IsDirectRechargeFulfillment(item.FulfillmentType)) &&
 			(item.FulfillmentType != fulfillmentType || item.SKUID == 0 || item.Quantity != 1 ||
 				product.IsMapped || productdomain.ValidatePurchaseQuantity(product, 1) != nil) {
-			if err := s.cartRepo.DeleteByUserProductSKU(userID, item.ProductID, item.SKUID); err != nil {
+			if err := removeInvalid(item); err != nil {
 				return nil, err
 			}
 			continue
@@ -77,20 +92,20 @@ func (s *Service) ListByUser(userID uint) ([]ItemDetail, error) {
 		if sku == nil || sku.ID == 0 {
 			resolvedSKU, resolveErr := resolveProductSKU(s.productSKURepo, product, item.SKUID)
 			if resolveErr != nil {
-				_ = s.cartRepo.DeleteByUserProductSKU(userID, item.ProductID, item.SKUID)
+				_ = removeInvalid(item)
 				continue
 			}
 			sku = resolvedSKU
 		}
 
 		if sku == nil || !sku.IsActive || (direct && (sku.ID != item.SKUID || sku.ProductID != product.ID || !validRechargeSKU(fulfillmentType, sku))) {
-			_ = s.cartRepo.DeleteByUserProductSKU(userID, item.ProductID, item.SKUID)
+			_ = removeInvalid(item)
 			continue
 		}
 		if fulfillmentType == constants.FulfillmentTypeManual &&
 			productdomain.ShouldEnforceManualSKUStock(product, sku) &&
 			productdomain.ManualSKUAvailable(sku) <= 0 {
-			_ = s.cartRepo.DeleteByUserProductSKU(userID, item.ProductID, item.SKUID)
+			_ = removeInvalid(item)
 			continue
 		}
 

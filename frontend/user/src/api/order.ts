@@ -1,4 +1,5 @@
 import { api, userApi } from './client'
+import { currentAdminToken } from '../utils/memberView'
 import type { CreatePaymentPayload } from './types'
 import { withOrderSource } from '../utils/orderSource'
 
@@ -126,7 +127,7 @@ export const paymentAPI = {
 }
 
 function withAdminAuth(options: Record<string, any> = {}) {
-    const token = typeof localStorage !== 'undefined' ? (localStorage.getItem('admin_token') || '').trim() : ''
+    const token = currentAdminToken()?.trim()
     return {
         ...options,
         headers: {
@@ -136,8 +137,7 @@ function withAdminAuth(options: Record<string, any> = {}) {
     }
 }
 
-export const hasAdminAssistToken = (): boolean =>
-    typeof localStorage !== 'undefined' && Boolean((localStorage.getItem('admin_token') || '').trim())
+export const hasAdminAssistToken = (): boolean => Boolean(currentAdminToken()?.trim())
 
 export const adminAssistOrderAPI = {
     detail: (orderNo: string, options?: any) =>

@@ -201,6 +201,7 @@ func registerAdminRoutes(
 
 	// 用户管理
 	adminusertransport.RegisterAdminRoutes(authorized, adminUserHandler)
+	authorized.POST("/users/:id/storefront-session", middleware.ResellerTenantMiddleware(c.ResellerDomainResolver), middleware.RequireMainTenant("error.forbidden"), c.StorefrontSessions.Start)
 	wallettransport.RegisterAdminRoutes(paymentProtected, adminWalletHandler)
 	adminauthtransport.RegisterAdminUser2FARoutes(authorized, adminUser2FAHandler)
 

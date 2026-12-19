@@ -1,8 +1,9 @@
 import { api } from './client'
+import { currentAdminToken } from '../utils/memberView'
 import { simulationKeyPattern, type SimulationAction, type SimulationPreview } from '../../../shared/avanfinitySimulation'
 
 export function simulationSession(key: string) {
-  const stored = () => localStorage.getItem('admin_token')?.trim()
+  const stored = () => currentAdminToken()?.trim()
   const token = stored()
   if (!simulationKeyPattern.test(key) || !token) return null
   const current = () => stored() === token

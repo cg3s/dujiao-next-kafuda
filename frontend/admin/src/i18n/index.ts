@@ -3049,7 +3049,9 @@ const messages = {
         filterEnterpriseExpired: '企业认证已过期',
         filterEnterpriseUnverified: '未认证企业',
         enterpriseExpiredSuffix: '已过期',
-        viewStorefront: '查看前台',
+        viewAsUser: '以用户身份查看',
+        viewAsUserHint: '在新标签页中以该用户的身份查看商城，限时只读。',
+        viewStorefront: '资料概览',
         batch: {
           enable: '批量启用',
           disable: '批量禁用',
@@ -8983,7 +8985,9 @@ const messages = {
         filterEnterpriseExpired: '企業認證已過期',
         filterEnterpriseUnverified: '未認證企業',
         enterpriseExpiredSuffix: '已過期',
-        viewStorefront: '查看前台',
+        viewAsUser: '以用戶身分查看',
+        viewAsUserHint: '在新分頁中以該用戶的身分查看商城，限時唯讀。',
+        viewStorefront: '資料概覽',
         batch: {
           enable: '批量啟用',
           disable: '批量停用',
@@ -14917,7 +14921,9 @@ const messages = {
         filterEnterpriseExpired: 'Expired enterprise verification',
         filterEnterpriseUnverified: 'Unverified users',
         enterpriseExpiredSuffix: 'Expired',
-        viewStorefront: 'View storefront',
+        viewAsUser: 'View as user',
+        viewAsUserHint: 'Open the storefront as this user in a new tab for a limited, read-only session.',
+        viewStorefront: 'Profile overview',
         batch: {
           enable: 'Enable selected',
           disable: 'Disable selected',

@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { adminAssistOrderAPI, hasAdminAssistToken, userOrderAPI } from '../api'
 import { ApiRequestError } from '../api/client'
 import { debounceAsync } from '../utils/debounce'
+import { currentAdminToken, currentUserToken, isMemberView } from '../utils/memberView'
 import { directPendingPaymentOrderNo, directStatusOrderNo, startDirectOrderPolling, type DirectOrderStatus } from '../utils/directOrderStatus'
 import {
   hostedRechargeStatusOrderNo,
@@ -46,9 +47,10 @@ export function useOrderDetail() {
   const pendingDirectOrderNo = computed(() => directPendingPaymentOrderNo(currentOrder.value))
 
   const helpers = useOrderDisplayHelpers(order)
-  const explicitAdminAssist = computed(() => route.query.admin_assist === '1')
-  const sessionToken = localStorage.getItem('user_token')
-  let adminSessionToken = localStorage.getItem('admin_token')
+  const readOnly = isMemberView()
+  const explicitAdminAssist = computed(() => !readOnly && route.query.admin_assist === '1')
+  const sessionToken = currentUserToken()
+  let adminSessionToken = currentAdminToken()
   const hasStoredUserToken = Boolean((sessionToken || '').trim())
   const hasStoredAdminToken = Boolean((adminSessionToken || '').trim())
   const adminAssist = ref((explicitAdminAssist.value || !hasStoredUserToken) && hasStoredAdminToken)
@@ -63,8 +65,8 @@ export function useOrderDetail() {
   let retryableFailure = false
   const isCurrentSession = () => !disposed && !reloading && (
     adminAssist.value
-      ? localStorage.getItem('admin_token') === adminSessionToken
-      : localStorage.getItem('user_token') === sessionToken
+      ? currentAdminToken() === adminSessionToken
+      : currentUserToken() === sessionToken
   )
 
   const clearInitialRetry = () => {
@@ -110,6 +112,7 @@ export function useOrderDetail() {
   }
 
   const handleDownloadFulfillment = async (number: string) => {
+    if (readOnly) return void toast.info(t('memberView.readOnlyAction'))
     if (fulfillmentDownloading.value || !isCurrentSession()) return
     fulfillmentDownloading.value = true
     try {
@@ -166,10 +169,10 @@ export function useOrderDetail() {
     if (mode === 'foreground') loading.value = true
     inFlight = (async () => {
       try {
-        const useAdmin = adminAssist.value || ((explicitAdminAssist.value || !hasStoredUserToken) && hasAdminAssistToken())
+        const useAdmin = !readOnly && (adminAssist.value || ((explicitAdminAssist.value || !hasStoredUserToken) && hasAdminAssistToken()))
         if (useAdmin && !adminAssist.value) {
           adminAssist.value = true
-          adminSessionToken = localStorage.getItem('admin_token')
+          adminSessionToken = currentAdminToken()
         }
         const response = useAdmin
           ? await adminAssistOrderAPI.detail(number, { silentBusinessError: mode !== 'foreground' })
@@ -192,13 +195,13 @@ export function useOrderDetail() {
         if (mode === 'sync' || !isCurrent()) return
         const failure = error instanceof ApiRequestError ? error : undefined
         const status = failure?.status ?? 0
-        if (!adminAssist.value && (status === 404 || status === 403) && hasAdminAssistToken()) {
+        if (!readOnly && !adminAssist.value && (status === 404 || status === 403) && hasAdminAssistToken()) {
           try {
             const assistResp = await adminAssistOrderAPI.detail(number, { silentBusinessError: true })
             if (!isCurrent()) return
             if (assistResp.data.data?.order_no === number) {
               adminAssist.value = true
-              adminSessionToken = localStorage.getItem('admin_token')
+              adminSessionToken = currentAdminToken()
               order.value = assistResp.data.data
               orderLoadFailed.value = false
               retryableFailure = false
@@ -341,6 +344,7 @@ export function useOrderDetail() {
   }, { flush: 'sync' })
 
   const cancelOrder = async () => {
+    if (readOnly) return void toast.info(t('memberView.readOnlyAction'))
     if (order.value?.payment_review_pending) return
     if (adminAssist.value) return
     const number = order.value?.order_no

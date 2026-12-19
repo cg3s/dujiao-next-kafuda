@@ -3,6 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useDebounceFn } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
+import { getAdminSessionId } from '@/api/session'
 import type { AdminEnterprise, AdminMemberLevel, AdminUser } from '@/api/types'
 import { useAdminAuthStore } from '@/stores/auth'
 import IdCell from '@/components/IdCell.vue'
@@ -26,6 +27,8 @@ import { ArrowDown, ArrowUp, Building2, ChevronsUpDown, ExternalLink } from 'luc
 const { t } = useI18n()
 const authStore = useAdminAuthStore()
 const canViewEnterprises = computed(() => authStore.hasPermission('GET:/admin/enterprises'))
+const canViewAsUser = computed(() => getAdminSessionId(authStore.token) !== null
+  && authStore.hasPermission('POST:/admin/users/:id/storefront-session'))
 const loading = ref(true)
 const { refreshing, refreshList } = useListRefresh()
 const users = ref<AdminUser[]>([])
@@ -497,12 +500,21 @@ onMounted(() => {
             <TableCell class="min-w-[180px] px-6 py-4">
               <div class="break-all text-foreground">{{ user.email }}</div>
               <!-- Storefront routes are outside the runtime admin base. -->
-              <a :href="`/me/assist/${user.id}`" target="_blank" rel="noopener noreferrer"
-                class="mt-1 inline-flex items-center gap-1 text-xs font-medium text-primary underline-offset-4 hover:underline"
-                :aria-label="`${t('admin.users.viewStorefront')} · ${user.email}`">
-                <ExternalLink class="size-3.5" aria-hidden="true" />
-                {{ t('admin.users.viewStorefront') }}
-              </a>
+              <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 whitespace-nowrap text-xs">
+                <a v-if="canViewAsUser && user.status === 'active' && Number.isSafeInteger(user.id) && user.id > 0"
+                  :href="`/me/member-view/${user.id}`" target="_blank" rel="noopener noreferrer"
+                  class="inline-flex items-center gap-1 rounded-md bg-primary/10 px-2 py-1 font-medium text-primary hover:bg-primary/20"
+                  :title="t('admin.users.viewAsUserHint')"
+                  :aria-label="`${t('admin.users.viewAsUser')} · ${user.email} · ${t('admin.users.viewAsUserHint')}`">
+                  <ExternalLink class="size-3.5" aria-hidden="true" />
+                  {{ t('admin.users.viewAsUser') }}
+                </a>
+                <a :href="`/me/assist/${user.id}`" target="_blank" rel="noopener noreferrer"
+                  class="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+                  :aria-label="`${t('admin.users.viewStorefront')} · ${user.email}`">
+                  {{ t('admin.users.viewStorefront') }}
+                </a>
+              </div>
             </TableCell>
             <TableCell class="min-w-[160px] px-6 py-4 text-muted-foreground break-words">{{ user.display_name || '-' }}</TableCell>
             <TableCell class="px-6 py-4 text-xs">

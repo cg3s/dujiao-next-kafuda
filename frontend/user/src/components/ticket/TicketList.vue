@@ -5,6 +5,7 @@ import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
 import { ticketPageSize, type TicketPage } from '../../api/ticket'
 import { ticketTone } from '../../utils/ticket'
+import { isMemberView } from '../../utils/memberView'
 
 defineProps<{ data?: TicketPage; loading: boolean; error: string; showOrder?: boolean }>()
 const page = defineModel<number>('page', { required: true })
@@ -19,7 +20,7 @@ const { t, locale } = useI18n()
       <Button size="sm" variant="outline" :disabled="loading" @click="emit('refresh')"><RefreshCw />{{ t('errorBoundary.retry') }}</Button>
     </div>
     <div v-if="data?.items?.length" class="divide-y">
-      <button v-for="ticket in data.items" :key="ticket.ticket_no" type="button"
+      <button v-for="ticket in data.items" :key="ticket.ticket_no" type="button" :disabled="isMemberView()"
         class="flex w-full items-center gap-2 rounded-lg py-4 text-left hover:bg-muted/60 sm:px-2"
         @click="emit('open', ticket.ticket_no)">
         <span class="min-w-0 flex-1 space-y-1.5">

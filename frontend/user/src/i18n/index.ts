@@ -1,4 +1,5 @@
 import { createI18n } from 'vue-i18n'
+import { preferenceStorage, viewedMember } from '../utils/memberView'
 // 默认语言（兜底语言）静态打包，其余语言按需动态加载
 import zhCN from './locales/zh-CN.json'
 
@@ -13,8 +14,11 @@ const localeLoaders: Record<string, () => Promise<{ default: Record<string, unkn
 const loadedLocales = new Set(['zh-CN'])
 
 export function detectLocale(): string {
-    const saved = localStorage.getItem('locale')
+    let saved: string | null = null
+    try { saved = preferenceStorage().getItem('locale') } catch { /* Storage unavailable. */ }
     if (saved && supportedLocales.includes(saved)) return saved
+    const memberLocale = viewedMember.value?.locale
+    if (memberLocale && supportedLocales.includes(memberLocale)) return memberLocale
 
     const browserLang = navigator.language || ''
     if (supportedLocales.includes(browserLang)) return browserLang

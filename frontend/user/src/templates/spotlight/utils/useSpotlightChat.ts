@@ -1,4 +1,5 @@
 import { nextTick, ref, watch, type Ref } from 'vue'
+import { isMemberView } from '../../../utils/memberView.ts'
 
 interface TidioChatApi {
   open(): void | Promise<void>
@@ -7,6 +8,7 @@ interface TidioChatApi {
 // The drawer stylesheet masks the launcher independently of SDK readiness.
 // Never call hide/show here: they can override the site's own visibility rules.
 function getChat() {
+  if (isMemberView()) return
   try {
     const api = (window as Window & { tidioChatApi?: TidioChatApi }).tidioChatApi
     if (typeof api?.open !== 'function') return

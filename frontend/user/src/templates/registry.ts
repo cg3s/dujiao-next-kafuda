@@ -1,4 +1,5 @@
 import { useAppStore } from '../stores/app'
+import { isMemberView } from '../utils/memberView'
 
 /**
  * 店面模板系统（站长全局切换 · 渐进并行迁移）
@@ -21,6 +22,7 @@ const isTemplate = (value: unknown): value is StorefrontTemplate =>
     typeof value === 'string' && (STOREFRONT_TEMPLATES as string[]).includes(value)
 
 const readOverride = (): StorefrontTemplate | null => {
+    if (isMemberView()) return null
     try {
         const value = localStorage.getItem(OVERRIDE_KEY)
         return isTemplate(value) ? value : null

@@ -32,6 +32,7 @@ type Form struct {
 	Affiliate   string    `json:"affiliate_code"`
 }
 type Command struct {
+	ReadOnly                    bool
 	Op, Key, Digest, ID, Cookie string
 	User, Admin                 uint
 	Finance                     bool

@@ -120,6 +120,11 @@ func (h *UserHandler) ListMyCoupons(c *gin.Context) {
 		ginutil.RespondError(c, response.CodeInternal, "error.coupon_fetch_failed", err)
 		return
 	}
+	if c.GetBool("storefront_session") {
+		for i := range items {
+			items[i].Code = ""
+		}
+	}
 	response.SuccessWithPage(c, items, response.BuildPagination(page, pageSize, total))
 }
 

@@ -1,5 +1,6 @@
 import i18n from '../i18n'
 import { resolveAuthFailureLoginPath, shouldClearExpiredUserAuth } from '../utils/authEndpoints'
+import { currentUserToken, endMemberView, isMemberView } from '../utils/memberView'
 
 export const t = (key: string, params?: Record<string, any>) =>
     (params ? i18n.global.t(key, params) : i18n.global.t(key)) as string
@@ -31,7 +32,7 @@ export class ApiRequestError extends Error {
 }
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || ''
-const API_PREFIX = '/api/v1'
+export const API_PREFIX = API_BASE_URL + '/api/v1'
 
 interface RequestOptions {
     params?: Record<string, any>
@@ -74,7 +75,7 @@ function getHttpErrorMessage(status: number): string {
 }
 
 function createClient(injectAuth: boolean) {
-    const baseURL = `${API_BASE_URL}${API_PREFIX}`
+    const baseURL = API_PREFIX
     // 与后端 http.Server WriteTimeout（60s）对齐
     const timeout = 60000
     let loginRedirectPending = false
@@ -98,14 +99,31 @@ function createClient(injectAuth: boolean) {
             headers['X-Lang'] = locale
         }
 
-        const requestToken = injectAuth && !headers['Authorization']
-            ? (opts.authToken ?? localStorage.getItem('user_token'))
-            : undefined
+        const viewing = isMemberView()
+        let requestToken: string | null | undefined
+        if (viewing) {
+            if (method !== 'GET' || opts.blob || /^\/(admin|guest|auth)(?:\/|$)/.test(path)) {
+                throw new ApiRequestError(t('memberView.readOnlyAction'), 'business', 403)
+            }
+            const token = currentUserToken()
+            if (!token) throw new ApiRequestError(t('memberView.expired'), 'business', 401)
+            // Some optional-auth calls (e.g. the lottery badge) pass a header directly.
+            // Ignore caller-supplied credentials and pin all authenticated reads to this tab.
+            const authHeaders = Object.keys(headers).filter(key => key.toLowerCase() === 'authorization')
+            for (const key of authHeaders) delete headers[key]
+            if (injectAuth || opts.authToken || authHeaders.length) requestToken = token
+        } else if (injectAuth && !headers['Authorization']) {
+            requestToken = opts.authToken ?? currentUserToken()
+        }
         if (requestToken) {
             headers['Authorization'] = `Bearer ${requestToken}`
         }
 
         const expireUserAuth = (): boolean => {
+            if (viewing) {
+                if (requestToken) endMemberView('expired')
+                return !!requestToken
+            }
             if (requestToken === undefined || loginRedirectPending || !shouldClearExpiredUserAuth(path, requestToken, localStorage.getItem('user_token'))) return false
             localStorage.removeItem('user_token')
             localStorage.removeItem('user_profile')
@@ -130,10 +148,11 @@ function createClient(injectAuth: boolean) {
                 method,
                 headers,
                 body: body instanceof FormData ? body : body !== undefined ? JSON.stringify(body) : undefined,
-                credentials: opts.credentials,
+                credentials: viewing ? 'omit' : opts.credentials,
+                mode: viewing ? 'same-origin' : undefined,
                 signal: controller.signal,
-                cache: opts.sensitiveBody ? 'no-store' : undefined,
-                redirect: opts.sensitiveBody ? 'error' : undefined,
+                cache: viewing || opts.sensitiveBody ? 'no-store' : undefined,
+                redirect: viewing || opts.sensitiveBody ? 'error' : undefined,
             })
         } catch (err: any) {
             if (err.name === 'AbortError') {
@@ -176,6 +195,12 @@ function createClient(injectAuth: boolean) {
         }
 
         // HTTP error with JSON body
+        if (viewing && !currentUserToken()) {
+            throw new ApiRequestError(t('memberView.expired'), 'business', 401)
+        }
+        if (viewing && (response.status === 403 || data?.status_code === 403)) {
+            throw new ApiRequestError(t('memberView.readOnlyAction'), 'business', 403)
+        }
         if (!response.ok) {
             const status = response.status
             const message = (!opts.sensitiveBody && data?.msg) || getHttpErrorMessage(status)

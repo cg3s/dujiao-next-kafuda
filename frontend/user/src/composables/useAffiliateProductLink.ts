@@ -8,6 +8,7 @@ import { useUserAuthStore } from '../stores/userAuth'
 import { copyText } from '../utils/clipboard'
 import { isAffiliateAvailableOnSite } from '../utils/tenantFeature'
 import { toast } from './useToast'
+import { isMemberView } from '../utils/memberView'
 
 /**
  * 商品详情页的「复制推广链接」能力：已登录且已开通推广的用户，一键复制带自己推广码的单品直达链接。
@@ -121,6 +122,10 @@ export function useAffiliateProductLink(
   })
 
   const tryCopyAffiliateLink = async () => {
+    if (isMemberView()) {
+      toast.info(t('memberView.readOnlyAction'))
+      return false
+    }
     const link = affiliateProductLink.value
     if (!link) return false
     try {

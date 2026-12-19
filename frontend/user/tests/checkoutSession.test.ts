@@ -1167,4 +1167,64 @@ test('storefront purchase flows use the correct product selection and browser se
       ['/api/v1/guest/orders/preview', payload], ['/api/v1/orders/preview', payload], ['/api/v1/payments', payload],
     ])
   })
+
+  await t.test('member view loads the real order and group eligibility without admin fallback, exposure metrics or shopper writes', async scenario => {
+    const { initMemberView, endMemberView, currentUserToken } = await vite.ssrLoadModule('/src/utils/memberView.ts')
+    const { hasAdminAssistToken } = await vite.ssrLoadModule('/src/api/order.ts')
+    const { groupBuyAPI } = await vite.ssrLoadModule('/src/api/groupBuy.ts')
+    Object.assign(globalThis, { localStorage: memoryStorage(), sessionStorage: memoryStorage() })
+    Object.assign(browserWindow, { location: new URL('https://shop.test/me/member-view/17'), history: { state: {} } })
+    localStorage.setItem('user_token', 'ordinary-shopper')
+    localStorage.setItem('admin_token', 'staff')
+    const requests: string[] = []
+    const response = (data: unknown) => Response.json({ status_code: 0, data })
+    scenario.mock.method(globalThis, 'fetch', async (input: string, opts: RequestInit) => {
+      const url = new URL(input, 'https://shop.test')
+      const path = url.pathname.slice('/api/v1'.length)
+      const auth = new Headers(opts.headers).get('Authorization')
+      requests.push([opts.method, path, auth].join(' '))
+      if (path === '/admin/users/17/storefront-session') return response({ user_id: 17, token: 'mv1_fixture', expires_in: 300 })
+      if (path === '/me') return response({ id: 17 })
+      if (path === '/orders/OWN') return response({ order_no: 'OWN', status: 'completed', items: [] })
+      if (path === '/group-buys/eligibility' && url.searchParams.get('order_no') === 'OWN') return response({ eligible: true })
+      if (path === '/storefront-session') return response(null)
+      return Response.json({ status_code: 403 }, { status: 403 })
+    })
+    await initMemberView('/api/v1')
+    assert.equal(currentUserToken(), 'mv1_fixture')
+    assert.equal(hasAdminAssistToken(), false)
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ name: 'order-detail', path: '/orders/:order_no', component: {} }] })
+    await router.push('/orders/OWN?admin_assist=1')
+    let detail!: ReturnType<typeof OrderDetailFactory>
+    const app = renderer.createApp({ setup() {
+      detail = useOrderDetail()
+      return () => h('div')
+    } })
+    app.use(createPinia()).use(router).use(i18n).use(createHead()).mount({})
+    scenario.after(() => app.unmount())
+    for (let i = 0; !detail.order.value && i < 100; i++) await delay(10)
+    assert.equal(detail.adminAssist.value, false)
+    assert.equal(detail.order.value?.order_no, 'OWN')
+    assert.equal((await groupBuyAPI.eligibility('OWN')).eligible, true)
+    for (const token of ['mv1_fixture', 'ordinary-shopper']) {
+      await groupBuyAPI.event({ order_no: 'OWN', campaign_id: 1, action: 'exposed' }, token)
+    }
+    await router.push('/orders/OTHER')
+    for (let i = 0; (detail.loading.value || detail.order.value) && i < 100; i++) await delay(10)
+    assert.equal(detail.order.value, null)
+    assert.equal(detail.adminAssist.value, false)
+    endMemberView()
+    assert.equal(currentUserToken(), null)
+    assert.equal(hasAdminAssistToken(), false)
+    assert.equal(localStorage.getItem('user_token'), 'ordinary-shopper')
+    assert.equal(localStorage.getItem('admin_token'), 'staff')
+    assert.deepEqual(requests, [
+      'POST /admin/users/17/storefront-session Bearer staff',
+      'GET /me Bearer mv1_fixture',
+      'GET /orders/OWN Bearer mv1_fixture',
+      'GET /group-buys/eligibility Bearer mv1_fixture',
+      'GET /orders/OTHER Bearer mv1_fixture',
+      'DELETE /storefront-session Bearer mv1_fixture',
+    ])
+  })
 })

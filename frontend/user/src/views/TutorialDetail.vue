@@ -201,6 +201,7 @@ import { ArrowLeft, Check, CheckCircle2, ChevronDown, Copy, Play, PlayCircle } f
 import { tutorialAPI } from '../api'
 import { useLocalized } from '../composables/useProduct'
 import { getImageUrl } from '../utils/image'
+import { preferenceStorage } from '../utils/memberView'
 import EmptyState from '../components/EmptyState.vue'
 
 const { t } = useI18n()
@@ -247,7 +248,7 @@ const formatTimestamp = (seconds: unknown) => {
 
 const loadWatchedProgress = () => {
   try {
-    const raw = localStorage.getItem(watchedStorageKey.value)
+    const raw = preferenceStorage().getItem(watchedStorageKey.value)
     if (!raw) {
       watchedSet.value = new Set()
       return
@@ -268,7 +269,7 @@ const markWatched = (idx: number) => {
   next.add(idx)
   watchedSet.value = next
   try {
-    localStorage.setItem(watchedStorageKey.value, JSON.stringify([...next]))
+    preferenceStorage().setItem(watchedStorageKey.value, JSON.stringify([...next]))
   } catch {
     // Ignore storage error.
   }

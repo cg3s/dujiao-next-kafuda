@@ -14,6 +14,7 @@ import { useTicketStore } from '../../stores/ticket'
 import { useUserAuthStore } from '../../stores/userAuth'
 import { useAppStore } from '../../stores/app'
 import type { Ticket } from '../../api/ticket'
+import { currentUserToken, isMemberView } from '../../utils/memberView'
 import { availableBusinesses, ticketBusinesses, ticketFilters, type ServiceRequest } from '../../utils/ticket'
 
 const TicketThread = defineAsyncComponent(() => import('../../components/ticket/TicketThread.vue'))
@@ -24,10 +25,11 @@ const router = useRouter()
 const auth = useUserAuthStore()
 const app = useAppStore()
 const store = useTicketStore()
-const ticketNo = computed(() => typeof route.query.ticket_no === 'string' && /^[\w-]{1,80}$/.test(route.query.ticket_no) ? route.query.ticket_no : '')
+const readOnly = isMemberView()
+const ticketNo = computed(() => !readOnly && typeof route.query.ticket_no === 'string' && /^[\w-]{1,80}$/.test(route.query.ticket_no) ? route.query.ticket_no : '')
 const creating = ref<{ initial?: ServiceRequest; related?: string }>()
 const { data, filter, business, loading, page, error, refresh } = useTicketList(undefined, () => store.member, () => !ticketNo.value && !creating.value)
-const canCreateService = computed(() => availableBusinesses(data.value?.businesses).some(key => key !== 'order'))
+const canCreateService = computed(() => !readOnly && availableBusinesses(data.value?.businesses).some(key => key !== 'order'))
 
 function select(no = '') {
   creating.value = undefined
@@ -51,7 +53,7 @@ function created(no: string) {
 }
 watch(() => auth.token, () => { void router.replace('/me/orders') })
 useEventListener(window, 'storage', event => {
-  if ((event.key === 'user_token' || event.key === null) && auth.token !== localStorage.getItem('user_token')) {
+  if ((event.key === 'user_token' || event.key === null) && auth.token !== currentUserToken()) {
     window.location.reload()
   }
 })

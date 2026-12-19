@@ -13,10 +13,10 @@
               {{ totalItems }}
             </span>
           </h1>
-          <p class="mt-1 text-sm text-muted-foreground">{{ t(splitCheckout ? 'cart.separateHint' : 'cart.subtitle') }}</p>
+          <p class="mt-1 text-sm text-muted-foreground">{{ cartSubtitle }}</p>
         </div>
 
-        <CheckoutSteps plain current-step="cart" class="sp-checkout-steps w-full sm:w-[26rem]" />
+        <CheckoutSteps v-if="!viewing" plain current-step="cart" class="sp-checkout-steps w-full sm:w-[26rem]" />
       </div>
 
       <!-- Empty State -->
@@ -67,6 +67,7 @@
                   class="-mr-1 -mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
                   :aria-label="t('cart.remove')"
                   :title="t('cart.remove')"
+                  v-if="!viewing"
                   @click="removeWithUndo(item)"
                 >
                   <Trash2 class="h-4 w-4" />
@@ -82,7 +83,7 @@
                   {{ t('cart.separateCheckout') }} <ArrowRight class="h-3.5 w-3.5" />
                 </RouterLink>
                 <div
-                  v-else-if="!isDirectCartItem(item) && itemMaxQuantity(item) > itemPurchaseMin(item)"
+                  v-else-if="!viewing && !isDirectCartItem(item) && itemMaxQuantity(item) > itemPurchaseMin(item)"
                   class="inline-flex items-center rounded-[12px] border border-border bg-background/60 p-0.5"
                 >
                   <button
@@ -188,7 +189,7 @@ const { t } = useI18n()
 const {
   getLocalizedText, formatPrice, totalCurrency,
   cartItems, totalItems, totalAmount,
-  summaryTitle, summaryCount, splitCheckout, checkoutTo, directCheckoutTo, isDirectCartItem,
+  viewing, cartSubtitle, summaryTitle, summaryCount, splitCheckout, checkoutTo, directCheckoutTo, isDirectCartItem,
   cartItemKey, cartItemImage, itemSkuDisplay, itemSubtotal, itemStockHint, quantityWarning,
   itemPurchaseMin, itemMaxQuantity,
   removeWithUndo, updateQty, handleQtyChange,

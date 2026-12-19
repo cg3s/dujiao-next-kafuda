@@ -104,7 +104,7 @@
 
     <!-- White-Label In-Page Credential Submission Form -->
     <div
-      v-if="status?.can_submit_redemption && !status.paused && !unavailable"
+      v-if="!isMemberView() && status?.can_submit_redemption && !status.paused && !unavailable"
       class="rounded-xl border border-border bg-secondary/30 p-4 md:p-5 space-y-4"
     >
       <div :class="status.stage === 'resubmit_required' ? 'space-y-1' : 'sr-only'">
@@ -259,6 +259,7 @@
 </template>
 
 <script setup lang="ts">
+import { isMemberView } from '../utils/memberView'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { AlertCircle, AlertTriangle, Check, CheckCircle2, Clock3, Copy, ExternalLink, Loader2, RefreshCw, UserRound } from 'lucide-vue-next'

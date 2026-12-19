@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/dujiao-next/internal/modules/identity/jwttoken"
+	memberview "github.com/dujiao-next/internal/modules/identity/memberview/application"
 	usercontract "github.com/dujiao-next/internal/modules/identity/user/contract"
 	userauthapp "github.com/dujiao-next/internal/modules/identity/userauth/application"
 
@@ -208,6 +209,10 @@ func JWTAuthMiddleware(secretKey string, adminRepo admincontract.Store, machineA
 			return
 		}
 
+		if claims.IssuedAt != nil && claims.ExpiresAt != nil {
+			c.Set("admin_access_issued_at", claims.IssuedAt.Time)
+			c.Set("admin_access_expires_at", claims.ExpiresAt.Time)
+		}
 		if cached, hit, cacheErr := cache.GetAdminAuthState(c.Request.Context(), claims.AdminID); cacheErr == nil && hit && cached != nil {
 			if claims.TokenVersion != cached.TokenVersion || !isIssuedAfterInvalidBeforeUnix(claims.IssuedAt, cached.TokenInvalidBefore) {
 				msg := i18n.T(i18n.ResolveLocale(c), "error.token_revoked")
@@ -330,7 +335,7 @@ func AdminRBACMiddleware(authzService *authz.Service) gin.HandlerFunc {
 }
 
 // UserJWTAuthMiddleware 用户 JWT 鉴权中间件
-func UserJWTAuthMiddleware(secretKey string, userRepo usercontract.Store) gin.HandlerFunc {
+func UserJWTAuthMiddleware(secretKey string, userRepo usercontract.Store, viewAuth ...gin.HandlerFunc) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if secretKey == "" {
 			msg := i18n.T(i18n.ResolveLocale(c), "error.jwt_secret_missing")
@@ -361,6 +366,10 @@ func UserJWTAuthMiddleware(secretKey string, userRepo usercontract.Store) gin.Ha
 		}
 
 		tokenString := parts[1]
+		if strings.HasPrefix(tokenString, memberview.Prefix) && len(viewAuth) > 0 && viewAuth[0] != nil {
+			viewAuth[0](c)
+			return
+		}
 		parser := newHS256JWTParser()
 		claims := &userauthapp.UserJWTClaims{}
 		token, err := parser.ParseWithClaims(tokenString, claims, func(token *jwt.Token) (interface{}, error) {

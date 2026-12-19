@@ -10,6 +10,9 @@ import { waitForListScrollSignal } from '../utils/listScrollSignal'
 import { hasAdminAssistToken } from '../api/order'
 import { registerSmsRoute } from '../utils/smsRoute'
 import { teamPath } from '../utils/groupBuyLink'
+import { currentUserToken, isMemberView, memberViewRouteAllowed } from '../utils/memberView'
+import { toast } from '../composables/useToast'
+import i18n from '../i18n'
 
 type RouteComponentLoader = () => Promise<unknown>
 
@@ -212,6 +215,11 @@ const router = createRouter({
             name: 'admin-user-view',
             component: () => import('../views/AdminUserView.vue'),
             props: true,
+        },
+        {
+            path: '/me/member-view/:userId(\\d+)',
+            name: 'member-view',
+            redirect: () => ({ name: 'personal-center', query: {}, hash: '' }),
         },
         {
             path: '/me',
@@ -428,6 +436,14 @@ const syncSmsRoute = registerSmsRoute(router, templateView('SmsVerify', () => im
 
 // Navigation Guard
 router.beforeEach(async (to, _from, next) => {
+    if (isMemberView()) {
+        // The root shell renders only the ended-session notice when no token remains.
+        if (!currentUserToken()) return next()
+        if (!memberViewRouteAllowed(to.name)) {
+            toast.info(i18n.global.t('memberView.readOnlyAction'))
+            return _from.name ? next(false) : next({ name: 'personal-center', replace: true })
+        }
+    }
     const userAuthStore = useUserAuthStore()
     const appStore = useAppStore()
 
@@ -443,10 +459,10 @@ router.beforeEach(async (to, _from, next) => {
     if (appStore.isResellerTenant && (to.name === 'group-buy' || to.name === 'personal-center-group-buys')) {
         return next('/products')
     }
-    void captureAffiliateFromRoute(to)
+    if (!isMemberView()) void captureAffiliateFromRoute(to)
 
     if (to.meta.requiresUserAuth) {
-        const canAdminAssist = Boolean(to.meta.allowAdminAssist && hasAdminAssistToken())
+        const canAdminAssist = Boolean(!isMemberView() && to.meta.allowAdminAssist && hasAdminAssistToken())
         if (!userAuthStore.isAuthenticated && !canAdminAssist) {
             const redirect = encodeURIComponent(to.fullPath)
             next(`/auth/login?redirect=${redirect}`)
@@ -472,6 +488,11 @@ router.beforeEach(async (to, _from, next) => {
 
 // Update SEO on route change
 router.afterEach(() => {
+    if (isMemberView()) {
+        // Preserve the isolation boundary even if tab storage is cleared before a reload.
+        window.history.replaceState({ ...window.history.state, memberView: true }, '')
+        return
+    }
     const appStore = useAppStore()
     const telegramMiniAppStore = useTelegramMiniAppStore()
     appStore.applySEO()

@@ -343,6 +343,7 @@ import { isSingleItemDirectType } from '../utils/directPurchase'
 import { normalizeAutoStock, resolveSkuAvailableStock, resolveSkuStockDisplay, type PublicStockDisplay } from '../utils/publicStock'
 import { useLocalized, useProductLabels } from '../composables/useProduct'
 import { toast } from '../composables/useToast'
+import { isMemberView } from '../utils/memberView'
 import { X, Image as ImageIcon, Tag, Minus, Plus, ShoppingCart } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -737,6 +738,7 @@ onBeforeUnmount(() => {
 })
 
 const handleAddToCart = () => {
+  if (isMemberView()) return void toast.info(t('memberView.readOnlyAction'))
   if (!props.product || !canPurchase.value) return
   purchaseWarning.value = ''
 
@@ -801,6 +803,7 @@ const handleAddToCart = () => {
 }
 
 const handleBuyNow = () => {
+  if (isMemberView()) return void toast.info(t('memberView.readOnlyAction'))
   purchaseWarning.value = ''
   if (!canPurchase.value) return
   if (!props.product) return

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isMemberView } from '../utils/memberView'
 import TicketServiceAction from '@/components/ticket/TicketServiceAction.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -429,7 +430,7 @@ onBeforeUnmount(() => {
                 <button
                   v-if="slotIndex === null"
                   type="button"
-                  :disabled="spinning"
+                  :disabled="spinning || (isMemberView() && remainingChances > 0)"
                   data-lottery-draw-btn
                   class="group relative flex aspect-square flex-col items-center justify-center rounded-2xl bg-gradient-to-br from-primary via-primary to-indigo-600 p-2 text-center text-primary-foreground shadow-lg transition-all duration-200 hover:scale-[1.02] hover:shadow-xl active:scale-[0.98] disabled:cursor-wait disabled:opacity-80"
                   @click="handleCenterAction"

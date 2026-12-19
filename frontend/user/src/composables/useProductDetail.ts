@@ -35,6 +35,7 @@ import { buildSkuDisplayText, normalizeSkuId, resolveLocalizedSpecName } from '.
 import { normalizeAutoStock, resolveSkuAvailableStock, resolveSkuStockDisplay, type PublicStockDisplay } from '../utils/publicStock'
 import { useLocalized, useProductLabels } from './useProduct'
 import { toast } from './useToast'
+import { isMemberView } from '../utils/memberView'
 import { useAffiliateProductLink } from './useAffiliateProductLink'
 
 /**
@@ -701,6 +702,7 @@ export function useProductDetail(options: {
   })
 
   const addToCart = () => {
+    if (isMemberView()) return void toast.info(t('memberView.readOnlyAction'))
     if (!product.value || !canPurchase.value) return
     purchaseWarning.value = ''
     if (requiresLogin.value) {
@@ -733,6 +735,7 @@ export function useProductDetail(options: {
   }
 
   const startCheckout = (intent?: string) => {
+    if (isMemberView()) return void toast.info(t('memberView.readOnlyAction'))
     purchaseWarning.value = ''
     if (!canPurchase.value) return
     if (!product.value) return

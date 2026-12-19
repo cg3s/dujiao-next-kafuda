@@ -106,6 +106,29 @@ func (s listedDirectCart) ListByUser(uint) ([]cartapp.ItemDetail, error) {
 	}}, nil
 }
 
+type storefrontCart struct {
+	Service
+	userID uint
+}
+
+func (s *storefrontCart) ListByUserReadOnly(userID uint) ([]cartapp.ItemDetail, error) {
+	s.userID = userID
+	return nil, nil
+}
+
+func TestStorefrontCartUsesReadOnlyListing(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	ctx, _ := gin.CreateTestContext(recorder)
+	ctx.Set("user_id", uint(3))
+	ctx.Set("storefront_session", true)
+	ctx.Request = httptest.NewRequest(http.MethodGet, "/cart", nil)
+	cart := &storefrontCart{}
+	NewUserHandler(cart).GetCart(ctx)
+	if recorder.Code != http.StatusOK || cart.userID != 3 {
+		t.Fatalf("unexpected storefront cart: user=%d response=%s", cart.userID, recorder.Body.String())
+	}
+}
+
 func TestGetCartReturnsBuyerFulfillmentOnItemAndProduct(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	for _, tc := range []struct{ kind, public string }{

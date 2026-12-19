@@ -8,10 +8,10 @@
 
     <header class="mb-5 mt-2">
       <h1 class="mb-1.5 text-[32px] font-extrabold">{{ t('cart.title') }}</h1>
-      <p class="text-muted-foreground">{{ t(splitCheckout ? 'cart.separateHint' : 'cart.subtitle') }}</p>
+      <p class="text-muted-foreground">{{ cartSubtitle }}</p>
     </header>
 
-    <VaultCheckoutSteps current="cart" />
+    <VaultCheckoutSteps v-if="!viewing" current="cart" />
 
     <!-- 空购物车 -->
     <div v-if="cartItems.length === 0" class="my-8 flex flex-col items-center gap-3 rounded-xl border border-dashed py-16 text-center text-muted-foreground">
@@ -41,7 +41,7 @@
                   <Badge variant="success" size="sm" class="rounded-full">{{ getFulfillmentTypeLabel(item.fulfillmentType) }}</Badge>
                 </div>
               </div>
-              <button type="button" class="inline-flex h-10 flex-none items-center gap-1.5 rounded-full border-2 border-hairline-strong px-3 text-muted-foreground transition-colors hover:border-destructive hover:bg-destructive/10 hover:text-destructive" @click="removeWithUndo(item)">
+              <button v-if="!viewing" type="button" class="inline-flex h-10 flex-none items-center gap-1.5 rounded-full border-2 border-hairline-strong px-3 text-muted-foreground transition-colors hover:border-destructive hover:bg-destructive/10 hover:text-destructive" @click="removeWithUndo(item)">
                 <Trash2 class="h-4 w-4" />
                 <span class="text-[13px] font-semibold">{{ t('cart.remove') }}</span>
               </button>
@@ -51,7 +51,7 @@
               <Button v-if="splitCheckout && isDirectCartItem(item) && itemMaxQuantity(item) > 0" as-child class="h-10 rounded-full">
                 <RouterLink :to="directCheckoutTo(item)">{{ t('cart.separateCheckout') }}</RouterLink>
               </Button>
-              <span v-else-if="isDirectCartItem(item)" class="text-sm text-muted-foreground">× {{ item.quantity }}</span>
+              <span v-else-if="viewing || isDirectCartItem(item)" class="text-sm text-muted-foreground">× {{ item.quantity }}</span>
               <div v-else class="inline-flex items-center overflow-hidden rounded-full border-2 border-hairline-strong">
                 <button type="button" class="grid h-10 w-[38px] place-items-center bg-card text-foreground disabled:opacity-35" :aria-label="t('cart.remove')" :disabled="item.quantity <= itemPurchaseMin(item)" @click="updateQty(item, item.quantity - 1)"><Minus class="h-4 w-4" /></button>
                 <input
@@ -109,7 +109,7 @@ const { t } = useI18n()
 const {
   getLocalizedText, formatPrice, totalCurrency,
   cartItems, totalAmount,
-  summaryTitle, summaryCount, splitCheckout, checkoutTo, directCheckoutTo, isDirectCartItem, getFulfillmentTypeLabel,
+  viewing, cartSubtitle, summaryTitle, summaryCount, splitCheckout, checkoutTo, directCheckoutTo, isDirectCartItem, getFulfillmentTypeLabel,
   cartItemKey, cartItemImage, itemSkuDisplay, itemSubtotal, itemStockHint, quantityWarning,
   itemPurchaseMin, itemMaxQuantity,
   removeWithUndo, updateQty, handleQtyChange,

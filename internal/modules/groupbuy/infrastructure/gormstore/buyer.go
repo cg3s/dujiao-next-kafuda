@@ -32,7 +32,7 @@ func (s *Store) view(db *gorm.DB, c app.Command, g d.Group, a d.Campaign, flags 
 		if e := db.Where("group_id=? AND user_id=?", g.ID, c.User).Order("created_at DESC").Take(&in).Error; e != nil {
 			return nil, d.ErrUnavailable
 		}
-		if in.AcceptedAt != nil && in.OrderID == 0 && g.CanJoin(flags, c.Now) {
+		if !c.ReadOnly && in.AcceptedAt != nil && in.OrderID == 0 && g.CanJoin(flags, c.Now) {
 			out["intent"] = in.ID
 		}
 	} else {
@@ -40,7 +40,7 @@ func (s *Store) view(db *gorm.DB, c app.Command, g d.Group, a d.Campaign, flags 
 		if m.Status == "released" {
 			out["status"] = "expired"
 		}
-		if m.Role == "leader" && g.CanJoin(flags, c.Now) {
+		if !c.ReadOnly && m.Role == "leader" && g.CanJoin(flags, c.Now) {
 			out["share_token"] = g.ID + "." + s.sign("invite", g.ID)
 		}
 	}

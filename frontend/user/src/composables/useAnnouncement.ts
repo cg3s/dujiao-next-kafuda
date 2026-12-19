@@ -1,3 +1,5 @@
+import { preferenceStorage } from '../utils/memberView'
+
 const DISMISS_KEY = 'announcement_dismiss'
 const SESSION_KEY = 'announcement_closed'
 
@@ -23,7 +25,7 @@ const todayStr = (): string => {
 
 const readDismiss = (): DismissRecord | null => {
   try {
-    const raw = localStorage.getItem(DISMISS_KEY)
+    const raw = preferenceStorage().getItem(DISMISS_KEY)
     if (!raw) return null
     const parsed = JSON.parse(raw)
     if (parsed && typeof parsed.version === 'string') return parsed as DismissRecord
@@ -53,7 +55,7 @@ export function useAnnouncement() {
   // 不再提示（这条公告永久不弹）
   const dismissForever = (version: string) => {
     try {
-      localStorage.setItem(DISMISS_KEY, JSON.stringify({ version, mode: 'forever' }))
+      preferenceStorage().setItem(DISMISS_KEY, JSON.stringify({ version, mode: 'forever' }))
     } catch {
       // 忽略写入失败
     }
@@ -62,7 +64,7 @@ export function useAnnouncement() {
   // 今日不再提示
   const dismissToday = (version: string) => {
     try {
-      localStorage.setItem(DISMISS_KEY, JSON.stringify({ version, mode: 'today', date: todayStr() }))
+      preferenceStorage().setItem(DISMISS_KEY, JSON.stringify({ version, mode: 'today', date: todayStr() }))
     } catch {
       // 忽略写入失败
     }

@@ -10,11 +10,8 @@ import { useTelegramMiniAppStore } from './stores/telegramMiniApp'
 import { initTemplateOverride } from './templates/registry'
 import { adaptiveIconDirective } from './utils/adaptiveIcon'
 import { captureOrderSource } from './utils/orderSource'
-
-captureOrderSource()
-
-// 预览用：?template=vault 持久化激活模板（站长正式切换走站点配置）
-initTemplateOverride()
+import { API_PREFIX } from './api/client'
+import { initMemberView, isMemberView } from './utils/memberView'
 
 const brandLog = (globalThis as any).console?.log?.bind(console)
 brandLog?.(
@@ -24,25 +21,31 @@ brandLog?.(
 )
 brandLog?.('%cGitHub → https://github.com/dujiao-next', 'color:#6e6e73;')
 
-const app = createApp(App)
-const head = createHead()
-const pinia = createPinia()
+async function start() {
+  await initMemberView(API_PREFIX)
+  if (!isMemberView()) {
+    captureOrderSource()
+    initTemplateOverride()
+  }
+  const app = createApp(App)
+  const pinia = createPinia()
+  app.use(pinia)
+  app.use(createHead())
+  app.use(router)
+  app.use(i18n)
+  app.directive('adaptive-icon', adaptiveIconDirective)
 
-app.use(pinia)
-app.use(head)
-app.use(router)
-app.use(i18n)
-app.directive('adaptive-icon', adaptiveIconDirective)
-
-// 非默认语言的语言包为懒加载 chunk，挂载前并行加载，避免首屏文案闪现兜底语言
-Promise.all([
-  useTelegramMiniAppStore(pinia).init(),
-  setI18nLocale(detectLocale()),
-]).then(() => {
+  // 非默认语言的语言包为懒加载 chunk，挂载前并行加载，避免首屏文案闪现兜底语言
+  await Promise.all([
+    !isMemberView() && useTelegramMiniAppStore(pinia).init(),
+    setI18nLocale(detectLocale()),
+  ])
   app.mount('#app')
-})
-
-void router.isReady().then(() => {
+  if (!isMemberView()) {
+    await router.isReady()
     warmupCommonRoutes()
     warmupLocaleMessages()
-})
+  }
+}
+
+void start()

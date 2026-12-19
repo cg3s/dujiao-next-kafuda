@@ -29,6 +29,11 @@ func (a walletTransportAdapter) GetAccount(userID uint) (*walletdomain.Account, 
 	return account, mapWalletTransportError(err)
 }
 
+func (a walletTransportAdapter) GetAccountReadOnly(userID uint) (*walletdomain.Account, error) {
+	account, err := a.wallets.GetAccountReadOnly(userID)
+	return account, mapWalletTransportError(err)
+}
+
 func (a walletTransportAdapter) ListTransactions(userID uint, page, pageSize int) ([]walletdomain.Transaction, int64, error) {
 	transactions, total, err := a.wallets.ListTransactions(walletcontract.TransactionListFilter{
 		Page: page, PageSize: pageSize, UserID: userID,

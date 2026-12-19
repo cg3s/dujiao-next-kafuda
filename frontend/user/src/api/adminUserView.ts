@@ -1,4 +1,5 @@
 import { api, ApiRequestError } from './client'
+import { currentAdminToken } from '../utils/memberView'
 
 type Label = Record<string, string>
 type Amount = string | number
@@ -42,7 +43,7 @@ export type MemberRecords = {
 }[Section]
 
 function adminSession() {
-  return (localStorage.getItem('admin_token') || '').trim()
+  return currentAdminToken()?.trim() || ''
 }
 
 // Pin every request to this tab's original admin. A member login in another

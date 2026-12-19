@@ -44,6 +44,7 @@ var (
 // WalletService 是用户钱包查询所需的最小端口。
 type WalletService interface {
 	GetAccount(userID uint) (*walletdomain.Account, error)
+	GetAccountReadOnly(userID uint) (*walletdomain.Account, error)
 	ListTransactions(userID uint, page, pageSize int) ([]walletdomain.Transaction, int64, error)
 	ListUserRechargeOrders(userID uint, page, pageSize int, status, rechargeNo string) ([]walletdomain.RechargeOrder, int64, error)
 	StatsUserRechargeOrders(userID uint, rechargeNo string) (map[string]int64, error)
@@ -143,12 +144,19 @@ func (h *UserHandler) GetPaymentChannels(c *gin.Context) {
 	response.Success(c, channels)
 }
 
+func (h *UserHandler) getAccount(c *gin.Context, uid uint) (*walletdomain.Account, error) {
+	if c.GetBool("storefront_session") {
+		return h.wallets.GetAccountReadOnly(uid)
+	}
+	return h.wallets.GetAccount(uid)
+}
+
 func (h *UserHandler) GetWallet(c *gin.Context) {
 	uid, ok := ginutil.GetUserID(c)
 	if !ok {
 		return
 	}
-	account, err := h.wallets.GetAccount(uid)
+	account, err := h.getAccount(c, uid)
 	if err != nil {
 		ginutil.RespondError(c, response.CodeInternal, "error.user_fetch_failed", err)
 		return
@@ -167,7 +175,13 @@ func (h *UserHandler) GetTransactions(c *gin.Context) {
 		ginutil.RespondError(c, response.CodeInternal, "error.user_fetch_failed", err)
 		return
 	}
-	response.SuccessWithPage(c, walletpresenter.NewWalletTransactionRespList(transactions), response.BuildPagination(page, pageSize, total))
+	rows := walletpresenter.NewWalletTransactionRespList(transactions)
+	if c.GetBool("storefront_session") {
+		for i := range rows {
+			rows[i].Remark = ""
+		}
+	}
+	response.SuccessWithPage(c, rows, response.BuildPagination(page, pageSize, total))
 }
 
 func (h *UserHandler) Recharge(c *gin.Context) {
@@ -232,7 +246,7 @@ func (h *UserHandler) GetRecharge(c *gin.Context) {
 		respondPaymentCaptureError(c, err)
 		return
 	}
-	account, err := h.wallets.GetAccount(uid)
+	account, err := h.getAccount(c, uid)
 	if err != nil {
 		ginutil.RespondError(c, response.CodeInternal, "error.user_fetch_failed", err)
 		return
@@ -251,7 +265,13 @@ func (h *UserHandler) ListRecharges(c *gin.Context) {
 		ginutil.RespondError(c, response.CodeInternal, "error.user_fetch_failed", err)
 		return
 	}
-	response.SuccessWithPage(c, walletpresenter.NewWalletRechargeRespList(orders), response.BuildPagination(page, pageSize, total))
+	rows := walletpresenter.NewWalletRechargeRespList(orders)
+	if c.GetBool("storefront_session") {
+		for i := range rows {
+			rows[i].Remark = ""
+		}
+	}
+	response.SuccessWithPage(c, rows, response.BuildPagination(page, pageSize, total))
 }
 
 func (h *UserHandler) RechargeStats(c *gin.Context) {

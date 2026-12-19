@@ -7,9 +7,9 @@
             {{ t('cart.title') }}
             <span v-if="totalItems" class="rounded-full bg-secondary px-2.5 py-0.5 text-sm font-semibold tabular-nums text-muted-foreground">{{ totalItems }}</span>
           </h1>
-          <p class="mt-1 text-sm text-muted-foreground">{{ t(splitCheckout ? 'cart.separateHint' : 'cart.subtitle') }}</p>
+          <p class="mt-1 text-sm text-muted-foreground">{{ cartSubtitle }}</p>
         </div>
-        <CheckoutSteps plain current-step="cart" class="w-full sm:w-[26rem]" />
+        <CheckoutSteps v-if="!viewing" plain current-step="cart" class="w-full sm:w-[26rem]" />
       </div>
 
       <!-- Empty State -->
@@ -56,6 +56,7 @@
                   class="-mr-1 -mt-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:outline-2 focus-visible:outline-primary"
                   :aria-label="t('cart.remove')"
                   :title="t('cart.remove')"
+                  v-if="!viewing"
                   @click="removeWithUndo(item)"
                 >
                   <Trash2 class="h-4 w-4" />
@@ -66,7 +67,7 @@
                 <Button v-if="splitCheckout && isDirectCartItem(item) && itemMaxQuantity(item) > 0" as-child class="h-9 rounded-full">
                   <router-link :to="directCheckoutTo(item)">{{ t('cart.separateCheckout') }}</router-link>
                 </Button>
-                <span v-else-if="isDirectCartItem(item)" class="text-sm text-muted-foreground">× {{ item.quantity }}</span>
+                <span v-else-if="viewing || isDirectCartItem(item)" class="text-sm text-muted-foreground">× {{ item.quantity }}</span>
                 <div v-else class="flex items-center rounded-full bg-secondary p-1">
                   <button
                     type="button"
@@ -151,7 +152,7 @@ const { t } = useI18n()
 const {
   getLocalizedText, formatPrice, totalCurrency,
   cartItems, totalItems, totalAmount,
-  summaryTitle, summaryCount, splitCheckout, checkoutTo, directCheckoutTo, isDirectCartItem, getFulfillmentTypeLabel,
+  viewing, cartSubtitle, summaryTitle, summaryCount, splitCheckout, checkoutTo, directCheckoutTo, isDirectCartItem, getFulfillmentTypeLabel,
   cartItemKey, cartItemImage, itemSkuDisplay, itemSubtotal, itemStockHint, quantityWarning,
   itemPurchaseMin, itemMaxQuantity,
   removeWithUndo, updateQty, handleQtyChange,

@@ -465,6 +465,15 @@
     "no_quote": "No valid quote. No provider payment was submitted.",
     "error": "Simulation unavailable. Reopen this order from the admin console."
   },
+  "memberView": {
+    "title": "Read-only view",
+    "remaining": "Time left",
+    "readOnlyAction": "This action is unavailable in read-only member view.",
+    "expired": "This view has expired or your admin session has changed. Reopen it from the admin user list.",
+    "failed": "Unable to open member view. Check the connection and account status, then try again from the admin user list.",
+    "cartHint": "Only synced items are shown. Items saved in the member’s browser are unavailable.",
+    "cartFailed": "Unable to load synced items. Refresh to try again."
+  },
   "adminUserView": {
     "readOnly": "Admin view · Read only",
     "exit": "Exit view",

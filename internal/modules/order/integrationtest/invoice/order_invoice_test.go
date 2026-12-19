@@ -506,6 +506,9 @@ func (q invoiceTestOrderQuery) GetOrderByUserOrderNoForTenant(tenant reseller.Te
 	}
 	return o, err
 }
+func (q invoiceTestOrderQuery) GetUserOrderSnapshotForTenant(tenant reseller.TenantContext, orderNo string, userID uint) (*orderdomain.Order, error) {
+	return q.svc.GetUserOrderSnapshotForTenant(tenant, orderNo, userID)
+}
 func (q invoiceTestOrderQuery) GetAnyOrderByUserOrderNoForTenant(tenant reseller.TenantContext, orderNo string, userID uint) (*orderdomain.Order, error) {
 	o, err := q.svc.GetAnyOrderByUserOrderNoForTenant(tenant, orderNo, userID)
 	if errors.Is(err, orderapp.ErrOrderNotFound) {

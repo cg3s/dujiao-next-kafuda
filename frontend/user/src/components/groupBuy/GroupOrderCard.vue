@@ -13,9 +13,10 @@
     <div v-if="expanded && result.eligible && !awaitingDelivery" class="mt-4 space-y-3">
       <GroupRules :offer="result.offer" />
       <p v-if="error" role="alert" class="text-destructive">{{ error }}</p>
-      <button type="button" class="min-h-11 rounded-full bg-foreground px-5 font-semibold text-background" :disabled="busy" @click="create">
+      <button type="button" class="min-h-11 rounded-full bg-foreground px-5 font-semibold text-background disabled:opacity-50" :disabled="busy || readOnly" @click="create">
         {{ t('groupBuy.create') }}
       </button>
+      <p v-if="readOnly" class="text-xs text-muted-foreground">{{ t('memberView.readOnlyAction') }}</p>
     </div>
   </section>
 </template>
@@ -28,6 +29,7 @@ import { type Eligibility, groupBuyAPI } from '@/api/groupBuy'
 import { useAppStore } from '@/stores/app'
 import { useUserAuthStore } from '@/stores/userAuth'
 import { groupKey } from '@/utils/groupBuy'
+import { isMemberView } from '@/utils/memberView'
 import { useGroupEvents } from '@/composables/useGroupEvents'
 import { orderProductGroups, type OrderDisplayData } from '@/utils/orderPresentation'
 import GroupProgress from './GroupProgress.vue'
@@ -35,6 +37,7 @@ import GroupFaces from './GroupFaces.vue'
 import GroupRules from './GroupRules.vue'
 
 const props = defineProps<{ order: OrderDisplayData }>()
+const readOnly = isMemberView()
 const app = useAppStore()
 const auth = useUserAuthStore()
 const { t } = useI18n()
@@ -76,7 +79,7 @@ watch(() => [props.order.order_no, props.order.status, auth.token, app.isReselle
 
 async function create() {
   const checked = result.value
-  if (!checked?.eligible || !checked.offer || busy.value || awaitingDelivery.value) return
+  if (readOnly || !checked?.eligible || !checked.offer || busy.value || awaitingDelivery.value) return
   error.value = ''
   busy.value = true
   try {

@@ -48,6 +48,7 @@ func (h *Handler) handle(op, scope string) gin.HandlerFunc {
 		input.Limit, _ = strconv.Atoi(c.Query("page_size"))
 		var yes bool
 		if scope == "user" {
+			input.ReadOnly = c.GetBool("storefront_session")
 			input.User, yes = ginutil.GetUserID(c)
 			if !yes {
 				return

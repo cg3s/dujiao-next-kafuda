@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { configAPI } from '../api'
 import { applyCustomScripts } from '../utils/customScripts'
+import { isMemberView, preferenceStorage } from '../utils/memberView'
 import { getImageUrl } from '../utils/image'
 import { getLocalizedText } from '../utils/resellerSiteConfig'
 import { initTheme } from '../utils/theme'
@@ -30,7 +31,7 @@ export const useAppStore = defineStore('app', () => {
     // 设置语言：同时驱动 vue-i18n（内部按需加载语言包）
     const setLocale = (newLocale: string) => {
         locale.value = newLocale
-        localStorage.setItem('locale', newLocale)
+        preferenceStorage().setItem('locale', newLocale)
         void setI18nLocale(newLocale)
     }
 
@@ -75,7 +76,7 @@ export const useAppStore = defineStore('app', () => {
     const loadConfig = async (force = false) => {
         if (config.value && !force) {
             applySEO()
-            applyCustomScripts(config.value?.scripts)
+            if (!isMemberView()) applyCustomScripts(config.value?.scripts)
             return
         }
         if (!force) loading.value = true
@@ -93,7 +94,7 @@ export const useAppStore = defineStore('app', () => {
                 serverTimeOffset.value = estimatedServerNow - responseTime
             }
             applySEO()
-            applyCustomScripts(config.value?.scripts)
+            if (!isMemberView()) applyCustomScripts(config.value?.scripts)
             // Print version to console
             if (config.value?.app_version) {
                 console.log(

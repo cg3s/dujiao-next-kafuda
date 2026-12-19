@@ -1,14 +1,16 @@
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { userAuthAPI } from '../api'
+import { currentUserToken, endMemberView, isMemberView, viewedMember } from '../utils/memberView'
 
 export const useUserAuthStore = defineStore('user-auth', () => {
     const router = useRouter()
 
-    const token = ref<string>(localStorage.getItem('user_token') || '')
-    const storedUser = localStorage.getItem('user_profile')
-    let parsedUser = null
+    const viewing = isMemberView()
+    const token = ref<string>(currentUserToken() || '')
+    const storedUser = viewing ? null : localStorage.getItem('user_profile')
+    let parsedUser = viewing ? viewedMember.value : null
     try {
         if (storedUser && storedUser !== 'undefined') {
             parsedUser = JSON.parse(storedUser)
@@ -29,11 +31,16 @@ export const useUserAuthStore = defineStore('user-auth', () => {
     const isAuthenticated = computed(() => !!token.value)
 
     const setToken = (newToken: string) => {
+        if (viewing) return
         token.value = newToken
         localStorage.setItem('user_token', newToken)
     }
 
     const setUser = (newUser: any) => {
+        if (viewing) {
+            if (viewedMember.value && newUser?.id === viewedMember.value.id) user.value = newUser
+            return
+        }
         user.value = newUser
         localStorage.setItem('user_profile', JSON.stringify(newUser))
     }
@@ -41,9 +48,12 @@ export const useUserAuthStore = defineStore('user-auth', () => {
     const clearAuth = () => {
         token.value = ''
         user.value = null
+        if (viewing) return
         localStorage.removeItem('user_token')
         localStorage.removeItem('user_profile')
     }
+
+    if (viewing) watch(viewedMember, clearAuth, { flush: 'sync' })
 
     const sendVerifyCode = async (payload: any) => {
         loading.value = true
@@ -217,6 +227,7 @@ export const useUserAuthStore = defineStore('user-auth', () => {
     }
 
     const logout = (redirect = '/auth/login') => {
+        if (viewing) return endMemberView()
         clearAuth()
         router.push(redirect)
     }

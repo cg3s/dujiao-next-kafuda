@@ -9,6 +9,7 @@
     />
 
     <WalletRechargeForm
+      v-if="!readOnly"
       :amount="rechargeForm.amount"
       :channel-id="rechargeForm.channelId"
       :remark="rechargeForm.remark"
@@ -38,6 +39,7 @@
 </template>
 
 <script setup lang="ts">
+import { isMemberView } from '../../utils/memberView'
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -50,6 +52,7 @@ import WalletRechargeForm from '../../components/wallet/WalletRechargeForm.vue'
 import WalletTransactionList from '../../components/wallet/WalletTransactionList.vue'
 
 const { t } = useI18n()
+const readOnly = isMemberView()
 const route = useRoute()
 const router = useRouter()
 const appStore = useAppStore()
@@ -382,7 +385,7 @@ const initialize = async () => {
       loadWallet(),
       loadTransactions(),
     ])
-    redirectRechargeReturn()
+    if (!readOnly) redirectRechargeReturn()
   } catch (err: any) {
     walletAlert.value = {
       level: 'error',
@@ -392,7 +395,7 @@ const initialize = async () => {
 }
 
 watch(() => rechargeForm.amount, () => {
-  scheduleLoadPaymentChannels()
+  if (!readOnly) scheduleLoadPaymentChannels()
 }, { immediate: true })
 
 watch(

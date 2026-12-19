@@ -41,7 +41,7 @@
           <p v-if="error || purchaseWarning" role="alert" class="text-sm text-destructive">{{ error || purchaseWarning }}</p>
           <button v-if="joinable && registrationAllowed" type="button"
             class="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-indigo-600 px-5 py-3 font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
-            :disabled="busy || productLoading || !selected || quantity !== 1 || !canPurchase" @click="join">
+            :disabled="readOnly || busy || productLoading || !selected || quantity !== 1 || !canPurchase" @click="join">
             {{ t(auth.isAuthenticated ? 'groupBuy.join' : 'groupBuy.register') }}<ArrowRight class="size-4" />
           </button>
           <div class="flex flex-wrap justify-center gap-x-5 text-sm font-medium">
@@ -101,7 +101,7 @@
     </section>
     <section v-else class="space-y-4 rounded-3xl border bg-card p-8 text-center">
       <h1 class="text-xl font-semibold">{{ error || t('groupBuy.unavailable') }}</h1>
-      <p class="text-sm text-muted-foreground">{{ t('groupBuy.reopen') }}</p>
+      <p class="text-sm text-muted-foreground">{{ t(readOnly ? 'memberView.readOnlyAction' : 'groupBuy.reopen') }}</p>
       <div class="flex flex-wrap justify-center gap-x-5">
         <button type="button" class="min-h-11 font-semibold" @click="load">{{ t('groupBuy.refresh') }}</button>
         <RouterLink v-if="showGroups" class="inline-flex min-h-11 items-center font-semibold" to="/me/group-buys">{{ t('groupBuy.mine') }}</RouterLink>
@@ -127,6 +127,7 @@ import { useAppStore } from '@/stores/app'
 import { canJoin, type Group, type Offer } from '@/utils/groupBuy'
 import { takeInvitation, teamPath } from '@/utils/groupBuyLink'
 import { rememberGroupAffiliate } from '@/utils/affiliate'
+import { currentUserToken, isMemberView } from '@/utils/memberView'
 
 const app = useAppStore()
 const auth = useUserAuthStore()
@@ -146,6 +147,7 @@ const ending = ref(false)
 const error = ref('')
 const loading = ref(true)
 const busy = ref(false)
+const readOnly = isMemberView()
 const token = takeInvitation()
 let selection: Selection = token ? { token } : {}
 const finding = computed(() => !token && route.query.find === '1')
@@ -207,6 +209,7 @@ async function load() {
     }
     const resume = typeof route.query.resume === 'string' && /^[\w-]+$/.test(route.query.resume)
       && !token && auth.isAuthenticated ? route.query.resume : ''
+    if (readOnly && !resume) return
     const data = resume ? await groupBuyAPI.get(resume) : await groupBuyAPI.resolve(selection)
     if (request === seq) group.value = data
   } catch {
@@ -216,6 +219,12 @@ async function load() {
 
 async function pick(item: Group) {
   if (busy.value || !item) return
+  // Public listings include the same group details. Avoid resolving an invitation
+  // via POST or reading the browser's normal shopper intent while viewing a member.
+  if (readOnly) {
+    group.value = item
+    return
+  }
   const request = ++seq
   busy.value = true
   selection = { id: item.id }
@@ -241,7 +250,7 @@ function retry() {
 }
 
 async function authenticate(register: boolean) {
-  if (busy.value || !group.value || !joinable.value) return
+  if (readOnly || busy.value || !group.value || !joinable.value) return
   busy.value = true
   error.value = ''
   try {
@@ -256,6 +265,7 @@ async function authenticate(register: boolean) {
 }
 
 async function join() {
+  if (readOnly) return
   if (!auth.isAuthenticated) return authenticate(true)
   const current = group.value
   if (!current || !selected.value || busy.value || !joinable.value || quantity.value !== 1) return
@@ -265,7 +275,7 @@ async function join() {
   error.value = ''
   try {
     const result = await groupBuyAPI.accept(current.id)
-    if (!auth.user?.id || auth.token !== user || user !== localStorage.getItem('user_token') || current !== group.value
+    if (!auth.user?.id || auth.token !== user || user !== currentUserToken() || current !== group.value
         || !result.intent || !result.offer.sku_ids.includes(sku) || result.offer.product_id !== product.value?.id
         || sku !== selectedSkuId.value || !joinable.value) {
       error.value = t('groupBuy.notEligible')

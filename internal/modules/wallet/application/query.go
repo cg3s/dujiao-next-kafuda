@@ -24,6 +24,15 @@ func (s *Service) IsRechargeRefundWindowExpired(recharge *walletdomain.RechargeO
 }
 
 func (s *Service) GetAccount(userID uint) (*walletdomain.Account, error) {
+	return s.getAccount(userID, true)
+}
+
+// GetAccountReadOnly 未开户时只返回零余额，不创建钱包记录。
+func (s *Service) GetAccountReadOnly(userID uint) (*walletdomain.Account, error) {
+	return s.getAccount(userID, false)
+}
+
+func (s *Service) getAccount(userID uint, createIfMissing bool) (*walletdomain.Account, error) {
 	if userID == 0 {
 		return nil, walletcontract.ErrAccountNotFound
 	}
@@ -31,10 +40,12 @@ func (s *Service) GetAccount(userID uint) (*walletdomain.Account, error) {
 	if err != nil || account != nil {
 		return account, err
 	}
-	now := time.Now()
-	account = &walletdomain.Account{
-		UserID: userID, Balance: money.FromDecimal(decimal.Zero), CreatedAt: now, UpdatedAt: now,
+	account = &walletdomain.Account{UserID: userID, Balance: money.FromDecimal(decimal.Zero)}
+	if !createIfMissing {
+		return account, nil
 	}
+	now := time.Now()
+	account.CreatedAt, account.UpdatedAt = now, now
 	if err := s.repository.CreateAccount(account); err != nil {
 		created, queryErr := s.repository.GetAccountByUserID(userID)
 		if queryErr == nil && created != nil {
