@@ -261,6 +261,10 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 		if input.InvoiceEnabled != nil {
 			product.InvoiceEnabled = input.InvoiceEnabled
 		}
+		product.ChatGPTBilling = current.ChatGPTBilling
+		if input.ChatGPTBilling != nil {
+			product.ChatGPTBilling = input.ChatGPTBilling
+		}
 		product.KafudaPricing = nil
 		if isDirect {
 			product.KafudaPricing = input.KafudaPricing

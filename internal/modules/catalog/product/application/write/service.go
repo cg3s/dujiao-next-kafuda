@@ -145,6 +145,7 @@ type CreateProductInput struct {
 	SKUs                []ProductSKUInput
 	PaymentChannelIDs   []uint
 	InvoiceEnabled      *bool // 新建时默认允许，更新时未提供则保留原设置。
+	ChatGPTBilling      *bool
 	// AffiliateRatePercent 是商品级返利比例：nil 表示继承全站比例，0 表示不参与返利。
 	// 需配合 AffiliateRatePercentSet 使用：未携带字段时保留原值，显式 null 才清除为继承。
 	AffiliateRatePercent *money.Amount

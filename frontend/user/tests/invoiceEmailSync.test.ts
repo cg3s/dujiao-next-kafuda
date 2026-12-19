@@ -26,7 +26,7 @@ const renderer = createRenderer({
 })
 
 test('checkout invoice details and order invoice downloads', { timeout: 20_000 }, async (t) => {
-  const browserGlobals = ['window', 'document', 'navigator', 'localStorage', 'sessionStorage'] as const
+  const browserGlobals = ['window', 'document', 'navigator', 'localStorage', 'sessionStorage', 'Path2D'] as const
   const originalGlobals = browserGlobals.map((name) => Object.getOwnPropertyDescriptor(globalThis, name))
   t.after(() => {
     browserGlobals.forEach((name, index) => {
@@ -36,12 +36,16 @@ test('checkout invoice details and order invoice downloads', { timeout: 20_000 }
     })
   })
   const storage = memoryStorage()
-  const browserDocument = Object.assign(new EventTarget(), { visibilityState: 'visible' })
+  const browserDocument = Object.assign(new EventTarget(), {
+    visibilityState: 'visible', documentElement: { classList: { add() {}, remove() {} } },
+  })
   const browserWindow = Object.assign(new EventTarget(), {
+    matchMedia: () => Object.assign(new EventTarget(), { matches: false }),
     setTimeout, clearTimeout, performance, location: { origin: 'https://shop.test' },
   })
   for (const [name, value] of Object.entries({
     window: browserWindow,
+    Path2D: class {},
     document: browserDocument,
     navigator: { onLine: true },
     localStorage: storage,
@@ -60,6 +64,21 @@ test('checkout invoice details and order invoice downloads', { timeout: 20_000 }
 
   const { useCheckout } = await vite.ssrLoadModule('/src/composables/useCheckout.ts')
   const { default: i18n } = await vite.ssrLoadModule('/src/i18n/index.ts')
+
+  await t.test('both recharge panels offer the official billing link only after success', async () => {
+    for (const [component, success] of [['DirectOrderStatus', 'completed'], ['HostedRechargePanel', 'succeeded']] as const) {
+      const { default: Panel } = await vite.ssrLoadModule(`/src/components/${component}.vue`)
+      const render = (stage: string, chatgptBilling: boolean) => renderToString(createSSRApp(Panel, {
+        ...(component === 'HostedRechargePanel' ? { tier: 'Plus', orderNo: 'ORDER-1' } : {}),
+        status: { stage, updated_at: '2026-01-01T00:00:00Z' }, unavailable: false, formatDate: String, chatgptBilling,
+      }).use(createPinia()).use(i18n))
+      const html = await render(success, true)
+      assert.match(html, /报销凭证/)
+      assert.match(html, /href="https:\/\/chatgpt\.com\/settings\/billing"[^>]*target="_blank"[^>]*rel="noopener noreferrer"/)
+      assert.doesNotMatch(await render(success, false), /settings\/billing/)
+      assert.doesNotMatch(await render('refunded', true), /settings\/billing/)
+    }
+  })
 
   const issued = {
     order_no: 'ORDER-1', status: 'completed', invoice_requested: true, invoice_status: 'issued',

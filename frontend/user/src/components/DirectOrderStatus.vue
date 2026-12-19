@@ -10,15 +10,18 @@
     </p>
     <p v-if="unavailable" class="mt-2 text-sm text-muted-foreground">{{ t('directPurchase.progress.retrying') }}</p>
     <p v-else-if="!status" class="mt-2 text-sm text-muted-foreground">{{ t('common.loading') }}</p>
+    <ChatGPTBillingEntry v-if="chatgptBilling && status?.stage === 'completed'" class="mt-5" />
   </section>
 </template>
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 import type { DirectOrderStatus } from '../utils/directOrderStatus'
+import ChatGPTBillingEntry from './ChatGPTBillingEntry.vue'
 
 defineProps<{
   status: DirectOrderStatus | null
+  chatgptBilling: boolean
   unavailable: boolean
   formatDate: (value: string) => string
 }>()

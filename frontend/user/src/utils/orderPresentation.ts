@@ -47,6 +47,7 @@ export interface OrderDisplayData {
   online_paid_amount?: string
   refunded_amount?: string
   invoice_requested?: boolean
+  chatgpt_billing_enabled?: boolean
   invoice_fee_rate_percent?: string
   invoice_fee_amount?: string
   invoice_status?: string
@@ -150,9 +151,19 @@ export function orderRechargeRegion(item: OrderDisplayItem, locale: string): str
   return region.toLowerCase() === UNKNOWN_DIRECT_SKU_REGION ? '' : formatDirectSkuRegionLabel(region, locale, '')
 }
 
-// Identify the subscription from the purchased SKU, including older localized snapshots.
 export function hostedRechargeTier(item: OrderDisplayItem | undefined, locale: string): HostedRechargeTier {
-  if (!item?.sku_snapshot || !isHostedRechargeType(item.fulfillment_type)) return ''
+  return isHostedRechargeType(item?.fulfillment_type) ? rechargeTier(item, locale) : ''
+}
+
+export function showChatGPTBilling(order: OrderDisplayData | null, item: OrderDisplayItem | undefined, locale: string) {
+  if (order?.status !== 'completed' || order.chatgpt_billing_enabled !== true) return false
+  const tier = rechargeTier(item, locale)
+  return tier === 'Go' || tier === 'Plus' || tier === 'Pro'
+}
+
+// Identify the subscription from the purchased SKU, including older localized snapshots.
+function rechargeTier(item: OrderDisplayItem | undefined, locale: string): HostedRechargeTier {
+  if (!item?.sku_snapshot || !isSingleItemDirectType(item.fulfillment_type)) return ''
   const sku = item.sku_snapshot
   const plan = getHostedRechargeSkuPlan(sku)
   const name = resolveLocalizedSpecName(sku.spec_values, locale)

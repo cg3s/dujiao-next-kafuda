@@ -66,6 +66,7 @@ func NewOrderSummaryList(orders []orderdomain.Order) []OrderSummary {
 
 // OrderDetail 订单详情响应（完整字段）
 type OrderDetail struct {
+	ChatGPTBilling           bool              `json:"chatgpt_billing_enabled,omitempty"`
 	OrderNo                  string            `json:"order_no"`
 	GuestEmail               string            `json:"guest_email,omitempty"`
 	GuestLocale              string            `json:"guest_locale,omitempty"`
@@ -110,6 +111,7 @@ type OrderRefundResp struct {
 // 内部自动处理 upstream 类型伪装和成本价清除。
 func NewOrderDetail(o *orderdomain.Order) OrderDetail {
 	d := OrderDetail{
+		ChatGPTBilling:           o.ChatGPTBilling,
 		OrderNo:                  o.OrderNo,
 		GuestEmail:               o.GuestEmail,
 		GuestLocale:              o.GuestLocale,

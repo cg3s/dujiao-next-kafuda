@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { hostedRechargeTier, orderPlanLabel, orderProductGroups, orderReceipt, orderRechargeRegion, singleRechargeItem, type OrderDisplayData, type OrderDisplayItem } from '../src/utils/orderPresentation.ts'
+import { hostedRechargeTier, orderPlanLabel, orderProductGroups, orderReceipt, orderRechargeRegion, showChatGPTBilling, singleRechargeItem, type OrderDisplayData, type OrderDisplayItem } from '../src/utils/orderPresentation.ts'
 
 const parent = { order_no: 'ORDER', status: 'completed', currency: 'CNY' }
 const voucher = { fulfillment_type: 'auto', quantity: 2, instructions: { 'en-US': 'Redeem your voucher' } }
@@ -89,6 +89,26 @@ test('only pending and expired unpaid orders display a payment deadline', () => 
   const canceled = orderReceipt({ ...order, status: 'canceled', canceled_at: 'canceled' })
   assert.deepEqual(canceled.times.map(row => row.value), ['created', 'canceled'])
   assert.deepEqual(orderReceipt(order).times.map(row => row.value), ['created'])
+})
+
+test('ChatGPT billing is limited to enabled, completed subscription orders', () => {
+  const enabled = { ...parent, chatgpt_billing_enabled: true }
+  for (const fulfillment_type of ['gpt_direct', 'hosted_recharge', 'kafuda_gpt_direct', 'quefa_hosted']) {
+    const item = (plan: string) => ({ fulfillment_type, quantity: 1, sku_snapshot: { spec_values: { plan } } })
+    for (const plan of ['plus', 'pro_5x', 'go_1m']) {
+      assert.equal(showChatGPTBilling(enabled, item(plan), 'zh-CN'), true)
+    }
+    for (const plan of ['codex_250', 'credits_100', 'other', '']) {
+      assert.equal(showChatGPTBilling(enabled, item(plan), 'zh-CN'), false)
+    }
+    for (const status of ['pending_payment', 'paid', 'fulfilling', 'refunded', 'canceled']) {
+      assert.equal(showChatGPTBilling({ ...enabled, status }, item('plus'), 'en-US'), false)
+    }
+    assert.equal(showChatGPTBilling(parent, item('plus'), 'zh-TW'), false)
+    assert.equal(showChatGPTBilling({ ...enabled, chatgpt_billing_enabled: false }, item('plus'), 'zh-TW'), false)
+    assert.equal(showChatGPTBilling(enabled, { ...item('plus'), fulfillment_type: 'manual' }, 'en-US'), false)
+  }
+  assert.equal(showChatGPTBilling(enabled, undefined, 'en-US'), false)
 })
 
 test('success titles identify the purchased subscription, credit packs and unknown plans separately', () => {

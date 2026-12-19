@@ -559,6 +559,7 @@ func TestProductInvoiceSwitchRoundTrip(t *testing.T) {
 	router := gin.New()
 	producthttp.RegisterAdminRoutes(router.Group("/admin"), h)
 
+	billing := true
 	check := func(method, path, body string, allowed bool) uint {
 		t.Helper()
 		req := httptest.NewRequest(method, path, strings.NewReader(body))
@@ -570,11 +571,15 @@ func TestProductInvoiceSwitchRoundTrip(t *testing.T) {
 			Data       struct {
 				ID             uint  `json:"id"`
 				InvoiceEnabled *bool `json:"invoice_enabled"`
+				ChatGPTBilling *bool `json:"chatgpt_billing_enabled"`
 			} `json:"data"`
 		}
 		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || got.StatusCode != 0 ||
 			got.Data.ID == 0 || got.Data.InvoiceEnabled == nil || *got.Data.InvoiceEnabled != allowed {
 			t.Fatalf("%s %s expected invoice_enabled=%t, got %s", method, path, allowed, w.Body.String())
+		}
+		if strings.HasPrefix(path, "/admin/") && (got.Data.ChatGPTBilling == nil || *got.Data.ChatGPTBilling != billing) {
+			t.Fatalf("%s %s expected chatgpt_billing_enabled=%t, got %s", method, path, billing, w.Body.String())
 		}
 		return got.Data.ID
 	}
@@ -582,12 +587,14 @@ func TestProductInvoiceSwitchRoundTrip(t *testing.T) {
 		return fmt.Sprintf(`{"category_id":%d,"slug":%q,"title":{"zh-CN":"商品"},"price_amount":10,"purchase_type":"guest","fulfillment_type":"manual"%s}`, category.ID, slug, field)
 	}
 	other := check(http.MethodPost, "/admin/products", body("default", ""), true)
-	id := check(http.MethodPost, "/admin/products", body("limited", `,"invoice_enabled":false`), false)
+	billing = false
+	id := check(http.MethodPost, "/admin/products", body("limited", `,"invoice_enabled":false,"chatgpt_billing_enabled":false`), false)
 	path := fmt.Sprintf("/admin/products/%d", id)
 	check(http.MethodPut, path, body("limited", ""), false) // 旧后台保存时不得重新开启。
 	check(http.MethodPut, path, body("limited", `,"invoice_enabled":true`), true)
 	check(http.MethodGet, path, "", true)
-	check(http.MethodPut, path, body("limited", `,"invoice_enabled":false`), false)
+	billing = true
+	check(http.MethodPut, path, body("limited", `,"invoice_enabled":false,"chatgpt_billing_enabled":true`), false)
 	check(http.MethodGet, path, "", false)
 	check(http.MethodGet, fmt.Sprintf("/admin/products/%d", other), "", true)
 

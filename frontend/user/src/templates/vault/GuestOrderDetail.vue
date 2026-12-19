@@ -57,7 +57,7 @@
         </div>
       </div>
 
-      <DirectOrderStatus v-if="directOrderNo" class="mb-[18px]" :status="directStatus" :unavailable="directStatusUnavailable" :format-date="formatDate" />
+      <DirectOrderStatus v-if="directOrderNo" class="mb-[18px]" :chatgpt-billing="chatGPTBilling" :status="directStatus" :unavailable="directStatusUnavailable" :format-date="formatDate" />
       <DirectOrderAuthorization
         v-if="directOrderNo"
         :key="directOrderNo"
@@ -73,6 +73,7 @@
         class="mb-[18px]"
         :order-no="hostedRechargeOrderNo"
         :tier="hostedTier"
+        :chatgpt-billing="chatGPTBilling"
         :guest-auth="auth"
         :status="hostedRechargeStatus"
         :unavailable="hostedRechargeUnavailable"
@@ -109,7 +110,7 @@ const { t } = useI18n()
 const {
   invoiceDownloading, handleDownloadInvoice,
   order, directOrderNo, directStatus, directStatusUnavailable, refreshDirectStatus,
-  hostedTier, hostedRechargeOrderNo, hostedRechargeStatus, hostedRechargeUnavailable, refreshHostedRechargeStatus,
+  hostedTier, chatGPTBilling, hostedRechargeOrderNo, hostedRechargeStatus, hostedRechargeUnavailable, refreshHostedRechargeStatus,
   authError, auth, viewState, handleAuthSubmit, clearAuth,
   fulfillmentDownloading, handleDownloadFulfillment,
   statusLabel, statusVariant, formatDate, formatMoney,

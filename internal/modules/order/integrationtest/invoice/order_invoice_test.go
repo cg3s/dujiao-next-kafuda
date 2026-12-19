@@ -54,6 +54,57 @@ func (invoiceTestQueue) Enabled() bool                                  { return
 func (invoiceTestQueue) EnqueueTimeoutCancel(uint, time.Duration) error { return nil }
 func (invoiceTestQueue) EnqueueStatusEmail(uint, string) error          { return nil }
 
+func TestChatGPTBillingUsesCurrentProductSetting(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AutoMigrate(&productdomain.Product{}, &orderdomain.Order{}, &orderdomain.OrderItem{}, &fulfillmentdomain.Fulfillment{}); err != nil {
+		t.Fatal(err)
+	}
+	product := productdomain.Product{Slug: "subscription", TitleJSON: jsonmap.JSON{"en-US": "Subscription"}, InvoiceEnabled: new(false)}
+	if err := db.Create(&product).Error; err != nil {
+		t.Fatal(err)
+	}
+	store := ordergormstore.New(db, "test-guest-credential-secret-with-32-bytes")
+	service := orderapp.NewOrderService(orderapp.OrderServiceOptions{OrderStore: store, ProductStore: productgormstore.NewProductStore(db)})
+	now := time.Now()
+	for i, kind := range []string{constants.FulfillmentTypeKafudaGPT, constants.FulfillmentTypeAvanfinity, constants.FulfillmentTypeQuefaHosted, constants.FulfillmentTypeManual} {
+		no := fmt.Sprintf("billing-%d", i)
+		parent := orderdomain.Order{OrderNo: no, Status: constants.OrderStatusCompleted, PaidAt: &now, UserID: uint(i)}
+		if i == 0 {
+			parent.GuestEmail, parent.GuestPassword = "guest@example.com", "test-password"
+		}
+		if err := store.Create(&parent, nil); err != nil {
+			t.Fatal(err)
+		}
+		child := orderdomain.Order{OrderNo: no + "-1", ParentID: &parent.ID, Status: parent.Status, PaidAt: &now, UserID: parent.UserID}
+		if err := store.Create(&child, []orderdomain.OrderItem{{ProductID: product.ID, TitleJSON: product.TitleJSON, FulfillmentType: kind, Quantity: 1}}); err != nil {
+			t.Fatal(err)
+		}
+		check := func(want bool) {
+			t.Helper()
+			var order *orderdomain.Order
+			var err error
+			if i == 0 {
+				order, err = service.GetOrderByGuestOrderNoForTenant(reseller.TenantContext{}, no, parent.GuestEmail, "test-password")
+			} else {
+				order, err = service.GetOrderByUserOrderNoForTenant(reseller.TenantContext{}, no, parent.UserID)
+			}
+			if err != nil || order == nil || orderpresenter.NewOrderDetailTruncated(order).ChatGPTBilling != want {
+				t.Fatalf("%s: want billing %v, query error %v", kind, want, err)
+			}
+		}
+		check(kind != constants.FulfillmentTypeManual)
+		for _, enabled := range []bool{false, true} {
+			if err := db.Model(&product).Update("chatgpt_billing_enabled", enabled).Error; err != nil {
+				t.Fatal(err)
+			}
+			check(enabled && kind != constants.FulfillmentTypeManual)
+		}
+	}
+}
+
 func TestAdminOrderInvoiceStatusFilter(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(fmt.Sprintf("file:invoice_filter_%d?mode=memory&cache=shared", time.Now().UnixNano())), &gorm.Config{})
 	if err != nil {

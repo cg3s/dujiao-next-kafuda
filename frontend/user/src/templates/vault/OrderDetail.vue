@@ -56,7 +56,7 @@
         </div>
       </div>
 
-      <DirectOrderStatus v-if="directOrderNo" class="mb-[18px]" :status="directStatus" :unavailable="directStatusUnavailable" :format-date="formatDate" />
+      <DirectOrderStatus v-if="directOrderNo" class="mb-[18px]" :chatgpt-billing="chatGPTBilling" :status="directStatus" :unavailable="directStatusUnavailable" :format-date="formatDate" />
       <DirectOrderAuthorization v-if="directOrderNo" :key="directOrderNo" class="mb-[18px]" :order-no="directOrderNo" :admin-assist="adminAssist"
         :available="directStatus?.stage === 'waiting_session' && !directStatusUnavailable" @submitted="refreshDirectStatus" />
       <HostedRechargePanel
@@ -65,6 +65,7 @@
         class="mb-[18px]"
         :order-no="hostedRechargeOrderNo"
         :tier="hostedTier"
+        :chatgpt-billing="chatGPTBilling"
         :status="hostedRechargeStatus"
         :unavailable="hostedRechargeUnavailable"
         :format-date="formatDate"
@@ -102,6 +103,6 @@ const {
   adminAssist, loading, order, orderOffline, orderLoadFailed, debouncedLoadOrder, cancelOrder, fulfillmentDownloading, handleDownloadFulfillment,
   statusLabel, statusVariant, formatDate, formatMoney,
   directOrderNo, directStatus, directStatusUnavailable, refreshDirectStatus,
-  hostedTier, hostedRechargeOrderNo, hostedRechargeStatus, hostedRechargeUnavailable, refreshHostedRechargeStatus,
+  hostedTier, chatGPTBilling, hostedRechargeOrderNo, hostedRechargeStatus, hostedRechargeUnavailable, refreshHostedRechargeStatus,
 } = useOrderDetail()
 </script>

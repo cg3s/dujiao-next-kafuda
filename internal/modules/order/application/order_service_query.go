@@ -280,6 +280,22 @@ func (s *OrderService) GetOrderByUserOrderNo(orderNo string, userID uint) (*orde
 	return order, nil
 }
 
+// 商品开关对历史订单同样生效。商品已删除或读取失败时仅隐藏入口，不阻断查单。
+func (s *OrderService) fillChatGPTBilling(order *orderdomain.Order) {
+	if order.Status != constants.OrderStatusCompleted || order.PaidAt == nil || len(order.Items) != 1 || s.productRepo == nil {
+		return
+	}
+	item := order.Items[0]
+	if !constants.IsDirectRechargeFulfillment(item.FulfillmentType) || item.ProductID == 0 {
+		return
+	}
+	products, err := s.productRepo.ListByIDs([]uint{item.ProductID})
+	if err == nil && len(products) == 1 {
+		enabled := products[0].ChatGPTBilling
+		order.ChatGPTBilling = enabled == nil || *enabled
+	}
+}
+
 // GetOrderByUserOrderNoForTenant 按订单号获取当前租户上下文中的用户订单详情。
 func (s *OrderService) GetOrderByUserOrderNoForTenant(tenant resellercontract.TenantContext, orderNo string, userID uint) (*orderdomain.Order, error) {
 	orderNo = strings.TrimSpace(orderNo)
@@ -300,6 +316,7 @@ func (s *OrderService) GetOrderByUserOrderNoForTenant(tenant resellercontract.Te
 		return nil, ErrOrderUpdateFailed
 	}
 	FillOrderItemsFromChildren(order)
+	s.fillChatGPTBilling(order)
 	return order, nil
 }
 
@@ -403,6 +420,7 @@ func (s *OrderService) GetOrderByGuestOrderNoForTenant(tenant resellercontract.T
 		return nil, ErrOrderUpdateFailed
 	}
 	FillOrderItemsFromChildren(order)
+	s.fillChatGPTBilling(order)
 	return order, nil
 }
 

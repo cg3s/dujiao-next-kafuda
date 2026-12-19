@@ -293,6 +293,7 @@ const form = reactive({
   category_id: null as number | null,
   payment_channel_ids: [] as number[],
   invoice_enabled: true,
+  chatgpt_billing_enabled: true,
   affiliate_mode: 'disabled' as AffiliateMode,
   affiliate_rate_percent: '' as number | '',
   is_active: true,
@@ -752,6 +753,7 @@ const resetForm = () => {
     category_id: null,
     payment_channel_ids: [],
     invoice_enabled: true,
+    chatgpt_billing_enabled: true,
     affiliate_mode: 'disabled',
     affiliate_rate_percent: '',
     is_active: true,
@@ -811,6 +813,7 @@ const populateForm = (product: AdminProduct) => {
     category_id: Number(product.category_id || 0) || null,
     payment_channel_ids: parsePaymentChannelIDs(product.payment_channel_ids),
     invoice_enabled: product.invoice_enabled ?? true,
+    chatgpt_billing_enabled: product.chatgpt_billing_enabled ?? true,
     affiliate_mode: resolveAffiliateMode(product.affiliate_rate_percent),
     affiliate_rate_percent: resolveAffiliateMode(product.affiliate_rate_percent) === 'custom' ? parseOptionalRate(product.affiliate_rate_percent) : '',
     is_active: product.is_active ?? true,
@@ -1345,6 +1348,7 @@ const handleSubmit = async () => {
       skus: editingDirect && skuPayload.length === 0 ? undefined : skuPayload,
       payment_channel_ids: form.payment_channel_ids.length > 0 ? form.payment_channel_ids : [],
       invoice_enabled: form.invoice_enabled,
+      chatgpt_billing_enabled: isDirect.value || isQuefa.value ? form.chatgpt_billing_enabled : undefined,
       affiliate_rate_percent: resolveAffiliateRateForSubmit(),
       is_active: editingDirect && form.is_active === originalDirectProductActive ? undefined : form.is_active,
       sort_order: Number(form.sort_order) || 0,
@@ -2015,6 +2019,16 @@ watch(
               </p>
             </div>
             <Switch id="invoice_enabled" v-model="form.invoice_enabled" aria-describedby="invoice_enabled_tip" class="mt-0.5" />
+          </div>
+
+          <div v-if="isDirect || isQuefa" class="col-span-1 md:col-span-2 flex items-start justify-between gap-4 rounded-xl border border-border bg-muted/20 p-4">
+            <div>
+              <Label for="chatgpt_billing_enabled">{{ t('admin.products.form.chatgptBillingEnabled') }}</Label>
+              <p id="chatgpt_billing_tip" class="mt-1 text-xs leading-relaxed text-muted-foreground">
+                {{ t('admin.products.form.chatgptBillingTip') }}
+              </p>
+            </div>
+            <Switch id="chatgpt_billing_enabled" v-model="form.chatgpt_billing_enabled" aria-describedby="chatgpt_billing_tip" class="mt-0.5" />
           </div>
 
           <div class="col-span-1">

@@ -85,6 +85,7 @@ export interface AdminProduct {
   manual_stock_sold: number
   payment_channel_ids: string
   invoice_enabled?: boolean
+  chatgpt_billing_enabled?: boolean
   // 返利比例（%）：缺省/null 继承全站比例，0 表示该商品不参与返利
   affiliate_rate_percent?: string | number | null
   auto_stock_available: number

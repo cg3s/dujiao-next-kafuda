@@ -214,6 +214,21 @@ it('keeps the SMS product binding stable when switching feature presets', async 
 })
 
 describe('ProductEditModal electronic invoices', () => {
+  it.each([undefined, false, true])('keeps the ChatGPT billing switch independent of invoices (saved %s)', async saved => {
+    const product = productResponse(1, 'PH')
+    Object.assign(product.data.data, { chatgpt_billing_enabled: saved, invoice_enabled: false })
+    api.getProduct.mockResolvedValue(product)
+    const context = mountModal()
+    context.productId = 1
+    context.open = true
+    await flushRequests()
+    const toggle = host.querySelector<HTMLButtonElement>('#chatgpt_billing_enabled')!
+    expect(toggle.getAttribute('aria-checked')).toBe(String(saved ?? true))
+    toggle.click()
+    await nextTick()
+    expect(submitUpdate()).toMatchObject({ chatgpt_billing_enabled: !(saved ?? true), invoice_enabled: false })
+  })
+
   const invoiceSwitch = () => host.querySelector<HTMLButtonElement>('#invoice_enabled')!
 
   it.each([
@@ -246,6 +261,7 @@ describe('ProductEditModal electronic invoices', () => {
     context.open = true
     await flushRequests()
     expect(invoiceSwitch().getAttribute('aria-checked')).toBe('true')
+    expect(host.querySelector('#chatgpt_billing_enabled')).toBeNull()
 
     const enter = () => new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
     host.querySelector('[role="combobox"]')!.dispatchEvent(enter())

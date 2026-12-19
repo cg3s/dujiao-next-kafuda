@@ -8,7 +8,7 @@ import { amountToCents, centsToAmount } from '../utils/money'
 import { buildSkuDisplayTextFromSnapshot } from '../utils/sku'
 import { getImageUrl } from '../utils/image'
 import { copyText } from '../utils/clipboard'
-import { hostedRechargeTier, orderPlanLabel, orderProductGroups, orderRechargeRegion, singleRechargeItem } from '../utils/orderPresentation'
+import { hostedRechargeTier, orderPlanLabel, orderProductGroups, orderRechargeRegion, showChatGPTBilling, singleRechargeItem } from '../utils/orderPresentation'
 
 interface ManualFormSnapshotField {
   key: string
@@ -25,6 +25,7 @@ export function useOrderDisplayHelpers(order: Ref<any>) {
   const groups = computed(() => order.value ? orderProductGroups(order.value) : [])
   const summaryItem = computed(() => order.value ? singleRechargeItem(order.value, groups.value) : undefined)
   const hostedTier = computed(() => hostedRechargeTier(summaryItem.value, appStore.locale))
+  const chatGPTBilling = computed(() => showChatGPTBilling(order.value, summaryItem.value, appStore.locale))
 
   const fulfillmentCopied = ref(false)
   let fulfillmentCopiedTimer: ReturnType<typeof setTimeout> | null = null
@@ -306,6 +307,7 @@ export function useOrderDisplayHelpers(order: Ref<any>) {
     groups,
     summaryItem,
     hostedTier,
+    chatGPTBilling,
     // 卡片显隐
     showTimeCard,
     showRefundRecordsCard,

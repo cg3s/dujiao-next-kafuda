@@ -686,6 +686,13 @@
     "soldOut": "Sold Out",
     "viewDetail": "View Details"
   },
+  "chatgptBilling": {
+    "title": "Invoice for reimbursement",
+    "description": "Sign in to the ChatGPT account used for this order. Look for the billing period under Invoices.",
+    "open": "View ChatGPT billing",
+    "help": "Can’t find the invoice?",
+    "hint": "Check that you’re signed in to the right account and select View all. For Apple App Store or Google Play subscriptions, check your purchase history in that store."
+  },
   "directPurchase": {
     "authorization": {
       "title": "Authorize recharge",

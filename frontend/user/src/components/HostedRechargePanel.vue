@@ -99,6 +99,7 @@
           </dd>
         </div>
       </dl>
+      <ChatGPTBillingEntry v-if="chatgptBilling" />
     </template>
 
     <!-- White-Label In-Page Credential Submission Form -->
@@ -274,10 +275,12 @@ import {
 import type { HostedRechargeTier } from '../utils/orderPresentation'
 import HostedRechargeProgress from './HostedRechargeProgress.vue'
 import HostedRechargeSuccess from './HostedRechargeSuccess.vue'
+import ChatGPTBillingEntry from './ChatGPTBillingEntry.vue'
 
 const props = defineProps<{
   orderNo: string
   tier: HostedRechargeTier
+  chatgptBilling: boolean
   hideOrderNo?: boolean
   status: HostedRechargeStatus | null
   unavailable: boolean

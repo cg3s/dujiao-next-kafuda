@@ -73,7 +73,7 @@
             </Button>
           </template>
           <template #progress>
-            <DirectOrderStatus v-if="directOrderNo" :status="directStatus" :unavailable="directStatusUnavailable" :format-date="formatDate" />
+            <DirectOrderStatus v-if="directOrderNo" :chatgpt-billing="chatGPTBilling" :status="directStatus" :unavailable="directStatusUnavailable" :format-date="formatDate" />
             <DirectOrderAuthorization v-if="directOrderNo" :key="directOrderNo" :order-no="directOrderNo" :admin-assist="adminAssist"
               :available="directStatus?.stage === 'waiting_session' && !directStatusUnavailable" @submitted="refreshDirectStatus" />
             <HostedRechargePanel
@@ -82,6 +82,7 @@
               :key="`hosted-${hostedRechargeOrderNo}`"
               :order-no="hostedRechargeOrderNo"
               :tier="hostedTier"
+              :chatgpt-billing="chatGPTBilling"
               :status="hostedRechargeStatus"
               :unavailable="hostedRechargeUnavailable"
               :format-date="formatDate"
@@ -143,6 +144,6 @@ const {
   invoiceDownloading, handleDownloadInvoice,
   fulfillmentDownloading, handleDownloadFulfillment,
   directOrderNo, directStatus, directStatusUnavailable, refreshDirectStatus,
-  hostedTier, hostedRechargeOrderNo, hostedRechargeStatus, hostedRechargeUnavailable, refreshHostedRechargeStatus,
+  hostedTier, chatGPTBilling, hostedRechargeOrderNo, hostedRechargeStatus, hostedRechargeUnavailable, refreshHostedRechargeStatus,
 } = useOrderDetail()
 </script>

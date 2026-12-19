@@ -52,6 +52,8 @@ type Product struct {
 	UpdatedAt            time.Time           `json:"updated_at"`                                                          // 更新时间
 	DeletedAt            *time.Time          `gorm:"index" json:"-"`                                                      // 软删除时间
 
+	ChatGPTBilling *bool `gorm:"column:chatgpt_billing_enabled;not null;default:true" json:"chatgpt_billing_enabled"`
+
 	// 关联
 	Category categorydomain.Category `gorm:"foreignKey:CategoryID" json:"category,omitempty"` // 分类信息
 	SKUs     []ProductSKU            `gorm:"foreignKey:ProductID" json:"skus,omitempty"`      // SKU 列表
