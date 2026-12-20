@@ -27,7 +27,7 @@ export function usePointsSummary(active: () => boolean) {
   const bonus = computed(() => registrationBonus(summary.value, methods.value))
   let sequence = 0
   let disposed = false
-  const allowed = computed(() => active() && !app.isResellerTenant && !isMemberView())
+  const allowed = computed(() => active() && !app.isResellerTenant && (!isMemberView() || auth.isAuthenticated))
   async function refresh() {
     const id = ++sequence
     if (!allowed.value || disposed) return

@@ -40,6 +40,7 @@ test('storefront sessions use only the selected member and never mutate ordinary
   t.after(() => vite.close())
   const view = await vite.ssrLoadModule('/src/utils/memberView.ts')
   const { api, userApi } = await vite.ssrLoadModule('/src/api/client.ts')
+  const { pointsAPI } = await vite.ssrLoadModule('/src/api/points.ts')
   const { useUserAuthStore } = await vite.ssrLoadModule('/src/stores/userAuth.ts')
   const { useCartStore } = await vite.ssrLoadModule('/src/stores/cart.ts')
   const renderer = createRenderer({
@@ -111,13 +112,25 @@ test('storefront sessions use only the selected member and never mutate ordinary
   await api.get('/lottery/entry', { headers: { authorization: 'Bearer test-admin' } })
   await api.get('/public/config')
   assert.deepEqual(calls.slice(-3).map(c => c.auth), ['Bearer mv1_test', 'Bearer mv1_test', null])
+  await pointsAPI.summary(auth.token)
+  await pointsAPI.cards(auth.token, 1, 10)
+  await pointsAPI.ledger(auth.token, 2, 10)
+  assert.deepEqual(calls.slice(-3), [
+    '/api/v1/points', '/api/v1/points/redemptions?page=1&page_size=10', '/api/v1/points/ledger?page=2&page_size=10',
+  ].map(url => ({ url, method: 'GET', auth: 'Bearer mv1_test' })))
   const count = calls.length
+  assert.throws(() => pointsAPI.summary(''))
+  assert.throws(() => pointsAPI.summary('test-shopper'))
+  assert.throws(() => pointsAPI.cards('test-admin', 1, 10))
+  assert.throws(() => pointsAPI.checkin(auth.token))
+  assert.throws(() => pointsAPI.redeem(auth.token, 1, { quantity: 1, version: 3, request_id: 'test' }))
+  assert.throws(() => pointsAPI.reveal(auth.token, 1))
   await assert.rejects(userApi.put('/me/profile', {}), { status: 403 })
   await assert.rejects(api.post('/auth/login', {}), { status: 403 })
   await assert.rejects(api.get('/admin/users'), { status: 403 })
   await assert.rejects(userApi.get('/orders/1/download', { blob: true }), { status: 403 })
   assert.equal(calls.length, count)
-  for (const route of ['personal-center', 'personal-center-orders', 'order-detail', 'personal-center-group-buys', 'cart']) {
+  for (const route of ['personal-center', 'personal-center-orders', 'order-detail', 'personal-center-group-buys', 'cart', 'personal-center-points', 'points-preview']) {
     assert.equal(view.memberViewRouteAllowed(route), true)
   }
   for (const route of ['checkout', 'user-login', 'admin-user-view', 'personal-center-security', 'payment', 'virtual-cards']) {
@@ -132,6 +145,7 @@ test('storefront sessions use only the selected member and never mutate ordinary
   assert.equal(cart.totalItems, 0)
   assert.doesNotMatch(tab.snapshot(), /mv1_test/)
   assert.equal(view.currentUserToken(), null)
+  assert.throws(() => pointsAPI.ledger('mv1_test', 1, 10))
   assert.equal(local.snapshot(), ordinary)
   await view.initMemberView('/api/v1')
   assert.equal(view.isMemberView(), true)

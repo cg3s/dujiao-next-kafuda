@@ -68,21 +68,25 @@ interface Page<T> { items: T[]; total: number }
 const privateOptions = { sensitiveBody: true, silentBusinessError: true }
 const data = async <T>(request: Promise<{ data: { data: T } }>): Promise<T> => (await request).data.data
 const member = (token: string) => {
-  if (!token || isMemberView() || token !== currentUserToken()) throw new Error('Inactive points session')
+  if (!token || token !== currentUserToken()) throw new Error('Inactive points session')
   return { ...privateOptions, authToken: token }
+}
+const owner = (token: string) => {
+  if (isMemberView()) throw new Error('Read-only points session')
+  return member(token)
 }
 
 export const pointsAPI = {
-  summary: (token: string) => data<PointsSummary>(token
+  summary: (token: string) => data<PointsSummary>(token || isMemberView()
     ? userApi.get('/points', member(token))
     : api.get('/public/points', privateOptions)),
   cards: (token: string, page: number, page_size: number) =>
     data<Page<PointsCard>>(userApi.get('/points/redemptions', { ...member(token), params: { page, page_size } })),
   ledger: (token: string, page: number, page_size: number) =>
     data<Page<PointsEntry>>(userApi.get('/points/ledger', { ...member(token), params: { page, page_size } })),
-  checkin: (token: string) => data<CheckinResult>(userApi.post('/points/checkin', {}, member(token))),
+  checkin: (token: string) => data<CheckinResult>(userApi.post('/points/checkin', {}, owner(token))),
   redeem: (token: string, id: number, request: RedemptionRequest) =>
-    data<RedemptionResult>(userApi.post(`/points/campaigns/${id}/redeem`, request, member(token))),
+    data<RedemptionResult>(userApi.post(`/points/campaigns/${id}/redeem`, request, owner(token))),
   reveal: (token: string, id: number) =>
-    data<{ code: string }>(userApi.post(`/points/redemptions/${id}/reveal`, {}, member(token))),
+    data<{ code: string }>(userApi.post(`/points/redemptions/${id}/reveal`, {}, owner(token))),
 }

@@ -18,8 +18,12 @@ import (
 
 type Handler struct{ Service *application.Service }
 
-func private(c *gin.Context) {
+func noStore(c *gin.Context) {
 	c.Header("Cache-Control", "private, no-store")
+}
+
+func private(c *gin.Context) {
+	noStore(c)
 	if c.GetBool("storefront_session") {
 		ginutil.RespondError(c, response.CodeForbidden, "error.forbidden", nil)
 		c.Abort()
@@ -30,16 +34,20 @@ func private(c *gin.Context) {
 
 func (h *Handler) Storefront(pub, read, write gin.IRoutes) {
 	pub.GET("/points", private, func(c *gin.Context) { data, err := h.Service.Overview(0); respond(c, data, err) })
-	read.GET("/points", private, func(c *gin.Context) {
+	read.GET("/points", noStore, func(c *gin.Context) {
 		uid, ok := member(c)
 		if !ok {
 			return
 		}
-		data, err := h.Service.Overview(uid)
+		overview := h.Service.Overview
+		if c.GetBool("storefront_session") {
+			overview = h.Service.OverviewReadOnly
+		}
+		data, err := overview(uid)
 		respond(c, data, err)
 	})
-	read.GET("/points/ledger", private, h.history("ledger", false))
-	read.GET("/points/redemptions", private, h.history("redemptions", false))
+	read.GET("/points/ledger", noStore, h.history("ledger", false))
+	read.GET("/points/redemptions", noStore, h.history("redemptions", false))
 	write.POST("/points/checkin", private, func(c *gin.Context) {
 		uid, ok := member(c)
 		if !ok {
@@ -231,11 +239,19 @@ func (h *Handler) history(kind string, admin bool) gin.HandlerFunc {
 		case "redemptions":
 			rows, total, err = h.Service.Redemptions(f)
 		case "ledger":
+			readOnly := c.GetBool("storefront_session")
+			ledger := h.Service.Ledger
+			if readOnly {
+				ledger = h.Service.LedgerReadOnly
+			}
 			var entries []domain.Entry
-			entries, total, err = h.Service.Ledger(f)
+			entries, total, err = ledger(f)
 			if !admin {
 				for i := range entries {
 					entries[i].AdminID = 0
+					if readOnly {
+						entries[i].SourceID = 0
+					}
 				}
 			}
 			rows = entries

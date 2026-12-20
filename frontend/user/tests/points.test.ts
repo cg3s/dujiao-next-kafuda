@@ -50,6 +50,13 @@ test('each campaign card keeps its own stock, limit and redemption target as the
   assert.equal(campaignOffer(offer, { balance: 101, verified: false }, false).action, 'verifyAction')
 })
 
+test('read-only member view preserves campaign state but only permits opening redemption history', () => {
+  const view = (claimed: number, verified = true) => campaignOffer({ ...offer, claimed }, { balance: 800, verified }, false, true)
+  assert.deepEqual([view(0), view(2), view(0, false), view(5)].map(c => [c.action, c.canAct]), [
+    ['redeem', false], ['again', false], ['verifyAction', false], ['viewAll', true],
+  ])
+})
+
 test('each campaign uses its own uploaded image and a refreshed campaign can replace or clear it', () => {
   const first = { ...offer, image_url: '/uploads/points/2026/12/one.png' }
   const second = { ...offer, id: 2, image_url: '/uploads/points/会员卡.2.webp' }

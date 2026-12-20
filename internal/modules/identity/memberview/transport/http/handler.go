@@ -54,6 +54,7 @@ func allowedRead(path string) bool {
 		"/api/v1/orders", "/api/v1/orders/stats", "/api/v1/orders/:order_no", "/api/v1/orders/:order_no/direct-status",
 		"/api/v1/orders/:order_no/hosted-recharge/status", "/api/v1/orders/:order_no/reviews", "/api/v1/orders/:order_no/tickets",
 		"/api/v1/group-buys", "/api/v1/group-buys/:id", "/api/v1/group-buys/preferences", "/api/v1/group-buys/eligibility",
+		"/api/v1/points", "/api/v1/points/ledger", "/api/v1/points/redemptions",
 		"/api/v1/tickets", "/api/v1/wallet", "/api/v1/wallet/transactions", "/api/v1/wallet/recharges", "/api/v1/wallet/recharges/stats",
 		"/api/v1/coupons/mine", "/api/v1/vcards/visibility", "/api/v1/lottery/entry", "/api/v1/lottery/campaigns/:id",
 		"/api/v1/lottery/records", "/api/v1/lottery/grants", "/api/v1/affiliate/dashboard", "/api/v1/affiliate/products/:id/rates",

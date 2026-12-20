@@ -415,12 +415,8 @@ func TestPointsAdminChangesApplyToRemainingAllowance(t *testing.T) {
 	}
 }
 
-func TestPointsBuyerHTTP(t *testing.T) {
-	_, s, c := setupPoints(t)
-	_, err := s.Import(8, c.ID, []string{"CARD-PRIVATE-TEST"})
-	require.NoError(t, err)
-	r, err := s.Redeem(101, c.ID, purchase(1, "http-test", c.Version))
-	require.NoError(t, err)
+func pointsBuyerRequest(t *testing.T, s *application.Service) func(string, string, string, string) response.Response {
+	t.Helper()
 	h := pointshttp.Handler{Service: s}
 	router := gin.New()
 	user := router.Group("", func(c *gin.Context) {
@@ -435,7 +431,8 @@ func TestPointsBuyerHTTP(t *testing.T) {
 		}
 	})
 	h.Storefront(router.Group("/public"), user, user)
-	call := func(who, method, uri, body string) response.Response {
+	return func(who, method, uri, body string) response.Response {
+		t.Helper()
 		req := httptest.NewRequest(method, uri, strings.NewReader(body))
 		req.Header.Set("Mock", who)
 		req.Header.Set("Content-Type", "application/json")
@@ -449,6 +446,62 @@ func TestPointsBuyerHTTP(t *testing.T) {
 		}
 		return result
 	}
+}
+
+func TestPointsStorefrontSessionReadsOnlySettledMemberData(t *testing.T) {
+	db, s, c := setupPoints(t)
+	_, err := s.Import(8, c.ID, []string{"CARD-PRIVATE-TEST"})
+	require.NoError(t, err)
+	r, err := s.Redeem(101, c.ID, purchase(1, "view-test", c.Version))
+	require.NoError(t, err)
+	// This payment is eligible but has not yet been processed by the points worker.
+	payment(t, db, 7, time.Now(), 19800, 0)
+	call := pointsBuyerRequest(t, s)
+	read := func(uri string) map[string]any {
+		t.Helper()
+		res := call("admin-view", http.MethodGet, uri+"?user_id=102", "")
+		require.Zero(t, res.StatusCode)
+		return res.Data.(map[string]any)
+	}
+	view := read("/points")
+	require.EqualValues(t, r.Balance, view["balance"])
+	require.True(t, view["has_history"].(bool))
+	require.False(t, view["checked_in"].(bool))
+	require.EqualValues(t, 1, view["campaigns"].([]any)[0].(map[string]any)["claimed"])
+	cards := read("/points/redemptions")
+	require.EqualValues(t, 1, cards["total"])
+	card := cards["items"].([]any)[0].(map[string]any)
+	require.EqualValues(t, r.CardIDs[0], card["id"])
+	require.NotContains(t, card, "code")
+	require.NotContains(t, card, "ciphertext")
+	require.EqualValues(t, 2, read("/points/ledger")["total"])
+	require.Equal(t, 403, call("admin-view", http.MethodPost, fmt.Sprintf("/points/campaigns/%d/redeem", c.ID),
+		`{"quantity":1,"version":1,"request_id":"view-only"}`).StatusCode)
+	var allocations int64
+	require.NoError(t, db.Model(&domain.Allocation{}).Count(&allocations).Error)
+	require.Zero(t, allocations)
+
+	// The member still gets the order and first-order rewards on their own visit.
+	member := call("owner", http.MethodGet, "/points", "").Data.(map[string]any)
+	require.EqualValues(t, r.Balance+29, member["balance"])
+	require.Equal(t, member, read("/points"))
+	entries := read("/points/ledger")["items"].([]any)
+	require.Len(t, entries, 4)
+	for _, row := range entries {
+		entry := row.(map[string]any)
+		require.EqualValues(t, 101, entry["user_id"])
+		require.NotContains(t, entry, "admin_id")
+		require.NotContains(t, entry, "source_id")
+	}
+}
+
+func TestPointsBuyerHTTP(t *testing.T) {
+	_, s, c := setupPoints(t)
+	_, err := s.Import(8, c.ID, []string{"CARD-PRIVATE-TEST"})
+	require.NoError(t, err)
+	r, err := s.Redeem(101, c.ID, purchase(1, "http-test", c.Version))
+	require.NoError(t, err)
+	call := pointsBuyerRequest(t, s)
 	uri := fmt.Sprintf("/points/redemptions/%d/reveal", r.CardIDs[0])
 	require.Equal(t, 401, call("", http.MethodPost, uri, "{}").StatusCode)
 	require.Equal(t, 403, call("admin-view", http.MethodPost, uri, "{}").StatusCode)

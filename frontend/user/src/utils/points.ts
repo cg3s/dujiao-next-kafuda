@@ -58,7 +58,7 @@ export function redemptionLimit(campaign: PointsCampaign, balance: number) {
 }
 
 // Keep each button, stock bar and redemption tied to the same campaign snapshot.
-export function campaignOffer(campaign: PointsCampaign, viewer: Pick<PointsSummary, 'verified' | 'balance'>, preview: boolean) {
+export function campaignOffer(campaign: PointsCampaign, viewer: Pick<PointsSummary, 'verified' | 'balance'>, preview: boolean, readOnly = false) {
   const { claimed, status, total_stock, remaining_stock } = campaign
   const stock = total_stock > 0 ? Math.min(100, Math.max(0, remaining_stock / total_stock * 100)) : 0
   const limit = redemptionLimit(campaign, viewer.balance ?? 0)
@@ -70,7 +70,7 @@ export function campaignOffer(campaign: PointsCampaign, viewer: Pick<PointsSumma
   else if (!viewer.verified) action = 'verifyAction'
   else if (!limit) action = 'insufficient'
   else action = claimed ? 'again' : 'redeem'
-  const canAct = ['redeem', 'again', 'viewAll', 'login', 'verifyAction'].includes(action)
+  const canAct = action === 'viewAll' || (!readOnly && ['redeem', 'again', 'login', 'verifyAction'].includes(action))
   return { campaign, action, canAct, stock, image: uploadedImagePath(campaign.image_url) }
 }
 

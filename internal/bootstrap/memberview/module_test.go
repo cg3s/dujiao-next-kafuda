@@ -76,6 +76,13 @@ func TestStorefrontSession(t *testing.T) {
 	}
 	member.GET("/orders/:order_no", check)
 	member.GET("/group-buys/eligibility", check)
+	member.GET("/points", check)
+	member.GET("/points/ledger", check)
+	member.GET("/points/redemptions", check)
+	member.GET("/points/redemptions/:id/reveal", check)
+	member.POST("/points/checkin", check)
+	member.POST("/points/campaigns/:id/redeem", check)
+	member.POST("/points/redemptions/:id/reveal", check)
 	member.GET("/orders/:order_no/fulfillment/download", check)
 	member.GET("/future-private-route", check)
 	member.POST("/orders", check)
@@ -129,9 +136,14 @@ func TestStorefrontSession(t *testing.T) {
 	require.Contains(t, profile.Body.String(), "member@example.test")
 	require.NotContains(t, profile.Body.String(), "hidden-credential")
 	require.Contains(t, profile.Header().Get("Cache-Control"), "no-store")
-	for _, path := range []string{"/group-buys/eligibility", "/orders/abc"} {
+	for _, path := range []string{"/group-buys/eligibility", "/orders/abc", "/points", "/points/ledger?user_id=7", "/points/redemptions"} {
 		require.JSONEq(t, `{"member":23,"view":true}`, request("GET", path, token).Body.String())
 	}
+	for _, path := range []string{"/points/checkin", "/points/campaigns/1/redeem", "/points/redemptions/1/reveal"} {
+		require.Equal(t, 403, request("POST", path, token).Code, path)
+	}
+	require.Equal(t, 403, request("GET", "/points/redemptions/1/reveal", token).Code)
+	require.Equal(t, 403, request("GET", "/points?tenant=reseller", token).Code)
 	for _, pair := range [][2]string{{"POST", "/orders"}, {"PUT", "/me"}, {"DELETE", "/cart"}, {"GET", "/orders/abc/fulfillment/download"}, {"GET", "/future-private-route"}, {"GET", "/me?tenant=reseller"}} {
 		require.Equal(t, 403, request(pair[0], pair[1], token).Code, pair)
 	}
@@ -139,6 +151,7 @@ func TestStorefrontSession(t *testing.T) {
 	require.Equal(t, 403, request("DELETE", end, userToken).Code)
 	require.Equal(t, 200, request("DELETE", end, token).Code)
 	require.Equal(t, 401, request("GET", "/me", token).Code)
+	require.Equal(t, 401, request("GET", "/points", token).Code)
 	var logs []audit.AuthzAuditLog
 	require.NoError(t, db.Order("id").Find(&logs).Error)
 	require.Len(t, logs, 2)

@@ -80,6 +80,15 @@ type Overview struct {
 }
 
 func (s *Service) Overview(uid uint) (Overview, error) {
+	return s.overview(uid, true)
+}
+
+// OverviewReadOnly shows settled points without applying pending rewards or refunds.
+func (s *Service) OverviewReadOnly(uid uint) (Overview, error) {
+	return s.overview(uid, false)
+}
+
+func (s *Service) overview(uid uint, reconcile bool) (Overview, error) {
 	out := Overview{Campaigns: []Campaign{}, EarningRules: domain.Rules{}}
 	cfg, err := s.store.Settings()
 	if err != nil {
@@ -95,10 +104,12 @@ func (s *Service) Overview(uid uint) (Overview, error) {
 			}
 		}
 	}
-	if uid != 0 {
+	if uid != 0 && reconcile {
 		if err := s.Reconcile(uid, nil); err != nil {
 			return out, err
 		}
+	}
+	if uid != 0 {
 		a, verified, err := s.store.Account(uid)
 		if err != nil {
 			return out, err
@@ -454,6 +465,14 @@ func (s *Service) Ledger(f contract.Filter) ([]domain.Entry, int64, error) {
 		if err := s.Reconcile(f.UserID, nil); err != nil {
 			return nil, 0, err
 		}
+	}
+	return s.store.Ledger(f)
+}
+
+// LedgerReadOnly only reads the viewed member's existing entries.
+func (s *Service) LedgerReadOnly(f contract.Filter) ([]domain.Entry, int64, error) {
+	if f.UserID == 0 {
+		return nil, 0, contract.ErrInvalid
 	}
 	return s.store.Ledger(f)
 }
