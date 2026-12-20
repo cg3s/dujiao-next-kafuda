@@ -56,6 +56,23 @@ export function redemptionLimit(campaign: PointsCampaign, balance: number) {
   return Number.isSafeInteger(max) && max > 0 ? max : 0
 }
 
+// Keep each button, stock bar and redemption tied to the same campaign snapshot.
+export function campaignOffer(campaign: PointsCampaign, viewer: Pick<PointsSummary, 'verified' | 'balance'>, preview: boolean) {
+  const { claimed, status, total_stock, remaining_stock } = campaign
+  const stock = total_stock > 0 ? Math.min(100, Math.max(0, remaining_stock / total_stock * 100)) : 0
+  const limit = redemptionLimit(campaign, viewer.balance ?? 0)
+  let action: string
+  if (!preview && claimed && !limit) action = 'viewAll'
+  else if (status !== 'active') action = status
+  else if (!remaining_stock) action = 'sold_out'
+  else if (preview) action = 'login'
+  else if (!viewer.verified) action = 'verifyAction'
+  else if (!limit) action = 'insufficient'
+  else action = claimed ? 'again' : 'redeem'
+  const canAct = ['redeem', 'again', 'viewAll', 'login', 'verifyAction'].includes(action)
+  return { campaign, action, canAct, stock }
+}
+
 export function pointsPeriod(campaign: PointsCampaign, locale: string) {
   const start = Date.parse(campaign.starts_at)
   const end = Date.parse(campaign.ends_at)

@@ -4,7 +4,7 @@ import test from 'node:test'
 import { createServer } from 'vite'
 import type { EarningKind, PointsCampaign, PointsSummary } from '../src/api/points.ts'
 import { registrationRedirect } from '../src/utils/authEndpoints.ts'
-import { bonusMethods, earningRules, pointsName, pointsPeriod, pointsRequestId, pointsVisible, redemptionLimit, registrationBonus } from '../src/utils/points.ts'
+import { bonusMethods, campaignOffer, earningRules, pointsName, pointsPeriod, pointsRequestId, pointsVisible, redemptionLimit, registrationBonus } from '../src/utils/points.ts'
 
 const offer: PointsCampaign = {
   id: 1, name: { 'zh-CN': '充值卡', 'en-US': 'Card' },
@@ -28,6 +28,26 @@ test('account limits accumulate within the campaign and reset for another campai
   }
   assert.equal(redemptionLimit({ ...offer, enabled: false }, 800), 0)
   assert.equal(redemptionLimit({ ...offer, cost: 0 }, 800), 0)
+})
+
+test('each campaign card keeps its own stock, limit and redemption target as the balance changes', () => {
+  const campaigns: PointsCampaign[] = [
+    { ...offer, claimed: 0 },
+    { ...offer, id: 4, version: 17, cost: 60, remaining_stock: 5 },
+    { ...offer, id: 5, status: 'upcoming', claimed: 0, total_stock: 0, remaining_stock: 0 },
+    { ...offer, id: 6, status: 'sold_out', claimed: 0, remaining_stock: 0 },
+    { ...offer, id: 7, claimed: 5 },
+  ]
+  const cards = (balance: number) => campaigns.map(c => campaignOffer(c, { balance, verified: true }, false))
+  const initial = cards(101)
+  assert.deepEqual(initial.map(c => [c.action, c.canAct, c.stock]), [
+    ['redeem', true, 80], ['again', true, 10], ['upcoming', false, 0], ['sold_out', false, 0], ['viewAll', true, 80],
+  ])
+  assert.equal(initial[1]?.campaign.id, 4)
+  assert.equal(initial[1]?.campaign.version, 17)
+  assert.deepEqual(cards(41).slice(0, 2).map(c => c.action), ['insufficient', 'viewAll'])
+  assert.equal(campaignOffer(offer, {}, true).action, 'login')
+  assert.equal(campaignOffer(offer, { balance: 101, verified: false }, false).action, 'verifyAction')
 })
 
 test('hidden campaigns preserve member history but never advertise an ineligible signup bonus', () => {

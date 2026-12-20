@@ -10,7 +10,7 @@ import { pointsKey, usePointsSummary } from '@/composables/usePointsSummary'
 import { toast } from '@/composables/useToast'
 import { useUserAuthStore } from '@/stores/userAuth'
 import { currentUserToken } from '@/utils/memberView'
-import { earningRules, pointsName, pointsPeriod, redemptionLimit } from '@/utils/points'
+import { campaignOffer, earningRules, pointsName, pointsPeriod } from '@/utils/points'
 import PointsHistory from '@/components/points/PointsHistory.vue'
 import PointsRules from '@/components/points/PointsRules.vue'
 import PointsRedeem from '@/components/points/PointsRedeem.vue'
@@ -30,27 +30,12 @@ const checkin = computed(() => !props.preview && summary.value?.verified
 const checking = ref(false)
 const tabs = ['shop', 'cards', 'ledger'] as const
 const tab = ref<typeof tabs[number]>('shop')
-const chosen = ref<number>()
 const balance = computed(() => summary.value?.balance ?? 0)
-const offers = computed(() => summary.value?.enabled ? summary.value.campaigns || [] : [])
-const campaign = computed(() => offers.value.find(c => c.id === chosen.value)
-  ?? offers.value.find(c => c.status === 'active') ?? offers.value[0])
-const stock = computed(() => {
-  const c = campaign.value
-  return c && c.total_stock > 0 ? Math.min(100, Math.max(0, c.remaining_stock / c.total_stock * 100)) : 0
+const offers = computed(() => {
+  const data = summary.value
+  if (!data?.enabled) return []
+  return data.campaigns.map(campaign => campaignOffer(campaign, data, !!props.preview))
 })
-const action = computed(() => {
-  const c = campaign.value
-  if (!c) return ''
-  if (!props.preview && c.claimed && !redemptionLimit(c, balance.value)) return 'viewAll'
-  if (c.status !== 'active') return c.status
-  if (!c.remaining_stock) return 'sold_out'
-  if (props.preview) return 'login'
-  if (!summary.value?.verified) return 'verifyAction'
-  if (!redemptionLimit(c, balance.value)) return 'insufficient'
-  return c.claimed ? 'again' : 'redeem'
-})
-const canAct = computed(() => !failed.value && ['redeem', 'again', 'viewAll', 'login', 'verifyAction'].includes(action.value))
 const modal = shallowRef<'rules' | { card: PointsCard } | { campaign: PointsCampaign; balance: number }>()
 const locked = ref(false)
 const memberLogin = { path: '/auth/login', query: { redirect: '/me/points' } }
@@ -66,16 +51,13 @@ function selectTab(next: typeof tab.value) {
   void refresh()
 }
 
-function act() {
-  if (!canAct.value) return
-  if (action.value === 'viewAll') return selectTab('cards')
-  if (action.value === 'verifyAction') return void router.push('/me/security')
-  if (props.preview) return void router.push(memberLogin)
-  const offer = campaign.value
-  if (offer && redemptionLimit(offer, balance.value)) {
-    // Keep the quote the customer actually confirmed, even if the catalog refreshes.
-    modal.value = { campaign: offer, balance: balance.value }
-  }
+function act(offer: ReturnType<typeof campaignOffer>) {
+  if (failed.value || !offer.canAct) return
+  if (offer.action === 'viewAll') return selectTab('cards')
+  if (offer.action === 'verifyAction') return void router.push('/me/security')
+  if (offer.action === 'login') return void router.push(memberLogin)
+  // Keep the quote the customer actually confirmed, even if the catalog refreshes.
+  modal.value = { campaign: offer.campaign, balance: balance.value }
 }
 
 function close() {
@@ -113,7 +95,6 @@ watch(() => auth.token, () => {
   locked.value = false
   modal.value = undefined
   tab.value = 'shop'
-  chosen.value = undefined
 }, { flush: 'sync' })
 
 // Recheck the server's daily allowance at midnight UTC+8 if this tab stays open.
@@ -142,7 +123,7 @@ onScopeDispose(() => document.removeEventListener('visibilitychange', resume))
 </script>
 
 <template>
-  <section ref="panel" class="@container min-w-0 scroll-mt-20 text-foreground" :class="{ 'mx-auto max-w-4xl px-4 pt-24 pb-16': preview }">
+  <section ref="panel" class="@container min-w-0 scroll-mt-20 text-foreground" :class="{ 'mx-auto w-full max-w-4xl px-4 pt-24 pb-16': preview }">
     <header class="mb-4 flex flex-wrap items-center justify-between gap-2">
       <h2 class="text-[22px] font-bold tracking-tight">{{ t('points.title') }}</h2>
       <button v-if="visible" type="button" class="flex min-h-11 items-center gap-1.5 text-sm font-medium text-ink-secondary hover:text-foreground"
@@ -201,53 +182,55 @@ onScopeDispose(() => document.removeEventListener('visibilitychange', resume))
       </nav>
 
       <template v-if="tab === 'shop'">
-        <select v-if="offers.length > 1" :value="campaign?.id" :aria-label="t('points.choose')" class="mb-4 min-h-11 w-full truncate rounded-xl border bg-card px-3 text-sm"
-          @change="chosen = Number(($event.target as HTMLSelectElement).value)">
-          <option v-for="item in offers" :key="item.id" :value="item.id">{{ pointsName(item.name, locale) }} · {{ t('points.' + item.status) }}</option>
-        </select>
-        <article v-if="campaign" class="grid overflow-hidden rounded-[20px] border bg-card shadow-sm @[600px]:grid-cols-[36%_minmax(0,1fr)]">
-          <div class="grid place-items-center bg-gradient-to-br from-[#f1f5ff] to-[#dee7ff] px-2 py-1 dark:from-[#1e2949] dark:to-[#303965]">
-            <img :src="gift" alt="" class="h-36 w-[96%] max-w-[300px] object-contain @[600px]:h-auto" />
-          </div>
-          <div class="min-w-0 space-y-4 p-4 @[600px]:p-6">
-            <div class="space-y-2.5">
-              <div class="flex flex-wrap items-center gap-2.5">
-                <h3 class="break-words text-lg font-bold [overflow-wrap:anywhere] @xl:text-xl">{{ pointsName(campaign.name, locale) }}</h3>
-                <span class="rounded-full px-2.5 py-1 text-xs font-semibold"
-                  :class="campaign.status === 'active' ? 'bg-[#e5f7ef] text-[#157456] dark:bg-[#163c34] dark:text-[#8ce8be]' : 'bg-secondary text-ink-secondary'">
-                  {{ t('points.' + campaign.status) }}
-                </span>
+        <div v-if="offers.length" class="grid gap-4 @[720px]:gap-5" :class="{ '@[720px]:grid-cols-2': offers.length > 1 }">
+          <article v-for="offer in offers" :key="offer.campaign.id" :aria-labelledby="'points-offer-' + offer.campaign.id"
+            class="@container flex min-w-0 flex-col rounded-[20px] border bg-card p-4 shadow-sm @sm:p-5">
+            <header class="flex flex-1 items-start gap-3 @md:gap-4">
+              <div class="grid h-14 w-16 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-[#f1f5ff] to-[#dee7ff] dark:from-[#1e2949] dark:to-[#303965] @sm:h-16 @sm:w-20">
+                <img :src="gift" alt="" class="w-full scale-110" />
               </div>
-              <p class="flex items-center gap-1.5 text-xs text-ink-secondary @lg:text-sm">
-                <CalendarDays class="size-4 shrink-0" aria-hidden="true" />{{ pointsPeriod(campaign, locale) }}
-              </p>
-              <p class="text-sm font-medium">{{ t('points.quota', { n: campaign.per_user_limit }) }}</p>
-            </div>
-            <div class="space-y-2">
-              <div class="flex flex-wrap justify-between gap-x-3 gap-y-1 text-xs text-ink-secondary tabular-nums @lg:text-sm">
-                <span v-if="!preview">{{ t('points.claimed', { n: campaign.claimed, max: campaign.per_user_limit }) }}</span>
-                <span>{{ t('points.stock', { remaining: campaign.remaining_stock, total: campaign.total_stock }) }}</span>
+              <div class="my-auto min-w-0 space-y-2">
+                <h3 :id="'points-offer-' + offer.campaign.id" class="text-base leading-snug font-bold text-balance [overflow-wrap:anywhere] @sm:text-lg">
+                  {{ pointsName(offer.campaign.name, locale) }}
+                </h3>
+                <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs @sm:gap-x-3">
+                  <span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-semibold"
+                    :class="offer.campaign.status === 'active' ? 'bg-[#e5f7ef] text-[#157456] dark:bg-[#163c34] dark:text-[#8ce8be]' : 'bg-secondary text-ink-secondary'">
+                    <span aria-hidden="true" class="size-1.5 rounded-full bg-current"></span>
+                    {{ t('points.' + offer.campaign.status) }}
+                  </span>
+                  <span class="inline-flex items-center gap-1.5 text-ink-secondary">
+                    <CalendarDays class="hidden size-3.5 shrink-0 @sm:block" aria-hidden="true" />{{ pointsPeriod(offer.campaign, locale) }}
+                  </span>
+                </div>
+              </div>
+            </header>
+            <div class="mt-5 space-y-2">
+              <div class="flex flex-wrap justify-between gap-x-3 gap-y-1 text-xs text-ink-secondary tabular-nums @sm:text-sm">
+                <span v-if="preview">{{ t('points.quota', { n: offer.campaign.per_user_limit }) }}</span>
+                <span v-else>{{ t('points.claimed', { n: offer.campaign.claimed, max: offer.campaign.per_user_limit }) }}</span>
+                <span>{{ t('points.stock', { remaining: offer.campaign.remaining_stock, total: offer.campaign.total_stock }) }}</span>
               </div>
               <div class="h-1.5 overflow-hidden rounded-full bg-secondary" aria-hidden="true">
-                <div class="h-full rounded-full bg-gradient-to-r from-[#365be5] to-[#91a3ff]" :style="{ width: stock + '%' }" />
+                <div class="h-full rounded-full bg-gradient-to-r from-[#365be5] to-[#91a3ff]" :style="{ width: offer.stock + '%' }" />
               </div>
             </div>
-            <div class="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+            <footer class="mt-4 flex flex-wrap items-center justify-between gap-2 border-t pt-4">
               <i18n-t keypath="points.unit" scope="global" tag="span" class="text-sm font-semibold text-[#3855ce] dark:text-[#a9bcff]">
-                <template #n><strong class="text-[28px] tracking-tight tabular-nums">{{ campaign.cost }}</strong></template>
+                <template #n><strong class="text-2xl tracking-tight tabular-nums @sm:text-[28px]">{{ offer.campaign.cost.toLocaleString(locale) }}</strong></template>
               </i18n-t>
-              <button type="button" class="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-[#3957d5] px-5 text-sm font-bold text-white transition-colors enabled:hover:bg-[#2847bc] disabled:bg-secondary disabled:text-ink-secondary"
-                :disabled="!canAct" @click="act">
-                {{ t('points.' + action) }}
-                <ArrowRight v-if="canAct" class="size-4" aria-hidden="true" />
+              <button type="button" class="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-[#3957d5] px-4 text-sm font-bold text-white transition-colors enabled:hover:bg-[#2847bc] disabled:bg-secondary disabled:text-ink-secondary @sm:px-5"
+                :aria-describedby="'points-offer-' + offer.campaign.id" :disabled="failed || !offer.canAct" @click="act(offer)">
+                {{ t('points.' + offer.action) }}
+                <ArrowRight v-if="offer.canAct && !failed" class="size-4" aria-hidden="true" />
               </button>
-            </div>
-          </div>
-        </article>
+            </footer>
+          </article>
+        </div>
         <div v-else class="grid justify-items-center gap-3 rounded-[18px] border bg-card py-8 text-sm">
           <Gift aria-hidden="true" class="size-8 text-[#657ee0]" />{{ t(summary.enabled ? 'points.empty' : 'points.disabled') }}
         </div>
-        <p class="mt-4 flex items-start gap-2 text-xs leading-relaxed text-ink-secondary @lg:text-sm">
+        <p v-if="offers.length" class="mt-4 flex items-start gap-2 text-xs leading-relaxed text-ink-secondary @lg:text-sm">
           <ShieldCheck class="mt-0.5 size-4 shrink-0" aria-hidden="true" />{{ t('points.keep') }}
         </p>
       </template>
