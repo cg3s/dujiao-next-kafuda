@@ -134,6 +134,11 @@ const router = createRouter({
         if (to.hash) {
             return { el: to.hash, top: 80 }
         }
+        // 移动端个人中心的双列菜单较高，切换栏目时直接定位到菜单下方的内容。
+        if (String(from.name).startsWith('personal-center') && String(to.name).startsWith('personal-center')
+            && window.matchMedia('(width < 64rem)').matches) {
+            return { el: '#personal-content', top: 96 }
+        }
         return { top: 0 }
     },
     routes: [

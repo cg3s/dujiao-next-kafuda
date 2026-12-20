@@ -41,47 +41,18 @@
         </div>
       </header>
 
-      <!-- 左侧开放式导航 + 右侧面板 -->
+      <!-- 个人中心导航 + 内容面板 -->
       <div class="lg:flex lg:items-start lg:gap-7">
         <aside class="mb-5 lg:sticky lg:top-[84px] lg:mb-0 lg:w-[224px] lg:shrink-0">
-          <div class="hidden flex-col gap-1 lg:flex">
-            <button
-              v-for="item in visibleSectionItems"
-              :key="item.key"
-              type="button"
-              class="flex h-10 w-full items-center gap-2.5 rounded-[10px] px-3 text-left text-[13.5px] transition-all focus-visible:outline-2 focus-visible:outline-primary"
-              :class="currentSection === item.key
-                ? 'bg-card font-semibold text-foreground shadow-xs ring-1 ring-border'
-                : 'font-medium text-muted-foreground hover:bg-secondary hover:text-foreground'"
-              :aria-current="currentSection === item.key ? 'page' : undefined"
-              @click="switchSection(item.key)"
-            >
-              <component :is="item.icon" class="h-4 w-4 shrink-0 opacity-75" />
-              <span class="truncate">{{ t(item.label) }}</span>
-              <span v-if="item.key === 'tickets' && tickets.unread" class="rounded-full bg-blue-600 px-1.5 text-[11px] text-white">{{ tickets.unread }}</span>
-            </button>
-          </div>
-
-          <!-- 移动端横向胶囊选项卡 -->
-          <div class="flex gap-1.5 overflow-x-auto pb-1 scrollbar-hide lg:hidden">
-            <button
-              v-for="item in visibleSectionItems"
-              :key="item.key"
-              type="button"
-              class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition-colors"
-              :class="currentSection === item.key
-                ? 'border-primary bg-primary text-primary-foreground'
-                : 'bg-card text-muted-foreground hover:text-foreground'"
-              @click="switchSection(item.key)"
-            >
-              <component :is="item.icon" class="h-3.5 w-3.5" />
-              <span>{{ t(item.label) }}</span>
-              <span v-if="item.key === 'tickets' && tickets.unread" class="rounded-full bg-blue-600 px-1.5 text-[11px] text-white">{{ tickets.unread }}</span>
-            </button>
-          </div>
+          <PersonalNavigation
+            :items="visibleSectionItems"
+            :current="currentSection"
+            :unread="tickets.unread"
+            @select="switchSection"
+          />
         </aside>
 
-        <section class="at-pc-panels min-w-0 flex-1 space-y-5">
+        <section id="personal-content" class="at-pc-panels min-w-0 flex-1 space-y-5">
           <Alert
             v-if="globalAlert"
             :variant="pageAlertVariant(globalAlert.level)"
@@ -334,6 +305,7 @@ import WalletPanel from '../../views/personal/WalletPanel.vue'
 import GiftCardPanel from '../../views/personal/GiftCardPanel.vue'
 import AffiliatePanel from '../../views/personal/AffiliatePanel.vue'
 import ApiPanel from '../../views/personal/ApiPanel.vue'
+import PersonalNavigation from '@/components/PersonalNavigation.vue'
 import { usePersonalCenter, type PersonalSection } from '../../composables/usePersonalCenter'
 
 const { t } = useI18n()
@@ -352,14 +324,6 @@ const {
 </script>
 
 <style scoped>
-.scrollbar-hide {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
-}
-.scrollbar-hide::-webkit-scrollbar {
-  display: none;
-}
-
 /* 共享个人中心子面板的卡片统一对齐 Prism 的 1px 细描边 + 16px 精准圆角 */
 .at-pc-panels :deep(.rounded-2xl.border.bg-card),
 .at-pc-panels :deep(.rounded-xl.border.bg-card.shadow) {

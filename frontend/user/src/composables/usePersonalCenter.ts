@@ -1,7 +1,7 @@
 import { computed, onMounted, ref, watch, type Component } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { Banknote, CreditCard, Building2, Home, ShoppingBag, Wallet, Gift, ShieldCheck, UserCircle, Megaphone, Key, MessagesSquare, UsersRound } from 'lucide-vue-next'
+import { Store, CreditCard, Building2, LayoutDashboard, ShoppingBag, Wallet, Gift, ShieldCheck, UserCircle, Megaphone, KeyRound, MessagesSquare, UsersRound } from 'lucide-vue-next'
 import { useTicketStore } from '../stores/ticket'
 import { orderStatusLabel, orderStatusVariant } from '../utils/status'
 import type { PageAlert } from '../utils/alerts'
@@ -18,6 +18,7 @@ export type PersonalSection = 'overview' | 'vcards' | 'enterprise' | 'profile' |
 
 export interface PersonalSectionItem {
   key: PersonalSection
+  group: 'overview' | 'services' | 'promotion' | 'account'
   label: string
   icon: Component
 }
@@ -38,19 +39,19 @@ export function usePersonalCenter(sectionGetter: () => PersonalSection) {
     if (visible === false && section === 'groupBuys') void router.replace('/me/orders')
   })
   const sectionItems: PersonalSectionItem[] = [
-    { key: 'overview', label: 'personalCenter.tabs.overview', icon: Home },
-    { key: 'enterprise', label: 'personalCenter.tabs.enterprise', icon: Building2 },
-    { key: 'orders', label: 'personalCenter.tabs.orders', icon: ShoppingBag },
-    { key: 'groupBuys', label: 'groupBuy.mine', icon: UsersRound },
-    { key: 'tickets', label: 'tickets.title', icon: MessagesSquare },
-    { key: 'wallet', label: 'personalCenter.tabs.wallet', icon: Wallet },
-    { key: 'vcards', label: 'vcard.title', icon: CreditCard },
-    { key: 'affiliate', label: 'personalCenter.tabs.affiliate', icon: Megaphone },
-    { key: 'reseller', label: 'personalCenter.tabs.reseller', icon: Banknote },
-    { key: 'giftCard', label: 'personalCenter.tabs.giftCard', icon: Gift },
-    { key: 'security', label: 'personalCenter.tabs.security', icon: ShieldCheck },
-    { key: 'api', label: 'personalCenter.tabs.api', icon: Key },
-    { key: 'profile', label: 'personalCenter.tabs.profile', icon: UserCircle },
+    { key: 'overview', group: 'overview', label: 'personalCenter.tabs.overview', icon: LayoutDashboard },
+    { key: 'orders', group: 'services', label: 'personalCenter.tabs.orders', icon: ShoppingBag },
+    { key: 'wallet', group: 'services', label: 'personalCenter.tabs.wallet', icon: Wallet },
+    { key: 'groupBuys', group: 'services', label: 'groupBuy.mine', icon: UsersRound },
+    { key: 'vcards', group: 'services', label: 'vcard.title', icon: CreditCard },
+    { key: 'tickets', group: 'services', label: 'tickets.title', icon: MessagesSquare },
+    { key: 'giftCard', group: 'services', label: 'personalCenter.tabs.giftCard', icon: Gift },
+    { key: 'affiliate', group: 'promotion', label: 'personalCenter.tabs.affiliate', icon: Megaphone },
+    { key: 'reseller', group: 'promotion', label: 'personalCenter.tabs.reseller', icon: Store },
+    { key: 'enterprise', group: 'account', label: 'personalCenter.tabs.enterprise', icon: Building2 },
+    { key: 'profile', group: 'account', label: 'personalCenter.tabs.profile', icon: UserCircle },
+    { key: 'security', group: 'account', label: 'personalCenter.tabs.security', icon: ShieldCheck },
+    { key: 'api', group: 'account', label: 'personalCenter.tabs.api', icon: KeyRound },
   ]
 
   const sectionRouteMap: Record<PersonalSection, string> = {

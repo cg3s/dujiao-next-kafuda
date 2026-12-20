@@ -23,27 +23,17 @@
 
     <div class="grid grid-cols-1 items-start gap-[22px] lg:grid-cols-[248px_1fr]">
       <!-- 侧栏 -->
-      <aside class="min-w-0 sticky top-[90px] max-[900px]:static">
-        <nav class="flex flex-col gap-0.5 rounded-xl border bg-card p-2.5 max-[900px]:flex-row max-[900px]:overflow-x-auto">
-          <button
-            v-for="item in visibleSectionItems"
-            :key="item.key"
-            type="button"
-            class="block w-full rounded-sm px-3.5 py-[11px] text-left text-[14.5px] font-semibold transition-colors max-[900px]:w-auto max-[900px]:shrink-0 max-[900px]:whitespace-nowrap"
-            :class="currentSection === item.key ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-secondary hover:text-foreground'"
-            @click="switchSection(item.key)"
-          >
-            <span class="flex items-center gap-[11px]">
-              <component :is="item.icon" class="h-[18px] w-[18px] flex-none" />
-              <span>{{ t(item.label) }}</span>
-              <span v-if="item.key === 'tickets' && tickets.unread" class="rounded-full bg-blue-600 px-1.5 text-[11px] text-white">{{ tickets.unread }}</span>
-            </span>
-          </button>
-        </nav>
+      <aside class="min-w-0 lg:sticky lg:top-[90px]">
+        <PersonalNavigation
+          :items="visibleSectionItems"
+          :current="currentSection"
+          :unread="tickets.unread"
+          @select="switchSection"
+        />
       </aside>
 
       <!-- 内容 -->
-      <section class="grid grid-cols-1 min-w-0 gap-[18px]">
+      <section id="personal-content" class="grid grid-cols-1 min-w-0 gap-[18px]">
         <div v-if="globalAlert" class="rounded-sm px-3.5 py-3 text-[13px] font-semibold" :class="globalAlert.level === 'error' ? 'bg-destructive/10 text-destructive' : (globalAlert.level === 'success' ? 'bg-[color:var(--teal-soft)] text-[color:var(--teal-strong)]' : 'bg-warning/10 text-warning')">
           {{ globalAlert.message }}
         </div>
@@ -245,6 +235,7 @@ import WalletPanel from '../../views/personal/WalletPanel.vue'
 import GiftCardPanel from '../../views/personal/GiftCardPanel.vue'
 import AffiliatePanel from '../../views/personal/AffiliatePanel.vue'
 import ApiPanel from '../../views/personal/ApiPanel.vue'
+import PersonalNavigation from '@/components/PersonalNavigation.vue'
 import { usePersonalCenter, type PersonalSection } from '../../composables/usePersonalCenter'
 
 const { t } = useI18n()

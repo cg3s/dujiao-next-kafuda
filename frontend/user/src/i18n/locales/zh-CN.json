@@ -893,6 +893,11 @@
   "personalCenter": {
     "title": "个人中心",
     "subtitle": "管理账号资料、安全设置与最近订单",
+    "navGroups": {
+      "services": "交易与服务",
+      "promotion": "推广与分销",
+      "account": "账户设置"
+    },
     "tabs": {
       "overview": "概览",
       "enterprise": "企业认证",

@@ -1107,6 +1107,11 @@
   "personalCenter": {
     "title": "Personal Center",
     "subtitle": "Manage profile, security settings and recent orders",
+    "navGroups": {
+      "services": "Orders & services",
+      "promotion": "Affiliates & resellers",
+      "account": "Account settings"
+    },
     "tabs": {
       "overview": "Overview",
       "enterprise": "Enterprise Perks",

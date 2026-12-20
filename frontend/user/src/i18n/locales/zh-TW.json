@@ -1107,6 +1107,11 @@
   "personalCenter": {
     "title": "個人中心",
     "subtitle": "管理帳號資料、安全設定與最近訂單",
+    "navGroups": {
+      "services": "交易與服務",
+      "promotion": "推廣與分銷",
+      "account": "帳號設定"
+    },
     "tabs": {
       "overview": "概覽",
       "enterprise": "企業認證",

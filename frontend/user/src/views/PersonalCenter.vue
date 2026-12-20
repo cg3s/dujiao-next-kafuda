@@ -32,50 +32,17 @@
       </header>
 
       <div class="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:gap-6">
-        <aside class="lg:col-span-3">
-          <div class="theme-float rounded-[22px] bg-card p-2 lg:sticky lg:top-24">
-            <div class="hidden flex-col gap-0.5 lg:flex">
-              <button
-                v-for="item in visibleSectionItems"
-                :key="item.key"
-                type="button"
-                @click="switchSection(item.key)"
-                class="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-primary"
-                :class="currentSection === item.key
-                  ? 'bg-foreground text-background'
-                  : 'text-muted-foreground hover:bg-secondary hover:text-foreground'"
-                :aria-current="currentSection === item.key ? 'page' : undefined"
-              >
-                <component :is="item.icon" class="h-4 w-4 shrink-0" />
-                <span class="truncate">{{ t(item.label) }}</span>
-                <span v-if="item.key === 'tickets' && tickets.unread" class="rounded-full bg-blue-600 px-1.5 text-[11px] text-white">{{ tickets.unread }}</span>
-              </button>
-            </div>
-
-            <div class="lg:hidden">
-              <div class="flex gap-1 overflow-x-auto scrollbar-hide">
-                <button
-                  v-for="item in visibleSectionItems"
-                  :key="item.key"
-                  type="button"
-                  @click="switchSection(item.key)"
-                  class="h-9 shrink-0 rounded-full px-3.5 text-[13px] font-semibold transition-colors"
-                  :class="currentSection === item.key
-                    ? 'bg-foreground text-background'
-                    : 'text-muted-foreground hover:bg-secondary hover:text-foreground'"
-                >
-                  <span class="flex items-center gap-1.5">
-                    <component :is="item.icon" class="h-3.5 w-3.5" />
-                    <span>{{ t(item.label) }}</span>
-                    <span v-if="item.key === 'tickets' && tickets.unread" class="rounded-full bg-blue-600 px-1.5 text-[11px] text-white">{{ tickets.unread }}</span>
-                  </span>
-                </button>
-              </div>
-            </div>
-          </div>
+        <aside class="min-w-0 lg:col-span-3">
+          <PersonalNavigation
+            class="lg:sticky lg:top-24"
+            :items="visibleSectionItems"
+            :current="currentSection"
+            :unread="tickets.unread"
+            @select="switchSection"
+          />
         </aside>
 
-        <section class="pc-panels space-y-5 lg:col-span-9">
+        <section id="personal-content" class="pc-panels space-y-5 lg:col-span-9">
           <Alert
             v-if="globalAlert"
             :variant="pageAlertVariant(globalAlert.level)"
@@ -336,6 +303,7 @@ import WalletPanel from './personal/WalletPanel.vue'
 import GiftCardPanel from './personal/GiftCardPanel.vue'
 import AffiliatePanel from './personal/AffiliatePanel.vue'
 import ApiPanel from './personal/ApiPanel.vue'
+import PersonalNavigation from '@/components/PersonalNavigation.vue'
 import { usePersonalCenter, type PersonalSection } from '../composables/usePersonalCenter'
 
 const { t } = useI18n()
