@@ -555,6 +555,26 @@ func TestGoogleRedirectExchangeClearsHandoffBeforeContextFailure(t *testing.T) {
 	}
 }
 
+func TestGooglePopupReturnsInviteTicketBeforeAccountCreation(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	service := &googleRedirectHandlerService{popupResult: &AuthLoginResult{InviteRequired: true, InviteTicket: "pending-signup"}}
+	router := gin.New()
+	router.POST("/auth/google/login", NewUserGoogleHandler(service, nil).UserGoogleLogin)
+	req := httptest.NewRequest(http.MethodPost, "/auth/google/login", strings.NewReader(`{"credential":"popup-credential"}`))
+	req.Header.Set("Content-Type", "application/json")
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, req)
+	var result response.Response
+	if err := json.Unmarshal(recorder.Body.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	data, ok := result.Data.(map[string]any)
+	if recorder.Code != http.StatusOK || result.StatusCode != 0 || !ok || data["invite_required"] != true ||
+		data["invite_ticket"] != "pending-signup" || data["token"] != nil || data["user"] != nil {
+		t.Fatalf("expected only an invitation challenge, got %s", recorder.Body.String())
+	}
+}
+
 func TestGoogleRedirectUnavailableDoesNotDisablePopupLogin(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	service := &googleRedirectHandlerService{

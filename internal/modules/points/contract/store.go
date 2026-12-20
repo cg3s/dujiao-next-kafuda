@@ -44,6 +44,11 @@ type Store interface {
 	Transaction(func(Store) error) error
 	Settings() (domain.Settings, error)
 	SaveSettings(*domain.Settings) error
+	Revisions() ([]domain.Revision, error)
+	Sources(kind string, uid, after uint, limit int, since time.Time) ([]Source, error)
+	Source(kind string, id uint) (Source, error)
+	Allocations(kinds []string, uid, after uint, limit int) ([]domain.Allocation, error)
+	SaveAllocation(*domain.Allocation) error
 	Campaigns(bool) ([]domain.Campaign, error)
 	Campaign(uint) (domain.Campaign, error)
 	SaveCampaign(*domain.Campaign) error

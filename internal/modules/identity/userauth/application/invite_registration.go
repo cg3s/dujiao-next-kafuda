@@ -198,7 +198,7 @@ func (s *Service) CompleteInviteRegistration(ctx context.Context, ticket, invite
 		if identity != nil || existing != nil {
 			return nil, ErrInviteTicketInvalid
 		}
-		return s.loginVerifiedTelegram(verified, inviteCode)
+		return s.loginVerifiedTelegram(ctx, verified, inviteCode)
 	default:
 		return nil, ErrInviteTicketInvalid
 	}

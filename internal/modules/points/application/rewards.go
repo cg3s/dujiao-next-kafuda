@@ -11,8 +11,8 @@ import (
 	"github.com/dujiao-next/internal/modules/points/domain"
 )
 
-// RewardVerifiedUser is a server-side hook invoked after actual main-site OTP
-// verification. EmailVerifiedAt alone is not proof of mail delivery.
+// RewardVerifiedUser is invoked after main-site mailbox verification or
+// registration via a verified provider. All methods share one welcome award.
 func (s *Service) RewardVerifiedUser(uid uint) error {
 	if uid == 0 {
 		return contract.ErrInvalid
@@ -48,7 +48,9 @@ func award(tx contract.Store, a *domain.Account, amount int64, kind string, admi
 	if amount < 1 || amount > 999999 {
 		return contract.ErrInvalid
 	}
-	a.Balance += amount
+	if err := changeBalance(a, amount); err != nil {
+		return err
+	}
 	a.Awarded = true
 	return tx.Record(a, &domain.Entry{UserID: a.UserID, EventKey: "welcome", Kind: kind, Amount: amount, Balance: a.Balance, AdminID: admin, CreatedAt: now})
 }

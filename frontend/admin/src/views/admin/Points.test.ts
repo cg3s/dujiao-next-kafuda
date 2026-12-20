@@ -1,9 +1,9 @@
 import { createApp, nextTick, type App } from 'vue'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { Campaign } from '@/api/points'
+import type { Campaign, EarningKey, EarningRules } from '@/api/points'
 import i18n from '@/i18n'
 import Points from './Points.vue'
-import { campaignDraft, campaignInput, parseCodes } from './points/form'
+import { campaignDraft, campaignInput, earningKeys, parseCodes, validRule } from './points/form'
 
 const { api, hasPermission, confirmAction } = vi.hoisted(() => ({
   api: { get: vi.fn(), post: vi.fn(), put: vi.fn() },
@@ -15,7 +15,10 @@ vi.mock('@/stores/auth', () => ({ useAdminAuthStore: () => ({ hasPermission }) }
 vi.mock('@/utils/notify', () => ({ notifySuccess: vi.fn(), notifyError: vi.fn() }))
 vi.mock('@/utils/confirm', () => ({ confirmAction }))
 
-const settings = { enabled: true, registration_enabled: true, registration_points: 100, version: 4 }
+const earning_rules = Object.fromEntries(earningKeys.map(key => [key, {
+  enabled: true, unit: ['order', 'recharge'].includes(key) ? 10 : 1, points: 1,
+}])) as EarningRules
+const settings = { enabled: true, registration_enabled: true, registration_points: 100, version: 4, earning_rules }
 function campaign(): Campaign {
   return {
     id: 7, version: 3, enabled: true, status: 'active',
@@ -39,6 +42,8 @@ async function mount() {
 }
 const button = (key: string) => [...document.querySelectorAll('button')].find(el =>
   el.textContent?.trim() === i18n.global.t('points.' + key))
+const form = (key: EarningKey) => host.querySelector<HTMLFormElement>('[data-rule=' + key + ']')!
+const save = (key: EarningKey) => form(key).querySelector<HTMLButtonElement>('button[type=submit]')!
 async function enter(selector: string, value: string) {
   const el = document.querySelector<HTMLInputElement | HTMLTextAreaElement>(selector)!
   el.value = value
@@ -108,6 +113,102 @@ it('respects read-only permissions for settings, campaign updates, imports and g
   expect(host.querySelector('[name=per_user_limit]')!.matches(':disabled')).toBe(true)
   expect(host.querySelector('[name=registration_points]')!.matches(':disabled')).toBe(true)
   for (const key of ['saveCampaign', 'new', 'preview', 'import', 'saveRewards']) expect(button(key)).toBeUndefined()
+  button('earning')!.click()
+  await flush()
+  expect(host.querySelector('[name=order_unit]')!.matches(':disabled')).toBe(true)
+  expect(form('order').querySelector('[role=switch]')!.matches(':disabled')).toBe(true)
+  expect(save('order')).toBeNull()
+})
+
+it('groups all ten rules, previews full increments and validates units and points', async () => {
+  await mount()
+  button('earning')!.click()
+  await flush()
+  expect(host.querySelectorAll('[data-rule]')).toHaveLength(10)
+  expect(host.querySelectorAll('[name$="_unit"]')).toHaveLength(3)
+  for (const key of earningKeys) {
+    expect(form(key).textContent).toContain(i18n.global.t('points.kinds.' + key))
+    expect(form(key).textContent).toContain(i18n.global.t('points.earn.hints.' + key))
+    expect(save(key).disabled).toBe(true)
+  }
+  await enter('[name=order_unit]', '25')
+  await enter('[name=order_points]', '2')
+  expect(form('order').textContent).toContain(i18n.global.t('points.earn.example', { amount: 128, n: 10 }))
+  expect(save('order').disabled).toBe(false)
+  await enter('[name=order_unit]', '0')
+  expect(save('order').disabled).toBe(true)
+  await enter('[name=enterprise_points]', '1.5')
+  expect(save('enterprise').disabled).toBe(true)
+  expect(validRule('enterprise', { enabled: true, unit: 10, points: 2 })).toBe(false)
+  expect(validRule('order', { enabled: false, unit: 10, points: 1000000 })).toBe(false)
+})
+
+it('saves one earning rule at a time while keeping other drafts and using the newest version', async () => {
+  await mount()
+  await enter('[name=registration_points]', '300')
+  button('earning')!.click()
+  await flush()
+  await enter('[name=order_points]', '3')
+  form('recharge').querySelector<HTMLButtonElement>('[role=switch]')!.click()
+  await flush()
+  const updated = { ...earning_rules, recharge: { ...earning_rules.recharge, enabled: false } }
+  const saved = { ...settings, earning_rules: updated, version: 5 }
+  api.put.mockResolvedValueOnce(ok(saved))
+  save('recharge').click()
+  await flush()
+  expect(api.put).toHaveBeenCalledWith('/admin/points/settings', { ...settings, earning_rules: updated })
+  expect(save('recharge').disabled).toBe(true)
+  expect(save('order').disabled).toBe(false)
+  expect(form('order').querySelector<HTMLInputElement>('[name=order_points]')!.value).toBe('3')
+  api.put.mockRejectedValueOnce(new Error('version conflict'))
+  save('order').click()
+  await flush()
+  expect(api.put).toHaveBeenLastCalledWith('/admin/points/settings', {
+    ...saved, earning_rules: { ...updated, order: { ...updated.order, points: 3 } },
+  })
+  expect(save('order').disabled).toBe(false)
+  form('order').querySelector<HTMLButtonElement>('button[title]')!.click()
+  await flush()
+  expect(save('order').disabled).toBe(true)
+  button('settings')!.click()
+  await flush()
+  expect(host.querySelector<HTMLInputElement>('[name=registration_points]')!.value).toBe('300')
+  api.put.mockResolvedValueOnce(ok({ ...saved, registration_points: 300, version: 6 }))
+  button('saveRewards')!.click()
+  await flush()
+  expect(api.put).toHaveBeenLastCalledWith('/admin/points/settings', { ...saved, registration_points: 300 })
+})
+
+it('keeps unsaved earning edits separate from master changes and asks before refreshing them', async () => {
+  await mount()
+  button('earning')!.click()
+  await flush()
+  await enter('[name=checkin_points]', '9')
+  api.put.mockResolvedValueOnce(ok({ ...settings, enabled: false, version: 5 }))
+  host.querySelector<HTMLButtonElement>('[role=switch]')!.click()
+  await flush()
+  expect(api.put).toHaveBeenCalledWith('/admin/points/settings', { ...settings, enabled: false })
+  confirmAction.mockResolvedValueOnce(false)
+  const refresh = [...host.querySelectorAll('button')].find(el => el.textContent?.trim() === i18n.global.t('admin.common.refresh'))!
+  refresh.click()
+  await flush()
+  expect(confirmAction).toHaveBeenLastCalledWith(i18n.global.t('points.discard'))
+  expect(host.querySelector<HTMLInputElement>('[name=checkin_points]')!.value).toBe('9')
+})
+
+it('identifies automatic grants and reversals in the ledger without exposing raw source keys', async () => {
+  await mount()
+  api.get.mockResolvedValueOnce(ok({ items: [
+    { id: 31, user_id: 1, amount: 17, kind: 'first_order', source_id: 72, created_at: campaign().starts_at },
+    { id: 32, user_id: 1, amount: -17, kind: 'adjustment', source_id: 72, source_kind: 'first_order', created_at: campaign().starts_at },
+  ], total: 2 }))
+  button('ledger')!.click()
+  await flush()
+  expect(host.textContent).toContain(i18n.global.t('points.kinds.adjustment'))
+  expect(host.textContent).toContain(i18n.global.t('points.kinds.first_order') + ' #72')
+  expect(host.textContent).toContain('+17')
+  expect(host.textContent).toContain('-17')
+  expect(host.textContent).not.toContain('first_order')
 })
 
 it('does not publish unsaved bonus changes when toggling the master switch', async () => {
@@ -147,12 +248,15 @@ it('requires a fresh preview and explicit confirmation for each bonus batch', as
   const batch = { count: 3, points: 100, total: 300, more: true }
   api.post.mockResolvedValueOnce(ok({ ...batch, token: 'confirmed' })).mockResolvedValueOnce(ok(batch))
   await mount()
+  expect(host.textContent).toContain(i18n.global.t('points.rewardHint'))
+  expect(host.textContent).toMatch(/Google.*Telegram/)
   await enter('[name=registration_points]', '150')
   expect(button('preview')!.disabled).toBe(true)
   await enter('[name=registration_points]', '100')
   button('preview')!.click()
   await flush()
   expect(api.post.mock.calls).toEqual([['/admin/points/backfill/preview', {}]])
+  expect(document.querySelector('[role=dialog]')?.textContent).toMatch(/Google.*Telegram/)
   expect(document.querySelector('[role=dialog]')?.textContent).toContain('300')
   button('confirmGrant')!.click()
   await flush()

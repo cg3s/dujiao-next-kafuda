@@ -171,7 +171,7 @@ func (s *Service) loginVerifiedGoogle(ctx context.Context, verified *googleautha
 				user = refreshed
 			}
 		}
-		return s.completeExternalLogin(user, constants.LoginLogSourceGoogle)
+		return s.completeExternalLogin(ctx, user, constants.LoginLogSourceGoogle, createdUser)
 	}
 	return nil, errGoogleLoginMappingChanged
 }
@@ -556,7 +556,7 @@ func (s *Service) isUsableExternalIdentity(identity *externalidentitydomain.Iden
 	}
 }
 
-func (s *Service) completeExternalLogin(user *userdomain.User, source string) (*UserLoginResult, error) {
+func (s *Service) completeExternalLogin(ctx context.Context, user *userdomain.User, source string, createdUser bool) (*UserLoginResult, error) {
 	if user == nil {
 		return nil, ErrNotFound
 	}
@@ -585,6 +585,9 @@ func (s *Service) completeExternalLogin(user *userdomain.User, source string) (*
 		return nil, err
 	}
 	_ = cache.SetUserAuthState(context.Background(), cache.BuildUserAuthState(user))
+	if createdUser {
+		s.rewardVerifiedRegistration(ctx, user.ID)
+	}
 	return &UserLoginResult{
 		User:      user,
 		Token:     token,

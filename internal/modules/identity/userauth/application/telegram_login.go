@@ -37,7 +37,7 @@ func (s *Service) LoginWithTelegram(input LoginWithTelegramInput) (*UserLoginRes
 	if err != nil {
 		return nil, err
 	}
-	return s.LoginVerifiedTelegram(verified)
+	return s.loginVerifiedTelegram(ctx, verified, "")
 }
 
 // LoginWithTelegramMiniApp Telegram Mini App 登录（已启用 2FA 的账号会返回挑战 token，不直接发 JWT）
@@ -53,22 +53,23 @@ func (s *Service) LoginWithTelegramMiniApp(input LoginWithTelegramMiniAppInput) 
 	if err != nil {
 		return nil, err
 	}
-	return s.LoginVerifiedTelegram(verified)
+	return s.loginVerifiedTelegram(ctx, verified, "")
 }
 
 // LoginVerifiedTelegram completes a login after a trusted Telegram verifier
 // has authenticated and normalized the upstream identity.
 func (s *Service) LoginVerifiedTelegram(verified *telegramauthapp.IdentityVerified) (*UserLoginResult, error) {
-	return s.loginVerifiedTelegram(verified, "")
+	return s.loginVerifiedTelegram(context.Background(), verified, "")
 }
 
-func (s *Service) loginVerifiedTelegram(verified *telegramauthapp.IdentityVerified, inviteCode string) (*UserLoginResult, error) {
+func (s *Service) loginVerifiedTelegram(ctx context.Context, verified *telegramauthapp.IdentityVerified, inviteCode string) (*UserLoginResult, error) {
 	identity, err := s.getTelegramIdentityByVerifiedID(verified)
 	if err != nil {
 		return nil, err
 	}
 
 	var user *userdomain.User
+	var createdUser bool
 	if identity != nil {
 		user, err = s.getActiveUserByID(identity.UserID)
 		if err != nil {
@@ -86,7 +87,7 @@ func (s *Service) loginVerifiedTelegram(verified *telegramauthapp.IdentityVerifi
 			}
 		}
 	} else {
-		user, err = s.findOrCreateTelegramUser(verified, inviteCode)
+		user, createdUser, err = s.findOrCreateTelegramUser(ctx, verified, inviteCode)
 		if errors.Is(err, ErrInviteCodeRequired) {
 			return s.inviteRequiredResult(inviteTicketClaims{Provider: inviteTicketProviderTG, Telegram: verified})
 		}
@@ -111,6 +112,8 @@ func (s *Service) loginVerifiedTelegram(verified *telegramauthapp.IdentityVerifi
 			if existing == nil {
 				return nil, err
 			}
+			// A concurrent binding may have won for another account.
+			createdUser = createdUser && existing.UserID == user.ID
 			identity = existing
 			user, err = s.getActiveUserByID(existing.UserID)
 			if err != nil {
@@ -119,5 +122,5 @@ func (s *Service) loginVerifiedTelegram(verified *telegramauthapp.IdentityVerifi
 		}
 	}
 
-	return s.completeExternalLogin(user, constants.LoginLogSourceTelegram)
+	return s.completeExternalLogin(ctx, user, constants.LoginLogSourceTelegram, createdUser)
 }

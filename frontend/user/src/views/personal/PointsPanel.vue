@@ -2,13 +2,17 @@
 import { computed, inject, onMounted, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { ArrowRight, CalendarDays, CircleCheck, CircleHelp, Gift, ShieldCheck, X, Zap } from 'lucide-vue-next'
+import { ArrowRight, CalendarCheck, CalendarDays, CircleCheck, CircleHelp, Gift, ShieldCheck, X, Zap } from 'lucide-vue-next'
 import { DialogRoot, DialogPortal, DialogContent, DialogOverlay, DialogDescription, DialogTitle } from 'reka-ui'
-import type { PointsCampaign, PointsCard } from '@/api/points'
+import { ApiRequestError } from '@/api/client'
+import { pointsAPI, type PointsCampaign, type PointsCard } from '@/api/points'
 import { pointsKey, usePointsSummary } from '@/composables/usePointsSummary'
+import { toast } from '@/composables/useToast'
 import { useUserAuthStore } from '@/stores/userAuth'
-import { pointsName, pointsPeriod, redemptionLimit } from '@/utils/points'
+import { currentUserToken } from '@/utils/memberView'
+import { earningRules, pointsName, pointsPeriod, redemptionLimit } from '@/utils/points'
 import PointsHistory from '@/components/points/PointsHistory.vue'
+import PointsRules from '@/components/points/PointsRules.vue'
 import PointsRedeem from '@/components/points/PointsRedeem.vue'
 import PointsCardSecret from '@/components/points/PointsCardSecret.vue'
 import coin from '@/components/points/pointsCoin.svg'
@@ -18,7 +22,12 @@ const props = defineProps<{ preview?: boolean }>()
 const { t, locale } = useI18n()
 const router = useRouter()
 const auth = useUserAuthStore()
-const { summary, bonus, failed, visible, refresh } = inject(pointsKey, null) ?? usePointsSummary(() => true)
+const { summary, bonus, methods, failed, visible, refresh } = inject(pointsKey, null) ?? usePointsSummary(() => true)
+const signupMethods = computed(() => methods.value.map(key => t('points.methods.' + key)).join(' / '))
+const rules = computed(() => earningRules(summary.value))
+const checkin = computed(() => !props.preview && summary.value?.verified
+  ? rules.value.find(rule => rule.kind === 'checkin') : undefined)
+const checking = ref(false)
 const tabs = ['shop', 'cards', 'ledger'] as const
 const tab = ref<typeof tabs[number]>('shop')
 const chosen = ref<number>()
@@ -45,6 +54,10 @@ const canAct = computed(() => !failed.value && ['redeem', 'again', 'viewAll', 'l
 const modal = shallowRef<'rules' | { card: PointsCard } | { campaign: PointsCampaign; balance: number }>()
 const locked = ref(false)
 const memberLogin = { path: '/auth/login', query: { redirect: '/me/points' } }
+// The social signup buttons are on the login page. The registration form is email-only.
+const signupLink = computed(() => bonus.value && methods.value.every(key => key === 'email')
+  ? { path: '/auth/register', query: memberLogin.query }
+  : memberLogin)
 
 function selectTab(next: typeof tab.value) {
   if (props.preview && next !== 'shop') return void router.push(memberLogin)
@@ -69,17 +82,47 @@ function close() {
   if (!locked.value) modal.value = undefined
 }
 
+async function checkInToday() {
+  if (checking.value || !checkin.value || summary.value?.checked_in) return
+  const token = auth.token
+  const current = () => !!panel.value && auth.token === token && currentUserToken() === token
+  checking.value = true
+  try {
+    const result = await pointsAPI.checkin(token)
+    if (!current() || !summary.value) return
+    summary.value = { ...summary.value, checked_in: result.checked_in, balance: result.balance, debt: result.debt }
+    if (result.awarded) toast.success(t('points.checkedReward', { n: result.awarded }, result.awarded))
+    else toast.info(t('points.checked'))
+  } catch (e) {
+    if (current()) toast.error(e instanceof ApiRequestError && e.kind === 'business' ? e.message : t('points.checkinFailed'))
+  } finally {
+    if (current()) {
+      checking.value = false
+      void refresh()
+    }
+  }
+}
+
 watch(summary, (data) => {
   if (!data) return
   if (!visible.value) void router.replace(props.preview ? '/products' : '/me/orders')
   else if (!data.enabled && tab.value === 'shop') tab.value = 'cards'
 }, { immediate: true })
 watch(() => auth.token, () => {
+  checking.value = false
   locked.value = false
   modal.value = undefined
   tab.value = 'shop'
   chosen.value = undefined
 }, { flush: 'sync' })
+
+// Recheck the server's daily allowance at midnight UTC+8 if this tab stays open.
+watch(() => checkin.value && summary.value?.checked_in, (done, _, cleanup) => {
+  if (!done) return
+  const day = 86400000
+  const timer = window.setTimeout(refresh, day - (Date.now() + 8 * 3600000) % day + 1000)
+  cleanup(() => window.clearTimeout(timer))
+}, { immediate: true })
 
 // Direct links from the menu and signup land below a tall mobile account navigation.
 const panel = ref<HTMLElement>()
@@ -103,7 +146,7 @@ onScopeDispose(() => document.removeEventListener('visibilitychange', resume))
     <header class="mb-4 flex flex-wrap items-center justify-between gap-2">
       <h2 class="text-[22px] font-bold tracking-tight">{{ t('points.title') }}</h2>
       <button v-if="visible" type="button" class="flex min-h-11 items-center gap-1.5 text-sm font-medium text-ink-secondary hover:text-foreground"
-        @click="modal = 'rules'"><CircleHelp class="size-4" aria-hidden="true" />{{ t('points.rules') }}</button>
+        @click="modal = 'rules'; refresh()"><CircleHelp class="size-4" aria-hidden="true" />{{ t('points.rules') }}</button>
     </header>
     <div v-if="failed" role="alert" class="mb-4 rounded-xl border bg-card px-4 text-sm">
       {{ t('points.loadFailed') }}
@@ -123,12 +166,20 @@ onScopeDispose(() => document.removeEventListener('visibilitychange', resume))
             {{ t('points.unitName') }}
           </p>
           <template v-if="preview">
-            <p v-if="bonus" class="text-xs text-[#e4e9ff]">{{ t('points.signup', { n: bonus }) }}</p>
-            <RouterLink :to="bonus ? { path: '/auth/register', query: memberLogin.query } : memberLogin"
+            <p v-if="bonus" class="text-xs text-[#e4e9ff]">{{ t('points.signup', { n: bonus, methods: signupMethods }) }}</p>
+            <RouterLink :to="signupLink"
               class="inline-flex min-h-10 items-center gap-2 rounded-full bg-white px-4 text-sm font-bold text-[#253889]">
               {{ t(bonus ? 'auth.register.create' : 'auth.login.submit') }}<ArrowRight class="size-4" />
             </RouterLink>
           </template>
+          <button v-else-if="checkin" type="button" :disabled="checking || summary.checked_in" :aria-busy="checking"
+            class="inline-flex min-h-11 max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-0.5 rounded-full px-4 py-2 text-sm font-bold"
+            :class="summary.checked_in ? 'bg-white/12 text-[#e4e9ff]' : 'bg-white text-[#253889] shadow-md enabled:hover:bg-[#edf1ff]'"
+            @click="checkInToday">
+            <CalendarCheck class="size-4 shrink-0" aria-hidden="true" />
+            {{ t(summary.checked_in ? 'points.checked' : checking ? 'common.loading' : 'points.signInToday') }}
+            <span v-if="!summary.checked_in && !checking" class="tabular-nums text-[#3957d5]">+{{ checkin.points.toLocaleString(locale) }}</span>
+          </button>
           <div v-else class="flex items-start gap-1.5 text-xs leading-relaxed text-[#e4e9ff] @lg:text-sm">
             <span v-if="!summary.enabled">{{ t('points.disabled') }}</span>
             <RouterLink v-else-if="!summary.verified" to="/me/security" class="underline underline-offset-4">{{ t('points.verify') }}</RouterLink>
@@ -139,6 +190,9 @@ onScopeDispose(() => document.removeEventListener('visibilitychange', resume))
           </div>
         </div>
       </div>
+      <p v-if="!preview && summary.debt" class="mt-3 rounded-xl bg-amber-500/10 px-4 py-3 text-sm text-amber-900 dark:text-amber-200" role="status">
+        {{ t('points.debt', { n: summary.debt.toLocaleString(locale) }) }}
+      </p>
 
       <nav class="my-5 flex gap-x-4 overflow-x-auto border-b text-sm font-semibold @lg:gap-x-8 @lg:text-base" :aria-label="t('points.title')">
         <button v-for="key in tabs" :key="key" type="button" class="min-h-12 shrink-0 border-b-[3px] pb-1 transition-colors"
@@ -197,23 +251,15 @@ onScopeDispose(() => document.removeEventListener('visibilitychange', resume))
           <ShieldCheck class="mt-0.5 size-4 shrink-0" aria-hidden="true" />{{ t('points.keep') }}
         </p>
       </template>
-      <PointsHistory v-else :key="tab" :tab="tab" :shop-available="summary.enabled" @show="modal = { card: $event }" @shop="selectTab('shop')" />
+      <PointsHistory v-else :key="tab === 'ledger' && summary.checked_in ? 'checked-ledger' : tab" :tab="tab" :shop-available="summary.enabled" @show="modal = { card: $event }" @shop="selectTab('shop')" />
 
       <DialogRoot :open="!!modal" @update:open="!$event && close()">
         <DialogPortal>
           <DialogOverlay class="fixed inset-0 z-[10002] bg-black/40 backdrop-blur-sm" />
-          <DialogContent class="fixed top-1/2 left-1/2 z-[10003] max-h-[90dvh] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-3xl border bg-card p-5 text-card-foreground shadow-xl sm:p-6">
-            <button type="button" class="absolute top-2 right-2 grid size-11 place-items-center rounded-full hover:bg-secondary sm:top-3 sm:right-3" :aria-label="t('common.close')" :disabled="locked" @click="close"><X class="size-5" /></button>
-            <template v-if="modal === 'rules'">
-              <DialogTitle class="pr-9 text-lg font-bold">{{ t('points.rules') }}</DialogTitle>
-              <DialogDescription class="mt-3 text-sm leading-relaxed text-ink-secondary">{{ t('points.member') }}</DialogDescription>
-              <ul class="mt-3 list-disc space-y-3 pl-5 text-sm leading-relaxed">
-                <li v-if="bonus">{{ t('points.signup', { n: bonus }) }}</li>
-                <li>{{ t('points.periodRule') }}</li>
-                <li>{{ t('points.limitRule') }}</li>
-                <li>{{ t('points.keep') }}</li>
-              </ul>
-            </template>
+          <DialogContent class="fixed top-1/2 left-1/2 z-[10003] max-h-[90dvh] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 rounded-3xl border bg-card text-card-foreground shadow-xl"
+            :class="modal === 'rules' ? 'flex max-w-[560px] flex-col overflow-hidden' : 'max-w-md overflow-y-auto p-5 sm:p-6'">
+            <button type="button" class="absolute top-2 right-2 z-10 grid size-11 place-items-center rounded-full hover:bg-secondary focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#4563ed] sm:top-3 sm:right-3" :aria-label="t('common.close')" :disabled="locked" @click="close"><X class="size-5" /></button>
+            <PointsRules v-if="modal === 'rules'" :rules="rules" :bonus="bonus" :methods="signupMethods" :enabled="summary.enabled" />
             <template v-else-if="modal && 'card' in modal">
               <DialogTitle class="break-words pr-9 text-lg font-bold">{{ pointsName(modal.card.name, locale) }}</DialogTitle>
               <DialogDescription class="my-3 text-center text-sm text-ink-secondary">{{ t('points.viewCode') }}</DialogDescription>

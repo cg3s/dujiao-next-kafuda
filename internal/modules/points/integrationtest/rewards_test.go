@@ -6,12 +6,21 @@ import (
 	"time"
 
 	"github.com/dujiao-next/internal/constants"
+	affiliate "github.com/dujiao-next/internal/modules/affiliate/domain"
+	auditlogdomain "github.com/dujiao-next/internal/modules/auditlog/domain"
+	enterprise "github.com/dujiao-next/internal/modules/enterprise/domain"
+	groupbuy "github.com/dujiao-next/internal/modules/groupbuy/domain"
 	emailverificationdomain "github.com/dujiao-next/internal/modules/identity/emailverification/domain"
+	externalidentitydomain "github.com/dujiao-next/internal/modules/identity/externalidentity/domain"
 	userdomain "github.com/dujiao-next/internal/modules/identity/user/domain"
+	lottery "github.com/dujiao-next/internal/modules/lottery/domain"
+	order "github.com/dujiao-next/internal/modules/order/domain"
 	"github.com/dujiao-next/internal/modules/points/application"
 	"github.com/dujiao-next/internal/modules/points/contract"
 	"github.com/dujiao-next/internal/modules/points/domain"
 	"github.com/dujiao-next/internal/modules/points/infrastructure/gormstore"
+	review "github.com/dujiao-next/internal/modules/review/domain"
+	wallet "github.com/dujiao-next/internal/modules/wallet/domain"
 	"github.com/dujiao-next/internal/telegramidentity"
 	"github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/require"
@@ -26,7 +35,8 @@ func openRewardsDB(t *testing.T) *gorm.DB {
 	require.NoError(t, err)
 	sqlDB.SetMaxOpenConns(1)
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	require.NoError(t, db.AutoMigrate(&userdomain.User{}, &emailverificationdomain.Code{}))
+	require.NoError(t, db.AutoMigrate(&userdomain.User{}, &emailverificationdomain.Code{}, &externalidentitydomain.Identity{}, &auditlogdomain.UserLoginLog{}))
+	require.NoError(t, db.AutoMigrate(&order.Order{}, &wallet.RechargeOrder{}, &wallet.Transaction{}, &affiliate.Profile{}, &affiliate.Commission{}, &review.Review{}, &enterprise.UserEnterpriseVerification{}, &groupbuy.Group{}, &groupbuy.Member{}, &lottery.Record{}, &lottery.Grant{}))
 	return db
 }
 
@@ -61,6 +71,146 @@ func rewardUser(id uint) userdomain.User {
 		ID: id, Email: fmt.Sprintf("member%d@example.test", id), Status: constants.UserStatusActive,
 		CreatedAt: created, EmailVerifiedAt: &created,
 	}
+}
+
+func addSocialIdentity(t *testing.T, db *gorm.DB, userID uint, provider string) externalidentitydomain.Identity {
+	t.Helper()
+	now := time.Now().UTC()
+	identity := externalidentitydomain.Identity{
+		UserID: userID, Provider: provider, ProviderUserID: fmt.Sprint(userID), AuthAt: &now,
+	}
+	require.NoError(t, db.Create(&identity).Error)
+	return identity
+}
+
+func TestSocialSignupRedemptionAndEmailBindingShareOneReward(t *testing.T) {
+	db, s, campaign := setupPoints(t)
+	_, err := s.Import(8, campaign.ID, []string{"demo-one", "demo-two"})
+	require.NoError(t, err)
+	for i, provider := range []string{constants.UserOAuthProviderTelegram, constants.UserOAuthProviderGoogle} {
+		u := rewardUser(uint(200 + i))
+		if provider == constants.UserOAuthProviderTelegram {
+			u.Email = telegramidentity.BuildPlaceholderEmail(fmt.Sprint(u.ID))
+			u.EmailVerifiedAt = nil
+		}
+		require.NoError(t, db.Create(&u).Error)
+		if u.EmailVerifiedAt == nil {
+			require.ErrorIs(t, s.RewardVerifiedUser(u.ID), contract.ErrEmail)
+		}
+		addSocialIdentity(t, db, u.ID, provider)
+		require.NoError(t, s.RewardVerifiedUser(u.ID))
+		before, err := s.Overview(u.ID)
+		require.NoError(t, err)
+		require.True(t, before.Verified)
+		require.True(t, before.RegistrationAwarded)
+		require.EqualValues(t, 500, before.Balance)
+		_, err = s.Redeem(u.ID, campaign.ID, purchase(1, "social-buyer", campaign.Version))
+		require.NoError(t, err)
+		if u.EmailVerifiedAt == nil {
+			var saved userdomain.User
+			require.NoError(t, db.First(&saved, u.ID).Error)
+			require.Nil(t, saved.EmailVerifiedAt)
+			require.NoError(t, db.Model(&u).Updates(map[string]any{
+				"email": "new@example.test", "email_verified_at": time.Now(),
+			}).Error)
+		}
+		require.NoError(t, s.RewardVerifiedUser(u.ID))
+		after, err := s.Overview(u.ID)
+		require.NoError(t, err)
+		require.EqualValues(t, 400, after.Balance)
+	}
+}
+
+func TestSocialBackfillUsesFrozenIdentityCutoffAndSignInProof(t *testing.T) {
+	// Existing installation: the email cutoff predates the OAuth fix.
+	db := newRewardsDB(t)
+	s := application.New(&gormstore.Store{DB: db}, "test-key")
+	for id := uint(21); id <= 30; id++ {
+		if id == 30 {
+			require.NoError(t, gormstore.Migrate(db))
+		}
+		u := rewardUser(id)
+		provider := constants.UserOAuthProviderTelegram
+		if id == 22 {
+			provider = constants.UserOAuthProviderGoogle
+		} else {
+			u.Email = telegramidentity.BuildPlaceholderEmail(fmt.Sprint(id))
+			u.EmailVerifiedAt = nil
+		}
+		if id == 23 {
+			invite := uint(3)
+			u.InviteCodeID = &invite
+		}
+		if id == 29 {
+			u.Status = constants.UserStatusDisabled
+		}
+		require.NoError(t, db.Create(&u).Error)
+		identity := addSocialIdentity(t, db, u.ID, provider)
+		log := auditlogdomain.UserLoginLog{UserID: id, Email: u.Email, LoginSource: provider, Status: constants.LoginLogStatusSuccess}
+		switch id {
+		case 23:
+			log.LoginSource = constants.LoginLogSourceWeb // invite completion
+		case 24:
+			continue // only channel provisioning, no sign-in
+		case 25:
+			log.Status = constants.LoginLogStatusFailed
+		case 26:
+			require.NoError(t, db.Model(&identity).Update("auth_at", nil).Error)
+		case 27:
+			require.NoError(t, db.Model(&identity).Update("provider", "unsupported").Error)
+		case 28:
+			log.LoginSource = constants.LoginLogSourceGoogle // wrong provider
+		}
+		require.NoError(t, db.Create(&log).Error)
+	}
+	require.NoError(t, gormstore.Migrate(db))
+	cfg, err := s.Settings()
+	require.NoError(t, err)
+	require.EqualValues(t, 20, cfg.LegacyMaxUserID)
+	require.NotNil(t, cfg.LegacyMaxIdentityID)
+	require.EqualValues(t, 9, *cfg.LegacyMaxIdentityID)
+	p, err := s.PreviewBackfill(7)
+	require.NoError(t, err)
+	require.Equal(t, 3, p.Count)
+	require.EqualValues(t, 300, p.Total)
+	_, err = s.Backfill(7, p.Token)
+	require.NoError(t, err)
+	var ids []uint
+	require.NoError(t, db.Model(&domain.Entry{}).Order("user_id").Pluck("user_id", &ids).Error)
+	require.Equal(t, []uint{21, 22, 23}, ids)
+	require.NoError(t, s.RewardVerifiedUser(21))
+	view, err := s.Overview(21)
+	require.NoError(t, err)
+	require.True(t, view.Verified)
+	require.EqualValues(t, 100, view.Balance)
+	p, err = s.PreviewBackfill(7)
+	require.NoError(t, err)
+	require.Zero(t, p.Count)
+}
+
+func TestTelegramSignupWhileDisabledNeedsExplicitBackfill(t *testing.T) {
+	db := openRewardsDB(t)
+	require.NoError(t, gormstore.Migrate(db))
+	s := application.New(&gormstore.Store{DB: db}, "test-key")
+	u := rewardUser(1)
+	u.Email, u.EmailVerifiedAt = telegramidentity.BuildPlaceholderEmail("1"), nil
+	require.NoError(t, db.Create(&u).Error)
+	addSocialIdentity(t, db, 1, constants.UserOAuthProviderTelegram)
+	require.NoError(t, s.RewardVerifiedUser(1))
+	cfg, err := s.Settings()
+	require.NoError(t, err)
+	cfg.Enabled, cfg.RegistrationEnabled = true, true
+	_, err = s.SaveSettings(7, cfg)
+	require.NoError(t, err)
+	require.NoError(t, s.RewardVerifiedUser(1))
+	view, err := s.Overview(1)
+	require.NoError(t, err)
+	require.Zero(t, view.Balance)
+	p, err := s.PreviewBackfill(7)
+	require.NoError(t, err)
+	require.Equal(t, 1, p.Count)
+	_, err = s.Backfill(7, p.Token)
+	require.NoError(t, err)
 }
 
 func TestPointsRewardVerifiedUserConcurrent(t *testing.T) {

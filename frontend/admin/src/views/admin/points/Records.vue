@@ -10,7 +10,7 @@ import ListPagination from '@/components/ListPagination.vue'
 import { formatDate, getLocalizedText } from '@/utils/format'
 
 const props = defineProps<{ tab: RecordTab; campaignId?: number }>()
-const { t } = useI18n()
+const { t, te } = useI18n()
 const user = ref('')
 const appliedUser = ref<number>()
 const rows = ref<ActivityRecord[]>([])
@@ -24,6 +24,17 @@ const fields = computed(() => ({
   redemptions: ['user', 'deducted'],
   ledger: ['user', 'kind', 'amount', 'balance', 'admin'],
 })[props.tab])
+
+function kindName(kind: ActivityRecord['kind']) {
+  return kind && te('points.kinds.' + kind) ? t('points.kinds.' + kind) : '—'
+}
+
+function reference(row: ActivityRecord) {
+  if (row.campaign_id) return '#' + row.campaign_id + ' ' + getLocalizedText(row.name)
+  const type = row.kind === 'adjustment' && row.source_kind ? kindName(row.source_kind) : ''
+  const id = row.source_id ? '#' + row.source_id : ''
+  return [type, id].filter(Boolean).join(' ') || '—'
+}
 
 async function load(next = 1, filter = appliedUser.value) {
   if (loading.value) return
@@ -72,7 +83,7 @@ onMounted(() => load())
         <TableHeader>
           <TableRow>
             <TableHead class="pl-5">{{ t('points.record') }}</TableHead>
-            <TableHead>{{ t('points.campaign') }}</TableHead>
+            <TableHead>{{ t(tab === 'ledger' ? 'points.earn.reference' : 'points.campaign') }}</TableHead>
             <TableHead v-for="field in fields" :key="field">{{ t('points.' + field) }}</TableHead>
             <TableHead>{{ t('points.time') }}</TableHead>
           </TableRow>
@@ -80,7 +91,7 @@ onMounted(() => load())
         <TableBody>
           <TableRow v-for="row in rows" :key="row.id">
             <TableCell class="pl-5">#{{ row.id }}</TableCell>
-            <TableCell class="max-w-xs whitespace-normal break-words">{{ row.campaign_id ? '#' + row.campaign_id + ' ' + getLocalizedText(row.name) : '—' }}</TableCell>
+            <TableCell class="max-w-xs whitespace-normal break-words">{{ reference(row) }}</TableCell>
             <template v-if="tab === 'batches'">
               <TableCell>{{ row.imported }}</TableCell>
               <TableCell>{{ row.duplicates }}</TableCell>
@@ -90,8 +101,8 @@ onMounted(() => load())
               <TableCell>{{ row.user_id }}</TableCell>
               <TableCell v-if="tab === 'redemptions'">{{ row.cost }}</TableCell>
               <template v-else>
-                <TableCell>{{ row.kind ? t('points.kinds.' + row.kind) : '—' }}</TableCell>
-                <TableCell :class="{ 'text-emerald-600 dark:text-emerald-400': Number(row.amount) > 0 }">
+                <TableCell>{{ kindName(row.kind) }}</TableCell>
+                <TableCell :class="{ 'text-emerald-600 dark:text-emerald-400': Number(row.amount) > 0, 'text-destructive': Number(row.amount) < 0 }">
                   {{ Number(row.amount) > 0 ? '+' : '' }}{{ row.amount }}
                 </TableCell>
                 <TableCell>{{ row.balance }}</TableCell>

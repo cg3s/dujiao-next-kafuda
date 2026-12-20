@@ -96,10 +96,18 @@ func (s *Service) afterFirstVerifiedEmail(ctx context.Context, user *userdomain.
 			logger.Warnw("verified_guest_order_claim_failed", "user_id", user.ID)
 		}
 	}
-	if tenant.IsMain && tenant.ResellerID == nil && s.verifiedUserRewarder != nil {
-		if err := s.verifiedUserRewarder.RewardVerifiedUser(user.ID); err != nil {
-			logger.Warnw("verified_user_points_reward_failed", "user_id", user.ID)
-		}
+	s.rewardVerifiedRegistration(ctx, user.ID)
+}
+
+// A verified external signup can earn points without proving ownership of
+// a mailbox. Only the separate email verification path can claim guest orders.
+func (s *Service) rewardVerifiedRegistration(ctx context.Context, userID uint) {
+	tenant, ok := resellercontract.TenantFromContext(ctx)
+	if !ok || !tenant.IsMain || tenant.Unavailable || tenant.ResellerID != nil || s.verifiedUserRewarder == nil {
+		return
+	}
+	if err := s.verifiedUserRewarder.RewardVerifiedUser(userID); err != nil {
+		logger.Warnw("verified_user_points_reward_failed", "user_id", userID)
 	}
 }
 

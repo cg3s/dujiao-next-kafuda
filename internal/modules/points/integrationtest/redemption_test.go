@@ -391,4 +391,12 @@ func TestPointsBuyerHTTP(t *testing.T) {
 	}
 	require.EqualValues(t, 0, call("other", http.MethodGet, "/points/redemptions?user_id=101", "").Data.(map[string]any)["total"])
 	require.Equal(t, 400, call("owner", http.MethodPost, "/points/campaigns/1/redeem", `{"quantity":1,"version":1,"request_id":"neworder","user_id":102}`).StatusCode)
+	require.Equal(t, 401, call("", http.MethodPost, "/points/checkin", "{}").StatusCode)
+	require.Equal(t, 403, call("admin-view", http.MethodPost, "/points/checkin", "{}").StatusCode)
+	require.Equal(t, 400, call("owner", http.MethodPost, "/points/checkin", `{"points":100}`).StatusCode)
+	require.EqualValues(t, 1, call("owner", http.MethodPost, "/points/checkin", "{}").Data.(map[string]any)["awarded"])
+	require.EqualValues(t, 0, call("owner", http.MethodPost, "/points/checkin", "{}").Data.(map[string]any)["awarded"])
+	summary := call("owner", http.MethodGet, "/points", "").Data.(map[string]any)
+	require.True(t, summary["checked_in"].(bool))
+	require.Len(t, summary["earning_rules"], 10)
 }

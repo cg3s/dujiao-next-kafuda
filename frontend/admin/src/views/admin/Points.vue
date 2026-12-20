@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Boxes, ClipboardList, Coins, Plus, RefreshCw, Settings2 } from 'lucide-vue-next'
-import { points, type Campaign, type PointSettings, type RecordTab } from '@/api/points'
+import { Boxes, ClipboardList, Coins, Gift, Plus, RefreshCw, Settings2 } from 'lucide-vue-next'
+import { points, type Campaign, type EarningKey, type EarningRules, type PointSettings, type RecordTab } from '@/api/points'
 import { useAdminAuthStore } from '@/stores/auth'
 import { confirmAction } from '@/utils/confirm'
 import { getLocalizedText } from '@/utils/format'
@@ -14,20 +14,28 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import CampaignEditor from './points/CampaignEditor.vue'
 import Inventory from './points/Inventory.vue'
 import Backfill from './points/Backfill.vue'
+import EarningEditor from './points/EarningEditor.vue'
 import Records from './points/Records.vue'
-import { campaignDraft, validNumber } from './points/form'
+import { campaignDraft, changedRule, earningKeys, ruleDraft, validNumber, validRule } from './points/form'
 
 const { t } = useI18n()
 const auth = useAdminAuthStore()
 const can = (path: string, method = 'GET') => auth.hasPermission(method + ':/admin/points/' + path)
-const tabIcons = { settings: Settings2, batches: Boxes, redemptions: ClipboardList, ledger: Coins }
-type Tab = 'settings' | RecordTab
-const tabs = computed(() => (Object.keys(tabIcons) as Tab[]).filter(tab => can(tab)))
+const tabIcons = { settings: Settings2, earning: Gift, batches: Boxes, redemptions: ClipboardList, ledger: Coins }
+type Tab = 'settings' | 'earning' | RecordTab
+const tabs = computed(() => (Object.keys(tabIcons) as Tab[]).filter(tab => can(tab === 'earning' ? 'settings' : tab)))
 const active = ref<Tab>('settings')
 const loading = ref(false)
 const busy = ref(false)
 const settings = ref<PointSettings>()
 const rewards = ref({ registration_enabled: false, registration_points: 100 })
+const rules = ref<EarningRules>()
+const changedKeys = computed(() => {
+  const saved = settings.value?.earning_rules
+  const draft = rules.value
+  return saved && draft ? earningKeys.filter(key => changedRule(draft[key], saved[key])) : []
+})
+const enabledCount = computed(() => earningKeys.filter(key => settings.value?.earning_rules?.[key].enabled).length)
 const rewardChanged = computed(() => settings.value && (settings.value.registration_enabled !== rewards.value.registration_enabled ||
   settings.value.registration_points !== rewards.value.registration_points))
 const campaigns = ref<Campaign[]>([])
@@ -45,6 +53,7 @@ const stockVersion = ref(0)
 function resetSettings(row: PointSettings) {
   settings.value = row
   rewards.value = { registration_enabled: row.registration_enabled, registration_points: row.registration_points }
+  rules.value = row.earning_rules && ruleDraft(row.earning_rules)
 }
 
 function edit(row?: Campaign) {
@@ -61,7 +70,7 @@ async function choose(id: number) {
 
 async function load() {
   if (loading.value || busy.value) return
-  if (settings.value && (rewardChanged.value || campaignChanged.value) && !await confirmAction(t('points.discard'))) return
+  if (settings.value && (rewardChanged.value || campaignChanged.value || changedKeys.value.length) && !await confirmAction(t('points.discard'))) return
   loading.value = true
   try {
     const [config, rows] = await Promise.all([
@@ -78,16 +87,29 @@ async function load() {
   }
 }
 
-async function saveSettings(toggle?: boolean) {
+async function saveSettings(target: 'registration' | EarningKey | boolean) {
   if (busy.value || !settings.value || !editable.value) return
-  const next = toggle === undefined ? { ...settings.value, ...rewards.value } : { ...settings.value, enabled: toggle }
+  // Each action only replaces the requested setting in the last saved version.
+  const next = { ...settings.value }
+  if (typeof target === 'boolean') next.enabled = target
+  else if (target === 'registration') Object.assign(next, rewards.value)
+  else {
+    if (!rules.value || !next.earning_rules || !changedKeys.value.includes(target)) return
+    const rule = rules.value[target]
+    if (!validRule(target, rule)) return notifyError(t('points.numberHint'))
+    next.earning_rules = { ...next.earning_rules, [target]: { ...rule } }
+  }
   if (!validNumber(next.registration_points)) return notifyError(t('points.numberHint'))
   busy.value = true
   try {
-    if (toggle !== undefined && !await confirmAction(t(toggle ? 'points.enableHint' : 'points.disableHint'))) return
+    if (typeof target === 'boolean' && !await confirmAction(t(target ? 'points.enableHint' : 'points.disableHint'))) return
     const saved = await points.saveSettings(next)
-    if (toggle === undefined) resetSettings(saved)
-    else settings.value = saved
+    settings.value = saved
+    if (target === 'registration') {
+      rewards.value = { registration_enabled: saved.registration_enabled, registration_points: saved.registration_points }
+    } else if (typeof target !== 'boolean' && rules.value && saved.earning_rules) {
+      rules.value[target] = { ...saved.earning_rules[target] }
+    }
     notifySuccess(t('points.saved'))
   } catch {
     // Leave the user's draft in place. The API client reports write conflicts.
@@ -151,7 +173,7 @@ onMounted(load)
           <component :is="tabIcons[tab]" class="size-4" />{{ t('points.' + tab) }}
         </button>
       </nav>
-      <div v-if="active !== 'ledger' && can('campaigns')" class="flex flex-wrap items-center gap-3">
+      <div v-if="active !== 'ledger' && active !== 'earning' && can('campaigns')" class="flex flex-wrap items-center gap-3">
         <Select v-if="campaigns.length" :model-value="String(selected)" :disabled="busy" @update:model-value="choose(Number($event))">
           <SelectTrigger class="h-10 w-full sm:max-w-sm" :aria-label="t('points.campaign')">
             <SelectValue>{{ campaign ? '#' + campaign.id + ' · ' + getLocalizedText(campaign.name) : t('points.new') }}</SelectValue>
@@ -177,7 +199,7 @@ onMounted(load)
           :bonus="settings.registration_enabled ? settings.registration_points : 0" @saved="upsert" />
         <p v-else class="rounded-xl border bg-card p-8 text-center text-muted-foreground">{{ t('points.noCampaign') }}</p>
         <div class="grid min-w-0 gap-4">
-          <form class="grid gap-4 rounded-2xl border bg-card p-5 shadow-sm" @submit.prevent="saveSettings()">
+          <form class="grid gap-4 rounded-2xl border bg-card p-5 shadow-sm" @submit.prevent="saveSettings('registration')">
             <h2 class="font-semibold">{{ t('points.rewards') }}</h2>
             <label class="flex items-center gap-2">
               <Switch v-model="rewards.registration_enabled" :disabled="busy || !editable" :aria-label="t('points.rewardEnabled')" />
@@ -195,9 +217,22 @@ onMounted(load)
               <Button v-if="editable" type="submit" :disabled="busy || !rewardChanged">{{ t('points.saveRewards') }}</Button>
             </div>
           </form>
+          <button v-if="rules" type="button" class="flex items-center gap-3 rounded-2xl border bg-card px-5 py-4 text-left shadow-sm hover:bg-muted/40" :disabled="busy" @click="active = 'earning'">
+            <Gift class="size-5 shrink-0 text-indigo-600 dark:text-indigo-300" />
+            <span class="min-w-0 flex-1">
+              <strong class="font-semibold">{{ t('points.earning') }}</strong>
+              <span class="mt-1 block text-xs text-muted-foreground">{{ t('points.earn.summary') }}</span>
+            </span>
+            <span class="text-xs font-medium tabular-nums">{{ t('points.earn.enabled', { n: enabledCount, total: earningKeys.length }) }}</span>
+          </button>
           <Inventory v-if="campaign" :campaign="campaign" :disabled="busy" @imported="imported" />
         </div>
       </div>
+      <template v-else-if="active === 'earning'">
+        <EarningEditor v-if="rules" v-model:rules="rules" :editable="editable" :busy="busy" :changed="changedKeys"
+          :settings="settings" @save="saveSettings" @registration="active = 'settings'" />
+        <p v-else class="text-muted-foreground">{{ t('points.loadFailed') }}</p>
+      </template>
       <template v-else>
         <Inventory v-if="active === 'batches' && campaign" :campaign="campaign" :disabled="busy" @imported="imported" />
         <Records :key="active + '-' + selected + '-' + stockVersion" :tab="active"

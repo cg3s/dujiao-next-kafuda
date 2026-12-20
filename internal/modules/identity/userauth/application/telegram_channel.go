@@ -1,6 +1,7 @@
 package application
 
 import (
+	"context"
 	"strings"
 	"time"
 
@@ -125,13 +126,7 @@ func (s *Service) provisionTelegramChannelIdentity(verified *telegramauthapp.Ide
 		return user, identity, false, nil
 	}
 
-	placeholderUser, err := s.userRepo.GetByEmail(telegramidentity.BuildPlaceholderEmail(verified.ProviderUserID))
-	if err != nil {
-		return nil, nil, false, err
-	}
-	created := placeholderUser == nil
-
-	user, err = s.findOrCreateTelegramUser(verified, inviteCode)
+	user, created, err := s.findOrCreateTelegramUser(context.Background(), verified, inviteCode)
 	if err != nil {
 		return nil, nil, false, err
 	}

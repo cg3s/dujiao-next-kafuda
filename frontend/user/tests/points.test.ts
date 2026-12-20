@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { createServer } from 'vite'
-import type { PointsCampaign } from '../src/api/points.ts'
+import type { EarningKind, PointsCampaign, PointsSummary } from '../src/api/points.ts'
 import { registrationRedirect } from '../src/utils/authEndpoints.ts'
-import { pointsName, pointsPeriod, pointsRequestId, pointsVisible, redemptionLimit, registrationBonus } from '../src/utils/points.ts'
+import { bonusMethods, earningRules, pointsName, pointsPeriod, pointsRequestId, pointsVisible, redemptionLimit, registrationBonus } from '../src/utils/points.ts'
 
 const offer: PointsCampaign = {
   id: 1, name: { 'zh-CN': '充值卡', 'en-US': 'Card' },
@@ -35,13 +36,60 @@ test('hidden campaigns preserve member history but never advertise an ineligible
   assert.equal(pointsVisible({ ...settings, enabled: false }), false)
   assert.equal(pointsVisible({ ...settings, enabled: false, has_history: true }), true)
   assert.equal(pointsVisible(settings), true)
-  assert.equal(registrationBonus(settings, true, true), 120)
-  assert.equal(registrationBonus(settings, false, true), 0)
-  assert.equal(registrationBonus(settings, true, false), 0)
-  assert.equal(registrationBonus({ ...settings, registration_enabled: false }, true, true), 0)
-  assert.equal(registrationBonus({ ...settings, enabled: false }, true, true), 0)
+  const email = bonusMethods({ email_verification_enabled: true })
+  assert.deepEqual(email, ['email'])
+  assert.equal(registrationBonus(settings, email), 120)
+  assert.equal(registrationBonus(settings, bonusMethods({ registration_enabled: false })), 0)
+  assert.equal(registrationBonus(settings, bonusMethods({ email_verification_enabled: false })), 0)
+  assert.equal(registrationBonus({ ...settings, registration_enabled: false }, email), 0)
+  assert.equal(registrationBonus({ ...settings, enabled: false }, email), 0)
   assert.deepEqual(registrationRedirect('/me/points'), { redirect: '/me/points' })
   assert.deepEqual(registrationRedirect('/me/points?token=test'), {})
+})
+
+test('Google and Telegram signups earn the same one-time bonus independently of email OTP', () => {
+  const settings = { enabled: true, registration_enabled: true, registration_points: 100, campaigns: [] }
+  const google_auth = { enabled: true, client_id: 'google-client' }
+  const telegram_auth = { enabled: true, bot_username: 'test_bot', mode: 'oidc' }
+  const config = { email_verification_enabled: false, google_auth, telegram_auth }
+  assert.deepEqual(bonusMethods(config), ['google', 'telegram'])
+  assert.deepEqual(bonusMethods(config, false), ['telegram'])
+  assert.deepEqual(bonusMethods({ ...config, email_verification_enabled: true }), ['email', 'google', 'telegram'])
+  assert.deepEqual(bonusMethods({ ...config, registration_enabled: false }), [])
+  assert.deepEqual(bonusMethods({ ...config, google_auth: { enabled: true }, telegram_auth: { enabled: true } }), [])
+  assert.deepEqual(bonusMethods({ ...config, google_auth: undefined, telegram_auth: { ...telegram_auth, mode: 'widget' } }), ['telegram'])
+  for (const methods of [bonusMethods(config), bonusMethods(config, false), bonusMethods({ ...config, telegram_auth: undefined })]) {
+    assert.equal(registrationBonus(settings, methods), 100)
+    assert.equal(registrationBonus({ ...settings, registration_enabled: false }, methods), 0)
+  }
+})
+
+test('only active, valid earning rules appear, with current server values and complete translations', () => {
+  const kinds: EarningKind[] = [
+    'order', 'recharge', 'commission', 'checkin', 'first_order', 'first_recharge', 'review', 'group_buy', 'enterprise', 'lottery',
+  ]
+  const rule = { enabled: true, points: 37, unit: 5 }
+  const summary: PointsSummary = {
+    campaigns: [], enabled: true, registration_enabled: false, registration_points: 100,
+    earning_rules: Object.fromEntries(kinds.map(kind => [kind, rule])),
+  }
+  assert.deepEqual(earningRules(summary).map(item => item.kind), kinds)
+  for (const locale of ['zh-CN', 'zh-TW', 'en-US']) {
+    const { points } = JSON.parse(readFileSync(new URL('../src/i18n/locales/' + locale + '.json', import.meta.url), 'utf8'))
+    for (const kind of ['registration', ...kinds]) {
+      assert.ok(points.sources[kind] && points.conditions[kind])
+      assert.equal(points.conditions[kind].includes('{n}'), ['order', 'recharge', 'commission'].includes(kind))
+    }
+  }
+  assert.deepEqual(earningRules({ ...summary, enabled: false }), [])
+  assert.deepEqual(earningRules({ ...summary, earning_rules: undefined }), [])
+  summary.earning_rules = {
+    review: { ...rule, enabled: false }, recharge: { ...rule, unit: 0 }, order: rule,
+    commission: { ...rule, points: -1 }, checkin: rule, enterprise: { ...rule, points: 1.5 },
+  }
+  assert.deepEqual(earningRules(summary), [
+    { kind: 'order', points: 37, unit: 5 }, { kind: 'checkin', points: 37, unit: undefined },
+  ])
 })
 
 test('campaign dates use UTC+8 with exclusive end and names fall back to a configured language', () => {
@@ -80,6 +128,7 @@ test('only the signed-in owner session can request codes, separately from histor
   }
   await pointsAPI.summary('')
   await pointsAPI.summary(token)
+  await pointsAPI.checkin(token)
   await pointsAPI.cards(token, 2, 10)
   await pointsAPI.ledger(token, 1, 10)
   const request = { request_id: pointsRequestId(), quantity: 2, version: 3 }
@@ -88,12 +137,16 @@ test('only the signed-in owner session can request codes, separately from histor
   await pointsAPI.redeem(token, offer.id, request)
   await pointsAPI.reveal(token, 7)
   assert.throws(() => pointsAPI.reveal('changed-session', 7))
+  assert.throws(() => pointsAPI.checkin('changed-session'))
+  assert.throws(() => pointsAPI.checkin(''))
   memberViewState.value = 'active'
+  assert.throws(() => pointsAPI.checkin(token))
   assert.throws(() => pointsAPI.reveal(token, 7))
   assert.throws(() => pointsAPI.redeem(token, offer.id, request))
   assert.deepEqual(calls, [
     ['/api/v1/public/points', 'GET', null],
     ['/api/v1/points', 'GET', null],
+    ['/api/v1/points/checkin', 'POST', {}],
     ['/api/v1/points/redemptions?page=2&page_size=10', 'GET', null],
     ['/api/v1/points/ledger?page=1&page_size=10', 'GET', null],
     ['/api/v1/points/campaigns/1/redeem', 'POST', request],

@@ -1,4 +1,4 @@
-import type { Campaign, CampaignInput } from '@/api/points'
+import { earningGroups, type Campaign, type CampaignInput, type EarningKey, type EarningRule, type EarningRules } from '@/api/points'
 
 const day = 86400000
 const offset = 8 * 3600000
@@ -21,6 +21,23 @@ export function campaignDraft(c?: Campaign): CampaignInput {
 
 export function validNumber(value: number) {
   return Number.isInteger(value) && value >= 1 && value <= 999999
+}
+
+export const earningKeys = Object.values(earningGroups).flat()
+
+export function ruleDraft(source: EarningRules): EarningRules {
+  const draft = {} as EarningRules
+  for (const key of earningKeys) draft[key] = { ...source[key] }
+  return draft
+}
+
+export function validRule(key: EarningKey, rule: EarningRule) {
+  return validNumber(rule.points) && validNumber(rule.unit)
+    && (earningGroups.amounts.some(k => k === key) || rule.unit === 1)
+}
+
+export function changedRule(current: EarningRule, saved: EarningRule) {
+  return current.enabled !== saved.enabled || current.unit !== saved.unit || current.points !== saved.points
 }
 
 export function campaignInput(draft: CampaignInput, current?: Campaign): CampaignInput | undefined {

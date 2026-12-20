@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Gift, Ticket, Zap } from 'lucide-vue-next'
+import { Gift } from 'lucide-vue-next'
 import { pointsAPI, type PointsCard, type PointsEntry } from '@/api/points'
 import { useUserAuthStore } from '@/stores/userAuth'
 import { currentUserToken, isMemberView } from '@/utils/memberView'
 import { pointsName } from '@/utils/points'
 import PaginationNav from '../PaginationNav.vue'
+import PointsSourceIcon from './PointsSourceIcon.vue'
 
 const props = defineProps<{ tab: 'cards' | 'ledger'; shopAvailable: boolean }>()
 const emit = defineEmits<{ show: [card: PointsCard]; shop: [] }>()
@@ -20,6 +21,16 @@ const loading = ref(false)
 const failed = ref(false)
 const reload = ref(0)
 const date = computed(() => new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'short' }))
+
+function title(row: PointsEntry | PointsCard) {
+  if ('cost' in row || row.kind === 'redeem') return pointsName(row.name, locale.value) || t('points.redeem')
+  if (row.kind === 'backfill') return t('points.backfill')
+  if (row.kind === 'adjustment') {
+    const label = t(row.amount < 0 ? 'points.reversed' : 'points.restored')
+    return row.source_kind ? label + ' · ' + t('points.sources.' + row.source_kind) : label
+  }
+  return t('points.sources.' + row.kind)
+}
 
 watch([() => auth.token, page, reload], async ([token, current], _, cleanup) => {
   let alive = true
@@ -56,11 +67,9 @@ watch([() => auth.token, page, reload], async ([token, current], _, cleanup) => 
     </div>
     <ul v-else class="divide-y">
       <li v-for="row in rows" :key="row.id" class="flex items-center gap-3 py-4 text-sm">
-        <span class="hidden size-10 shrink-0 place-items-center rounded-xl bg-[#edf1ff] text-[#3954cc] dark:bg-[#263451] dark:text-[#a9bcff] sm:grid">
-          <component :is="'cost' in row ? Ticket : row.amount > 0 ? Zap : Gift" class="size-5" aria-hidden="true" />
-        </span>
+        <PointsSourceIcon :kind="'cost' in row ? 'card' : row.source_kind ?? row.kind" class="max-[360px]:hidden" />
         <div class="min-w-0 flex-1 space-y-1 break-words">
-          <strong>{{ 'kind' in row && row.kind !== 'redeem' ? t('points.' + row.kind) : pointsName(row.name, locale) || t('points.redeem') }}</strong>
+          <strong>{{ title(row) }}</strong>
           <p class="text-xs text-ink-secondary">
             <time :datetime="row.created_at">{{ date.format(new Date(row.created_at)) }}</time>
             <span v-if="'cost' in row"> · {{ t('points.cardNumber', { id: row.id }) }} · {{ t('points.price', { n: row.cost }) }}</span>
@@ -69,7 +78,7 @@ watch([() => auth.token, page, reload], async ([token, current], _, cleanup) => 
         <button v-if="'cost' in row" type="button" class="min-h-11 rounded-full border px-3 text-xs font-semibold hover:bg-secondary sm:px-4 sm:text-sm"
           @click="emit('show', row)">{{ t('points.viewCode') }}</button>
         <div v-else class="text-right tabular-nums">
-          <strong :class="row.amount > 0 ? 'text-success' : ''">{{ row.amount > 0 ? '+' : '' }}{{ row.amount }}</strong>
+          <strong :class="row.amount > 0 ? 'text-success' : row.kind === 'adjustment' ? 'text-destructive' : ''">{{ row.amount > 0 ? '+' : '' }}{{ row.amount }}</strong>
           <p class="mt-1 text-xs text-ink-secondary">{{ t('points.after', { n: row.balance }) }}</p>
         </div>
       </li>

@@ -1,11 +1,47 @@
-import type { PointsCampaign, PointsName, PointsSummary } from '../api/points'
+import type { EarningKind, PointsCampaign, PointsName, PointsSummary } from '../api/points'
+
+const earningKinds: EarningKind[] = [
+  'order', 'recharge', 'commission', 'checkin', 'first_order', 'first_recharge', 'review', 'group_buy', 'enterprise', 'lottery',
+]
+
+export function earningRules(summary?: PointsSummary) {
+  if (!summary?.enabled) return []
+  return earningKinds.flatMap(kind => {
+    const rule = summary.earning_rules?.[kind]
+    if (!rule?.enabled || !Number.isSafeInteger(rule.points) || rule.points < 1) return []
+    const byAmount = kind === 'order' || kind === 'recharge' || kind === 'commission'
+    if (byAmount && (!Number.isSafeInteger(rule.unit) || rule.unit < 1)) return []
+    return [{ kind, points: rule.points, unit: byAmount ? rule.unit : undefined }]
+  })
+}
 
 export function pointsVisible(summary?: PointsSummary) {
   return summary?.enabled === true || summary?.has_history === true
 }
 
-export function registrationBonus(summary: PointsSummary | undefined, signupEnabled: boolean, verificationEnabled: boolean) {
-  return signupEnabled && verificationEnabled && summary?.enabled && summary.registration_enabled
+interface SignupConfig {
+  registration_enabled?: boolean
+  email_verification_enabled?: boolean
+  google_auth?: { enabled?: boolean; client_id?: string }
+  telegram_auth?: { enabled?: boolean; bot_username?: string; mode?: string }
+}
+
+// Email signup earns points only with OTP. Social signups verify identity separately.
+export function bonusMethods(config?: SignupConfig | null, googleAvailable = true) {
+  const methods: ('email' | 'google' | 'telegram')[] = []
+  if (!config || config.registration_enabled === false) return methods
+  if (config.email_verification_enabled !== false) methods.push('email')
+  const google = config.google_auth
+  if (googleAvailable && google?.enabled && google.client_id?.trim()) methods.push('google')
+  const telegram = config.telegram_auth
+  if (telegram?.enabled && telegram.bot_username?.trim() && ['', 'widget', 'oidc'].includes(telegram.mode?.trim() || '')) {
+    methods.push('telegram')
+  }
+  return methods
+}
+
+export function registrationBonus(summary: PointsSummary | undefined, methods: ReturnType<typeof bonusMethods>) {
+  return methods.length && summary?.enabled && summary.registration_enabled
     && summary.registration_points > 0 ? summary.registration_points : 0
 }
 

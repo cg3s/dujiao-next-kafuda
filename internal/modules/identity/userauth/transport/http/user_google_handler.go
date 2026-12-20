@@ -206,10 +206,6 @@ func (h *UserGoogleHandler) UserGoogleLogin(c *gin.Context) {
 		h.respondGoogleLoginError(c, err)
 		return
 	}
-	if result == nil || result.User == nil {
-		h.respondGoogleLoginError(c, errors.New("google login returned an empty result"))
-		return
-	}
 	h.respondGoogleLoginResult(c, result)
 }
 

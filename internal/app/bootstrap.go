@@ -10,6 +10,7 @@ import (
 	jobconsumer "github.com/dujiao-next/internal/app/jobs/consumer"
 	avanfinitywiring "github.com/dujiao-next/internal/bootstrap/avanfinity"
 	orbitcardwiring "github.com/dujiao-next/internal/bootstrap/orbitcard"
+	pointswiring "github.com/dujiao-next/internal/bootstrap/points"
 	ticketwiring "github.com/dujiao-next/internal/bootstrap/ticket"
 	"github.com/dujiao-next/internal/config"
 	"github.com/dujiao-next/internal/constants"
@@ -35,6 +36,9 @@ func BuildRunner(cfg *config.Config, mode string) (*Runner, error) {
 		addr := cfg.Server.Host + ":" + cfg.Server.Port
 		httpService := NewHTTPService(addr, engine)
 		services = append(services, httpService, orderrefund.NewWorker(dependencies.SelfRefunds))
+		if dependencies.Points != nil {
+			services = append(services, pointswiring.NewWorker(dependencies.Points))
+		}
 		if dependencies.ShopBot != nil {
 			services = append(services, shopbot.NewWorker(dependencies.ShopBot))
 		}

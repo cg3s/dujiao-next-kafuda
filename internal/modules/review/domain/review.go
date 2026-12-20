@@ -34,9 +34,10 @@ type Review struct {
 	ReplyAdminID uint
 	Version      uint `gorm:"not null"`
 	// NULL except on the one review that actually awarded a draw grant.
-	RewardOrderID *uint `gorm:"uniqueIndex"`
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
+	RewardOrderID    *uint      `gorm:"uniqueIndex"`
+	FirstPublishedAt *time.Time `json:"-"`
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
 }
 
 func (Review) TableName() string { return "product_reviews" }

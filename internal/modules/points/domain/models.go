@@ -8,7 +8,9 @@ type Settings struct {
 	Enabled             bool      `json:"enabled"`
 	RegistrationEnabled bool      `json:"registration_enabled"`
 	RegistrationPoints  int64     `json:"registration_points"`
+	EarningRules        Rules     `gorm:"serializer:json;type:text" json:"earning_rules"`
 	LegacyMaxUserID     uint      `json:"-"`
+	LegacyMaxIdentityID *uint     `json:"-"`
 	Version             uint      `json:"version"`
 	AdminID             uint      `json:"-"`
 	UpdatedAt           time.Time `json:"-"`
@@ -17,11 +19,13 @@ type Settings struct {
 func (Settings) TableName() string { return "points_settings" }
 
 type Account struct {
-	UserID     uint  `gorm:"primaryKey;autoIncrement:false"`
-	Balance    int64 `gorm:"not null;check:balance >= 0"`
-	Awarded    bool  `gorm:"not null"`
-	VerifiedAt *time.Time
-	UpdatedAt  time.Time
+	UserID      uint  `gorm:"primaryKey;autoIncrement:false"`
+	Balance     int64 `gorm:"not null;check:balance >= 0"`
+	Debt        int64 `gorm:"not null;default:0"`
+	HasActivity bool  `gorm:"not null;default:false"`
+	Awarded     bool  `gorm:"not null"`
+	VerifiedAt  *time.Time
+	UpdatedAt   time.Time
 }
 
 func (Account) TableName() string { return "points_accounts" }
@@ -82,6 +86,8 @@ type Entry struct {
 	Version    uint              `json:"-"`
 	Name       map[string]string `gorm:"serializer:json;type:text" json:"name"`
 	Kind       string            `gorm:"size:24;not null" json:"kind"`
+	SourceKind string            `gorm:"size:24" json:"source_kind,omitempty"`
+	SourceID   uint              `json:"source_id,omitempty"`
 	Quantity   int               `json:"quantity"`
 	Amount     int64             `gorm:"not null" json:"amount"`
 	Balance    int64             `gorm:"not null" json:"balance"`
@@ -92,5 +98,5 @@ type Entry struct {
 func (Entry) TableName() string { return "points_ledger" }
 
 func Models() []any {
-	return []any{&Settings{}, &Account{}, &Campaign{}, &Batch{}, &Card{}, &Entry{}}
+	return []any{&Settings{}, &Account{}, &Campaign{}, &Batch{}, &Card{}, &Entry{}, &Revision{}, &Allocation{}}
 }

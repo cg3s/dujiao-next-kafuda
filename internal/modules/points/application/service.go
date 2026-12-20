@@ -65,18 +65,21 @@ func summarize(c domain.Campaign, stock contract.Stock, now time.Time) Campaign 
 }
 
 type Overview struct {
-	Enabled             bool       `json:"enabled"`
-	RegistrationEnabled bool       `json:"registration_enabled"`
-	RegistrationPoints  int64      `json:"registration_points"`
-	Balance             int64      `json:"balance"`
-	HasHistory          bool       `json:"has_history"`
-	RegistrationAwarded bool       `json:"registration_awarded"`
-	Verified            bool       `json:"verified"`
-	Campaigns           []Campaign `json:"campaigns"`
+	EarningRules        domain.Rules `json:"earning_rules"`
+	Debt                int64        `json:"debt"`
+	CheckedIn           bool         `json:"checked_in"`
+	Enabled             bool         `json:"enabled"`
+	RegistrationEnabled bool         `json:"registration_enabled"`
+	RegistrationPoints  int64        `json:"registration_points"`
+	Balance             int64        `json:"balance"`
+	HasHistory          bool         `json:"has_history"`
+	RegistrationAwarded bool         `json:"registration_awarded"`
+	Verified            bool         `json:"verified"`
+	Campaigns           []Campaign   `json:"campaigns"`
 }
 
 func (s *Service) Overview(uid uint) (Overview, error) {
-	out := Overview{Campaigns: []Campaign{}}
+	out := Overview{Campaigns: []Campaign{}, EarningRules: domain.Rules{}}
 	cfg, err := s.store.Settings()
 	if err != nil {
 		return out, err
@@ -84,15 +87,33 @@ func (s *Service) Overview(uid uint) (Overview, error) {
 	out.Enabled = cfg.Enabled
 	out.RegistrationEnabled = cfg.Enabled && cfg.RegistrationEnabled
 	out.RegistrationPoints = cfg.RegistrationPoints
+	if cfg.Enabled {
+		for k, r := range cfg.EarningRules {
+			if r.Enabled {
+				out.EarningRules[k] = r
+			}
+		}
+	}
 	if uid != 0 {
+		if err := s.Reconcile(uid, nil); err != nil {
+			return out, err
+		}
 		a, verified, err := s.store.Account(uid)
 		if err != nil {
 			return out, err
 		}
 		out.Balance = a.Balance
+		out.Debt = a.Debt
+		if out.EarningRules[domain.Checkin].Enabled {
+			checked, err := s.store.Entry(uid, dayKey(s.now()))
+			if err != nil {
+				return out, err
+			}
+			out.CheckedIn = checked != nil
+		}
 		out.Verified = verified
 		out.RegistrationAwarded = a.Awarded
-		out.HasHistory = a.Awarded || a.Balance > 0
+		out.HasHistory = a.HasActivity || a.Awarded || a.Balance > 0
 	}
 	if cfg.Enabled {
 		out.Campaigns, err = s.Campaigns(uid, false)
@@ -136,6 +157,20 @@ func (s *Service) SaveSettings(admin uint, v domain.Settings) (domain.Settings, 
 	}
 	if v.Enabled && len(s.key) == 0 {
 		return domain.Settings{}, contract.ErrKey
+	}
+	if v.EarningRules == nil {
+		// Older registration-only clients must preserve previously saved rates.
+		cfg, err := s.store.Settings()
+		if err != nil {
+			return domain.Settings{}, err
+		}
+		v.EarningRules = cfg.EarningRules
+		if v.EarningRules == nil {
+			v.EarningRules = domain.DefaultRules()
+		}
+	}
+	if err := validateRules(v.EarningRules); err != nil {
+		return domain.Settings{}, err
 	}
 	v.AdminID = admin
 	err := s.store.SaveSettings(&v)
@@ -272,6 +307,9 @@ func (s *Service) Redeem(uid, cid uint, in RedeemInput) (Receipt, error) {
 		return out, contract.ErrInvalid
 	}
 	key := "redeem:" + in.RequestID
+	if err := s.Reconcile(uid, nil); err != nil {
+		return out, err
+	}
 	err := s.store.Transaction(func(tx contract.Store) error {
 		cfg, err := tx.Settings()
 		if err != nil {
@@ -394,7 +432,14 @@ func (s *Service) Batches(f contract.Filter) ([]domain.Batch, int64, error) {
 	return s.store.Batches(f)
 }
 
-func (s *Service) Ledger(f contract.Filter) ([]domain.Entry, int64, error) { return s.store.Ledger(f) }
+func (s *Service) Ledger(f contract.Filter) ([]domain.Entry, int64, error) {
+	if f.UserID > 0 {
+		if err := s.Reconcile(f.UserID, nil); err != nil {
+			return nil, 0, err
+		}
+	}
+	return s.store.Ledger(f)
+}
 
 func (s *Service) Redemptions(f contract.Filter) ([]contract.Redemption, int64, error) {
 	return s.store.Redemptions(f)

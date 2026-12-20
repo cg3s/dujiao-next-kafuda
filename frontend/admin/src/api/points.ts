@@ -2,10 +2,23 @@ import { api } from './client'
 
 export const languages = ['zh-CN', 'zh-TW', 'en-US'] as const
 export type Names = Record<typeof languages[number], string>
+export const earningGroups = {
+  amounts: ['order', 'recharge', 'commission'],
+  milestones: ['first_order', 'first_recharge', 'enterprise'],
+  participation: ['checkin', 'review', 'group_buy', 'lottery'],
+} as const
+export type EarningKey = typeof earningGroups[keyof typeof earningGroups][number]
+export interface EarningRule {
+  enabled: boolean
+  unit: number
+  points: number
+}
+export type EarningRules = Record<EarningKey, EarningRule>
 export interface PointSettings {
   enabled: boolean
   registration_enabled: boolean
   registration_points: number
+  earning_rules?: EarningRules
   version: number
 }
 export interface CampaignInput {
@@ -49,7 +62,9 @@ export interface ActivityRecord {
   imported?: number
   duplicates?: number
   cost?: number
-  kind?: 'registration' | 'redeem' | 'backfill'
+  kind?: 'registration' | 'redeem' | 'backfill' | EarningKey | 'adjustment'
+  source_kind?: EarningKey
+  source_id?: number
   amount?: number
   balance?: number
 }

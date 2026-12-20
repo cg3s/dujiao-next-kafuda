@@ -30,40 +30,40 @@ func (s *Service) getActiveUserByID(userID uint) (*userdomain.User, error) {
 	return user, nil
 }
 
-func (s *Service) findOrCreateTelegramUser(verified *telegramauthapp.IdentityVerified, inviteCode string) (*userdomain.User, error) {
+func (s *Service) findOrCreateTelegramUser(ctx context.Context, verified *telegramauthapp.IdentityVerified, inviteCode string) (*userdomain.User, bool, error) {
 	if verified == nil {
-		return nil, telegramauthapp.ErrTelegramAuthPayloadInvalid
+		return nil, false, telegramauthapp.ErrTelegramAuthPayloadInvalid
 	}
 	email := telegramidentity.BuildPlaceholderEmail(verified.ProviderUserID)
 	user, err := s.userRepo.GetByEmail(email)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if user != nil {
 		if strings.ToLower(strings.TrimSpace(user.Status)) != constants.UserStatusActive {
-			return nil, ErrUserDisabled
+			return nil, false, ErrUserDisabled
 		}
-		return user, nil
+		return user, false, nil
 	}
 	policy, err := s.loadRegistrationPolicy(inviteCode)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if !policy.Enabled {
-		return nil, ErrRegistrationDisabled
+		return nil, false, ErrRegistrationDisabled
 	}
 	if err := s.precheckInviteCode(policy); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 
 	randomSuffix, err := randomNumericCode(16)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	passwordSeed := fmt.Sprintf("tg_%s_%s", verified.ProviderUserID, randomSuffix)
 	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(passwordSeed), bcrypt.DefaultCost)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 
 	now := time.Now()
@@ -77,8 +77,8 @@ func (s *Service) findOrCreateTelegramUser(verified *telegramauthapp.IdentityVer
 		CreatedAt:             now,
 		UpdatedAt:             now,
 	}
-	if err := s.createUserInTransaction(context.Background(), user, policy); err != nil {
-		return nil, err
+	if err := s.createUserInTransaction(ctx, user, policy); err != nil {
+		return nil, false, err
 	}
 	// 分配默认会员等级
 	if s.memberLevelSvc != nil {
@@ -88,7 +88,7 @@ func (s *Service) findOrCreateTelegramUser(verified *telegramauthapp.IdentityVer
 			user.MemberLevelID = refreshed.MemberLevelID
 		}
 	}
-	return user, nil
+	return user, true, nil
 }
 
 // getTelegramIdentityByVerifiedID 按 Telegram 数字 ID 查询绑定，未命中时兼容历史 OIDC subject 绑定。

@@ -54,8 +54,14 @@ func (s *Store) Find(id uint) (*domain.Review, error) {
 }
 
 func (s *Store) SaveReview(row *domain.Review) error {
+	var publishedAt *time.Time
+	if row.Status == domain.Published {
+		now := time.Now().UTC()
+		publishedAt = &now
+	}
 	if row.ID == 0 {
 		row.Version = 1
+		row.FirstPublishedAt = publishedAt
 		result := s.DB.Clauses(clause.OnConflict{DoNothing: true}).Create(row)
 		if result.Error != nil {
 			return result.Error
@@ -67,8 +73,16 @@ func (s *Store) SaveReview(row *domain.Review) error {
 	}
 	version := row.Version
 	row.Version++
+	// Preserve the first public instant through edits, replies and re-approval.
+	// Legacy public reviews predate this column and must not look newly published.
 	result := s.DB.Model(&domain.Review{}).Where("id = ? AND version = ?", row.ID, version).
-		Select("Rating", "Tags", "Content", "Status", "Reason", "Reply", "ModeratorID", "ReplyAdminID", "Version", "UpdatedAt").Updates(row)
+		Updates(map[string]any{
+			"rating": row.Rating, "tags": row.Tags, "content": row.Content, "status": row.Status,
+			"reason": row.Reason, "reply": row.Reply, "moderator_id": row.ModeratorID,
+			"reply_admin_id": row.ReplyAdminID, "version": row.Version,
+			"first_published_at": gorm.Expr(
+				"COALESCE(first_published_at, CASE WHEN status = ? THEN created_at ELSE ? END)", domain.Published, publishedAt),
+		})
 	if result.Error != nil {
 		return result.Error
 	}

@@ -40,6 +40,18 @@ func (h *Handler) Storefront(pub, read, write gin.IRoutes) {
 	})
 	read.GET("/points/ledger", private, h.history("ledger", false))
 	read.GET("/points/redemptions", private, h.history("redemptions", false))
+	write.POST("/points/checkin", private, func(c *gin.Context) {
+		uid, ok := member(c)
+		if !ok {
+			return
+		}
+		var empty struct{}
+		if !bind(c, &empty, 4096) {
+			return
+		}
+		data, err := h.Service.Checkin(uid)
+		respond(c, data, err)
+	})
 	write.POST("/points/campaigns/:id/redeem", private, h.redeem)
 	write.POST("/points/redemptions/:id/reveal", private, h.reveal)
 }

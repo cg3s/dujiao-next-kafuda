@@ -19,11 +19,42 @@ func Migrate(db *gorm.DB) error {
 	if err := db.AutoMigrate(domain.Models()...); err != nil {
 		return err
 	}
-	var count int64
-	if err := db.Model(&domain.Settings{}).Where("id=1").Count(&count).Error; err != nil || count > 0 {
+	return db.Transaction(func(tx *gorm.DB) error {
+		if err := seedSettings(tx); err != nil {
+			return err
+		}
+		var cfg domain.Settings
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&cfg, 1).Error; err != nil {
+			return err
+		}
+		if cfg.EarningRules != nil {
+			return nil
+		}
+		cfg.EarningRules = domain.DefaultRules()
+		if err := tx.Model(&cfg).Select("earning_rules").Updates(&cfg).Error; err != nil {
+			return err
+		}
+		return saveRevision(tx, &cfg)
+	})
+}
+
+func seedSettings(db *gorm.DB) error {
+	var cfg domain.Settings
+	result := db.Where("id = 1").Limit(1).Find(&cfg)
+	if result.Error != nil || cfg.LegacyMaxIdentityID != nil {
+		return result.Error
+	}
+	// OAuth signups started recording proof later than email signups. Freeze
+	// their own cutoff once, including identities created between releases.
+	var maxIdentityID uint
+	if err := db.Table("user_oauth_identities").Select("COALESCE(MAX(id),0)").Scan(&maxIdentityID).Error; err != nil {
 		return err
 	}
-	cfg := domain.Settings{ID: 1, RegistrationPoints: 100}
+	if result.RowsAffected != 0 {
+		return db.Model(&domain.Settings{}).Where("id = 1 AND legacy_max_identity_id IS NULL").
+			UpdateColumn("legacy_max_identity_id", maxIdentityID).Error
+	}
+	cfg = domain.Settings{ID: 1, RegistrationPoints: 100, LegacyMaxIdentityID: &maxIdentityID}
 	if err := db.Table("users").Select("COALESCE(MAX(id),0)").Scan(&cfg.LegacyMaxUserID).Error; err != nil {
 		return err
 	}
@@ -76,8 +107,13 @@ func (s *Store) SaveSettings(v *domain.Settings) error {
 	v.ID = 1
 	v.Version++
 	// The migration seeds the singleton with version zero.
-	return checkUpdate(s.DB.Model(&domain.Settings{}).Where("id = 1 AND version = ?", v.Version-1).
-		Select("enabled", "registration_enabled", "registration_points", "admin_id", "version", "updated_at").Updates(v), 1)
+	return s.DB.Transaction(func(tx *gorm.DB) error {
+		if err := checkUpdate(tx.Model(&domain.Settings{}).Where("id = 1 AND version = ?", v.Version-1).
+			Select("enabled", "registration_enabled", "registration_points", "earning_rules", "admin_id", "version", "updated_at").Updates(v), 1); err != nil {
+			return err
+		}
+		return saveRevision(tx, v)
+	})
 }
 
 func (s *Store) Campaigns(admin bool) ([]domain.Campaign, error) {
@@ -140,10 +176,19 @@ type member struct {
 	Email           string
 	EmailVerifiedAt *time.Time
 	CreatedAt       time.Time
+	Social          bool
 }
 
 func (u member) valid() bool {
-	return u.EmailVerifiedAt != nil && strings.TrimSpace(u.Email) != "" && !telegramidentity.IsPlaceholderEmail(u.Email)
+	return u.Social || u.EmailVerifiedAt != nil && strings.TrimSpace(u.Email) != "" && !telegramidentity.IsPlaceholderEmail(u.Email)
+}
+
+// The binding is written by the server after provider verification. A Telegram
+// placeholder or an email that looks like a Google address is never enough.
+func (s *Store) socialIdentity() *gorm.DB {
+	return s.DB.Table("user_oauth_identities AS oi").Select("1").
+		Where("oi.user_id = u.id AND oi.provider IN ? AND TRIM(oi.provider_user_id) <> '' AND oi.auth_at IS NOT NULL",
+			[]string{constants.UserOAuthProviderGoogle, constants.UserOAuthProviderTelegram})
 }
 
 func (s *Store) Account(uid uint) (domain.Account, bool, error) {
@@ -151,8 +196,9 @@ func (s *Store) Account(uid uint) (domain.Account, bool, error) {
 	var a domain.Account
 	// A user row exists even before the first credit. Lock it first so two
 	// first-time grants cannot create different balances for a new account.
-	err := s.locked("UPDATE").Table("users").Select("id,email,email_verified_at").
-		Where("id = ? AND status = ? AND deleted_at IS NULL", uid, constants.UserStatusActive).Take(&u).Error
+	err := s.locked("UPDATE").Table("users AS u").
+		Select("u.id,u.email,u.email_verified_at,EXISTS (?) AS social", s.socialIdentity()).
+		Where("u.id = ? AND u.status = ? AND u.deleted_at IS NULL", uid, constants.UserStatusActive).Take(&u).Error
 	if err != nil {
 		return a, false, missing(err)
 	}
@@ -161,32 +207,46 @@ func (s *Store) Account(uid uint) (domain.Account, bool, error) {
 	return a, u.valid(), err
 }
 
-// Candidates only includes registrations with proof of mailbox ownership.
-// Legacy accounts created without OTP also have email_verified_at. Compare
-// actual instants in Go, independent of SQLite timestamp offsets.
+// For older social registrations require a successful sign-in too: a
+// channel-provisioned Telegram identity alone is not a storefront login.
+// Invite completion was logged as web, independently of the provider.
+func (s *Store) socialBackfillProof() *gorm.DB {
+	return s.socialIdentity().
+		Where(`a.verified_at IS NOT NULL OR (
+			oi.id <= (SELECT legacy_max_identity_id FROM points_settings WHERE id = 1)
+			AND EXISTS (SELECT 1 FROM user_login_logs AS l
+			WHERE l.user_id = oi.user_id AND l.status = ? AND COALESCE(l.fail_reason, '') = ''
+			AND (l.login_source = oi.provider OR (u.invite_code_id IS NOT NULL AND l.login_source = ?))))`,
+			constants.LoginLogStatusSuccess, constants.LoginLogSourceWeb)
+}
+
+// Email signups without OTP also have email_verified_at. Compare actual
+// instants in Go, independent of SQLite timestamp offsets.
 func (s *Store) Candidates(limit int) ([]uint, error) {
 	var after uint
 	ids := make([]uint, 0, limit)
 	for len(ids) < limit {
 		type candidate struct {
-			ID              uint
-			Email           string
-			EmailVerifiedAt *time.Time
-			CreatedAt       time.Time
-			Proof           *time.Time
+			Member      member `gorm:"embedded"`
+			Proof       *time.Time
+			LegacyEmail bool
 		}
 		var rows []candidate
-		err := s.DB.Table("users AS u").Select("u.id,u.email,u.email_verified_at,u.created_at,a.verified_at AS proof").
+		err := s.DB.Table("users AS u").
+			Select(`u.id,u.email,u.email_verified_at,u.created_at,a.verified_at AS proof,
+				u.id <= (SELECT legacy_max_user_id FROM points_settings WHERE id=1) AS legacy_email,
+				EXISTS (?) AS social`, s.socialBackfillProof()).
 			Joins("LEFT JOIN points_accounts AS a ON a.user_id=u.id").
-			Where("u.id > ? AND u.status=? AND u.deleted_at IS NULL AND u.email_verified_at IS NOT NULL AND (a.user_id IS NULL OR a.awarded = ?)", after, constants.UserStatusActive, false).
-			Where("a.verified_at IS NOT NULL OR u.id <= (SELECT legacy_max_user_id FROM points_settings WHERE id=1)").Order("u.id ASC").Limit(500).Scan(&rows).Error
+			Where("u.id > ? AND u.status=? AND u.deleted_at IS NULL AND (a.user_id IS NULL OR a.awarded = ?)", after, constants.UserStatusActive, false).
+			Order("u.id ASC").Limit(500).Scan(&rows).Error
 		if err != nil {
 			return nil, err
 		}
 		emails := make([]string, 0, len(rows))
 		for _, r := range rows {
-			if r.Proof == nil && r.EmailVerifiedAt != nil && r.EmailVerifiedAt.Equal(r.CreatedAt) {
-				emails = append(emails, r.Email)
+			u := r.Member
+			if r.LegacyEmail && !u.Social && r.Proof == nil && u.EmailVerifiedAt != nil && u.EmailVerifiedAt.Equal(u.CreatedAt) {
+				emails = append(emails, u.Email)
 			}
 		}
 		type verification struct {
@@ -208,21 +268,22 @@ func (s *Store) Candidates(limit int) ([]uint, error) {
 			}
 		}
 		for _, r := range rows {
-			after = r.ID
-			if strings.TrimSpace(r.Email) == "" || telegramidentity.IsPlaceholderEmail(r.Email) {
+			u := r.Member
+			after = u.ID
+			if !u.valid() {
 				continue
 			}
-			ok := r.Proof != nil
-			if !ok && r.EmailVerifiedAt != nil && r.EmailVerifiedAt.Equal(r.CreatedAt) {
-				for _, at := range verified[r.Email] {
-					if d := r.CreatedAt.Sub(at); d >= 0 && d <= time.Minute {
+			ok := r.Proof != nil || u.Social
+			if !ok && r.LegacyEmail && u.EmailVerifiedAt != nil && u.EmailVerifiedAt.Equal(u.CreatedAt) {
+				for _, at := range verified[u.Email] {
+					if d := u.CreatedAt.Sub(at); d >= 0 && d <= time.Minute {
 						ok = true
 						break
 					}
 				}
 			}
 			if ok {
-				ids = append(ids, r.ID)
+				ids = append(ids, u.ID)
 			}
 			if len(ids) == limit {
 				break
@@ -251,7 +312,7 @@ func (s *Store) Record(a *domain.Account, e *domain.Entry) error {
 		}
 	}
 	return s.DB.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "user_id"}},
-		DoUpdates: clause.AssignmentColumns([]string{"balance", "awarded", "verified_at", "updated_at"})}).Create(a).Error
+		DoUpdates: clause.AssignmentColumns([]string{"balance", "debt", "has_activity", "awarded", "verified_at", "updated_at"})}).Create(a).Error
 }
 
 func (s *Store) Available(cid uint, n int) ([]domain.Card, error) {
