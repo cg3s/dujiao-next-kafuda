@@ -58,28 +58,14 @@
         <OrderRefundAction :guest-auth="auth" :key="'refund-' + order.order_no" :order="order" />
       </div>
 
-      <DirectOrderStatus v-if="directOrderNo && order.status !== 'refund_pending' && order.status !== 'refunded'" class="mb-[18px]" :chatgpt-billing="chatGPTBilling" :status="directStatus" :unavailable="directStatusUnavailable" :format-date="formatDate" />
-      <DirectOrderAuthorization
-        v-if="directOrderNo && order.status !== 'refund_pending' && order.status !== 'refunded'"
-        :key="directOrderNo"
-        class="mb-[18px]"
-        :order-no="directOrderNo"
-        :guest-auth="auth"
-        :available="directStatus?.stage === 'waiting_session' && !directStatusUnavailable"
-        @submitted="refreshDirectStatus"
-      />
       <HostedRechargePanel
-        v-if="hostedRechargeOrderNo && order.status !== 'refund_pending' && order.status !== 'refunded'"
-        :key="`hosted-${hostedRechargeOrderNo}`"
+        v-if="rechargePanel"
+        :key="rechargePanel.mode + '-' + rechargePanel.orderNo"
+        v-bind="rechargePanel"
         class="mb-[18px]"
-        :order-no="hostedRechargeOrderNo"
-        :tier="hostedTier"
+        :tier="panelTier"
         :chatgpt-billing="chatGPTBilling"
-        :guest-auth="auth"
-        :status="hostedRechargeStatus"
-        :unavailable="hostedRechargeUnavailable"
         :format-date="formatDate"
-        @refresh="refreshHostedRechargeStatus"
       />
 
       <OrderReviews :order="order" :guest-auth="auth" class="mb-[18px]"
@@ -106,8 +92,6 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import OrderInvoiceDownload from '../../components/OrderInvoiceDownload.vue'
 import { Input } from '@/components/ui/input'
-import DirectOrderAuthorization from '../../components/DirectOrderAuthorization.vue'
-import DirectOrderStatus from '../../components/DirectOrderStatus.vue'
 import HostedRechargePanel from '../../components/HostedRechargePanel.vue'
 import VaultOrderBody from './components/VaultOrderBody.vue'
 import { useGuestOrderDetail } from '../../composables/useGuestOrderDetail'
@@ -117,8 +101,7 @@ const ticketAction = useTemplateRef<InstanceType<typeof OrderTicketAction>>('tic
 
 const {
   invoiceDownloading, handleDownloadInvoice,
-  order, directOrderNo, directStatus, directStatusUnavailable, refreshDirectStatus,
-  hostedTier, chatGPTBilling, hostedRechargeOrderNo, hostedRechargeStatus, hostedRechargeUnavailable, refreshHostedRechargeStatus,
+  order, rechargePanel, panelTier, chatGPTBilling,
   authError, auth, viewState, handleAuthSubmit, clearAuth,
   fulfillmentDownloading, handleDownloadFulfillment,
   statusLabel, statusVariant, formatDate, formatMoney,

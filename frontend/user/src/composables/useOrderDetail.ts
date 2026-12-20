@@ -5,12 +5,9 @@ import { adminAssistOrderAPI, hasAdminAssistToken, userOrderAPI } from '../api'
 import { ApiRequestError } from '../api/client'
 import { debounceAsync } from '../utils/debounce'
 import { currentAdminToken, currentUserToken, isMemberView } from '../utils/memberView'
-import { directPendingPaymentOrderNo, directStatusOrderNo, startDirectOrderPolling, type DirectOrderStatus } from '../utils/directOrderStatus'
-import {
-  hostedRechargeStatusOrderNo,
-  startHostedRechargePolling,
-  type HostedRechargeStatus,
-} from '../utils/hostedRechargeStatus'
+import { directPendingPaymentOrderNo, startDirectOrderPolling } from '../utils/directOrderStatus'
+import { startHostedRechargePolling } from '../utils/hostedRechargeStatus'
+import { useOrderRechargePanel } from './useOrderRechargePanel'
 import { useConfirmDialog } from './useConfirmDialog'
 import { toast } from './useToast'
 import { useOrderDisplayHelpers } from './useOrderDisplayHelpers'
@@ -35,15 +32,7 @@ export function useOrderDetail() {
   const orderLoadFailed = ref(false)
   const fulfillmentDownloading = ref(false)
   const orderNo = computed(() => String(route.params.order_no || '').trim())
-  const directStatus = ref<DirectOrderStatus | null>(null)
-  const directStatusRefresh = ref(0)
-  const directStatusUnavailable = ref(false)
-  const hostedRechargeStatus = ref<HostedRechargeStatus | null>(null)
-  const hostedRechargeRefresh = ref(0)
-  const hostedRechargeUnavailable = ref(false)
   const currentOrder = computed(() => order.value?.order_no === orderNo.value ? order.value : null)
-  const directOrderNo = computed(() => directStatusOrderNo(currentOrder.value))
-  const hostedRechargeOrderNo = computed(() => hostedRechargeStatusOrderNo(currentOrder.value))
   const pendingDirectOrderNo = computed(() => directPendingPaymentOrderNo(currentOrder.value))
 
   const helpers = useOrderDisplayHelpers(order)
@@ -54,6 +43,11 @@ export function useOrderDetail() {
   const hasStoredUserToken = Boolean((sessionToken || '').trim())
   const hasStoredAdminToken = Boolean((adminSessionToken || '').trim())
   const adminAssist = ref((explicitAdminAssist.value || !hasStoredUserToken) && hasStoredAdminToken)
+  const {
+    rechargePanel,
+    directOrderNo, directStatus, directStatusRefresh, directStatusUnavailable,
+    hostedRechargeOrderNo, hostedRechargeStatus, hostedRechargeRefresh, hostedRechargeUnavailable,
+  } = useOrderRechargePanel(currentOrder, { adminAssist })
   let orderRequest = 0
   let reloading = false
   let disposed = false
@@ -404,14 +398,10 @@ export function useOrderDetail() {
     order,
     orderOffline,
     orderLoadFailed,
+    rechargePanel,
     directOrderNo,
     directStatus,
-    directStatusUnavailable,
-    refreshDirectStatus: () => { directStatusRefresh.value++ },
-    hostedRechargeOrderNo,
     hostedRechargeStatus,
-    hostedRechargeUnavailable,
-    refreshHostedRechargeStatus: () => { hostedRechargeRefresh.value++ },
     debouncedLoadOrder,
     cancelOrder,
     fulfillmentDownloading,

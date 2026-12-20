@@ -66,20 +66,88 @@ test('checkout invoice details and order invoice downloads', { timeout: 90_000 }
   const { useCheckout } = await vite.ssrLoadModule('/src/composables/useCheckout.ts')
   const { default: i18n } = await vite.ssrLoadModule('/src/i18n/index.ts')
 
-  await t.test('both recharge panels offer the official billing link only after success', async () => {
-    for (const [component, success] of [['DirectOrderStatus', 'completed'], ['HostedRechargePanel', 'succeeded']] as const) {
-      const { default: Panel } = await vite.ssrLoadModule(`/src/components/${component}.vue`)
-      const render = (stage: string, chatgptBilling: boolean) => renderToString(createSSRApp(Panel, {
-        ...(component === 'HostedRechargePanel' ? { tier: 'Plus', orderNo: 'ORDER-1' } : {}),
-        status: { stage, updated_at: '2026-01-01T00:00:00Z' }, unavailable: false, formatDate: String, chatgptBilling,
-      }).use(createPinia()).use(i18n))
+  const { useOrderRechargePanel } = await vite.ssrLoadModule('/src/composables/useOrderRechargePanel.ts')
+  const rechargeOrder = (fulfillment_type: string) => ref({
+    order_no: 'ORDER-1', status: 'paid', children: [{ items: [{ fulfillment_type }] }],
+  })
+  await t.test('the shared panel preserves recharge steps, read-only access, renewal status and billing visibility', async () => {
+    const { default: Panel } = await vite.ssrLoadModule('/src/components/HostedRechargePanel.vue')
+    const { memberViewState } = await vite.ssrLoadModule('/src/utils/memberView.ts')
+    for (const direct of [true, false]) {
+      const order = rechargeOrder(direct ? 'gpt_direct' : 'hosted_recharge')
+      const state = useOrderRechargePanel(order, { adminAssist: ref(false) })
+      const status = direct ? state.directStatus : state.hostedRechargeStatus
+      const unavailable = direct ? state.directStatusUnavailable : state.hostedRechargeUnavailable
+      const render = (stage: string, chatgptBilling = false) => {
+        status.value = { stage, updated_at: '2026-01-01T00:00:00Z', renewal_cancelled: false,
+          can_submit_redemption: stage === 'waiting_submit' || stage === 'resubmit_required' }
+        return renderToString(createSSRApp(Panel, {
+          ...state.rechargePanel.value, tier: 'Plus', formatDate: String, chatgptBilling,
+        }).use(createPinia()).use(i18n))
+      }
+      const waiting = direct ? 'waiting_session' : 'waiting_submit'
+      const form = await render(waiting)
+      assert.match(form, /自动直充进度/)
+      assert.match(form, /填写并确认账号/)
+      assert.match(form, /<textarea/)
+      assert.match(form, /type="checkbox"/)
+      assert.match(form, direct ? /sessionToken/ : /完整 Session JSON/)
+      unavailable.value = true
+      assert.doesNotMatch(await render(waiting), /<textarea/)
+      unavailable.value = false
+      memberViewState.value = 'active'
+      try {
+        assert.doesNotMatch(await render(waiting), /<textarea/)
+      } finally {
+        memberViewState.value = 'off'
+      }
+      if (direct) {
+        for (const [stage, label] of [['checking', '检查中'], ['submitting', '提交中'], ['processing', '充值处理中']]) {
+          const progress = await render(stage)
+          assert.ok(progress.includes(label))
+          assert.equal(state.rechargePanel.value.status.stage, 'recharging')
+          assert.doesNotMatch(progress, /<textarea/)
+        }
+      } else {
+        assert.match(await render('resubmit_required'), /确认并重新提交/)
+      }
+      assert.doesNotMatch(await render('manual_review'), /<textarea/)
+      const success = direct ? 'completed' : 'succeeded'
       const html = await render(success, true)
+      assert.match(html, /success-banner/)
+      if (direct) assert.match(html, /自动续费未取消/)
       assert.match(html, /报销凭证/)
       assert.match(html, /找不到账单？/)
       assert.doesNotMatch(html, /发票/)
       assert.match(html, /href="https:\/\/chatgpt\.com\/settings\/billing"[^>]*target="_blank"[^>]*rel="noopener noreferrer"/)
       assert.doesNotMatch(await render(success, false), /settings\/billing/)
       assert.doesNotMatch(await render('refunded', true), /settings\/billing/)
+      for (const stateName of ['pending_payment', 'refund_pending', 'refunded']) {
+        order.value.status = stateName
+        assert.equal(state.rechargePanel.value, null)
+      }
+    }
+  })
+
+  await t.test('panel submissions and refreshes stay on the original fulfillment and viewer APIs', async (scenario) => {
+    const { userOrderAPI, guestOrderAPI, adminAssistOrderAPI } = await vite.ssrLoadModule('/src/api/index.ts')
+    const guestAuth = ref({ email: 'buyer@example.com', order_password: 'example' })
+    const session = '{"example":true}'
+    for (const api of [userOrderAPI, guestOrderAPI, adminAssistOrderAPI]) {
+      const access = api === guestOrderAPI ? { guestAuth } : { adminAssist: ref(api === adminAssistOrderAPI) }
+      for (const direct of [true, false]) {
+        const method = direct ? 'authorizeDirect' : 'submitHostedRecharge'
+        const request = scenario.mock.method(api, method, async () => {})
+        const state = useOrderRechargePanel(rechargeOrder(direct ? 'gpt_direct' : 'hosted_recharge'), access)
+        const panel = state.rechargePanel.value
+        assert.equal(panel.mode, direct ? 'direct' : 'hosted')
+        await panel.submit(session)
+        const payload = direct ? session : { credential_mode: 'session', session, customer_confirmed_email: true }
+        assert.deepEqual(request.mock.calls[0].arguments, ['ORDER-1', payload, ...(api === guestOrderAPI ? [guestAuth.value] : [])])
+        panel.onRefresh()
+        assert.equal(state.directStatusRefresh.value, direct ? 1 : 0)
+        assert.equal(state.hostedRechargeRefresh.value, direct ? 0 : 1)
+      }
     }
   })
 

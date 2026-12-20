@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { hostedRechargeTier, orderPlanLabel, orderProductGroups, orderReceipt, orderRechargeRegion, showChatGPTBilling, singleRechargeItem, type OrderDisplayData, type OrderDisplayItem } from '../src/utils/orderPresentation.ts'
+import { hostedRechargeTier, orderPlanLabel, orderProductGroups, orderReceipt, orderRechargeRegion, rechargeTier, showChatGPTBilling, singleRechargeItem, type OrderDisplayData, type OrderDisplayItem } from '../src/utils/orderPresentation.ts'
 
 const parent = { order_no: 'ORDER', status: 'completed', currency: 'CNY' }
 const voucher = { fulfillment_type: 'auto', quantity: 2, instructions: { 'en-US': 'Redeem your voucher' } }
@@ -121,6 +121,10 @@ test('success titles identify the purchased subscription, credit packs and unkno
   assert.equal(tier({ spec_values: { product_code: 'codex_250' } }), 'credits')
   assert.equal(tier({ spec_values: { plan: 'codex_500', 'zh-CN': 'Pro' } }), 'credits')
   assert.equal(tier({ sku_code: 'chatgpt_plus_1m' }, 'gpt_direct'), '')
+  for (const fulfillment_type of ['hosted_recharge', 'gpt_direct', 'kafuda_gpt_direct']) {
+    assert.equal(rechargeTier({ fulfillment_type, sku_snapshot: { spec_values: { plan: 'plus_1m' } } }, 'zh-CN'), 'Plus')
+    assert.equal(rechargeTier({ fulfillment_type, sku_snapshot: { spec_values: { plan: 'codex_500' } } }, 'zh-CN'), 'credits')
+  }
   assert.equal(tier({ sku_code: 'other_plan' }), '')
   assert.equal(tier(undefined), '')
 })

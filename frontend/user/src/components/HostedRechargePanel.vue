@@ -73,6 +73,12 @@
 
     <template v-if="status && succeeded">
       <HostedRechargeSuccess :tier="tier" />
+      <p v-if="mode === 'direct'" class="text-xs text-muted-foreground">
+        {{ t('directPurchase.progress.updated', { time: formatDate(status.updated_at) }) }}
+        <span v-if="status.renewal_cancelled !== undefined" class="ms-2">
+          {{ t(status.renewal_cancelled ? 'directPurchase.progress.renewalCancelled' : 'directPurchase.progress.renewalNotCancelled') }}
+        </span>
+      </p>
       <dl v-if="status.account_email_masked || status.completed_at || !hideOrderNo"
         class="flex flex-col gap-2 border-t pt-4 text-xs sm:flex-row sm:flex-wrap sm:gap-x-5">
         <div v-if="status.account_email_masked" class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
@@ -104,7 +110,7 @@
 
     <!-- White-Label In-Page Credential Submission Form -->
     <div
-      v-if="!isMemberView() && status?.can_submit_redemption && !status.paused && !unavailable"
+      v-if="status && canSubmit"
       class="rounded-xl border border-border bg-secondary/30 p-4 md:p-5 space-y-4"
     >
       <div :class="status.stage === 'resubmit_required' ? 'space-y-1' : 'sr-only'">
@@ -119,8 +125,11 @@
         </p>
       </div>
 
-      <!-- How-to box for ChatGPT Session JSON -->
-      <div class="rounded-lg border border-border/80 bg-background/80 p-3 text-xs text-muted-foreground space-y-1.5 leading-relaxed">
+      <div v-if="mode === 'direct'" class="rounded-lg border border-border/80 bg-background/80 p-3 text-xs text-muted-foreground space-y-1.5 leading-relaxed">
+        <div class="font-semibold text-foreground">{{ t('directPurchase.authorization.description') }}</div>
+        <p>{{ t('directPurchase.authorization.sessionHint') }}</p>
+      </div>
+      <div v-else class="rounded-lg border border-border/80 bg-background/80 p-3 text-xs text-muted-foreground space-y-1.5 leading-relaxed">
         <div class="font-semibold text-foreground">{{ t('hostedRecharge.submit.howToTitle') }}</div>
         <p>
           {{ t('hostedRecharge.submit.howToStep1Prefix') }}
@@ -154,7 +163,7 @@
       <form class="space-y-3" @submit.prevent="handleSubmitCredentials">
         <div class="flex items-center justify-between gap-2">
           <label for="hosted-recharge-session" class="text-xs font-semibold text-foreground">
-            {{ t('hostedRecharge.submit.sessionLabel') }}
+            {{ t(mode === 'direct' ? 'directPurchase.authorization.sessionLabel' : 'hostedRecharge.submit.sessionLabel') }}
           </label>
           <Button
             type="button"
@@ -181,7 +190,7 @@
           required
           :aria-invalid="hasSessionInput && !sessionValidation.valid"
           :disabled="submitting"
-          :placeholder="t('hostedRecharge.submit.sessionPlaceholder')"
+          :placeholder="t(mode === 'direct' ? 'directPurchase.authorization.sessionPlaceholder' : 'hostedRecharge.submit.sessionPlaceholder')"
           class="resize-y font-mono text-xs transition-colors"
           :class="[
             { 'session-masked': !showSession },
@@ -203,7 +212,7 @@
         </div>
 
         <div
-          v-else-if="sessionValidation.valid"
+          v-else-if="sessionValidation.status === 'valid'"
           class="rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs dark:border-emerald-800/60 dark:bg-emerald-950/30 space-y-0.5"
         >
           <div class="flex flex-wrap items-center gap-1.5 font-semibold text-emerald-800 dark:text-emerald-200">
@@ -236,7 +245,7 @@
         </label>
 
         <p class="text-xs text-muted-foreground leading-relaxed">
-          {{ t('hostedRecharge.submit.privacy') }}
+          {{ t(mode === 'direct' ? 'directPurchase.authorization.privacy' : 'hostedRecharge.submit.privacy') }}
         </p>
 
         <div class="flex flex-wrap items-center gap-3 pt-1">
@@ -266,28 +275,26 @@ import { AlertCircle, AlertTriangle, Check, CheckCircle2, Clock3, Copy, External
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
-import { adminAssistOrderAPI, guestOrderAPI, userOrderAPI } from '../api'
 import { ApiRequestError } from '../api/client'
 import { toast } from '../composables/useToast'
-import {
-  validateHostedSessionJson,
-  type HostedRechargeStatus,
-} from '../utils/hostedRechargeStatus'
+import { validateHostedSessionJson } from '../utils/hostedRechargeStatus'
+import { validateDirectSession } from '../utils/directOrderStatus'
+import type { RechargePanelStatus } from '../composables/useOrderRechargePanel'
 import type { HostedRechargeTier } from '../utils/orderPresentation'
 import HostedRechargeProgress from './HostedRechargeProgress.vue'
 import HostedRechargeSuccess from './HostedRechargeSuccess.vue'
 import ChatGPTBillingEntry from './ChatGPTBillingEntry.vue'
 
 const props = defineProps<{
+  mode: 'direct' | 'hosted'
   orderNo: string
   tier: HostedRechargeTier
   chatgptBilling: boolean
   hideOrderNo?: boolean
-  status: HostedRechargeStatus | null
+  status: RechargePanelStatus | null
   unavailable: boolean
   formatDate: (value: string) => string
-  guestAuth?: { email: string; order_password: string }
-  adminAssist?: boolean
+  submit: (session: string) => Promise<unknown>
 }>()
 
 const emit = defineEmits<{
@@ -296,6 +303,8 @@ const emit = defineEmits<{
 
 const { t, te } = useI18n()
 const succeeded = computed(() => props.status?.stage === 'succeeded')
+const canSubmit = computed(() => !isMemberView() && !!props.status?.can_submit_redemption
+  && !props.status.paused && !props.unavailable && !succeeded.value)
 const submitting = ref(false)
 const sessionInput = ref('')
 const showSession = ref(false)
@@ -303,18 +312,14 @@ const confirmedEmail = ref(false)
 const orderNoCopied = ref(false)
 let disposed = false
 
-watch(() => props.orderNo, () => {
+watch([() => props.orderNo, canSubmit], () => {
   sessionInput.value = ''
   showSession.value = false
   confirmedEmail.value = false
 })
 
-watch(() => props.status?.can_submit_redemption, (canSubmit) => {
-  if (!canSubmit) {
-    sessionInput.value = ''
-    showSession.value = false
-    confirmedEmail.value = false
-  }
+watch(sessionInput, () => {
+  confirmedEmail.value = false
 })
 
 onScopeDispose(() => {
@@ -326,12 +331,15 @@ onScopeDispose(() => {
 const hasSessionInput = computed(() => sessionInput.value.trim().length > 0)
 
 // Local-only JSON structure validation and email preview before submitting credentials.
-const sessionValidation = computed(() => validateHostedSessionJson(sessionInput.value))
+const sessionValidation = computed(() => props.mode === 'direct'
+  ? validateDirectSession(sessionInput.value)
+  : validateHostedSessionJson(sessionInput.value))
 const detectedEmail = computed(() => sessionValidation.value.email)
 
 const progressStageLabel = computed(() => {
   const stage = props.status?.progress_stage?.trim()
   if (!stage) return ''
+  if (props.mode === 'direct') return t(`directPurchase.progress.${stage}`)
   const key = `hostedRecharge.progressStages.${stage}`
   return te(key) ? t(key) : ''
 })
@@ -360,43 +368,24 @@ const stageBadgeVariant = computed<'warning' | 'destructive' | 'info' | 'neutral
 })
 
 const handleSubmitCredentials = async () => {
+  if (!canSubmit.value || !sessionValidation.value.valid || !confirmedEmail.value || submitting.value) return
   const raw = sessionInput.value.trim()
-  if (!props.status?.can_submit_redemption || !raw || !confirmedEmail.value || submitting.value) return
-  const check = validateHostedSessionJson(raw)
-  if (!check.valid) {
-    if (check.errorKey) {
-      toast.error(t(check.errorKey))
-    }
-    return
-  }
 
   // Clear raw credentials from memory immediately before dispatching network request.
   sessionInput.value = ''
   showSession.value = false
   submitting.value = true
   try {
-    const payload = {
-      credential_mode: 'session',
-      session: raw,
-      customer_confirmed_email: true,
-    }
-    if (props.adminAssist) {
-      await adminAssistOrderAPI.submitHostedRecharge(props.orderNo, payload)
-    } else if (props.guestAuth) {
-      await guestOrderAPI.submitHostedRecharge(props.orderNo, payload, props.guestAuth)
-    } else {
-      await userOrderAPI.submitHostedRecharge(props.orderNo, payload)
-    }
+    await props.submit(raw)
     if (disposed) return
-    confirmedEmail.value = false
-    toast.success(t('hostedRecharge.submit.accepted'))
-    emit('refresh')
+    toast.success(t(props.mode === 'direct' ? 'directPurchase.authorization.accepted' : 'hostedRecharge.submit.accepted'))
   } catch (error) {
     if (disposed) return
-    toast.error(error instanceof ApiRequestError ? error.message : t('hostedRecharge.submit.failed'))
-    emit('refresh')
+    toast.error(error instanceof ApiRequestError ? error.message
+      : t(props.mode === 'direct' ? 'directPurchase.authorization.failed' : 'hostedRecharge.submit.failed'))
   } finally {
     submitting.value = false
+    if (!disposed) emit('refresh')
   }
 }
 

@@ -77,28 +77,14 @@
           </div>
         </section>
 
-        <DirectOrderStatus v-if="directOrderNo && order.status !== 'refund_pending' && order.status !== 'refunded'" class="mb-[18px]" :chatgpt-billing="chatGPTBilling" :status="directStatus" :unavailable="directStatusUnavailable" :format-date="formatDate" />
-        <DirectOrderAuthorization
-          v-if="directOrderNo && order.status !== 'refund_pending' && order.status !== 'refunded'"
-          :key="directOrderNo"
-          class="mb-[18px]"
-          :order-no="directOrderNo"
-          :guest-auth="auth"
-          :available="directStatus?.stage === 'waiting_session' && !directStatusUnavailable"
-          @submitted="refreshDirectStatus"
-        />
         <HostedRechargePanel
-          v-if="hostedRechargeOrderNo && order.status !== 'refund_pending' && order.status !== 'refunded'"
-          :key="`hosted-${hostedRechargeOrderNo}`"
+          v-if="rechargePanel"
+          :key="rechargePanel.mode + '-' + rechargePanel.orderNo"
+          v-bind="rechargePanel"
           class="mb-[18px]"
-          :order-no="hostedRechargeOrderNo"
-          :tier="hostedTier"
+          :tier="panelTier"
           :chatgpt-billing="chatGPTBilling"
-          :guest-auth="auth"
-          :status="hostedRechargeStatus"
-          :unavailable="hostedRechargeUnavailable"
           :format-date="formatDate"
-          @refresh="refreshHostedRechargeStatus"
         />
 
         <OrderReviews :order="order" :guest-auth="auth"
@@ -154,8 +140,6 @@ import { Input } from '@/components/ui/input'
 import AtelierOrderBody from './components/AtelierOrderBody.vue'
 import { useGuestOrderDetail } from '../../composables/useGuestOrderDetail'
 
-import DirectOrderAuthorization from '../../components/DirectOrderAuthorization.vue'
-import DirectOrderStatus from '../../components/DirectOrderStatus.vue'
 import HostedRechargePanel from '../../components/HostedRechargePanel.vue'
 
 const { t } = useI18n()
@@ -163,8 +147,7 @@ const ticketAction = useTemplateRef<InstanceType<typeof OrderTicketAction>>('tic
 
 const {
   invoiceDownloading, handleDownloadInvoice,
-  directOrderNo, directStatus, directStatusUnavailable, refreshDirectStatus,
-  hostedTier, chatGPTBilling, hostedRechargeOrderNo, hostedRechargeStatus, hostedRechargeUnavailable, refreshHostedRechargeStatus,
+  rechargePanel, panelTier, chatGPTBilling,
   order, authError, auth, viewState, handleAuthSubmit, clearAuth,
   fulfillmentDownloading, handleDownloadFulfillment,
   statusLabel, statusVariant, fulfillmentTypeLabelText, fulfillmentStatusLabelText,

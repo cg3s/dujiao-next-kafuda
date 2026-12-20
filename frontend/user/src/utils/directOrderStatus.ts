@@ -1,4 +1,20 @@
 import { isDirectFulfillmentType } from './directPurchase.ts'
+import { validateHostedSessionJson } from './hostedRechargeStatus.ts'
+
+const MAX_DIRECT_SESSION_BODY_BYTES = 256 * 1024
+
+export function validateDirectSession(input: string) {
+  const session = input.trim()
+  // Direct authorization limits the serialized request, including JSON escaping.
+  if (new TextEncoder().encode(JSON.stringify({ session })).length > MAX_DIRECT_SESSION_BODY_BYTES) {
+    return { valid: false, status: 'too_large', errorKey: 'directPurchase.authorization.tooLarge', email: '' }
+  }
+  // The direct endpoint also accepts plain tokens. Only preview JSON objects.
+  if (session && !session.startsWith('{')) {
+    return { valid: true, status: 'plain', errorKey: '', email: '' }
+  }
+  return validateHostedSessionJson(session)
+}
 
 const DIRECT_ORDER_STAGES = ['waiting_session', 'checking', 'submitting', 'processing', 'manual_review', 'completed', 'refunded'] as const
 

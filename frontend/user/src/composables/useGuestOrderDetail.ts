@@ -3,12 +3,9 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { adminAssistOrderAPI, guestOrderAPI, hasAdminAssistToken } from '../api'
 import { debounceAsync } from '../utils/debounce'
-import { directStatusOrderNo, startDirectOrderPolling, type DirectOrderStatus } from '../utils/directOrderStatus'
-import {
-  hostedRechargeStatusOrderNo,
-  startHostedRechargePolling,
-  type HostedRechargeStatus,
-} from '../utils/hostedRechargeStatus'
+import { startDirectOrderPolling } from '../utils/directOrderStatus'
+import { startHostedRechargePolling } from '../utils/hostedRechargeStatus'
+import { useOrderRechargePanel } from './useOrderRechargePanel'
 import { clearGuestOrderAuth, loadGuestOrderAuth, saveGuestOrderAuth } from '../utils/guestOrderAuth'
 import { resolveGuestOrderDetailViewState } from '../utils/guestOrderDetailState'
 import { useOrderDisplayHelpers } from './useOrderDisplayHelpers'
@@ -30,16 +27,13 @@ export function useGuestOrderDetail() {
     order_password: '',
   })
   const fulfillmentDownloading = ref(false)
-  const directStatus = ref<DirectOrderStatus | null>(null)
-  const directStatusRefresh = ref(0)
-  const directStatusUnavailable = ref(false)
-  const hostedRechargeStatus = ref<HostedRechargeStatus | null>(null)
-  const hostedRechargeRefresh = ref(0)
-  const hostedRechargeUnavailable = ref(false)
   const orderNo = computed(() => String(route.params.order_no || '').trim())
   const currentOrder = computed(() => order.value?.order_no === orderNo.value ? order.value : null)
-  const directOrderNo = computed(() => directStatusOrderNo(currentOrder.value))
-  const hostedRechargeOrderNo = computed(() => hostedRechargeStatusOrderNo(currentOrder.value))
+  const {
+    rechargePanel,
+    directOrderNo, directStatus, directStatusRefresh, directStatusUnavailable,
+    hostedRechargeOrderNo, hostedRechargeStatus, hostedRechargeRefresh, hostedRechargeUnavailable,
+  } = useOrderRechargePanel(currentOrder, { guestAuth: auth })
 
   const helpers = useOrderDisplayHelpers(order)
 
@@ -224,14 +218,10 @@ export function useGuestOrderDetail() {
   return {
     loading,
     order,
+    rechargePanel,
     directOrderNo,
     directStatus,
-    directStatusUnavailable,
-    refreshDirectStatus: () => { directStatusRefresh.value++ },
-    hostedRechargeOrderNo,
     hostedRechargeStatus,
-    hostedRechargeUnavailable,
-    refreshHostedRechargeStatus: () => { hostedRechargeRefresh.value++ },
     authError,
     auth,
     showAuthForm,

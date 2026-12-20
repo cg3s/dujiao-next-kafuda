@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { validateDirectSession } from '../src/utils/directOrderStatus.ts'
 import {
   buildDirectSkuRegions,
   buildDirectSkuSpecs,
@@ -72,11 +73,18 @@ test('storefront translations omit the provider name and still disclose the toke
   }
 })
 
-test('DirectOrderAuthorization does not silently truncate large session JSONs', () => {
-  const source = readFileSync(new URL('../src/components/DirectOrderAuthorization.vue', import.meta.url), 'utf8')
+test('shared recharge form keeps direct input formats and limits the encoded request without truncation', () => {
+  const source = readFileSync(new URL('../src/components/HostedRechargePanel.vue', import.meta.url), 'utf8')
   assert.doesNotMatch(source, /:maxlength="16000"/)
   assert.match(source, /directPurchase\.authorization\.sessionHint/)
-  assert.match(source, /directPurchase\.authorization\.tooLarge/)
+  assert.equal(validateDirectSession('  ').valid, false)
+  assert.equal(validateDirectSession('plain-example').status, 'plain')
+  assert.equal(validateDirectSession('{"user":{"email":"buyer@example.com"}}').email, 'buyer@example.com')
+  assert.equal(validateDirectSession('{}').valid, false)
+  const exact = 'x'.repeat(256 * 1024 - JSON.stringify({ session: '' }).length)
+  assert.equal(validateDirectSession(exact).valid, true)
+  assert.equal(validateDirectSession(exact + 'x').errorKey, 'directPurchase.authorization.tooLarge')
+  assert.equal(validateDirectSession(JSON.stringify({ field: '"'.repeat(80_000) })).valid, false)
 })
 
 test('direct checkout rejects mixed lines, quantities other than one, and missing SKU IDs', () => {

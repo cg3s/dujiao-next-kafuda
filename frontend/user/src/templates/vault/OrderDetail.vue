@@ -57,21 +57,14 @@
         <OrderRefundAction v-if="!adminAssist" :key="'refund-' + order.order_no" :order="order" />
       </div>
 
-      <DirectOrderStatus v-if="directOrderNo && order.status !== 'refund_pending' && order.status !== 'refunded'" class="mb-[18px]" :chatgpt-billing="chatGPTBilling" :status="directStatus" :unavailable="directStatusUnavailable" :format-date="formatDate" />
-      <DirectOrderAuthorization v-if="directOrderNo && order.status !== 'refund_pending' && order.status !== 'refunded'" :key="directOrderNo" class="mb-[18px]" :order-no="directOrderNo" :admin-assist="adminAssist"
-        :available="directStatus?.stage === 'waiting_session' && !directStatusUnavailable" @submitted="refreshDirectStatus" />
       <HostedRechargePanel
-        v-if="hostedRechargeOrderNo && order.status !== 'refund_pending' && order.status !== 'refunded'"
-        :key="`hosted-${hostedRechargeOrderNo}`"
+        v-if="rechargePanel"
+        :key="rechargePanel.mode + '-' + rechargePanel.orderNo"
+        v-bind="rechargePanel"
         class="mb-[18px]"
-        :order-no="hostedRechargeOrderNo"
-        :tier="hostedTier"
+        :tier="panelTier"
         :chatgpt-billing="chatGPTBilling"
-        :status="hostedRechargeStatus"
-        :unavailable="hostedRechargeUnavailable"
         :format-date="formatDate"
-        :admin-assist="adminAssist"
-        @refresh="refreshHostedRechargeStatus"
       />
 
       <GroupOrderCard v-if="!adminAssist" :order="order" class="mb-[18px]" />
@@ -101,8 +94,6 @@ import { Button } from '@/components/ui/button'
 import OrderInvoiceDownload from '../../components/OrderInvoiceDownload.vue'
 import VaultOrderBody from './components/VaultOrderBody.vue'
 import { useOrderDetail } from '../../composables/useOrderDetail'
-import DirectOrderStatus from '../../components/DirectOrderStatus.vue'
-import DirectOrderAuthorization from '../../components/DirectOrderAuthorization.vue'
 import HostedRechargePanel from '../../components/HostedRechargePanel.vue'
 
 const { t } = useI18n()
@@ -112,7 +103,6 @@ const {
   invoiceDownloading, handleDownloadInvoice,
   adminAssist, loading, order, orderOffline, orderLoadFailed, debouncedLoadOrder, cancelOrder, fulfillmentDownloading, handleDownloadFulfillment,
   statusLabel, statusVariant, formatDate, formatMoney,
-  directOrderNo, directStatus, directStatusUnavailable, refreshDirectStatus,
-  hostedTier, chatGPTBilling, hostedRechargeOrderNo, hostedRechargeStatus, hostedRechargeUnavailable, refreshHostedRechargeStatus,
+  rechargePanel, panelTier, chatGPTBilling,
 } = useOrderDetail()
 </script>

@@ -93,21 +93,14 @@
           </div>
         </section>
 
-        <DirectOrderStatus v-if="directOrderNo && order.status !== 'refund_pending' && order.status !== 'refunded'" class="mb-[18px]" :chatgpt-billing="chatGPTBilling" :status="directStatus" :unavailable="directStatusUnavailable" :format-date="formatDate" />
-        <DirectOrderAuthorization v-if="directOrderNo && order.status !== 'refund_pending' && order.status !== 'refunded'" :key="directOrderNo" class="mb-[18px]" :order-no="directOrderNo" :admin-assist="adminAssist"
-          :available="directStatus?.stage === 'waiting_session' && !directStatusUnavailable" @submitted="refreshDirectStatus" />
         <HostedRechargePanel
-          v-if="hostedRechargeOrderNo && order.status !== 'refund_pending' && order.status !== 'refunded'"
-          :key="`hosted-${hostedRechargeOrderNo}`"
+          v-if="rechargePanel"
+          :key="rechargePanel.mode + '-' + rechargePanel.orderNo"
+          v-bind="rechargePanel"
           class="mb-[18px]"
-          :order-no="hostedRechargeOrderNo"
-          :tier="hostedTier"
+          :tier="panelTier"
           :chatgpt-billing="chatGPTBilling"
-          :status="hostedRechargeStatus"
-          :unavailable="hostedRechargeUnavailable"
           :format-date="formatDate"
-          :admin-assist="adminAssist"
-          @refresh="refreshHostedRechargeStatus"
         />
 
         <GroupOrderCard v-if="!adminAssist" :order="order" />
@@ -166,8 +159,6 @@ import BreadcrumbNav from '../../components/BreadcrumbNav.vue'
 import AtelierOrderBody from './components/AtelierOrderBody.vue'
 import { useOrderDetail } from '../../composables/useOrderDetail'
 
-import DirectOrderStatus from '../../components/DirectOrderStatus.vue'
-import DirectOrderAuthorization from '../../components/DirectOrderAuthorization.vue'
 import HostedRechargePanel from '../../components/HostedRechargePanel.vue'
 
 const { t } = useI18n()
@@ -176,8 +167,7 @@ const ticketAction = useTemplateRef<InstanceType<typeof OrderTicketAction>>('tic
 const {
   invoiceDownloading, handleDownloadInvoice,
   adminAssist,
-  directOrderNo, directStatus, directStatusUnavailable, refreshDirectStatus,
-  hostedTier, chatGPTBilling, hostedRechargeOrderNo, hostedRechargeStatus, hostedRechargeUnavailable, refreshHostedRechargeStatus,
+  rechargePanel, panelTier, chatGPTBilling,
   loading, order, debouncedLoadOrder, cancelOrder,
   statusLabel, statusVariant, fulfillmentTypeLabelText, fulfillmentStatusLabelText,
   formatDate, getLocalizedText, formatMoney, formatDiscountMoney, hasDiscountAmount, hasAmount,

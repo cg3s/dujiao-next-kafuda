@@ -163,7 +163,7 @@ export function showChatGPTBilling(order: OrderDisplayData | null, item: OrderDi
 }
 
 // Identify the subscription from the purchased SKU, including older localized snapshots.
-function rechargeTier(item: OrderDisplayItem | undefined, locale: string): HostedRechargeTier {
+export function rechargeTier(item: OrderDisplayItem | undefined, locale: string): HostedRechargeTier {
   if (!item?.sku_snapshot || !isSingleItemDirectType(item.fulfillment_type)) return ''
   const sku = item.sku_snapshot
   const plan = getHostedRechargeSkuPlan(sku)

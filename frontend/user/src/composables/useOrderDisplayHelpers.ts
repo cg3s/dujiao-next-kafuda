@@ -8,7 +8,7 @@ import { amountToCents, centsToAmount } from '../utils/money'
 import { buildSkuDisplayTextFromSnapshot } from '../utils/sku'
 import { getImageUrl } from '../utils/image'
 import { copyText } from '../utils/clipboard'
-import { hostedRechargeTier, orderPlanLabel, orderProductGroups, orderRechargeRegion, showChatGPTBilling, singleRechargeItem } from '../utils/orderPresentation'
+import { hostedRechargeTier, orderPlanLabel, orderProductGroups, orderRechargeRegion, rechargeTier, showChatGPTBilling, singleRechargeItem } from '../utils/orderPresentation'
 
 interface ManualFormSnapshotField {
   key: string
@@ -307,6 +307,7 @@ export function useOrderDisplayHelpers(order: Ref<any>) {
     groups,
     summaryItem,
     hostedTier,
+    panelTier: computed(() => rechargeTier(summaryItem.value, appStore.locale)),
     chatGPTBilling,
     // 卡片显隐
     showTimeCard,

@@ -74,21 +74,14 @@
             <OrderRefundAction v-if="!adminAssist" :key="'refund-' + order.order_no" :order="order" />
           </template>
           <template #progress>
-            <DirectOrderStatus v-if="directOrderNo && order.status !== 'refund_pending' && order.status !== 'refunded'" :chatgpt-billing="chatGPTBilling" :status="directStatus" :unavailable="directStatusUnavailable" :format-date="formatDate" />
-            <DirectOrderAuthorization v-if="directOrderNo && order.status !== 'refund_pending' && order.status !== 'refunded'" :key="directOrderNo" :order-no="directOrderNo" :admin-assist="adminAssist"
-              :available="directStatus?.stage === 'waiting_session' && !directStatusUnavailable" @submitted="refreshDirectStatus" />
             <HostedRechargePanel
+              v-if="rechargePanel"
+              :key="rechargePanel.mode + '-' + rechargePanel.orderNo"
+              v-bind="rechargePanel"
               hide-order-no
-              v-if="hostedRechargeOrderNo && order.status !== 'refund_pending' && order.status !== 'refunded'"
-              :key="`hosted-${hostedRechargeOrderNo}`"
-              :order-no="hostedRechargeOrderNo"
-              :tier="hostedTier"
+              :tier="panelTier"
               :chatgpt-billing="chatGPTBilling"
-              :status="hostedRechargeStatus"
-              :unavailable="hostedRechargeUnavailable"
               :format-date="formatDate"
-              :admin-assist="adminAssist"
-              @refresh="refreshHostedRechargeStatus"
             />
           </template>
         </OrderDetailOverview>
@@ -140,8 +133,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import EmptyState from '../components/EmptyState.vue'
 import BreadcrumbNav from '../components/BreadcrumbNav.vue'
 import { useOrderDetail } from '../composables/useOrderDetail'
-import DirectOrderAuthorization from '../components/DirectOrderAuthorization.vue'
-import DirectOrderStatus from '../components/DirectOrderStatus.vue'
 import HostedRechargePanel from '../components/HostedRechargePanel.vue'
 
 const { t } = useI18n()
@@ -152,7 +143,6 @@ const {
   formatDate, formatMoney, refundReasonText, showRefundRecordsCard, refundRecords,
   invoiceDownloading, handleDownloadInvoice,
   fulfillmentDownloading, handleDownloadFulfillment,
-  directOrderNo, directStatus, directStatusUnavailable, refreshDirectStatus,
-  hostedTier, chatGPTBilling, hostedRechargeOrderNo, hostedRechargeStatus, hostedRechargeUnavailable, refreshHostedRechargeStatus,
+  rechargePanel, panelTier, chatGPTBilling,
 } = useOrderDetail()
 </script>
