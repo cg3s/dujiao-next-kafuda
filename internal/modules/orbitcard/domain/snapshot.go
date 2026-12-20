@@ -79,6 +79,7 @@ func NewSnapshotKey(scope, mode, resource, plan string) (SnapshotKey, error) {
 // SnapshotData is intentionally closed to card, order, and transaction data.
 // Explicit empty lists are successful reads and must survive serialization.
 type SnapshotData struct {
+	Direct   *CatalogFX     `json:"direct,omitempty"`
 	Plans    *Plans         `json:"plans,omitempty"`
 	Regions  *[]Region      `json:"regions,omitempty"`
 	Products *[]CardProduct `json:"products,omitempty"`

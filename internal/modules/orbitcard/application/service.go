@@ -22,6 +22,7 @@ type Live struct {
 }
 
 type Service struct {
+	fx       c.FXRateProvider
 	syncing  atomic.Bool
 	store    c.Store
 	mock     c.Simulation
@@ -148,6 +149,11 @@ func (s *Service) Configure(ctx context.Context, actor uint, in ConfigInput) (St
 		// A credential or scope change must never inherit automatic access.
 		if previousScope != cfg.Scope || previousMode != cfg.Mode || in.ClearCredentials || in.APIKey != "" {
 			cfg.CatalogRefresh = d.CatalogRefresh{}
+			if cfg.Pricing.Version != 0 || previousScope != "" {
+				policy := d.Defaults().PricingPolicy()
+				policy.Version = cfg.PricingPolicy().Version + 1
+				cfg.Pricing = policy
+			}
 		} else {
 			// Connection changes invalidate the versioned snapshots, not a
 			// previously saved schedule or an outstanding upstream cooldown.

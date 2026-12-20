@@ -22,7 +22,8 @@ var (
 // CredentialsManaged stays true after clearing the keys, so an old deployment
 // cannot reimport them. Scope binds the saved opt-in to one merchant key.
 type Settings struct {
-	ID                     uint `gorm:"primaryKey;autoIncrement:false"`
+	Pricing                DirectPricing `gorm:"serializer:json;type:json" json:"-"`
+	ID                     uint          `gorm:"primaryKey;autoIncrement:false"`
 	Version                uint64
 	Enabled                bool
 	Mode                   string

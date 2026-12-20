@@ -14,12 +14,13 @@ import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import {
   cardActions, orbit, type CardAction, type OrbitBalance, type OrbitCachePolicy, type OrbitCatalog, type OrbitConfig, type OrbitPanel,
-  type OrbitSettings, type OrbitSnapshot,
+  type OrbitSettings, type OrbitSnapshot, type OrbitDirectCatalog, type OrbitPricing,
 } from '@/api/orbitcard'
 import { useAdminAuthStore } from '@/stores/auth'
 import { notifyError, notifySuccess } from '@/utils/notify'
 import { formatDate } from '@/utils/format'
 import OrbitCardCatalog from './components/OrbitCardCatalog.vue'
+import OrbitCardPricing from './components/OrbitCardPricing.vue'
 import OrbitCardCatalogCache from './components/OrbitCardCatalogCache.vue'
 import OrbitCardRead from './components/OrbitCardRead.vue'
 import OrbitCardLedger from './components/OrbitCardLedger.vue'
@@ -32,6 +33,10 @@ const draft = ref<OrbitSettings>()
 const apiKey = ref('')
 const apiSecret = ref('')
 const catalog = shallowRef<OrbitCatalog>()
+const direct = shallowRef<OrbitDirectCatalog>()
+const pricingFailed = ref(false)
+const pendingPriceSync = ref<{ syncedAt?: string }>()
+const loadingPricing = ref(false)
 const balance = shallowRef<OrbitSnapshot<OrbitBalance>>()
 const connection = ref<'untested' | 'connected' | 'connectionFailed'>('untested')
 const busy = ref(false)
@@ -90,6 +95,7 @@ const available = computed(() => {
 })
 const canSync = computed(() => can('catalog') && can('catalog/sync', 'POST'))
 const canEditCache = computed(() => can('catalog') && can('catalog/cache', 'PUT'))
+const canReadPricing = computed(() => can('catalog') && can('direct-catalog') && can('pricing'))
 const now = useTimestamp({ interval: 1000 })
 const cooling = computed(() => !!catalog.value?.cache?.retry_at && Date.parse(catalog.value.cache.retry_at) > now.value)
 const syncBlocked = computed(() => !canRead.value || cooling.value || catalog.value?.cache?.refreshing)
@@ -218,6 +224,46 @@ const saveCache = (policy: OrbitCachePolicy) => run(async () => {
 const reloadCache = () => run(async () => {
   if (!can('catalog') || !config.value?.enabled || !config.value.read_ready) return
   catalog.value = await orbit.catalog(config.value.version)
+})
+
+// Read the local pricing projection after every catalog refresh. A slow
+// response from another merchant revision must never replace this view.
+let pricingRequest = 0
+async function loadPricing() {
+  const request = ++pricingRequest
+  pricingFailed.value = false
+  if (!catalog.value || !canReadPricing.value || !config.value?.enabled || !config.value.read_ready) {
+    direct.value = undefined
+    pendingPriceSync.value = undefined
+    loadingPricing.value = false
+    return
+  }
+  loadingPricing.value = true
+  try {
+    const latest = await orbit.directCatalog()
+    if (request === pricingRequest) {
+      direct.value = latest
+      if (catalog.value?.cache?.synced_at !== pendingPriceSync.value?.syncedAt ||
+          latest.options.some(option => option.available)) pendingPriceSync.value = undefined
+    }
+  } catch {
+    if (request === pricingRequest) {
+      direct.value = undefined
+      pricingFailed.value = true
+    }
+  } finally {
+    if (request === pricingRequest) loadingPricing.value = false
+  }
+}
+watch(catalog, loadPricing)
+const savePricing = (input: OrbitPricing) => run(async () => {
+  if (!canRead.value || !can('pricing', 'PUT') || loadingPricing.value || !direct.value ||
+    input.version !== direct.value.pricing.version) return
+  const pricing = await orbit.savePricing(input)
+  // Any new policy invalidates the previous batch until the next catalog sync.
+  direct.value = { ...direct.value, pricing, options: [] }
+  pendingPriceSync.value = { syncedAt: catalog.value?.cache?.synced_at }
+  notifySuccess(t('kafuda.config.catalog.feeSaved'))
 })
 
 // Only observe local snapshots when a scheduled update may have happened.
@@ -415,7 +461,18 @@ onMounted(reload)
         <template v-if="can('catalog')">
           <OrbitCardCatalogCache :cache="catalog?.cache" :busy="busy" :pending="dirty" :cooling="cooling"
             :ready="config.enabled && config.read_ready" :editable="canEditCache" @reload="reloadCache" @save="saveCache" />
-          <OrbitCardCatalog v-if="config.enabled && config.read_ready" :catalog="catalog" :busy="busy" :enabled="config.enabled" />
+          <OrbitCardPricing v-if="canReadPricing && direct" :key="config.version" :settings="direct.pricing"
+            :products="catalog?.products?.data ?? []" :busy="busy || dirty || loadingPricing"
+            :editable="can('pricing', 'PUT')" @save="savePricing" />
+          <div v-else-if="pricingFailed && canReadPricing" class="flex flex-wrap items-center justify-between gap-2 rounded-xl border p-4 text-sm" role="alert">
+            {{ t('kafuda.config.catalog.feeRateUnavailable') }}
+            <Button variant="outline" size="sm" :disabled="busy || dirty" @click="loadPricing">{{ t('orbitcard.reloadDirect') }}</Button>
+          </div>
+          <p v-if="pendingPriceSync && canReadPricing" class="text-xs text-amber-700 dark:text-amber-300" data-pricing-pending role="status">
+            {{ t('kafuda.config.catalog.feeSaved') }}
+          </p>
+          <OrbitCardCatalog v-if="config.enabled && config.read_ready" :catalog="catalog" :busy="busy"
+            :direct="canReadPricing && !loadingPricing ? direct : undefined" :enabled="config.enabled" />
         </template>
       </template>
       <template v-else-if="active === 'ledger'">

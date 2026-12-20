@@ -36,6 +36,9 @@ func Routes() []Route {
 		add("GET", key, "integration")
 	}
 	add("PUT", "config", "integration")
+	add("GET", "direct-catalog", "integration", "operations")
+	add("GET", "pricing", "integration")
+	add("PUT", "pricing", "integration")
 	add("PUT", "catalog/cache", "integration")
 	for _, key := range []string{"orders/verify", "card-operations", "card-operations/:id/reconcile", "catalog/sync"} {
 		add("POST", key, "integration")
@@ -76,6 +79,17 @@ func dispatch(ctx *gin.Context, s *app.Service, actor uint, name string) (any, e
 			return nil, d.ErrInvalid
 		}
 		return s.Configure(c, actor, in)
+	case "direct-catalog":
+		return s.DirectCatalog(c, actor)
+	case "pricing":
+		if ctx.Request.Method == http.MethodGet {
+			return s.Pricing(c, actor)
+		}
+		var in d.DirectPricing
+		if !decode(ctx, &in, "version", "sales_enabled", "accounts_per_card", "card_product_code", "service_fee_usdt", "open_card_fee", "recharge_fee_percent", "payment_fee_percent") {
+			return nil, d.ErrInvalid
+		}
+		return s.ConfigurePricing(c, actor, in)
 	case "catalog/cache":
 		var in struct {
 			Version uint64 `json:"version"`

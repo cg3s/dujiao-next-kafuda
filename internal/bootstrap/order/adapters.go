@@ -210,7 +210,7 @@ func newAdminDirectStatusReader(c *container.Container) ordertransport.AdminDire
 			}
 			child = &order.Children[0]
 		}
-		if len(child.Items) != 1 || !child.HasDirectRecharge() {
+		if len(child.Items) != 1 || (!child.HasKafudaDirect() && !child.HasAvanfinityDirect()) {
 			return nil, nil
 		}
 		if child.Items[0].FulfillmentType == constants.FulfillmentTypeAvanfinity {

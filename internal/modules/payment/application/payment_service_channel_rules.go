@@ -129,9 +129,11 @@ func (s *PaymentService) GetAllowedChannelsForProducts(productIDs []uint) ([]pay
 	}
 	hasQuefa := false
 	for _, p := range products {
+		if p.FulfillmentType == constants.FulfillmentTypeOrbitCard {
+			return []paymentdomain.PaymentChannel{}, nil
+		}
 		if p.FulfillmentType == constants.FulfillmentTypeQuefaHosted {
 			hasQuefa = true
-			break
 		}
 	}
 	if hasQuefa {
@@ -203,6 +205,9 @@ func (s *PaymentService) GetAllowedChannelIDsForOrder(items []orderdomain.OrderI
 	hasQuefa := false
 	productIDSet := make(map[uint]struct{})
 	for _, item := range items {
+		if item.FulfillmentType == constants.FulfillmentTypeOrbitCard {
+			return []uint{}
+		}
 		if item.FulfillmentType == constants.FulfillmentTypeQuefaHosted {
 			hasQuefa = true
 		}
@@ -418,6 +423,9 @@ func validateOrderChannelEligibility(channel paymentdomain.PaymentChannel, order
 
 // FilterOrderEligibleChannels 只保留该订单可用的渠道，规则与创建支付时的资格校验一致。
 func (s *PaymentService) FilterOrderEligibleChannels(channels []paymentdomain.PaymentChannel, order *orderdomain.Order) []paymentdomain.PaymentChannel {
+	if order != nil && order.HasOrbitCardDirect() {
+		return []paymentdomain.PaymentChannel{}
+	}
 	filtered := make([]paymentdomain.PaymentChannel, 0, len(channels))
 	for _, channel := range channels {
 		if validateOrderChannelEligibility(channel, order) == nil {

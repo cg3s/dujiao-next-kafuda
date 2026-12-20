@@ -187,6 +187,49 @@ func (f *manualConfirmFixture) countSecretsByStatus(t *testing.T, status string)
 	return count
 }
 
+func TestOrbitCardOrderRejectsPaymentAndOnlyRecordsVerifiedReceipts(t *testing.T) {
+	f := newManualConfirmFixture(t, constants.OrderStatusPendingPayment, 1)
+	child := *f.order
+	child.ID, child.ParentID, child.OrderNo = 0, &f.order.ID, "OC-CHILD"
+	if err := f.db.Create(&child).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := f.db.Model(&orderdomain.OrderItem{}).Where("order_id = ?", f.order.ID).Updates(map[string]any{
+		"order_id": child.ID, "fulfillment_type": constants.FulfillmentTypeOrbitCard,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, input := range []paymentapp.CreatePaymentInput{
+		{OrderID: f.order.ID, UseBalance: true},
+		{OrderID: f.order.ID, ChannelID: f.payment.ChannelID},
+	} {
+		if _, err := f.service.CreatePayment(input); !errors.Is(err, paymentapp.ErrPaymentChannelNotAllowedForProduct) {
+			t.Fatalf("unexpected payment result: %v", err)
+		}
+	}
+	callback := paymentapp.PaymentCallbackInput{PaymentID: f.payment.ID, ChannelID: f.payment.ChannelID,
+		OrderNo: f.order.OrderNo, Currency: f.payment.Currency, Status: constants.PaymentStatusSuccess}
+	if _, err := f.service.HandleCallback(callback); !errors.Is(err, paymentapp.ErrPaymentAmountMismatch) {
+		t.Fatalf("invalid receipt should be rejected: %v", err)
+	}
+	callback.Amount = f.payment.Amount
+	for range 2 {
+		p, err := f.service.HandleCallback(callback)
+		if err != nil || p == nil || p.Status != constants.PaymentStatusSuccess || p.ExceptionCode != constants.PaymentExceptionClosedOrderSucceeded {
+			t.Fatalf("expected closed-order receipt: %+v %v", p, err)
+		}
+	}
+	if _, err := f.confirm(); !errors.Is(err, orderapp.ErrOrderStatusInvalid) {
+		t.Fatalf("manual recovery bypassed subscription gate: %v", err)
+	}
+	for _, id := range []uint{f.order.ID, child.ID} {
+		var row orderdomain.Order
+		if err := f.db.First(&row, id).Error; err != nil || row.Status != constants.OrderStatusPendingPayment || row.PaidAt != nil || !row.WalletPaidAmount.IsZero() {
+			t.Fatalf("order %d changed: %+v %v", id, row, err)
+		}
+	}
+}
+
 func TestManualConfirmPaymentRecoversPendingOrder(t *testing.T) {
 	fixture := newManualConfirmFixture(t, constants.OrderStatusPendingPayment, 1)
 	fixture.seedAvailableSecrets(t, 1)

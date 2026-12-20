@@ -149,12 +149,12 @@ func (r *CategoryStore) Restore(category *categorydomain.Category) error {
 
 // CountActiveProducts 统计某分类下已上架商品数
 func (r *CategoryStore) CountActiveProducts(categoryID string) (int64, error) {
-	return r.countActiveProducts(categoryID)
+	return r.countActiveProducts(categoryID, constants.FulfillmentTypeOrbitCard)
 }
 
 // CountActiveProductsForChannel 与渠道商品列表保持相同的履约范围。
 func (r *CategoryStore) CountActiveProductsForChannel(categoryID string) (int64, error) {
-	return r.countActiveProducts(categoryID, constants.FulfillmentTypeKafudaGPT, constants.FulfillmentTypeAvanfinity, constants.FulfillmentTypeQuefaHosted)
+	return r.countActiveProducts(categoryID, constants.FulfillmentTypeKafudaGPT, constants.FulfillmentTypeAvanfinity, constants.FulfillmentTypeQuefaHosted, constants.FulfillmentTypeOrbitCard)
 }
 
 func (r *CategoryStore) countActiveProducts(categoryID string, excludedFulfillmentTypes ...string) (int64, error) {

@@ -32,6 +32,11 @@ const cache = {
   policy_version: 1, ttl_seconds: 3600, refresh_interval_seconds: -1, status: 'fresh', refreshing: false,
   synced_at: '2026-01-01T00:00:00Z', last_attempt_at: '2026-01-01T00:00:00Z', expires_at: '2026-01-01T01:00:00Z',
 }
+const pricing = {
+  version: 2, sales_enabled: false, card_product_code: '', accounts_per_card: 3,
+  service_fee_usdt: '', open_card_fee: '', recharge_fee_percent: '', payment_fee_percent: '0',
+}
+const direct = { pricing, options: [], ready: false, sales_effective: false }
 const catalog = {
   cache,
   plans: {
@@ -69,6 +74,7 @@ beforeEach(() => {
   access.mockReturnValue(true)
   requests.get.mockImplementation(async (url: string) => {
     if (url.endsWith('/catalog')) return reply(catalog)
+    if (url.endsWith('/direct-catalog')) return reply(direct)
     if (url.endsWith('/snapshot')) return reply(snapshot)
     throw new Error('Unexpected automatic request: ' + url)
   })
@@ -133,7 +139,7 @@ describe('OrbitCard admin', () => {
     expect(get('[data-api-secret]').getAttribute('placeholder')).toContain('•••')
     expect(host.innerHTML).not.toContain(credentials.api_secret)
     expect(requests.get.mock.calls.map(call => call[0])).toEqual([
-      '/admin/orbitcard/config', '/admin/orbitcard/snapshot', '/admin/orbitcard/catalog',
+      '/admin/orbitcard/config', '/admin/orbitcard/snapshot', '/admin/orbitcard/catalog', '/admin/orbitcard/direct-catalog',
     ])
     expect(requests.post).not.toHaveBeenCalled()
   })
@@ -256,7 +262,8 @@ describe('OrbitCard admin', () => {
 
   it('loads only local snapshots and never reports a connection until a successful balance test', async () => {
     await mount({ enabled: true, read_ready: true })
-    expect(requests.get).toHaveBeenCalledTimes(3)
+    expect(requests.get).toHaveBeenCalledTimes(4)
+    expect(requests.get).toHaveBeenCalledWith('/admin/orbitcard/direct-catalog')
     expect(requests.get).toHaveBeenCalledWith('/admin/orbitcard/catalog', { params: { version: 7 } })
     expect(requests.get).toHaveBeenCalledWith('/admin/orbitcard/snapshot', {
       params: { version: 7, resource: 'balance', optional: 1 },
@@ -302,7 +309,7 @@ describe('OrbitCard admin', () => {
     await click('[data-cache-save]')
     expect(requests.put).toHaveBeenLastCalledWith('/admin/orbitcard/catalog/cache',
       { version: 7, policy_version: 2, ttl_seconds: 86400, refresh_interval_seconds: 0 })
-    expect(requests.get).toHaveBeenCalledTimes(3)
+    expect(requests.get.mock.calls.filter(([url]) => url !== '/admin/orbitcard/direct-catalog')).toHaveLength(3)
     expect(requests.post).not.toHaveBeenCalled()
   })
 
@@ -314,7 +321,8 @@ describe('OrbitCard admin', () => {
     const retry_at = new Date(Date.now() + 60000).toISOString()
     requests.get.mockResolvedValueOnce(reply({ ...catalog, cache: { ...cache, status: 'partial', retry_at, next_refresh_at: retry_at } }))
     await click('[data-cache-reload]')
-    expect(requests.get).toHaveBeenLastCalledWith('/admin/orbitcard/catalog', { params: { version: 7 } })
+    expect(requests.get.mock.calls.slice(-2)[0]).toEqual(['/admin/orbitcard/catalog', { params: { version: 7 } }])
+    expect(requests.get).toHaveBeenLastCalledWith('/admin/orbitcard/direct-catalog')
     expect(get('[data-api-key]').value).toBe('draft-key')
     expect(get('[data-cache-mode=before]').getAttribute('aria-pressed')).toBe('true')
     await click('[data-cancel]')
@@ -522,6 +530,51 @@ describe('OrbitCard admin', () => {
     requests.post.mockResolvedValueOnce(reply({ ...op, actor: 2 }))
     await click('[type=submit]')
     expect(requests.post.mock.calls[0]).toEqual(requests.post.mock.calls[1])
+  })
+
+  it('saves pricing separately from connection and live card permissions with explicit zero and inherited fees', async () => {
+    await mount(active)
+    expect(get('#oc-sales').getAttribute('aria-checked')).toBe('false')
+    expect(get('[data-save-pricing]').disabled).toBe(true)
+    expect(get('#oc-shares').value).toBe('3')
+    await click('#oc-sales')
+    expect(host.textContent).toContain(i18n.global.t('orbitcard.salesHint'))
+    expect(get('[data-save]').disabled).toBe(true)
+    await input('#oc-open_card_fee', '0')
+    for (const invalid of ['1e2', '-2', '100001', '0.0000001']) {
+      await input('#oc-service_fee_usdt', invalid)
+      expect(get('[data-save-pricing]').disabled).toBe(true)
+    }
+    await input('#oc-service_fee_usdt', '0.120001')
+    for (const invalid of ['-2', '100.01', '0.001', '']) {
+      await input('#oc-payment_fee_percent', invalid)
+      expect(get('[data-save-pricing]').disabled).toBe(true)
+    }
+    await input('#oc-payment_fee_percent', '0.35')
+    const expected = { ...pricing, sales_enabled: true, service_fee_usdt: '0.120001', open_card_fee: '0', payment_fee_percent: '0.35' }
+    requests.put.mockResolvedValueOnce(reply({ ...expected, version: 3 }))
+    await click('[data-save-pricing]')
+    expect(requests.put).toHaveBeenCalledExactlyOnceWith('/admin/orbitcard/pricing', expected)
+    expect(get('[data-pricing-pending]').textContent).toContain(i18n.global.t('kafuda.config.catalog.feeSaved'))
+    expect(get('[data-save-pricing]').disabled).toBe(true)
+    expect(requests.post).not.toHaveBeenCalled()
+    expect(get('[data-writes]').getAttribute('aria-checked')).toBe('true')
+    await input('#oc-open_card_fee', '')
+    await input('#oc-recharge_fee_percent', '0')
+    requests.put.mockResolvedValueOnce(reply({ ...expected, version: 4, open_card_fee: '', recharge_fee_percent: '0' }))
+    await click('[data-save-pricing]')
+    expect(requests.put).toHaveBeenLastCalledWith('/admin/orbitcard/pricing', {
+      ...expected, version: 3, open_card_fee: '', recharge_fee_percent: '0',
+    })
+  })
+
+  it('does not allow pricing updates with catalog and connection permissions alone', async () => {
+    access.mockImplementation(permission => permission !== 'PUT:/admin/orbitcard/pricing')
+    await mount(active)
+    expect(get('#oc-sales').disabled).toBe(true)
+    expect(get('#oc-service_fee_usdt').disabled).toBe(true)
+    expect(host.querySelector('[data-save-pricing]')).toBeNull()
+    expect(requests.put).not.toHaveBeenCalled()
   })
 
   it('has the same keys for all admin locales', () => {

@@ -69,7 +69,7 @@ func (s *Service) listByUser(userID uint, cleanup bool) ([]ItemDetail, error) {
 			}
 			product = p
 		}
-		if product == nil || !product.IsActive {
+		if product == nil || !product.IsActive || strings.TrimSpace(product.FulfillmentType) == constants.FulfillmentTypeOrbitCard {
 			_ = removeInvalid(item)
 			continue
 		}
@@ -144,7 +144,7 @@ func (s *Service) UpsertItem(input UpsertItemInput) error {
 	if err != nil {
 		return err
 	}
-	if product == nil || !product.IsActive {
+	if product == nil || !product.IsActive || strings.TrimSpace(product.FulfillmentType) == constants.FulfillmentTypeOrbitCard {
 		return contract.ErrProductUnavailable
 	}
 	fulfillmentType := strings.TrimSpace(product.FulfillmentType)

@@ -1,6 +1,7 @@
 package paymenthttp
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
 	paymentcontract "github.com/dujiao-next/internal/modules/payment/contract"
 	paymentdomain "github.com/dujiao-next/internal/modules/payment/domain"
+	reseller "github.com/dujiao-next/internal/modules/reseller/contract"
 	"github.com/dujiao-next/internal/platform/http/response"
 
 	"github.com/gin-gonic/gin"
@@ -35,6 +37,46 @@ func TestLatestPaymentPendingReviewDoesNotExposeLink(t *testing.T) {
 	if !ok || body.StatusCode != response.CodeOK || len(data) != 2 || data["order_no"] != "review" || data["payment_review_pending"] != true {
 		t.Fatalf("unexpected pending review response: %+v", body)
 	}
+}
+
+type blockedOrbitCardPayment struct {
+	UserOrderLookup
+	GuestOrderLookup
+	PaymentWriter
+	order *orderdomain.Order
+}
+
+func (b blockedOrbitCardPayment) GetPayment(uint) (*paymentdomain.Payment, error) {
+	return &paymentdomain.Payment{OrderID: b.order.ID}, nil
+}
+
+func (b blockedOrbitCardPayment) GetOrderByUserForTenant(reseller.TenantContext, uint, uint) (*orderdomain.Order, error) {
+	return b.order, nil
+}
+
+func (b blockedOrbitCardPayment) GetOrderByGuestForTenant(reseller.TenantContext, uint, string, string) (*orderdomain.Order, error) {
+	return b.order, nil
+}
+
+func TestOrbitCardCannotResumeOrCapturePayment(t *testing.T) {
+	b := blockedOrbitCardPayment{order: &orderdomain.Order{
+		ID: 1, Status: constants.OrderStatusPendingPayment,
+		Children: []orderdomain.Order{{Items: []orderdomain.OrderItem{{FulfillmentType: constants.FulfillmentTypeOrbitCard}}}},
+	}}
+	// Only lookups are provided. Any attempt to actually capture or resume must fail the test.
+	handler := NewWriteHandler(b, b, b)
+	for _, capture := range []gin.HandlerFunc{handler.CapturePayment, handler.CaptureGuestPayment} {
+		c, recorder := newResponseTestContext()
+		c.Set("user_id", uint(1))
+		c.Params = gin.Params{{Key: "id", Value: "1"}}
+		c.Request.Header.Set("Authorization", "Guest "+base64.RawURLEncoding.EncodeToString([]byte("guest@example.test\ntest-only")))
+		capture(c)
+		assertErrorResponse(t, recorder, response.CodeBadRequest, "支付请求不合法")
+	}
+	c, recorder := newResponseTestContext()
+	latest := LatestHandler{}
+	latest.respondLatestPayment(c, b.order)
+	assertErrorResponse(t, recorder, response.CodeBadRequest, "支付请求不合法")
 }
 
 func TestRespondPaymentCreateError(t *testing.T) {

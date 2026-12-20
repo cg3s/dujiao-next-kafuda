@@ -17,6 +17,8 @@ const api = vi.hoisted(() => ({
   createProduct: vi.fn(),
   updateProduct: vi.fn(),
 }))
+const orbit = vi.hoisted(() => ({ directCatalog: vi.fn() }))
+vi.mock('@/api/orbitcard', () => ({ orbit }))
 const notifyError = vi.hoisted(() => vi.fn())
 
 vi.mock('@/api/admin', () => ({ adminAPI: api }))
@@ -131,6 +133,7 @@ const mountModal = () => {
     }),
   })
   app.use(createPinia())
+  app.component('RouterLink', { render: () => null })
   app.mount(host)
   return context
 }
@@ -326,6 +329,91 @@ describe('ProductEditModal electronic invoices', () => {
     await nextTick()
     host.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }))
     expect(api.createProduct).toHaveBeenCalledWith(expect.objectContaining({ invoice_enabled: false }))
+  })
+})
+
+describe('ProductEditModal OrbitCard drafts', () => {
+  const options = [
+    { sku_code: 'OC-PLUS-PH', plan: 'plus', country: 'PH', label: 'Plus', available: true, catalog_revision: 2, estimated_cost_cny: 100.25 },
+    { sku_code: 'OC-PLUS-US', plan: 'plus', country: 'US', label: 'Plus', available: false, catalog_revision: 2 },
+  ]
+  const selectOrbit = async () => {
+    const enter = () => new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+    const trigger = [...host.querySelectorAll('[role="combobox"]')].find(el => el.textContent?.includes('kafuda.type'))
+    expect(trigger).toBeDefined()
+    trigger!.dispatchEvent(enter())
+    await flushRequests()
+    const item = [...document.querySelectorAll('[role=option]')].find(el => el.textContent?.trim() === 'orbitcard.directType')
+    expect(item).toBeDefined()
+    item!.dispatchEvent(enter())
+    await flushRequests()
+  }
+
+  it('offers OrbitCard in the selector and isolates SKU IDs, prices and markups when switching suppliers', async () => {
+    api.getProduct.mockResolvedValue(productResponse(7, 'PH'))
+    orbit.directCatalog.mockResolvedValue({ options })
+    const context = mountModal()
+    context.productId = 7
+    context.open = true
+    await flushRequests()
+    await selectOrbit()
+    expect(orbit.directCatalog).toHaveBeenCalledOnce()
+    expect(host.textContent).toContain('orbitcard.draftOnly')
+    expect(host.querySelector<HTMLButtonElement>('#is_active')?.disabled).toBe(true)
+    const codes = [...host.querySelectorAll<HTMLInputElement>('input[placeholder="admin.products.form.skuCodePlaceholder"]')]
+    expect(codes.map(row => row.value)).toEqual(['OC-PLUS-PH', 'OC-PLUS-US'])
+    const prices = [...host.querySelectorAll<HTMLInputElement>('input[aria-label="admin.products.form.skuPrice"]')]
+    const costs = [...host.querySelectorAll<HTMLInputElement>('input[aria-label="admin.products.form.skuCostPrice"]')]
+    expect(prices.map(row => row.value)).toEqual(['111', ''])
+    expect(costs.map(row => row.value)).toEqual(['100.25', ''])
+    expect(costs.every(row => row.disabled)).toBe(true)
+    expect(prices[1]!.closest('.rounded-lg')?.querySelector<HTMLButtonElement>('button[role=switch]')?.disabled).toBe(true)
+    const markup = host.querySelector<HTMLInputElement>('input[aria-label="kafuda.skuMarkupLabel"]')!
+    markup.value = '25'
+    markup.dispatchEvent(new Event('input', { bubbles: true }))
+    await nextTick()
+    expect(prices[0]?.value).toBe('126')
+    const payload = submitUpdate()
+    expect(payload).toMatchObject({ fulfillment_type: 'orbitcard', is_active: false, orbitcard_pricing: { percent: 10, max_markup: 150 } })
+    for (const key of ['price_amount', 'cost_price_amount', 'avanfinity_pricing', 'kafuda_pricing', 'quefa_pricing']) {
+      expect(payload).not.toHaveProperty(key)
+    }
+    expect(payload.skus[0]).toMatchObject({ sku_code: 'OC-PLUS-PH', direct_markup_percent: 25, direct_catalog_revision: 2, is_active: false })
+    for (const sku of payload.skus) {
+      expect(sku).not.toHaveProperty('id')
+      expect(sku).not.toHaveProperty('price_amount')
+      expect(sku).not.toHaveProperty('cost_price_amount')
+    }
+  })
+
+  it('retains historical prices without applying markup to a missing quote', async () => {
+    const product = productResponse(33, 'US')
+    Object.assign(product.data.data, {
+      fulfillment_type: 'orbitcard', is_active: false, orbitcard_pricing: { percent: '13.5', max_markup: '25' },
+    })
+    Object.assign(product.data.data.skus[0]!, {
+      sku_code: 'OC-PLUS-US', price_amount: 145, cost_price_amount: 109.1, direct_catalog_revision: 2,
+    })
+    api.getProduct.mockResolvedValue(product)
+    orbit.directCatalog.mockResolvedValue({ options: [options[1]] })
+    const context = mountModal()
+    context.productId = 33
+    context.open = true
+    await flushRequests()
+    const price = host.querySelector<HTMLInputElement>('input[aria-label="admin.products.form.skuPrice"]')!
+    expect(price.value).toBe('145')
+    expect(host.textContent).toContain('orbitcard.keepPrice')
+    const markup = host.querySelector<HTMLInputElement>('input[aria-label="kafuda.skuMarkupLabel"]')!
+    markup.value = '50'
+    markup.dispatchEvent(new Event('input', { bubbles: true }))
+    await nextTick()
+    expect(price.value).toBe('145')
+    const payload = submitUpdate()
+    expect(payload).toMatchObject({ is_active: false, orbitcard_pricing: { percent: 13.5, max_markup: 25 } })
+    expect(payload.skus[0]).toMatchObject({ id: 33, sku_code: 'OC-PLUS-US', direct_markup_percent: 50 })
+    expect(payload.skus[0]).not.toHaveProperty('cost_price_amount')
+    expect(api.getKafudaCatalog).not.toHaveBeenCalled()
+    expect(api.getAvanfinityDirectCatalog).not.toHaveBeenCalled()
   })
 })
 

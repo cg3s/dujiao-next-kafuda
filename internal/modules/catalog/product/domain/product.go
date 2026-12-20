@@ -14,6 +14,7 @@ type Product struct {
 	QuefaPricing         *DirectPricing      `gorm:"serializer:json;type:json" json:"quefa_pricing,omitempty"`
 	KafudaPricing        *DirectPricing      `gorm:"serializer:json;type:json" json:"kafuda_pricing,omitempty"`
 	AvanfinityPricing    *DirectPricing      `gorm:"serializer:json;type:json" json:"avanfinity_pricing,omitempty"`
+	OrbitCardPricing     *DirectPricing      `gorm:"serializer:json;type:json" json:"orbitcard_pricing,omitempty"`
 	DirectSKUManualSort  bool                `gorm:"not null;default:false" json:"direct_sku_manual_sort,omitempty"`
 	ID                   uint                `gorm:"primarykey" json:"id"`                                                // 主键
 	CategoryID           uint                `gorm:"not null;index" json:"category_id"`                                   // 分类ID

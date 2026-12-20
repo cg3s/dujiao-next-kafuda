@@ -10,6 +10,7 @@ import (
 	productcontract "github.com/dujiao-next/internal/modules/catalog/product/contract"
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
 	kafudacontract "github.com/dujiao-next/internal/modules/kafudagpt/contract"
+	orbitcard "github.com/dujiao-next/internal/modules/orbitcard/contract"
 	quefa "github.com/dujiao-next/internal/modules/quefa/contract"
 	"github.com/dujiao-next/internal/shared/money"
 	"github.com/shopspring/decimal"
@@ -104,6 +105,60 @@ func avanfinityToDirectOptions(options []avanfinitycontract.SKUOption) []kafudac
 		})
 	}
 	return result
+}
+
+// OrbitCard drafts use the same plan/country binding and SKU markup rules.
+// Never accept a price or a fallback cost from the form. A region without a
+// supplier quote keeps its own last values, or starts as a disabled placeholder.
+func (s *WriteService) prepareOrbitCardSKUs(repo ProductRepository, rule *productdomain.DirectPricing, inputs []ProductSKUInput, existing map[uint]productdomain.ProductSKU) ([]ProductSKUInput, error) {
+	bound, ok := repo.(interface{ CatalogTx() any })
+	if !ok || s.orbitCardCatalog == nil {
+		return nil, productcontract.ErrProductSKUInvalid
+	}
+	tx := bound.CatalogTx()
+	if tx == nil {
+		return nil, productcontract.ErrProductSKUInvalid
+	}
+	options, err := s.orbitCardCatalog.SKUOptionsForUpdate(tx)
+	if err != nil {
+		return nil, productcontract.ErrProductSKUInvalid
+	}
+	costs := orbitcard.CatalogCostsCNY(options)
+	choices := make([]kafudacontract.SKUOption, 0, len(options))
+	quotes := make([]kafudacontract.SKUOption, 0, len(costs))
+	for _, opt := range options {
+		_, quoted := costs[orbitcard.OptionKey(opt.Plan, opt.Country)]
+		option := kafudacontract.SKUOption{
+			SKUCode: opt.SKUCode, Plan: opt.Plan, Country: opt.Country, Label: opt.Label,
+			EstimatedCostCNY: opt.EstimatedCostCNY, CostBreakdown: opt.CostBreakdown,
+			Available: quoted, CatalogRevision: opt.CatalogRevision, AutomaticPricing: true,
+		}
+		choices = append(choices, option)
+		if quoted {
+			quotes = append(quotes, option)
+		}
+	}
+	requested := append([]ProductSKUInput(nil), inputs...)
+	for i := range requested {
+		requested[i].CostPriceProvided = false
+	}
+	rows, err := prepareDirectSKUs(requested, existing, choices)
+	if err != nil {
+		return nil, err
+	}
+	// Legacy direct rows may match by SKU code. A code alone may never
+	// transfer a historical OrbitCard quote between plans or regions.
+	for _, row := range rows {
+		if old, found := existing[row.ID]; found {
+			oldKey, valid := directOptionKeyFromSpec(old.SpecValuesJSON)
+			key, _ := directOptionKeyFromSpec(row.SpecValuesJSON)
+			if !valid || oldKey != key {
+				return nil, productcontract.ErrProductSKUInvalid
+			}
+		}
+	}
+	priceKafudaInputs(rule, rows, quotes)
+	return rows, nil
 }
 
 var directSpecLocales = []string{"zh-CN", "zh-TW", "en-US"}

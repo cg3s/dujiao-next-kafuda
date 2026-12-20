@@ -1,4 +1,31 @@
 import { api } from './client'
+import type { KafudaCatalogOption } from './admin'
+
+export interface OrbitPricing {
+  version: number
+  sales_enabled: boolean
+  card_product_code: string
+  accounts_per_card: number
+  service_fee_usdt: string
+  open_card_fee: string
+  recharge_fee_percent: string
+  payment_fee_percent: string
+}
+
+export interface OrbitDirectCatalog {
+  options: Array<KafudaCatalogOption & {
+    quoted_amount?: string
+    usd_cny?: number
+    usdt_cny?: number
+    usdt_estimated?: boolean
+  }>
+  pricing: OrbitPricing
+  ready: boolean
+  sales_effective: boolean
+  synced_at?: string
+  stale?: boolean
+  fx_unavailable?: boolean
+}
 
 export interface OrbitSettings {
   version: number
@@ -216,6 +243,12 @@ const readConfig = (data: OrbitConfig) => {
 }
 
 export const orbit = {
+  async directCatalog(): Promise<OrbitDirectCatalog> {
+    return (await api.get(root + '/direct-catalog')).data.data
+  },
+  async savePricing(pricing: OrbitPricing): Promise<OrbitPricing> {
+    return (await api.put(root + '/pricing', pricing)).data.data
+  },
   async balanceSnapshot(version: number): Promise<OrbitSnapshot<OrbitBalance> | null> {
     const { data } = await api.get(root + '/snapshot', { params: { version, resource: 'balance', optional: 1 } })
     return data.data ?? null

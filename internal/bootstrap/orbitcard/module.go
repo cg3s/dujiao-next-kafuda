@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/dujiao-next/internal/logger"
+	productstore "github.com/dujiao-next/internal/modules/catalog/product/store/gormstore"
+	"github.com/dujiao-next/internal/modules/kafudagpt/infrastructure/kafuda"
 	app "github.com/dujiao-next/internal/modules/orbitcard/application"
 	"github.com/dujiao-next/internal/modules/orbitcard/infrastructure/client"
 	"github.com/dujiao-next/internal/modules/orbitcard/infrastructure/gormstore"
@@ -16,7 +18,8 @@ import (
 )
 
 func New(db *gorm.DB, appKey string) *app.Service {
-	s := app.NewManaged(gormstore.New(db), appKey, clients)
+	store := gormstore.New(db).WithPricing(productstore.PrepareOrbitCardPriceRefresh, productstore.ErrOrbitCardPriceProductsChanged)
+	s := app.NewManaged(store, appKey, clients).WithPricingFX(kafuda.NewFXClient("", nil))
 	// Upgrade only. Once the page has been saved or the previous deployment
 	// imported, the database is authoritative, including an explicit clear.
 	if os.Getenv("ORBITCARD_ALLOW_READS") == "1" {

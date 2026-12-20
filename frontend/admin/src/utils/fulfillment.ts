@@ -6,6 +6,7 @@ export const fulfillmentTypeLabel = (t: TranslateFn, type?: string, scope: Fulfi
   if (!type) return '-'
   if (type === 'kafuda_gpt_direct') return t('kafuda.type')
   if (type === 'avanfinity') return t('avanfinity.type')
+  if (type === 'orbitcard') return t('orbitcard.directType')
   if (type === 'quefa_hosted') return t('quefa.type')
   const baseKey = `${scope}.fulfillmentTypes`
   const map: Record<string, string> = {

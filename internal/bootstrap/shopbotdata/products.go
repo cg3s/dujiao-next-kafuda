@@ -36,7 +36,7 @@ func (s *data) Products(locale string, page int) ([]contract.Product, bool, erro
 	items := make([]contract.Product, 0, len(products))
 	for i := range products {
 		p := &products[i]
-		if p.DeletedAt != nil || !p.IsActive {
+		if p.DeletedAt != nil || !p.IsActive || p.FulfillmentType == constants.FulfillmentTypeOrbitCard {
 			continue
 		}
 		path := s.productPath(p)
@@ -171,6 +171,8 @@ func (policy pricePolicy) available(kind string, sku product.ProductSKU) bool {
 		return ok && revision == sku.DirectCatalogRevision
 	case constants.FulfillmentTypeQuefaHosted:
 		return sku.QuefaPriceValid() && policy.quefa != nil && policy.quefa(sku)
+	case constants.FulfillmentTypeOrbitCard:
+		return false
 	case constants.FulfillmentTypeAuto:
 		return sku.AutoStockAvailable > 0
 	case constants.FulfillmentTypeManual, "":

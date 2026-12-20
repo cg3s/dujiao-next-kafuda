@@ -6,6 +6,7 @@ import (
 	mailbrandwiring "github.com/dujiao-next/internal/bootstrap/mailbrand"
 	telegramauthcache "github.com/dujiao-next/internal/bootstrap/telegramauthcache"
 	"github.com/dujiao-next/internal/cache"
+	"github.com/dujiao-next/internal/constants"
 	"github.com/dujiao-next/internal/logger"
 	affiliateapp "github.com/dujiao-next/internal/modules/affiliate/application"
 	captchaapp "github.com/dujiao-next/internal/modules/captcha/application"
@@ -22,6 +23,7 @@ import (
 	userauthgormstore "github.com/dujiao-next/internal/modules/identity/userauth/infrastructure/gormstore"
 	usertotpapp "github.com/dujiao-next/internal/modules/identity/userauth/totp/application"
 	notificationsmtp "github.com/dujiao-next/internal/modules/notification/infrastructure/smtp"
+	orbitcardapp "github.com/dujiao-next/internal/modules/orbitcard/application"
 	orderapp "github.com/dujiao-next/internal/modules/order/application"
 	reseller "github.com/dujiao-next/internal/modules/reseller/application"
 	settingsapp "github.com/dujiao-next/internal/modules/settings/application"
@@ -147,5 +149,8 @@ func (c *Container) initIdentityAndCatalogServices() {
 	}
 	if c.Avanfinity != nil {
 		c.ProductWriteService.SetAvanfinityCatalog(c.Avanfinity.Commerce)
+	}
+	if service, ok := c.DirectPlugins[constants.FulfillmentTypeOrbitCard].(*orbitcardapp.Service); ok && service != nil {
+		c.ProductWriteService.SetOrbitCardCatalog(service)
 	}
 }

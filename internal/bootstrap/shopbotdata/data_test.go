@@ -233,6 +233,7 @@ func TestCatalogHonorsSiteRoutesAndPublicFields(t *testing.T) {
 		{IsActive: true, Slug: "sms-product", RoutePath: "/sms?view=foo", PriceAmount: price("1")},
 		{IsActive: true, Slug: "test", RoutePath: "//example.test"},
 		{IsActive: false, Slug: "unlisted"},
+		{IsActive: true, Slug: "orbitcard-draft", FulfillmentType: constants.FulfillmentTypeOrbitCard},
 	}
 	deps := Dependencies{Settings: settings{}, Products: products, SMS: &smswiring.Module{Config: smsConfig}}
 	items, more, err := New(deps).Products("en-US", 1)
@@ -260,6 +261,8 @@ func TestDirectPricingRequiresCurrentSupplierSnapshot(t *testing.T) {
 	require.Empty(t, policy.startingPrice(p))
 	policy.avanfinity = map[string]uint64{avanfinity.SKUCode("plus", "ph"): 12}
 	require.Equal(t, "100.00 CNY", policy.startingPrice(p))
+	p.FulfillmentType = constants.FulfillmentTypeOrbitCard
+	require.Empty(t, policy.startingPrice(p))
 	p.FulfillmentType = constants.FulfillmentTypeQuefaHosted
 	require.Empty(t, policy.startingPrice(p))
 	policy.quefa = func(row product.ProductSKU) bool { return row.QuefaProductCode() == "sku" }

@@ -24,6 +24,7 @@ import (
 	kafudacontract "github.com/dujiao-next/internal/modules/kafudagpt/contract"
 	kafudadomain "github.com/dujiao-next/internal/modules/kafudagpt/domain"
 	kafudastore "github.com/dujiao-next/internal/modules/kafudagpt/infrastructure/gormstore"
+	orbitcard "github.com/dujiao-next/internal/modules/orbitcard/contract"
 	ordercontract "github.com/dujiao-next/internal/modules/order/contract"
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
 	ordergormstore "github.com/dujiao-next/internal/modules/order/infrastructure/gormstore"
@@ -37,7 +38,70 @@ import (
 	"github.com/dujiao-next/internal/shared/money"
 	"github.com/gin-gonic/gin"
 	"github.com/shopspring/decimal"
+	"github.com/stretchr/testify/require"
 )
+
+func TestOrbitCardProductAPIAndSupplierSwitch(t *testing.T) {
+	svc, db := newProductServiceForTest(t)
+	cat := categorydomain.Category{Slug: "subscriptions", NameJSON: jsonmap.JSON{"en-US": "Subscriptions"}, IsActive: true}
+	require.NoError(t, db.Create(&cat).Error)
+	const code = "PLUS-PH"
+	quoted := 100.01
+	svc.Write.SetOrbitCardCatalog(&orbitCardCatalogFixture{options: []orbitcard.SKUOption{
+		{Plan: "plus", Country: "PH", SKUCode: code, Available: true, EstimatedCostCNY: &quoted, CatalogRevision: 1},
+	}})
+	h := producthttp.NewAdminProductHandler(svc.Read, svc.Write, svc.Admin, nil, nil, nil)
+	request := func(handle gin.HandlerFunc, body string) string {
+		t.Helper()
+		w := httptest.NewRecorder()
+		ctx, _ := gin.CreateTestContext(w)
+		ctx.Request = httptest.NewRequest(http.MethodPost, "/api/v1/admin/products", strings.NewReader(body))
+		ctx.Request.Header.Set("Content-Type", "application/json")
+		handle(ctx)
+		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+		return w.Body.String()
+	}
+	created := request(h.CreateProduct, fmt.Sprintf(`{"slug":"orbit-example","category_id":%d,"title":{"en-US":"Subscription"},"fulfillment_type":"orbitcard","orbitcard_pricing":{"percent":10,"max_markup":25},"skus":[{"sku_code":"PLUS-PH","spec_values":{"plan":"plus","country":"PH"},"direct_catalog_revision":1,"is_active":true,"direct_markup_percent":15}]}`, cat.ID))
+	require.Contains(t, created, `"orbitcard_pricing"`)
+	require.Contains(t, created, `"price_amount":"116.00"`)
+	p, err := productgormstore.NewProductStore(db).GetBySlug("orbit-example", false)
+	require.NoError(t, err)
+	require.NotNil(t, p)
+	require.False(t, p.IsActive)
+	require.Len(t, p.SKUs, 1)
+	require.Equal(t, "100.01", p.SKUs[0].CostPriceAmount.String())
+	ordinary := productdomain.Product{Slug: "ordinary", CategoryID: cat.ID, TitleJSON: jsonmap.JSON{"en-US": "Ordinary"}, FulfillmentType: constants.FulfillmentTypeManual}
+	require.NoError(t, db.Create(&ordinary).Error)
+	batch := request(h.BatchUpdateProductStatus, fmt.Sprintf(`{"ids":[%d,%d],"is_active":true}`, p.ID, ordinary.ID))
+	require.Contains(t, batch, `"error_code":"orbitcard_sales_locked"`)
+	require.Contains(t, batch, `"success_count":1`)
+	require.NoError(t, db.First(&ordinary, ordinary.ID).Error)
+	require.True(t, ordinary.IsActive)
+
+	// Even a matching SKU code and region must not transfer a previous
+	// supplier's cost, markup, or selection to a new supplier's draft.
+	svc.Write.SetDirectCatalog(&directProductTestCatalog{options: []kafudacontract.SKUOption{
+		{Plan: "plus", Country: "PH", SKUCode: code, Available: true},
+	}})
+	input := productwrite.CreateProductInput{CategoryID: cat.ID, Slug: p.Slug, TitleJSON: p.TitleJSON, FulfillmentType: constants.FulfillmentTypeKafudaGPT}
+	id := fmt.Sprint(p.ID)
+	_, err = svc.Write.Update(id, input)
+	require.NoError(t, err)
+	p, err = svc.Read.GetAdminByID(id)
+	require.NoError(t, err)
+	require.Nil(t, p.OrbitCardPricing)
+	require.Len(t, p.SKUs, 1)
+	require.Nil(t, p.SKUs[0].DirectMarkupPercent)
+	require.False(t, p.SKUs[0].DirectCostConfigured)
+	require.True(t, p.SKUs[0].PriceAmount.IsZero() && p.SKUs[0].CostPriceAmount.IsZero())
+	input.FulfillmentType = constants.FulfillmentTypeOrbitCard
+	input.SKUs = []productwrite.ProductSKUInput{{SKUCode: code, DirectCatalogRevision: new(uint64(1)), IsActive: new(true)}}
+	p, err = svc.Write.Update(id, input)
+	require.NoError(t, err)
+	require.False(t, p.IsActive)
+	require.Equal(t, "101.00", p.PriceAmount.String())
+	require.Equal(t, "100.01", p.CostPriceAmount.String())
+}
 
 type productUpdateTransactionHook struct {
 	ordercontract.Store

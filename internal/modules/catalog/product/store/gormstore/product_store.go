@@ -12,6 +12,7 @@ import (
 	productcontract "github.com/dujiao-next/internal/modules/catalog/product/contract"
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
 	kafuda "github.com/dujiao-next/internal/modules/kafudagpt/contract"
+	orbitcard "github.com/dujiao-next/internal/modules/orbitcard/contract"
 	quefa "github.com/dujiao-next/internal/modules/quefa/contract"
 	"github.com/dujiao-next/internal/shared/money"
 	"github.com/shopspring/decimal"
@@ -48,6 +49,15 @@ func (r *ProductStore) Transaction(fn func(tx *gorm.DB) error) error {
 	return r.db.Transaction(fn)
 }
 
+// CatalogTx shares the product write transaction with the OrbitCard pricing
+// reader. Reject unbound stores so no snapshot can be read outside this write.
+func (r *ProductStore) CatalogTx() any {
+	if _, ok := r.db.Statement.ConnPool.(gorm.TxCommitter); !ok {
+		return nil
+	}
+	return r.db
+}
+
 // List 商品列表
 func (r *ProductStore) List(filter productcontract.ListFilter) ([]productdomain.Product, int64, error) {
 	var products []productdomain.Product
@@ -58,6 +68,7 @@ func (r *ProductStore) List(filter productcontract.ListFilter) ([]productdomain.
 	}
 	if filter.OnlyActive {
 		query = query.Where("products.is_active = ?", true)
+		query = query.Where("(products.fulfillment_type <> ? OR products.fulfillment_type IS NULL)", constants.FulfillmentTypeOrbitCard)
 		query = query.Where("EXISTS (SELECT 1 FROM categories c WHERE c.id = products.category_id AND c.is_active = ? AND c.deleted_at IS NULL)", true)
 		query = query.Preload("SKUs", func(db *gorm.DB) *gorm.DB {
 			return db.Where("deleted_at IS NULL AND is_active = ?", true).Order("sort_order DESC, id ASC")
@@ -207,6 +218,7 @@ func (r *ProductStore) GetBySlug(slug string, onlyActive bool) (*productdomain.P
 	query := r.db.Preload("Category", "deleted_at IS NULL").Where("products.deleted_at IS NULL AND products.slug = ?", slug)
 	if onlyActive {
 		query = query.Where("products.is_active = ?", true)
+		query = query.Where("(products.fulfillment_type <> ? OR products.fulfillment_type IS NULL)", constants.FulfillmentTypeOrbitCard)
 		query = query.Where("EXISTS (SELECT 1 FROM categories c WHERE c.id = products.category_id AND c.is_active = ? AND c.deleted_at IS NULL)", true)
 		query = query.Preload("SKUs", func(db *gorm.DB) *gorm.DB {
 			return db.Where("deleted_at IS NULL AND is_active = ?", true).Order("sort_order DESC, id ASC")
@@ -315,7 +327,11 @@ func (r *ProductStore) QuickUpdate(id string, fields map[string]interface{}) err
 	}
 	if directUpdateErr != nil {
 		// A product can switch to Direct/Quefa after the caller's preflight read.
-		query = query.Where("(fulfillment_type NOT IN ? OR fulfillment_type IS NULL)", []string{constants.FulfillmentTypeKafudaGPT, constants.FulfillmentTypeAvanfinity, constants.FulfillmentTypeQuefaHosted})
+		query = query.Where("(fulfillment_type NOT IN ? OR fulfillment_type IS NULL)", []string{constants.FulfillmentTypeKafudaGPT, constants.FulfillmentTypeAvanfinity, constants.FulfillmentTypeQuefaHosted, constants.FulfillmentTypeOrbitCard})
+	} else if fields["is_active"] == true {
+		// Repeat the activation guard at write time for concurrent type changes.
+		query = query.Where("(fulfillment_type <> ? OR fulfillment_type IS NULL)", constants.FulfillmentTypeOrbitCard)
+		directUpdateErr = productcontract.ErrOrbitCardSalesLocked
 	}
 	result := query.Updates(fields)
 	if result.Error != nil || result.RowsAffected > 0 || directUpdateErr == nil {
@@ -365,6 +381,7 @@ func (r *ProductStore) ConsumeManualStock(productID uint, quantity int) (int64, 
 }
 
 type directPriceUpdate struct {
+	catalogRevision uint64
 	sale, cost      decimal.Decimal
 	paymentEstimate money.Amount
 }
@@ -456,6 +473,42 @@ func PrepareAvanfinityPriceRefresh(tx *gorm.DB) (func([]avanfinity.SKUOption) er
 	}, nil
 }
 
+var ErrOrbitCardPriceProductsChanged = errors.New("orbitcard products changed while locking catalog")
+
+// PrepareOrbitCardPriceRefresh locks products before the supplier snapshot.
+// Missing prices preserve the last stored cost and sale, including manual SKU markup.
+func PrepareOrbitCardPriceRefresh(tx *gorm.DB) (func([]orbitcard.SKUOption) error, error) {
+	products, err := lockDirectProducts(tx, constants.FulfillmentTypeOrbitCard)
+	if err != nil {
+		return nil, err
+	}
+	return func(options []orbitcard.SKUOption) error {
+		var count int64
+		if err := tx.Model(&productdomain.Product{}).Where("fulfillment_type = ? AND deleted_at IS NULL", constants.FulfillmentTypeOrbitCard).Count(&count).Error; err != nil {
+			return err
+		}
+		if count != int64(len(products)) {
+			return ErrOrbitCardPriceProductsChanged
+		}
+		costs := orbitcard.CatalogCostsCNY(options)
+		selected := make(map[string]orbitcard.SKUOption, len(options))
+		for _, option := range options {
+			selected[orbitcard.OptionKey(option.Plan, option.Country)] = option
+		}
+		return refreshDirectPrices(tx, products, func(product productdomain.Product, sku productdomain.ProductSKU) (directPriceUpdate, bool) {
+			plan, country, valid := sku.DirectSelection()
+			key := orbitcard.OptionKey(plan, country)
+			cost, ok := costs[key]
+			if !valid || !ok {
+				return directPriceUpdate{}, false
+			}
+			sale := product.OrbitCardPricing.Price(cost, decimal.Zero, sku.DirectMarkupPercent)
+			option := selected[key]
+			return directPriceUpdate{sale: sale, cost: cost, paymentEstimate: option.CostBreakdown.PaymentEstimate(cost), catalogRevision: option.CatalogRevision}, true
+		})
+	}, nil
+}
+
 func lockDirectProducts(tx *gorm.DB, fulfillmentType string) ([]productdomain.Product, error) {
 	var products []productdomain.Product
 	err := tx.Where("fulfillment_type = ? AND deleted_at IS NULL", fulfillmentType).
@@ -480,13 +533,18 @@ func refreshDirectPrices(tx *gorm.DB, products []productdomain.Product, priceFor
 					price = next.sale
 					changes["price_amount"] = money.FromDecimal(price)
 				}
+				// A confirmed OrbitCard price advances the binding even on an
+				// unchanged quote. Missing quotes never advance its revision.
+				if next.catalogRevision > 0 && sku.DirectCatalogRevision != next.catalogRevision {
+					changes["direct_catalog_revision"] = next.catalogRevision
+				}
 				// The sale rounds up to yuan, so the cost can change independently.
 				refreshCost = refreshCost || sku.IsActive
 				if !next.cost.Equal(cost) {
 					cost = next.cost
 					changes["cost_price_amount"] = money.FromDecimal(cost)
 				}
-				if product.FulfillmentType == constants.FulfillmentTypeKafudaGPT || product.FulfillmentType == constants.FulfillmentTypeAvanfinity {
+				if product.FulfillmentType == constants.FulfillmentTypeKafudaGPT || product.FulfillmentType == constants.FulfillmentTypeAvanfinity || product.FulfillmentType == constants.FulfillmentTypeOrbitCard {
 					if !sku.DirectCostConfigured {
 						changes["direct_cost_configured"] = true
 					}

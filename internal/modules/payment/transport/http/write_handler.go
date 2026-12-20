@@ -165,12 +165,17 @@ func (h *WriteHandler) CapturePayment(c *gin.Context) {
 		ginutil.RespondError(c, response.CodeInternal, "error.payment_fetch_failed", err)
 		return
 	}
-	if _, err := h.userOrders.GetOrderByUserForTenant(tenantFromRequest(c), payment.OrderID, uid); err != nil {
+	order, err := h.userOrders.GetOrderByUserForTenant(tenantFromRequest(c), payment.OrderID, uid)
+	if err != nil {
 		if errors.Is(err, ErrOrderNotFound) {
 			ginutil.RespondError(c, response.CodeNotFound, "error.order_not_found", nil)
 			return
 		}
 		ginutil.RespondError(c, response.CodeInternal, "error.order_fetch_failed", err)
+		return
+	}
+	if order == nil || order.HasOrbitCardDirect() {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.payment_invalid", nil)
 		return
 	}
 	updated, err := h.payments.CapturePayment(CapturePaymentInput{
@@ -259,7 +264,8 @@ func (h *WriteHandler) CaptureGuestPayment(c *gin.Context) {
 		ginutil.RespondError(c, response.CodeInternal, "error.payment_fetch_failed", err)
 		return
 	}
-	if _, err := h.guestOrders.GetOrderByGuestForTenant(tenantFromRequest(c), payment.OrderID, email, password); err != nil {
+	order, err := h.guestOrders.GetOrderByGuestForTenant(tenantFromRequest(c), payment.OrderID, email, password)
+	if err != nil {
 		if errors.Is(err, ErrGuestOrderNotFound) {
 			ginutil.RespondError(c, response.CodeNotFound, "error.guest_order_not_found", nil)
 			return
@@ -268,6 +274,10 @@ func (h *WriteHandler) CaptureGuestPayment(c *gin.Context) {
 		return
 	}
 
+	if order == nil || order.HasOrbitCardDirect() {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.payment_invalid", nil)
+		return
+	}
 	updated, err := h.payments.CapturePayment(CapturePaymentInput{
 		PaymentID: paymentID,
 		Context:   c.Request.Context(),

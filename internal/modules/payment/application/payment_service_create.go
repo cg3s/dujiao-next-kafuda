@@ -98,6 +98,10 @@ func (s *PaymentService) CreatePayment(input CreatePaymentInput) (*CreatePayment
 		if lockedOrder.ParentID != nil {
 			return ErrPaymentInvalid
 		}
+		// Never resume a legacy OrbitCard payment or reserve its wallet funds.
+		if lockedOrder.HasOrbitCardDirect() {
+			return ErrPaymentChannelNotAllowedForProduct
+		}
 		if lockedOrder.Status != constants.OrderStatusPendingPayment {
 			return orderapp.ErrOrderStatusInvalid
 		}

@@ -11,6 +11,7 @@ import (
 	productwrite "github.com/dujiao-next/internal/modules/catalog/product/application/write"
 	productcontract "github.com/dujiao-next/internal/modules/catalog/product/contract"
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
+	productgormstore "github.com/dujiao-next/internal/modules/catalog/product/store/gormstore"
 
 	categorydomain "github.com/dujiao-next/internal/modules/catalog/category/domain"
 
@@ -19,11 +20,169 @@ import (
 	kafudacontract "github.com/dujiao-next/internal/modules/kafudagpt/contract"
 	kafudadomain "github.com/dujiao-next/internal/modules/kafudagpt/domain"
 	kafudastore "github.com/dujiao-next/internal/modules/kafudagpt/infrastructure/gormstore"
+	orbitcard "github.com/dujiao-next/internal/modules/orbitcard/contract"
 	quefadomain "github.com/dujiao-next/internal/modules/quefa/domain"
 	"github.com/dujiao-next/internal/shared/jsonmap"
 	"github.com/dujiao-next/internal/shared/money"
 	"github.com/shopspring/decimal"
+	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 )
+
+type orbitCardCatalogFixture struct {
+	options []orbitcard.SKUOption
+}
+
+func (f *orbitCardCatalogFixture) SKUOptionsForUpdate(tx any) ([]orbitcard.SKUOption, error) {
+	db, ok := tx.(*gorm.DB)
+	if !ok || db == nil {
+		return nil, errors.New("missing OrbitCard transaction")
+	}
+	if _, ok := db.Statement.ConnPool.(gorm.TxCommitter); !ok {
+		return nil, errors.New("unbound OrbitCard transaction")
+	}
+	return f.options, nil
+}
+
+func TestOrbitCardDraftPricingAndCatalogRefresh(t *testing.T) {
+	svc, db := newProductServiceForTest(t)
+	pool, err := db.DB()
+	require.NoError(t, err)
+	defer pool.Close()
+	pool.SetMaxOpenConns(1)
+	revision := uint64(7)
+	quote := func(country string, cost *float64) orbitcard.SKUOption {
+		return orbitcard.SKUOption{
+			SKUCode: orbitcard.SKUCode("plus", country), Plan: "plus", Country: country,
+			Available: true, EstimatedCostCNY: cost, CatalogRevision: revision,
+		}
+	}
+	catalog := &orbitCardCatalogFixture{options: []orbitcard.SKUOption{
+		quote("PH", new(100.2)), quote("JP", new(150.5)), quote("TH", nil),
+	}}
+	svc.Write.SetOrbitCardCatalog(catalog)
+	input := productwrite.CreateProductInput{
+		Slug: "orbit-subscription", TitleJSON: jsonmap.JSON{"zh-CN": "OrbitCard"},
+		FulfillmentType:   constants.FulfillmentTypeOrbitCard,
+		OrbitCardPricing:  &productdomain.DirectPricing{Percent: decimal.NewFromInt(10), MaxMarkup: decimal.NewFromInt(8)},
+		AvanfinityPricing: &productdomain.DirectPricing{Percent: decimal.NewFromInt(88)},
+	}
+	for _, opt := range catalog.options {
+		input.SKUs = append(input.SKUs, productwrite.ProductSKUInput{
+			SKUCode: opt.SKUCode, DirectCatalogRevision: &revision, IsActive: new(true),
+			PriceAmount: decimal.NewFromInt(1), CostPriceProvided: true, CostPriceAmount: decimal.NewFromInt(1),
+		})
+	}
+	input.SKUs[1].DirectMarkupPercentSet = true
+	input.SKUs[1].DirectMarkupPercent = new(decimal.NewFromInt(20))
+	p, err := svc.Write.Create(input)
+	require.NoError(t, err)
+	id := fmt.Sprint(p.ID)
+	require.False(t, p.IsActive)
+	require.Equal(t, "109.00", p.PriceAmount.String())
+	require.Equal(t, "100.20", p.CostPriceAmount.String())
+	require.Nil(t, p.AvanfinityPricing)
+	require.Equal(t, 1, p.MaxPurchaseQuantity)
+	require.Equal(t, constants.ProductStockDisplayHidden, p.StockDisplayMode)
+	get := func(country string) productdomain.ProductSKU {
+		t.Helper()
+		row, err := productgormstore.NewSKUStore(db).GetByProductAndCode(p.ID, orbitcard.SKUCode("plus", country))
+		require.NoError(t, err)
+		require.NotNil(t, row)
+		return *row
+	}
+	jp := get("JP")
+	require.True(t, jp.IsActive)
+	require.Equal(t, "181.00", jp.PriceAmount.String())
+	require.Equal(t, revision, jp.DirectCatalogRevision)
+	th := get("TH")
+	require.False(t, th.IsActive)
+	require.False(t, th.DirectCostConfigured)
+	require.True(t, th.CostPriceAmount.IsZero() && th.PriceAmount.IsZero())
+	require.Equal(t, "TH", th.SpecValuesJSON["country"])
+
+	// Other suppliers can use identical plan/region pairs.
+	for _, typ := range []string{constants.FulfillmentTypeKafudaGPT, constants.FulfillmentTypeAvanfinity, constants.FulfillmentTypeQuefaHosted} {
+		other := productdomain.Product{Slug: typ, TitleJSON: jsonmap.JSON{"en-US": typ}, FulfillmentType: typ, PriceAmount: money.FromDecimal(decimal.NewFromInt(80))}
+		require.NoError(t, db.Create(&other).Error)
+		sku := productdomain.ProductSKU{ProductID: other.ID, SKUCode: jp.SKUCode, SpecValuesJSON: jp.SpecValuesJSON, PriceAmount: other.PriceAmount}
+		require.NoError(t, db.Create(&sku).Error)
+	}
+	catalog.options = []orbitcard.SKUOption{quote("JP", new(123.4)), quote("PH", nil), quote("TH", new(111.11))}
+	require.NoError(t, db.Transaction(func(tx *gorm.DB) error {
+		apply, err := productgormstore.PrepareOrbitCardPriceRefresh(tx)
+		if err != nil {
+			return err
+		}
+		return apply(catalog.options)
+	}))
+	var changed int64
+	require.NoError(t, db.Model(&productdomain.ProductSKU{}).Where("product_id <> ? AND price_amount <> 80", p.ID).Count(&changed).Error)
+	require.Zero(t, changed)
+	require.Equal(t, "109.00", get("PH").PriceAmount.String())
+	require.Equal(t, "149.00", get("JP").PriceAmount.String())
+	require.Equal(t, "123.40", get("JP").CostPriceAmount.String())
+	require.Equal(t, "120.00", get("TH").PriceAmount.String())
+	require.False(t, get("TH").IsActive)
+
+	input.SKUs[1].DirectCatalogRevision = new(uint64(6))
+	_, err = svc.Write.Update(id, input)
+	require.ErrorIs(t, err, productcontract.ErrProductSKUInvalid)
+	input.SKUs[1].DirectCatalogRevision = &revision
+	input.OrbitCardPricing = nil
+	input.SKUs[1].DirectMarkupPercentSet = false
+	input.SKUs[1].DirectMarkupPercent = nil
+	input.SKUs[2].IsActive = new(false)
+	updated, err := svc.Write.Update(id, input)
+	require.NoError(t, err)
+	require.NotNil(t, updated.OrbitCardPricing)
+	require.Equal(t, "109.00", get("PH").PriceAmount.String())
+	require.Equal(t, "100.20", get("PH").CostPriceAmount.String())
+	require.Equal(t, "149.00", get("JP").PriceAmount.String())
+	require.Equal(t, jp.ID, get("JP").ID)
+	require.False(t, updated.IsActive)
+}
+
+func TestOrbitCardUnquotedDraftCannotPublish(t *testing.T) {
+	svc, db := newProductServiceForTest(t)
+	cat := categorydomain.Category{Slug: "subscriptions", NameJSON: jsonmap.JSON{"en-US": "Subscriptions"}, IsActive: true}
+	require.NoError(t, db.Create(&cat).Error)
+	svc.Write.SetOrbitCardCatalog(&orbitCardCatalogFixture{options: []orbitcard.SKUOption{
+		{Plan: "plus", Country: "JP", SKUCode: "OC-PLUS-JP", Available: true},
+	}})
+	input := productwrite.CreateProductInput{
+		CategoryID: cat.ID, Slug: "orbit-draft", TitleJSON: jsonmap.JSON{"zh-CN": "OrbitCard"},
+		FulfillmentType: constants.FulfillmentTypeOrbitCard, IsActive: new(true),
+	}
+	_, err := svc.Write.Create(input)
+	require.ErrorIs(t, err, productcontract.ErrOrbitCardSalesLocked)
+	input.IsActive = new(false)
+	p, err := svc.Write.Create(input)
+	require.NoError(t, err)
+	id := fmt.Sprint(p.ID)
+	draft, err := svc.Read.GetAdminByID(id)
+	require.NoError(t, err)
+	require.Len(t, draft.SKUs, 1)
+	require.False(t, draft.SKUs[0].IsActive)
+	require.False(t, draft.SKUs[0].DirectCostConfigured)
+	input.IsActive = new(true)
+	_, err = svc.Write.Update(id, input)
+	require.ErrorIs(t, err, productcontract.ErrOrbitCardSalesLocked)
+	_, err = svc.Admin.QuickUpdate(id, map[string]any{"is_active": true})
+	require.ErrorIs(t, err, productcontract.ErrOrbitCardSalesLocked)
+	err = productgormstore.NewProductStore(db).QuickUpdate(id, map[string]any{"is_active": true})
+	require.ErrorIs(t, err, productcontract.ErrOrbitCardSalesLocked)
+	// The storefront and downstream API must also reject legacy active rows.
+	require.NoError(t, db.Model(p).Update("is_active", true).Error)
+	_, err = svc.Read.GetPublicBySlug(p.Slug)
+	require.ErrorIs(t, err, productcontract.ErrNotFound)
+	_, n, err := svc.Read.ListPublic("", "", 1, 20)
+	require.NoError(t, err)
+	require.Zero(t, n)
+	_, n, err = svc.Read.ListForUpstreamSync(nil, true, 1, 20, 0)
+	require.NoError(t, err)
+	require.Zero(t, n)
+}
 
 func TestQuefaRuleUsesLockedCatalogOnCreateAndEdit(t *testing.T) {
 	svc, db := newProductServiceForTest(t)

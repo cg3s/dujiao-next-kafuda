@@ -177,7 +177,7 @@ func (s *WriteService) normalizeProductSKUInputs(inputs []ProductSKUInput, fulfi
 	hasUnlimitedStock := false
 
 	for _, input := range inputs {
-		isPlanDirect := fulfillmentType == constants.FulfillmentTypeKafudaGPT || fulfillmentType == constants.FulfillmentTypeAvanfinity
+		isPlanDirect := fulfillmentType == constants.FulfillmentTypeKafudaGPT || fulfillmentType == constants.FulfillmentTypeAvanfinity || fulfillmentType == constants.FulfillmentTypeOrbitCard
 		isActive := !isPlanDirect
 		if input.IsActive != nil {
 			isActive = *input.IsActive

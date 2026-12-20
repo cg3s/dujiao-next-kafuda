@@ -1,6 +1,6 @@
-// Package orbitcard provides administrative tools only. There is no
-// storefront fulfillment handler or payment callback. Optional scheduled
-// catalog reads never use subscription verification or card operations.
+// Package orbitcard supplies administration and pricing for unlisted drafts.
+// No buyer credential handling, subscription checkout or payment callback is
+// registered. Catalog refreshes never verify subscriptions or operate cards.
 package orbitcard
 
 import (

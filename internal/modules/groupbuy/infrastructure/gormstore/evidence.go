@@ -142,7 +142,7 @@ func evidenceFor(db *gorm.DB, id, uid uint, exclusive bool) (evidence, error) {
 	if e := db.Table("order_items").Select("product_id,sku_id,quantity,total_price,coupon_discount,cost_price,member_discount,enterprise_discount,promotion_discount,wholesale_discount,fulfillment_type").Where("order_id=? AND deleted_at IS NULL", ch.ID).Limit(2).Find(&entries).Error; e != nil {
 		return v, e
 	}
-	if len(entries) != 1 || entries[0].Quantity != 1 {
+	if len(entries) != 1 || entries[0].Quantity != 1 || entries[0].FulfillmentType == constants.FulfillmentTypeOrbitCard {
 		return v, d.ErrEligibility
 	}
 	v.item = entries[0]

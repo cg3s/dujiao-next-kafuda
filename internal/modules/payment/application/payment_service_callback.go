@@ -280,12 +280,15 @@ func (s *PaymentService) applyPaymentUpdate(payment *paymentdomain.Payment, orde
 		returnVal = lockedPayment
 		processedOrder = lockedOrder
 
+		// 未获订阅交付授权时，按已关闭订单处理真实到账，留存支付事实供核账。
+		orbitCard := lockedOrder.HasOrbitCardDirect()
+
 		// 人工确认：订单必须仍未支付（待支付或已取消）。支付记录可能已是 success
 		// （迟到回调只记账不履约），此时仍要继续恢复订单，不能走下面的幂等短路。
 		manualRecover := false
 		reopened := false
 		if input.manualConfirm {
-			if status != constants.PaymentStatusSuccess || lockedOrder.PaidAt != nil ||
+			if orbitCard || status != constants.PaymentStatusSuccess || lockedOrder.PaidAt != nil ||
 				(lockedOrder.Status != constants.OrderStatusPendingPayment && lockedOrder.Status != constants.OrderStatusCanceled) {
 				return orderapp.ErrOrderStatusInvalid
 			}
@@ -311,7 +314,7 @@ func (s *PaymentService) applyPaymentUpdate(payment *paymentdomain.Payment, orde
 			return err
 		}
 
-		orderOpen := lockedOrder.Status == constants.OrderStatusPendingPayment && lockedOrder.PaidAt == nil
+		orderOpen := !orbitCard && lockedOrder.Status == constants.OrderStatusPendingPayment && lockedOrder.PaidAt == nil
 
 		// 金额守恒：一笔支付只有覆盖订单当前的在线应付额才允许履约。
 		// 混合支付切换渠道会退回余额并抬高在线应付额，而旧链接在网关侧依然可付，

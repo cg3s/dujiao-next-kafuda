@@ -3,6 +3,7 @@ package productwrite
 import (
 	avanfinitycontract "github.com/dujiao-next/internal/modules/avanfinity/contract"
 	kafudacontract "github.com/dujiao-next/internal/modules/kafudagpt/contract"
+	orbitcardcontract "github.com/dujiao-next/internal/modules/orbitcard/contract"
 	ordercontract "github.com/dujiao-next/internal/modules/order/contract"
 	paymentdomain "github.com/dujiao-next/internal/modules/payment/domain"
 	quefacontract "github.com/dujiao-next/internal/modules/quefa/contract"
@@ -87,6 +88,7 @@ type WriteService struct {
 	cardSecrets       CardSecretStockRepository
 	directCatalog     kafudacontract.CommercePolicy
 	avanfinityCatalog avanfinitycontract.CommercePolicy
+	orbitCardCatalog  OrbitCardCatalog
 	products          ProductRepository
 	skus              SKURepository
 	categories        CategoryRepository
@@ -100,6 +102,15 @@ func (s *WriteService) SetDirectCatalog(policy kafudacontract.CommercePolicy) {
 
 func (s *WriteService) SetAvanfinityCatalog(policy avanfinitycontract.CommercePolicy) {
 	s.avanfinityCatalog = policy
+}
+
+// OrbitCardCatalog only reads the local price snapshot inside a product write.
+type OrbitCardCatalog interface {
+	SKUOptionsForUpdate(tx any) ([]orbitcardcontract.SKUOption, error)
+}
+
+func (s *WriteService) SetOrbitCardCatalog(policy OrbitCardCatalog) {
+	s.orbitCardCatalog = policy
 }
 
 // NewWriteService 创建商品写入应用服务。
@@ -119,6 +130,7 @@ type CreateProductInput struct {
 	QuefaPricing         *productdomain.DirectPricing
 	KafudaPricing        *productdomain.DirectPricing
 	AvanfinityPricing    *productdomain.DirectPricing
+	OrbitCardPricing     *productdomain.DirectPricing
 	DirectSKUManualSort  *bool
 	CategoryID           uint
 	Slug                 string

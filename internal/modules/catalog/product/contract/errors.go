@@ -13,6 +13,7 @@ var (
 	ErrProductStockDisplayInvalid   = errors.New("product stock display invalid")
 	ErrProductRoutePathInvalid      = errors.New("product route path invalid")
 	ErrFulfillmentInvalid           = errors.New("fulfillment invalid")
+	ErrOrbitCardSalesLocked         = errors.New("orbitcard sales locked")
 	ErrManualStockInvalid           = errors.New("manual stock invalid")
 	ErrProductSKUInvalid            = errors.New("product sku invalid")
 	ErrProductAffiliateRateInvalid  = errors.New("product affiliate rate invalid")

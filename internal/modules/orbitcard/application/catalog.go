@@ -214,6 +214,8 @@ func (s *Service) syncCatalog(ctx context.Context, cfg d.Settings, auto bool) (e
 			remaining = remaining[n:]
 		}
 	}
+	entries[0].Content.Direct = s.pricingFX(fetchCtx, cfg, entries)
 	entries[0].FetchedAt = s.now().Truncate(time.Microsecond)
-	return s.publishCatalog(ctx, version, entries, backoff)
+	options := directOptions(cfg, entries, s.now())
+	return s.publishCatalog(ctx, version, entries, backoff, options)
 }

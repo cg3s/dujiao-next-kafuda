@@ -221,6 +221,7 @@ type CreateProductRequest struct {
 	QuefaPricing        *productdomain.DirectPricing `json:"quefa_pricing"`
 	KafudaPricing       *productdomain.DirectPricing `json:"kafuda_pricing"`
 	AvanfinityPricing   *productdomain.DirectPricing `json:"avanfinity_pricing"`
+	OrbitCardPricing    *productdomain.DirectPricing `json:"orbitcard_pricing"`
 	DirectSKUManualSort *bool                        `json:"direct_sku_manual_sort"`
 	CategoryID          uint                         `json:"category_id" binding:"required"`
 	Slug                string                       `json:"slug" binding:"required"`
@@ -374,6 +375,7 @@ func toCreateProductInput(req *CreateProductRequest) (productwrite.CreateProduct
 		QuefaPricing:            req.QuefaPricing,
 		KafudaPricing:           req.KafudaPricing,
 		AvanfinityPricing:       req.AvanfinityPricing,
+		OrbitCardPricing:        req.OrbitCardPricing,
 		DirectSKUManualSort:     req.DirectSKUManualSort,
 		CategoryID:              req.CategoryID,
 		Slug:                    req.Slug,
@@ -423,6 +425,10 @@ func (h *AdminProductHandler) CreateProduct(c *gin.Context) {
 
 	product, err := h.writer.Create(input)
 	if err != nil {
+		if errors.Is(err, productcontract.ErrOrbitCardSalesLocked) {
+			ginutil.RespondError(c, response.CodeBadRequest, "error.orbitcard_sales_locked", nil)
+			return
+		}
 		if errors.Is(err, productcontract.ErrSlugExists) {
 			ginutil.RespondError(c, response.CodeBadRequest, "error.slug_exists", nil)
 			return
@@ -504,6 +510,10 @@ func (h *AdminProductHandler) UpdateProduct(c *gin.Context) {
 
 	product, err := h.writer.Update(id, input)
 	if err != nil {
+		if errors.Is(err, productcontract.ErrOrbitCardSalesLocked) {
+			ginutil.RespondError(c, response.CodeBadRequest, "error.orbitcard_sales_locked", nil)
+			return
+		}
 		if errors.Is(err, productcontract.ErrNotFound) {
 			ginutil.RespondError(c, response.CodeNotFound, "error.product_not_found", nil)
 			return
@@ -645,6 +655,10 @@ func (h *AdminProductHandler) QuickUpdateProduct(c *gin.Context) {
 
 	product, err := h.admin.QuickUpdate(id, fields)
 	if err != nil {
+		if errors.Is(err, productcontract.ErrOrbitCardSalesLocked) {
+			ginutil.RespondError(c, response.CodeBadRequest, "error.orbitcard_sales_locked", nil)
+			return
+		}
 		if errors.Is(err, productcontract.ErrNotFound) {
 			ginutil.RespondError(c, response.CodeNotFound, "error.product_not_found", nil)
 			return
@@ -785,6 +799,8 @@ type batchProductFailureItem struct {
 func productBatchFailureFromError(locale string, id uint, err error) batchProductFailureItem {
 	errorCode := "product_update_failed"
 	switch {
+	case errors.Is(err, productcontract.ErrOrbitCardSalesLocked):
+		errorCode = "orbitcard_sales_locked"
 	case errors.Is(err, productcontract.ErrProductCategoryInvalid):
 		errorCode = "product_category_invalid"
 	case errors.Is(err, productcontract.ErrProductPurchaseInvalid):

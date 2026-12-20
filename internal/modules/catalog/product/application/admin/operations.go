@@ -3,6 +3,7 @@ package productadmin
 import (
 	"strconv"
 
+	"github.com/dujiao-next/internal/constants"
 	productcontract "github.com/dujiao-next/internal/modules/catalog/product/contract"
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
 )
@@ -108,6 +109,9 @@ func (s *AdminService) QuickUpdate(id string, fields map[string]interface{}) (*p
 		return nil, productcontract.ErrNotFound
 	}
 	if isActivatingProduct(fields) {
+		if product.FulfillmentType == constants.FulfillmentTypeOrbitCard {
+			return nil, productcontract.ErrOrbitCardSalesLocked
+		}
 		categoryID := product.CategoryID
 		if rawCategoryID, ok := fields["category_id"]; ok {
 			parsedCategoryID, parseErr := categoryIDFromValue(rawCategoryID, productcontract.ErrProductCategoryInvalid)

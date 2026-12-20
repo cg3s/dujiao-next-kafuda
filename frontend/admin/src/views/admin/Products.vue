@@ -61,6 +61,7 @@ const stockDisplayModes = ['exact', 'status', 'range', 'hidden']
 const batchPurchaseType = ref('')
 const purchaseTypes = ['member', 'guest']
 
+const hasOrbitDraft = computed(() => products.value.some(p => selectedIds.value.has(p.id) && p.fulfillment_type === 'orbitcard'))
 const allSelected = computed(() => products.value.length > 0 && products.value.every((p) => selectedIds.value.has(p.id)))
 
 const toggleSelectAll = () => {
@@ -85,6 +86,7 @@ const runBatch = async (ids: number[], call: (ids: number[]) => Promise<any>, re
 }
 
 const handleBatchStatus = async (isActive: boolean) => {
+  if (isActive && hasOrbitDraft.value) return
   const ids = Array.from(selectedIds.value)
   if (!ids.length) return
   await runBatch(ids, (ids) => adminAPI.batchUpdateProductStatus(ids, isActive), 'admin.products.batch.statusResult')
@@ -421,6 +423,7 @@ const handleDelete = async (product: AdminProduct) => {
 }
 
 const toggleStatus = async (product: AdminProduct) => {
+  if (product.fulfillment_type === 'orbitcard' && !product.is_active) return
   const newStatus = !product.is_active
   try {
     product.is_active = newStatus
@@ -523,6 +526,9 @@ watch(
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <h1 class="text-2xl font-semibold">{{ t('admin.products.title') }}</h1>
       <div class="flex flex-wrap gap-2">
+        <Button v-if="auth.hasPermission('GET:/admin/orbitcard/config')" variant="outline" as-child>
+          <router-link to="/orbitcard">{{ t('orbitcard.title') }}</router-link>
+        </Button>
         <Button v-if="auth.hasPermission('GET:/admin/avanfinity/catalog')" variant="outline" as-child>
           <router-link to="/avanfinity">{{ t('avanfinity.entry') }}</router-link>
         </Button>
@@ -613,7 +619,8 @@ watch(
     <div v-if="selectedIds.size > 0" class="flex flex-wrap items-center gap-3 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3">
       <span class="text-sm font-medium">{{ t('admin.products.batch.selected', { count: selectedIds.size }) }}</span>
       <div class="flex flex-wrap items-center gap-2">
-        <Button size="sm" variant="outline" :disabled="batchOperating" @click="handleBatchStatus(true)">{{ t('admin.products.batch.activate') }}</Button>
+        <Button size="sm" variant="outline" :disabled="batchOperating || hasOrbitDraft" @click="handleBatchStatus(true)">{{ t('admin.products.batch.activate') }}</Button>
+        <span v-if="hasOrbitDraft" class="text-xs text-muted-foreground">{{ t('orbitcard.draftOnly') }}</span>
         <Button size="sm" variant="outline" :disabled="batchOperating" @click="handleBatchStatus(false)">{{ t('admin.products.batch.deactivate') }}</Button>
         <div class="flex items-center gap-1">
           <Select v-model="batchCategoryId">
@@ -704,8 +711,8 @@ watch(
                       {{
                         product.fulfillment_type === 'kafuda_gpt_direct'
                           ? t('kafuda.type')
-                          : product.fulfillment_type === 'avanfinity'
-                            ? t('avanfinity.type')
+                          : product.fulfillment_type === 'avanfinity' || product.fulfillment_type === 'orbitcard'
+                            ? t(product.fulfillment_type === 'orbitcard' ? 'orbitcard.directType' : 'avanfinity.type')
                             : product.fulfillment_type === 'quefa_hosted'
                               ? t('quefa.type')
                               : product.fulfillment_type === 'auto'
@@ -751,7 +758,10 @@ watch(
               </div>
             </TableCell>
             <TableCell class="px-6 py-4">
-              <div class="font-mono text-foreground">{{ formatPrice(product.price_amount, siteCurrency) }}</div>
+              <div v-if="product.fulfillment_type === 'orbitcard' && !(Number(product.price_amount) > 0)" class="text-muted-foreground">
+                {{ t(product.skus?.some(sku => Number(sku.price_amount) > 0) ? 'orbitcard.noActiveSKU' : 'orbitcard.unquoted') }}
+              </div>
+              <div v-else class="font-mono text-foreground">{{ formatPrice(product.price_amount, siteCurrency) }}</div>
               <div v-if="formatWholesaleSummary(product)" class="mt-1 text-xs text-emerald-600 dark:text-emerald-400">
                 {{ formatWholesaleSummary(product) }}
               </div>
@@ -810,7 +820,11 @@ watch(
               </span>
             </TableCell>
             <TableCell class="px-6 py-4">
-              <span
+              <span v-if="product.fulfillment_type === 'orbitcard' && !product.is_active"
+                class="inline-flex rounded-full border bg-muted/30 px-2.5 py-1 text-xs text-muted-foreground" :title="t('orbitcard.draftOnly')">
+                {{ t('orbitcard.draft') }}
+              </span>
+              <span v-else
                 class="inline-flex cursor-pointer rounded-full border px-2.5 py-1 text-xs transition-colors"
                 :class="product.is_active ? 'text-emerald-700 border-emerald-200 bg-emerald-50 hover:bg-emerald-100' : 'text-muted-foreground border-border bg-muted/30 hover:bg-muted/50'"
                 :title="product.is_active ? t('admin.products.status.clickToDeactivate') : t('admin.products.status.clickToActivate')"

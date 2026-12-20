@@ -207,14 +207,17 @@ func (s *Service) releaseCatalog(ctx context.Context, version, seq uint64, throt
 	})
 }
 
-func (s *Service) publishCatalog(ctx context.Context, version uint64, entries []d.StoredSnapshot, throttle time.Duration) error {
-	return s.store.Change(ctx, func(r c.Records, cfg *d.Settings) error {
+func (s *Service) publishCatalog(ctx context.Context, version uint64, entries []d.StoredSnapshot, throttle time.Duration, options []c.SKUOption) error {
+	return s.store.ChangeCatalog(ctx, options, func(r c.Records, cfg *d.Settings) error {
 		marker := entries[0]
+		if marker.Content.Direct == nil || cfg.PricingPolicy().Version != marker.Content.Direct.PricingVersion {
+			return d.ErrConflict
+		}
 		p := catalogPolicy(*cfg)
 		if cfg.Version != version || p.LeaseSequence != marker.Sequence || (p.Automatic && p.RefreshIntervalSeconds == manualCatalog) {
 			return d.ErrConflict
 		}
-		if err := writeSnapshots(r, entries); err != nil {
+		if err := writeSnapshots(r, append([]d.StoredSnapshot(nil), entries...)); err != nil {
 			return err
 		}
 		p.LeaseUntil = nil

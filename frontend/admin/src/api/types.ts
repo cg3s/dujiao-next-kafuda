@@ -60,6 +60,7 @@ export interface AdminProduct {
   quefa_pricing?: { percent: string | number; max_markup: string | number }
   kafuda_pricing?: { percent: string | number; max_markup: string | number }
   avanfinity_pricing?: { percent: string | number; max_markup: string | number }
+  orbitcard_pricing?: { percent: string | number; max_markup: string | number }
   direct_sku_manual_sort?: boolean
   id: number
   category_id: number

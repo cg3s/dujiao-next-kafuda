@@ -2745,6 +2745,48 @@ func TestDirectCheckoutMainHTTPStoresPrivateSnapshot(t *testing.T) {
 	}
 }
 
+func TestOrbitCardDraftRejectsCheckoutEvenWithActiveSKUs(t *testing.T) {
+	f := newDirectCheckoutFixture(t)
+	// Simulate an imported product with a valid-looking direct SKU, accidentally published.
+	if err := f.db.Model(&f.product).Updates(map[string]any{
+		"is_active": true, "purchase_type": constants.ProductPurchaseGuest, "fulfillment_type": constants.FulfillmentTypeOrbitCard,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	svc := orderapp.NewOrderService(f.options)
+	channel := paymentdomain.PaymentChannel{Name: "Test", IsActive: true}
+	if err := f.db.Create(&channel).Error; err != nil {
+		t.Fatal(err)
+	}
+	payments := paymentapp.NewPaymentService(paymentapp.PaymentServiceOptions{
+		ProductRepo: f.options.ProductStore, ChannelStore: paymentstore.NewChannelStore(f.db),
+	})
+	if available, err := payments.GetAllowedChannelsForProducts([]uint{f.product.ID}); err != nil || len(available) != 0 {
+		t.Fatalf("product payment channels: %+v %v", available, err)
+	}
+	items := []orderdomain.OrderItem{{ProductID: f.product.ID, FulfillmentType: constants.FulfillmentTypeOrbitCard}}
+	if ids := payments.GetAllowedChannelIDsForOrder(items); ids == nil || len(ids) != 0 {
+		t.Fatalf("channel IDs must be explicitly empty: %+v", ids)
+	}
+	if channels := payments.FilterOrderEligibleChannels([]paymentdomain.PaymentChannel{channel}, &orderdomain.Order{Items: items}); len(channels) != 0 {
+		t.Fatalf("order payment channels: %+v", channels)
+	}
+	guest := orderapp.CreateGuestOrderInput{Email: "guest@example.test", OrderPassword: "password123", Tenant: f.input.Tenant, Items: f.input.Items, StorefrontRequest: true}
+	if _, err := svc.PreviewOrder(f.input); !errors.Is(err, orderapp.ErrProductNotAvailable) {
+		t.Fatalf("member preview: %v", err)
+	}
+	if _, err := svc.CreateOrder(f.input); !errors.Is(err, orderapp.ErrProductNotAvailable) {
+		t.Fatalf("member checkout: %v", err)
+	}
+	if _, err := svc.PreviewGuestOrder(guest); !errors.Is(err, orderapp.ErrProductNotAvailable) {
+		t.Fatalf("guest preview: %v", err)
+	}
+	if _, err := svc.CreateGuestOrder(guest); !errors.Is(err, orderapp.ErrProductNotAvailable) {
+		t.Fatalf("guest checkout: %v", err)
+	}
+	assertNoDirectCheckoutRows(t, f)
+}
+
 func TestDirectCheckoutRejectsUnsupportedInputsBeforePersistence(t *testing.T) {
 	for _, scenario := range []string{"channel", "downstream", "guest", "reseller", "mixed", "quantity", "missing_sku", "unconfirmed_cost", "expired"} {
 		t.Run(scenario, func(t *testing.T) {

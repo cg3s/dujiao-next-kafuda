@@ -3,14 +3,14 @@ import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useElementSize } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { ChevronDown, ChevronLeft, ChevronRight, PackageOpen, Search } from 'lucide-vue-next'
-import type { OrbitCatalog } from '@/api/orbitcard'
+import type { OrbitCatalog, OrbitDirectCatalog, OrbitRegion } from '@/api/orbitcard'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatDate, formatMoney } from '@/utils/format'
 
-const props = defineProps<{ catalog?: OrbitCatalog; busy: boolean; enabled: boolean }>()
+const props = defineProps<{ catalog?: OrbitCatalog; direct?: OrbitDirectCatalog; busy: boolean; enabled: boolean }>()
 const { t, locale } = useI18n()
 const group = ref('plans')
 const search = ref('')
@@ -55,9 +55,40 @@ const syncTime = computed(() => {
 function quote(amount?: string | null, currency?: string) {
   return amount?.trim() ? formatMoney(amount, currency || t('orbitcard.missingCurrency')) : undefined
 }
+type DirectQuote = OrbitDirectCatalog['options'][number]
+const costs = computed(() => new Map(props.direct?.options.map(row => [row.plan + '\0' + row.country, row])))
+function directQuote(plan: string, region: OrbitRegion) {
+  if (props.catalog?.failed.plans || failedRegions.value.has(plan)) return
+  const row = costs.value.get(plan + '\0' + region.code)
+  if (!row?.available || row.quoted_amount !== region.quoted_amount || row.currency !== region.quoted_currency) return
+  return row
+}
+function totalCost(row?: DirectQuote) {
+  const value = row?.estimated_cost_cny
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? formatMoney(value.toFixed(2), 'CNY') : undefined
+}
+function breakdown(row?: DirectQuote) {
+  const cost = row?.cost_breakdown
+  if (!row || !cost || !totalCost(row)) return
+  const shares = cost.open_fee_shares
+  const topUpRate = cost.funding_fee_rate_bps
+  const paymentRate = cost.payment_fee_rate_bps
+  const fx = new Map<string, number>()
+  if (cost.fx_currency && cost.fx_rate > 0 && cost.fx_currency !== 'CNY') fx.set(cost.fx_currency, cost.fx_rate)
+  if (row.usd_cny) fx.set('USD', row.usd_cny)
+  if (row.usdt_cny) fx.set('USDT', row.usdt_cny)
+  const items = [
+    [t('kafuda.config.catalog.baseCny'), cost.base_cny],
+    [t('orbitcard.serviceFee'), cost.service_fee_cny],
+    [t('orbitcard.openCardFee') + (shares ? ' · ' + t('kafuda.config.catalog.sharedOpenFee', { count: shares }) : ''), cost.open_fee_cny],
+    [t('orbitcard.rechargeFee') + (topUpRate == null ? '' : ' · ' + topUpRate / 100 + '%'), cost.funding_fee_cny],
+    [paymentRate == null ? t('orbitcard.paymentFee') : t('kafuda.config.catalog.paymentFee', { rate: paymentRate / 100 }), cost.payment_fee_cny],
+  ]
+  return { items, fx, estimated: row.usdt_estimated, source: cost.fx_source, updated: cost.fx_updated_at, total: totalCost(row) }
+}
 const columns = computed(() => cards.value
   ? ['openCardFee', 'rechargeFee', 'minimum']
-  : ['planCost', 'platformFee'])
+  : props.direct ? ['planCost', 'platformFee', 'totalCost'] : ['planCost', 'platformFee'])
 const rows = computed(() => {
   const query = search.value.trim().toLowerCase()
   const matches = (...values: string[]) => values.some(v => v.toLowerCase().includes(query))
@@ -82,8 +113,9 @@ const rows = computed(() => {
       prices: [
         quote(preferred?.quoted_amount, preferred?.quoted_currency),
         plan.fee_configured ? quote(plan.service_fee, 'USDT') : undefined,
+        preferred ? totalCost(directQuote(plan.type, preferred)) : undefined,
       ],
-      plan, regions, fetchedAt: snapshot?.fetched_at,
+      plan, regions: regions.map(r => ({ ...r, details: breakdown(directQuote(plan.type, r)) })), fetchedAt: snapshot?.fetched_at,
     }
   })
 })
@@ -132,6 +164,10 @@ watch(page, () => { expanded.value = '' })
           <template v-if="catalog.plans.data.tier_name">{{ catalog.plans.data.tier_name }}</template>
           <Badge v-if="!catalog.plans.data.enabled" variant="secondary">{{ t('orbitcard.plans') }} · {{ t('orbitcard.disabled') }}</Badge>
           {{ t('orbitcard.regionHint') }}
+          <span v-if="direct">{{ t('orbitcard.costHint') }}</span>
+          <span v-if="direct?.options.some(item => item.available && item.usdt_estimated)" class="text-amber-700 dark:text-amber-300">
+            {{ t('orbitcard.usdtEstimated') }}
+          </span>
         </p>
         <p v-else-if="cards" class="text-xs text-muted-foreground">{{ t('orbitcard.cardPriceHint') }}</p>
         <p v-if="!rows.length" class="py-5 text-center text-sm text-muted-foreground">{{ t(search.trim() ? 'orbitcard.catalogNoMatch' : 'orbitcard.empty') }}</p>
@@ -200,6 +236,26 @@ watch(page, () => { expanded.value = '' })
                           </dt>
                           <dd :class="region.quoted_amount ? 'font-medium' : 'text-muted-foreground'">
                             {{ quote(region.quoted_amount, region.quoted_currency) ?? t('orbitcard.unquoted') }}
+                          </dd>
+                          <dd v-if="direct" class="w-full space-y-1.5 border-t pt-2 text-muted-foreground">
+                            <template v-if="region.details">
+                              <div v-for="[name, amount] in region.details.items" :key="name" class="flex justify-between gap-1">
+                                <span>{{ name }}</span>
+                                <span class="text-foreground">{{ quote(amount, 'CNY') ?? t('orbitcard.unquoted') }}</span>
+                              </div>
+                              <div class="flex justify-between gap-1 border-t pt-1.5 font-medium text-foreground">
+                                <span>{{ t('orbitcard.totalCost') }}</span>
+                                <span>{{ region.details.total }}</span>
+                              </div>
+                              <div v-for="[currency, rate] in region.details.fx" :key="currency" class="text-[11px]">
+                                {{ t('kafuda.config.catalog.fxRate', { currency, rate }) }}
+                                <span v-if="currency === 'USDT' && region.details.estimated" class="text-amber-700 dark:text-amber-300"> · {{ t('orbitcard.estimated') }}</span>
+                              </div>
+                              <p v-if="region.details.source || region.details.updated" class="text-[11px]">
+                                {{ [region.details.source, region.details.updated ? formatDate(region.details.updated) : ''].filter(Boolean).join(' · ') }}
+                              </p>
+                            </template>
+                            <template v-else>{{ t('orbitcard.totalCost') }} · {{ t('orbitcard.unquoted') }}</template>
                           </dd>
                         </div>
                       </dl>

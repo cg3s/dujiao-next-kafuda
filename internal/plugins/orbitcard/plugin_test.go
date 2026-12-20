@@ -101,6 +101,44 @@ func admin(t *testing.T, withReader bool) func(uint, string, string, string, int
 
 const enable = `{"enabled":true,"mode":"production","version":1,"detail_reconcile_enabled":true,"card_operations_enabled":true}`
 
+func TestOrbitCardDirectCatalogAndIndependentPricing(t *testing.T) {
+	do := admin(t, true)
+	do(0, "GET", "direct-catalog", "", 401)
+	do(1, "PUT", "config", enable, 0)
+	do(1, "POST", "catalog/sync", `{"version":2}`, 0)
+	initial := do(1, "GET", "pricing", "", 0)
+	if !strings.Contains(initial, `"accounts_per_card":3`) || !strings.Contains(initial, `"sales_enabled":false`) {
+		t.Fatal(initial)
+	}
+	policy := `{"version":1,"sales_enabled":true,"accounts_per_card":2,"card_product_code":"DEMO","service_fee_usdt":"0.12","open_card_fee":"","recharge_fee_percent":"1.00","payment_fee_percent":"0"}`
+	for _, bad := range []string{
+		strings.Replace(policy, `"version":1`, `"version":1,"version":1`, 1),
+		strings.Replace(policy, `"version":1`, `"version":1,"api_key":"x"`, 1),
+		strings.Replace(policy, `"payment_fee_percent":"0"`, `"payment_fee_percent":null`, 1),
+		strings.Replace(policy, `"accounts_per_card":2,`, "", 1),
+	} {
+		do(1, "PUT", "pricing", bad, 400)
+	}
+	updated := do(1, "PUT", "pricing", policy, 0)
+	if !strings.Contains(updated, `"version":2`) || !strings.Contains(updated, `"sales_enabled":true`) {
+		t.Fatal(updated)
+	}
+	do(1, "PUT", "pricing", policy, 400)
+	catalog := do(1, "GET", "direct-catalog", "", 0)
+	for _, want := range []string{`"sales_effective":false`, `"ready":false`, `"sku_code":"OC-GPT-PLUS-PH"`, `"available":false`} {
+		if !strings.Contains(catalog, want) {
+			t.Fatalf("missing %s in %s", want, catalog)
+		}
+	}
+	if strings.Contains(catalog, "test-only") || strings.Contains(catalog, "estimated_cost_cny") {
+		t.Fatal("credential leak or fabricated amount")
+	}
+	config := do(1, "GET", "config", "", 0)
+	if !strings.Contains(config, `"version":2`) || !strings.Contains(config, `"sales_enabled":false`) {
+		t.Fatal(config)
+	}
+}
+
 func TestClosedWithoutProductionCredentials(t *testing.T) {
 	do := admin(t, false)
 	cfg := do(1, "GET", "config", "", 0)

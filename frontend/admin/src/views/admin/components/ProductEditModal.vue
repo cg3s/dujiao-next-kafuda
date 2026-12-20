@@ -2,6 +2,8 @@
 import { computed, ref, reactive, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { adminAPI, type KafudaCatalogOption, type QuefaCatalogProduct } from '@/api/admin'
+import { orbit } from '@/api/orbitcard'
+import { useAdminAuthStore } from '@/stores/auth'
 import type { AdminProduct, AdminCategory, AdminProductSKU, AdminPaymentChannel, LocalizedText } from '@/api/types'
 import MediaPicker from '@/components/admin/MediaPicker.vue'
 import RichEditor from '@/components/RichEditor.vue'
@@ -46,6 +48,7 @@ const emit = defineEmits<{
 }>()
 
 const { t, locale } = useI18n()
+const authStore = useAdminAuthStore()
 const submitting = ref(false)
 const productLoading = ref(false)
 const isEditing = ref(false)
@@ -133,7 +136,7 @@ type SKUFormItem = {
   sort_order: number
 }
 
-const originalDirectSKUs = new Map<string, Pick<SKUFormItem, 'sku_code' | 'spec_values' | 'direct_markup_percent' | 'cost_price_amount' | 'is_active' | 'sort_order' | 'affiliate_rate_percent' | 'direct_catalog_revision'>>()
+const originalDirectSKUs = new Map<string, SKUFormItem>()
 const directCostConfirmations = reactive(new Map<string, number>())
 let originalDirectProductActive: boolean | undefined
 
@@ -162,7 +165,7 @@ const defaultDirectSKUCode = (option: { sku_code?: string; plan?: string; countr
       .toUpperCase()
       .replace(/[^A-Z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '')
-  const prefix = isAvanfinity.value ? 'AV' : 'GPT'
+  const prefix = isOrbitCard.value ? 'OC' : isAvanfinity.value ? 'AV' : 'GPT'
   return [prefix, normalize(option.plan), normalize(option.country)].filter(Boolean).join('-')
 }
 
@@ -237,7 +240,7 @@ const resolveEditableSKURows = (product: AdminProduct): SKUFormItem[] => {
   const rows = Array.isArray(product.skus) ? product.skus : []
   const isSingleSpecMode = rows.length === 1 && String(rows[0]?.sku_code || '').trim().toUpperCase() === 'DEFAULT'
   if (isSingleSpecMode) return []
-  return rows.map((item) => createSKUFormItem(item, product.fulfillment_type === 'kafuda_gpt_direct' || product.fulfillment_type === 'avanfinity'))
+  return rows.map((item) => createSKUFormItem(item, usesPlanCatalog(product.fulfillment_type)))
 }
 
 const createSKUFormItem = (raw?: Partial<AdminProductSKU>, direct = false): SKUFormItem => ({
@@ -271,6 +274,8 @@ const form = reactive({
   kafudaMaxMarkup: 150,
   avanfinityPercent: 10,
   avanfinityMaxMarkup: 150,
+  orbitcardPercent: 10,
+  orbitcardMaxMarkup: 150,
   quefaPercent: 10,
   quefaMaxMarkup: 150,
   id: 0,
@@ -307,7 +312,25 @@ const productDraftKey = (productId: number | null | undefined) =>
   productId != null && productId > 0 ? `product-${productId}` : 'product-new'
 
 const originalFulfillmentType = ref('')
-const usesCatalog = (type: string) => ['kafuda_gpt_direct', 'avanfinity', 'quefa_hosted'].includes(type)
+const usesPlanCatalog = (type?: string) => type === 'kafuda_gpt_direct' || type === 'avanfinity' || type === 'orbitcard'
+const usesCatalog = (type: string) => usesPlanCatalog(type) || type === 'quefa_hosted'
+
+// A plan and country can exist under multiple providers. Never carry an
+// OrbitCard binding, historical cost or activation across a provider change.
+function changeFulfillment(value: unknown) {
+  if (typeof value !== 'string' || value === form.fulfillment_type) return
+  if (value === 'orbitcard' || form.fulfillment_type === 'orbitcard') {
+    form.skus = []
+    form.cost_price_amount = 0
+    form.price_amount = 0
+    if (value === originalFulfillmentType.value) {
+      for (const item of originalDirectSKUs.values()) {
+        form.skus.push({ ...item, spec_values: { ...item.spec_values } })
+      }
+    }
+  }
+  form.fulfillment_type = value
+}
 
 const productDraft = useFormDraft({
   key: () => (props.modelValue ? productDraftKey(props.productId) : ''),
@@ -694,7 +717,7 @@ const needsDirectCostConfirmation = (sku: SKUFormItem) => {
 }
 
 const hasUpstreamCost = (sku: SKUFormItem) =>
-  editingIsMapped.value || isQuefa.value || (isDirect.value && directEstimatedCostCNY.value[directSKUKey(sku)] !== undefined)
+  editingIsMapped.value || isQuefa.value || isOrbitCard.value || (isDirect.value && directEstimatedCostCNY.value[directSKUKey(sku)] !== undefined)
 
 const confirmDirectCost = (sku: SKUFormItem) => {
   if (sku.cost_price_amount !== '') directCostConfirmations.set(directSKUKey(sku), sku.cost_price_amount)
@@ -708,7 +731,7 @@ const directSKUChanges = (skus: NormalizedSKU[]) => skus.flatMap<Partial<Normali
   const specChanged = !directSKULocalesEqual(sku.spec_values, original.spec_values)
   const activeChanged = sku.is_active !== original.is_active
   const costConfirmed = sku.cost_price_amount !== undefined && directCostConfirmations.get(key) === sku.cost_price_amount
-  const includeCost = costConfirmed || sku.cost_price_amount !== (original.cost_price_amount === '' ? undefined : original.cost_price_amount)
+  const includeCost = !isOrbitCard.value && (costConfirmed || sku.cost_price_amount !== (original.cost_price_amount === '' ? undefined : original.cost_price_amount))
   const markupChanged = sku.direct_markup_percent !== (original.direct_markup_percent === '' ? null : original.direct_markup_percent)
   const sortChanged = sku.sort_order !== original.sort_order
   const rateChanged = sku.affiliate_rate_percent !== (original.affiliate_rate_percent === '' ? null : original.affiliate_rate_percent)
@@ -746,10 +769,7 @@ const isDirectTypeChangeWarning = computed(() => {
   if (!isEditing.value || !originalFulfillmentType.value || form.fulfillment_type === originalFulfillmentType.value) {
     return false
   }
-  return isDirect.value || isQuefa.value
-    || originalFulfillmentType.value === 'kafuda_gpt_direct'
-    || originalFulfillmentType.value === 'avanfinity'
-    || originalFulfillmentType.value === 'quefa_hosted'
+  return isDirect.value || isQuefa.value || usesCatalog(originalFulfillmentType.value)
 })
 
 const resetForm = () => {
@@ -765,6 +785,8 @@ const resetForm = () => {
     kafudaMaxMarkup: 150,
     avanfinityPercent: 10,
     avanfinityMaxMarkup: 150,
+    orbitcardPercent: 10,
+    orbitcardMaxMarkup: 150,
     quefaPercent: 10,
     quefaMaxMarkup: 150,
     id: 0,
@@ -826,6 +848,8 @@ const populateForm = (product: AdminProduct) => {
     kafudaMaxMarkup: Number(product.kafuda_pricing?.max_markup ?? 150),
     avanfinityPercent: Number(product.avanfinity_pricing?.percent ?? 0),
     avanfinityMaxMarkup: Number(product.avanfinity_pricing?.max_markup ?? 150),
+    orbitcardPercent: Number(product.orbitcard_pricing?.percent ?? 10),
+    orbitcardMaxMarkup: Number(product.orbitcard_pricing?.max_markup ?? 150),
     quefaPercent: Number(product.quefa_pricing?.percent ?? 0),
     quefaMaxMarkup: Number(product.quefa_pricing?.max_markup ?? 150),
     title: product.title || { 'zh-CN': '', 'zh-TW': '', 'en-US': '' },
@@ -857,7 +881,7 @@ const populateForm = (product: AdminProduct) => {
     manual_form_schema: parseManualFormSchemaForEdit(product.manual_form_schema),
   })
   originalFulfillmentType.value = product.fulfillment_type || 'manual'
-  if (product.fulfillment_type === 'kafuda_gpt_direct' || product.fulfillment_type === 'avanfinity') {
+  if (usesPlanCatalog(product.fulfillment_type)) {
     originalDirectProductActive = form.is_active
     for (const sku of form.skus) originalDirectSKUs.set(directSKUKey(sku), { ...sku, spec_values: { ...sku.spec_values } })
   }
@@ -865,19 +889,22 @@ const populateForm = (product: AdminProduct) => {
 
 const isKafuda = computed(() => form.fulfillment_type === 'kafuda_gpt_direct')
 const isAvanfinity = computed(() => form.fulfillment_type === 'avanfinity')
-const isDirect = computed(() => isKafuda.value || isAvanfinity.value)
+const isOrbitCard = computed(() => form.fulfillment_type === 'orbitcard')
+const isDirect = computed(() => usesPlanCatalog(form.fulfillment_type))
 const isQuefa = computed(() => form.fulfillment_type === 'quefa_hosted')
 const activeDirectPercent = computed({
-  get: () => (isAvanfinity.value ? form.avanfinityPercent : form.kafudaPercent),
+  get: () => isOrbitCard.value ? form.orbitcardPercent : isAvanfinity.value ? form.avanfinityPercent : form.kafudaPercent,
   set: (value: number) => {
-    if (isAvanfinity.value) form.avanfinityPercent = value
+    if (isOrbitCard.value) form.orbitcardPercent = value
+    else if (isAvanfinity.value) form.avanfinityPercent = value
     else form.kafudaPercent = value
   },
 })
 const activeDirectMaxMarkup = computed({
-  get: () => (isAvanfinity.value ? form.avanfinityMaxMarkup : form.kafudaMaxMarkup),
+  get: () => isOrbitCard.value ? form.orbitcardMaxMarkup : isAvanfinity.value ? form.avanfinityMaxMarkup : form.kafudaMaxMarkup,
   set: (value: number) => {
-    if (isAvanfinity.value) form.avanfinityMaxMarkup = value
+    if (isOrbitCard.value) form.orbitcardMaxMarkup = value
+    else if (isAvanfinity.value) form.avanfinityMaxMarkup = value
     else form.kafudaMaxMarkup = value
   },
 })
@@ -954,7 +981,7 @@ const salePriceForDisplay = (sku: SKUFormItem) => {
     const upstreamCost = directEstimatedCostCNY.value[key]
     if (upstreamCost !== undefined) {
       supply = upstreamCost
-    } else if (directAvailability.value[key] && sku.cost_price_amount !== '') {
+    } else if (!isOrbitCard.value && directAvailability.value[key] && sku.cost_price_amount !== '') {
       const manualCost = Number(sku.cost_price_amount)
       if (Number.isFinite(manualCost) && manualCost > 0) {
         supply = manualCost
@@ -1141,7 +1168,7 @@ const directSKUPlans = computed(() => {
   return sorted.map(({ plan, count }) => {
     const name = plan === unknownSKUPlan
       ? t('kafuda.unknownPlan')
-      : formatHostedPlanLabel(plan)
+      : isOrbitCard.value ? plan : formatHostedPlanLabel(plan)
     return { value: plan, label: `${name} (${count})` }
   })
 })
@@ -1192,11 +1219,12 @@ const loadDirectCatalog = async (sync: boolean) => {
   catalogBusy.value = true
   catalogError.value = ''
   try {
-    const response = targetType === 'avanfinity'
-      ? (sync ? await adminAPI.syncAvanfinityDirectCatalog() : await adminAPI.getAvanfinityDirectCatalog())
-      : (sync ? await adminAPI.syncKafudaCatalog() : await adminAPI.getKafudaCatalog())
+    const catalog = targetType === 'orbitcard'
+      ? await orbit.directCatalog()
+      : targetType === 'avanfinity'
+        ? (sync ? await adminAPI.syncAvanfinityDirectCatalog() : await adminAPI.getAvanfinityDirectCatalog()).data.data
+        : (sync ? await adminAPI.syncKafudaCatalog() : await adminAPI.getKafudaCatalog()).data.data
     if (!isCurrent()) return
-    const catalog = response.data.data
     const options: KafudaCatalogOption[] = Array.isArray(catalog.options) ? catalog.options : []
     const old = new Map(
       form.skus
@@ -1218,11 +1246,12 @@ const loadDirectCatalog = async (sync: boolean) => {
       }
       const existing = old.get(key)
       const revision = Number(option.catalog_revision || 0)
+      if (isOrbitCard.value && presetCost === undefined) available[key] = false
       reviewRequired[key] = Boolean(existing && existing.direct_catalog_revision !== revision)
       old.delete(key)
       const specValues = buildDirectSpecValues(option, existing?.spec_values)
       const defaults = createSKUFormItem({ sku_code: defaultCode, spec_values: specValues, is_active: false }, true)
-      if (originalDirectProductActive !== undefined) {
+      if (originalDirectProductActive !== undefined && targetType === originalFulfillmentType.value) {
         // Advance the catalog view of the baseline without absorbing form edits.
         const original = originalDirectSKUs.get(key) ?? defaults
         originalDirectSKUs.set(key, {
@@ -1243,7 +1272,7 @@ const loadDirectCatalog = async (sync: boolean) => {
       }
     })
     for (const item of old.values()) {
-      const original = originalDirectSKUs.get(directSKUKey(item))
+      const original = targetType === originalFulfillmentType.value ? originalDirectSKUs.get(directSKUKey(item)) : undefined
       if (original) original.is_active = false
       merged.push({ ...item, is_active: false })
     }
@@ -1253,7 +1282,7 @@ const loadDirectCatalog = async (sync: boolean) => {
     directEstimatedCostCNY.value = estimatedCosts
     catalogStale.value = Boolean(catalog.stale)
     catalogFXUnavailable.value = Boolean(catalog.fx_unavailable)
-    catalogSalesBlockReason.value = String(catalog.sales_block_reason || '')
+    catalogSalesBlockReason.value = isOrbitCard.value ? '' : String(catalog.sales_block_reason || '')
     catalogSyncedAt.value = catalog.synced_at ? new Date(catalog.synced_at).toLocaleString() : ''
   } catch (error) {
     if (isCurrent()) {
@@ -1265,7 +1294,11 @@ const loadDirectCatalog = async (sync: boolean) => {
 }
 
 watch(() => form.fulfillment_type, (next, prev) => {
-  if (!isDirect.value || (prev && prev !== next && (prev === 'kafuda_gpt_direct' || prev === 'avanfinity'))) {
+  if (isOrbitCard.value) {
+    form.is_active = false
+    form.route_path = ''
+  }
+  if (!isDirect.value || (prev && prev !== next && usesPlanCatalog(prev))) {
     resetDirectCatalog()
   }
   if (!isQuefa.value) {
@@ -1308,11 +1341,12 @@ const handleSubmit = async () => {
     if (!markupValues.every(isValidMarkupValue)) {
       throw new Error(t('quefa.invalidPricing'))
     }
+    if (isOrbitCard.value && !form.skus.length) throw new Error(t('orbitcard.catalogEmpty'))
     const normalizedSKUs = normalizeSKUsForSubmit()
     const editingDirect = isDirect.value && originalDirectProductActive !== undefined && form.fulfillment_type === originalFulfillmentType.value
     const submittedSKUs = editingDirect ? directSKUChanges(normalizedSKUs) : normalizedSKUs
     const skuPayload = isDirect.value || isQuefa.value
-      ? submittedSKUs.map(({ price_amount: _price, ...sku }) => sku)
+      ? submittedSKUs.map(({ price_amount: _price, ...sku }) => isOrbitCard.value ? { ...sku, cost_price_amount: undefined } : sku)
       : submittedSKUs
     const activeSKU = normalizedSKUs.find((item) => item.is_active)
     let effectivePrice = Number(form.price_amount)
@@ -1360,6 +1394,10 @@ const handleSubmit = async () => {
         percent: form.avanfinityPercent,
         max_markup: form.avanfinityMaxMarkup,
       } : undefined,
+      orbitcard_pricing: isOrbitCard.value ? {
+        percent: form.orbitcardPercent,
+        max_markup: form.orbitcardMaxMarkup,
+      } : undefined,
       quefa_pricing: isQuefa.value ? {
         percent: form.quefaPercent,
         max_markup: form.quefaMaxMarkup,
@@ -1371,8 +1409,8 @@ const handleSubmit = async () => {
       description: form.description,
       content: form.content,
       instructions: form.instructions,
-      price_amount: effectivePrice,
-      cost_price_amount: effectiveCostPrice,
+      price_amount: isOrbitCard.value ? undefined : effectivePrice,
+      cost_price_amount: isOrbitCard.value ? undefined : effectiveCostPrice,
       images: form.images,
       tags: form.tags,
       purchase_type: form.purchase_type,
@@ -1387,7 +1425,7 @@ const handleSubmit = async () => {
       invoice_enabled: form.invoice_enabled,
       chatgpt_billing_enabled: isDirect.value || isQuefa.value ? form.chatgpt_billing_enabled : undefined,
       affiliate_rate_percent: resolveAffiliateRateForSubmit(),
-      is_active: editingDirect && form.is_active === originalDirectProductActive ? undefined : form.is_active,
+      is_active: isOrbitCard.value ? false : editingDirect && form.is_active === originalDirectProductActive ? undefined : form.is_active,
       sort_order: Number(form.sort_order) || 0,
       manual_form_schema: normalizeManualFormSchemaForSubmit(),
     }
@@ -1588,7 +1626,7 @@ watch(
 
           <div class="col-span-1">
             <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.products.form.fulfillmentType') }}</label>
-            <Select v-model="form.fulfillment_type" :disabled="editingIsMapped">
+            <Select :model-value="form.fulfillment_type" :disabled="editingIsMapped" @update:model-value="changeFulfillment">
               <SelectTrigger class="h-9 w-full">
                 <SelectValue :placeholder="t('admin.products.fulfillmentType.manual')" />
               </SelectTrigger>
@@ -1598,8 +1636,10 @@ watch(
                 <SelectItem value="kafuda_gpt_direct">{{ t('kafuda.type') }}</SelectItem>
                 <SelectItem value="avanfinity">{{ t('avanfinity.type') }}</SelectItem>
                 <SelectItem value="quefa_hosted">{{ t('quefa.type') }}</SelectItem>
+                <SelectItem value="orbitcard">{{ t('orbitcard.directType') }}</SelectItem>
               </SelectContent>
             </Select>
+            <p v-if="isOrbitCard" class="mt-1 text-xs text-amber-700 dark:text-amber-300" role="status">{{ t('orbitcard.draftOnly') }}</p>
             <p v-if="editingIsMapped" class="mt-1 text-xs text-indigo-600">{{ t('admin.products.mappedFulfillmentLocked') }}</p>
             <p v-else-if="isDirectTypeChangeWarning" class="mt-1 text-xs text-amber-600">{{ t('quefa.directTypeChangeNotice') }}</p>
           </div>
@@ -1773,7 +1813,9 @@ watch(
                   {{ t('quefa.maxMarkup') }}
                   <Input v-model.number="activeDirectMaxMarkup" type="number" min="0" step="0.01" class="h-8 w-24 text-xs" :aria-label="t('quefa.maxMarkup')" />
                 </label>
-                <Button type="button" size="sm" variant="outline" :disabled="catalogBusy" @click="loadDirectCatalog(true)">{{ t('kafuda.sync') }}</Button>
+                <Button type="button" size="sm" variant="outline" :disabled="catalogBusy" @click="loadDirectCatalog(!isOrbitCard)">
+                  {{ t(isOrbitCard ? 'orbitcard.reloadDirect' : 'kafuda.sync') }}
+                </Button>
               </div>
               <div v-else-if="isQuefa" class="flex flex-wrap items-center gap-2">
                 <label class="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -1801,13 +1843,18 @@ watch(
             </div>
 
             <div v-if="isDirect" class="text-xs text-muted-foreground space-y-2">
-              <p>{{ t('kafuda.tip') }}</p>
+              <p v-if="isOrbitCard" class="leading-relaxed">
+                {{ t('orbitcard.bindingHint') }}
+                <router-link v-if="authStore.hasPermission('GET:/admin/orbitcard/config')" class="font-medium text-primary hover:underline"
+                  to="/orbitcard" target="_blank" rel="noopener noreferrer">{{ t('orbitcard.title') }} ↗</router-link>
+              </p>
+              <p v-else>{{ t('kafuda.tip') }}</p>
               <p v-if="catalogFXUnavailable" class="text-amber-600">{{ t('kafuda.fxUnavailable') }}</p>
               <p v-if="catalogError" class="text-amber-600" role="alert">{{ catalogError }}</p>
               <Button v-if="catalogError && catalogStale === null" type="button" size="sm" variant="outline" :disabled="catalogBusy" @click="loadDirectCatalog(false)">
                 {{ t('kafuda.retryRead') }}
               </Button>
-              <p v-if="catalogStale !== null">{{ t('kafuda.lastSync', { time: catalogSyncedAt || t('kafuda.neverSynced') }) }}</p>
+              <p v-if="catalogStale !== null && (!isOrbitCard || catalogSyncedAt)">{{ t('kafuda.lastSync', { time: catalogSyncedAt || t('kafuda.neverSynced') }) }}</p>
               <p v-if="catalogStale && catalogSalesBlockReason !== 'catalog_stale'" class="text-amber-600">{{ t('kafuda.salesBlockReasons.catalog_stale') }}</p>
               <p v-if="catalogSalesBlockReason" class="text-amber-600" role="status">
                 {{ t(`kafuda.salesBlockReasons.${catalogSalesBlockReason}`) }}
@@ -1826,7 +1873,7 @@ watch(
               </p>
             </div>
             <div v-if="!form.skus.length" class="rounded-lg border border-dashed border-border p-4 text-xs text-muted-foreground">
-              {{ t('admin.products.form.skuEmpty') }}
+              {{ t(isOrbitCard ? (catalogBusy ? 'admin.common.loading' : 'orbitcard.catalogEmpty') : 'admin.products.form.skuEmpty') }}
             </div>
 
             <div v-if="directSKUPlans.length" class="flex flex-wrap items-center gap-3">
@@ -1884,7 +1931,7 @@ watch(
                   <div class="grid grid-cols-1 md:grid-cols-6 gap-3">
                     <div class="md:col-span-1">
                       <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.products.form.skuCode') }}</label>
-                      <Input v-model="sku.sku_code" :placeholder="t('admin.products.form.skuCodePlaceholder')" :disabled="editingIsMapped" />
+                      <Input v-model="sku.sku_code" :placeholder="t('admin.products.form.skuCodePlaceholder')" :disabled="editingIsMapped || isOrbitCard" />
                       <p v-if="upstream" class="mt-1 break-all text-xs text-muted-foreground">{{ t('quefa.upstreamValue', { value: upstream.product_code }) }}</p>
                       <p v-else-if="isQuefa && quefaCatalogStale !== null" class="mt-1 break-all text-xs text-amber-600">{{ t('quefa.upstreamMissing', { code: sku.spec_values.product_code || sku.sku_code }) }}</p>
                     </div>
@@ -1892,7 +1939,10 @@ watch(
                       <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.products.form.skuSpec', { lang: getCurrentLangName() }) }}</label>
                       <Input v-model="sku.spec_values[currentLang]" :placeholder="t('admin.products.form.skuSpecPlaceholder')" :disabled="editingIsMapped" />
                       <template v-if="isDirect">
-                        <p v-if="catalogStale !== null && !directAvailability[directSKUKey(sku)]" class="text-xs text-amber-600">{{ t('kafuda.unavailable') }}</p>
+                        <p v-if="isOrbitCard && !directAvailability[directSKUKey(sku)]" class="mt-1 text-xs text-amber-600">
+                          {{ t(sku.price_amount > 0 ? 'orbitcard.keepPrice' : 'orbitcard.noPrice') }}
+                        </p>
+                        <p v-else-if="catalogStale !== null && !directAvailability[directSKUKey(sku)]" class="text-xs text-amber-600">{{ t('kafuda.unavailable') }}</p>
                         <p v-else-if="directReviewRequired[directSKUKey(sku)]" class="text-xs text-amber-600">{{ t('kafuda.review') }}</p>
                       </template>
                       <p v-else-if="upstream" class="mt-1 break-words text-xs text-muted-foreground">
@@ -1902,7 +1952,8 @@ watch(
                     </div>
                     <div class="md:col-span-1">
                       <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.products.form.skuPrice') }}</label>
-                      <Input v-if="isDirect || isQuefa" :model-value="salePriceForDisplay(sku)" :aria-label="t('admin.products.form.skuPrice')" readonly type="number" />
+                      <Input v-if="isDirect || isQuefa" :model-value="isOrbitCard && !salePriceForDisplay(sku) ? '' : salePriceForDisplay(sku)"
+                        :placeholder="isOrbitCard ? t('orbitcard.unquoted') : undefined" :aria-label="t('admin.products.form.skuPrice')" readonly type="number" />
                       <Input v-else v-model.number="sku.price_amount" type="number" step="0.01" min="0" :placeholder="t('admin.products.form.skuPricePlaceholder')" />
                       <label v-if="isDirect || isQuefa" class="mt-1 block text-xs">
                         {{ t('kafuda.skuMarkupLabel') }}
@@ -1916,7 +1967,9 @@ watch(
                     </div>
                     <div class="md:col-span-1">
                       <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.products.form.skuCostPrice') }}</label>
-                      <Input v-model.number="sku.cost_price_amount" type="number" step="0.01" min="0" :placeholder="t('admin.products.form.skuCostPricePlaceholder')" :disabled="hasUpstreamCost(sku)" />
+                      <Input v-if="isOrbitCard" :model-value="directEstimatedCostCNY[directSKUKey(sku)] ?? ''" type="number" disabled
+                        :aria-label="t('admin.products.form.skuCostPrice')" :placeholder="t('orbitcard.unquoted')" />
+                      <Input v-else v-model.number="sku.cost_price_amount" type="number" step="0.01" min="0" :placeholder="t('admin.products.form.skuCostPricePlaceholder')" :disabled="hasUpstreamCost(sku)" />
                       <p v-if="upstream" class="mt-1 text-xs text-muted-foreground">
                         {{ upstream.quote_required ? t('quefa.skuQuoteRequired') : t('quefa.upstreamSupplyPrice', { amount: upstream.supply_price, currency: upstream.currency }) }}
                       </p>
@@ -1964,7 +2017,7 @@ watch(
             </component>
           </div>
 
-          <div class="col-span-1">
+          <div v-if="!isOrbitCard" class="col-span-1">
             <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.products.form.priceAmount') }}</label>
             <Input
               v-model.number="form.price_amount"
@@ -1981,7 +2034,7 @@ watch(
             <p v-else class="mt-1 text-xs text-muted-foreground">{{ t('admin.products.form.priceAmountTip') }}</p>
           </div>
 
-          <div class="col-span-1">
+          <div v-if="!isOrbitCard" class="col-span-1">
             <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.products.form.costPriceAmount') }}</label>
             <Input
               v-model.number="productCostAmount"
@@ -2095,7 +2148,7 @@ watch(
 
           <div class="col-span-1 md:col-span-2 flex flex-col items-start gap-4 border-t border-border pt-4 sm:flex-row sm:flex-wrap sm:items-center sm:gap-6">
             <div class="inline-flex items-center gap-2">
-              <Switch id="is_active" v-model="form.is_active" />
+              <Switch id="is_active" v-model="form.is_active" :disabled="isOrbitCard" />
               <Label for="is_active" class="text-sm text-muted-foreground select-none">{{ t('admin.products.form.activeNow') }}</Label>
             </div>
           </div>
@@ -2103,8 +2156,8 @@ watch(
 
         <div class="flex flex-col-reverse gap-3 border-t border-border pt-6 sm:flex-row sm:justify-end">
           <Button type="button" variant="outline" class="w-full sm:w-auto" @click="closeModal">{{ t('admin.common.cancel') }}</Button>
-          <Button type="submit" class="w-full sm:w-auto" :disabled="submitting">
-            {{ submitting ? t('admin.products.actions.submitting') : isEditing ? t('admin.products.actions.saveChanges') : t('admin.products.actions.createNow') }}
+          <Button type="submit" class="w-full sm:w-auto" :disabled="submitting || (isOrbitCard && (catalogBusy || !form.skus.length))">
+            {{ submitting ? t('admin.products.actions.submitting') : isOrbitCard ? t('orbitcard.saveDraft') : isEditing ? t('admin.products.actions.saveChanges') : t('admin.products.actions.createNow') }}
           </Button>
         </div>
       </form>

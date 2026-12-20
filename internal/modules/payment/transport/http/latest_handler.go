@@ -125,7 +125,7 @@ func (h *LatestHandler) GetLatestPayment(c *gin.Context) {
 }
 
 func (h *LatestHandler) respondLatestPayment(c *gin.Context, order *orderdomain.Order) {
-	if order.ParentID != nil {
+	if order.ParentID != nil || order.HasOrbitCardDirect() {
 		ginutil.RespondError(c, response.CodeBadRequest, "error.payment_invalid", nil)
 		return
 	}

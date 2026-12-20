@@ -131,7 +131,8 @@ func (s *OrderService) buildOrderResult(input orderCreateParams) (*orderBuildRes
 		if err != nil {
 			return nil, err
 		}
-		if product == nil || !product.IsActive {
+		// A configured OrbitCard catalog does not authorize subscription delivery.
+		if product == nil || !product.IsActive || strings.TrimSpace(product.FulfillmentType) == constants.FulfillmentTypeOrbitCard {
 			return nil, ErrProductNotAvailable
 		}
 		direct := strings.TrimSpace(product.FulfillmentType) == constants.FulfillmentTypeKafudaGPT

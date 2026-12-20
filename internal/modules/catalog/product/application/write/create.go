@@ -55,7 +55,17 @@ func (s *WriteService) Create(input CreateProductInput) (*productdomain.Product,
 	}
 	isDirect := fulfillmentType == constants.FulfillmentTypeKafudaGPT
 	isAvanfinity := fulfillmentType == constants.FulfillmentTypeAvanfinity
-	isPlanDirect := isDirect || isAvanfinity
+	isOrbitCard := fulfillmentType == constants.FulfillmentTypeOrbitCard
+	isPlanDirect := isDirect || isAvanfinity || isOrbitCard
+	if isOrbitCard {
+		if input.IsActive != nil && *input.IsActive {
+			return nil, productcontract.ErrOrbitCardSalesLocked
+		}
+		if !input.OrbitCardPricing.Valid() {
+			return nil, productcontract.ErrProductPriceInvalid
+		}
+		isActive = false
+	}
 	isQuefa := fulfillmentType == constants.FulfillmentTypeQuefaHosted
 	requestedSKUs := input.SKUs
 	catalogForUpdate, _ := s.directCatalog.(directCatalogForUpdate)
@@ -90,7 +100,7 @@ func (s *WriteService) Create(input CreateProductInput) (*productdomain.Product,
 	}
 
 	priceAmount := input.PriceAmount.Round(2)
-	if priceAmount.IsNegative() || (len(input.SKUs) == 0 && priceAmount.LessThanOrEqual(decimal.Zero) && !isQuefa && routePath == "") {
+	if priceAmount.IsNegative() || (len(input.SKUs) == 0 && priceAmount.LessThanOrEqual(decimal.Zero) && !isQuefa && !isOrbitCard && routePath == "") {
 		return nil, productcontract.ErrProductPriceInvalid
 	}
 	if isQuefa && len(input.SKUs) == 0 {
@@ -127,7 +137,7 @@ func (s *WriteService) Create(input CreateProductInput) (*productdomain.Product,
 	}
 
 	var normalizedSKUs []normalizedProductSKU
-	if len(input.SKUs) > 0 && !isQuefa {
+	if len(input.SKUs) > 0 && !isQuefa && !isOrbitCard {
 		if s.skus == nil {
 			return nil, productcontract.ErrProductSKUInvalid
 		}
@@ -199,6 +209,22 @@ func (s *WriteService) Create(input CreateProductInput) (*productdomain.Product,
 		productRepo := repositories.Products
 		skuRepo := repositories.SKUs
 		cardSecretRepo := repositories.CardSecrets
+		if isOrbitCard {
+			if skuRepo == nil {
+				return productcontract.ErrProductSKUInvalid
+			}
+			product.OrbitCardPricing = input.OrbitCardPricing
+			skuInputs, err := s.prepareOrbitCardSKUs(productRepo, product.OrbitCardPricing, requestedSKUs, nil)
+			if err != nil {
+				return err
+			}
+			normalizedSKUs, priceAmount, _, err = s.normalizeProductSKUInputs(skuInputs, fulfillmentType, nil)
+			if err != nil {
+				return err
+			}
+			product.PriceAmount = money.FromDecimal(priceAmount)
+			product.CostPriceAmount = money.FromDecimal(minActiveCostPrice(normalizedSKUs, fulfillmentType))
+		}
 		if isQuefa {
 			product.QuefaPricing = input.QuefaPricing
 			prices, err := quefaPrices(repositories.QuefaCatalog)

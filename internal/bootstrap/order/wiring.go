@@ -303,7 +303,7 @@ func newDirectAuthorizer(c *container.Container) ordertransport.DirectAuthorizer
 		if err != nil {
 			return mapOrderTransportError(err)
 		}
-		if order == nil {
+		if order == nil || order.HasOrbitCardDirect() {
 			return ordertransport.ErrOrderNotFound
 		}
 		if orderDirectFulfillmentType(order) == constants.FulfillmentTypeAvanfinity {
@@ -348,7 +348,7 @@ func newGuestDirectAuthorizer(c *container.Container) ordertransport.GuestDirect
 		if err != nil {
 			return mapOrderTransportError(err)
 		}
-		if order == nil {
+		if order == nil || order.HasOrbitCardDirect() {
 			return ordertransport.ErrOrderNotFound
 		}
 		if orderDirectFulfillmentType(order) == constants.FulfillmentTypeAvanfinity {
@@ -393,7 +393,7 @@ func newAdminDirectAuthorizer(c *container.Container) func(context.Context, stri
 		if err != nil {
 			return mapOrderTransportError(err)
 		}
-		if order == nil {
+		if order == nil || order.HasOrbitCardDirect() {
 			return ordertransport.ErrOrderNotFound
 		}
 		if orderDirectFulfillmentType(order) == constants.FulfillmentTypeAvanfinity {

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { createApp, h, nextTick, ref, shallowRef, type App } from 'vue'
-import type { OrbitCatalog, Plan } from '@/api/orbitcard'
+import type { OrbitCatalog, OrbitDirectCatalog, Plan } from '@/api/orbitcard'
 import i18n from '@/i18n'
 import OrbitCardCatalog from './OrbitCardCatalog.vue'
 
@@ -32,12 +32,12 @@ const snapshot = (): OrbitCatalog => ({
 })
 let app: App
 let host: HTMLElement
-function mount(data = snapshot()) {
+function mount(data = snapshot(), direct?: OrbitDirectCatalog) {
   const catalog = shallowRef(data)
   const enabled = ref(true)
   host = document.createElement('div')
   document.body.appendChild(host)
-  app = createApp({ render: () => h(OrbitCardCatalog, { catalog: catalog.value, busy: false, enabled: enabled.value }) })
+  app = createApp({ render: () => h(OrbitCardCatalog, { catalog: catalog.value, direct, busy: false, enabled: enabled.value }) })
   app.use(i18n).mount(host)
   return { catalog, enabled }
 }
@@ -123,6 +123,36 @@ describe('OrbitCard catalog snapshot', () => {
     expect(find('[data-region=PH]').textContent).toContain('880.00000001 PHP')
     expect(find('[data-region=US]').textContent).toContain(t('unquoted'))
     expect(find('[data-region=US]').textContent).not.toContain('PHP')
+  })
+
+  it('matches pricing to the same plan, region, currency and quote, with explicit USDT fallback', async () => {
+    const data = snapshot()
+    data.regions['gpt-plus']!.data = [
+      { code: 'PH', default: true, quoted_amount: '800', quoted_currency: 'PHP' },
+      { code: 'US', default: false, quoted_amount: '19.99', quoted_currency: 'USD' },
+    ]
+    const option = {
+      plan: 'gpt-plus', country: 'PH', label: 'Plus', sku_code: 'OC-PLUS-PH', catalog_revision: 1,
+      available: true, estimated_cost_cny: 101.24, quoted_amount: '800', currency: 'PHP', usdt_estimated: true,
+      usd_cny: 7.12, usdt_cny: 7.12, cost_breakdown: {
+        fx_currency: 'PHP', fx_amount: '800', fx_rate: 0.12, base_cny: '96.00', service_fee_cny: '1.07',
+        open_fee_cny: '2.37', open_fee_shares: 3, funding_fee_cny: '0.96', funding_fee_rate_bps: 100,
+        payment_fee_cny: '0.84', payment_fee_rate_bps: 84,
+      },
+    }
+    mount(data, {
+      ready: false, sales_effective: false,
+      pricing: { version: 1, accounts_per_card: 3, sales_enabled: false, card_product_code: '', service_fee_usdt: '',
+        open_card_fee: '', recharge_fee_percent: '', payment_fee_percent: '0' },
+      options: [option, { ...option, country: 'US', quoted_amount: '18', currency: 'USD' }],
+    })
+    expect(find('[data-quote=totalCost]').textContent).toContain('101.24 CNY')
+    expect(host.textContent).toContain(t('usdtEstimated'))
+    await click('[data-catalog-detail="gpt-plus"]')
+    const text = find('[data-region=PH]').textContent
+    for (const value of ['101.24 CNY', '0.84 CNY', '1.07 CNY', '0.96 CNY', '2.37 CNY', '7.12 CNY']) expect(text).toContain(value)
+    expect(find('[data-region=US]').textContent).toContain(t('unquoted'))
+    expect(find('[data-region=US]').textContent).not.toContain('101.24')
   })
 
   it('separates opening and top-up amounts from minimum loads, missing fees and unspecified currency', async () => {

@@ -12,7 +12,22 @@ import (
 
 // HasDirectRecharge checks the immutable line items on an order or its children.
 func (o Order) HasDirectRecharge() bool {
-	return o.HasKafudaDirect() || o.HasAvanfinityDirect()
+	return o.HasKafudaDirect() || o.HasAvanfinityDirect() || o.HasOrbitCardDirect()
+}
+
+// HasOrbitCardDirect relies on the order snapshot even if the product has changed.
+func (o Order) HasOrbitCardDirect() bool {
+	for _, item := range o.Items {
+		if strings.TrimSpace(item.FulfillmentType) == constants.FulfillmentTypeOrbitCard {
+			return true
+		}
+	}
+	for _, child := range o.Children {
+		if child.HasOrbitCardDirect() {
+			return true
+		}
+	}
+	return false
 }
 
 // HasKafudaDirect checks whether an order or any child item uses Kafuda direct recharge.

@@ -93,6 +93,22 @@ func TestDirectCartUsesProductFulfillmentAndSKUPrice(t *testing.T) {
 	}
 }
 
+func TestOrbitCardDraftCannotBeAddedOrResumed(t *testing.T) {
+	record := directCartRecord(constants.FulfillmentTypeOrbitCard)
+	store := &boundaryCartStore{records: []contract.StoredItem{record}}
+	svc := NewService(store, boundaryProductReader{record.Product}, boundarySKUReader{record.SKU}, boundaryPromotions{}, nil)
+	err := svc.UpsertItem(UpsertItemInput{UserID: 3, ProductID: 7, SKUID: 19, Quantity: 1, FulfillmentType: constants.FulfillmentTypeManual})
+	if !errors.Is(err, contract.ErrProductUnavailable) || len(store.writes) != 0 {
+		t.Fatalf("unexpected OrbitCard cart update: writes=%+v err=%v", store.writes, err)
+	}
+	if items, err := svc.ListByUserReadOnly(3); err != nil || len(items) != 0 || len(store.deleted) != 0 {
+		t.Fatalf("read-only cart should hide draft without deleting it: %+v %v", items, err)
+	}
+	if items, err := svc.ListByUser(3); err != nil || len(items) != 0 || len(store.deleted) != 1 {
+		t.Fatalf("unexpected OrbitCard cart list: %+v %v", items, err)
+	}
+}
+
 func TestDirectCartRejectsAndCleansInvalidSelections(t *testing.T) {
 	now := time.Now()
 	for _, tc := range []struct {

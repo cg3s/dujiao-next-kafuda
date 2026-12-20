@@ -28,6 +28,7 @@ const (
 	FulfillmentTypeUpstream    = "upstream"
 	FulfillmentTypeKafudaGPT   = "kafuda_gpt_direct"
 	FulfillmentTypeAvanfinity  = "avanfinity"
+	FulfillmentTypeOrbitCard   = "orbitcard"
 	FulfillmentTypeQuefaHosted = "quefa_hosted"
 	FulfillmentStatusPending   = "pending"
 	FulfillmentStatusDelivered = "delivered"
@@ -42,7 +43,7 @@ const FulfillmentTypeHostedRecharge = "hosted_recharge"
 // BuyerFulfillmentType converts internal direct recharge types at the storefront boundary.
 func BuyerFulfillmentType(value string) string {
 	switch value {
-	case FulfillmentTypeKafudaGPT, FulfillmentTypeAvanfinity:
+	case FulfillmentTypeKafudaGPT, FulfillmentTypeAvanfinity, FulfillmentTypeOrbitCard:
 		return FulfillmentTypeGPTDirect
 	case FulfillmentTypeQuefaHosted:
 		return FulfillmentTypeHostedRecharge
@@ -53,7 +54,7 @@ func BuyerFulfillmentType(value string) string {
 
 // IsDirectRechargeFulfillment reports whether value is a zero-inventory direct recharge fulfillment type.
 func IsDirectRechargeFulfillment(value string) bool {
-	return value == FulfillmentTypeKafudaGPT || value == FulfillmentTypeAvanfinity || value == FulfillmentTypeQuefaHosted
+	return value == FulfillmentTypeKafudaGPT || value == FulfillmentTypeAvanfinity || value == FulfillmentTypeOrbitCard || value == FulfillmentTypeQuefaHosted
 }
 
 // 订单开票状态常量

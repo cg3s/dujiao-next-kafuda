@@ -25,6 +25,8 @@ type Records interface {
 }
 
 type Store interface {
+	ChangeCatalog(ctx context.Context, options []SKUOption, apply func(Records, *d.Settings) error) error
+	CatalogForUpdate(tx any) (d.Settings, []d.StoredSnapshot, error)
 	Operation(ctx context.Context, scope string, id uint) (*d.Operation, error)
 	Operations(ctx context.Context, scope string, page int) ([]d.Operation, error)
 	Settings(context.Context) (d.Settings, error)

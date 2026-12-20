@@ -145,7 +145,9 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 
 	isDirect := fulfillmentType == constants.FulfillmentTypeKafudaGPT
 	isAvanfinity := fulfillmentType == constants.FulfillmentTypeAvanfinity
-	isPlanDirect := isDirect || isAvanfinity
+	isOrbitCard := fulfillmentType == constants.FulfillmentTypeOrbitCard
+	isPlanDirect := isDirect || isAvanfinity || isOrbitCard
+	switchOrbitCard := directTypeChange && (isOrbitCard || originalFulfillmentType == constants.FulfillmentTypeOrbitCard)
 	isQuefa := fulfillmentType == constants.FulfillmentTypeQuefaHosted
 	var directOptions []kafudacontract.SKUOption
 	var catalogForUpdate directCatalogForUpdate
@@ -183,20 +185,34 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 		product.MinPurchaseQuantity, product.MaxPurchaseQuantity = 1, 1
 		product.StockDisplayMode = constants.ProductStockDisplayHidden
 	}
-	if isQuefa {
+	if isOrbitCard {
+		if input.IsActive != nil && *input.IsActive {
+			return nil, productcontract.ErrOrbitCardSalesLocked
+		}
+		if !input.OrbitCardPricing.Valid() {
+			return nil, productcontract.ErrProductPriceInvalid
+		}
+		product.IsActive = false
+	}
+	if isQuefa || isOrbitCard {
 		product.MinPurchaseQuantity, product.MaxPurchaseQuantity = 1, 1
 		product.StockDisplayMode = constants.ProductStockDisplayHidden
 		manualStockTotal = 0
 	}
 	var normalizedSKUs []normalizedProductSKU
 	var collectedQuefaPrices map[string]quefa.CatalogPrice
-	normalizeSKUs := func(skuRepo SKURepository) error {
+	normalizeSKUs := func(skuRepo SKURepository, productRepo ProductRepository) error {
 		if skuRepo == nil {
 			return productcontract.ErrProductSKUInvalid
 		}
 		existingSKUs, err := skuRepo.ListByProduct(product.ID, false)
 		if err != nil {
 			return err
+		}
+		// Identical plan/country pairs can refer to entirely different
+		// supplier quotes. Do not inherit bindings across an OrbitCard switch.
+		if switchOrbitCard {
+			existingSKUs = nil
 		}
 		existingSKUMap := make(map[uint]productdomain.ProductSKU, len(existingSKUs))
 		for _, sku := range existingSKUs {
@@ -215,6 +231,11 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 				return err
 			}
 			priceKafudaInputs(product.AvanfinityPricing, skuInputs, directOptions)
+		} else if isOrbitCard {
+			skuInputs, err = s.prepareOrbitCardSKUs(productRepo, product.OrbitCardPricing, skuInputs, existingSKUMap)
+			if err != nil {
+				return err
+			}
 		} else if isQuefa {
 			skuInputs = append([]ProductSKUInput(nil), skuInputs...)
 			if err := priceQuefaInputs(product.QuefaPricing, skuInputs, existingSKUs, collectedQuefaPrices); err != nil {
@@ -222,10 +243,15 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 			}
 		}
 		normalizedSKUs, priceAmount, manualStockTotal, err = s.normalizeProductSKUInputs(skuInputs, fulfillmentType, existingSKUMap)
+		if switchOrbitCard {
+			for i := range normalizedSKUs {
+				normalizedSKUs[i].DirectMarkupPercentSet = true
+			}
+		}
 		return err
 	}
 	if !isPlanDirect && !isQuefa && len(input.SKUs) > 0 {
-		if err := normalizeSKUs(s.skus); err != nil {
+		if err := normalizeSKUs(s.skus, s.products); err != nil {
 			return nil, err
 		}
 	}
@@ -279,6 +305,13 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 				product.AvanfinityPricing = current.AvanfinityPricing
 			}
 		}
+		product.OrbitCardPricing = nil
+		if isOrbitCard {
+			product.OrbitCardPricing = input.OrbitCardPricing
+			if product.OrbitCardPricing == nil {
+				product.OrbitCardPricing = current.OrbitCardPricing
+			}
+		}
 		product.DirectSKUManualSort = false
 		if isPlanDirect || isQuefa {
 			product.DirectSKUManualSort = current.DirectSKUManualSort
@@ -292,7 +325,7 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 			if product.QuefaPricing == nil {
 				product.QuefaPricing = current.QuefaPricing
 			}
-			if err := normalizeSKUs(skuRepo); err != nil {
+			if err := normalizeSKUs(skuRepo, productRepo); err != nil {
 				return err
 			}
 		}
@@ -300,6 +333,11 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 			// An export can remove the last card while the edit waits for this lock.
 			// Decide from the committed inventory and order history under the lock.
 			if err := validateDirectTypeChange(current, repositories); err != nil {
+				return err
+			}
+		}
+		if isOrbitCard {
+			if err := normalizeSKUs(skuRepo, productRepo); err != nil {
 				return err
 			}
 		}
@@ -315,7 +353,7 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 					return productcontract.ErrProductSKUInvalid
 				}
 			}
-			if err := normalizeSKUs(skuRepo); err != nil {
+			if err := normalizeSKUs(skuRepo, productRepo); err != nil {
 				return err
 			}
 			if input.IsActive == nil {
@@ -336,7 +374,7 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 				}
 				directOptions = avanfinityToDirectOptions(avOpts)
 			}
-			if err := normalizeSKUs(skuRepo); err != nil {
+			if err := normalizeSKUs(skuRepo, productRepo); err != nil {
 				return err
 			}
 			if input.IsActive == nil {
