@@ -137,7 +137,7 @@
               >
                 <img
                   :src="productImage(item)"
-                  :alt="getLocalizedText(item.title)"
+                  alt=""
                   loading="lazy"
                   :class="miniLogoImageClass(productImage(item), productCardTheme(item, idx))"
                   @load="handleMiniLogoLoad($event, productImage(item))"
@@ -145,6 +145,7 @@
               </div>
               <span
                 v-else
+                aria-hidden="true"
                 class="grid h-9 w-9 place-items-center rounded-[10px] text-xs font-bold"
                 :style="{ background: productCardTheme(item, idx).cardBadgeBg }"
               >
@@ -165,12 +166,12 @@
             </div>
 
             <!-- Bottom Row: Product Title inside mini card -->
-            <div class="relative z-10 line-clamp-1 text-lg font-bold tracking-[-0.025em]">
+            <h2 class="relative z-10 line-clamp-1 text-lg font-bold tracking-[-0.025em]">
               {{ getLocalizedText(item.title) }}
-            </div>
+            </h2>
           </RouterLink>
 
-          <!-- Meta & Title -->
+          <!-- Meta & Description -->
           <div class="flex-1">
             <div class="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
               <span v-if="item.category?.name" class="rounded-full bg-secondary px-2 py-0.5 font-medium">
@@ -184,13 +185,7 @@
               </span>
             </div>
 
-            <RouterLink :to="resolveCardTarget(item)" class="mt-2 block">
-              <h2 class="line-clamp-1 text-[17px] font-semibold tracking-[-0.02em] text-foreground transition-opacity group-hover:opacity-80">
-                {{ getLocalizedText(item.title) }}
-              </h2>
-            </RouterLink>
-
-            <p v-if="productSubtitle(item)" class="mt-1 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+            <p v-if="productSubtitle(item)" class="mt-2 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
               {{ productSubtitle(item) }}
             </p>
           </div>
