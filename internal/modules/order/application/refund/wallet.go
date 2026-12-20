@@ -70,7 +70,8 @@ func (s *Service) AdminRefundToWallet(
 			return ErrOrderNotFound
 		}
 		order := *locked
-		if order.UserID == 0 {
+		buyerID := order.PurchaseUserID()
+		if buyerID == 0 {
 			return walletcontract.ErrNotSupportedForGuest
 		}
 		if order.PaidAt == nil {
@@ -105,7 +106,7 @@ func (s *Service) AdminRefundToWallet(
 		_, transaction, err := s.wallets.CreditInTransaction(
 			tx.Wallets(),
 			walletcontract.CreditInput{
-				UserID:    order.UserID,
+				UserID:    buyerID,
 				Amount:    money.FromDecimal(amount),
 				Currency:  order.Currency,
 				Type:      constants.WalletTxnTypeAdminRefund,
@@ -160,7 +161,7 @@ func (s *Service) AdminRefundToWallet(
 			currency = "CNY"
 		}
 		record := &orderdomain.OrderRefundRecord{
-			UserID:                   order.UserID,
+			UserID:                   buyerID,
 			GuestEmail:               order.GuestEmail,
 			OrderID:                  order.ID,
 			Type:                     constants.OrderRefundTypeWallet,
@@ -180,7 +181,7 @@ func (s *Service) AdminRefundToWallet(
 				return err
 			}
 		}
-		if err := orderRepository.ApplyOrderRefund(order.UserID, amount); err != nil {
+		if err := orderRepository.ApplyOrderRefund(buyerID, amount); err != nil {
 			return err
 		}
 		transactionResult = transaction

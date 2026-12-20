@@ -1,6 +1,7 @@
 package application
 
 import (
+	"context"
 	"errors"
 	"sort"
 	"strings"
@@ -12,9 +13,111 @@ import (
 	ordercontract "github.com/dujiao-next/internal/modules/order/contract"
 	resellercontract "github.com/dujiao-next/internal/modules/reseller/contract"
 	"github.com/dujiao-next/internal/shared/jsonmap"
+	"github.com/dujiao-next/internal/telegramidentity"
 
 	"github.com/shopspring/decimal"
 )
+
+// GuestClaimCodes 复用账号验证码的发送间隔、尝试上限、过期和单次核销。
+type GuestClaimCodes interface {
+	SendGuestOrderCode(ctx context.Context, email string, orderID, userID uint, locale string) (int, error)
+	VerifyGuestOrderCode(email string, orderID, userID uint, code string) error
+}
+
+var (
+	ErrGuestClaimCodeInvalid  = errors.New("guest claim verification failed")
+	ErrGuestClaimCodeSend     = errors.New("guest claim verification unavailable")
+	ErrGuestClaimCodeFrequent = errors.New("guest claim verification throttled")
+)
+
+func validClaimTenant(tenant resellercontract.TenantContext) bool {
+	return (tenant.IsMain && tenant.ResellerID == nil && !tenant.Unavailable) || (tenant.IsReseller() && *tenant.ResellerID != 0)
+}
+
+// ClaimVerifiedGuestOrders 仅由本次已验证邮箱所有权的注册或首次绑邮箱流程调用。
+func (s *OrderService) ClaimVerifiedGuestOrders(tenant resellercontract.TenantContext, userID uint, email string) (int, error) {
+	email, err := normalizeGuestEmail(email)
+	if err != nil || !validClaimTenant(tenant) || userID == 0 || telegramidentity.IsPlaceholderEmail(email) {
+		return 0, ErrGuestOrderNotFound
+	}
+	return s.orderStore.ClaimVerifiedGuestOrders(email, userID, orderScopeFromTenant(tenant))
+}
+
+// 跨邮箱绑定在发码和核销前都验证订单密码，归属更新时在事务内复查会员和订单。
+func (s *OrderService) guestClaimChallenge(tenant resellercontract.TenantContext, orderNo string, userID uint, email, password string) (uint, string, error) {
+	if s.guestClaimCodes == nil || s.userRepo == nil || !validClaimTenant(tenant) || userID == 0 || orderNo == "" || len(orderNo) > 64 ||
+		password == "" || len(password) > 256 || len(email) > 320 || telegramidentity.IsPlaceholderEmail(email) {
+		return 0, "", ErrGuestOrderNotFound
+	}
+	user, err := s.userRepo.GetByID(userID)
+	if err != nil || user == nil || user.Status != constants.UserStatusActive || user.EmailVerifiedAt == nil {
+		return 0, "", ErrGuestOrderNotFound
+	}
+	target, err := normalizeGuestEmail(user.Email)
+	if err != nil || target == email || telegramidentity.IsPlaceholderEmail(target) {
+		return 0, "", ErrGuestOrderNotFound
+	}
+	o, err := s.orderStore.GetByOrderNoAndGuestScoped(orderNo, email, password, orderScopeFromTenant(tenant))
+	if err != nil || o == nil {
+		return 0, "", ErrGuestOrderNotFound
+	}
+	if !o.CanClaimGuestOrder() {
+		return 0, "", ErrOrderStatusInvalid
+	}
+	return o.ID, target, nil
+}
+
+func (s *OrderService) SendGuestClaimCode(ctx context.Context, tenant resellercontract.TenantContext, orderNo string, userID uint, email, password, locale string) (int, error) {
+	email, err := normalizeGuestEmail(email)
+	if err != nil {
+		return 0, ErrGuestOrderNotFound
+	}
+	id, _, err := s.guestClaimChallenge(tenant, strings.TrimSpace(orderNo), userID, email, strings.TrimSpace(password))
+	if err != nil {
+		return 0, err
+	}
+	interval, err := s.guestClaimCodes.SendGuestOrderCode(ctx, email, id, userID, locale)
+	if err != nil {
+		if interval > 0 {
+			return 0, ErrGuestClaimCodeFrequent
+		}
+		return 0, ErrGuestClaimCodeSend
+	}
+	return interval, nil
+}
+
+// ClaimGuestOrder 将一笔已支付的游客订单绑定到当前登录的会员。
+func (s *OrderService) ClaimGuestOrder(tenant resellercontract.TenantContext, orderNo string, userID uint, email, password, code string) error {
+	orderNo = strings.TrimSpace(orderNo)
+	password = strings.TrimSpace(password)
+	email, err := normalizeGuestEmail(email)
+	if err != nil || email == "" || len(email) > 320 || userID == 0 || orderNo == "" || len(orderNo) > 64 ||
+		password == "" || len(password) > 256 || !validClaimTenant(tenant) {
+		return ErrGuestOrderNotFound
+	}
+	targetEmail := email
+	if code = strings.TrimSpace(code); code != "" {
+		id, target, checkErr := s.guestClaimChallenge(tenant, orderNo, userID, email, password)
+		if checkErr != nil {
+			return checkErr
+		}
+		if err := s.guestClaimCodes.VerifyGuestOrderCode(email, id, userID, code); err != nil {
+			return ErrGuestClaimCodeInvalid
+		}
+		targetEmail = target
+	}
+	err = s.orderStore.ClaimGuestOrder(orderNo, email, password, targetEmail, userID, orderScopeFromTenant(tenant))
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, ordercontract.ErrGuestClaimRejected):
+		return ErrGuestOrderNotFound
+	case errors.Is(err, ordercontract.ErrGuestClaimStatus):
+		return ErrOrderStatusInvalid
+	default:
+		return ErrOrderUpdateFailed
+	}
+}
 
 // BuildLocalRefundRecordsForOrder 构建订单关联的本地退款记录列表。
 // 仅返回本地 order_refund_records 数据，不透传更上游退款记录。

@@ -400,7 +400,8 @@ func (s *Service) AdminManualRefund(input AdminManualRefundInput) (*orderdomain.
 			return err
 		}
 		createdRecord = record
-		if s.affiliateRefund != nil && order.UserID > 0 {
+		buyerID := order.PurchaseUserID()
+		if s.affiliateRefund != nil && buyerID > 0 {
 			if err := s.affiliateRefund.HandleOrderRefunded(
 				tx.Affiliates(),
 				&order,
@@ -416,7 +417,7 @@ func (s *Service) AdminManualRefund(input AdminManualRefundInput) (*orderdomain.
 				return err
 			}
 		}
-		if err := orders.ApplyOrderRefund(order.UserID, amount); err != nil {
+		if err := orders.ApplyOrderRefund(buyerID, amount); err != nil {
 			return err
 		}
 		return nil
@@ -529,7 +530,7 @@ func (s *Service) createRefundRecordTx(
 		currency = "CNY"
 	}
 	record := &orderdomain.OrderRefundRecord{
-		UserID:                   order.UserID,
+		UserID:                   order.PurchaseUserID(),
 		GuestEmail:               order.GuestEmail,
 		OrderID:                  order.ID,
 		Type:                     strings.TrimSpace(refundType),

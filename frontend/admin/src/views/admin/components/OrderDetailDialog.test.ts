@@ -280,6 +280,22 @@ it.each([
   expect(Boolean(findButton('admin.orders.directReview.complete'))).toBe(direct)
 })
 
+it.each([false, true])('keeps claimed guest orders on manual refunds for direct=%s', async direct => {
+  const order = orderFixture(42)
+  if (!direct) delete order.direct_recharge
+  order.guest_email = 'buyer@example.com'
+  order.wallet_paid_amount = 0
+  order.online_paid_amount = order.total_amount
+  api.getOrder.mockResolvedValue(response(order))
+  const { context } = mountDialog()
+  context.order = order
+  context.open = true
+
+  await vi.waitFor(() => expect(findButton('admin.orders.manualRefundSubmit')).toBeDefined())
+  expect(findButton('admin.orders.refundTabWallet')).toBeUndefined()
+  expect(findButton('admin.orders.refundSubmit')).toBeUndefined()
+})
+
 it.each([
   { direct: false, action: 'refund-to-wallet' },
   { direct: false, action: 'manual-refund' },

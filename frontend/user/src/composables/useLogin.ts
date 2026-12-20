@@ -1,7 +1,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserAuthStore } from '../stores/userAuth'
-import { teamRedirect } from '../utils/groupBuyLink'
+import { registrationRedirect } from '../utils/authEndpoints'
 import { useI18n } from 'vue-i18n'
 import { debounceAsync } from '../utils/debounce'
 import { useAppStore } from '../stores/app'
@@ -100,7 +100,7 @@ export function useLogin() {
     path: '/auth/register',
     query: {
       ...(typeof route.query.invite === 'string' ? { invite: route.query.invite } : {}),
-      ...teamRedirect(route.query.redirect),
+      ...registrationRedirect(route.query.redirect),
     },
   }))
   const emailVerificationEnabled = computed(() => appStore.config?.email_verification_enabled !== false)

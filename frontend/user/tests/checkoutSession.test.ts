@@ -490,6 +490,92 @@ test('storefront purchase flows use the correct product selection and browser se
       expires_at: new Date(Date.now() + 120000).toISOString(),
     },
   })
+  await t.test('guest binding verifies the original mailbox, clears stale codes and rejects account changes', async scenario => {
+    const { useGuestOrderClaim } = await vite.ssrLoadModule('/src/composables/useGuestOrderClaim.ts') as typeof import('../src/composables/useGuestOrderClaim.ts')
+    const { useUserAuthStore } = await vite.ssrLoadModule('/src/stores/userAuth.ts')
+    Object.assign(globalThis, { localStorage: memoryStorage() })
+    localStorage.setItem('user_token', 'claim-member')
+    const requests: unknown[] = []
+    scenario.mock.method(globalThis, 'fetch', async (path: string, init: RequestInit) => {
+      requests.push([path, JSON.parse(String(init.body))])
+      const data = path.endsWith('/code') ? { retry_after: 72 } : { order_no: 'DJ123' }
+      return Response.json({ status_code: 0, data })
+    })
+    const router = createRouter({ history: createMemoryHistory(), routes: [
+      { path: '/me/orders', component: {} }, { name: 'order-detail', path: '/orders/:order_no', component: {} },
+    ] })
+    await router.push('/me/orders')
+    let claim!: ReturnType<typeof useGuestOrderClaim>
+    const app = renderer.createApp({ setup() {
+      useUserAuthStore().user = { email: 'member@example.test', email_verified_at: '2026-01-01' }
+      claim = useGuestOrderClaim({})
+      return () => h('div')
+    } })
+    app.use(createPinia()).use(router).use(i18n).use(createHead()).mount({})
+    scenario.after(() => app.unmount())
+    claim.setOpen(true)
+    claim.manualOrderNo.value = 'DJ123'
+    claim.manualPassword.value = 'example-password'
+    assert.equal(claim.canSubmit.value, true)
+    claim.manualEmail.value = 'original@example.test'
+    assert.equal(claim.canSubmit.value, false)
+    await claim.request('claim')
+    assert.deepEqual(requests, [])
+    await Promise.all([claim.request('code'), claim.request('code')])
+    assert.equal(claim.cooldown.value, 72)
+    assert.equal(claim.canSend.value, false)
+    claim.code.value = '012345'
+    claim.manualOrderNo.value = 'DJ1234'
+    assert.equal(claim.code.value, '')
+    claim.manualOrderNo.value = 'DJ123'
+    claim.code.value = '012345'
+    localStorage.setItem('user_token', 'different-session')
+    await claim.request('claim')
+    assert.equal(requests.length, 1)
+    localStorage.setItem('user_token', 'claim-member')
+    await Promise.all([claim.request('claim'), claim.request('claim')])
+    const guest = { email: 'original@example.test', order_password: 'example-password' }
+    assert.deepEqual(requests, [
+      ['/api/v1/orders/DJ123/claim-guest/code', guest],
+      ['/api/v1/orders/DJ123/claim-guest', { ...guest, code: '012345' }],
+    ])
+    assert.equal(router.currentRoute.value.fullPath, '/orders/DJ123')
+    assert.equal(claim.manualPassword.value, '')
+    assert.equal(claim.code.value, '')
+  })
+
+  await t.test('registration return verifies member ownership before replacing a guest detail link', async scenario => {
+    const { useGuestOrderDetail } = await vite.ssrLoadModule('/src/composables/useGuestOrderDetail.ts')
+    const { saveGuestOrderAuth, loadGuestOrderAuth, clearGuestOrderAuth } = await vite.ssrLoadModule('/src/utils/guestOrderAuth.ts')
+    const { useUserAuthStore } = await vite.ssrLoadModule('/src/stores/userAuth.ts')
+    Object.assign(globalThis, { localStorage: memoryStorage() })
+    localStorage.setItem('user_token', 'claim-member')
+    saveGuestOrderAuth({ email: 'member@example.test', order_password: 'example-password' })
+    scenario.after(clearGuestOrderAuth)
+    const calls: string[] = []
+    scenario.mock.method(globalThis, 'fetch', async (path: string, init: RequestInit) => {
+      calls.push(path)
+      if (path.includes('/guest/')) return Response.json({ status_code: 404, msg: 'expired guest lookup' })
+      assert.equal(new Headers(init.headers).get('Authorization'), 'Bearer claim-member')
+      return Response.json({ status_code: 0, data: { order_no: 'DJ123' } })
+    })
+    const router = createRouter({ history: createMemoryHistory(), routes: [
+      { path: '/guest/orders/:order_no', component: {} }, { name: 'order-detail', path: '/orders/:order_no', component: {} },
+    ] })
+    await router.push('/guest/orders/DJ123')
+    const app = renderer.createApp({ setup() {
+      useUserAuthStore().user = { email: 'member@example.test', email_verified_at: '2026-01-01' }
+      useGuestOrderDetail()
+      return () => h('div')
+    } })
+    app.use(createPinia()).use(router).use(i18n).use(createHead()).mount({})
+    scenario.after(() => app.unmount())
+    for (let n = 0; n < 100 && router.currentRoute.value.name !== 'order-detail'; n++) await delay(10)
+    assert.equal(router.currentRoute.value.fullPath, '/orders/DJ123')
+    assert.deepEqual(calls, ['/api/v1/guest/orders/DJ123', '/api/v1/orders/DJ123'])
+    assert.equal(loadGuestOrderAuth().order_password, '')
+  })
+
   await t.test('team metrics pin the current member, deduplicate actions and never redirect on failure', async scenario => {
     const { useGroupEvents } = await vite.ssrLoadModule('/src/composables/useGroupEvents.ts')
     const { useUserAuthStore } = await vite.ssrLoadModule('/src/stores/userAuth.ts')

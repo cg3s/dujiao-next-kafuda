@@ -877,11 +877,13 @@ func (r *failWalletRechargeReloadRepository) GetRechargeOrderByPaymentID(payment
 }
 
 type recordingMemberLevelProgressor struct {
+	paidCalls      int
 	rechargeUserID uint
 	rechargeAmount decimal.Decimal
 }
 
 func (r *recordingMemberLevelProgressor) OnOrderPaid(uint, decimal.Decimal) error {
+	r.paidCalls++
 	return nil
 }
 
@@ -889,6 +891,29 @@ func (r *recordingMemberLevelProgressor) OnRechargeCompleted(userID uint, amount
 	r.rechargeUserID = userID
 	r.rechargeAmount = amount
 	return nil
+}
+
+type recordingPaidLottery struct{ calls int }
+
+func (r *recordingPaidLottery) OnOrderPaid(uint, uint, decimal.Decimal, string) error {
+	r.calls++
+	return nil
+}
+
+func TestClaimedGuestPaidDispatchDoesNotAwardMemberBenefits(t *testing.T) {
+	progress, lottery := &recordingMemberLevelProgressor{}, &recordingPaidLottery{}
+	svc := &PaymentService{memberLevelSvc: progress, lotterySvc: lottery}
+	now := time.Now()
+	order := &orderdomain.Order{ID: 1, UserID: 9, GuestClaimedAt: &now, GuestEmail: "buyer@example.com", TotalAmount: money.FromDecimal(decimal.NewFromInt(100))}
+	svc.enqueueOrderPaidAsync(order, nil, zap.NewNop().Sugar())
+	if progress.paidCalls != 0 || lottery.calls != 0 {
+		t.Fatalf("claimed guest received benefits: progress=%d lottery=%d", progress.paidCalls, lottery.calls)
+	}
+	memberOrder := &orderdomain.Order{ID: 2, UserID: 9, TotalAmount: order.TotalAmount}
+	svc.enqueueOrderPaidAsync(memberOrder, nil, zap.NewNop().Sugar())
+	if progress.paidCalls != 1 || lottery.calls != 1 {
+		t.Fatalf("missing member benefits: progress=%d lottery=%d", progress.paidCalls, lottery.calls)
+	}
 }
 
 func TestWalletRechargeCallbackReloadFailureKeepsNotificationContext(t *testing.T) {

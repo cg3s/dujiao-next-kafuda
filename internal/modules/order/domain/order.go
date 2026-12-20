@@ -10,6 +10,28 @@ import (
 	"github.com/dujiao-next/internal/shared/money"
 )
 
+// PurchaseUserID preserves the original buyer identity for spending and
+// refund accounting. UserID is the current owner and governs order access.
+func (o Order) PurchaseUserID() uint {
+	if o.GuestClaimedAt != nil {
+		return 0
+	}
+	return o.UserID
+}
+
+// CanClaimGuestOrder 仅允许已支付且不在退款处理中的主单变更归属。
+func (o Order) CanClaimGuestOrder() bool {
+	if o.UserID != 0 || o.GuestClaimedAt != nil || o.ParentID != nil || o.PaidAt == nil {
+		return false
+	}
+	switch o.Status {
+	case constants.OrderStatusPaid, constants.OrderStatusFulfilling, constants.OrderStatusPartiallyDelivered,
+		constants.OrderStatusDelivered, constants.OrderStatusCompleted, constants.OrderStatusPartiallyRefunded, constants.OrderStatusRefunded:
+		return true
+	}
+	return false
+}
+
 // HasDirectRecharge checks the immutable line items on an order or its children.
 func (o Order) HasDirectRecharge() bool {
 	return o.HasKafudaDirect() || o.HasAvanfinityDirect() || o.HasOrbitCardDirect()
@@ -77,6 +99,7 @@ func (o Order) HasQuefaHosted() bool {
 
 // Order 订单表
 type Order struct {
+	GuestClaimedAt           *time.Time   `json:"-"` // 认领时间，原游客订单不追溯会员权益
 	GroupBuy                 bool         `gorm:"not null;default:false" json:"-"`
 	ChatGPTBilling           bool         `gorm:"-" json:"-"`                                                                       // 仅在买家查单时读取当前商品设置。
 	ID                       uint         `gorm:"primarykey" json:"id"`                                                             // 主键

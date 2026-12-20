@@ -505,7 +505,9 @@ const canUseRefundMethod = (order: AdminOrder, action: 'refund-to-wallet' | 'man
   return auth.hasPermission(`POST:/admin/orders/${order.id}/${action}`)
 }
 
-const canSelectWalletRefundTab = (order: AdminOrder | null) => Boolean(order?.user_id && canUseRefundMethod(order, 'refund-to-wallet'))
+// 认领的游客订单已有账号归属，仍保留原购买邮箱，只允许线下或原路退款。
+const canSelectWalletRefundTab = (order: AdminOrder | null) =>
+  Boolean(order?.user_id && !order.guest_email && canUseRefundMethod(order, 'refund-to-wallet'))
 const canSelectManualRefundTab = (order: AdminOrder | null) => Boolean(order && canUseRefundMethod(order, 'manual-refund'))
 
 const canRefundToWallet = (order: AdminOrder | null) =>

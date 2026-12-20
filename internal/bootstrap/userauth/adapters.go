@@ -63,8 +63,8 @@ func (a userEmailTransportAdapter) SendChangeEmailCode(ctx context.Context, user
 	return mapUserAuthTransportError(a.service.SendChangeEmailCode(ctx, userID, kind, newEmail, locale))
 }
 
-func (a userEmailTransportAdapter) ChangeEmail(userID uint, newEmail, oldCode, newCode string) (*userdomain.User, error) {
-	user, err := a.service.ChangeEmail(userID, newEmail, oldCode, newCode)
+func (a userEmailTransportAdapter) ChangeEmail(ctx context.Context, userID uint, newEmail, oldCode, newCode string) (*userdomain.User, error) {
+	user, err := a.service.ChangeEmailWithContext(ctx, userID, newEmail, oldCode, newCode)
 	return user, mapUserAuthTransportError(err)
 }
 
@@ -410,7 +410,7 @@ func (a userLoginTransportAdapter) GetEmailVerificationEnabled(defaultValue bool
 }
 
 func (a userLoginTransportAdapter) Register(ctx context.Context, email, password, code, inviteCode string, agreementAccepted, emailVerificationEnabled bool) (*userdomain.User, string, time.Time, error) {
-	user, token, expiresAt, err := a.auth.Register(email, password, code, inviteCode, agreementAccepted, emailVerificationEnabled)
+	user, token, expiresAt, err := a.auth.RegisterWithContext(ctx, email, password, code, inviteCode, agreementAccepted, emailVerificationEnabled)
 	if err != nil {
 		return user, token, expiresAt, mapUserAuthTransportError(err)
 	}

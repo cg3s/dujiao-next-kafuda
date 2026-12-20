@@ -9,7 +9,7 @@ import { GOOGLE_REDIRECT_FRONTEND_CALLBACK_PATH } from '../utils/googleRedirect'
 import { waitForListScrollSignal } from '../utils/listScrollSignal'
 import { hasAdminAssistToken } from '../api/order'
 import { registerSmsRoute } from '../utils/smsRoute'
-import { teamPath } from '../utils/groupBuyLink'
+import { registrationRedirect } from '../utils/authEndpoints'
 import { currentUserToken, isMemberView, memberViewRouteAllowed } from '../utils/memberView'
 import { toast } from '../composables/useToast'
 import i18n from '../i18n'
@@ -481,7 +481,7 @@ router.beforeEach(async (to, _from, next) => {
     }
     else if (to.meta.userGuest) {
         if (userAuthStore.isAuthenticated) {
-            next(to.query.redirect === teamPath ? teamPath : '/me/orders')
+            next(registrationRedirect(to.query.redirect).redirect || '/me/orders')
         } else {
             next()
         }

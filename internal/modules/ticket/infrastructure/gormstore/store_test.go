@@ -63,6 +63,8 @@ func testStore(t *testing.T, dsn string) *Store {
 		must(t, db.AutoMigrate(&domain.Attachment{}, &domain.Ticket{}, &domain.Active{}, &domain.Message{}, &domain.Note{},
 			&domain.Event{}, &domain.Read{}, &domain.Request{}, &domain.Outbox{}, &domain.OperatorAlert{}))
 	}
+	must(t, db.Exec("CREATE TABLE orders (id INTEGER PRIMARY KEY, order_no TEXT, user_id INTEGER, parent_id INTEGER, reseller_id INTEGER, deleted_at TIMESTAMP, guest_claimed_at TIMESTAMP)").Error)
+	must(t, db.Exec("INSERT INTO orders (id, order_no, user_id) VALUES (3, 'DJ3', 0), (20, 'DJ20', 0)").Error)
 	return New(db)
 }
 
@@ -195,6 +197,27 @@ func checkScope(t *testing.T, s *Store) {
 	must(t, err)
 	if len(rows) != 1 || rows[0].ID != e.ID {
 		t.Fatalf("unavailable staff: %+v", rows)
+	}
+	if err := ClaimGuestOrder(s.db, c.OrderID, user.UserID); !errors.Is(err, gorm.ErrInvalidTransaction) {
+		t.Fatalf("claim outside order transaction: %v", err)
+	}
+	must(t, s.db.Transaction(func(tx *gorm.DB) error {
+		if err := ClaimGuestOrder(tx, c.OrderID, user.UserID); !errors.Is(err, contract.ErrConflict) {
+			return fmt.Errorf("unclaimed parent: %v", err)
+		}
+		if err := tx.Table("orders").Where("id = ?", c.OrderID).
+			UpdateColumns(map[string]any{"user_id": user.UserID, "guest_claimed_at": time.Now().UTC()}).Error; err != nil {
+			return err
+		}
+		if err := ClaimGuestOrder(tx, c.OrderID, 12); !errors.Is(err, contract.ErrConflict) {
+			return fmt.Errorf("wrong owner: %v", err)
+		}
+		return ClaimGuestOrder(tx, c.OrderID, user.UserID)
+	}))
+	read, err = s.ByNo(user, c.TicketNo)
+	must(t, err)
+	if read == nil || read.ReadSeq != 2 || read.PublicVersion != c.PublicVersion {
+		t.Fatalf("claimed ticket lost public history: %+v", read)
 	}
 }
 

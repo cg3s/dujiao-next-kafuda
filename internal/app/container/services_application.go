@@ -134,6 +134,7 @@ func (c *Container) initApplicationServices() {
 		AvanfinityCatalog:       avanfinityCatalog,
 		QuefaCatalog:            quefaCatalog,
 		OrderStore:              c.OrderStore,
+		GuestClaimCodes:         c.UserAuthService,
 		UserStore:               c.UserStore,
 		ProductStore:            c.ProductRepo,
 		ProductSKUStore:         c.ProductSKURepo,

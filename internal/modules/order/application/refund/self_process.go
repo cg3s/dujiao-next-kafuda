@@ -39,7 +39,7 @@ func (s *SelfService) change(id uint, fn func(pay.Transaction, *claim) error) er
 		if err = c.payment(tx); err != nil {
 			return err
 		}
-		if !r.Amount.Equal(r.Wallet.Add(r.Online.Decimal)) || r.Method == d.RefundBalance && (c.order.UserID == 0 || r.Collection == "platform_collect") {
+		if !r.Amount.Equal(r.Wallet.Add(r.Online.Decimal)) || r.Method == d.RefundBalance && (c.order.PurchaseUserID() == 0 || r.Collection == "platform_collect") {
 			return ErrSelfRefund
 		}
 		if r.Method != d.RefundBalance && r.Method != d.RefundOriginal {
@@ -108,11 +108,12 @@ func (s *SelfService) settle(tx pay.Transaction, c *claim) error {
 		key := fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%d:%s", r.ChannelID, r.ExternalRef))))
 		r.ReceiptKey = &key
 	}
+	buyerID := o.PurchaseUserID()
 	if balance.IsPositive() {
-		if s.wallets == nil || o.UserID == 0 {
+		if s.wallets == nil || buyerID == 0 {
 			return ErrSelfRefund
 		}
-		_, _, err := s.wallets.CreditInTransaction(tx.Wallets(), wallet.CreditInput{UserID: o.UserID, Amount: money.FromDecimal(balance), Currency: o.Currency, Type: constants.WalletTxnTypeOrderRefund, Reference: "self:" + r.Number, Remark: r.Number, OrderID: &o.ID})
+		_, _, err := s.wallets.CreditInTransaction(tx.Wallets(), wallet.CreditInput{UserID: buyerID, Amount: money.FromDecimal(balance), Currency: o.Currency, Type: constants.WalletTxnTypeOrderRefund, Reference: "self:" + r.Number, Remark: r.Number, OrderID: &o.ID})
 		if err != nil {
 			return err
 		}
@@ -152,8 +153,8 @@ func (s *SelfService) settle(tx pay.Transaction, c *claim) error {
 			return err
 		}
 	}
-	if o.UserID != 0 {
-		if err := orders.ApplyOrderRefund(o.UserID, o.TotalAmount.Decimal); err != nil {
+	if buyerID != 0 {
+		if err := orders.ApplyOrderRefund(buyerID, o.TotalAmount.Decimal); err != nil {
 			return err
 		}
 	}

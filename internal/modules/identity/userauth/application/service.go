@@ -23,12 +23,14 @@ import (
 	"github.com/dujiao-next/internal/cache"
 	"github.com/dujiao-next/internal/config"
 	"github.com/dujiao-next/internal/constants"
+	"github.com/dujiao-next/internal/logger"
 	emailverificationcontract "github.com/dujiao-next/internal/modules/identity/emailverification/contract"
 	emailverificationdomain "github.com/dujiao-next/internal/modules/identity/emailverification/domain"
 	externalidentitycontract "github.com/dujiao-next/internal/modules/identity/externalidentity/contract"
 	googleauthapp "github.com/dujiao-next/internal/modules/identity/googleauth/application"
 	"github.com/dujiao-next/internal/modules/identity/jwttoken"
 	"github.com/dujiao-next/internal/modules/identity/userauth/challenge"
+	resellercontract "github.com/dujiao-next/internal/modules/reseller/contract"
 	"github.com/dujiao-next/internal/shared/mailbrand"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -50,6 +52,7 @@ type Service struct {
 	googleRedirectStore    GoogleRedirectStore
 	memberLevelSvc         MemberLevelAssigner
 	enterpriseAutoVerifier EnterpriseAutoVerifier
+	guestOrderClaimer      VerifiedGuestOrderClaimer
 	authUnitOfWork         AuthUnitOfWork
 	inviteCodes            InviteCodeChecker
 }
@@ -62,6 +65,26 @@ type MemberLevelAssigner interface {
 // completes OTP-verified email registration or email binding/change.
 type EnterpriseAutoVerifier interface {
 	TryAutoVerifyByVerifiedEmail(userID uint, verifiedEmail string) (bool, error)
+}
+
+type VerifiedGuestOrderClaimer interface {
+	ClaimVerifiedGuestOrders(tenant resellercontract.TenantContext, userID uint, email string) (int, error)
+}
+
+func (s *Service) SetVerifiedGuestOrderClaimer(claimer VerifiedGuestOrderClaimer) {
+	s.guestOrderClaimer = claimer
+}
+
+// Only call after consuming a verification code and committing the account.
+// Missing request context must never transfer orders from a different site.
+func (s *Service) claimVerifiedGuestOrders(ctx context.Context, user *userdomain.User) {
+	tenant, ok := resellercontract.TenantFromContext(ctx)
+	if s.guestOrderClaimer == nil || !ok || tenant.Unavailable || (!tenant.IsMain && !tenant.IsReseller()) {
+		return
+	}
+	if _, err := s.guestOrderClaimer.ClaimVerifiedGuestOrders(tenant, user.ID, user.Email); err != nil {
+		logger.Warnw("verified_guest_order_claim_failed", "user_id", user.ID)
+	}
 }
 
 // SetMemberLevelService 设置会员等级服务
@@ -299,6 +322,10 @@ func (s *Service) SendVerifyCode(ctx context.Context, email, purpose, locale, in
 
 // Register 用户注册
 func (s *Service) Register(email, password, code, inviteCode string, agreementAccepted bool, emailVerificationEnabled bool) (*userdomain.User, string, time.Time, error) {
+	return s.RegisterWithContext(context.Background(), email, password, code, inviteCode, agreementAccepted, emailVerificationEnabled)
+}
+
+func (s *Service) RegisterWithContext(ctx context.Context, email, password, code, inviteCode string, agreementAccepted bool, emailVerificationEnabled bool) (*userdomain.User, string, time.Time, error) {
 	if !agreementAccepted {
 		return nil, "", time.Time{}, ErrAgreementRequired
 	}
@@ -351,7 +378,7 @@ func (s *Service) Register(email, password, code, inviteCode string, agreementAc
 		UpdatedAt:       now,
 	}
 
-	if err := s.createUserInTransaction(context.Background(), user, policy); err != nil {
+	if err := s.createUserInTransaction(ctx, user, policy); err != nil {
 		return nil, "", time.Time{}, err
 	}
 
@@ -374,6 +401,10 @@ func (s *Service) Register(email, password, code, inviteCode string, agreementAc
 	// 分配默认会员等级（必须在最后一次 Update 之后，避免被覆盖）
 	if s.memberLevelSvc != nil {
 		_ = s.memberLevelSvc.AssignDefaultLevel(user.ID)
+	}
+	// EmailVerifiedAt is also set for registrations with verification disabled.
+	if emailVerificationEnabled {
+		s.claimVerifiedGuestOrders(ctx, user)
 	}
 
 	return user, token, expiresAt, nil
@@ -566,6 +597,33 @@ func (s *Service) verifyCode(email, purpose, code string) (*emailverificationdom
 		return nil, ErrVerifyCodeInvalid
 	}
 	return record, nil
+}
+
+// 绑定验证码只接受已校验订单密码的内部调用，按订单和目标会员隔离用途。
+func guestClaimPurpose(orderID, userID uint) string {
+	return fmt.Sprintf("%s:%d:%d", constants.VerifyPurposeGuestClaim, orderID, userID)
+}
+
+func (s *Service) SendGuestOrderCode(ctx context.Context, email string, orderID, userID uint, locale string) (int, error) {
+	if s == nil || s.emailService == nil || s.codeRepo == nil || orderID == 0 || userID == 0 {
+		return 0, ErrInvalidVerifyPurpose
+	}
+	err := s.sendVerifyCode(ctx, email, guestClaimPurpose(orderID, userID), locale)
+	if errors.Is(err, ErrVerifyCodeTooFrequent) {
+		return resolveSendIntervalSeconds(s.cfg.Email.VerifyCode), err
+	}
+	if err != nil {
+		return 0, err
+	}
+	return resolveSendIntervalSeconds(s.cfg.Email.VerifyCode), nil
+}
+
+func (s *Service) VerifyGuestOrderCode(email string, orderID, userID uint, code string) error {
+	if s == nil || s.codeRepo == nil || orderID == 0 || userID == 0 {
+		return ErrInvalidVerifyPurpose
+	}
+	_, err := s.verifyCode(email, guestClaimPurpose(orderID, userID), code)
+	return err
 }
 
 func (s *Service) sendVerifyCode(ctx context.Context, email, purpose, locale string) error {

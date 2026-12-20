@@ -49,6 +49,7 @@ type OrderService struct {
 	avanfinityCatalog       avanfinitycontract.CommercePolicy
 	quefaCatalog            quefacontract.CommercePolicy
 	orderStore              ordercontract.Store
+	guestClaimCodes         GuestClaimCodes
 	userRepo                usercontract.Store
 	productRepo             productcontract.Repository
 	productSKURepo          productcontract.SKURepository
@@ -117,6 +118,7 @@ type OrderServiceOptions struct {
 	AvanfinityCatalog       avanfinitycontract.CommercePolicy
 	QuefaCatalog            quefacontract.CommercePolicy
 	OrderStore              ordercontract.Store
+	GuestClaimCodes         GuestClaimCodes
 	UserStore               usercontract.Store
 	ProductStore            productcontract.Repository
 	ProductSKUStore         productcontract.SKURepository
@@ -161,6 +163,7 @@ func NewOrderService(opts OrderServiceOptions) *OrderService {
 		avanfinityCatalog:       opts.AvanfinityCatalog,
 		quefaCatalog:            opts.QuefaCatalog,
 		orderStore:              opts.OrderStore,
+		guestClaimCodes:         opts.GuestClaimCodes,
 		userRepo:                opts.UserStore,
 		productRepo:             opts.ProductStore,
 		productSKURepo:          opts.ProductSKUStore,

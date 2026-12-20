@@ -172,6 +172,10 @@ func NewOrderDetail(o *orderdomain.Order) OrderDetail {
 		CanceledAt:               o.CanceledAt,
 		CreatedAt:                o.CreatedAt,
 	}
+	if o.GuestClaimedAt != nil {
+		d.GuestEmail = ""
+		d.GuestLocale = ""
+	}
 	paid := o.PaidAt != nil
 	for _, item := range o.Items {
 		resp := newOrderItemResp(&item)

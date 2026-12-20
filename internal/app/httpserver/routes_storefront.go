@@ -199,6 +199,12 @@ func registerStorefrontRoutes(
 		ordertransport.RegisterUserPreviewRoute(user, orderPreviewHandler)
 		ordertransport.RegisterUserPaymentChannelsRoute(user, userOrderHandler)
 		ordertransport.RegisterUserReadRoutes(user, userOrderHandler)
+		claimLimit := middleware.RateLimitRule{Prefix: loginRule.Prefix + ":claim-guest:user", WindowSeconds: 60, MaxRequests: 6, BlockSeconds: 60, MessageKey: "error.rate_limited"}
+		claimIPLimit := middleware.RateLimitRule{Prefix: loginRule.Prefix + ":claim-guest:ip", WindowSeconds: 60, MaxRequests: 20, BlockSeconds: 60, MessageKey: "error.rate_limited"}
+		ordertransport.RegisterGuestClaimRoute(user.Group("",
+			middleware.RateLimitMiddleware(redisClient, claimLimit, middleware.KeyByUserID),
+			middleware.RateLimitMiddleware(redisClient, claimIPLimit, middleware.KeyByIP),
+		), c.OrderService)
 		directLimit := middleware.RateLimitRule{Prefix: loginRule.Prefix + ":direct:user", WindowSeconds: 60, MaxRequests: 12}
 		orderLimit := middleware.RateLimitRule{Prefix: loginRule.Prefix + ":direct:order", WindowSeconds: 60, MaxRequests: 6}
 		ordertransport.RegisterUserDirectAuthorizationRoute(user, userOrderHandler,

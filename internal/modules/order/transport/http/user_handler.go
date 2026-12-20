@@ -15,8 +15,10 @@ import (
 	userdomain "github.com/dujiao-next/internal/modules/identity/user/domain"
 
 	"github.com/dujiao-next/internal/constants"
+	"github.com/dujiao-next/internal/i18n"
 	"github.com/dujiao-next/internal/logger"
 	groupbuy "github.com/dujiao-next/internal/modules/groupbuy/contract"
+	orderapp "github.com/dujiao-next/internal/modules/order/application"
 	orderpresenter "github.com/dujiao-next/internal/modules/order/transport/presenter"
 	quefacontract "github.com/dujiao-next/internal/modules/quefa/contract"
 	reseller "github.com/dujiao-next/internal/modules/reseller/contract"
@@ -27,6 +29,63 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/shopspring/decimal"
 )
+
+// RegisterGuestClaimRoute 仅挂载在会员鉴权和限流之后。
+func RegisterGuestClaimRoute(user gin.IRoutes, orders *orderapp.OrderService) {
+	user.POST("/orders/:order_no/claim-guest", guestClaimHandler(orders, false))
+	user.POST("/orders/:order_no/claim-guest/code", guestClaimHandler(orders, true))
+}
+
+func guestClaimHandler(orders *orderapp.OrderService, sendCode bool) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.Header("Cache-Control", "private, no-store")
+		uid, ok := ginutil.GetUserID(c)
+		if !ok {
+			return
+		}
+		if c.GetBool("storefront_session") {
+			ginutil.RespondError(c, response.CodeForbidden, "error.forbidden", nil)
+			return
+		}
+		var input struct {
+			Email    string `json:"email"`
+			Password string `json:"order_password"`
+			Code     string `json:"code"`
+		}
+		decoder := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, 4096))
+		decoder.DisallowUnknownFields()
+		if c.ContentType() != gin.MIMEJSON || decoder.Decode(&input) != nil || decoder.Decode(new(any)) != io.EOF {
+			ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", nil)
+			return
+		}
+		orderNo := strings.TrimSpace(c.Param("order_no"))
+		var err error
+		var retryAfter int
+		if sendCode {
+			retryAfter, err = orders.SendGuestClaimCode(c.Request.Context(), tenantFromRequest(c), orderNo, uid, input.Email, input.Password, i18n.ResolveLocale(c))
+		} else {
+			err = orders.ClaimGuestOrder(tenantFromRequest(c), orderNo, uid, input.Email, input.Password, input.Code)
+		}
+		switch {
+		case errors.Is(err, orderapp.ErrGuestOrderNotFound):
+			ginutil.RespondError(c, response.CodeBadRequest, "error.guest_claim_invalid", nil)
+		case errors.Is(err, orderapp.ErrOrderStatusInvalid):
+			ginutil.RespondError(c, response.CodeBadRequest, "error.guest_claim_status", nil)
+		case errors.Is(err, orderapp.ErrGuestClaimCodeInvalid):
+			ginutil.RespondError(c, response.CodeBadRequest, "error.verify_code_invalid", nil)
+		case errors.Is(err, orderapp.ErrGuestClaimCodeFrequent):
+			ginutil.RespondError(c, response.CodeTooManyRequests, "error.verify_code_too_frequent", nil)
+		case errors.Is(err, orderapp.ErrGuestClaimCodeSend):
+			ginutil.RespondError(c, response.CodeInternal, "error.guest_claim_code_send", nil)
+		case err != nil:
+			ginutil.RespondError(c, response.CodeInternal, "error.order_update_failed", nil)
+		case sendCode:
+			response.Success(c, gin.H{"retry_after": retryAfter})
+		default:
+			response.Success(c, gin.H{"order_no": orderNo})
+		}
+	}
+}
 
 // UserOrderListFilter 用户订单列表过滤。
 type UserOrderListFilter struct {

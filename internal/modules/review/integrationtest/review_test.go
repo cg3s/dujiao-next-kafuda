@@ -204,6 +204,44 @@ func TestEligibilitySettingsAndGuest(t *testing.T) {
 	}
 }
 
+func TestClaimedGuestOrderReviewsDoNotEarnMemberRewards(t *testing.T) {
+	for _, existing := range []bool{false, true} {
+		t.Run(fmt.Sprintf("existing=%v", existing), func(t *testing.T) {
+			f := setup(t)
+			cfg, err := f.svc.Config()
+			must(t, err)
+			cfg.RewardEnabled = true
+			must(t, f.svc.SaveConfig(cfg))
+			in := app.Input{ProductID: 1, Rating: 4}
+			if existing {
+				_, err = f.svc.Submit(f.guest, in)
+				must(t, err)
+				in.Version = 1
+			}
+			owner := contract.Actor{UserID: f.member.UserID, OrderNo: f.guest.OrderNo}
+			must(t, f.db.Model(&order.Order{}).Where("user_id = 0").UpdateColumns(map[string]any{
+				"user_id": owner.UserID, "guest_claimed_at": time.Now().UTC(), "guest_password": "",
+			}).Error)
+			if _, err = f.svc.Order(f.guest); !errors.Is(err, contract.ErrMissing) {
+				t.Fatal("old guest credentials still accepted", err)
+			}
+			view, err := f.svc.Order(owner)
+			must(t, err)
+			if view.RewardAvailable || len(view.Items) != 2 || (view.Items[0].Review != nil) != existing {
+				t.Fatal(view)
+			}
+			in.Rating = 5
+			view, err = f.svc.Submit(owner, in)
+			must(t, err)
+			var grants int64
+			must(t, f.db.Model(&lottery.Grant{}).Count(&grants).Error)
+			if grants != 0 || view.RewardGranted || view.RewardAvailable {
+				t.Fatal(grants, view)
+			}
+		})
+	}
+}
+
 func TestOneAwardAcrossProductsCampaignsAndConcurrentRetries(t *testing.T) {
 	f := setup(t)
 	cfg, err := f.svc.Config()

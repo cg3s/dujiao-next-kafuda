@@ -151,6 +151,7 @@
                   {{ countdown > 0 ? t('auth.common.countdown', { seconds: countdown }) : t('auth.common.sendCode') }}
                 </Button>
               </div>
+              <p class="mt-2 text-xs leading-relaxed text-muted-foreground">{{ t('guestClaim.autoLinkNotice') }}</p>
             </div>
 
             <!-- 协议 -->

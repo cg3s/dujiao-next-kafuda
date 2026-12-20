@@ -193,6 +193,10 @@ func (s *Service) SendChangeEmailCode(ctx context.Context, userID uint, kind, ne
 
 // ChangeEmail 更换邮箱（旧邮箱/新邮箱双验证）
 func (s *Service) ChangeEmail(userID uint, newEmail, oldCode, newCode string) (*userdomain.User, error) {
+	return s.ChangeEmailWithContext(context.Background(), userID, newEmail, oldCode, newCode)
+}
+
+func (s *Service) ChangeEmailWithContext(ctx context.Context, userID uint, newEmail, oldCode, newCode string) (*userdomain.User, error) {
 	if userID == 0 {
 		return nil, ErrNotFound
 	}
@@ -241,6 +245,9 @@ func (s *Service) ChangeEmail(userID uint, newEmail, oldCode, newCode string) (*
 	}
 	if s.enterpriseAutoVerifier != nil {
 		_, _ = s.enterpriseAutoVerifier.TryAutoVerifyByVerifiedEmail(user.ID, user.Email)
+	}
+	if mode == EmailChangeModeBindOnly {
+		s.claimVerifiedGuestOrders(ctx, user)
 	}
 	return user, nil
 }

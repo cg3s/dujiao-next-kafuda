@@ -33,6 +33,7 @@ import (
 	settingsstore "github.com/dujiao-next/internal/modules/settings/infrastructure/gormstore"
 	siteconnectiongormstore "github.com/dujiao-next/internal/modules/siteconnection/infrastructure/gormstore"
 	broadcaststore "github.com/dujiao-next/internal/modules/telegram/broadcast/infrastructure/gormstore"
+	ticketgormstore "github.com/dujiao-next/internal/modules/ticket/infrastructure/gormstore"
 	walletgormstore "github.com/dujiao-next/internal/modules/wallet/infrastructure/gormstore"
 	"github.com/dujiao-next/internal/platform/database/gormdb"
 )
@@ -44,7 +45,7 @@ func (c *Container) initRepositories() error {
 	c.UserStore = userstore.New(db)
 	c.ExternalIdentityStore = externalidentitystore.New(db)
 	c.EmailVerificationStore = emailverificationstore.New(db)
-	orderStore := ordergormstore.New(db, c.Config.App.SecretKey)
+	orderStore := ordergormstore.New(db, c.Config.App.SecretKey).WithGuestTicketClaim(ticketgormstore.ClaimGuestOrder)
 	if _, err := orderStore.BackfillGuestCredentialHashes(); err != nil {
 		return fmt.Errorf("backfill guest order credentials: %w", err)
 	}

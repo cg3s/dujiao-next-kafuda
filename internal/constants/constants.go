@@ -386,6 +386,7 @@ const (
 	VerifyPurposeChangeEmailOld = "change_email_old"
 	VerifyPurposeChangeEmailNew = "change_email_new"
 	VerifyPurposeEnterpriseBind = "enterprise_bind"
+	VerifyPurposeGuestClaim     = "guest_order_claim"
 )
 
 // 验证码提供方常量

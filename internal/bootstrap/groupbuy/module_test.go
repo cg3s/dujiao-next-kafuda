@@ -146,6 +146,26 @@ func reserve(t *testing.T, m *Module, db *gorm.DB, now time.Time) {
 	require.NoError(t, db.Transaction(func(tx *gorm.DB) error { return m.Store.Dispatch(tx, 13, 2, now) }))
 	require.NoError(t, db.Model(&o.Order{}).Where("id=13").Update("paid_at", now).Error)
 }
+func TestClaimedGuestOrderUsesOriginalGroupBuyWindow(t *testing.T) {
+	m, db, now := ready(t)
+	invite(t, m, db, now)
+	require.NoError(t, db.Create(&u.User{ID: 3, Status: "active", Email: "new@example.invalid", CreatedAt: now}).Error)
+	orderedAt := now.Add(-time.Hour)
+	order(t, db, 21, 0, orderedAt)
+	require.NoError(t, db.Model(&o.Order{}).Where("id IN ?", []uint{21, 22}).UpdateColumns(map[string]any{
+		"user_id": 3, "guest_claimed_at": now, "guest_email": "guest@example.invalid",
+	}).Error)
+	eligibility := app.Command{Now: now, Op: "eligibility", User: 3, Query: map[string]string{"order_no": "TEST21"}}
+	out, err := m.Store.Run(eligibility)
+	require.NoError(t, err)
+	require.Equal(t, true, out.Body.(gs.M)["eligible"])
+	require.Equal(t, orderedAt.Add(24*time.Hour), out.Body.(gs.M)["expires_at"])
+	eligibility.Now = orderedAt.Add(24 * time.Hour)
+	out, err = m.Store.Run(eligibility)
+	require.NoError(t, err)
+	require.Equal(t, false, out.Body.(gs.M)["eligible"])
+}
+
 func TestRewardAtomicReplayAndReview(t *testing.T) {
 	m, db, now := ready(t)
 	reserve(t, m, db, now)

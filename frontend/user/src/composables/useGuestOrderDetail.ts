@@ -1,7 +1,10 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { adminAssistOrderAPI, guestOrderAPI, hasAdminAssistToken } from '../api'
+import { adminAssistOrderAPI, guestOrderAPI, hasAdminAssistToken, userOrderAPI } from '../api'
+import { useUserAuthStore } from '../stores/userAuth'
+import { validGuestOrderNo } from '../utils/guestOrderClaim'
+import { currentUserToken, isMemberView } from '../utils/memberView'
 import { debounceAsync } from '../utils/debounce'
 import { startDirectOrderPolling } from '../utils/directOrderStatus'
 import { startHostedRechargePolling } from '../utils/hostedRechargeStatus'
@@ -18,6 +21,7 @@ export function useGuestOrderDetail() {
   const route = useRoute()
   const router = useRouter()
   const { t } = useI18n()
+  const member = useUserAuthStore()
 
   const loading = ref(true)
   const order = ref<any>(null)
@@ -69,11 +73,32 @@ export function useGuestOrderDetail() {
     showAuthForm: showAuthForm.value,
   }))
 
+  // Registration can transfer the order while the buyer is away on the auth page.
+  // Check the current member's order API before replacing an expired guest link.
+  const openMemberOrder = async (number: string) => {
+    const token = member.token
+    if (!token || isMemberView() || !validGuestOrderNo(number) || token !== currentUserToken()) return false
+    const path = route.path
+    try {
+      const response = await userOrderAPI.detail(number, { authToken: token, silentBusinessError: true })
+      if (disposed || path !== route.path || number !== orderNo.value || response.data.data?.order_no !== number
+        || token !== member.token || token !== currentUserToken()) return false
+      if (hasAuth.value && member.user?.email?.trim().toLowerCase() === auth.value.email.trim().toLowerCase()) {
+        clearGuestOrderAuth()
+      }
+      await router.replace({ name: 'order-detail', params: { order_no: number } })
+      return true
+    } catch {
+      return false
+    }
+  }
+
   const loadOrder = async () => {
     loading.value = true
+    const number = orderNo.value
     try {
-      const number = String(route.params.order_no || '').trim()
       if (!hasAuth.value) {
+        if (await openMemberOrder(number)) return
         if (number && hasAdminAssistToken()) {
           try {
             const assistResp = await adminAssistOrderAPI.detail(number, { silentBusinessError: true })
@@ -92,10 +117,11 @@ export function useGuestOrderDetail() {
       const response = await guestOrderAPI.detail(number, {
         email: auth.value.email,
         order_password: auth.value.order_password,
-      })
+      }, { silentBusinessError: true })
       order.value = response.data.data
       authError.value = ''
     } catch (error) {
+      if (await openMemberOrder(number)) return
       order.value = null
       authError.value = t('guestOrderDetail.authInvalid')
     } finally {

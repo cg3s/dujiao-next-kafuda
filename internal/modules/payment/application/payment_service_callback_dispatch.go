@@ -52,12 +52,13 @@ func (s *PaymentService) enqueueOrderPaidAsync(order *orderdomain.Order, payment
 	s.enqueueOrderPaidNotificationAsync(order, payment, log)
 	s.enqueueOrderPaidBotNotifyAsync(order, log)
 
-	// 订单支付成功后触发会员等级升级检查
-	if s.memberLevelSvc != nil && order.UserID > 0 {
-		if err := s.memberLevelSvc.OnOrderPaid(order.UserID, order.TotalAmount.Decimal); err != nil {
+	// 会员权益只发给付款时的会员，游客订单认领后不补发。
+	buyerID := order.PurchaseUserID()
+	if s.memberLevelSvc != nil && buyerID > 0 {
+		if err := s.memberLevelSvc.OnOrderPaid(buyerID, order.TotalAmount.Decimal); err != nil {
 			log.Warnw("member_level_order_paid_failed",
 				"order_id", order.ID,
-				"user_id", order.UserID,
+				"user_id", buyerID,
 				"amount", order.TotalAmount.Decimal.String(),
 				"error", err,
 			)
@@ -65,11 +66,11 @@ func (s *PaymentService) enqueueOrderPaidAsync(order *orderdomain.Order, payment
 	}
 
 	// 订单支付成功后发放活动抽奖次数（幂等）
-	if s.lotterySvc != nil && order.UserID > 0 {
-		if err := s.lotterySvc.OnOrderPaid(order.ID, order.UserID, order.TotalAmount.Decimal, order.OrderNo); err != nil {
+	if s.lotterySvc != nil && buyerID > 0 {
+		if err := s.lotterySvc.OnOrderPaid(order.ID, buyerID, order.TotalAmount.Decimal, order.OrderNo); err != nil {
 			log.Warnw("lottery_order_paid_failed",
 				"order_id", order.ID,
-				"user_id", order.UserID,
+				"user_id", buyerID,
 				"amount", order.TotalAmount.Decimal.String(),
 				"error", err,
 			)

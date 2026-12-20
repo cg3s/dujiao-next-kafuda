@@ -66,6 +66,29 @@ func setupSpentRefund(t *testing.T, totalSpent int64) (*refundapp.Service, *gorm
 	return svc, db, order
 }
 
+func TestClaimedGuestManualRefundPreservesMemberSpending(t *testing.T) {
+	svc, db, order := setupSpentRefund(t, 250)
+	now := time.Now()
+	order.GuestClaimedAt, order.GuestEmail = &now, "wallet_user_1@example.com"
+	if err := db.Save(order).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := refundOrderForMode(svc, "wallet", order.ID, 100); !errors.Is(err, walletcontract.ErrNotSupportedForGuest) {
+		t.Fatalf("claimed guest wallet refund: %v", err)
+	}
+	if err := refundOrderForMode(svc, "manual", order.ID, 100); err != nil {
+		t.Fatal(err)
+	}
+	var user userdomain.User
+	if err := db.First(&user, order.UserID).Error; err != nil || user.TotalSpent.String() != "250.00" || user.MemberLevelID != 17 {
+		t.Fatalf("member after guest refund: spent=%s level=%d error=%v", user.TotalSpent, user.MemberLevelID, err)
+	}
+	var record orderdomain.OrderRefundRecord
+	if err := db.Where("order_id = ?", order.ID).First(&record).Error; err != nil || record.UserID != 0 || record.GuestEmail != order.GuestEmail {
+		t.Fatalf("incorrect refund identity: %+v error=%v", record, err)
+	}
+}
+
 func TestBothOrderRefundMethodsDecreaseTotalSpent(t *testing.T) {
 	for _, mode := range []string{"manual", "wallet"} {
 		for _, tc := range []struct {

@@ -57,7 +57,9 @@ func resolve(store orders.Store, a contract.Actor) (*contract.Order, error) {
 	if parent == nil || parent.ParentID != nil || parent.ResellerID != nil || parent.DeletedAt != nil || parent.UserID != a.UserID {
 		return nil, contract.ErrMissing
 	}
-	out := &contract.Order{ID: parent.ID, No: parent.OrderNo, UserID: parent.UserID}
+	// Ownership authorizes the review, but only the original buyer can earn
+	// a lottery grant. Claiming a guest purchase never adds reward eligibility.
+	out := &contract.Order{ID: parent.ID, No: parent.OrderNo, UserID: parent.PurchaseUserID()}
 	if !delivered(parent) || parent.PaidAt == nil || parent.RefundedAmount.IsPositive() {
 		return out, nil
 	}

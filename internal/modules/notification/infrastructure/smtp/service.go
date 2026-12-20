@@ -388,6 +388,9 @@ func buildOrderInvoiceContent(input notificationcontract.InvoiceEmailInput, loca
 func buildVerifyCodeContent(code, purpose, locale string, brands ...mailbrand.Brand) (string, string) {
 	normalized := normalizeLocale(locale)
 	purposeKey := strings.ToLower(strings.TrimSpace(purpose))
+	if strings.HasPrefix(purposeKey, constants.VerifyPurposeGuestClaim+":") {
+		purposeKey = constants.VerifyPurposeGuestClaim
+	}
 	brand := firstMailBrand(brands)
 	switch normalized {
 	case i18n.LocaleTW:
@@ -406,6 +409,9 @@ func buildVerifyCodeContent(code, purpose, locale string, brands ...mailbrand.Br
 		case constants.VerifyPurposeChangeEmailOld, constants.VerifyPurposeChangeEmailNew:
 			subject = "更換郵箱驗證碼"
 			purposeText = "更換郵箱"
+		case constants.VerifyPurposeGuestClaim:
+			subject = "綁定遊客訂單驗證碼"
+			purposeText = "將您的遊客訂單及相關工單綁定至另一信箱的會員帳號，綁定後原查單密碼將失效"
 		case constants.VerifyPurposeEnterpriseBind:
 			subject = "企業郵箱認證驗證碼"
 			purposeText = "企業會員郵箱認證"
@@ -428,6 +434,9 @@ func buildVerifyCodeContent(code, purpose, locale string, brands ...mailbrand.Br
 		case constants.VerifyPurposeChangeEmailOld, constants.VerifyPurposeChangeEmailNew:
 			subject = "Change Email Code"
 			purposeText = "change email"
+		case constants.VerifyPurposeGuestClaim:
+			subject = "Guest order linking code"
+			purposeText = "linking your guest order and support tickets to an account with a different email address. This will disable your guest order password"
 		case constants.VerifyPurposeEnterpriseBind:
 			subject = "Enterprise Verification Code"
 			purposeText = "enterprise member email verification"
@@ -450,6 +459,9 @@ func buildVerifyCodeContent(code, purpose, locale string, brands ...mailbrand.Br
 		case constants.VerifyPurposeChangeEmailOld, constants.VerifyPurposeChangeEmailNew:
 			subject = "更换邮箱验证码"
 			purposeText = "更换邮箱"
+		case constants.VerifyPurposeGuestClaim:
+			subject = "绑定游客订单验证码"
+			purposeText = "将您的游客订单及关联工单绑定到另一个邮箱的会员账号，绑定后原查单密码将失效"
 		case constants.VerifyPurposeEnterpriseBind:
 			subject = "企业邮箱认证验证码"
 			purposeText = "企业会员邮箱认证"

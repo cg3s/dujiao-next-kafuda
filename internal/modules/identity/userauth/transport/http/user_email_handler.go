@@ -30,7 +30,7 @@ var (
 // UserEmailService 是更换邮箱端点所需的最小端口。
 type UserEmailService interface {
 	SendChangeEmailCode(ctx context.Context, userID uint, kind, newEmail, locale string) error
-	ChangeEmail(userID uint, newEmail, oldCode, newCode string) (*userdomain.User, error)
+	ChangeEmail(ctx context.Context, userID uint, newEmail, oldCode, newCode string) (*userdomain.User, error)
 	ResolveEmailChangeMode(user *userdomain.User) (string, error)
 	ResolvePasswordChangeMode(user *userdomain.User) (string, error)
 }
@@ -113,7 +113,7 @@ func (h *UserEmailHandler) ChangeEmail(c *gin.Context) {
 		return
 	}
 
-	user, err := h.service.ChangeEmail(id, req.NewEmail, req.OldCode, req.NewCode)
+	user, err := h.service.ChangeEmail(c.Request.Context(), id, req.NewEmail, req.OldCode, req.NewCode)
 	if err != nil {
 		switch {
 		case errors.Is(err, ErrInvalidEmail):

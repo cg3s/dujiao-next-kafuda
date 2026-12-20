@@ -5,6 +5,7 @@
         <Badge variant="neutral" size="sm" class="rounded-full">
           {{ t('orders.pageInfo', { page: activePagination.page, total: activePagination.total_page }) }}
         </Badge>
+        <GuestOrderClaim v-if="activeTab === 'product'" />
         <Button as-child variant="ghost" size="sm" class="rounded-full">
           <router-link to="/products">{{ t('orders.continueShopping') }}</router-link>
         </Button>
@@ -249,6 +250,7 @@
 </template>
 
 <script setup lang="ts">
+import GuestOrderClaim from '@/components/GuestOrderClaim.vue'
 import OrderRefundAction from '@/components/OrderRefundAction.vue'
 import TicketServiceAction from '@/components/ticket/TicketServiceAction.vue'
 import { useTicketStore } from '@/stores/ticket'

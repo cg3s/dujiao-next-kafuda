@@ -164,6 +164,7 @@
                 {{ countdown > 0 ? t('auth.common.countdown', { seconds: countdown }) : t('auth.common.sendCode') }}
               </Button>
             </div>
+            <p class="mt-2 text-xs leading-relaxed text-muted-foreground">{{ t('guestClaim.autoLinkNotice') }}</p>
           </div>
 
           <label class="flex items-start gap-3 rounded-2xl bg-secondary/60 px-4 py-3 text-sm text-muted-foreground transition-colors">

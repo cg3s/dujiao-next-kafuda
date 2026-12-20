@@ -47,6 +47,15 @@ func (s *Store) CreateTicket(t *domain.Ticket) error {
 	if !s.inTx {
 		return s.WithinTransaction(func(tx contract.Store) error { return tx.CreateTicket(t) })
 	}
+	if t.UserID == 0 {
+		no, err := lockGuestParent(s.db, t.OrderID, 0)
+		if err != nil {
+			return err
+		}
+		if no != t.OrderNo {
+			return contract.ErrScope
+		}
+	}
 	t.Version = 1
 	if err := s.db.Create(t).Error; err != nil {
 		return err
@@ -154,6 +163,20 @@ func (s *Store) AddEvent(e *domain.Event) error {
 }
 
 func (s *Store) MarkRead(ticketID uint, role string, actorID, seq uint) error {
+	if role == domain.RoleUser && actorID == 0 {
+		// A stale guest lookup must not recreate the cursor after a claim.
+		if !s.inTx {
+			return s.WithinTransaction(func(tx contract.Store) error { return tx.MarkRead(ticketID, role, actorID, seq) })
+		}
+		t, err := one[domain.Ticket](s.db.Select("id").Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ? AND user_id = 0", ticketID))
+		if err != nil {
+			return err
+		}
+		if t == nil {
+			return contract.ErrConflict
+		}
+	}
 	r := domain.Read{TicketID: ticketID, Role: role, ActorID: actorID, Seq: seq}
 	return s.db.Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "ticket_id"}, {Name: "role"}, {Name: "actor_id"}},

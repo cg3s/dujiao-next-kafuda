@@ -2,6 +2,7 @@ import { api, userApi } from './client'
 import { currentAdminToken } from '../utils/memberView'
 import type { CreatePaymentPayload } from './types'
 import { withOrderSource } from '../utils/orderSource'
+import type { GuestOrderAuth } from '../utils/guestOrderAuth'
 
 type GuestAuthInput = {
     email?: string
@@ -53,6 +54,12 @@ export const userOrderAPI = {
     }),
     list: (params?: any) => userApi.get('/orders', { params }),
     stats: (params?: any) => userApi.get('/orders/stats', { params }),
+    sendGuestClaimCode: (orderNo: string, { email, order_password }: GuestOrderAuth, authToken: string) =>
+        userApi.post(`/orders/${encodeURIComponent(orderNo)}/claim-guest/code`, { email, order_password },
+            { authToken, sensitiveBody: true, silentBusinessError: true }),
+    claimGuest: (orderNo: string, { email, order_password }: GuestOrderAuth, authToken: string, code?: string) =>
+        userApi.post(`/orders/${encodeURIComponent(orderNo)}/claim-guest`, { email, order_password, code },
+            { authToken, sensitiveBody: true, silentBusinessError: true }),
     detail: (orderNo: string, options?: any) => userApi.get(`/orders/${encodeURIComponent(orderNo)}`, options),
     directStatus: (orderNo: string) => userApi.get(`/orders/${encodeURIComponent(orderNo)}/direct-status`, { silentBusinessError: true }),
     authorizeDirect: (orderNo: string, session: string) => userApi.post(`/orders/${encodeURIComponent(orderNo)}/direct-authorize`, { session }, { sensitiveBody: true, silentBusinessError: true }),

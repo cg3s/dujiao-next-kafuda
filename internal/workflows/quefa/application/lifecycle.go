@@ -194,6 +194,7 @@ func ApplyPlatformCollectRefunded(orderStore ordercontract.Store, walletSvc *wal
 			return orderapp.ErrOrderStatusInvalid
 		}
 
+		buyerID := parent.PurchaseUserID()
 		// Refund online portion via manual/external refund record (deduplicated by refundRef).
 		onlineRefund := parent.OnlinePaidAmount.Decimal.Round(2)
 		if onlineRefund.LessThanOrEqual(decimal.Zero) {
@@ -205,7 +206,7 @@ func ApplyPlatformCollectRefunded(orderStore ordercontract.Store, walletSvc *wal
 		}
 		if onlineRefund.GreaterThan(decimal.Zero) {
 			if err := orders.CreateRefundRecord(&orderdomain.OrderRefundRecord{
-				UserID:     parent.UserID,
+				UserID:     buyerID,
 				GuestEmail: parent.GuestEmail,
 				OrderID:    parent.ID,
 				Type:       constants.OrderRefundTypeManual,
@@ -221,10 +222,10 @@ func ApplyPlatformCollectRefunded(orderStore ordercontract.Store, walletSvc *wal
 
 		// Refund mixed-payment wallet allocation back to member wallet if present.
 		walletRefund := parent.WalletPaidAmount.Decimal.Round(2)
-		if walletRefund.GreaterThan(decimal.Zero) && parent.UserID > 0 && walletSvc != nil {
+		if walletRefund.GreaterThan(decimal.Zero) && buyerID > 0 && walletSvc != nil {
 			orderID := parent.ID
 			if _, _, err := walletSvc.CreditInTransaction(tx.Wallets(), walletcontract.CreditInput{
-				UserID:    parent.UserID,
+				UserID:    buyerID,
 				Amount:    money.FromDecimal(walletRefund),
 				Currency:  parent.Currency,
 				Type:      constants.WalletTxnTypeOrderRefund,
@@ -235,7 +236,7 @@ func ApplyPlatformCollectRefunded(orderStore ordercontract.Store, walletSvc *wal
 				return err
 			}
 			if err := orders.CreateRefundRecord(&orderdomain.OrderRefundRecord{
-				UserID:     parent.UserID,
+				UserID:     buyerID,
 				GuestEmail: parent.GuestEmail,
 				OrderID:    parent.ID,
 				Type:       constants.OrderRefundTypeWallet,
@@ -264,8 +265,8 @@ func ApplyPlatformCollectRefunded(orderStore ordercontract.Store, walletSvc *wal
 		}); err != nil {
 			return err
 		}
-		if parent.UserID > 0 {
-			_ = orders.ApplyOrderRefund(parent.UserID, refundedTotal.Decimal)
+		if buyerID > 0 {
+			_ = orders.ApplyOrderRefund(buyerID, refundedTotal.Decimal)
 		}
 		return nil
 	})

@@ -23,6 +23,8 @@ import (
 // Store 是订单应用层所需的完整持久化端口。
 // 事务通过 WithinTransaction 暴露模块端口，不向应用层泄漏 ORM 连接。
 type Store interface {
+	ClaimGuestOrder(orderNo, email, password, targetEmail string, userID uint, scope TenantScope) error
+	ClaimVerifiedGuestOrders(email string, userID uint, scope TenantScope) (int, error)
 	Create(order *orderdomain.Order, items []orderdomain.OrderItem) error
 	GetByID(id uint) (*orderdomain.Order, error)
 	GetByIDs(ids []uint) ([]orderdomain.Order, error)

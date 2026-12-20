@@ -32,6 +32,17 @@ func TestBuyerOrderUsesProviderNeutralFulfillmentType(t *testing.T) {
 	}
 }
 
+func TestClaimedOrderOmitsGuestContact(t *testing.T) {
+	now := time.Now()
+	child := orderdomain.Order{UserID: 1, GuestEmail: "guest@example.test", GuestLocale: "zh-CN", GuestClaimedAt: &now}
+	parent := child
+	parent.Children = []orderdomain.Order{child}
+	detail := NewOrderDetail(&parent)
+	if detail.GuestEmail != "" || detail.GuestLocale != "" || detail.Children[0].GuestEmail != "" || detail.Children[0].GuestLocale != "" {
+		t.Fatal("a linked order must not expose the original guest contact")
+	}
+}
+
 func TestOrderDetailOmitsSensitiveFields(t *testing.T) {
 	now := time.Now()
 	couponID := uint(10)

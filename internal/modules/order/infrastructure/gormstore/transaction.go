@@ -163,5 +163,5 @@ func (s *Store) BindTx(tx *gorm.DB) ordercontract.Store {
 	if tx == nil {
 		return s
 	}
-	return &Store{db: tx, guestCredentialSecret: s.guestCredentialSecret}
+	return &Store{db: tx, guestCredentialSecret: s.guestCredentialSecret, claimTickets: s.claimTickets}
 }

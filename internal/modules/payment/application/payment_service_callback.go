@@ -455,13 +455,14 @@ func (s *PaymentService) creditUnderpaidToWallet(
 		"covered_amount", coveredAmount.String(),
 		"required_amount", requiredAmount.String(),
 	)
-	if s.walletSvc == nil || order.UserID == 0 || !coveredAmount.IsPositive() {
-		log.Warnw("payment_callback_underpaid_credit_skipped", "user_id", order.UserID)
+	buyerID := order.PurchaseUserID()
+	if s.walletSvc == nil || buyerID == 0 || !coveredAmount.IsPositive() {
+		log.Warnw("payment_callback_underpaid_credit_skipped", "user_id", buyerID)
 		return nil
 	}
 	orderID := order.ID
 	if _, _, err := s.walletSvc.CreditInTransaction(tx.Wallets(), walletcontract.CreditInput{
-		UserID:    order.UserID,
+		UserID:    buyerID,
 		Amount:    money.FromDecimal(coveredAmount),
 		Currency:  order.Currency,
 		Type:      constants.WalletTxnTypeOrderUnderpaidCredit,
@@ -469,10 +470,10 @@ func (s *PaymentService) creditUnderpaidToWallet(
 		Remark:    "支付金额不足以完成订单，款项已转入余额",
 		OrderID:   &orderID,
 	}); err != nil {
-		log.Errorw("payment_callback_underpaid_credit_failed", "user_id", order.UserID, "error", err)
+		log.Errorw("payment_callback_underpaid_credit_failed", "user_id", buyerID, "error", err)
 		return err
 	}
-	log.Warnw("payment_callback_underpaid_credited_to_wallet", "user_id", order.UserID)
+	log.Warnw("payment_callback_underpaid_credited_to_wallet", "user_id", buyerID)
 	return nil
 }
 

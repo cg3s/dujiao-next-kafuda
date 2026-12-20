@@ -16,6 +16,7 @@ import (
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
 	orderriskdomain "github.com/dujiao-next/internal/modules/orderrisk/domain"
 	"github.com/dujiao-next/internal/persistence/gormutil"
+	"github.com/dujiao-next/internal/telegramidentity"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -25,6 +26,7 @@ import (
 type Store struct {
 	db                    *gorm.DB
 	guestCredentialSecret []byte
+	claimTickets          func(*gorm.DB, uint, uint) error
 }
 
 var _ ordercontract.Store = (*Store)(nil)
@@ -70,6 +72,127 @@ func (r *Store) Create(order *orderdomain.Order, items []orderdomain.OrderItem) 
 		}
 	}
 	return nil
+}
+
+// WithGuestTicketClaim 在应用装配时注入同一事务内的工单归属更新。
+func (r *Store) WithGuestTicketClaim(fn func(*gorm.DB, uint, uint) error) *Store {
+	r.claimTickets = fn
+	return r
+}
+
+func (r *Store) ClaimGuestOrder(orderNo, email, password, targetEmail string, userID uint, scope ordercontract.TenantScope) error {
+	if password == "" {
+		return ordercontract.ErrGuestClaimRejected
+	}
+	return r.claimGuestOrder(orderNo, email, targetEmail, userID, scope, []byte(r.hashGuestCredential(email, password)))
+}
+
+// ClaimVerifiedGuestOrders 只由服务端在本次注册已验证该邮箱后调用。
+// 分批读取，逐单事务，避免一笔异常历史订单阻塞其余订单。
+func (r *Store) ClaimVerifiedGuestOrders(email string, userID uint, scope ordercontract.TenantScope) (int, error) {
+	var cursor uint
+	var count int
+	var firstErr error
+	for {
+		var rows []orderdomain.Order
+		err := applyTenantScope(r.db.Model(&orderdomain.Order{}), scope).
+			Select("id", "order_no").Where("id > ? AND guest_email = ? AND user_id = 0 AND parent_id IS NULL AND deleted_at IS NULL AND paid_at IS NOT NULL AND guest_claimed_at IS NULL", cursor, email).
+			Order("id ASC").Limit(100).Find(&rows).Error
+		if err != nil {
+			return count, err
+		}
+		for _, row := range rows {
+			cursor = row.ID
+			err := r.claimGuestOrder(row.OrderNo, email, email, userID, scope, nil)
+			if err == nil {
+				count++
+			} else if firstErr == nil && !errors.Is(err, ordercontract.ErrGuestClaimStatus) && !errors.Is(err, ordercontract.ErrGuestClaimRejected) {
+				firstErr = err
+			}
+		}
+		if len(rows) < 100 {
+			return count, firstErr
+		}
+	}
+}
+
+func (r *Store) claimGuestOrder(orderNo, email, targetEmail string, userID uint, scope ordercontract.TenantScope, expected []byte) error {
+	if userID == 0 || email == "" || targetEmail == "" || telegramidentity.IsPlaceholderEmail(email) || telegramidentity.IsPlaceholderEmail(targetEmail) {
+		return ordercontract.ErrGuestClaimRejected
+	}
+	return r.db.Transaction(func(tx *gorm.DB) error {
+		lock := clause.Locking{Strength: "UPDATE"}
+		var parent orderdomain.Order
+		err := applyTenantScope(tx.Clauses(lock), scope).
+			Where("order_no = ? AND parent_id IS NULL AND deleted_at IS NULL AND user_id = 0", orderNo).
+			Take(&parent).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return ordercontract.ErrGuestClaimRejected
+		}
+		if err != nil {
+			return err
+		}
+		if len(expected) == 0 {
+			// 仅注册流程完成邮箱验证后允许免查单密码，子单仍须与主单的凭据一致。
+			if targetEmail != email || !isGuestCredentialHash(parent.GuestPassword) {
+				return ordercontract.ErrGuestClaimRejected
+			}
+			expected = []byte(parent.GuestPassword)
+		}
+		matches := func(o *orderdomain.Order) bool {
+			return o.UserID == 0 && o.GuestClaimedAt == nil && o.GuestEmail == email &&
+				hmac.Equal([]byte(o.GuestPassword), expected)
+		}
+		if !matches(&parent) {
+			return ordercontract.ErrGuestClaimRejected
+		}
+		var member userdomain.User
+		err = tx.Clauses(lock).Select("id", "email", "email_verified_at", "status").
+			Where("id = ? AND deleted_at IS NULL", userID).Take(&member).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return ordercontract.ErrGuestClaimRejected
+		}
+		if err != nil {
+			return err
+		}
+		if member.Status != constants.UserStatusActive || member.EmailVerifiedAt == nil ||
+			strings.ToLower(strings.TrimSpace(member.Email)) != targetEmail {
+			return ordercontract.ErrGuestClaimRejected
+		}
+		if !parent.CanClaimGuestOrder() {
+			return ordercontract.ErrGuestClaimStatus
+		}
+		var children []orderdomain.Order
+		if err := tx.Clauses(lock).Where("parent_id = ? AND deleted_at IS NULL", parent.ID).
+			Order("id ASC").Find(&children).Error; err != nil {
+			return err
+		}
+		ids := []uint{parent.ID}
+		for i := range children {
+			child := &children[i]
+			if !matches(child) {
+				return ordercontract.ErrGuestClaimRejected
+			}
+			if child.Status == constants.OrderStatusRefundPending {
+				return ordercontract.ErrGuestClaimStatus
+			}
+			ids = append(ids, child.ID)
+		}
+		// 不触发支付、履约或会员奖励事件。保留购买时的邮箱与业务时间。
+		result := applyTenantScope(tx.Model(&orderdomain.Order{}), scope).
+			Where("id IN ? AND user_id = 0 AND guest_claimed_at IS NULL AND deleted_at IS NULL", ids).
+			UpdateColumns(map[string]any{"user_id": userID, "guest_password": "", "guest_claimed_at": time.Now().UTC()})
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected != int64(len(ids)) {
+			return ordercontract.ErrGuestClaimRejected
+		}
+		if scope.ResellerID == nil && r.claimTickets != nil {
+			return r.claimTickets(tx, parent.ID, userID)
+		}
+		return nil
+	})
 }
 
 func (r *Store) hashGuestCredential(email, password string) string {

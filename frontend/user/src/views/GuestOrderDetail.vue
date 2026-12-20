@@ -64,6 +64,7 @@
             />
           </template>
         </OrderDetailOverview>
+        <GuestOrderClaim :key="order.order_no" :order="order" :guest-auth="auth" />
         <OrderReviews :order="order" :guest-auth="auth"
           :support="ticketAction?.available ? ticketAction.start : undefined" />
 
@@ -99,6 +100,7 @@
 
 <script setup lang="ts">
 import { useTemplateRef } from 'vue'
+import GuestOrderClaim from '@/components/GuestOrderClaim.vue'
 import OrderReviews from '@/components/review/OrderReviews.vue'
 import OrderRefundAction from '@/components/OrderRefundAction.vue'
 import OrderTicketAction from '@/components/ticket/OrderTicketAction.vue'

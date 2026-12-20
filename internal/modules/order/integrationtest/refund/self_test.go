@@ -11,8 +11,10 @@ import (
 	"time"
 
 	"github.com/dujiao-next/internal/constants"
+	userdomain "github.com/dujiao-next/internal/modules/identity/user/domain"
 	. "github.com/dujiao-next/internal/modules/order/application/refund"
 	d "github.com/dujiao-next/internal/modules/order/domain"
+	orderstore "github.com/dujiao-next/internal/modules/order/infrastructure/gormstore"
 	risk "github.com/dujiao-next/internal/modules/orderrisk/domain"
 	pay "github.com/dujiao-next/internal/modules/payment/contract"
 	pd "github.com/dujiao-next/internal/modules/payment/domain"
@@ -21,6 +23,7 @@ import (
 	qd "github.com/dujiao-next/internal/modules/quefa/domain"
 	wd "github.com/dujiao-next/internal/modules/wallet/domain"
 	"github.com/dujiao-next/internal/shared/money"
+	quefaworkflow "github.com/dujiao-next/internal/workflows/quefa/application"
 	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
 )
@@ -130,6 +133,67 @@ func TestSelfRefundConcurrentClaim(t *testing.T) {
 		}
 	}
 }
+func TestClaimedGuestRefundKeepsOriginalBuyer(t *testing.T) {
+	for _, mode := range []string{"self", "quefa"} {
+		t.Run(mode, func(t *testing.T) {
+			s, db, o := setupClaim(t, 0, mode == "quefa")
+			check := func(err error) {
+				t.Helper()
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			user := userdomain.User{Email: "member@example.com", TotalSpent: money.FromDecimal(decimal.NewFromInt(250))}
+			check(db.Create(&user).Error)
+			check(db.Model(&d.Order{}).Where("id = ? OR parent_id = ?", o.ID, o.ID).
+				Updates(map[string]any{"user_id": user.ID, "guest_claimed_at": time.Now(), "guest_password": ""}).Error)
+			check(db.First(o, o.ID).Error)
+			if mode == "quefa" {
+				var rec qd.Order
+				check(db.Where("parent_order_id = ?", o.ID).First(&rec).Error)
+				store := orderstore.New(db, "test-guest-credential-secret-with-32-bytes")
+				check(quefaworkflow.ApplyPlatformCollectRefunded(store, walletServiceForTest(db), &rec, "receipt"))
+			} else {
+				s.Upstream = upstreamFunc(func(q.RefundInput) (q.RefundResult, error) {
+					return q.RefundResult{Receipt: "procurement", State: "succeeded"}, nil
+				})
+				policy, err := s.Policy()
+				check(err)
+				policy.Guest = false
+				check(s.SavePolicy(policy))
+				if _, err := s.Buyer(t.Context(), o, nil); !errors.Is(err, ErrSelfRefund) {
+					t.Fatalf("bypassed guest refund policy: %v", err)
+				}
+				policy.Guest, policy.Member = true, false
+				check(s.SavePolicy(policy))
+				view, err := s.Buyer(t.Context(), o, nil)
+				check(err)
+				if len(view.Methods) != 1 || view.Methods[0] != d.RefundOriginal {
+					t.Fatalf("claimed guest refund options: %v", view.Methods)
+				}
+				view, err = s.Buyer(t.Context(), o, &BuyerInput{Method: d.RefundOriginal, Reason: "delay"})
+				check(err)
+				var request d.SelfRefund
+				check(db.Where("order_id = ?", o.ID).First(&request).Error)
+				if request.Owner != fmt.Sprintf("%x", sha256.Sum256([]byte("guest:"+o.GuestEmail))) {
+					t.Fatal("guest refund quota changed after claim")
+				}
+				check(s.Decide(t.Context(), o.ID, 1, Decision{Number: view.Number, Action: "confirm", Receipt: "paid"}))
+				result, err := s.Buyer(t.Context(), o, nil)
+				if err != nil || result.Status != d.RefundSucceeded || result.Number != view.Number {
+					t.Fatalf("claimed order refund history: %+v error=%v", result, err)
+				}
+			}
+			check(db.First(&user, user.ID).Error)
+			var record d.OrderRefundRecord
+			check(db.Where("order_id = ?", o.ID).First(&record).Error)
+			if user.TotalSpent.String() != "250.00" || record.UserID != 0 || record.GuestEmail != o.GuestEmail {
+				t.Fatalf("incorrect refund identity: spent=%s record=%+v", user.TotalSpent, record)
+			}
+		})
+	}
+}
+
 func TestSelfRefundGuestPendingAndReplay(t *testing.T) {
 	s, db, o := setupClaim(t, 0, true)
 	var number string

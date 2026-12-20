@@ -81,7 +81,7 @@ func lockPair(tx pay.Transaction, id uint) (*claim, error) {
 	if err != nil {
 		return nil, err
 	}
-	if o == nil || o.ParentID != nil || o.ResellerID != nil || len(o.Children) != 1 || o.PaidAt == nil || !o.TotalAmount.IsPositive() || !o.RefundedAmount.IsZero() || o.InvoiceStatus == constants.OrderInvoiceStatusIssued || (o.UserID == 0 && strings.TrimSpace(o.GuestEmail) == "") {
+	if o == nil || o.ParentID != nil || o.ResellerID != nil || len(o.Children) != 1 || o.PaidAt == nil || !o.TotalAmount.IsPositive() || !o.RefundedAmount.IsZero() || o.InvoiceStatus == constants.OrderInvoiceStatusIssued || (o.PurchaseUserID() == 0 && strings.TrimSpace(o.GuestEmail) == "") {
 		return nil, ErrSelfRefund
 	}
 	child, err := tx.Orders().GetByIDForUpdateWithChildren(o.Children[0].ID)
@@ -112,7 +112,7 @@ func lockPair(tx pay.Transaction, id uint) (*claim, error) {
 // surcharge. A second capture, exception or currency mismatch requires support.
 func (c *claim) payment(tx pay.Transaction) error {
 	o := c.order
-	if o.WalletPaidAmount.IsNegative() || o.OnlinePaidAmount.IsNegative() || o.Currency == "" || !o.TotalAmount.Equal(o.WalletPaidAmount.Add(o.OnlinePaidAmount.Decimal)) || o.UserID == 0 && !o.WalletPaidAmount.IsZero() {
+	if o.WalletPaidAmount.IsNegative() || o.OnlinePaidAmount.IsNegative() || o.Currency == "" || !o.TotalAmount.Equal(o.WalletPaidAmount.Add(o.OnlinePaidAmount.Decimal)) || o.PurchaseUserID() == 0 && !o.WalletPaidAmount.IsZero() {
 		return ErrSelfRefund
 	}
 	rows, err := tx.Payments().ListByOrderID(o.ID)
@@ -253,8 +253,7 @@ func (s *SelfService) Buyer(ctx context.Context, authenticated *d.Order, input *
 	if err != nil {
 		return BuyerView{}, err
 	}
-	guest := authenticated.UserID == 0
-	if !policy.Enabled || guest && !policy.Guest || !guest && !policy.Member {
+	if !policy.Enabled {
 		return BuyerView{}, ErrSelfRefund
 	}
 	if input != nil {
@@ -275,6 +274,11 @@ func (s *SelfService) Buyer(ctx context.Context, authenticated *d.Order, input *
 			return err
 		}
 		o := c.order
+		// 认领后按当前账号鉴权，退款方式和每日限额仍按原购买身份计算。
+		guest := o.PurchaseUserID() == 0
+		if guest && !policy.Guest || !guest && !policy.Member {
+			return ErrSelfRefund
+		}
 		now := time.Now().UTC()
 		if o.UserID != authenticated.UserID || o.OrderNo != authenticated.OrderNo || guest && !strings.EqualFold(o.GuestEmail, authenticated.GuestEmail) || o.Status != constants.OrderStatusPaid && o.Status != constants.OrderStatusFulfilling || settings.IsOrderRefundWindowExpired(o.CreatedAt, o.PaidAt, cfg.MaxRefundDays, now) {
 			return ErrSelfRefund

@@ -16,13 +16,16 @@ import (
 	fulfillment "github.com/dujiao-next/internal/modules/fulfillment/domain"
 	admin "github.com/dujiao-next/internal/modules/identity/admin/domain"
 	adminstore "github.com/dujiao-next/internal/modules/identity/admin/infrastructure/gormstore"
+	user "github.com/dujiao-next/internal/modules/identity/user/domain"
 	userstore "github.com/dujiao-next/internal/modules/identity/user/infrastructure/gormstore"
+	ordercontract "github.com/dujiao-next/internal/modules/order/contract"
 	order "github.com/dujiao-next/internal/modules/order/domain"
 	orderstore "github.com/dujiao-next/internal/modules/order/infrastructure/gormstore"
 	settingsstore "github.com/dujiao-next/internal/modules/settings/infrastructure/gormstore"
 	app "github.com/dujiao-next/internal/modules/ticket/application"
 	"github.com/dujiao-next/internal/modules/ticket/contract"
 	d "github.com/dujiao-next/internal/modules/ticket/domain"
+	ticketstore "github.com/dujiao-next/internal/modules/ticket/infrastructure/gormstore"
 	tickethttp "github.com/dujiao-next/internal/modules/ticket/transport/http"
 	"github.com/dujiao-next/internal/shared/jsonmap"
 	"github.com/dujiao-next/internal/shared/mailbrand"
@@ -213,6 +216,115 @@ func TestGuestLifecycle(t *testing.T) {
 	var o order.Order
 	require.NoError(t, db.First(&o, 1).Error)
 	require.Equal(t, "pending_payment", o.Status)
+}
+
+func prepareGuestClaim(t *testing.T, db *gorm.DB) *orderstore.Store {
+	t.Helper()
+	verified := time.Now().UTC()
+	require.NoError(t, db.AutoMigrate(&user.User{}))
+	require.NoError(t, db.Create(&user.User{ID: 9, Email: guest("GUEST-1").Email, EmailVerifiedAt: &verified}).Error)
+	require.NoError(t, db.Model(&order.Order{}).Where("id = ? OR parent_id = ?", 1, 1).
+		UpdateColumns(map[string]any{"status": constants.OrderStatusPaid, "paid_at": verified}).Error)
+	return orderstore.New(db, "test-order-secret").WithGuestTicketClaim(ticketstore.ClaimGuestOrder)
+}
+
+func claimFirstOrder(store *orderstore.Store) error {
+	buyer := guest("GUEST-1")
+	return store.ClaimGuestOrder(buyer.OrderNo, buyer.Email, buyer.Password, buyer.Email, 9, ordercontract.TenantScope{})
+}
+
+func TestGuestClaimPreservesTicketAndReadScope(t *testing.T) {
+	db, m, mail := setup(t)
+	orders := prepareGuestClaim(t, db)
+	s := m.Service
+	enable(t, s)
+	buyer := guest("GUEST-CHILD")
+	cmd := createCommand()
+	cmd.TargetType, cmd.TargetID, cmd.Category = "item", 33, "direct"
+	result, err := s.Execute(buyer, app.Ref{}, "create", cmd)
+	require.NoError(t, err)
+	ref := app.Ref{No: result.TicketNo}
+	other, err := s.Execute(guest("GUEST-2"), app.Ref{}, "create", createCommand())
+	require.NoError(t, err)
+	staff := app.Actor{AdminID: 1}
+	var ticketRow d.Ticket
+	require.NoError(t, db.Where("ticket_no = ?", ref.No).First(&ticketRow).Error)
+	staffRef := app.Ref{ID: ticketRow.ID}
+	for _, op := range []struct {
+		name string
+		cmd  app.Command
+	}{
+		{"claim", app.Command{RequestID: "staff-claim", Version: 1}},
+		{"notes", app.Command{RequestID: "staff-note", Version: 2, Body: "private note"}},
+		{"messages", app.Command{RequestID: "staff-message", Version: 3, Action: "waiting_customer", Body: "Checking payment"}},
+	} {
+		_, err = s.Execute(staff, staffRef, op.name, op.cmd)
+		require.NoError(t, err)
+	}
+	require.NoError(t, s.MarkRead(buyer, ref, 2))
+	rollback := errors.New("abort claim")
+	orders.WithGuestTicketClaim(func(tx *gorm.DB, orderID, userID uint) error {
+		if err := ticketstore.ClaimGuestOrder(tx, orderID, userID); err != nil {
+			return err
+		}
+		return rollback
+	})
+	require.ErrorIs(t, claimFirstOrder(orders), rollback)
+	original, err := s.Detail(t.Context(), buyer, ref)
+	require.NoError(t, err)
+	require.False(t, original.Ticket.Unread)
+	require.NoError(t, claimFirstOrder(orders.WithGuestTicketClaim(ticketstore.ClaimGuestOrder)))
+	require.NoError(t, s.Deliver(t.Context()))
+	require.Equal(t, 1, mail.calls)
+	require.Contains(t, mail.body, "/me/tickets?ticket_no="+ref.No)
+	require.NotContains(t, mail.body, "/guest/orders")
+	member := app.Actor{UserID: 9}
+	detail, err := s.Detail(t.Context(), member, ref)
+	require.NoError(t, err)
+	require.Equal(t, original.Messages, detail.Messages)
+	require.False(t, detail.Ticket.Unread)
+	require.Nil(t, detail.StaffDetail)
+	require.Equal(t, "GUEST-1", detail.Order.No)
+	for _, a := range []app.Actor{buyer, guest("GUEST-1"), {UserID: 8}} {
+		_, err = s.Detail(t.Context(), a, ref)
+		require.ErrorIs(t, err, app.ErrMissing)
+	}
+	_, err = s.Detail(t.Context(), member, app.Ref{No: other.TicketNo})
+	require.ErrorIs(t, err, app.ErrMissing)
+	_, err = s.Detail(t.Context(), guest("GUEST-2"), app.Ref{No: other.TicketNo})
+	require.NoError(t, err)
+	info, err := s.Detail(t.Context(), staff, staffRef)
+	require.NoError(t, err)
+	require.Len(t, info.Notes, 1)
+	require.Zero(t, info.Messages[0].ActorID)
+	require.Equal(t, member.UserID, info.Ticket.UserID)
+	require.ErrorIs(t, s.Store.MarkRead(info.Ticket.ID, d.RoleUser, 0, 2), contract.ErrConflict)
+	seq, err := s.Store.ReadSeq(info.Ticket.ID, d.RoleUser, 0)
+	require.NoError(t, err)
+	require.Zero(t, seq)
+	_, err = s.Execute(member, ref, "messages", app.Command{Version: detail.Ticket.Version, RequestID: "member-reply", Body: "Payment completed"})
+	require.NoError(t, err)
+}
+
+func TestGuestCreateLosesRaceToClaim(t *testing.T) {
+	db, m, _ := setup(t)
+	orders := prepareGuestClaim(t, db)
+	s := m.Service
+	enable(t, s)
+	// Inject a successful claim between password verification and the writer.
+	resolve := s.Order
+	s.Order = func(a app.Actor) (*app.Order, error) {
+		o, err := resolve(a)
+		require.NoError(t, err)
+		require.NotNil(t, o)
+		require.NoError(t, claimFirstOrder(orders))
+		return o, nil
+	}
+	_, err := s.Execute(guest("GUEST-1"), app.Ref{}, "create", createCommand())
+	require.ErrorIs(t, err, contract.ErrConflict)
+	var total int64
+	require.NoError(t, db.Model(&d.Ticket{}).Count(&total).Error)
+	require.Zero(t, total)
 }
 
 func TestAccessTargetAndContent(t *testing.T) {

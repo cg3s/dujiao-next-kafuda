@@ -2669,6 +2669,29 @@
       "searchFailed": "Search failed, please check info"
     }
   },
+  "guestClaim": {
+    "title": "Link a guest order",
+    "link": "Add to My orders",
+    "signInHint": "Sign in to link this order. If your account uses a different email, you’ll need to verify the original checkout email.",
+    "signedInHint": "Once linked, you can view this order in My orders without a lookup password.",
+    "notice": "Only paid orders with no pending refund can be linked. Once linked, use My orders instead of guest lookup. Future order notifications will go to your account email.",
+    "account": "Account",
+    "orderNoHint": "Enter the guest order number",
+    "passwordHint": "Enter the lookup password you set at checkout",
+    "unverified": "Verify your account email in Security, then return to link the order.",
+    "confirm": "Confirm link",
+    "linking": "Linking…",
+    "success": "Order linked. You can find it in My orders.",
+    "sessionChanged": "Your session changed. Refresh the page and try again.",
+    "failed": "Unable to link the order. Check the order number, checkout email, lookup password and order status.",
+    "tryLater": "Too many attempts. Please try again later.",
+    "registerHint": "Register and verify your checkout email to automatically link all eligible paid guest orders for that address. Already registered? Sign in to link an order.",
+    "email": "Original checkout email",
+    "codeHint": "Your account uses a different email. Verify the original checkout email {email}.",
+    "codeSent": "A code was sent to the original checkout email {email}.",
+    "sending": "Sending…",
+    "autoLinkNotice": "When you register and verify your email, eligible paid guest orders for that address on this site will move to My orders. Guest lookup will no longer work for those orders."
+  },
   "guestOrderDetail": {
     "title": "Guest Order Detail",
     "subtitle": "Check order status and fulfillment",

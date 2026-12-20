@@ -1,5 +1,12 @@
 import { GOOGLE_REDIRECT_API_PATHS } from './googleRedirect.ts'
 import { buildMemberPaymentResumePath } from './paymentResumePolicy.ts'
+import { teamRedirect } from './groupBuyLink.ts'
+import { guestOrderReturnPath } from './guestOrderClaim.ts'
+
+export function registrationRedirect(value: unknown) {
+  const redirect = guestOrderReturnPath(value)
+  return redirect ? { redirect } : teamRedirect(value)
+}
 
 const PUBLIC_AUTH_ENDPOINTS = new Set([
   '/auth/login',
@@ -26,6 +33,6 @@ export const shouldClearExpiredUserAuth = (path: string, requestToken: string | 
 
 export const resolveAuthFailureLoginPath = (pathname: string, search: string): string | null => {
   if (/^\/auth\/login\/?$/i.test(pathname)) return null
-  const resume = /^\/pay\/?$/i.test(pathname) ? buildMemberPaymentResumePath(search) : null
+  const resume = /^\/pay\/?$/i.test(pathname) ? buildMemberPaymentResumePath(search) : guestOrderReturnPath(pathname)
   return resume ? `/auth/login?${new URLSearchParams({ redirect: resume })}` : '/auth/login'
 }
