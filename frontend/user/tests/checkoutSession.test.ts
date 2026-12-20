@@ -532,6 +532,38 @@ test('storefront purchase flows use the correct product selection and browser se
     assert.ok(!(await render(OrdersPanel)).includes(title))
   })
 
+  await t.test('order inquiries and after-sales open dialogs while only the details buttons link to orders', async scenario => {
+    const { default: OrdersPanel } = await vite.ssrLoadModule('/src/views/personal/OrdersPanel.vue')
+    const { memberViewState } = await vite.ssrLoadModule('/src/utils/memberView.ts')
+    const router = createRouter({ history: createMemoryHistory(), routes: [
+      { path: '/me/orders', component: {} }, { path: '/products', component: {} }, { path: '/orders/:orderNo', component: {} },
+    ] })
+    await router.push('/me/orders')
+    Object.assign(globalThis, { localStorage: memoryStorage() })
+    localStorage.setItem('user_token', 'ticket-member')
+    const pinia = createPinia()
+    const render = () => renderToString(createSSRApp({ ...OrdersPanel, setup(props: unknown, context: unknown) {
+      useAppStore().config = { tickets: { mode: 'open', member_enabled: true } }
+      const state = OrdersPanel.setup(props, context)
+      state.orderLoading.value = false
+      state.orders.value = [{ order_no: 'DJ100', status: 'canceled' }, { order_no: 'DJ200', status: 'paid' }]
+      return state
+    } }).use(pinia).use(router).use(i18n).use(createHead()))
+    const html = await render()
+    const buttons = html.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) ?? []
+    for (const key of ['tickets.orderInquiry', 'tickets.create']) {
+      const button = buttons.find(item => item.includes(i18n.global.t(key)))
+      assert.match(button ?? '', /aria-haspopup="dialog"/)
+    }
+    assert.doesNotMatch(html, /open_ticket/)
+    assert.deepEqual(html.match(/href="\/orders\/[^"]+"/g), ['href="/orders/DJ100"', 'href="/orders/DJ200"'])
+    scenario.after(() => { memberViewState.value = 'off' })
+    memberViewState.value = 'active'
+    const readOnly = await render()
+    assert.ok(!readOnly.includes(i18n.global.t('tickets.orderInquiry')))
+    assert.ok(!readOnly.includes(i18n.global.t('tickets.create')))
+  })
+
   await t.test('guest binding verifies the original mailbox, clears stale codes and rejects account changes', async scenario => {
     const { useGuestOrderClaim } = await vite.ssrLoadModule('/src/composables/useGuestOrderClaim.ts') as typeof import('../src/composables/useGuestOrderClaim.ts')
     const { useUserAuthStore } = await vite.ssrLoadModule('/src/stores/userAuth.ts')

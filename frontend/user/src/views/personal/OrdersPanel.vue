@@ -125,11 +125,10 @@
                 {{ order.payment_review_pending ? t('payment.reviewPending') : statusLabel(order.status) }}
               </Badge>
               <OrderRefundAction compact :order="order" />
-              <Button v-if="tickets.canStart('order')" as-child size="sm" variant="outline"
+              <Button v-if="tickets.canStart('order')" type="button" size="sm" variant="outline"
+                aria-haspopup="dialog" @click="ticketOrder = order"
                 class="h-9 gap-1.5 rounded-full border-indigo-200 bg-indigo-50 font-semibold text-indigo-700 hover:bg-indigo-100 hover:text-indigo-800 dark:border-indigo-400/40 dark:bg-indigo-400/15 dark:text-indigo-200 dark:hover:bg-indigo-400/25 dark:hover:text-indigo-100">
-                <router-link :to="{ path: '/orders/' + encodeURIComponent(order.order_no), query: { open_ticket: '1' } }">
-                  <Headset aria-hidden="true" />{{ t(orderTicketLabels(order).action) }}
-                </router-link>
+                <Headset aria-hidden="true" />{{ t(orderTicketLabels(order).action) }}
               </Button>
               <Button as-child variant="outline" size="sm">
                 <router-link :to="`/orders/${order.order_no}`">{{ t('orders.viewDetails') }}</router-link>
@@ -142,6 +141,8 @@
         </div>
       </div>
 
+      <OrderTicketAction v-if="ticketOrder" :key="ticketOrder.order_no" :order="ticketOrder" dialog-only
+        @dismiss="ticketOrder = undefined" />
       <PaginationNav
         :current-page="orderPagination.page"
         :total-pages="orderPagination.total_page"
@@ -254,10 +255,12 @@
 <script setup lang="ts">
 import GuestOrderClaim from '@/components/GuestOrderClaim.vue'
 import OrderRefundAction from '@/components/OrderRefundAction.vue'
+import OrderTicketAction from '@/components/ticket/OrderTicketAction.vue'
 import TicketServiceAction from '@/components/ticket/TicketServiceAction.vue'
 import { useTicketStore } from '@/stores/ticket'
+import type { OrderDisplayData } from '@/utils/orderPresentation'
 import { orderTicketLabels } from '@/utils/ticket'
-import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowRight, ShoppingBag, Layers, Clock, CheckCircle2, Headset, Wallet } from 'lucide-vue-next'
 import { userOrderAPI } from '../../api'
@@ -277,7 +280,7 @@ import StatCard from '../../components/shared/StatCard.vue'
 
 const { t } = useI18n()
 const tickets = useTicketStore()
-
+const ticketOrder = shallowRef<OrderDisplayData>()
 
 // ========== Tab 状态 ==========
 const activeTab = ref<'product' | 'recharge'>('product')

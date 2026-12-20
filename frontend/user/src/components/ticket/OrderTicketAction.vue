@@ -18,14 +18,15 @@ import TicketList from './TicketList.vue'
 
 const TicketThread = defineAsyncComponent(() => import('./TicketThread.vue'))
 const TicketCreate = defineAsyncComponent(() => import('./TicketCreate.vue'))
-const props = defineProps<{ order: OrderDisplayData; guestAuth?: TicketScope['guest'] }>()
+const props = defineProps<{ order: OrderDisplayData; guestAuth?: TicketScope['guest']; dialogOnly?: boolean }>()
+const emit = defineEmits<{ dismiss: [] }>()
 const { t } = useI18n()
 const app = useAppStore()
 const auth = useUserAuthStore()
 const store = useTicketStore()
 const route = useRoute()
 const scope = { orderNo: props.order.order_no, guest: props.guestAuth }
-const active = computed(() => store.active && (!!scope.guest || auth.isAuthenticated))
+const active = computed(() => props.dialogOnly ? store.canStart('order') : store.active && (!!scope.guest || auth.isAuthenticated))
 const screen = ref<'list' | 'create' | 'thread'>()
 const ticketNo = ref('')
 const related = ref('')
@@ -33,12 +34,13 @@ const { data, page, error, loading, refresh } = useTicketList(scope, () => activ
 const readOnly = isMemberView()
 const canCreate = computed(() => !readOnly && data.value?.can_create && !!data.value.categories?.length)
 const labels = computed(() => orderTicketLabels(props.order))
-const title = computed(() => t(screen.value === 'create' ? labels.value.action : screen.value === 'list' ? 'tickets.history' : 'tickets.thread'))
+const title = computed(() => t(screen.value === 'thread' ? 'tickets.thread' : screen.value === 'list' ? 'tickets.history' : labels.value.action))
 
 function dismiss() {
   screen.value = undefined
   ticketNo.value = ''
   related.value = ''
+  emit('dismiss')
 }
 
 function create(previous = '') {
@@ -52,10 +54,9 @@ function open(no: string) {
 }
 
 function start() {
-  if (readOnly) {
-    if (data.value?.total) screen.value = 'list'
-  } else if (!data.value?.total) create()
-  else if (data.value.total === 1 && data.value.items[0]) open(data.value.items[0].ticket_no)
+  if (!data.value?.total) {
+    if (canCreate.value) create()
+  } else if (!readOnly && data.value.total === 1 && data.value.items[0]) open(data.value.items[0].ticket_no)
   else screen.value = 'list'
 }
 
@@ -63,7 +64,9 @@ defineExpose({ start, available: computed(() => active.value && (canCreate.value
 
 watch([() => auth.token, active], dismiss)
 watch(data, (result, previous) => {
-  if (!previous && result && canCreate.value && route.query.open_ticket === '1' && !scope.guest && !screen.value) {
+  if (previous || !result || screen.value) return
+  if (props.dialogOnly) return start()
+  if (canCreate.value && route.query.open_ticket === '1' && !scope.guest) {
     const prior = route.query.related
     if (typeof prior === 'string' && /^TK[A-Z0-9]{1,62}$/.test(prior)) create(prior)
     else if (!prior) start()
@@ -72,8 +75,8 @@ watch(data, (result, previous) => {
 </script>
 
 <template>
-  <template v-if="active && data">
-    <button v-if="canCreate || data.total" type="button" aria-haspopup="dialog"
+  <template v-if="active">
+    <button v-if="!dialogOnly && data && (canCreate || data.total)" type="button" aria-haspopup="dialog"
       class="group flex w-full items-center gap-2 rounded-2xl border border-indigo-200 bg-indigo-50/80 p-3 text-left transition-colors hover:border-indigo-400 hover:bg-indigo-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 sm:gap-3 sm:px-4 dark:border-indigo-400/30 dark:bg-indigo-400/10 dark:hover:border-indigo-400/60 dark:hover:bg-indigo-400/15"
       @click="start">
       <span class="grid shrink-0 place-items-center text-indigo-600 sm:size-10 sm:rounded-full sm:bg-indigo-100 dark:text-indigo-300 dark:sm:bg-indigo-400/15">
@@ -94,15 +97,18 @@ watch(data, (result, previous) => {
         <ChevronRight aria-hidden="true" class="size-4" />
       </span>
     </button>
-    <span v-else-if="app.config?.tickets?.mode === 'paused'" class="text-xs text-muted-foreground">
+    <span v-else-if="!dialogOnly && data && app.config?.tickets?.mode === 'paused'" class="text-xs text-muted-foreground">
       {{ t('tickets.paused') }} {{ hasContactChannels(app.config?.contact) ? t('tickets.useContact') : '' }}
     </span>
-    <TicketDialog v-if="screen" :title="title" :description="screen === 'thread' ? ticketNo : scope.orderNo"
-      :back="screen !== 'list' && (data.total > 1 || (screen === 'create' && data.total > 0))"
+    <TicketDialog v-if="dialogOnly || screen" :title="title" :description="screen === 'thread' ? ticketNo : scope.orderNo"
+      :back="!!data && screen !== 'list' && (data.total > 1 || (screen === 'create' && data.total > 0))"
       @back="screen = 'list'" @dismiss="dismiss">
-      <div v-if="screen === 'list'" class="overflow-y-auto px-4 sm:px-6">
+      <div v-if="!data || screen === 'list'" class="overflow-y-auto px-4 sm:px-6">
         <TicketList v-model:page="page" :data="data" :loading="loading" :error="error" @open="open" @refresh="refresh" />
       </div>
+      <p v-else-if="!screen" role="status" class="p-6 text-sm text-muted-foreground">
+        {{ t('tickets.center.unavailable') }} {{ hasContactChannels(app.config?.contact) ? t('tickets.useContact') : '' }}
+      </p>
       <TicketCreate v-else-if="screen === 'create'" :scope="scope" :order="order" :categories="data.categories"
         :targets="data.targets" :related="related" :hours="data.hours" :attachments-enabled="data.attachments_enabled"
         @open="open($event); refresh()" />
