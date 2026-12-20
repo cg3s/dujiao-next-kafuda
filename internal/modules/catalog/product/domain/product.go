@@ -55,6 +55,8 @@ type Product struct {
 
 	ChatGPTBilling *bool `gorm:"column:chatgpt_billing_enabled;not null;default:true" json:"chatgpt_billing_enabled"`
 
+	DeliveryUIModule string `gorm:"column:delivery_ui_module;type:varchar(48);not null;default:''" json:"delivery_ui_module"` // 空值跟随下单时的默认交付界面
+
 	// 关联
 	Category categorydomain.Category `gorm:"foreignKey:CategoryID" json:"category,omitempty"` // 分类信息
 	SKUs     []ProductSKU            `gorm:"foreignKey:ProductID" json:"skus,omitempty"`      // SKU 列表

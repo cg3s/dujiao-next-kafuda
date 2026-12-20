@@ -2508,6 +2508,31 @@ func TestGroupBuyCheckoutRollbackAndReplay(t *testing.T) {
 	}
 }
 
+func TestDirectCheckoutSnapshotsDeliveryUI(t *testing.T) {
+	for _, selection := range []string{"", productdomain.GPTStandardUI, "retired"} {
+		t.Run("selection_"+selection, func(t *testing.T) {
+			f := newDirectCheckoutFixture(t)
+			if err := f.db.Model(&f.product).Update("delivery_ui_module", selection).Error; err != nil {
+				t.Fatal(err)
+			}
+			order, err := orderapp.NewOrderService(f.options).CreateOrder(f.input)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := f.db.Model(&f.product).Update("delivery_ui_module", "").Error; err != nil {
+				t.Fatal(err)
+			}
+			var item orderdomain.OrderItem
+			if err := f.db.Where("order_id = ?", order.Children[0].ID).First(&item).Error; err != nil {
+				t.Fatal(err)
+			}
+			if item.SKUSnapshotJSON["delivery_ui_module"] != productdomain.GPTStandardUI {
+				t.Fatalf("expected standard delivery UI snapshot, got %v", item.SKUSnapshotJSON)
+			}
+		})
+	}
+}
+
 func TestCreateDirectCheckoutPersistsImmutableChildSnapshot(t *testing.T) {
 	for _, scenario := range []string{"plain", "coupon", "zero_cost", "estimated_channel_fee"} {
 		t.Run(scenario, func(t *testing.T) {

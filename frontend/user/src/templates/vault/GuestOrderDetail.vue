@@ -58,7 +58,7 @@
         <OrderRefundAction :guest-auth="auth" :key="'refund-' + order.order_no" :order="order" />
       </div>
 
-      <HostedRechargePanel
+      <component :is="deliveryPanel"
         v-if="rechargePanel"
         :key="rechargePanel.mode + '-' + rechargePanel.orderNo"
         v-bind="rechargePanel"
@@ -92,7 +92,6 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import OrderInvoiceDownload from '../../components/OrderInvoiceDownload.vue'
 import { Input } from '@/components/ui/input'
-import HostedRechargePanel from '../../components/HostedRechargePanel.vue'
 import VaultOrderBody from './components/VaultOrderBody.vue'
 import { useGuestOrderDetail } from '../../composables/useGuestOrderDetail'
 
@@ -101,7 +100,7 @@ const ticketAction = useTemplateRef<InstanceType<typeof OrderTicketAction>>('tic
 
 const {
   invoiceDownloading, handleDownloadInvoice,
-  order, rechargePanel, panelTier, chatGPTBilling,
+  order, rechargePanel, deliveryPanel, panelTier, chatGPTBilling,
   authError, auth, viewState, handleAuthSubmit, clearAuth,
   fulfillmentDownloading, handleDownloadFulfillment,
   statusLabel, statusVariant, formatDate, formatMoney,

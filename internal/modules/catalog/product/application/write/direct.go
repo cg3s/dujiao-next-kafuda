@@ -16,6 +16,20 @@ import (
 	"github.com/shopspring/decimal"
 )
 
+func deliveryUISelection(fulfillment, current string, requested *string) (string, error) {
+	if requested == nil {
+		// Preserve settings from older editors unless the new fulfillment is incompatible.
+		if productdomain.SupportsDeliveryUI(fulfillment, current) {
+			return current, nil
+		}
+		return "", nil
+	}
+	if *requested != "" && !productdomain.SupportsDeliveryUI(fulfillment, *requested) {
+		return "", productcontract.ErrFulfillmentInvalid
+	}
+	return *requested, nil
+}
+
 func validateDirectTypeChange(product *productdomain.Product, repositories TransactionRepositories) error {
 	if product.IsMapped {
 		return fmt.Errorf("%w: mapped product cannot change fulfillment type", productcontract.ErrFulfillmentInvalid)

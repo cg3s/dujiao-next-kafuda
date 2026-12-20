@@ -1,5 +1,6 @@
 import { computed, ref, type Ref } from 'vue'
 import { adminAssistOrderAPI, guestOrderAPI, userOrderAPI } from '../api'
+import { resolveDeliveryPanel } from '../components/recharge/registry'
 import type { GuestOrderAuth } from '../utils/guestOrderAuth'
 import { directStatusOrderNo, type DirectOrderStage, type DirectOrderStatus } from '../utils/directOrderStatus'
 import { hostedRechargeStatusOrderNo, type HostedRechargeStage, type HostedRechargeStatus } from '../utils/hostedRechargeStatus'
@@ -43,6 +44,12 @@ export function useOrderRechargePanel(order: Readonly<Ref<OrderDisplayData | nul
   const hostedRechargeRefresh = ref(0)
   const hostedRechargeUnavailable = ref(false)
 
+  const deliveryPanel = computed(() => {
+    const child = order.value?.children?.[0]
+    const item = child?.items?.[0] ?? order.value?.items?.[0]
+    return resolveDeliveryPanel(item?.sku_snapshot?.delivery_ui_module)
+  })
+
   const rechargePanel = computed(() => {
     if (!order.value || ['refund_pending', 'refunded'].includes(order.value.status)) return null
     const { order_no: orderNo } = order.value
@@ -76,7 +83,7 @@ export function useOrderRechargePanel(order: Readonly<Ref<OrderDisplayData | nul
   })
 
   return {
-    rechargePanel,
+    rechargePanel, deliveryPanel,
     directOrderNo, directStatus, directStatusRefresh, directStatusUnavailable,
     hostedRechargeOrderNo, hostedRechargeStatus, hostedRechargeRefresh, hostedRechargeUnavailable,
   }

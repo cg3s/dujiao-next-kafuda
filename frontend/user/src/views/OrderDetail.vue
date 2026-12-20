@@ -74,7 +74,7 @@
             <OrderRefundAction v-if="!adminAssist" :key="'refund-' + order.order_no" :order="order" />
           </template>
           <template #progress>
-            <HostedRechargePanel
+            <component :is="deliveryPanel"
               v-if="rechargePanel"
               :key="rechargePanel.mode + '-' + rechargePanel.orderNo"
               v-bind="rechargePanel"
@@ -133,7 +133,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import EmptyState from '../components/EmptyState.vue'
 import BreadcrumbNav from '../components/BreadcrumbNav.vue'
 import { useOrderDetail } from '../composables/useOrderDetail'
-import HostedRechargePanel from '../components/HostedRechargePanel.vue'
 
 const { t } = useI18n()
 const ticketAction = useTemplateRef<InstanceType<typeof OrderTicketAction>>('ticketAction')
@@ -143,6 +142,6 @@ const {
   formatDate, formatMoney, refundReasonText, showRefundRecordsCard, refundRecords,
   invoiceDownloading, handleDownloadInvoice,
   fulfillmentDownloading, handleDownloadFulfillment,
-  rechargePanel, panelTier, chatGPTBilling,
+  rechargePanel, deliveryPanel, panelTier, chatGPTBilling,
 } = useOrderDetail()
 </script>

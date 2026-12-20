@@ -22,6 +22,14 @@ brandLog?.(
 brandLog?.('%cGitHub → https://github.com/dujiao-next', 'color:#6e6e73;')
 
 async function start() {
+  // Embedded product-editor preview uses fixture data only. Skip router, auth and order startup.
+  const params = new URLSearchParams(window.location.search)
+  if (window.self !== window.top && params.has('delivery_ui_preview')) {
+    const { default: Preview } = await import('./components/recharge/DeliveryPreview.vue')
+    await setI18nLocale(params.get('locale') || 'zh-CN')
+    createApp(Preview, { params }).use(i18n).mount('#app')
+    return
+  }
   await initMemberView(API_PREFIX)
   if (!isMemberView()) {
     captureOrderSource()

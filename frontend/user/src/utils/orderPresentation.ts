@@ -11,7 +11,7 @@ import {
 
 export interface OrderDisplayItem {
   title?: Record<string, string>
-  sku_snapshot?: HostedRechargeSkuLike
+  sku_snapshot?: HostedRechargeSkuLike & { delivery_ui_module?: string }
   fulfillment_type: string
   quantity?: number
   tags?: string[]

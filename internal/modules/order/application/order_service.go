@@ -799,6 +799,10 @@ func (s *OrderService) createOrder(input orderCreateParams) (*orderdomain.Order,
 			if product == nil || !product.IsActive || productdomain.NormalizeFulfillmentType(product.FulfillmentType) != plan.Item.FulfillmentType {
 				return ErrProductNotAvailable
 			}
+			// Freeze the selected UI from the locked product, outside the SKU's provider metadata.
+			if module := productdomain.ResolveDeliveryUI(plan.Item.FulfillmentType, product.DeliveryUIModule); module != "" {
+				result.Plans[idx].Item.SKUSnapshotJSON["delivery_ui_module"] = module
+			}
 			if order.GroupBuy && pricing.ChannelID != 0 {
 				if allowed := productdomain.DecodePaymentChannelIDs(product.PaymentChannelIDs); len(allowed) > 0 && !slices.Contains(allowed, pricing.ChannelID) {
 					return groupbuy.ErrRequote

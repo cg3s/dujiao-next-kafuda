@@ -71,7 +71,6 @@ test('checkout invoice details and order invoice downloads', { timeout: 90_000 }
     order_no: 'ORDER-1', status: 'paid', children: [{ items: [{ fulfillment_type }] }],
   })
   await t.test('the shared panel preserves recharge steps, read-only access, renewal status and billing visibility', async () => {
-    const { default: Panel } = await vite.ssrLoadModule('/src/components/HostedRechargePanel.vue')
     const { memberViewState } = await vite.ssrLoadModule('/src/utils/memberView.ts')
     for (const direct of [true, false]) {
       const order = rechargeOrder(direct ? 'gpt_direct' : 'hosted_recharge')
@@ -81,7 +80,7 @@ test('checkout invoice details and order invoice downloads', { timeout: 90_000 }
       const render = (stage: string, chatgptBilling = false) => {
         status.value = { stage, updated_at: '2026-01-01T00:00:00Z', renewal_cancelled: false,
           can_submit_redemption: stage === 'waiting_submit' || stage === 'resubmit_required' }
-        return renderToString(createSSRApp(Panel, {
+        return renderToString(createSSRApp(state.deliveryPanel.value, {
           ...state.rechargePanel.value, tier: 'Plus', formatDate: String, chatgptBilling,
         }).use(createPinia()).use(i18n))
       }
@@ -126,6 +125,20 @@ test('checkout invoice details and order invoice downloads', { timeout: 90_000 }
         order.value.status = stateName
         assert.equal(state.rechargePanel.value, null)
       }
+    }
+  })
+
+  await t.test('the delivery preview renders only sample stages and disables interaction', async () => {
+    const { default: Preview } = await vite.ssrLoadModule('/src/components/recharge/DeliveryPreview.vue')
+    const render = (mode: string, stage: string, module = 'gpt_standard') => renderToString(createSSRApp(Preview, {
+      params: new URLSearchParams({ mode, stage, delivery_ui_preview: module }),
+    }).use(i18n))
+    for (const mode of ['hosted', 'direct']) {
+      const form = await render(mode, 'waiting_submit')
+      assert.match(form, /<fieldset[^>]*inert[^>]*disabled/)
+      assert.match(form, mode === 'direct' ? /sessionToken/ : /完整 Session JSON/)
+      assert.doesNotMatch(await render(mode, 'recharging'), /<textarea/)
+      assert.match(await render(mode, 'succeeded', '../unknown'), /success-banner/)
     }
   })
 

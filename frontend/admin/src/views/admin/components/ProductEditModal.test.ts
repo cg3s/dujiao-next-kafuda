@@ -269,6 +269,40 @@ it('keeps the SMS product binding stable when switching feature presets', async 
   expect(submitUpdate().route_path).toBe('/sms')
 })
 
+describe('ProductEditModal delivery interface', () => {
+  it.each([
+    [undefined, 'deliveryUIStandard', 'gpt_standard'],
+    ['gpt_standard', 'deliveryUIDefault', ''],
+  ])('previews the selected module and updates the product (saved %s)', async (saved, choice, expected) => {
+    const product = productResponse(1, 'PH')
+    Object.assign(product.data.data, { delivery_ui_module: saved })
+    api.getProduct.mockResolvedValue(product)
+    const context = mountModal()
+    context.productId = 1
+    context.open = true
+    await flushRequests()
+    const trigger = host.querySelector<HTMLButtonElement>('#delivery-ui-module')!
+    const enter = () => new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+    trigger.dispatchEvent(enter())
+    await flushRequests()
+    const option = [...document.querySelectorAll('[role="option"]')].find(el => el.textContent?.includes(String(choice)))
+    expect(option?.getAttribute('aria-selected')).not.toBe('true')
+    option!.dispatchEvent(enter())
+    await flushRequests()
+    host.querySelector<HTMLButtonElement>('[aria-controls="delivery-preview"]')!.click()
+    await nextTick()
+    const preview = () => new URL(host.querySelector<HTMLIFrameElement>('#delivery-preview iframe')!.src)
+    expect(preview().searchParams.get('delivery_ui_preview')).toBe('gpt_standard')
+    expect(preview().searchParams.get('mode')).toBe('direct')
+    expect(preview().searchParams.get('stage')).toBe('waiting_submit')
+    host.querySelectorAll<HTMLButtonElement>('#delivery-preview button')[2]!.click()
+    await nextTick()
+    expect(preview().searchParams.get('stage')).toBe('succeeded')
+    expect(api.updateProduct).not.toHaveBeenCalled()
+    expect(submitUpdate()).toMatchObject({ fulfillment_type: 'kafuda_gpt_direct', delivery_ui_module: expected })
+  })
+})
+
 describe('ProductEditModal electronic invoices', () => {
   it.each([undefined, false, true])('keeps the ChatGPT billing switch independent of invoices (saved %s)', async saved => {
     const product = productResponse(1, 'PH')
@@ -318,6 +352,7 @@ describe('ProductEditModal electronic invoices', () => {
     await flushRequests()
     expect(invoiceSwitch().getAttribute('aria-checked')).toBe('true')
     expect(host.querySelector('#chatgpt_billing_enabled')).toBeNull()
+    expect(host.querySelector('#delivery-ui-module')).toBeNull()
 
     const enter = () => new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
     host.querySelector('[role="combobox"]')!.dispatchEvent(enter())

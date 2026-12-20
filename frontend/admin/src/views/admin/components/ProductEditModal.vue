@@ -3,6 +3,8 @@ import { computed, ref, reactive, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { adminAPI, type KafudaCatalogOption, type QuefaCatalogProduct } from '@/api/admin'
 import { orbit } from '@/api/orbitcard'
+import DeliveryUISelector from './DeliveryUISelector.vue'
+import { gptDeliveryModules } from '../../../../../shared/deliveryUI'
 import { useAdminAuthStore } from '@/stores/auth'
 import type { AdminProduct, AdminCategory, AdminProductSKU, AdminPaymentChannel, LocalizedText } from '@/api/types'
 import MediaPicker from '@/components/admin/MediaPicker.vue'
@@ -301,6 +303,7 @@ const form = reactive({
   payment_channel_ids: [] as number[],
   invoice_enabled: true,
   chatgpt_billing_enabled: true,
+  delivery_ui_module: '',
   affiliate_mode: 'disabled' as AffiliateMode,
   affiliate_rate_percent: '' as number | '',
   is_active: true,
@@ -340,6 +343,7 @@ const productDraft = useFormDraft({
       const { title, slug, seo_meta, description, content, instructions, images, tags } = form
       return {
         title, slug, seo_meta, description, content, instructions, images, tags,
+        delivery_ui_module: form.delivery_ui_module,
         ...(!isEditing.value && { fulfillment_type: form.fulfillment_type, category_id: form.category_id }),
       }
     }
@@ -812,6 +816,7 @@ const resetForm = () => {
     payment_channel_ids: [],
     invoice_enabled: true,
     chatgpt_billing_enabled: true,
+    delivery_ui_module: '',
     affiliate_mode: 'disabled',
     affiliate_rate_percent: '',
     is_active: true,
@@ -874,6 +879,7 @@ const populateForm = (product: AdminProduct) => {
     payment_channel_ids: parsePaymentChannelIDs(product.payment_channel_ids),
     invoice_enabled: product.invoice_enabled ?? true,
     chatgpt_billing_enabled: product.chatgpt_billing_enabled ?? true,
+    delivery_ui_module: gptDeliveryModules.find(module => module.id === product.delivery_ui_module)?.id ?? '',
     affiliate_mode: resolveAffiliateMode(product.affiliate_rate_percent),
     affiliate_rate_percent: resolveAffiliateMode(product.affiliate_rate_percent) === 'custom' ? parseOptionalRate(product.affiliate_rate_percent) : '',
     is_active: product.is_active ?? true,
@@ -1424,6 +1430,7 @@ const handleSubmit = async () => {
       payment_channel_ids: form.payment_channel_ids.length > 0 ? form.payment_channel_ids : [],
       invoice_enabled: form.invoice_enabled,
       chatgpt_billing_enabled: isDirect.value || isQuefa.value ? form.chatgpt_billing_enabled : undefined,
+      delivery_ui_module: isDirect.value || isQuefa.value ? form.delivery_ui_module : undefined,
       affiliate_rate_percent: resolveAffiliateRateForSubmit(),
       is_active: isOrbitCard.value ? false : editingDirect && form.is_active === originalDirectProductActive ? undefined : form.is_active,
       sort_order: Number(form.sort_order) || 0,
@@ -1643,6 +1650,14 @@ watch(
             <p v-if="editingIsMapped" class="mt-1 text-xs text-indigo-600">{{ t('admin.products.mappedFulfillmentLocked') }}</p>
             <p v-else-if="isDirectTypeChangeWarning" class="mt-1 text-xs text-amber-600">{{ t('quefa.directTypeChangeNotice') }}</p>
           </div>
+
+          <DeliveryUISelector
+            v-if="!editingIsMapped && (isDirect || isQuefa)"
+            :key="form.fulfillment_type"
+            v-model="form.delivery_ui_module"
+            :hosted="isQuefa"
+            :billing="form.chatgpt_billing_enabled"
+          />
 
           <div v-if="!editingIsMapped && !isDirect && !isQuefa" class="col-span-1 md:col-span-2 rounded-lg border border-border bg-muted/20 p-3.5 space-y-2">
             <div class="flex flex-wrap items-center justify-between gap-2">

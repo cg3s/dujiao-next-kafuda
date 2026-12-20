@@ -618,6 +618,36 @@ func TestDirectProductCreateKeepsUnconfiguredVariantsDisabled(t *testing.T) {
 	}
 }
 
+func TestProductDeliveryUISelection(t *testing.T) {
+	svc, _ := newProductServiceForTest(t)
+	svc.Write.SetDirectCatalog(&directProductTestCatalog{options: []kafudacontract.SKUOption{
+		{SKUCode: kafudacontract.SKUCode("plus", "PH"), Plan: "plus", Country: "PH", Available: true},
+	}})
+	input := productwrite.CreateProductInput{
+		Slug: "delivery-ui", TitleJSON: jsonmap.JSON{"zh-CN": "Direct"}, FulfillmentType: constants.FulfillmentTypeManual,
+		DeliveryUIModule: new(productdomain.GPTStandardUI), PriceAmount: decimal.NewFromInt(100),
+	}
+	_, err := svc.Write.Create(input)
+	require.ErrorIs(t, err, productcontract.ErrFulfillmentInvalid)
+	input.FulfillmentType = constants.FulfillmentTypeKafudaGPT
+	input.KafudaPricing = &productdomain.DirectPricing{Percent: decimal.NewFromInt(10)}
+	created, err := svc.Write.Create(input)
+	require.NoError(t, err)
+	require.Equal(t, productdomain.GPTStandardUI, created.DeliveryUIModule)
+	id := fmt.Sprint(created.ID)
+	input.DeliveryUIModule = new("../unknown")
+	_, err = svc.Write.Update(id, input)
+	require.ErrorIs(t, err, productcontract.ErrFulfillmentInvalid)
+	input.DeliveryUIModule = nil
+	updated, err := svc.Write.Update(id, input)
+	require.NoError(t, err)
+	require.Equal(t, productdomain.GPTStandardUI, updated.DeliveryUIModule)
+	input.DeliveryUIModule = new("")
+	updated, err = svc.Write.Update(id, input)
+	require.NoError(t, err)
+	require.Empty(t, updated.DeliveryUIModule)
+}
+
 func TestDirectProductPersistsPricingAndSortSettings(t *testing.T) {
 	svc, _ := newProductServiceForTest(t)
 	svc.Write.SetDirectCatalog(&directProductTestCatalog{options: []kafudacontract.SKUOption{

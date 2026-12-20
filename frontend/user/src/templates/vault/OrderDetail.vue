@@ -57,7 +57,7 @@
         <OrderRefundAction v-if="!adminAssist" :key="'refund-' + order.order_no" :order="order" />
       </div>
 
-      <HostedRechargePanel
+      <component :is="deliveryPanel"
         v-if="rechargePanel"
         :key="rechargePanel.mode + '-' + rechargePanel.orderNo"
         v-bind="rechargePanel"
@@ -94,7 +94,6 @@ import { Button } from '@/components/ui/button'
 import OrderInvoiceDownload from '../../components/OrderInvoiceDownload.vue'
 import VaultOrderBody from './components/VaultOrderBody.vue'
 import { useOrderDetail } from '../../composables/useOrderDetail'
-import HostedRechargePanel from '../../components/HostedRechargePanel.vue'
 
 const { t } = useI18n()
 const ticketAction = useTemplateRef<InstanceType<typeof OrderTicketAction>>('ticketAction')
@@ -103,6 +102,6 @@ const {
   invoiceDownloading, handleDownloadInvoice,
   adminAssist, loading, order, orderOffline, orderLoadFailed, debouncedLoadOrder, cancelOrder, fulfillmentDownloading, handleDownloadFulfillment,
   statusLabel, statusVariant, formatDate, formatMoney,
-  rechargePanel, panelTier, chatGPTBilling,
+  rechargePanel, deliveryPanel, panelTier, chatGPTBilling,
 } = useOrderDetail()
 </script>

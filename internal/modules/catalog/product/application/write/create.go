@@ -49,6 +49,10 @@ func (s *WriteService) Create(input CreateProductInput) (*productdomain.Product,
 	if fulfillmentType == "" {
 		return nil, productcontract.ErrFulfillmentInvalid
 	}
+	deliveryUI, err := deliveryUISelection(fulfillmentType, "", input.DeliveryUIModule)
+	if err != nil {
+		return nil, err
+	}
 	routePath, routePathOK := productdomain.NormalizeRoutePath(input.RoutePath)
 	if !routePathOK {
 		return nil, productcontract.ErrProductRoutePathInvalid
@@ -177,6 +181,7 @@ func (s *WriteService) Create(input CreateProductInput) (*productdomain.Product,
 		MaxPurchaseQuantity:  maxPurchaseQuantity,
 		StockDisplayMode:     stockDisplayMode,
 		FulfillmentType:      fulfillmentType,
+		DeliveryUIModule:     deliveryUI,
 		RoutePath:            routePath,
 		ManualStockTotal:     manualStockTotal,
 		ManualStockLocked:    0,

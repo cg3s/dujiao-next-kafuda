@@ -283,6 +283,10 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 		if current == nil || current.FulfillmentType != originalFulfillmentType {
 			return productcontract.ErrFulfillmentInvalid
 		}
+		product.DeliveryUIModule, err = deliveryUISelection(fulfillmentType, current.DeliveryUIModule, input.DeliveryUIModule)
+		if err != nil {
+			return err
+		}
 		product.InvoiceEnabled = current.InvoiceEnabled
 		if input.InvoiceEnabled != nil {
 			product.InvoiceEnabled = input.InvoiceEnabled

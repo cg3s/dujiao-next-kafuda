@@ -151,6 +151,7 @@ type CreateProductInput struct {
 	MaxPurchaseQuantity *int
 	StockDisplayMode    string
 	FulfillmentType     string
+	DeliveryUIModule    *string
 	RoutePath           string
 	RoutePathSet        bool
 	ManualStockTotal    *int

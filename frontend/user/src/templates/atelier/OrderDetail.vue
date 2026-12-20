@@ -93,7 +93,7 @@
           </div>
         </section>
 
-        <HostedRechargePanel
+        <component :is="deliveryPanel"
           v-if="rechargePanel"
           :key="rechargePanel.mode + '-' + rechargePanel.orderNo"
           v-bind="rechargePanel"
@@ -159,7 +159,6 @@ import BreadcrumbNav from '../../components/BreadcrumbNav.vue'
 import AtelierOrderBody from './components/AtelierOrderBody.vue'
 import { useOrderDetail } from '../../composables/useOrderDetail'
 
-import HostedRechargePanel from '../../components/HostedRechargePanel.vue'
 
 const { t } = useI18n()
 const ticketAction = useTemplateRef<InstanceType<typeof OrderTicketAction>>('ticketAction')
@@ -167,7 +166,7 @@ const ticketAction = useTemplateRef<InstanceType<typeof OrderTicketAction>>('tic
 const {
   invoiceDownloading, handleDownloadInvoice,
   adminAssist,
-  rechargePanel, panelTier, chatGPTBilling,
+  rechargePanel, deliveryPanel, panelTier, chatGPTBilling,
   loading, order, debouncedLoadOrder, cancelOrder,
   statusLabel, statusVariant, fulfillmentTypeLabelText, fulfillmentStatusLabelText,
   formatDate, getLocalizedText, formatMoney, formatDiscountMoney, hasDiscountAmount, hasAmount,

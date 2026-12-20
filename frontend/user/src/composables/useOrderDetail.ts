@@ -44,7 +44,7 @@ export function useOrderDetail() {
   const hasStoredAdminToken = Boolean((adminSessionToken || '').trim())
   const adminAssist = ref((explicitAdminAssist.value || !hasStoredUserToken) && hasStoredAdminToken)
   const {
-    rechargePanel,
+    rechargePanel, deliveryPanel,
     directOrderNo, directStatus, directStatusRefresh, directStatusUnavailable,
     hostedRechargeOrderNo, hostedRechargeStatus, hostedRechargeRefresh, hostedRechargeUnavailable,
   } = useOrderRechargePanel(currentOrder, { adminAssist })
@@ -398,7 +398,7 @@ export function useOrderDetail() {
     order,
     orderOffline,
     orderLoadFailed,
-    rechargePanel,
+    rechargePanel, deliveryPanel,
     directOrderNo,
     directStatus,
     hostedRechargeStatus,

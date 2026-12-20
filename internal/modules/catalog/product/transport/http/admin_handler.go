@@ -241,6 +241,7 @@ type CreateProductRequest struct {
 	MaxPurchaseQuantity *int                         `json:"max_purchase_quantity"`
 	StockDisplayMode    string                       `json:"stock_display_mode"`
 	FulfillmentType     string                       `json:"fulfillment_type"`
+	DeliveryUIModule    *string                      `json:"delivery_ui_module"`
 	RoutePath           *string                      `json:"route_path"`
 	ManualStockTotal    *int                         `json:"manual_stock_total"`
 	SKUs                []ProductSKURequest          `json:"skus"`
@@ -395,6 +396,7 @@ func toCreateProductInput(req *CreateProductRequest) (productwrite.CreateProduct
 		MaxPurchaseQuantity:     req.MaxPurchaseQuantity,
 		StockDisplayMode:        req.StockDisplayMode,
 		FulfillmentType:         req.FulfillmentType,
+		DeliveryUIModule:        req.DeliveryUIModule,
 		RoutePath:               routePath,
 		RoutePathSet:            routePathSet,
 		ManualStockTotal:        req.ManualStockTotal,

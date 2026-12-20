@@ -10,6 +10,24 @@ import (
 	"github.com/dujiao-next/internal/constants"
 )
 
+const GPTStandardUI = "gpt_standard"
+
+func SupportsDeliveryUI(fulfillment, module string) bool {
+	return constants.IsDirectRechargeFulfillment(fulfillment) && module == GPTStandardUI
+}
+
+// ResolveDeliveryUI returns the concrete module for the order snapshot.
+// A missing or retired selection falls back to the compatible default.
+func ResolveDeliveryUI(fulfillment, selected string) string {
+	if !constants.IsDirectRechargeFulfillment(fulfillment) {
+		return ""
+	}
+	if SupportsDeliveryUI(fulfillment, selected) {
+		return selected
+	}
+	return GPTStandardUI
+}
+
 var (
 	ErrPurchaseQuantityInvalid = errors.New("invalid order item")
 	ErrMaxPurchaseExceeded     = errors.New("product max purchase exceeded")
