@@ -3,10 +3,11 @@ import { computed, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   ArrowRight, ArrowUpRight, ChevronDown, ChevronRight, FileText, Headphones, Languages,
-  LayoutGrid, LogOut, Menu, MessagesSquare, Moon, ShoppingBag, TicketPercent, X,
+  LayoutGrid, LogOut, Menu, MessagesSquare, Moon, ShoppingBag, TicketPercent, X, Zap,
 } from 'lucide-vue-next'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useNavConfig } from '../../../composables/useNavConfig'
+import { usePointsSummary } from '@/composables/usePointsSummary'
 import { useAppStore } from '../../../stores/app'
 import { useUserAuthStore } from '../../../stores/userAuth'
 import { useTicketStore } from '../../../stores/ticket'
@@ -24,6 +25,7 @@ const emit = defineEmits<{ chat: [] }>()
 const { t } = useI18n()
 const app = useAppStore()
 const auth = useUserAuthStore()
+const { visible: showPoints, bonus: pointsBonus } = usePointsSummary(() => open.value)
 const tickets = useTicketStore()
 watch(open, (visible) => { if (visible) void tickets.refresh() })
 const { theme, toggleTheme } = useTheme()
@@ -131,6 +133,11 @@ function logout() {
           <RouterLink v-if="entries.menuOffers" to="/promotions" class="sp-menu-line" @click="open = false">
             <TicketPercent />{{ t('spotlight.promotions.title') }}
             <span class="sp-menu-live">{{ t('spotlight.nav.ongoing') }}</span>
+            <ChevronRight />
+          </RouterLink>
+          <RouterLink v-if="showPoints" :to="auth.isAuthenticated ? '/me/points' : '/promotions/points'" class="sp-menu-line" @click="open = false">
+            <Zap />{{ t('points.title') }}
+            <span v-if="!auth.isAuthenticated && pointsBonus" class="sp-menu-live">{{ t('points.menuBonus', { n: pointsBonus }) }}</span>
             <ChevronRight />
           </RouterLink>
           <RouterLink v-if="tickets.visible" to="/me/tickets" class="sp-menu-line" @click="open = false">

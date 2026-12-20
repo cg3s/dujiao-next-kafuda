@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 270 166" fill="none">
+  <defs>
+    <linearGradient id="pd-gift-face" x1=".1" y1="0" x2=".88" y2=".95"><stop stop-color="#8496ff"/><stop offset=".42" stop-color="#5369ec"/><stop offset="1" stop-color="#282ca2"/></linearGradient>
+    <linearGradient id="pd-gift-side" x1="0" y1="0" x2="1" y2=".2"><stop stop-color="#a8b6ff"/><stop offset="1" stop-color="#e7eaff"/></linearGradient>
+    <linearGradient id="pd-foil" x1=".1" y1=".2" x2=".95" y2=".65"><stop stop-color="#ffc044"/><stop offset=".4" stop-color="#fff1b7"/><stop offset="1" stop-color="#ffae22"/></linearGradient>
+    <clipPath id="pd-face-clip"><rect x="37" y="24" width="194" height="117" rx="15"/></clipPath>
+  </defs>
+  <ellipse cx="136" cy="144" rx="84" ry="9" fill="#333180" opacity=".11"/>
+  <g transform="rotate(7 135 83) translate(7 -5)"><rect x="37" y="24" width="194" height="117" rx="15" fill="url(#pd-gift-side)" stroke="#f3f5ff" stroke-width="1.3"/></g>
+  <g transform="rotate(-7 134 85) translate(-5 5)">
+    <rect x="37" y="28" width="194" height="117" rx="15" fill="#23237e"/>
+    <rect x="37" y="24" width="194" height="117" rx="15" fill="url(#pd-gift-face)" stroke="#c2cbff" stroke-width="1.4"/>
+    <g clip-path="url(#pd-face-clip)">
+      <path d="M-12 102Q79 15 172 104T310 72" stroke="#a4c4ff" stroke-opacity=".2" stroke-width="22"/>
+      <circle cx="238" cy="149" r="99" stroke="#cfd8ff" stroke-opacity=".22"/><circle cx="238" cy="149" r="87" stroke="#cfd8ff" stroke-opacity=".22"/>
+      <path d="M176 23h17v120h-17z" fill="url(#pd-foil)"/>
+      <path d="M36 72h196v12H36z" fill="url(#pd-foil)"/>
+    </g>
+    <g fill="white">
+      <path d="M56 40h26a4 4 0 0 1 4 4v12H52V44a4 4 0 0 1 4-4z" opacity=".9"/>
+      <path d="M52 46h34v2H52z" fill="#5e72ec"/>
+      <circle cx="58" cy="119" r="6"/><circle cx="66" cy="119" r="6" opacity=".6"/>
+    </g>
+    <g transform="translate(184 77)">
+      <path d="M0 1-14 34-20 25-31 27-7-6M1 2 15 30 20 22 30 24 8-7" fill="#ef921b"/>
+      <path d="M0 1Q-17-37-32-25Q-49-6-31 1Q-18 6 0 1M0 1Q20-38 34-22Q48-4 32 2Q15 7 0 1" fill="url(#pd-foil)" stroke="#ffe294"/>
+      <path d="M-2 0Q-25-12-30-8T-2 0M2 0Q25-12 31-7T2 0" fill="#be6f18"/>
+      <rect x="-7" y="-8" width="15" height="15" rx="5" fill="url(#pd-foil)"/>
+    </g>
+  </g>
+</svg>

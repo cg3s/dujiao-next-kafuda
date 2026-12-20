@@ -228,6 +228,12 @@ const routes = [
         meta: { anyPermission: groupBuyPermissions },
       },
       {
+        path: 'points',
+        name: 'points',
+        component: () => import('@/views/admin/Points.vue'),
+        meta: { permission: 'GET:/admin/points/settings' },
+      },
+      {
         path: 'lotteries',
         name: 'lotteries',
         component: () => import('@/views/admin/Lotteries.vue'),

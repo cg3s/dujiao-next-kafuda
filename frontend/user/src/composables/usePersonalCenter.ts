@@ -1,7 +1,7 @@
-import { computed, onMounted, ref, watch, type Component } from 'vue'
+import { computed, onMounted, provide, ref, watch, type Component } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { Store, CreditCard, Building2, LayoutDashboard, ShoppingBag, Wallet, Gift, ShieldCheck, UserCircle, Megaphone, KeyRound, MessagesSquare, UsersRound } from 'lucide-vue-next'
+import { Zap, Store, CreditCard, Building2, LayoutDashboard, ShoppingBag, Wallet, Gift, ShieldCheck, UserCircle, Megaphone, KeyRound, MessagesSquare, UsersRound } from 'lucide-vue-next'
 import { useTicketStore } from '../stores/ticket'
 import { orderStatusLabel, orderStatusVariant } from '../utils/status'
 import type { PageAlert } from '../utils/alerts'
@@ -11,10 +11,11 @@ import { userApi } from '../api/client'
 import type { PublicMemberLevel } from '../api'
 import { useLocalized } from './useProduct'
 import { useGroupEntry } from './useGroupEntry'
+import { pointsKey, usePointsSummary } from './usePointsSummary'
 import { formatSkuSpecValues } from '../utils/sku'
 import { filterVisiblePersonalSections } from '../utils/tenantFeature'
 
-export type PersonalSection = 'overview' | 'vcards' | 'enterprise' | 'profile' | 'security' | 'orders' | 'groupBuys' | 'tickets' | 'wallet' | 'giftCard' | 'affiliate' | 'reseller' | 'api'
+export type PersonalSection = 'overview' | 'vcards' | 'enterprise' | 'profile' | 'security' | 'orders' | 'groupBuys' | 'points' | 'tickets' | 'wallet' | 'giftCard' | 'affiliate' | 'reseller' | 'api'
 
 export interface PersonalSectionItem {
   key: PersonalSection
@@ -35,6 +36,8 @@ export function usePersonalCenter(sectionGetter: () => PersonalSection) {
 
   const cardsVisible = ref(false)
   const showGroups = useGroupEntry()
+  const points = usePointsSummary(() => true)
+  provide(pointsKey, points)
   watch([showGroups, sectionGetter], ([visible, section]) => {
     if (visible === false && section === 'groupBuys') void router.replace('/me/orders')
   })
@@ -43,6 +46,7 @@ export function usePersonalCenter(sectionGetter: () => PersonalSection) {
     { key: 'orders', group: 'services', label: 'personalCenter.tabs.orders', icon: ShoppingBag },
     { key: 'groupBuys', group: 'services', label: 'groupBuy.mine', icon: UsersRound },
     { key: 'wallet', group: 'services', label: 'personalCenter.tabs.wallet', icon: Wallet },
+    { key: 'points', group: 'services', label: 'points.title', icon: Zap },
     { key: 'vcards', group: 'services', label: 'vcard.title', icon: CreditCard },
     { key: 'tickets', group: 'services', label: 'tickets.title', icon: MessagesSquare },
     { key: 'giftCard', group: 'services', label: 'personalCenter.tabs.giftCard', icon: Gift },
@@ -63,6 +67,7 @@ export function usePersonalCenter(sectionGetter: () => PersonalSection) {
     groupBuys: '/me/group-buys',
     tickets: '/me/tickets',
     wallet: '/me/wallet',
+    points: '/me/points',
     vcards: '/vcards',
     affiliate: '/me/affiliate',
     reseller: '/me/reseller',
@@ -74,6 +79,7 @@ export function usePersonalCenter(sectionGetter: () => PersonalSection) {
   const visibleSectionItems = computed(() => {
     const visible = sectionItems.filter(item => {
       if (item.key === 'tickets') return tickets.visible
+      if (item.key === 'points') return points.visible.value
       if (item.key === 'groupBuys') return showGroups.value === true
       return item.key !== 'vcards' || (cardsVisible.value && !appStore.isResellerTenant)
     })

@@ -186,3 +186,77 @@ func TestVerifiedRegistrationClaimsAllMatchingOrdersInCurrentSite(t *testing.T) 
 	require.Nil(t, rows[2].GuestClaimedAt)
 	require.NotEmpty(t, rows[2].GuestPassword)
 }
+
+type signupRewardFunc func(uint) error
+
+func (fn signupRewardFunc) RewardVerifiedUser(id uint) error { return fn(id) }
+
+func TestSignupPointsOnlyAfterFirstMainSiteOTP(t *testing.T) {
+	login, db := newLoginAdapter(t)
+	var rewarded []uint
+	login.auth.SetVerifiedUserRewarder(signupRewardFunc(func(id uint) error {
+		// This DB has a single connection. Both the account and OTP must have
+		// been committed before asking another service to issue points.
+		var u userdomain.User
+		require.NoError(t, db.First(&u, id).Error)
+		require.NotNil(t, u.EmailVerifiedAt)
+		var code emailverificationdomain.Code
+		require.NoError(t, db.Where("email = ? AND verified_at IS NOT NULL", u.Email).First(&code).Error)
+		rewarded = append(rewarded, id)
+		return fmt.Errorf("reward temporarily unavailable")
+	}))
+	seed := func(email, purpose string) {
+		t.Helper()
+		now := time.Now()
+		require.NoError(t, db.Create(&emailverificationdomain.Code{
+			Email: email, Purpose: purpose, Code: "123456", SentAt: now, ExpiresAt: now.Add(time.Minute),
+		}).Error)
+	}
+	main := resellercontract.WithTenantContext(t.Context(), resellercontract.MainTenantContext("main.example.test"))
+	for i, ctx := range []context.Context{
+		t.Context(),
+		resellercontract.WithTenantContext(t.Context(), resellercontract.UnavailableTenantContext("off.example.test", "offline")),
+		resellercontract.WithTenantContext(t.Context(), resellercontract.ResellerTenantContext("shop.example.test", 12, 7, "")),
+	} {
+		email := fmt.Sprintf("offsite-%d@example.test", i)
+		seed(email, constants.VerifyPurposeRegister)
+		_, _, _, err := login.Register(ctx, email, "Secret123", "123456", "", true, true)
+		require.NoError(t, err)
+	}
+	unverified, _, _, err := login.Register(main, "unverified@example.test", "Secret123", "", "", true, false)
+	require.NoError(t, err)
+	require.NotNil(t, unverified.EmailVerifiedAt)
+	seed("buyer@example.test", constants.VerifyPurposeRegister)
+	_, _, _, err = login.Register(main, "buyer@example.test", "Secret123", "111111", "", true, true)
+	require.Error(t, err)
+	require.Empty(t, rewarded)
+
+	// Reward errors must not invalidate signup or grant points on later login.
+	member, token, _, err := login.Register(main, "buyer@example.test", "Secret123", "123456", "", true, true)
+	require.NoError(t, err)
+	require.NotEmpty(t, token)
+	require.Equal(t, []uint{member.ID}, rewarded)
+	_, err = login.LoginStep1(main, member.Email, "Secret123", false)
+	require.NoError(t, err)
+	require.Equal(t, []uint{member.ID}, rewarded)
+
+	// An independent guest-order transfer failure must not prevent the reward.
+	claims := &guestClaimRecorder{}
+	login.auth.SetVerifiedGuestOrderClaimer(claims)
+	emails := userEmailTransportAdapter{service: login.auth}
+	placeholder := userdomain.User{Email: "telegram_123@login.local", PasswordSetupRequired: true}
+	require.NoError(t, db.Create(&placeholder).Error)
+	seed("bound@example.test", constants.VerifyPurposeChangeEmailNew)
+	_, err = emails.ChangeEmail(main, placeholder.ID, "bound@example.test", "", "000000")
+	require.Error(t, err)
+	require.Equal(t, []uint{member.ID}, rewarded)
+	_, err = emails.ChangeEmail(main, placeholder.ID, "bound@example.test", "", "123456")
+	require.NoError(t, err)
+	require.Equal(t, 1, claims.calls)
+	require.Equal(t, []uint{member.ID, placeholder.ID}, rewarded)
+	seed("bound@example.test", constants.VerifyPurposeChangeEmailOld)
+	seed("changed@example.test", constants.VerifyPurposeChangeEmailNew)
+	_, err = emails.ChangeEmail(main, placeholder.ID, "changed@example.test", "123456", "123456")
+	require.NoError(t, err)
+	require.Equal(t, []uint{member.ID, placeholder.ID}, rewarded)
+}

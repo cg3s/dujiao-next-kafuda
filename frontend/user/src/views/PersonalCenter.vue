@@ -265,6 +265,7 @@
           <SecurityPanel v-else-if="currentSection === 'security'" />
           <OrdersPanel v-else-if="currentSection === 'orders'" />
           <GroupBuysPanel v-else-if="currentSection === 'groupBuys'" />
+          <PointsPanel v-else-if="currentSection === 'points'" />
           <TicketsPanel v-else-if="currentSection === 'tickets'" />
           <WalletPanel v-else-if="currentSection === 'wallet'" />
           <AffiliatePanel v-else-if="currentSection === 'affiliate'" />
@@ -297,6 +298,7 @@ import EnterprisePanel from './personal/EnterprisePanel.vue'
 import ProfilePanel from './personal/ProfilePanel.vue'
 import SecurityPanel from './personal/SecurityPanel.vue'
 import GroupBuysPanel from '@/views/personal/GroupBuysPanel.vue'
+import { defineAsyncComponent } from 'vue'
 import OrdersPanel from './personal/OrdersPanel.vue'
 import TicketsPanel from './personal/TicketsPanel.vue'
 import WalletPanel from './personal/WalletPanel.vue'
@@ -306,6 +308,7 @@ import ApiPanel from './personal/ApiPanel.vue'
 import PersonalNavigation from '@/components/PersonalNavigation.vue'
 import { usePersonalCenter, type PersonalSection } from '../composables/usePersonalCenter'
 
+const PointsPanel = defineAsyncComponent(() => import('@/views/personal/PointsPanel.vue'))
 const { t } = useI18n()
 
 const props = withDefaults(defineProps<{ section?: PersonalSection }>(), {

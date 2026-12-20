@@ -4,6 +4,7 @@ import { teamRedirect } from './groupBuyLink.ts'
 import { guestOrderReturnPath } from './guestOrderClaim.ts'
 
 export function registrationRedirect(value: unknown) {
+  if (value === '/me/points') return { redirect: value }
   const redirect = guestOrderReturnPath(value)
   return redirect ? { redirect } : teamRedirect(value)
 }

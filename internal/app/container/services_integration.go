@@ -7,6 +7,7 @@ import (
 	groupbuywiring "github.com/dujiao-next/internal/bootstrap/groupbuy"
 	lotterywiring "github.com/dujiao-next/internal/bootstrap/lottery"
 	memberviewwiring "github.com/dujiao-next/internal/bootstrap/memberview"
+	pointswiring "github.com/dujiao-next/internal/bootstrap/points"
 	reviewwiring "github.com/dujiao-next/internal/bootstrap/review"
 	"github.com/dujiao-next/internal/bootstrap/shopbotdata"
 	"github.com/dujiao-next/internal/bootstrap/shopbotstaff"
@@ -136,6 +137,7 @@ func (c *Container) initIntegrationServices() {
 	}
 	c.Tickets = ticketwiring.New(tickets)
 	c.Reviews = reviewwiring.New(gormdb.DB, c.SettingRepo, c.ProductRepo, c.Config.App.SecretKey)
+	c.Points = pointswiring.New(gormdb.DB, c.Config.App.SecretKey)
 	c.Lottery = lotterywiring.New(lotterywiring.Dependencies{
 		DB:             gormdb.DB,
 		WalletService:  c.WalletService,

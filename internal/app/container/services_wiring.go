@@ -4,6 +4,9 @@ package container
 func (c *Container) wireServiceDependencies() {
 	c.UserAuthService.SetMemberLevelService(c.MemberLevelService)
 	c.UserAuthService.SetVerifiedGuestOrderClaimer(c.OrderService)
+	if c.Points != nil && c.Points.Service != nil {
+		c.UserAuthService.SetVerifiedUserRewarder(c.Points.Service)
+	}
 	c.OrderRefundService.SetResellerAccounting(c.ResellerAccountingLedger)
 	c.PaymentService.SetMemberLevelService(c.MemberLevelService)
 	c.PaymentService.SetProcurementService(c.ProcurementOrderService)

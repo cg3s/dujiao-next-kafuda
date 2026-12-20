@@ -53,6 +53,7 @@ type Service struct {
 	memberLevelSvc         MemberLevelAssigner
 	enterpriseAutoVerifier EnterpriseAutoVerifier
 	guestOrderClaimer      VerifiedGuestOrderClaimer
+	verifiedUserRewarder   VerifiedUserRewarder
 	authUnitOfWork         AuthUnitOfWork
 	inviteCodes            InviteCodeChecker
 }
@@ -75,15 +76,30 @@ func (s *Service) SetVerifiedGuestOrderClaimer(claimer VerifiedGuestOrderClaimer
 	s.guestOrderClaimer = claimer
 }
 
-// Only call after consuming a verification code and committing the account.
-// Missing request context must never transfer orders from a different site.
-func (s *Service) claimVerifiedGuestOrders(ctx context.Context, user *userdomain.User) {
+type VerifiedUserRewarder interface {
+	RewardVerifiedUser(userID uint) error
+}
+
+func (s *Service) SetVerifiedUserRewarder(rewarder VerifiedUserRewarder) {
+	s.verifiedUserRewarder = rewarder
+}
+
+// Only call once the first mailbox OTP was consumed and the account committed.
+// Neither a missing tenant nor an email_verified_at timestamp alone proves eligibility.
+func (s *Service) afterFirstVerifiedEmail(ctx context.Context, user *userdomain.User) {
 	tenant, ok := resellercontract.TenantFromContext(ctx)
-	if s.guestOrderClaimer == nil || !ok || tenant.Unavailable || (!tenant.IsMain && !tenant.IsReseller()) {
+	if !ok || tenant.Unavailable || (!tenant.IsMain && !tenant.IsReseller()) {
 		return
 	}
-	if _, err := s.guestOrderClaimer.ClaimVerifiedGuestOrders(tenant, user.ID, user.Email); err != nil {
-		logger.Warnw("verified_guest_order_claim_failed", "user_id", user.ID)
+	if s.guestOrderClaimer != nil {
+		if _, err := s.guestOrderClaimer.ClaimVerifiedGuestOrders(tenant, user.ID, user.Email); err != nil {
+			logger.Warnw("verified_guest_order_claim_failed", "user_id", user.ID)
+		}
+	}
+	if tenant.IsMain && tenant.ResellerID == nil && s.verifiedUserRewarder != nil {
+		if err := s.verifiedUserRewarder.RewardVerifiedUser(user.ID); err != nil {
+			logger.Warnw("verified_user_points_reward_failed", "user_id", user.ID)
+		}
 	}
 }
 
@@ -404,7 +420,7 @@ func (s *Service) RegisterWithContext(ctx context.Context, email, password, code
 	}
 	// EmailVerifiedAt is also set for registrations with verification disabled.
 	if emailVerificationEnabled {
-		s.claimVerifiedGuestOrders(ctx, user)
+		s.afterFirstVerifiedEmail(ctx, user)
 	}
 
 	return user, token, expiresAt, nil

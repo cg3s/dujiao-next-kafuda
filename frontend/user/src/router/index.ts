@@ -148,6 +148,12 @@ const router = createRouter({
             component: templateView('Home', homeViewLoader),
         },
         {
+            path: '/promotions/points',
+            name: 'points-preview',
+            component: () => import('../views/personal/PointsPanel.vue'),
+            props: { preview: true },
+        },
+        {
             path: '/promotions/team',
             name: 'group-buy',
             component: templateView('GroupBuy', () => import('../views/GroupBuy.vue')),
@@ -263,6 +269,13 @@ const router = createRouter({
             name: 'personal-center-security',
             component: templateView('PersonalCenter', () => import('../views/PersonalCenter.vue')),
             props: { section: 'security' },
+            meta: { requiresUserAuth: true }
+        },
+        {
+            path: '/me/points',
+            name: 'personal-center-points',
+            component: templateView('PersonalCenter', () => import('../views/PersonalCenter.vue')),
+            props: { section: 'points' },
             meta: { requiresUserAuth: true }
         },
         {
@@ -463,6 +476,10 @@ router.beforeEach(async (to, _from, next) => {
     if (smsRedirect) return next(smsRedirect)
     if (appStore.isResellerTenant && (to.name === 'group-buy' || to.name === 'personal-center-group-buys')) {
         return next('/products')
+    }
+    if (to.name === 'points-preview' || to.name === 'personal-center-points') {
+        if (appStore.isResellerTenant) return next('/products')
+        if (to.name === 'points-preview' && userAuthStore.isAuthenticated) return next('/me/points')
     }
     if (!isMemberView()) void captureAffiliateFromRoute(to)
 

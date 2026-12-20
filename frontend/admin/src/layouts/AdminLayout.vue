@@ -50,6 +50,7 @@ import {
   Send,
   Crown,
   BadgeDollarSign,
+  Coins,
   Bell,
   ImageIcon,
   Zap,
@@ -371,6 +372,12 @@ const navGroups = computed<NavGroup[]>(() => {
           to: '/group-buys',
           icon: UsersRound,
           anyPermission: groupBuyPermissions,
+        },
+        {
+          label: t('points.title'),
+          to: '/points',
+          icon: Coins,
+          permission: 'GET:/admin/points/settings',
         },
         {
           label: t('admin.navItems.lotteries'),

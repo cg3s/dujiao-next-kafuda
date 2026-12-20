@@ -168,6 +168,15 @@ func registerStorefrontRoutes(
 		rule.Prefix = loginRule.Prefix + ":groupbuy:member"
 		c.GroupBuy.Handler.Storefront(pub, user.Group("", mainOnly, middleware.RateLimitMiddleware(redisClient, rule, middleware.KeyByUserIDAndIP)))
 	}
+	if c.Points != nil && c.Points.Handler != nil {
+		mainOnly := middleware.RequireMainTenant("error.forbidden")
+		rule := middleware.RateLimitRule{Prefix: loginRule.Prefix + ":points:public", WindowSeconds: 60, MaxRequests: 120, BlockSeconds: 60, MessageKey: "error.rate_limited"}
+		pub := public.Group("", mainOnly, middleware.RateLimitMiddleware(redisClient, rule, middleware.KeyByIP))
+		rule.Prefix = loginRule.Prefix + ":points:write"
+		rule.MaxRequests = 30
+		write := user.Group("", mainOnly, middleware.RateLimitMiddleware(redisClient, rule, middleware.KeyByUserID))
+		c.Points.Handler.Storefront(pub, user.Group("", mainOnly), write)
+	}
 	if c.Reviews != nil && c.Reviews.Handler != nil {
 		mainOnly := middleware.RequireMainTenant("error.forbidden")
 		rule := middleware.RateLimitRule{Prefix: loginRule.Prefix + ":review:write", WindowSeconds: 60, MaxRequests: 12, BlockSeconds: 60, MessageKey: "error.rate_limited"}

@@ -1,0 +1,68 @@
+import { api, userApi } from './client'
+import { currentUserToken, isMemberView } from '../utils/memberView'
+
+export type PointsName = Partial<Record<string, string>>
+export interface PointsCampaign {
+  id: number
+  name: PointsName
+  starts_at: string
+  ends_at: string
+  enabled: boolean
+  status: 'active' | 'upcoming' | 'ended' | 'sold_out' | 'paused'
+  cost: number
+  per_user_limit: number
+  claimed: number
+  remaining_stock: number
+  total_stock: number
+  version: number
+}
+export interface PointsSummary {
+  enabled: boolean
+  registration_enabled: boolean
+  registration_points: number
+  balance?: number
+  has_history?: boolean
+  registration_awarded?: boolean
+  verified?: boolean
+  campaigns: PointsCampaign[]
+}
+export interface PointsCard {
+  id: number
+  campaign_id: number
+  name: PointsName
+  cost: number
+  created_at: string
+}
+export interface PointsEntry {
+  id: number
+  campaign_id: number
+  name: PointsName
+  kind: 'registration' | 'backfill' | 'redeem'
+  amount: number
+  balance: number
+  created_at: string
+}
+export interface RedemptionRequest { quantity: number; version: number; request_id: string }
+export interface RedemptionResult { balance: number; quantity: number; spent: number; card_ids: number[] }
+interface Page<T> { items: T[]; total: number }
+
+const privateOptions = { sensitiveBody: true, silentBusinessError: true }
+const data = async <T>(request: Promise<{ data: { data: T } }>): Promise<T> => (await request).data.data
+const member = (token: string) => {
+  if (!token || isMemberView() || token !== currentUserToken()) throw new Error('Inactive points session')
+  return { ...privateOptions, authToken: token }
+}
+
+export const pointsAPI = {
+  summary: (token: string) => data<PointsSummary>(token
+    ? userApi.get('/points', member(token))
+    : api.get('/public/points', privateOptions)),
+  cards: (token: string, page: number, page_size: number) =>
+    data<Page<PointsCard>>(userApi.get('/points/redemptions', { ...member(token), params: { page, page_size } })),
+  ledger: (token: string, page: number, page_size: number) =>
+    data<Page<PointsEntry>>(userApi.get('/points/ledger', { ...member(token), params: { page, page_size } })),
+  redeem: (token: string, id: number, request: RedemptionRequest) =>
+    data<RedemptionResult>(userApi.post(`/points/campaigns/${id}/redeem`, request, member(token))),
+  reveal: (token: string, id: number) =>
+    data<{ code: string }>(userApi.post(`/points/redemptions/${id}/reveal`, {}, member(token))),
+}

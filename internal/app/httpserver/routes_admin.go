@@ -247,6 +247,9 @@ func registerAdminRoutes(
 	if c.GroupBuy != nil && c.GroupBuy.Handler != nil {
 		c.GroupBuy.Handler.Admin(authorized)
 	}
+	if c.Points != nil && c.Points.Handler != nil {
+		c.Points.Handler.Admin(authorized)
+	}
 	if c.Reviews != nil && c.Reviews.Handler != nil {
 		reviewhttp.RegisterAdminRoutes(authorized, c.Reviews.Handler)
 	}

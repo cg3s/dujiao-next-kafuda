@@ -1,0 +1,240 @@
+<script setup lang="ts">
+import { computed, inject, onMounted, onScopeDispose, ref, shallowRef, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { useI18n } from 'vue-i18n'
+import { ArrowRight, CalendarDays, CircleCheck, CircleHelp, Gift, ShieldCheck, X, Zap } from 'lucide-vue-next'
+import { DialogRoot, DialogPortal, DialogContent, DialogOverlay, DialogDescription, DialogTitle } from 'reka-ui'
+import type { PointsCampaign, PointsCard } from '@/api/points'
+import { pointsKey, usePointsSummary } from '@/composables/usePointsSummary'
+import { useUserAuthStore } from '@/stores/userAuth'
+import { pointsName, pointsPeriod, redemptionLimit } from '@/utils/points'
+import PointsHistory from '@/components/points/PointsHistory.vue'
+import PointsRedeem from '@/components/points/PointsRedeem.vue'
+import PointsCardSecret from '@/components/points/PointsCardSecret.vue'
+import coin from '@/components/points/pointsCoin.svg'
+import gift from '@/components/points/pointsGift.svg'
+
+const props = defineProps<{ preview?: boolean }>()
+const { t, locale } = useI18n()
+const router = useRouter()
+const auth = useUserAuthStore()
+const { summary, bonus, failed, visible, refresh } = inject(pointsKey, null) ?? usePointsSummary(() => true)
+const tabs = ['shop', 'cards', 'ledger'] as const
+const tab = ref<typeof tabs[number]>('shop')
+const chosen = ref<number>()
+const balance = computed(() => summary.value?.balance ?? 0)
+const offers = computed(() => summary.value?.enabled ? summary.value.campaigns || [] : [])
+const campaign = computed(() => offers.value.find(c => c.id === chosen.value)
+  ?? offers.value.find(c => c.status === 'active') ?? offers.value[0])
+const stock = computed(() => {
+  const c = campaign.value
+  return c && c.total_stock > 0 ? Math.min(100, Math.max(0, c.remaining_stock / c.total_stock * 100)) : 0
+})
+const action = computed(() => {
+  const c = campaign.value
+  if (!c) return ''
+  if (!props.preview && c.claimed && !redemptionLimit(c, balance.value)) return 'viewAll'
+  if (c.status !== 'active') return c.status
+  if (!c.remaining_stock) return 'sold_out'
+  if (props.preview) return 'login'
+  if (!summary.value?.verified) return 'verifyAction'
+  if (!redemptionLimit(c, balance.value)) return 'insufficient'
+  return c.claimed ? 'again' : 'redeem'
+})
+const canAct = computed(() => !failed.value && ['redeem', 'again', 'viewAll', 'login', 'verifyAction'].includes(action.value))
+const modal = shallowRef<'rules' | { card: PointsCard } | { campaign: PointsCampaign; balance: number }>()
+const locked = ref(false)
+const memberLogin = { path: '/auth/login', query: { redirect: '/me/points' } }
+
+function selectTab(next: typeof tab.value) {
+  if (props.preview && next !== 'shop') return void router.push(memberLogin)
+  modal.value = undefined
+  tab.value = next
+  void refresh()
+}
+
+function act() {
+  if (!canAct.value) return
+  if (action.value === 'viewAll') return selectTab('cards')
+  if (action.value === 'verifyAction') return void router.push('/me/security')
+  if (props.preview) return void router.push(memberLogin)
+  const offer = campaign.value
+  if (offer && redemptionLimit(offer, balance.value)) {
+    // Keep the quote the customer actually confirmed, even if the catalog refreshes.
+    modal.value = { campaign: offer, balance: balance.value }
+  }
+}
+
+function close() {
+  if (!locked.value) modal.value = undefined
+}
+
+watch(summary, (data) => {
+  if (!data) return
+  if (!visible.value) void router.replace(props.preview ? '/products' : '/me/orders')
+  else if (!data.enabled && tab.value === 'shop') tab.value = 'cards'
+}, { immediate: true })
+watch(() => auth.token, () => {
+  locked.value = false
+  modal.value = undefined
+  tab.value = 'shop'
+  chosen.value = undefined
+}, { flush: 'sync' })
+
+// Direct links from the menu and signup land below a tall mobile account navigation.
+const panel = ref<HTMLElement>()
+watch(() => visible.value && panel.value, element => {
+  if (!element || props.preview || window.scrollY > 0 || !window.matchMedia('(width < 64rem)').matches) return
+  element.scrollIntoView({ block: 'start', behavior: 'instant' })
+}, { flush: 'post' })
+
+function resume() {
+  if (!document.hidden && !locked.value) void refresh()
+}
+onMounted(() => {
+  if (summary.value) void refresh()
+  document.addEventListener('visibilitychange', resume)
+})
+onScopeDispose(() => document.removeEventListener('visibilitychange', resume))
+</script>
+
+<template>
+  <section ref="panel" class="@container min-w-0 scroll-mt-20 text-foreground" :class="{ 'mx-auto max-w-4xl px-4 pt-24 pb-16': preview }">
+    <header class="mb-4 flex flex-wrap items-center justify-between gap-2">
+      <h2 class="text-[22px] font-bold tracking-tight">{{ t('points.title') }}</h2>
+      <button v-if="visible" type="button" class="flex min-h-11 items-center gap-1.5 text-sm font-medium text-ink-secondary hover:text-foreground"
+        @click="modal = 'rules'"><CircleHelp class="size-4" aria-hidden="true" />{{ t('points.rules') }}</button>
+    </header>
+    <div v-if="failed" role="alert" class="mb-4 rounded-xl border bg-card px-4 text-sm">
+      {{ t('points.loadFailed') }}
+      <button type="button" class="min-h-11 px-2 font-semibold underline" @click="refresh">{{ t('points.retry') }}</button>
+    </div>
+    <p v-else-if="!summary" role="status" class="py-8 text-center text-sm text-ink-secondary">{{ t('common.loading') }}</p>
+    <template v-if="visible && summary">
+      <div class="points-hero relative isolate flex min-h-40 items-center overflow-hidden rounded-[21px] p-5 text-white @lg:min-h-[180px] @lg:px-7">
+        <img :src="coin" alt="" class="pointer-events-none absolute top-1/2 right-[-8%] -z-10 h-full w-[58%] -translate-y-1/2 object-contain @lg:right-1 @lg:w-[48%]" />
+        <div class="max-w-[65%] space-y-2.5">
+          <p class="flex items-center gap-1.5 text-sm font-medium text-[#e4e9ff]">
+            <Zap aria-hidden="true" class="size-4 fill-[#ffd263] text-[#ffd263]" />
+            {{ t(preview ? bonus ? 'points.registration' : 'points.member' : 'points.balance') }}
+          </p>
+          <p v-if="!preview || bonus" class="flex flex-wrap items-baseline gap-x-2 font-semibold">
+            <strong class="break-all text-[42px] leading-none tracking-tight tabular-nums @lg:text-[54px]">{{ (preview ? bonus : balance).toLocaleString(locale) }}</strong>
+            {{ t('points.unitName') }}
+          </p>
+          <template v-if="preview">
+            <p v-if="bonus" class="text-xs text-[#e4e9ff]">{{ t('points.signup', { n: bonus }) }}</p>
+            <RouterLink :to="bonus ? { path: '/auth/register', query: memberLogin.query } : memberLogin"
+              class="inline-flex min-h-10 items-center gap-2 rounded-full bg-white px-4 text-sm font-bold text-[#253889]">
+              {{ t(bonus ? 'auth.register.create' : 'auth.login.submit') }}<ArrowRight class="size-4" />
+            </RouterLink>
+          </template>
+          <div v-else class="flex items-start gap-1.5 text-xs leading-relaxed text-[#e4e9ff] @lg:text-sm">
+            <span v-if="!summary.enabled">{{ t('points.disabled') }}</span>
+            <RouterLink v-else-if="!summary.verified" to="/me/security" class="underline underline-offset-4">{{ t('points.verify') }}</RouterLink>
+            <template v-else-if="summary.registration_awarded">
+              <CircleCheck class="mt-0.5 size-4 shrink-0 text-[#88edcd]" aria-hidden="true" />{{ t('points.awarded') }}
+            </template>
+            <span v-else>{{ t('points.member') }}</span>
+          </div>
+        </div>
+      </div>
+
+      <nav class="my-5 flex gap-x-4 overflow-x-auto border-b text-sm font-semibold @lg:gap-x-8 @lg:text-base" :aria-label="t('points.title')">
+        <button v-for="key in tabs" :key="key" type="button" class="min-h-12 shrink-0 border-b-[3px] pb-1 transition-colors"
+          :class="tab === key ? 'border-[#4563ed] text-[#3855ce] dark:text-[#a9bcff]' : 'border-transparent text-ink-secondary hover:text-foreground'"
+          :aria-current="tab === key ? 'page' : undefined" @click="selectTab(key)">{{ t('points.' + key) }}</button>
+      </nav>
+
+      <template v-if="tab === 'shop'">
+        <select v-if="offers.length > 1" :value="campaign?.id" :aria-label="t('points.choose')" class="mb-4 min-h-11 w-full truncate rounded-xl border bg-card px-3 text-sm"
+          @change="chosen = Number(($event.target as HTMLSelectElement).value)">
+          <option v-for="item in offers" :key="item.id" :value="item.id">{{ pointsName(item.name, locale) }} · {{ t('points.' + item.status) }}</option>
+        </select>
+        <article v-if="campaign" class="grid overflow-hidden rounded-[20px] border bg-card shadow-sm @[600px]:grid-cols-[36%_minmax(0,1fr)]">
+          <div class="grid place-items-center bg-gradient-to-br from-[#f1f5ff] to-[#dee7ff] px-2 py-1 dark:from-[#1e2949] dark:to-[#303965]">
+            <img :src="gift" alt="" class="h-36 w-[96%] max-w-[300px] object-contain @[600px]:h-auto" />
+          </div>
+          <div class="min-w-0 space-y-4 p-4 @[600px]:p-6">
+            <div class="space-y-2.5">
+              <div class="flex flex-wrap items-center gap-2.5">
+                <h3 class="break-words text-lg font-bold [overflow-wrap:anywhere] @xl:text-xl">{{ pointsName(campaign.name, locale) }}</h3>
+                <span class="rounded-full px-2.5 py-1 text-xs font-semibold"
+                  :class="campaign.status === 'active' ? 'bg-[#e5f7ef] text-[#157456] dark:bg-[#163c34] dark:text-[#8ce8be]' : 'bg-secondary text-ink-secondary'">
+                  {{ t('points.' + campaign.status) }}
+                </span>
+              </div>
+              <p class="flex items-center gap-1.5 text-xs text-ink-secondary @lg:text-sm">
+                <CalendarDays class="size-4 shrink-0" aria-hidden="true" />{{ pointsPeriod(campaign, locale) }}
+              </p>
+              <p class="text-sm font-medium">{{ t('points.quota', { n: campaign.per_user_limit }) }}</p>
+            </div>
+            <div class="space-y-2">
+              <div class="flex flex-wrap justify-between gap-x-3 gap-y-1 text-xs text-ink-secondary tabular-nums @lg:text-sm">
+                <span v-if="!preview">{{ t('points.claimed', { n: campaign.claimed, max: campaign.per_user_limit }) }}</span>
+                <span>{{ t('points.stock', { remaining: campaign.remaining_stock, total: campaign.total_stock }) }}</span>
+              </div>
+              <div class="h-1.5 overflow-hidden rounded-full bg-secondary" aria-hidden="true">
+                <div class="h-full rounded-full bg-gradient-to-r from-[#365be5] to-[#91a3ff]" :style="{ width: stock + '%' }" />
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+              <i18n-t keypath="points.unit" scope="global" tag="span" class="text-sm font-semibold text-[#3855ce] dark:text-[#a9bcff]">
+                <template #n><strong class="text-[28px] tracking-tight tabular-nums">{{ campaign.cost }}</strong></template>
+              </i18n-t>
+              <button type="button" class="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-[#3957d5] px-5 text-sm font-bold text-white transition-colors enabled:hover:bg-[#2847bc] disabled:bg-secondary disabled:text-ink-secondary"
+                :disabled="!canAct" @click="act">
+                {{ t('points.' + action) }}
+                <ArrowRight v-if="canAct" class="size-4" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        </article>
+        <div v-else class="grid justify-items-center gap-3 rounded-[18px] border bg-card py-8 text-sm">
+          <Gift aria-hidden="true" class="size-8 text-[#657ee0]" />{{ t(summary.enabled ? 'points.empty' : 'points.disabled') }}
+        </div>
+        <p class="mt-4 flex items-start gap-2 text-xs leading-relaxed text-ink-secondary @lg:text-sm">
+          <ShieldCheck class="mt-0.5 size-4 shrink-0" aria-hidden="true" />{{ t('points.keep') }}
+        </p>
+      </template>
+      <PointsHistory v-else :key="tab" :tab="tab" :shop-available="summary.enabled" @show="modal = { card: $event }" @shop="selectTab('shop')" />
+
+      <DialogRoot :open="!!modal" @update:open="!$event && close()">
+        <DialogPortal>
+          <DialogOverlay class="fixed inset-0 z-[10002] bg-black/40 backdrop-blur-sm" />
+          <DialogContent class="fixed top-1/2 left-1/2 z-[10003] max-h-[90dvh] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-3xl border bg-card p-5 text-card-foreground shadow-xl sm:p-6">
+            <button type="button" class="absolute top-2 right-2 grid size-11 place-items-center rounded-full hover:bg-secondary sm:top-3 sm:right-3" :aria-label="t('common.close')" :disabled="locked" @click="close"><X class="size-5" /></button>
+            <template v-if="modal === 'rules'">
+              <DialogTitle class="pr-9 text-lg font-bold">{{ t('points.rules') }}</DialogTitle>
+              <DialogDescription class="mt-3 text-sm leading-relaxed text-ink-secondary">{{ t('points.member') }}</DialogDescription>
+              <ul class="mt-3 list-disc space-y-3 pl-5 text-sm leading-relaxed">
+                <li v-if="bonus">{{ t('points.signup', { n: bonus }) }}</li>
+                <li>{{ t('points.periodRule') }}</li>
+                <li>{{ t('points.limitRule') }}</li>
+                <li>{{ t('points.keep') }}</li>
+              </ul>
+            </template>
+            <template v-else-if="modal && 'card' in modal">
+              <DialogTitle class="break-words pr-9 text-lg font-bold">{{ pointsName(modal.card.name, locale) }}</DialogTitle>
+              <DialogDescription class="my-3 text-center text-sm text-ink-secondary">{{ t('points.viewCode') }}</DialogDescription>
+              <PointsCardSecret :id="modal.card.id" />
+            </template>
+            <PointsRedeem v-else-if="modal" :campaign="modal.campaign" :balance="modal.balance"
+              @lock="locked = $event" @refresh="refresh" @close="close" @records="selectTab('cards')" />
+          </DialogContent>
+        </DialogPortal>
+      </DialogRoot>
+    </template>
+  </section>
+</template>
+
+<style scoped>
+.points-hero {
+  background: radial-gradient(ellipse 50% 170% at 79% 35%,#425bcd,#273a98 53%,transparent 87%),
+    linear-gradient(112deg,#121930,#20337c 85%,#1e2974);
+}
+/* The mobile auto-scroll would otherwise place the floating control over Redeem or View code. */
+@media (width < 64rem) {
+  :global(body:has(#personal-content .points-hero) .back-to-top) { display: none; }
+}
+</style>

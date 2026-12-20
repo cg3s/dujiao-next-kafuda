@@ -35,6 +35,7 @@ import (
 	orderriskcontract "github.com/dujiao-next/internal/modules/orderrisk/contract"
 	orderriskdomain "github.com/dujiao-next/internal/modules/orderrisk/domain"
 	paymentdomain "github.com/dujiao-next/internal/modules/payment/domain"
+	pointsstore "github.com/dujiao-next/internal/modules/points/infrastructure/gormstore"
 	procurementdomain "github.com/dujiao-next/internal/modules/procurement/domain"
 	promotiondomain "github.com/dujiao-next/internal/modules/promotion/domain"
 	reconciliationdomain "github.com/dujiao-next/internal/modules/reconciliation/domain"
@@ -163,6 +164,9 @@ func AutoMigrate() error {
 		if err := plugin.PostMigrate(db); err != nil {
 			return err
 		}
+	}
+	if err := pointsstore.Migrate(db); err != nil {
+		return err
 	}
 	if err := resellerstore.Migrate(db); err != nil {
 		return err

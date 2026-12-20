@@ -247,7 +247,7 @@ func (s *Service) ChangeEmailWithContext(ctx context.Context, userID uint, newEm
 		_, _ = s.enterpriseAutoVerifier.TryAutoVerifyByVerifiedEmail(user.ID, user.Email)
 	}
 	if mode == EmailChangeModeBindOnly {
-		s.claimVerifiedGuestOrders(ctx, user)
+		s.afterFirstVerifiedEmail(ctx, user)
 	}
 	return user, nil
 }

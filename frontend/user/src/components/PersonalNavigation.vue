@@ -102,6 +102,7 @@ const groups = computed(() => {
   .entry:has(.unread)::before { display: none; }
   [data-section="orders"] { --tint: #405dce; }
   [data-section="wallet"] { --tint: #10866d; }
+  [data-section="points"] { --tint: #ca7804; }
   [data-section="groupBuys"] { --tint: #b45309; }
   [data-section="vcards"] { --tint: #0e7490; }
   [data-section="tickets"] { --tint: #0a8d81; }
