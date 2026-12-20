@@ -22,12 +22,10 @@ const { t } = useI18n()
 const noteId = useId()
 const expanded = ref('')
 const activeTag = computed(() => props.tags.find((tag) => tag.name === expanded.value && tag.description))
+const showAffiliate = computed(() => Boolean(props.copyAffiliateLink) && (props.affiliateRate ?? 0) > 0)
 const shareLabel = computed(() => {
   const action = t('productDetail.copyAffiliateLink')
-  if (props.affiliateRate === null) return action
-  const rate = props.affiliateRate
-    ? t('productDetail.affiliateRateHint', { rate: props.affiliateRate })
-    : t('productDetail.affiliateRateNone')
+  const rate = t('productDetail.affiliateRateHint', { rate: props.affiliateRate })
   return `${action} · ${rate}`
 })
 const copied = refAutoReset(false, 2000)
@@ -48,7 +46,7 @@ async function copyLink() {
 
 <template>
   <div @keydown.esc="expanded = ''">
-    <div v-if="tags.length || copyAffiliateLink" class="product-flags mb-2.5 flex flex-wrap items-center gap-1.5 sm:mb-3 sm:gap-2">
+    <div v-if="tags.length || showAffiliate" class="product-flags mb-2.5 flex flex-wrap items-center gap-1.5 sm:mb-3 sm:gap-2">
       <component
         :is="tag.description ? 'button' : 'span'"
         v-for="tag in tags"
@@ -66,7 +64,7 @@ async function copyLink() {
         <ChevronDown v-if="tag.description" class="chevron" aria-hidden="true" :stroke-width="3" />
       </component>
       <button
-        v-if="copyAffiliateLink"
+        v-if="showAffiliate"
         type="button"
         class="affiliate ml-auto"
         :class="{ copied }"
@@ -80,13 +78,9 @@ async function copyLink() {
         </template>
         <template v-else>
           <Link2 aria-hidden="true" />
-          <template v-if="affiliateRate">
-            <span class="commission">{{ t('spotlight.productHeader.commission') }}</span>
-            <span class="commission-short">{{ t('spotlight.productHeader.commissionShort') }}</span>
-            <span class="tabular-nums">{{ affiliateRate }}%</span>
-          </template>
-          <span v-else-if="affiliateRate === 0">{{ t('spotlight.productHeader.noCommission') }}</span>
-          <span v-else>{{ t('productDetail.copyAffiliateLink') }}</span>
+          <span class="commission">{{ t('spotlight.productHeader.commission') }}</span>
+          <span class="commission-short">{{ t('spotlight.productHeader.commissionShort') }}</span>
+          <span class="tabular-nums">{{ affiliateRate }}%</span>
           <span class="copy-hint" aria-hidden="true">{{ t('spotlight.productHeader.copyHint') }}</span>
         </template>
       </button>

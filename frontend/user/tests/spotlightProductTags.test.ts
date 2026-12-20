@@ -42,7 +42,7 @@ test('the three storefront locales include tag and affiliate labels and match th
   ] as const) {
     const path = new URL(`../src/i18n/locales/${locale}.json`, import.meta.url)
     const strings = JSON.parse(readFileSync(path, 'utf8')).spotlight.productHeader
-    for (const key of ['newOnly', 'instant', 'commission', 'commissionShort', 'noCommission', 'copyHint', 'copied']) {
+    for (const key of ['newOnly', 'instant', 'commission', 'commissionShort', 'copyHint', 'copied']) {
       assert.ok(strings[key]?.trim(), `${locale} missing ${key}`)
     }
     const [tag] = resolveSpotlightTags(['限新购'], 'item', [], localize, strings, `Title\n${note}`)
