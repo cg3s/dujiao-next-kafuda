@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url'
 import { createHead } from '@unhead/vue/server'
 import { createPinia } from 'pinia'
 import { createServer } from 'vite'
-import { createRenderer, h } from 'vue'
+import { createRenderer, createSSRApp, h, type Component } from 'vue'
+import { renderToString } from 'vue/server-renderer'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import type { useCheckout as CheckoutFactory } from '../src/composables/useCheckout.ts'
 import type { useCart as CartFactory } from '../src/composables/useCart.ts'
@@ -490,6 +491,47 @@ test('storefront purchase flows use the correct product selection and browser se
       expires_at: new Date(Date.now() + 120000).toISOString(),
     },
   })
+  await t.test('only member product orders show the guest order guide as one dialog trigger', async scenario => {
+    const { default: OrdersPanel } = await vite.ssrLoadModule('/src/views/personal/OrdersPanel.vue')
+    const { default: GuestOrderClaim } = await vite.ssrLoadModule('/src/components/GuestOrderClaim.vue')
+    const { memberViewState } = await vite.ssrLoadModule('/src/utils/memberView.ts')
+    const router = createRouter({ history: createMemoryHistory(), routes: [
+      { path: '/me/orders', component: {} }, { path: '/products', component: {} },
+    ] })
+    await router.push('/me/orders')
+    Object.assign(globalThis, { localStorage: memoryStorage() })
+    localStorage.setItem('user_token', 'claim-member')
+    const pinia = createPinia()
+    const render = (component: Component, props = {}) =>
+      renderToString(createSSRApp(component, props).use(pinia).use(router).use(i18n).use(createHead()))
+    const title = i18n.global.t('guestClaim.guideTitle')
+    const panel = await render(OrdersPanel)
+    const buttons = panel.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) ?? []
+    const guide = buttons.filter(button => button.includes(title))
+    assert.equal(guide.length, 1)
+    assert.match(guide[0]!, /aria-haspopup="dialog"/)
+    assert.ok(guide[0]!.includes(i18n.global.t('guestClaim.guideAction')))
+    assert.ok(panel.indexOf(i18n.global.t('orders.tabs.recharge')) < panel.indexOf(title))
+    assert.ok(panel.indexOf(title) < panel.indexOf(i18n.global.t('orders.stats.totalMatched')))
+
+    // Select the other tab before the first render without dispatching a wallet request.
+    const recharge = await render({ ...OrdersPanel, setup(props: unknown, context: unknown) {
+      const state = OrdersPanel.setup(props, context)
+      state.activeTab.value = 'recharge'
+      return state
+    } })
+    assert.ok(!recharge.includes(title))
+    const detail = await render(GuestOrderClaim, {
+      order: { order_no: 'DJ123', status: 'paid', paid_at: '2026-01-01' },
+      guestAuth: { email: 'member@example.test', order_password: 'example-password' },
+    })
+    assert.ok(!detail.includes(title))
+    assert.ok(detail.includes(i18n.global.t('guestClaim.link')))
+    scenario.after(() => { memberViewState.value = 'off' })
+    memberViewState.value = 'active'
+    assert.ok(!(await render(OrdersPanel)).includes(title))
+  })
+
   await t.test('guest binding verifies the original mailbox, clears stale codes and rejects account changes', async scenario => {
     const { useGuestOrderClaim } = await vite.ssrLoadModule('/src/composables/useGuestOrderClaim.ts') as typeof import('../src/composables/useGuestOrderClaim.ts')
     const { useUserAuthStore } = await vite.ssrLoadModule('/src/stores/userAuth.ts')

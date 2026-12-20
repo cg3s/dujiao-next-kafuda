@@ -2671,6 +2671,9 @@
   },
   "guestClaim": {
     "title": "綁定遊客訂單",
+    "guideTitle": "曾以訪客身分下單？",
+    "guideDescription": "綁定後，即可在這裡查看訂單和售後服務進度。",
+    "guideAction": "綁定訂單",
     "link": "綁定到我的訂單",
     "signInHint": "請登入後綁定。下單信箱與帳號信箱不同時，需驗證原下單信箱。",
     "signedInHint": "綁定後可在「我的訂單」中查看，無需再輸入查單密碼。",

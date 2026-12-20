@@ -1,14 +1,15 @@
 <template>
   <div class="space-y-4">
-    <PanelHeading :title="t('orders.title')" :description="t('orders.subtitle')" :icon="ShoppingBag">
+    <PanelHeading :title="t('orders.title')" :description="t('orders.subtitle')" :icon="ShoppingBag"
+      class="flex-row! items-center! justify-between! max-sm:[&_p]:text-xs">
       <template #actions>
-        <Badge variant="neutral" size="sm" class="rounded-full">
+        <Badge v-if="activePagination.total_page > 1" variant="neutral" size="sm" class="hidden rounded-full sm:inline-flex">
           {{ t('orders.pageInfo', { page: activePagination.page, total: activePagination.total_page }) }}
         </Badge>
-        <GuestOrderClaim v-if="activeTab === 'product'" />
-        <Button as-child variant="ghost" size="sm" class="rounded-full">
-          <router-link to="/products">{{ t('orders.continueShopping') }}</router-link>
-        </Button>
+        <router-link to="/products"
+          class="inline-flex min-h-11 items-center gap-1.5 rounded-lg text-[13px] font-medium text-ink-secondary hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-sm:max-w-24 max-sm:text-xs">
+          {{ t('orders.continueShopping') }}<ArrowRight aria-hidden="true" class="size-4 shrink-0" />
+        </router-link>
       </template>
     </PanelHeading>
 
@@ -34,6 +35,7 @@
 
     <!-- 普通订单 Tab -->
     <template v-if="activeTab === 'product'">
+      <GuestOrderClaim />
       <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard :label="t('orders.stats.totalMatched')" :value="orderPagination.total" :icon="ShoppingBag" tone="info" mono />
         <StatCard :label="t('orders.stats.currentPage')" :value="orders.length" :icon="Layers" tone="neutral" mono />
@@ -257,7 +259,7 @@ import { useTicketStore } from '@/stores/ticket'
 import { orderTicketLabels } from '@/utils/ticket'
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ShoppingBag, Layers, Clock, CheckCircle2, Headset, Wallet } from 'lucide-vue-next'
+import { ArrowRight, ShoppingBag, Layers, Clock, CheckCircle2, Headset, Wallet } from 'lucide-vue-next'
 import { userOrderAPI } from '../../api'
 import { walletAPI } from '../../api/wallet'
 import { orderStatusVariant, orderStatusLabel, type BadgeTone } from '../../utils/status'

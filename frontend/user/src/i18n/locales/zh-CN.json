@@ -2457,6 +2457,9 @@
   },
   "guestClaim": {
     "title": "绑定游客订单",
+    "guideTitle": "用游客身份下过单？",
+    "guideDescription": "绑定后，订单和售后进度都能在这里查看。",
+    "guideAction": "绑定订单",
     "link": "绑定到我的订单",
     "signInHint": "请登录后绑定。下单邮箱与账号邮箱不同时，需验证原下单邮箱。",
     "signedInHint": "绑定后可在「我的订单」中查看，无需再输入查单密码。",

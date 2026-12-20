@@ -2671,6 +2671,9 @@
   },
   "guestClaim": {
     "title": "Link a guest order",
+    "guideTitle": "Checked out as a guest?",
+    "guideDescription": "Link your order to track it and view support updates here.",
+    "guideAction": "Link order",
     "link": "Add to My orders",
     "signInHint": "Sign in to link this order. If your account uses a different email, you’ll need to verify the original checkout email.",
     "signedInHint": "Once linked, you can view this order in My orders without a lookup password.",
