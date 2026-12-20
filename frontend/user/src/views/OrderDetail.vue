@@ -10,7 +10,7 @@
         ]"
       />
       <div class="mb-6">
-        <h1 class="mb-1 text-[28px] font-bold tracking-tight">{{ t('orderDetail.title') }}</h1>
+        <h1 class="mb-1 text-[28px] font-bold tracking-tight">{{ t(paymentSucceeded ? 'payment.successTitle' : 'orderDetail.title') }}</h1>
         <p class="text-muted-foreground text-sm">{{ t('orderDetail.subtitle') }}</p>
       </div>
 
@@ -60,6 +60,7 @@
         >
           {{ t('orderDetail.adminAssistBanner') }}
         </div>
+        <GroupOrderCard v-if="paymentSucceeded" :order="order" />
         <OrderDetailOverview :key="order.order_no" :order="order" :downloading="fulfillmentDownloading"
           :invoice-downloading="invoiceDownloading" :admin-assist="adminAssist"
           @download="handleDownloadFulfillment" @download-invoice="handleDownloadInvoice">
@@ -74,6 +75,7 @@
             <OrderRefundAction v-if="!adminAssist" :key="'refund-' + order.order_no" :order="order" />
           </template>
           <template #progress>
+            <GroupOrderCard v-if="!adminAssist && !paymentSucceeded" :order="order" />
             <component :is="deliveryPanel"
               v-if="rechargePanel"
               :key="rechargePanel.mode + '-' + rechargePanel.orderNo"
@@ -85,7 +87,6 @@
             />
           </template>
         </OrderDetailOverview>
-        <GroupOrderCard v-if="!adminAssist" :order="order" />
         <OrderReviews v-if="!adminAssist" :order="order"
           :support="ticketAction?.available ? ticketAction.start : undefined" />
         <slot v-if="!adminAssist" name="order-reward" :order="order" />
@@ -138,7 +139,7 @@ const { t } = useI18n()
 const ticketAction = useTemplateRef<InstanceType<typeof OrderTicketAction>>('ticketAction')
 
 const {
-  adminAssist, loading, order, orderOffline, orderLoadFailed, debouncedLoadOrder, cancelOrder,
+  adminAssist, paymentSucceeded, loading, order, orderOffline, orderLoadFailed, debouncedLoadOrder, cancelOrder,
   formatDate, formatMoney, refundReasonText, showRefundRecordsCard, refundRecords,
   invoiceDownloading, handleDownloadInvoice,
   fulfillmentDownloading, handleDownloadFulfillment,

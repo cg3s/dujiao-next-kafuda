@@ -9,7 +9,7 @@
     </nav>
 
     <header class="mb-[18px]">
-      <h1 class="mb-1.5 text-3xl font-extrabold">{{ t('orderDetail.title') }}</h1>
+      <h1 class="mb-1.5 text-3xl font-extrabold">{{ t(paymentSucceeded ? 'payment.successTitle' : 'orderDetail.title') }}</h1>
       <p class="text-muted-foreground">{{ t('orderDetail.subtitle') }}</p>
     </header>
 
@@ -34,6 +34,7 @@
       >
         {{ t('orderDetail.adminAssistBanner') }}
       </div>
+      <GroupOrderCard v-if="paymentSucceeded" :order="order" class="mb-[18px]" />
       <div class="mb-[18px] flex flex-wrap items-start justify-between gap-[18px] rounded-xl border bg-card p-[22px]">
         <div>
           <div class="text-[11px] uppercase tracking-[0.06em] text-muted-foreground">{{ t('orders.orderNo') }}</div>
@@ -57,6 +58,7 @@
         <OrderRefundAction v-if="!adminAssist" :key="'refund-' + order.order_no" :order="order" />
       </div>
 
+      <GroupOrderCard v-if="!adminAssist && !paymentSucceeded" :order="order" class="mb-[18px]" />
       <component :is="deliveryPanel"
         v-if="rechargePanel"
         :key="rechargePanel.mode + '-' + rechargePanel.orderNo"
@@ -67,7 +69,6 @@
         :format-date="formatDate"
       />
 
-      <GroupOrderCard v-if="!adminAssist" :order="order" class="mb-[18px]" />
       <OrderReviews v-if="!adminAssist" :order="order" class="mb-[18px]"
         :support="ticketAction?.available ? ticketAction.start : undefined" />
 
@@ -100,7 +101,7 @@ const ticketAction = useTemplateRef<InstanceType<typeof OrderTicketAction>>('tic
 
 const {
   invoiceDownloading, handleDownloadInvoice,
-  adminAssist, loading, order, orderOffline, orderLoadFailed, debouncedLoadOrder, cancelOrder, fulfillmentDownloading, handleDownloadFulfillment,
+  adminAssist, paymentSucceeded, loading, order, orderOffline, orderLoadFailed, debouncedLoadOrder, cancelOrder, fulfillmentDownloading, handleDownloadFulfillment,
   statusLabel, statusVariant, formatDate, formatMoney,
   rechargePanel, deliveryPanel, panelTier, chatGPTBilling,
 } = useOrderDetail()

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from 'vue'
 import { refAutoReset } from '@vueuse/core'
-import { Check, ChevronDown, Info, Share2, Tag, Zap } from 'lucide-vue-next'
+import { Check, ChevronDown, Info, Link2, Tag, Zap } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import type { SpotlightProductTag } from '../utils/spotlightProductTags'
 import ProductReviews from '../../../components/review/ProductReviews.vue'
@@ -69,7 +69,7 @@ async function copyLink() {
         v-if="copyAffiliateLink"
         type="button"
         class="affiliate ml-auto"
-        :class="{ copied, 'no-commission': affiliateRate === 0 }"
+        :class="{ copied }"
         :aria-label="copied ? t('spotlight.productHeader.copied') : shareLabel"
         :aria-busy="copying"
         @click="copyLink"
@@ -79,11 +79,11 @@ async function copyLink() {
           {{ t('spotlight.productHeader.copied') }}
         </template>
         <template v-else>
-          <Share2 aria-hidden="true" />
+          <Link2 aria-hidden="true" />
           <template v-if="affiliateRate">
             <span class="commission">{{ t('spotlight.productHeader.commission') }}</span>
             <span class="commission-short">{{ t('spotlight.productHeader.commissionShort') }}</span>
-            <strong>{{ affiliateRate }}%</strong>
+            <span class="tabular-nums">{{ affiliateRate }}%</span>
           </template>
           <span v-else-if="affiliateRate === 0">{{ t('spotlight.productHeader.noCommission') }}</span>
           <span v-else>{{ t('productDetail.copyAffiliateLink') }}</span>
@@ -153,23 +153,21 @@ button.product-tag:hover { filter: brightness(1.07); }
   box-shadow: 0 2px 5px #c03d0926;
 }
 .tag-note.restriction { background: #fff5ec; color: #963807; border-color: #ffdfc5; }
-.benefit, .affiliate.copied { color: #057353; background: #e6f7f0; border: 1px solid #bbebd8; }
-.neutral, .affiliate.no-commission:not(.copied) {
+.benefit { color: #057353; background: #e6f7f0; border: 1px solid #bbebd8; }
+.neutral {
   color: var(--sp-ink-2);
   background: var(--sp-bg-subtle);
   border: 1px solid var(--sp-line);
 }
 .affiliate {
-  border-radius: 999px;
-  border: 1px solid #dedffc;
-  background: #f1f1ff;
-  color: #5046ba;
-  font-size: 12.5px;
-  min-width: min(118px, 100%);
+  color: var(--sp-ink-2);
+  padding-inline: 0;
+  font-size: 12px;
+  font-weight: 500;
   cursor: pointer;
-  transition: background-color 150ms ease;
+  transition: color 150ms ease;
 }
-.affiliate strong { font-size: 14px; font-weight: 750; line-height: 1; }
+.affiliate.copied { color: var(--sp-emerald); }
 .commission-short { display: none; }
 .copy-hint {
   position: absolute;
@@ -199,8 +197,7 @@ button.product-tag:hover { filter: brightness(1.07); }
 }
 @media (hover: hover) {
   .affiliate:hover .copy-hint { opacity: 1; transition-delay: 250ms; }
-  .affiliate:not(.copied):not(.no-commission):hover { background: #e6e5ff; border-color: #c5c4f6; }
-  .dark .affiliate:not(.copied):not(.no-commission):hover { background: #373355; border-color: #605990; }
+  .affiliate:not(.copied):hover { color: var(--sp-ink); }
 }
 .affiliate:focus-visible .copy-hint { opacity: 1; }
 
@@ -210,29 +207,25 @@ button.product-tag:hover { filter: brightness(1.07); }
   box-shadow: none;
 }
 .dark .tag-note.restriction { background: #32251f; color: #ffc59e; border-color: #5e3924; }
-.dark .affiliate { background: #292641; color: #c6c1ff; border-color: #47406c; }
-.dark .benefit, .dark .affiliate.copied { color: #72e7b9; background: #13362e; border-color: #275446; }
+.dark .benefit { color: #72e7b9; background: #13362e; border-color: #275446; }
 
 @container (max-width: 338px) {
-  .product-tag, .affiliate { padding: 4px 7px; font-size: 12px; min-height: 28px; gap: 4px; }
-  .affiliate { min-width: min(105px, 100%); }
+  .product-tag { padding: 4px 7px; font-size: 12px; }
+  .product-tag, .affiliate { min-height: 28px; gap: 4px; }
   .affiliate svg { width: 14px; height: 14px; }
-  .affiliate strong { font-size: 13px; }
   button.product-tag { padding-right: 6px; }
 }
 @container (max-width: 290px) {
   .commission { display: none; }
   .commission-short { display: inline; }
   .tag-icon { width: 13px; height: 13px; }
-  .product-tag, .affiliate { gap: 3px; padding-inline: 6px; }
-  .affiliate { min-width: min(92px, 100%); font-size: 11.5px; }
+  .product-tag { padding-inline: 6px; }
+  .product-tag, .affiliate { gap: 3px; }
 }
 @container (max-width: 272px) {
   .restriction .tag-icon { display: none; }
   .product-tag, button.product-tag { padding-inline: 4px; font-size: 11.5px; }
-  .affiliate { min-width: min(86px, 100%); padding-inline: 4px; }
   .affiliate svg { width: 12px; height: 12px; }
-  .affiliate strong { font-size: 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .affiliate, .chevron, .copy-hint { transition: none; }

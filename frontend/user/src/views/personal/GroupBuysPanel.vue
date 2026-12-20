@@ -31,7 +31,13 @@
       <p v-if="saveError" role="alert" class="text-sm text-destructive">{{ t('groupBuy.failed') }}</p>
     </div>
     <div v-if="loading" role="status" class="h-40 rounded-2xl bg-secondary motion-safe:animate-pulse"><span class="sr-only">{{ t('common.loading') }}</span></div>
-    <p v-else-if="error || !items.length" class="py-12 text-center text-sm text-muted-foreground">{{ t(error ? 'groupBuy.failed' : 'groupBuy.empty') }}</p>
+    <div v-else-if="error || !items.length" class="py-12 text-center text-sm text-muted-foreground">
+      <p>{{ t(error ? 'groupBuy.failed' : 'groupBuy.empty') }}</p>
+      <RouterLink v-if="!error && !role && !status && !readOnly" to="/me/orders"
+        class="mt-2 inline-flex min-h-11 items-center gap-1 font-semibold text-indigo-700 hover:underline dark:text-indigo-300">
+        {{ t('groupBuy.checkOrders') }}<ArrowRight class="size-4" aria-hidden="true" />
+      </RouterLink>
+    </div>
     <GroupProgress v-for="(group, i) in items" v-else :key="group.id" :group="group" @update="items[i] = $event" />
     <nav v-if="page > 1 || page * pageSize < total" class="flex items-center justify-center gap-6">
       <button type="button" :disabled="loading || page <= 1" class="min-h-11 disabled:opacity-40" @click="page--">{{ t('groupBuy.prev') }}</button>
@@ -44,7 +50,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RefreshCw } from 'lucide-vue-next'
+import { ArrowRight, RefreshCw } from 'lucide-vue-next'
 import { groupBuyAPI, type Preferences } from '@/api/groupBuy'
 import { groupStatuses, type Group } from '@/utils/groupBuy'
 import { isMemberView } from '@/utils/memberView'

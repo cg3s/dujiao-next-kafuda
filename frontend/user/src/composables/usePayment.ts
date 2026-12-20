@@ -16,6 +16,7 @@ import {
   getCachedPaymentRestorePolicy,
   getPaymentResetPolicy,
   isCustomerSurchargePayment,
+  isPaidOrderStatus,
   PAYMENT_RETURN_MARKERS,
   readPaymentQueryFlag,
   readPaymentQueryValue,
@@ -1106,11 +1107,6 @@ export function usePayment() {
   const debouncedPerformPayment = debounceAsync(performPayment, 200)
   const handlePayment = () => debouncedPerformPayment(capturePaymentContext())
 
-  const shouldRedirect = (status?: string) => {
-    if (!status) return false
-    return ['paid', 'fulfilling', 'partially_delivered', 'delivered', 'completed'].includes(status)
-  }
-
   const resetRedirectState = () => {
     redirecting.value = false
     redirected.value = false
@@ -1124,7 +1120,7 @@ export function usePayment() {
 
     const target = isGuest.value
       ? { name: 'guest-order-detail', params: { order_no: resolvedOrderNo } }
-      : { name: 'order-detail', params: { order_no: resolvedOrderNo } }
+      : { name: 'order-detail', params: { order_no: resolvedOrderNo }, state: { paymentSuccessOrder: resolvedOrderNo } }
     const fallbackPath = isGuest.value
       ? `/guest/orders/${encodeURIComponent(resolvedOrderNo)}`
       : `/orders/${encodeURIComponent(resolvedOrderNo)}`
@@ -1355,7 +1351,7 @@ export function usePayment() {
       }
       stopPolling()
       stopCountdown()
-      if (shouldRedirect(status)) {
+      if (isPaidOrderStatus(status)) {
         redirectToOrderDetail()
       }
     }
@@ -1452,6 +1448,7 @@ export function usePayment() {
   return {
     // state
     reviewPending,
+    paymentSucceeded: computed(() => redirecting.value && isPaidOrderStatus(order.value?.status)),
     loading,
     submitting,
     order,

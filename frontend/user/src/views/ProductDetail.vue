@@ -195,11 +195,11 @@
                   {{ t('productDetail.buyNow') }}
                 </Button>
               </div>
-              <div v-if="canShareAffiliateLink" class="space-y-1">
-                <Button variant="ghost" class="w-full" @click="copyAffiliateLink">
-                  <Link2 class="h-4 w-4" /> {{ t('productDetail.copyAffiliateLink') }}
+              <div v-if="canShareAffiliateLink" class="flex flex-wrap items-center justify-center gap-x-2 text-xs text-muted-foreground">
+                <Button variant="link" size="sm" class="gap-1 px-1 text-muted-foreground hover:text-foreground" @click="copyAffiliateLink">
+                  <Link2 aria-hidden="true" /> {{ t('productDetail.copyAffiliateLink') }}
                 </Button>
-                <p v-if="affiliateRateHint" class="text-center text-xs text-muted-foreground">{{ affiliateRateHint }}</p>
+                <span v-if="affiliateRateHint">{{ affiliateRateHint }}</span>
               </div>
             </div>
           </div>

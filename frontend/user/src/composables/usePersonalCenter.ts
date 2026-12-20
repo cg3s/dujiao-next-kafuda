@@ -41,8 +41,8 @@ export function usePersonalCenter(sectionGetter: () => PersonalSection) {
   const sectionItems: PersonalSectionItem[] = [
     { key: 'overview', group: 'overview', label: 'personalCenter.tabs.overview', icon: LayoutDashboard },
     { key: 'orders', group: 'services', label: 'personalCenter.tabs.orders', icon: ShoppingBag },
-    { key: 'wallet', group: 'services', label: 'personalCenter.tabs.wallet', icon: Wallet },
     { key: 'groupBuys', group: 'services', label: 'groupBuy.mine', icon: UsersRound },
+    { key: 'wallet', group: 'services', label: 'personalCenter.tabs.wallet', icon: Wallet },
     { key: 'vcards', group: 'services', label: 'vcard.title', icon: CreditCard },
     { key: 'tickets', group: 'services', label: 'tickets.title', icon: MessagesSquare },
     { key: 'giftCard', group: 'services', label: 'personalCenter.tabs.giftCard', icon: Gift },

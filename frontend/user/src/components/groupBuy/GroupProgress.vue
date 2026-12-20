@@ -4,7 +4,7 @@
       <div class="flex flex-wrap items-center gap-3">
         <GroupFaces :size="group.size" :count="group.count" />
         <div>
-          <h3 class="font-semibold">{{ title }}</h3>
+          <h3 class="font-semibold"><span v-if="inOrder">{{ t('groupBuy.tracking') }} · </span>{{ title }}</h3>
           <p class="mt-0.5 text-xs text-muted-foreground">
             {{ t('groupBuy.' + group.role) }} · {{ t('groupBuy.progress', { count: group.count, size: group.size }) }}
           </p>

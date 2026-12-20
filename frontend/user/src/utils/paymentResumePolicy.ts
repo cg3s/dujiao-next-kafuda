@@ -1,5 +1,9 @@
 export type PaymentResetReason = 'generic' | 'route_change' | 'change_payment_method'
 
+export function isPaidOrderStatus(status?: string) {
+  return !!status && ['paid', 'fulfilling', 'partially_delivered', 'delivered', 'completed'].includes(status)
+}
+
 export interface PaymentResetPolicy {
   resumeLatestPayment: boolean
   clearSelectedChannel: boolean

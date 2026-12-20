@@ -188,9 +188,11 @@
               <Button class="h-12 flex-1 rounded-full text-[17px] font-bold" :disabled="!canPurchase" @click="buyNow"><Zap /> {{ t('productDetail.buyNow') }}</Button>
               <Button variant="outline" class="h-12 rounded-full text-[17px] font-bold" :disabled="!canPurchase" @click="addToCart"><ShoppingCart /> {{ t('productDetail.addToCart') }}</Button>
             </template>
-            <div v-if="canShareAffiliateLink" class="w-full space-y-1">
-              <Button variant="ghost" class="h-10 w-full rounded-full text-[15px] font-semibold" @click="copyAffiliateLink"><Link2 /> {{ t('productDetail.copyAffiliateLink') }}</Button>
-              <p v-if="affiliateRateHint" class="text-center text-xs text-muted-foreground">{{ affiliateRateHint }}</p>
+            <div v-if="canShareAffiliateLink" class="flex w-full flex-wrap items-center justify-center gap-x-2 text-xs text-muted-foreground">
+              <Button variant="link" size="sm" class="gap-1 px-1 text-muted-foreground hover:text-foreground" @click="copyAffiliateLink">
+                <Link2 aria-hidden="true" /> {{ t('productDetail.copyAffiliateLink') }}
+              </Button>
+              <span v-if="affiliateRateHint">{{ affiliateRateHint }}</span>
             </div>
           </div>
 

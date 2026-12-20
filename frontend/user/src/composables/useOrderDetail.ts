@@ -12,6 +12,7 @@ import { useConfirmDialog } from './useConfirmDialog'
 import { toast } from './useToast'
 import { useOrderDisplayHelpers } from './useOrderDisplayHelpers'
 import { useOrderInvoiceDownload } from './useOrderInvoiceDownload'
+import { isPaidOrderStatus } from '../utils/paymentResumePolicy'
 
 const ORDER_LOAD_RETRY_DELAYS = [2_000, 5_000]
 const DIRECT_PAYMENT_REFRESH_INTERVAL = 10_000
@@ -43,6 +44,12 @@ export function useOrderDetail() {
   const hasStoredUserToken = Boolean((sessionToken || '').trim())
   const hasStoredAdminToken = Boolean((adminSessionToken || '').trim())
   const adminAssist = ref((explicitAdminAssist.value || !hasStoredUserToken) && hasStoredAdminToken)
+  // 支付回跳只展示一次，刷新或从历史记录返回时恢复普通订单详情。
+  const history = router.options.history
+  const fromPayment = ref(history.state?.paymentSuccessOrder === orderNo.value)
+  if (fromPayment.value) history.replace(history.location, { ...history.state, paymentSuccessOrder: null })
+  const paymentSucceeded = computed(() => fromPayment.value && !adminAssist.value && !readOnly
+    && isPaidOrderStatus(currentOrder.value?.status))
   const {
     rechargePanel, deliveryPanel,
     directOrderNo, directStatus, directStatusRefresh, directStatusUnavailable,
@@ -332,6 +339,7 @@ export function useOrderDetail() {
   })
 
   watch(orderNo, (number) => {
+    fromPayment.value = false
     resetOrderLoad()
     order.value = null
     if (number) void loadOrder()
@@ -394,6 +402,7 @@ export function useOrderDetail() {
 
   return {
     adminAssist,
+    paymentSucceeded,
     loading,
     order,
     orderOffline,

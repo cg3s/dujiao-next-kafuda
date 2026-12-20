@@ -11,7 +11,7 @@
       />
 
       <div class="mb-6 border-b pb-5">
-        <h1 class="text-[26px] font-bold tracking-[-0.025em] md:text-[30px]">{{ t('orderDetail.title') }}</h1>
+        <h1 class="text-[26px] font-bold tracking-[-0.025em] md:text-[30px]">{{ t(paymentSucceeded ? 'payment.successTitle' : 'orderDetail.title') }}</h1>
         <p class="mt-1 text-sm text-muted-foreground">{{ t('orderDetail.subtitle') }}</p>
       </div>
 
@@ -50,6 +50,7 @@
         >
           {{ t('orderDetail.adminAssistBanner') }}
         </div>
+        <GroupOrderCard v-if="paymentSucceeded" :order="order" />
         <!-- 订单总览头卡 -->
         <section class="atelier-card rounded-[16px] bg-card p-5 md:p-6">
           <div class="flex flex-col justify-between gap-4 md:flex-row md:items-center">
@@ -93,6 +94,7 @@
           </div>
         </section>
 
+        <GroupOrderCard v-if="!adminAssist && !paymentSucceeded" :order="order" />
         <component :is="deliveryPanel"
           v-if="rechargePanel"
           :key="rechargePanel.mode + '-' + rechargePanel.orderNo"
@@ -103,7 +105,6 @@
           :format-date="formatDate"
         />
 
-        <GroupOrderCard v-if="!adminAssist" :order="order" />
         <OrderReviews v-if="!adminAssist" :order="order"
           :support="ticketAction?.available ? ticketAction.start : undefined" />
 
@@ -165,7 +166,7 @@ const ticketAction = useTemplateRef<InstanceType<typeof OrderTicketAction>>('tic
 
 const {
   invoiceDownloading, handleDownloadInvoice,
-  adminAssist,
+  adminAssist, paymentSucceeded,
   rechargePanel, deliveryPanel, panelTier, chatGPTBilling,
   loading, order, debouncedLoadOrder, cancelOrder,
   statusLabel, statusVariant, fulfillmentTypeLabelText, fulfillmentStatusLabelText,

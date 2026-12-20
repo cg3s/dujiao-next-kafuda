@@ -884,6 +884,7 @@ test('storefront purchase flows use the correct product selection and browser se
       scenario.after(() => app.unmount())
       for (let i = 0; payment.loading.value && i < 100; i++) await delay(10)
       assert.equal(payment.reviewPending.value, true)
+      assert.equal(payment.paymentSucceeded.value, false)
       assert.equal(payment.canSubmitPayment.value, false)
       assert.equal(payment.paymentResult.value, null)
       assert.equal(payment.cachedPayment.value, null)
@@ -894,7 +895,7 @@ test('storefront purchase flows use the correct product selection and browser se
     })
   }
 
-  const mountOrderDetail = async (scenario: TestContext, direct: boolean) => {
+  const mountOrderDetail = async (scenario: TestContext, direct: boolean, paymentSuccessOrder?: string) => {
     Object.assign(globalThis, { localStorage: memoryStorage(), sessionStorage: memoryStorage() })
     localStorage.setItem('user_token', 'initial-buyer-test-token')
     browserDocument.visibilityState = 'visible'
@@ -925,7 +926,7 @@ test('storefront purchase flows use the correct product selection and browser se
       assert.fail(`Unexpected order detail request: ${path}`)
     })
     const router = createRouter({ history: createMemoryHistory(), routes: [{ name: 'orderDetail', path: '/orders/:order_no', component: {} }] })
-    await router.push('/orders/ORDER-1')
+    await router.push({ path: '/orders/ORDER-1', state: { paymentSuccessOrder } })
     let detail!: ReturnType<typeof OrderDetailFactory>
     const app = renderer.createApp({ setup() {
       detail = useOrderDetail()
@@ -993,6 +994,19 @@ test('storefront purchase flows use the correct product selection and browser se
     assert.deepEqual(calls, [[1, 12, 'products'], [2, 12, 'products'], [1, 12, 'order-detail']])
   })
 
+  for (const redirectedOrder of ['ORDER-1', 'ORDER-2']) {
+    await t.test(`payment success requires a matching paid order after the redirect for ${redirectedOrder}`, async (scenario) => {
+      const page = await mountOrderDetail(scenario, true, redirectedOrder)
+      assert.equal(page.detail.paymentSucceeded.value, false)
+      if (redirectedOrder === 'ORDER-1') assert.equal(page.router.options.history.state.paymentSuccessOrder, null)
+      browserWindow.dispatchEvent(new Event('pageshow'))
+      page.receivePayment()
+      for (let attempt = 0; !page.detail.directStatus.value && attempt < 100; attempt++) await delay(10)
+      assert.equal(page.detail.order.value?.status, 'paid')
+      assert.equal(page.detail.paymentSucceeded.value, redirectedOrder === 'ORDER-1')
+    })
+  }
+
   await t.test('an open pending Direct order starts progress only after an authoritative paid refresh', async (scenario) => {
     const page = await mountOrderDetail(scenario, true)
     page.setVisibility('hidden')
@@ -1007,6 +1021,7 @@ test('storefront purchase flows use the correct product selection and browser se
     page.receivePayment()
     for (let attempt = 0; !page.detail.directStatus.value && attempt < 100; attempt++) await delay(10)
     assert.equal(page.detail.order.value?.status, 'paid')
+    assert.equal(page.detail.paymentSucceeded.value, false)
     assert.equal(page.detail.directStatus.value?.stage, 'waiting_session')
     assert.deepEqual(page.requests, [page.originalPath, page.originalPath, `${page.originalPath}/direct-status`])
   })

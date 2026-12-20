@@ -10,7 +10,6 @@
       <PanelHeading :title="t('personalCenter.affiliate.title')" :description="t('personalCenter.affiliate.subtitle')" :icon="Megaphone">
         <template #actions>
           <TicketServiceAction business="affiliate" />
-          <Badge variant="accent" size="sm">{{ t('personalCenter.tabs.affiliate') }}</Badge>
         </template>
       </PanelHeading>
 
@@ -31,7 +30,8 @@
             <div class="text-xs text-muted-foreground">{{ t('personalCenter.affiliate.affiliateCode') }}</div>
             <div class="mt-2 flex flex-wrap items-center gap-2">
               <span class="rounded-lg border border-border bg-muted/30 px-2 py-1 font-mono text-sm text-foreground">{{ dashboard?.affiliate_code || '-' }}</span>
-              <Button type="button" variant="outline" size="sm" :disabled="readOnly" @click="copyPromotionUrl">
+              <Button type="button" class="min-h-10" :disabled="readOnly || dashboard.status === 'disabled' || !dashboard.affiliate_code" @click="copyPromotionUrl">
+                <Link2 aria-hidden="true" />
                 {{ t('personalCenter.affiliate.copyPromotionUrl') }}
               </Button>
             </div>
@@ -223,7 +223,8 @@ import { isMemberView } from '../../utils/memberView'
 import TicketServiceAction from '@/components/ticket/TicketServiceAction.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Megaphone } from 'lucide-vue-next'
+import { Link2, Megaphone } from 'lucide-vue-next'
+import { copyText } from '@/utils/clipboard'
 import PanelHeading from '../../components/shared/PanelHeading.vue'
 import { affiliateAPI, type AffiliateCommissionData, type AffiliateDashboardData, type AffiliateWithdrawData } from '../../api'
 import {
@@ -443,7 +444,7 @@ const handleApplyWithdraw = async () => {
 const copyPromotionUrl = async () => {
   if (!dashboard.value?.affiliate_code || !promotionUrl.value || promotionUrl.value === '-') return
   try {
-    await navigator.clipboard.writeText(promotionUrl.value)
+    await copyText(promotionUrl.value)
     panelAlert.value = {
       level: 'success',
       message: t('personalCenter.affiliate.copySuccess'),
