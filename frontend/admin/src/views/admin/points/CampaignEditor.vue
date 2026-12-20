@@ -1,13 +1,17 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Info, Save } from 'lucide-vue-next'
+import { Gift, ImageOff, Info, LoaderCircle, Save, Upload } from 'lucide-vue-next'
+import { adminAPI } from '@/api/admin'
 import { languages, points, type Campaign, type CampaignInput } from '@/api/points'
+import { useAdminAuthStore } from '@/stores/auth'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { confirmAction } from '@/utils/confirm'
+import { getImageUrl, isLocalUploadImage } from '@/utils/image'
 import { notifyError, notifySuccess } from '@/utils/notify'
+import { DEFAULT_UPLOAD_MAX_SIZE_BYTES, formatFileSizeLimit } from '@/utils/upload'
 import { campaignInput, validNumber } from './form'
 
 const props = defineProps<{ current?: Campaign; editable: boolean; bonus: number }>()
@@ -15,6 +19,13 @@ const emit = defineEmits<{ saved: [row: Campaign] }>()
 const draft = defineModel<CampaignInput>('draft', { required: true })
 const busy = defineModel<boolean>('busy', { required: true })
 const { t } = useI18n()
+const auth = useAdminAuthStore()
+const canUpload = computed(() => props.editable && auth.hasPermission('POST:/admin/upload'))
+const fileInput = ref<HTMLInputElement>()
+const uploading = ref(false)
+const previewFailed = ref(false)
+const image = computed(() => isLocalUploadImage(draft.value.image_url) ? getImageUrl(draft.value.image_url) : '')
+watch(image, () => { previewFailed.value = false })
 const payload = computed(() => campaignInput(draft.value, props.current))
 const summary = computed(() => {
   const c = draft.value
@@ -24,8 +35,38 @@ const summary = computed(() => {
   return cap + ' ' + t('points.bonusSummary', { count: Math.min(c.per_user_limit, Math.floor(props.bonus / c.cost)) })
 })
 
+async function uploadImage(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file || busy.value || uploading.value || !canUpload.value) return
+  if (!/\.(png|jpe?g|gif|webp)$/i.test(file.name) || (file.type && !/^image\/(png|jpeg|gif|webp)$/i.test(file.type))) {
+    return notifyError(t('points.image.invalid'))
+  }
+  if (file.size > DEFAULT_UPLOAD_MAX_SIZE_BYTES) {
+    return notifyError(t('admin.media.errors.fileTooLarge', { count: 1, max: formatFileSizeLimit(DEFAULT_UPLOAD_MAX_SIZE_BYTES) }))
+  }
+  const target = draft.value
+  const body = new FormData()
+  body.append('file', file)
+  uploading.value = true
+  busy.value = true
+  try {
+    const result = await adminAPI.upload(body, 'common')
+    const url = result.data.data?.url
+    if (draft.value !== target || !canUpload.value) return
+    if (typeof url !== 'string' || !isLocalUploadImage(url)) return notifyError(t('points.image.invalid'))
+    target.image_url = url
+  } catch {
+    // The API client reports the error. Keep the previously selected cover.
+  } finally {
+    uploading.value = false
+    busy.value = false
+  }
+}
+
 async function save() {
-  if (busy.value || !props.editable) return
+  if (busy.value || uploading.value || !props.editable) return
   const input = payload.value
   if (!input) return notifyError(t('points.invalid'))
   busy.value = true
@@ -59,6 +100,33 @@ async function save() {
         <span class="text-xs text-muted-foreground">{{ t('points.languages.' + lang) }}</span>
         <Input v-model="draft.name[lang]" :name="lang" type="text" :placeholder="t('points.nameHint')" />
       </label>
+      <div class="flex min-w-0 flex-wrap items-center gap-3 rounded-xl border bg-muted/25 p-3">
+        <div class="grid aspect-[5/4] w-28 shrink-0 place-items-center overflow-hidden rounded-lg bg-indigo-500/10 text-indigo-700 dark:text-indigo-300">
+          <img v-if="image && !previewFailed" :key="image" :src="image" :alt="t('points.image.title')"
+            class="size-full min-h-0 object-contain" @error="previewFailed = true" />
+          <div v-else class="grid justify-items-center gap-1 px-1 text-center text-xs">
+            <component :is="draft.image_url ? ImageOff : Gift" class="size-6" />
+            {{ t(draft.image_url ? 'points.image.failed' : 'points.image.default') }}
+          </div>
+        </div>
+        <div class="grid min-w-0 flex-1 basis-48 gap-1.5">
+          <span class="font-medium">{{ t('points.image.title') }}</span>
+          <p class="text-xs leading-5 text-muted-foreground">{{ t('points.image.hint') }}</p>
+          <div v-if="editable" class="flex flex-wrap items-center gap-1.5">
+            <template v-if="canUpload">
+              <input ref="fileInput" type="file" class="hidden" :aria-label="t('points.image.title')"
+                accept="image/png,image/jpeg,image/gif,image/webp" @change="uploadImage" />
+              <Button type="button" variant="outline" size="sm" :disabled="busy || uploading" @click="fileInput?.click()">
+                <LoaderCircle v-if="uploading" class="animate-spin" /><Upload v-else />
+                {{ t(uploading ? 'points.image.uploading' : draft.image_url ? 'points.image.replace' : 'points.image.upload') }}
+              </Button>
+            </template>
+            <Button v-if="draft.image_url" type="button" variant="ghost" size="sm" :disabled="busy || uploading" @click="draft.image_url = ''">
+              {{ t('points.image.clear') }}
+            </Button>
+          </div>
+        </div>
+      </div>
       <div class="grid min-w-0 gap-3 sm:grid-cols-2">
         <label class="grid min-w-0 gap-1.5">
           {{ t('points.start') }}

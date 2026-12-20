@@ -18,6 +18,7 @@ export interface CheckinResult {
 export interface PointsCampaign {
   id: number
   name: PointsName
+  image_url?: string
   starts_at: string
   ends_at: string
   enabled: boolean

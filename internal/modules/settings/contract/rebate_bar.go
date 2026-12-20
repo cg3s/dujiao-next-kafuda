@@ -5,13 +5,13 @@ import (
 	"errors"
 	"maps"
 	"net/url"
-	"regexp"
 	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
 	settingsvalue "github.com/dujiao-next/internal/modules/settings/schema/value"
+	uploadcontract "github.com/dujiao-next/internal/modules/upload/contract"
 	"github.com/dujiao-next/internal/shared/jsonmap"
 )
 
@@ -170,8 +170,6 @@ func validRebateSpotlightFields(value any) bool {
 	return true
 }
 
-var rebateImagePath = regexp.MustCompile(`^/uploads/([\pL\pN_-]+/)*[\pL\pN_-]+(\.[\pL\pN_-]+)*\.(?i:png|jpe?g|gif|webp)$`)
-
 func validRebateInvitePath(raw string) bool {
 	if !strings.HasPrefix(raw, "/") || strings.IndexFunc(raw, unicode.IsSpace) >= 0 {
 		return false
@@ -256,7 +254,7 @@ func decodeRebateDisplay(raw jsonmap.JSON) (RebateBarDisplay, error) {
 	} else if sp := v.Spotlight; !slices.Contains([]string{"stage", "side", "inline"}, sp.Mode) ||
 		sp.IntervalMS < 3000 || sp.IntervalMS > 30000 || sp.IntervalMS%500 != 0 ||
 		!slices.Contains([]int{1, 2, 3, 4, 6, 12}, sp.PageSize) ||
-		(sp.InviteImage != "" && !rebateImagePath.MatchString(sp.InviteImage)) || !validRebateInvitePath(sp.InvitePath) {
+		(sp.InviteImage != "" && !uploadcontract.IsImagePath(sp.InviteImage)) || !validRebateInvitePath(sp.InvitePath) {
 		return fallback, ErrInvalidRebateBar
 	}
 	return v, nil

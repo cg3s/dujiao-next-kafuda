@@ -1,4 +1,5 @@
 import type { EarningKind, PointsCampaign, PointsName, PointsSummary } from '../api/points'
+import { uploadedImagePath } from './image.ts'
 
 const earningKinds: EarningKind[] = [
   'order', 'recharge', 'commission', 'checkin', 'first_order', 'first_recharge', 'review', 'group_buy', 'enterprise', 'lottery',
@@ -70,7 +71,7 @@ export function campaignOffer(campaign: PointsCampaign, viewer: Pick<PointsSumma
   else if (!limit) action = 'insufficient'
   else action = claimed ? 'again' : 'redeem'
   const canAct = ['redeem', 'again', 'viewAll', 'login', 'verifyAction'].includes(action)
-  return { campaign, action, canAct, stock }
+  return { campaign, action, canAct, stock, image: uploadedImagePath(campaign.image_url) }
 }
 
 export function pointsPeriod(campaign: PointsCampaign, locale: string) {

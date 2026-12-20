@@ -9,6 +9,7 @@ import (
 
 var (
 	ErrInvalid  = errors.New("invalid points input")
+	ErrImage    = errors.New("invalid campaign image path")
 	ErrMissing  = errors.New("points resource not found")
 	ErrDisabled = errors.New("points unavailable")
 	ErrConflict = errors.New("points version or preview conflict")

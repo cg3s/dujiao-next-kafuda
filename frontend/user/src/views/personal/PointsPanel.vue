@@ -10,7 +10,9 @@ import { pointsKey, usePointsSummary } from '@/composables/usePointsSummary'
 import { toast } from '@/composables/useToast'
 import { useUserAuthStore } from '@/stores/userAuth'
 import { currentUserToken } from '@/utils/memberView'
+import { getImageUrl } from '@/utils/image'
 import { campaignOffer, earningRules, pointsName, pointsPeriod } from '@/utils/points'
+import SmartImage from '@/components/SmartImage.vue'
 import PointsHistory from '@/components/points/PointsHistory.vue'
 import PointsRules from '@/components/points/PointsRules.vue'
 import PointsRedeem from '@/components/points/PointsRedeem.vue'
@@ -186,8 +188,12 @@ onScopeDispose(() => document.removeEventListener('visibilitychange', resume))
           <article v-for="offer in offers" :key="offer.campaign.id" :aria-labelledby="'points-offer-' + offer.campaign.id"
             class="@container flex min-w-0 flex-col rounded-[20px] border bg-card p-4 shadow-sm @sm:p-5">
             <header class="flex flex-1 items-start gap-3 @md:gap-4">
-              <div class="grid h-14 w-16 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-[#f1f5ff] to-[#dee7ff] dark:from-[#1e2949] dark:to-[#303965] @sm:h-16 @sm:w-20">
-                <img :src="gift" alt="" class="w-full scale-110" />
+              <div class="relative grid h-14 w-16 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-[#f1f5ff] to-[#dee7ff] dark:from-[#1e2949] dark:to-[#303965] @sm:h-16 @sm:w-20">
+                <SmartImage :src="getImageUrl(offer.image)" alt="" :adaptive-icon="false" img-class="absolute inset-0 size-full object-contain object-center p-1">
+                  <template #fallback>
+                    <img :src="gift" alt="" class="w-full scale-110" />
+                  </template>
+                </SmartImage>
               </div>
               <div class="my-auto min-w-0 space-y-2">
                 <h3 :id="'points-offer-' + offer.campaign.id" class="text-base leading-snug font-bold text-balance [overflow-wrap:anywhere] @sm:text-lg">

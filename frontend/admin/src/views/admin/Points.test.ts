@@ -21,7 +21,7 @@ const earning_rules = Object.fromEntries(earningKeys.map(key => [key, {
 const settings = { enabled: true, registration_enabled: true, registration_points: 100, version: 4, earning_rules }
 function campaign(): Campaign {
   return {
-    id: 7, version: 3, enabled: true, status: 'active',
+    id: 7, version: 3, enabled: true, status: 'active', image_url: '',
     name: { 'zh-CN': 'A', 'zh-TW': 'B', 'en-US': 'C' },
     starts_at: '2032-02-28T16:00:00Z', ends_at: '2032-02-29T16:00:00Z',
     cost: 50, per_user_limit: 1, total_stock: 18, remaining_stock: 16, issued_count: 2,
@@ -48,6 +48,12 @@ async function enter(selector: string, value: string) {
   const el = document.querySelector<HTMLInputElement | HTMLTextAreaElement>(selector)!
   el.value = value
   el.dispatchEvent(new Event('input', { bubbles: true }))
+  await flush()
+}
+async function upload(file = new File(['image'], 'banner.png', { type: 'image/png' })) {
+  const el = host.querySelector<HTMLInputElement>('input[type=file]')!
+  Object.defineProperty(el, 'files', { value: [file], configurable: true })
+  el.dispatchEvent(new Event('change', { bubbles: true }))
   await flush()
 }
 beforeEach(() => {
@@ -107,9 +113,77 @@ it('only sends editable fields plus the version when changing a published campai
   expect(api.put.mock.calls[0]?.[1]).not.toHaveProperty('remaining_stock')
 })
 
+it('uploads to the shared media endpoint, waits for completion, then saves the cover only with its campaign', async () => {
+  await mount()
+  const url = '/uploads/common/2032/02/banner.png'
+  let resolveUpload!: (value: ReturnType<typeof ok>) => void
+  api.post.mockReturnValueOnce(new Promise(resolve => { resolveUpload = resolve }))
+  await upload()
+  expect(api.post).toHaveBeenCalledWith('/admin/upload', expect.any(FormData))
+  const data = api.post.mock.calls[0]![1] as FormData
+  expect(data.get('scene')).toBe('common')
+  expect((data.get('file') as File).name).toBe('banner.png')
+  expect(button('new')!.disabled).toBe(true)
+  expect(button('saveCampaign')!.disabled).toBe(true)
+  expect(api.put).not.toHaveBeenCalled()
+  resolveUpload(ok({ url }))
+  await flush()
+  expect(host.querySelector('form img')?.getAttribute('src')).toContain(url)
+  expect(button('image.replace')).toBeDefined()
+  expect(api.put).not.toHaveBeenCalled()
+  api.put.mockResolvedValueOnce(ok({ ...campaign(), version: 4, image_url: url }))
+  button('saveCampaign')!.click()
+  await flush()
+  expect(api.put).toHaveBeenCalledWith('/admin/points/campaigns/7', expect.objectContaining({ version: 3, image_url: url }))
+  button('image.clear')!.click()
+  await flush()
+  expect(host.querySelector('form img')).toBeNull()
+  api.put.mockResolvedValueOnce(ok({ ...campaign(), version: 5 }))
+  button('saveCampaign')!.click()
+  await flush()
+  expect(api.put).toHaveBeenLastCalledWith('/admin/points/campaigns/7', expect.objectContaining({ version: 4, image_url: '' }))
+})
+
+it('preserves the previous image after upload errors and discards a pending replacement on a new campaign', async () => {
+  const original = '/uploads/old.webp'
+  api.get.mockResolvedValueOnce(ok(settings)).mockResolvedValueOnce(ok({ items: [{ ...campaign(), image_url: original }] }))
+  await mount()
+  await upload(new File(['svg'], 'test.svg', { type: 'image/svg+xml' }))
+  expect(api.post).not.toHaveBeenCalled()
+  api.post.mockRejectedValueOnce(new Error('network'))
+  await upload()
+  api.post.mockResolvedValueOnce(ok({ url: 'https://other.test/new.png' }))
+  await upload()
+  expect(host.querySelector('form img')?.getAttribute('src')).toContain(original)
+  for (const path of ['/uploads/../secret.png', '/uploads/test.svg', '//other.test/url.jpg', '/uploads/test.jpg?x=1']) {
+    expect(campaignInput({ ...campaignDraft(campaign()), image_url: path })).toBeUndefined()
+  }
+  api.post.mockResolvedValueOnce(ok({ url: '/uploads/new.gif' }))
+  await upload()
+  expect(host.querySelector('form img')?.getAttribute('src')).toContain('/uploads/new.gif')
+  button('new')!.click()
+  await flush()
+  expect(confirmAction).toHaveBeenCalledWith(i18n.global.t('points.discard'))
+  expect(host.querySelector('form img')).toBeNull()
+  expect(host.querySelector<HTMLInputElement>('[name=zh-CN]')!.value).toBe('')
+  expect(api.put).not.toHaveBeenCalled()
+})
+
+it('requires upload permission for picking a file and write permission for clearing the image', async () => {
+  hasPermission.mockImplementation(key => key !== 'POST:/admin/upload')
+  api.get.mockResolvedValueOnce(ok(settings)).mockResolvedValueOnce(ok({ items: [{ ...campaign(), image_url: '/uploads/a.jpeg' }] }))
+  await mount()
+  expect(host.querySelector('input[type=file]')).toBeNull()
+  expect(button('image.clear')).toBeDefined()
+  expect(host.querySelector('form img')?.getAttribute('src')).toContain('/uploads/a.jpeg')
+})
+
 it('respects read-only permissions for settings, campaign updates, imports and grants', async () => {
   hasPermission.mockImplementation(key => key.startsWith('GET:'))
+  api.get.mockResolvedValueOnce(ok(settings)).mockResolvedValueOnce(ok({ items: [{ ...campaign(), image_url: '/uploads/a.jpeg' }] }))
   await mount()
+  expect(host.querySelector('input[type=file]')).toBeNull()
+  expect(button('image.clear')).toBeUndefined()
   expect(host.querySelector('[name=per_user_limit]')!.matches(':disabled')).toBe(true)
   expect(host.querySelector('[name=registration_points]')!.matches(':disabled')).toBe(true)
   for (const key of ['saveCampaign', 'new', 'preview', 'import', 'saveRewards']) expect(button(key)).toBeUndefined()

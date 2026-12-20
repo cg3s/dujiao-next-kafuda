@@ -1,3 +1,9 @@
+const uploadedImage = /^\/uploads\/([\p{L}\p{N}_-]+\/)*[\p{L}\p{N}_-]+(\.[\p{L}\p{N}_-]+)*\.(png|jpe?g|gif|webp)$/iu
+
+export function uploadedImagePath(value: unknown): string {
+    return typeof value === 'string' && value.startsWith('/uploads/') && uploadedImage.test(value) ? value : ''
+}
+
 /**
  * 获取完整的图片 URL
  * 如果传入的是相对路径（如 /uploads/xxx.png），则拼接 API 基础 URL

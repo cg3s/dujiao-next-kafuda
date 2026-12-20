@@ -13,6 +13,7 @@ import (
 	"github.com/dujiao-next/internal/crypto"
 	"github.com/dujiao-next/internal/modules/points/contract"
 	"github.com/dujiao-next/internal/modules/points/domain"
+	uploadcontract "github.com/dujiao-next/internal/modules/upload/contract"
 )
 
 type Service struct {
@@ -203,6 +204,22 @@ func (s *Service) SaveCampaign(admin, id uint, c domain.Campaign) (Campaign, err
 			names[lang] = fallback
 		}
 	}
+	// Older clients omit image_url on edits. Only an explicit empty string clears it.
+	if c.ImageURL == nil && id != 0 {
+		current, err := s.store.Campaign(id)
+		if err != nil {
+			return Campaign{}, err
+		}
+		c.ImageURL = current.ImageURL
+	}
+	image := ""
+	if c.ImageURL != nil {
+		image = strings.TrimSpace(*c.ImageURL)
+		if image != "" && (len(image) > 512 || !uploadcontract.IsImagePath(image)) {
+			return Campaign{}, contract.ErrImage
+		}
+	}
+	c.ImageURL = &image
 	c.Name = names
 	c.ID = id
 	c.AdminID = admin

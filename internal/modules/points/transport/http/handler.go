@@ -90,6 +90,8 @@ func respond(c *gin.Context, data any, err error) {
 	code, key := response.CodeBadRequest, "error.points_invalid"
 	switch {
 	case errors.Is(err, contract.ErrInvalid):
+	case errors.Is(err, contract.ErrImage):
+		key = "error.points_image"
 	case errors.Is(err, contract.ErrMissing):
 		code, key = response.CodeNotFound, "error.points_missing"
 	case errors.Is(err, contract.ErrConflict):

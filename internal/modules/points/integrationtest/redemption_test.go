@@ -283,14 +283,14 @@ func TestPointsRollbackAndDates(t *testing.T) {
 	require.EqualValues(t, 1, count)
 }
 
-func TestPointsAdminChangesApplyToRemainingAllowance(t *testing.T) {
-	_, s, c := setupPoints(t)
+func pointsAdminRequest(t *testing.T, s *application.Service) func(string, string, any) response.Response {
+	t.Helper()
 	h := pointshttp.Handler{Service: s}
 	router := gin.New()
 	h.Admin(router.Group("/admin", func(ctx *gin.Context) {
 		ctx.Set("admin_id", uint(8))
 	}))
-	call := func(method, uri string, input any) response.Response {
+	return func(method, uri string, input any) response.Response {
 		t.Helper()
 		body, err := json.Marshal(input)
 		require.NoError(t, err)
@@ -304,7 +304,75 @@ func TestPointsAdminChangesApplyToRemainingAllowance(t *testing.T) {
 		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &result))
 		return result
 	}
+}
 
+func TestPointsCampaignImages(t *testing.T) {
+	_, s, c := setupPoints(t)
+	call := pointsAdminRequest(t, s)
+	path := fmt.Sprintf("/campaigns/%d", c.ID)
+	const first = "/uploads/common/2026/12/first.png"
+	const second = "/uploads/common/2026/12/second.webp"
+	const replacement = "/uploads/common/2026/12/replacement.JPG"
+	input := gin.H{
+		"name": c.Name, "cost": c.Cost, "starts_at": c.StartsAt, "ends_at": c.EndsAt,
+		"per_user_limit": c.PerUserLimit, "enabled": true, "image_url": second,
+	}
+	created := call(http.MethodPost, "/campaigns", input)
+	require.Zero(t, created.StatusCode)
+	require.Equal(t, second, created.Data.(map[string]any)["image_url"])
+	otherID := uint(created.Data.(map[string]any)["id"].(float64))
+
+	input["version"] = c.Version
+	for _, image := range []string{"https://example.com/x.jpg", "//example.com/x.png", "/uploads/../x.jpg",
+		"/uploads/x.svg", "/uploads/x.png?a", "/uploads/" + strings.Repeat("a", 501) + ".jpg"} {
+		input["image_url"] = image
+		require.Equal(t, http.StatusBadRequest, call(http.MethodPut, path, input).StatusCode, image)
+	}
+	save := func(want string) {
+		t.Helper()
+		result := call(http.MethodPut, path, input)
+		require.Zero(t, result.StatusCode)
+		data := result.Data.(map[string]any)
+		require.Equal(t, want, data["image_url"])
+		input["version"] = data["version"]
+		for _, uid := range []uint{0, 101} {
+			out, err := s.Overview(uid)
+			require.NoError(t, err)
+			images := map[uint]string{}
+			for _, item := range out.Campaigns {
+				require.NotNil(t, item.ImageURL)
+				images[item.ID] = *item.ImageURL
+			}
+			require.Equal(t, map[uint]string{c.ID: want, otherID: second}, images)
+		}
+	}
+	input["image_url"] = first
+	save(first)
+	delete(input, "image_url") // Legacy editors submit only the other campaign fields.
+	save(first)
+	input["image_url"] = replacement
+	save(replacement)
+	input["image_url"] = ""
+	save("")
+}
+
+func TestPointsCampaignImageMigration(t *testing.T) {
+	db, _, c := setupPoints(t)
+	// Reproduce a previously saved campaign in the in-memory pre-image schema.
+	require.NoError(t, db.Migrator().DropColumn(&domain.Campaign{}, "image_url"))
+	require.False(t, db.Migrator().HasColumn(&domain.Campaign{}, "image_url"))
+	require.NoError(t, gormstore.Migrate(db))
+	row, err := (&gormstore.Store{DB: db}).Campaign(c.ID)
+	require.NoError(t, err)
+	require.NotNil(t, row.ImageURL)
+	require.Empty(t, *row.ImageURL)
+	require.Equal(t, c.Name, row.Name)
+	require.Equal(t, c.Version, row.Version)
+}
+
+func TestPointsAdminChangesApplyToRemainingAllowance(t *testing.T) {
+	_, s, c := setupPoints(t)
+	call := pointsAdminRequest(t, s)
 	path := fmt.Sprintf("/campaigns/%d", c.ID)
 	require.Zero(t, call(http.MethodPost, path+"/import", gin.H{
 		"codes": []string{"VOUCHER-1", "VOUCHER-2", "VOUCHER-3", "VOUCHER-4"},

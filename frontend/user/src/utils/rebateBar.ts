@@ -1,3 +1,5 @@
+import { uploadedImagePath } from './image.ts'
+
 export type RebateCopyKey = 'title' | 'earned' | 'anonymous' | 'invite' | 'share' | 'how' | 'guide' | 'description' | 'go'
 
 interface SpotlightRebateSettings {
@@ -69,14 +71,11 @@ function validInvitePath(path?: string): path is string {
   }
 }
 
-const inviteImagePath = /^\/uploads\/([\p{L}\p{N}_-]+\/)*[\p{L}\p{N}_-]+(\.[\p{L}\p{N}_-]+)*\.(png|jpe?g|gif|webp)$/iu
-
 export function rebateInvitation(settings: RebateBarSettings) {
   const path = settings.spotlight?.invite_path
-  const image = settings.spotlight?.invite_image
   return {
     path: validInvitePath(path) ? path : '/me/affiliate',
-    image: typeof image === 'string' && image.startsWith('/uploads/') && inviteImagePath.test(image) ? image : '',
+    image: uploadedImagePath(settings.spotlight?.invite_image),
   }
 }
 

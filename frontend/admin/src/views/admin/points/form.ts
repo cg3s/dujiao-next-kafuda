@@ -1,4 +1,5 @@
 import { earningGroups, type Campaign, type CampaignInput, type EarningKey, type EarningRule, type EarningRules } from '@/api/points'
+import { isLocalUploadImage } from '@/utils/image'
 
 const day = 86400000
 const offset = 8 * 3600000
@@ -10,6 +11,7 @@ function dateText(time: number) {
 export function campaignDraft(c?: Campaign): CampaignInput {
   return {
     name: c ? { ...c.name } : { 'zh-CN': '', 'zh-TW': '', 'en-US': '' },
+    image_url: c?.image_url ?? '',
     starts_at: dateText(c ? Date.parse(c.starts_at) : Date.now()),
     ends_at: dateText(c ? Date.parse(c.ends_at) - 1 : Date.now() + 29 * day),
     cost: c?.cost ?? 100,
@@ -42,6 +44,7 @@ export function changedRule(current: EarningRule, saved: EarningRule) {
 
 export function campaignInput(draft: CampaignInput, current?: Campaign): CampaignInput | undefined {
   if (!validNumber(draft.cost) || !validNumber(draft.per_user_limit)) return
+  if (draft.image_url && !isLocalUploadImage(draft.image_url)) return
   const name = { ...draft.name }
   for (const key of Object.keys(name) as (keyof typeof name)[]) name[key] = name[key].trim()
   if (!Object.values(name).some(Boolean) || Object.values(name).some(s => [...s].length > 80 || /[<>\r\n\0]/.test(s))) return

@@ -50,6 +50,22 @@ test('each campaign card keeps its own stock, limit and redemption target as the
   assert.equal(campaignOffer(offer, { balance: 101, verified: false }, false).action, 'verifyAction')
 })
 
+test('each campaign uses its own uploaded image and a refreshed campaign can replace or clear it', () => {
+  const first = { ...offer, image_url: '/uploads/points/2026/12/one.png' }
+  const second = { ...offer, id: 2, image_url: '/uploads/points/会员卡.2.webp' }
+  const image = (item: PointsCampaign) => campaignOffer(item, { verified: true, balance: 800 }, false).image
+  assert.deepEqual([first, second, offer].map(image), [first.image_url, second.image_url, ''])
+  assert.equal(campaignOffer(second, {}, true).image, second.image_url)
+  for (const image_url of ['/uploads/updated.jpg', '/uploads/other.JPEG', '/uploads/new-card.gif']) {
+    assert.equal(image({ ...first, image_url }), image_url)
+    assert.equal(image(second), second.image_url)
+  }
+  for (const image_url of ['', 'https://example.test/one.png', '//other.test/a.jpg', 'uploads/a.jpg',
+    '/uploads/../card.png', '/uploads/%2e%2e/card.png', '/uploads/a.png?v=1', '/uploads/a.png#x', '/uploads/a.svg']) {
+    assert.equal(image({ ...first, image_url }), '')
+  }
+})
+
 test('hidden campaigns preserve member history but never advertise an ineligible signup bonus', () => {
   const settings = { enabled: true, registration_enabled: true, registration_points: 120, campaigns: [] }
   assert.equal(pointsVisible(), false)

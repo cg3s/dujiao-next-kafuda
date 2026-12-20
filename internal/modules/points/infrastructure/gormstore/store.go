@@ -138,7 +138,7 @@ func (s *Store) SaveCampaign(c *domain.Campaign) error {
 		return s.DB.Create(c).Error
 	}
 	return checkUpdate(s.DB.Model(&domain.Campaign{}).Where("id = ? AND version = ?", c.ID, c.Version-1).
-		Select("name", "enabled", "starts_at", "ends_at", "cost", "per_user_limit", "version", "updated_at", "admin_id").Updates(c), 1)
+		Select("name", "image_url", "enabled", "starts_at", "ends_at", "cost", "per_user_limit", "version", "updated_at", "admin_id").Updates(c), 1)
 }
 
 func (s *Store) Stock(cid, uid uint) ([]contract.Stock, error) {

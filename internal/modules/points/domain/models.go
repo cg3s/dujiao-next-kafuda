@@ -33,6 +33,7 @@ func (Account) TableName() string { return "points_accounts" }
 type Campaign struct {
 	ID           uint              `gorm:"primaryKey" json:"id"`
 	Name         map[string]string `gorm:"serializer:json;type:text;not null" json:"name"`
+	ImageURL     *string           `gorm:"size:512;not null;default:''" json:"image_url"`
 	StartsAt     time.Time         `gorm:"not null" json:"starts_at"`
 	EndsAt       time.Time         `gorm:"not null" json:"ends_at"`
 	Enabled      bool              `json:"enabled"`

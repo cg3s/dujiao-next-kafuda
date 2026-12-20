@@ -23,6 +23,7 @@ export interface PointSettings {
 }
 export interface CampaignInput {
   name: Names
+  image_url: string
   starts_at: string
   ends_at: string
   enabled: boolean
