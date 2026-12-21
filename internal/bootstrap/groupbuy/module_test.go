@@ -57,15 +57,19 @@ func fixture(t *testing.T, db *gorm.DB) (*Module, *gorm.DB, time.Time) {
 
 func order(t *testing.T, db *gorm.DB, id, user uint, at time.Time) {
 	t.Helper()
+	pricedOrder(t, db, id, user, at, 128, 110)
+}
+func pricedOrder(t *testing.T, db *gorm.DB, id, user uint, at time.Time, price, cost int64) {
+	t.Helper()
 	no := fmt.Sprintf("TEST%d", id)
-	root := o.Order{ID: id, OrderNo: no, UserID: user, PaidAt: &at, Status: "completed", Currency: "CNY", TotalAmount: yuan(128), OnlinePaidAmount: yuan(128)}
+	root := o.Order{ID: id, OrderNo: no, UserID: user, PaidAt: &at, Status: "completed", Currency: "CNY", TotalAmount: yuan(price), OnlinePaidAmount: yuan(price)}
 	require.NoError(t, db.Create(&root).Error)
 	root.ID++
 	root.ParentID = &id
 	root.OrderNo += "-1"
 	require.NoError(t, db.Create(&root).Error)
-	require.NoError(t, db.Create(&o.OrderItem{TitleJSON: map[string]any{"en-US": "Test"}, OrderID: id + 1, ProductID: 7, SKUID: 8, Quantity: 1, TotalPrice: yuan(128), CostPrice: yuan(110), FulfillmentType: constants.FulfillmentTypeKafudaGPT}).Error)
-	require.NoError(t, db.Create(&pay.Payment{OrderID: id, ChannelID: 9, Status: "success", Amount: yuan(128), Currency: "CNY", PaidAt: &at}).Error)
+	require.NoError(t, db.Create(&o.OrderItem{TitleJSON: map[string]any{"en-US": "Test"}, OrderID: id + 1, ProductID: 7, SKUID: 8, Quantity: 1, TotalPrice: yuan(price), CostPrice: yuan(cost), FulfillmentType: constants.FulfillmentTypeKafudaGPT}).Error)
+	require.NoError(t, db.Create(&pay.Payment{OrderID: id, ChannelID: 9, Status: "success", Amount: yuan(price), Currency: "CNY", PaidAt: &at}).Error)
 	require.NoError(t, db.Create(&f.Fulfillment{OrderID: id + 1, Status: "delivered", DeliveredAt: &at}).Error)
 }
 func invite(t *testing.T, m *Module, db *gorm.DB, now time.Time) string {
@@ -81,7 +85,7 @@ func invite(t *testing.T, m *Module, db *gorm.DB, now time.Time) string {
 		return r.Body.(gs.M)
 	}
 	order(t, db, 11, 1, now.Add(-time.Hour))
-	rules := d.Rules{Name: "Example", ProductID: 7, SKUs: []uint{8}, Mode: "merchant", Timezone: "Asia/Shanghai", OpenHours: 24, InviteHours: 24, ConfirmHours: 24, Monthly: 1, Terms: d.Text{"zh-CN": "A", "zh-TW": "B", "en-US": "C"}, Leader: "5", Member: "5", Fee: "0", Profit: "8"}
+	rules := d.Rules{Name: "Example", ProductID: 7, SKUs: []uint{8}, Mode: "merchant", Timezone: "Asia/Shanghai", OpenHours: 24, InviteHours: 24, ConfirmHours: 24, Monthly: 1, Terms: d.Text{"zh-CN": "A", "zh-TW": "B", "en-US": "C"}, Leader: "5", Member: "5", Profit: "8"}
 	input := app.Form{Rules: rules, StartsAt: now.Add(-4 * time.Hour), EndsAt: now.Add(72 * time.Hour), Budget: "100", Reason: "test", CampaignID: 1}
 	call(app.Command{Admin: 11, Key: "save", Op: "save", Form: input})
 	input.Version = 1
@@ -146,6 +150,191 @@ func reserve(t *testing.T, m *Module, db *gorm.DB, now time.Time) {
 	require.Equal(t, uint(13), id)
 	require.NoError(t, db.Transaction(func(tx *gorm.DB) error { return m.Store.Dispatch(tx, 13, 2, now) }))
 	require.NoError(t, db.Model(&o.Order{}).Where("id=13").Update("paid_at", now).Error)
+}
+
+func TestPreviewUnsavedQuefaRewards(t *testing.T) {
+	m, db, _ := ready(t)
+	require.NoError(t, db.Model(&p.Product{}).Where("id=7").Update("fulfillment_type", constants.FulfillmentTypeQuefaHosted).Error)
+	require.NoError(t, db.Model(&p.ProductSKU{}).Where("id=8").Update("price_amount", yuan(661)).Error)
+	require.NoError(t, db.Model(&pay.PaymentChannel{}).Where("id=9").Update("provider_type", constants.PaymentProviderQuefa).Error)
+	m.Store.Catalog = func(_ *gorm.DB, sku uint) (int64, string, error) {
+		require.Equal(t, uint(8), sku)
+		return 60900, d.Platform, nil
+	}
+	// No draft, dates or translated copy are needed to try reward amounts.
+	rules := app.PreviewRules{Budget: "140", Rules: d.Rules{
+		Mode: d.Platform, ProductID: 7, SKUs: []uint{8}, Profit: "20", Leader: "40", Member: "12",
+		Tiers: []d.Tier{
+			{Size: 2, Leader: "40", Member: "12"},
+			{Size: 3, Leader: "40", Member: "20"},
+			{Size: 5, Leader: "60", Member: "20"},
+		},
+	}}
+	preview := func() gs.M {
+		raw, err := json.Marshal(app.Form{Preview: &rules})
+		require.NoError(t, err)
+		res, err := m.Handler.Service.Execute(app.Command{Admin: 11, Op: "preview", ID: "0"}, raw, true)
+		require.NoError(t, err)
+		body := res.Body.(gs.M)
+		require.Equal(t, "140.00", body["reserve_per_group"])
+		require.Equal(t, int64(1), body["max_groups"])
+		return body["items"].([]gs.M)[0]
+	}
+	item := preview()
+	require.Equal(t, "609.00", item["cost"])
+	require.Equal(t, true, item["eligible"])
+	outcomes := item["outcomes"].([]gs.M)
+	require.Len(t, outcomes, 4)
+	for i, expected := range [][3]string{
+		{"52.00", "52.00", "26.00"}, {"80.00", "76.00", "25.33"},
+		{"100.00", "108.00", "27.00"}, {"140.00", "120.00", "24.00"},
+	} {
+		require.Equal(t, i+2, outcomes[i]["size"])
+		require.Equal(t, expected[0], outcomes[i]["total_reward"])
+		require.Equal(t, expected[1], outcomes[i]["profit"])
+		require.Equal(t, expected[2], outcomes[i]["average_profit"])
+		require.Equal(t, "0.00", outcomes[i]["shortfall"])
+	}
+	rules.Tiers[1].Leader = "56.01"
+	item = preview()
+	require.Equal(t, false, item["eligible"])
+	require.Equal(t, "MARGIN_LOW", item["reason"])
+	trio := item["outcomes"].([]gs.M)[1]
+	require.Equal(t, "20.00", trio["average_profit"])
+	require.Equal(t, "0.01", trio["shortfall"], "rounded averages must not hide a profit shortfall")
+	var count int64
+	require.NoError(t, db.Model(&d.Campaign{}).Count(&count).Error)
+	require.Zero(t, count)
+}
+
+func TestPreviewCannotOverrideSavedCampaignAtApproval(t *testing.T) {
+	m, db, now := ready(t)
+	saved := d.Campaign{
+		ID: 1, Status: "draft", Version: 3, Budget: 2000, Reserved: 1000,
+		Rules: d.Rules{ProductID: 7, SKUs: []uint{8}, Mode: "merchant", Leader: "5", Member: "5", Profit: "13.01"},
+	}
+	require.NoError(t, db.Create(&saved).Error)
+	draft := app.PreviewRules{Rules: saved.Rules, Budget: "20"}
+	draft.Profit = "13"
+	cmd := app.Command{Op: "preview", Admin: 11, ID: "1", Now: now, Form: app.Form{
+		CampaignID: 1, Preview: &draft, Version: 2, Reason: "submit",
+	}}
+	_, err := m.Store.Run(cmd)
+	require.ErrorIs(t, err, d.ErrConflict)
+	cmd.Form.Version++
+	out, err := m.Store.Run(cmd)
+	require.NoError(t, err)
+	require.Equal(t, int64(1), out.Body.(gs.M)["max_groups"])
+	require.Equal(t, true, out.Body.(gs.M)["items"].([]gs.M)[0]["eligible"])
+	cmd.Op = "submit"
+	_, err = m.Store.Run(cmd)
+	require.ErrorIs(t, err, d.ErrEligibility)
+	var current d.Campaign
+	require.NoError(t, db.First(&current).Error)
+	require.Equal(t, "draft", current.Status)
+	require.Equal(t, "13.01", current.Rules.Profit)
+}
+
+func TestTieredCampaignUsesGroupProfitAndSettlesOnce(t *testing.T) {
+	// Each order contributes ¥52 before rewards. A ¥60 leader reward is
+	// affordable at five seats, but would fail a per-order leader check.
+	const price, cost = 661, 609
+	for _, tc := range []struct {
+		name    string
+		joined  uint
+		refund  bool
+		rewards []int64
+		spent   int64
+	}{
+		{"pair_at_expiry", 2, false, []int64{40, 12}, 5200},
+		{"full", 5, false, []int64{60, 20, 20, 20, 20}, 14000},
+		{"refund_drops_to_three_person_tier", 5, true, []int64{40, 20, 20, 20}, 10000},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, db, now := ready(t)
+			require.NoError(t, db.Model(&p.ProductSKU{}).Where("id = ?", 8).Updates(map[string]any{
+				"price_amount": yuan(price), "cost_price_amount": yuan(cost),
+			}).Error)
+			call := func(c app.Command, body any) app.Result {
+				t.Helper()
+				raw, err := json.Marshal(body)
+				require.NoError(t, err)
+				c.Key = c.Op
+				out, err := m.Handler.Service.Execute(c, raw, true)
+				require.NoError(t, err, c.Op)
+				return out
+			}
+			call(app.Command{Op: "controls.update", Admin: 11}, gs.M{
+				"enabled": true, "tiers_enabled": true, "payout_enabled": true, "reason": "enable tiers",
+			})
+			rules := d.Rules{
+				Name: "Tiered", ProductID: 7, SKUs: []uint{8}, Mode: "merchant", Timezone: "Asia/Shanghai",
+				OpenHours: 24, InviteHours: 24, ConfirmHours: 1, Monthly: 1,
+				Terms: d.Text{"zh-CN": "A", "zh-TW": "B", "en-US": "C"}, Leader: "40", Member: "12", Profit: "20",
+				Tiers: []d.Tier{
+					{Size: 2, Leader: "40", Member: "12"},
+					{Size: 3, Leader: "40", Member: "20"},
+					{Size: 5, Leader: "60", Member: "20"},
+				},
+			}
+			call(app.Command{Op: "save", Admin: 11}, app.Form{
+				Rules: rules, StartsAt: now.Add(-4 * time.Hour), EndsAt: now.Add(72 * time.Hour), Budget: "140", Reason: "tiered",
+			})
+			preview := call(app.Command{Op: "preview", ID: "1", Admin: 11}, app.Form{Version: 1}).Body.(gs.M)
+			require.Equal(t, "140.00", preview["reserve_per_group"])
+			require.Equal(t, true, preview["items"].([]gs.M)[0]["eligible"])
+			call(app.Command{Op: "submit", Admin: 11}, app.Form{Version: 1, CampaignID: 1, Reason: "submit"})
+			call(app.Command{Op: "decide", ID: "1", Admin: 12}, app.Form{Version: 2, Approve: true, Reason: "approve"})
+			call(app.Command{Op: "status", ID: "1", Admin: 11}, app.Form{Version: 3, Status: "active", Reason: "publish"})
+
+			pricedOrder(t, db, 11, 1, now.Add(-time.Hour), price, cost)
+			group := call(app.Command{Op: "create", User: 1}, app.Form{OrderNo: "TEST11", CampaignID: 1, RuleVersion: 1}).Body.(gs.M)
+			var campaign d.Campaign
+			require.NoError(t, db.First(&campaign).Error)
+			require.Equal(t, int64(14000), campaign.Reserved)
+			for uid := uint(2); uid <= tc.joined; uid++ {
+				invite := call(app.Command{Op: "resolve"}, gs.M{"token": group["share_token"], "select": true})
+				require.NoError(t, db.Create(&u.User{ID: uid, Email: fmt.Sprintf("member%d@example.invalid", uid), Status: "active"}).Error)
+				require.NoError(t, m.Store.BindRegistration(invite.Cookie, uid))
+				accepted := call(app.Command{Op: "accept", User: uid}, gs.M{"id": group["id"]}).Body.(gs.M)
+				pricing := cp.Pricing{
+					Selection: cp.Selection{Intent: accepted["intent"].(string), ChannelID: 9},
+					ProductID: 7, SKUID: 8, UserID: uid, Currency: "CNY", Mode: "agent_collect",
+					Total: yuan(price), Goods: yuan(price), Cost: yuan(cost), FulfillmentType: constants.FulfillmentTypeKafudaGPT,
+				}
+				quote, err := m.Store.Preview(pricing)
+				require.NoError(t, err)
+				require.True(t, quote.Eligible)
+				pricing.Confirmed, pricing.QuoteID, pricing.IdempotencyKey = true, quote.QuoteID, pricing.Intent
+				id, paid := uid*10, time.Now().UTC()
+				pricedOrder(t, db, id, uid, paid, price, cost)
+				require.NoError(t, db.Model(&o.Order{}).Where("id = ?", id).Update("paid_at", nil).Error)
+				require.NoError(t, db.Transaction(func(tx *gorm.DB) error { return m.Store.Reserve(tx, pricing, id, id+1) }))
+				require.NoError(t, db.Transaction(func(tx *gorm.DB) error { return m.Store.Dispatch(tx, id, uid, paid) }))
+				require.NoError(t, db.Model(&o.Order{}).Where("id = ?", id).Update("paid_at", paid).Error)
+			}
+			require.NoError(t, m.Store.Tick(now.Add(2*time.Hour)))
+			var count int64
+			require.NoError(t, db.Model(&w.Transaction{}).Count(&count).Error)
+			require.Zero(t, count, "wait for the invitation window to close before selecting a reward tier")
+			if tc.refund {
+				require.NoError(t, db.Model(&o.Order{}).Where("id = ?", tc.joined*10).Update("status", "refunded").Error)
+			}
+			require.NoError(t, m.Store.Tick(now.Add(25*time.Hour)))
+			require.NoError(t, m.Store.Tick(now.Add(50*time.Hour)))
+			require.NoError(t, db.First(&campaign).Error)
+			require.Zero(t, campaign.Reserved)
+			require.Equal(t, tc.spent, campaign.Spent)
+			var credits []w.Transaction
+			require.NoError(t, db.Order("user_id").Find(&credits).Error)
+			require.Len(t, credits, len(tc.rewards))
+			for i, reward := range tc.rewards {
+				require.Equal(t, uint(i+1), credits[i].UserID)
+				require.Equal(t, "group_buy_reward", credits[i].Type)
+				require.Equal(t, yuan(reward).String(), credits[i].Amount.String())
+			}
+		})
+	}
 }
 
 func TestCampaignRevisionRequiresNewApproval(t *testing.T) {
@@ -284,6 +473,25 @@ func TestClaimedGuestOrderUsesOriginalGroupBuyWindow(t *testing.T) {
 	out, err = m.Store.Run(eligibility)
 	require.NoError(t, err)
 	require.Equal(t, false, out.Body.(gs.M)["eligible"])
+}
+
+func TestGroupProfitIncludesMerchantFeesAndLeaderCommission(t *testing.T) {
+	m, db, now := ready(t)
+	reserve(t, m, db, now)
+	// ¥36 gross − ¥10 rewards − ¥4 commission − ¥6.01 payment fee = ¥15.99.
+	require.NoError(t, db.Create(&af.Commission{OrderID: 11, CommissionAmount: yuan(4), Status: constants.AffiliateCommissionStatusAvailable}).Error)
+	require.NoError(t, db.Model(&pay.Payment{}).Where("order_id=13").Updates(map[string]any{
+		"fee_policy": constants.PaymentFeePolicyMerchantAbsorbed, "fee_amount": "6.01",
+	}).Error)
+	require.NoError(t, m.Store.Tick(now.Add(25*time.Hour)))
+	var g d.Group
+	require.NoError(t, db.First(&g).Error)
+	require.Equal(t, "MARGIN_LOW", g.Reason)
+	require.Equal(t, "review", g.Status)
+	require.Zero(t, g.Spent)
+	var n int64
+	require.NoError(t, db.Model(&w.Transaction{}).Count(&n).Error)
+	require.Zero(t, n)
 }
 
 func TestRewardAtomicReplayAndReview(t *testing.T) {

@@ -25,6 +25,45 @@ func (s *Store) Preview(p cp.Pricing) (*cp.Quote, error) {
 	}
 	return q, nil
 }
+
+// Reserve holds the group lock. Use the frozen contributions here so we
+// never lock other orders in reverse order relative to settlement.
+func memberMinimum(db *gorm.DB, g d.Group, gross, commission int64) (int64, error) {
+	var members []d.Member
+	if err := db.Select("user_id", "role", "margin").Where("group_id=? AND status<>?", g.ID, "released").Find(&members).Error; err != nil {
+		return 0, err
+	}
+	if len(members) != g.Count || g.Size != g.Rules.Size() {
+		return 0, cp.ErrRequote
+	}
+	var leader int64
+	var others []int64
+	for _, m := range members {
+		switch {
+		case m.Role == "leader" && m.UserID == g.LeaderID:
+			leader = m.Margin
+		case m.Role == "member" && m.UserID != g.LeaderID:
+			others = append(others, m.Margin)
+		default:
+			return 0, cp.ErrRequote
+		}
+	}
+	if len(others)+1 != g.Count {
+		return 0, cp.ErrRequote
+	}
+	// An unsuccessful invitation falls back to an ordinary affiliate order.
+	minimum := max(g.Rules.MemberMinimum(leader, others), commission)
+	if g.Rules.Mode == d.Platform && g.Count+1 < g.Size && minimum < gross {
+		// Limit wallet deductions so the next tiers remain attainable if
+		// later buyers contribute the same gross margin before wallet use.
+		for len(others)+2 < g.Size {
+			others = append(others, gross)
+		}
+		minimum = max(minimum, min(gross, g.Rules.MemberMinimum(leader, others)))
+	}
+	return minimum, nil
+}
+
 func (s *Store) price(db *gorm.DB, p cp.Pricing, reserve bool) (*cp.Quote, d.Group, d.Member, error) {
 	now := time.Now().UTC()
 	var g d.Group
@@ -69,13 +108,28 @@ func (s *Store) price(db *gorm.DB, p cp.Pricing, reserve bool) (*cp.Quote, d.Gro
 			return bad()
 		}
 	}
-	_, reward, _ := r.Exposure()
-	expense := max(reward, m.CommissionAmount)
+	if !r.ValidPricing() {
+		return bad()
+	}
+	var minimum int64
+	if r.Fee == "" {
+		minimum, e = memberMinimum(db, g, goods-cost, m.CommissionAmount)
+		if e != nil {
+			return bad()
+		}
+	}
 	available := fen(balance.Balance)
 	if p.FulfillmentType == "quefa_hosted" {
 		available = min(available, max(0, total-fen(p.Floor.Decimal)))
 	}
-	est := r.Estimate(total, goods, cost, available, 0, expense)
+	estimate := func(fee int64) d.Estimate {
+		if r.Fee != "" {
+			_, reward, _ := r.Exposure()
+			return r.Estimate(total, goods, cost, available, fee, max(reward, m.CommissionAmount))
+		}
+		return r.EstimateContribution(total, goods, cost, available, fee, minimum)
+	}
+	est := estimate(0)
 	online := total - est.Team
 	if online > 0 {
 		var ch struct {
@@ -93,7 +147,7 @@ func (s *Store) price(db *gorm.DB, p cp.Pricing, reserve bool) (*cp.Quote, d.Gro
 			return bad()
 		}
 		if !p.CustomerFeeEnabled {
-			est = r.Estimate(total, goods, cost, available, m.Fee, expense)
+			est = estimate(m.Fee)
 		}
 	}
 	exp := now.Add(120 * time.Second).Unix()

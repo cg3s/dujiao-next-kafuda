@@ -14,7 +14,7 @@ import (
 
 func campaignView(a d.Campaign) M {
 	var out M
-	b, _ := json.Marshal(a.Rules)
+	b, _ := json.Marshal(a.Rules.CampaignPricing())
 	_ = json.Unmarshal(b, &out)
 	out["id"], out["version"], out["status"] = a.ID, a.Version, a.Status
 	out["budget"], out["reserved"], out["spent"] = d.Yuan(a.Budget), d.Yuan(a.Reserved), d.Yuan(a.Spent)
@@ -78,7 +78,8 @@ func (s *Store) manage(db *gorm.DB, c app.Command) (app.Result, error) {
 			return fail(e)
 		}
 	}
-	if c.Op != "save" {
+	newPreview := c.Op == "preview" && c.ID == "0" && f.Preview != nil && f.Version == 0
+	if c.Op != "save" && !newPreview {
 		id := num(c.ID)
 		if c.Op == "submit" {
 			id = f.CampaignID
@@ -107,6 +108,7 @@ func (s *Store) manage(db *gorm.DB, c app.Command) (app.Result, error) {
 				return fail(d.ErrInvalid)
 			}
 		}
+		f.Rules = f.Rules.CampaignPricing()
 		if !f.Rules.Valid() || !f.StartsAt.Before(f.EndsAt) || !c.Now.Before(f.EndsAt) {
 			return fail(d.ErrInvalid)
 		}
@@ -124,20 +126,24 @@ func (s *Store) manage(db *gorm.DB, c app.Command) (app.Result, error) {
 		}
 		a.RuleVersion = a.Version + 1
 	case "preview":
-		if f.Wallet == "" {
-			f.Wallet = "0"
+		// A draft preview never mutates the campaign or trusts client prices,
+		// commitments or approval state.
+		if f.Preview != nil {
+			a.Rules = f.Preview.Rules
+			a.Budget = max(0, d.Fen(f.Preview.Budget))
 		}
-		if d.Fen(f.Wallet) < 0 {
+		a.Rules = a.Rules.CampaignPricing()
+		if !a.Rules.ValidPricing() {
 			return fail(d.ErrInvalid)
 		}
-		items, _ := s.preview(db, a.Rules, d.Fen(f.Wallet))
+		items, _ := s.preview(db, a.Rules, nil)
 		_, _, n := a.Rules.Exposure()
-		return ok(M{"items": items, "max_groups": (a.Budget - a.Spent - a.Reserved) / max(n, 1), "reserve_per_group": d.Yuan(n)})
+		return ok(M{"items": items, "max_groups": max(0, a.Budget-a.Spent-a.Reserved) / n, "reserve_per_group": d.Yuan(n)})
 	case "submit":
 		if a.Status != "draft" || f.Reason == "" {
 			return fail(d.ErrConflict)
 		}
-		if _, ready := s.preview(db, a.Rules, 0); !ready {
+		if _, ready := s.preview(db, a.Rules.CampaignPricing(), nil); !ready {
 			return fail(d.ErrEligibility)
 		}
 		a.Status, a.Applicant = "pending", c.Admin
@@ -147,7 +153,7 @@ func (s *Store) manage(db *gorm.DB, c app.Command) (app.Result, error) {
 		}
 		a.Status = "draft"
 		if f.Approve {
-			if _, ready := s.preview(db, a.Rules, 0); !ready {
+			if _, ready := s.preview(db, a.Rules.CampaignPricing(), nil); !ready {
 				return fail(d.ErrEligibility)
 			}
 			a.Status, a.Approver = "approved", c.Admin
@@ -161,7 +167,7 @@ func (s *Store) manage(db *gorm.DB, c app.Command) (app.Result, error) {
 			if (a.Status != "approved" && a.Status != "paused") || a.Approver == 0 || !c.Now.Before(a.EndsAt) || a.Rules.Size() > 2 && !flags.Tiers || a.Rules.Mode == d.Platform && !flags.Quefa {
 				return fail(d.ErrConflict)
 			}
-			if _, ready := s.preview(db, a.Rules, 0); !ready {
+			if _, ready := s.preview(db, a.Rules.CampaignPricing(), nil); !ready {
 				return fail(d.ErrEligibility)
 			}
 			var others []d.Campaign
@@ -202,9 +208,10 @@ func (s *Store) manage(db *gorm.DB, c app.Command) (app.Result, error) {
 	return ok(campaignView(a))
 }
 
-func (s *Store) preview(db *gorm.DB, r d.Rules, w int64) ([]M, bool) {
-	l, m, _ := r.Exposure()
-	reward := max(l, m)
+func (s *Store) preview(db *gorm.DB, r d.Rules, leaderMargin *int64) ([]M, bool) {
+	if !r.ValidPricing() {
+		return nil, false
+	}
 	items := []M{}
 	valid := true
 	for _, sku := range r.SKUs {
@@ -243,12 +250,8 @@ func (s *Store) preview(db *gorm.DB, r d.Rules, w int64) ([]M, bool) {
 		default:
 			reason = "SKU_UNAVAILABLE"
 		}
-		estimate := r.Estimate(price, price, cost, w, 0, reward)
 		if reason == "" && cost <= 0 {
 			reason = "COST_MISSING"
-		}
-		if reason == "" && !estimate.Eligible {
-			reason = "MARGIN_LOW"
 		}
 		if reason == "" && r.Mode == d.Platform {
 			var n int64
@@ -256,10 +259,39 @@ func (s *Store) preview(db *gorm.DB, r d.Rules, w int64) ([]M, bool) {
 				reason = "CHANNEL_UNAVAILABLE"
 			}
 		}
+		outcomes := []M{}
+		if reason == "" {
+			for size := 2; size <= r.Size(); size++ {
+				n := int64(size)
+				margin := n * (price - cost)
+				if leaderMargin != nil {
+					margin = *leaderMargin + (n-1)*(price-cost)
+				}
+				shortfall := max(0, r.RequiredMargin(size)-margin)
+				if shortfall > 0 {
+					reason = "MARGIN_LOW"
+				}
+				if leaderMargin == nil {
+					l, m := r.Rewards(size)
+					rewards := r.TotalReward(size)
+					profit := margin - rewards
+					outcomes = append(outcomes, M{
+						"size": size, "leader_reward": d.Yuan(l), "member_reward": d.Yuan(m),
+						"total_reward": d.Yuan(rewards), "profit": d.Yuan(profit),
+						"average_profit": decimal.New(profit, -2).Div(decimal.NewFromInt(n)).StringFixed(2),
+						"shortfall":      d.Yuan(shortfall),
+					})
+				}
+			}
+		}
 		if reason != "" {
 			valid = false
 		}
-		items = append(items, M{"sku_id": sku, "cost_source": row.FulfillmentType, "cost_at": row.UpdatedAt, "leader_margin": d.Yuan(estimate.Margin - l), "member_margin": d.Yuan(estimate.Margin - m), "price": d.Yuan(price), "cost": d.Yuan(cost), "fee": r.Fee, "margin": d.Yuan(estimate.Margin - reward), "max_reward": d.Yuan(max(0, estimate.Margin-d.Fen(r.Profit))), "wallet_cap": d.Yuan(estimate.Ordinary), "team_wallet_cap": d.Yuan(estimate.Team), "online": d.Yuan(price - estimate.Team), "eligible": reason == "", "reason": reason})
+		items = append(items, M{
+			"sku_id": sku, "cost_source": row.FulfillmentType, "cost_at": row.UpdatedAt,
+			"price": d.Yuan(price), "cost": d.Yuan(cost), "outcomes": outcomes,
+			"eligible": reason == "", "reason": reason,
+		})
 	}
 	return items, valid
 }

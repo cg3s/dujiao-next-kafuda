@@ -16,6 +16,34 @@ func (r *recorder) Run(c app.Command) (app.Result, error) {
 	r.calls = append(r.calls, c)
 	return app.Result{Body: map[string]bool{"ok": true}}, nil
 }
+
+func TestPreviewingUnsavedRulesRequiresCampaignWritePermission(t *testing.T) {
+	r := &recorder{}
+	write := false
+	h := Handler{Service: app.Service{Store: r}, Authorize: func(_ uint, path, method string) (bool, error) {
+		if strings.HasSuffix(path, "/preview") && method == "POST" {
+			return true, nil
+		}
+		return write && (path == "/admin/group-buys/campaigns" && method == "POST" ||
+			path == "/admin/group-buys/campaigns/7" && method == "PUT"), nil
+	}}
+	router := gin.New()
+	h.Admin(router.Group("/api/v1/admin", func(c *gin.Context) { c.Set("admin_id", uint(7)) }))
+	send := func(id, body string) {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/admin/group-buys/campaigns/"+id+"/preview", strings.NewReader(body))
+		router.ServeHTTP(httptest.NewRecorder(), req)
+	}
+	send("7", `{"version":1}`)
+	send("7", `{"version":1,"rules":{}}`)
+	send("0", `{"rules":{}}`)
+	require.Len(t, r.calls, 1)
+	require.Nil(t, r.calls[0].Form.Preview)
+	write = true
+	send("7", `{"version":1,"rules":{}}`)
+	send("0", `{"rules":{}}`)
+	require.Len(t, r.calls, 3)
+}
+
 func TestGroupActionsDoNotTrustClientIdentity(t *testing.T) {
 	r := &recorder{}
 	h := Handler{Service: app.Service{Store: r}, Authorize: func(id uint, path, method string) (bool, error) {

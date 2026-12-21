@@ -39,6 +39,11 @@ async function mount() {
 }
 const byText = (value: string) => [...document.querySelectorAll('button')].find(el => el.textContent?.trim() === value)
 const ok = (data: unknown) => ({ data: { data } })
+const setMoney = (name: string, value: string) => {
+  const input = host.querySelector<HTMLInputElement>(`input[name="${name}"]`)!
+  input.value = value
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+}
 async function confirmChange(reason: string) {
   const area = document.querySelector<HTMLTextAreaElement>('[role=dialog] textarea')!
   area.value = reason
@@ -72,6 +77,7 @@ it('keeps times in the campaign zone and reserves the largest whole-tier exposur
   expect(commitments(row).reserve).toBe(7003)
   expect(campaignPayload(row).tiers.map(tier => tier.size)).toEqual([2, 3, 5])
   expect(campaignPayload(row)).not.toHaveProperty('spent')
+  expect(campaignPayload(row)).not.toHaveProperty('fee_reserve')
   row.budget = '70.02'
   expect(validateCampaign(row)).toBe('invalidBudget')
   row.member_reward = '0'
@@ -170,6 +176,55 @@ it('only queries the granted tab and cannot expose a finance action to support',
   expect(api.post).not.toHaveBeenCalled()
 })
 
+it('previews every group size before saving and updates the shortfall as rewards or the floor change', async () => {
+  const product = { id: 2, title: { 'zh-CN': 'Example' }, is_active: true, skus: [{ id: 7, is_active: true, price_amount: '661.00' }] }
+  api.get.mockResolvedValueOnce(ok({ items: [], total: 0 })).mockResolvedValueOnce(ok([product])).mockResolvedValueOnce(ok(product))
+  const item = { sku_id: 7, price: '661.00', cost: '609.00', eligible: true, outcomes: [
+    { size: 2, total_reward: '52.00', profit: '52.00', average_profit: '26.00', shortfall: '0.00' },
+    { size: 3, total_reward: '80.00', profit: '76.00', average_profit: '25.33', shortfall: '0.00' },
+    { size: 4, total_reward: '100.00', profit: '108.00', average_profit: '27.00', shortfall: '0.00' },
+    { size: 5, total_reward: '140.00', profit: '120.00', average_profit: '24.00', shortfall: '0.00' },
+  ] }
+  const preview = { items: [item], max_groups: 1, reserve_per_group: '140.00' }
+  api.post.mockResolvedValueOnce(ok(preview))
+  await mount()
+  byText('新建草稿')!.click()
+  await flush()
+  expect(host.querySelector('input[name=fee_reserve]')).toBeNull()
+  const select = host.querySelector<HTMLSelectElement>('select[aria-label]')!
+  select.value = '2'
+  select.dispatchEvent(new Event('change', { bubbles: true }))
+  await flush()
+  host.querySelector<HTMLInputElement>('input[type=checkbox]')!.click()
+  for (const n of [3, 5]) host.querySelector<HTMLButtonElement>(`[aria-label="${n} 人档"]`)!.click()
+  await nextTick()
+  for (const [name, value] of Object.entries({ leader_reward: '40', member_reward: '12', leader_reward_3: '40',
+    member_reward_3: '20', leader_reward_5: '60', member_reward_5: '20', profit_floor: '20', budget: '140' })) setMoney(name, value)
+  await vi.waitFor(() => expect(host.querySelectorAll('tbody tr')).toHaveLength(4))
+  expect(api.post).toHaveBeenCalledTimes(1)
+  expect(api.post.mock.calls[0]?.slice(0, 2)).toEqual(['/admin/group-buys/campaigns/0/preview', {
+    version: 0, rules: { product_id: 2, sku_ids: [7], mode: 'merchant', profit_floor: '20', budget: '140',
+      leader_reward: '40', member_reward: '12', tiers: [
+        { size: 2, leader_reward: '40', member_reward: '12' }, { size: 3, leader_reward: '40', member_reward: '20' },
+        { size: 5, leader_reward: '60', member_reward: '20' },
+      ] },
+  }])
+  expect(host.textContent).toContain('剩余预算最多可开 1 团')
+  expect(host.textContent).toContain('4 人按 3 人档发奖')
+  expect([...host.querySelectorAll<HTMLTableRowElement>('tbody tr')].map(row => [...row.cells].map(cell => cell.textContent?.trim()))).toEqual([
+    ['2 人', '¥52.00', '¥52.00', '¥26.00'], ['3 人', '¥80.00', '¥76.00', '¥25.33'],
+    ['4 人', '¥100.00', '¥108.00', '¥27.00'], ['5 人', '¥140.00', '¥120.00', '¥24.00'],
+  ])
+  const outcomes = item.outcomes.map(row => row.size === 5 ? { ...row, shortfall: '5.00' } : row)
+  api.post.mockResolvedValueOnce(ok({ ...preview, items: [{ ...item, eligible: false, reason: 'MARGIN_LOW', outcomes }] }))
+  setMoney('profit_floor', '25')
+  setMoney('budget', '')
+  await vi.waitFor(() => expect(host.querySelector('tbody .text-destructive')?.textContent).toContain('整团还差 ¥5.00'))
+  expect(api.post.mock.calls[1]?.[1].rules).toMatchObject({ profit_floor: '25', budget: '' })
+  expect(byText('保存草稿')!.disabled).toBe(true)
+  expect(api.put).not.toHaveBeenCalled()
+})
+
 it.each(['active', 'paused'])('edits a %s campaign in place and resubmits the checked draft for approval', async status => {
   hasPermission.mockImplementation(key => ['GET:/admin/group-buys/campaigns', 'GET:/admin/group-buys/campaigns/:id',
     'PUT:/admin/group-buys/campaigns/:id', 'POST:/admin/group-buys/campaigns/:id/preview',
@@ -181,26 +236,22 @@ it.each(['active', 'paused'])('edits a %s campaign in place and resubmits the ch
   api.get.mockResolvedValueOnce(ok({ items: [row], total: 1 })).mockResolvedValueOnce(ok(row))
     .mockResolvedValueOnce(ok(draft)).mockResolvedValueOnce(ok(pending))
   api.put.mockResolvedValueOnce(ok(draft))
-  api.post.mockResolvedValueOnce(ok(preview)).mockResolvedValueOnce(ok(preview)).mockResolvedValueOnce(ok(pending))
+  api.post.mockImplementation(async path => ok(path.endsWith('/preview') ? preview : pending))
   await mount()
   byText('编辑活动')!.click()
   await flush()
   expect(host.textContent).toContain('原活动将转为草稿并停止新开团')
   expect(byText('保存草稿')!.disabled).toBe(true)
-  byText('检查全部 SKU')!.click()
-  await flush()
   expect(byText(status === 'paused' ? '发布活动' : '暂停开团')).toBeTruthy()
-  const budget = host.querySelector<HTMLInputElement>('input[name=budget]')!
-  expect(budget.closest('fieldset')!.disabled).toBe(false)
-  budget.value = '39.99'
-  budget.dispatchEvent(new Event('input', { bubbles: true }))
+  expect(host.querySelector('input[name=budget]')!.closest('fieldset')!.disabled).toBe(false)
+  setMoney('budget', '39.99')
   await flush()
   expect(byText('保存草稿')!.disabled).toBe(true)
   expect(byText('发布活动')).toBeUndefined()
   expect(byText('暂停开团')).toBeUndefined()
-  budget.value = '40.00'
-  budget.dispatchEvent(new Event('input', { bubbles: true }))
-  await flush()
+  setMoney('budget', '40.00')
+  await vi.waitFor(() => expect(api.post.mock.lastCall?.[1]).toMatchObject({ version: 4, rules: { budget: '40.00' } }))
+  expect(byText('提交预算审批')).toBeUndefined()
   byText('保存草稿')!.click()
   await flush()
   expect(document.querySelector('[role=dialog]')!.textContent).toContain('已有拼单继续按原规则处理')
@@ -210,15 +261,12 @@ it.each(['active', 'paused'])('edits a %s campaign in place and resubmits the ch
     expect.objectContaining({ version: 4, budget: '40.00', reason: 'revise budget' }),
     { headers: { 'Idempotency-Key': expect.any(String) } })
   expect(host.textContent).toContain('#9 · 草稿 · v5')
-  expect(byText('提交预算审批')).toBeUndefined()
-  byText('检查全部 SKU')!.click()
-  await flush()
-  expect(api.post.mock.calls[1]?.slice(0, 2)).toEqual(['/admin/group-buys/campaigns/9/preview', { version: 5, wallet: '0.00' }])
+  expect(api.post.mock.lastCall?.slice(0, 2)).toEqual(['/admin/group-buys/campaigns/9/preview', { version: 5 }])
   expect(byText('发布活动')).toBeUndefined()
   byText('提交预算审批')!.click()
   await flush()
   await confirmChange('review budget')
-  expect(api.post).toHaveBeenLastCalledWith('/admin/group-buys/approvals',
+  expect(api.post).toHaveBeenCalledWith('/admin/group-buys/approvals',
     { campaign_id: 9, version: 5, reason: 'review budget' }, { headers: { 'Idempotency-Key': expect.any(String) } })
   expect(host.textContent).toContain('#9 · 待审批 · v6')
   expect(byText('保存草稿')).toBeUndefined()
@@ -236,6 +284,25 @@ it.each(['active', 'paused', 'pending', 'approved', 'ended'])('keeps %s read-onl
   await flush()
   expect(host.querySelector('input[name=budget]')!.closest('fieldset')!.disabled).toBe(true)
   expect(byText('保存草稿')).toBeUndefined()
+  expect(api.post).not.toHaveBeenCalled()
+})
+
+it('ignores a late preview for a previous version of the form', async () => {
+  hasPermission.mockImplementation(key => key.includes('/group-buys/campaigns'))
+  const row = campaign()
+  api.get.mockResolvedValueOnce(ok({ items: [row], total: 1 })).mockResolvedValueOnce(ok(row))
+  let resolveOld!: (response: unknown) => void
+  api.post.mockReturnValueOnce(new Promise(resolve => { resolveOld = resolve }))
+    .mockResolvedValueOnce(ok({ items: [{ sku_id: 7, eligible: false, reason: 'MARGIN_LOW' }], max_groups: 1 }))
+  await mount()
+  byText('编辑活动')!.click()
+  await flush()
+  setMoney('leader_reward', '80')
+  await vi.waitFor(() => expect(host.textContent).toContain('平均利润不足'))
+  resolveOld(ok({ items: [{ sku_id: 7, eligible: true }], max_groups: 10 }))
+  await flush()
+  expect(host.textContent).toContain('平均利润不足')
+  expect(byText('保存草稿')!.disabled).toBe(false)
 })
 
 it('gates approval on a fresh successful SKU check and never writes on preview', async () => {
@@ -243,22 +310,23 @@ it('gates approval on a fresh successful SKU check and never writes on preview',
     'POST:/admin/group-buys/campaigns/:id/preview','POST:/admin/group-buys/approvals/:id/decide'].includes(key))
   const row = { ...campaign(), status: 'pending' }
   api.get.mockResolvedValueOnce(ok({ items: [row], total: 1 })).mockResolvedValueOnce(ok(row))
-  api.post.mockResolvedValue(ok({ items: [{ sku_id: 7, eligible: true }], max_groups: 10, reserve_per_group: '10' }))
+  api.post.mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce(ok({ items: [{ sku_id: 7, eligible: true }], max_groups: 10, reserve_per_group: '10' }))
+    .mockResolvedValueOnce(ok({ items: [{ sku_id: 7, eligible: false, reason: 'MARGIN_LOW' }], max_groups: 10, reserve_per_group: '10' }))
   await mount()
   expect(byText('活动效果')).toBeUndefined()
   byText('查看详情')!.click()
   await flush()
   expect(byText('核准预算')).toBeUndefined()
-  byText('检查全部 SKU')!.click()
-  await flush()
   expect(api.post).toHaveBeenCalledTimes(1)
-  expect(api.post.mock.calls[0]?.slice(0, 2)).toEqual(['/admin/group-buys/campaigns/9/preview', { version: 4, wallet: '0.00' }])
+  expect(api.post.mock.calls[0]?.slice(0, 2)).toEqual(['/admin/group-buys/campaigns/9/preview', { version: 4 }])
+  byText('刷新')!.click()
+  await flush()
   expect(byText('核准预算')).toBeTruthy()
-  const wallet = host.querySelector<HTMLInputElement>('input.w-40')!
-  wallet.value = '1.00'
-  wallet.dispatchEvent(new Event('input', { bubbles: true }))
+  byText('刷新')!.click()
   await flush()
   expect(byText('核准预算')).toBeUndefined()
+  expect(byText('退回草稿')).toBeTruthy()
 })
 
 it('requires a reason and confirmation before applying a versioned real-payout switch', async () => {

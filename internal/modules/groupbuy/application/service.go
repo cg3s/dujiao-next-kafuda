@@ -9,27 +9,32 @@ import (
 	"time"
 )
 
+type PreviewRules struct {
+	d.Rules
+	Budget string `json:"budget"`
+}
+
 type Form struct {
 	d.Rules
-	ID          uint      `json:"id"`
-	CampaignID  uint      `json:"campaign_id"`
-	GroupID     string    `json:"group_id"`
-	OrderNo     string    `json:"order_no"`
-	RuleVersion int       `json:"rule_version"`
-	Version     int       `json:"version"`
-	StartsAt    time.Time `json:"starts_at"`
-	EndsAt      time.Time `json:"ends_at"`
-	Budget      string    `json:"budget"`
-	Wallet      string    `json:"wallet"`
-	Status      string    `json:"status"`
-	Reason      string    `json:"reason"`
-	Action      string    `json:"action"`
-	Approve     bool      `json:"approve"`
-	Visible     bool      `json:"public"`
-	Select      bool      `json:"select"`
-	Token       string    `json:"token"`
-	Visitor     string    `json:"visitor_key"`
-	Affiliate   string    `json:"affiliate_code"`
+	ID          uint          `json:"id"`
+	CampaignID  uint          `json:"campaign_id"`
+	GroupID     string        `json:"group_id"`
+	OrderNo     string        `json:"order_no"`
+	RuleVersion int           `json:"rule_version"`
+	Version     int           `json:"version"`
+	StartsAt    time.Time     `json:"starts_at"`
+	EndsAt      time.Time     `json:"ends_at"`
+	Budget      string        `json:"budget"`
+	Preview     *PreviewRules `json:"rules,omitempty"`
+	Status      string        `json:"status"`
+	Reason      string        `json:"reason"`
+	Action      string        `json:"action"`
+	Approve     bool          `json:"approve"`
+	Visible     bool          `json:"public"`
+	Select      bool          `json:"select"`
+	Token       string        `json:"token"`
+	Visitor     string        `json:"visitor_key"`
+	Affiliate   string        `json:"affiliate_code"`
 }
 type Command struct {
 	ReadOnly                    bool
@@ -89,6 +94,9 @@ func (s Service) Execute(c Command, raw []byte, write bool) (Result, error) {
 		}
 		if dst != nil && json.Unmarshal(raw, dst) != nil {
 			return Result{}, d.ErrInvalid
+		}
+		if c.Op == "preview" && c.Form.Preview != nil && c.ReadOnly {
+			return Result{}, d.ErrEligibility
 		}
 		if c.Op == "controls.update" {
 			var reason struct {

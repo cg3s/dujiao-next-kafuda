@@ -1,20 +1,19 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ArrowLeft, Calculator, ChevronRight, Copy, Plus, RefreshCw, Save } from 'lucide-vue-next'
+import { ArrowLeft, ChevronRight, Copy, Plus, RefreshCw, Save } from 'lucide-vue-next'
 import { groupBuys, type Action, type Campaign, type Preview } from '@/api/groupBuys'
 import { useAdminAuthStore } from '@/stores/auth'
 import { groupBuyPermission } from '@/utils/groupBuyPermissions'
 import { confirmAction } from '@/utils/confirm'
 import { formatDate, getLocalizedText } from '@/utils/format'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import ListPagination from '@/components/ListPagination.vue'
 import ConfirmChange from './ConfirmChange.vue'
 import CampaignEditor from './CampaignEditor.vue'
 import CampaignMetrics from './CampaignMetrics.vue'
-import { campaignPayload, cents, editCampaign, newDraft, validateCampaign } from './campaign'
+import { campaignPayload, editCampaign, newDraft, previewRules, validateCampaign, validatePreview } from './campaign'
 
 const { t, te } = useI18n()
 const label = (key: string) => te('groupBuys.' + key) ? t('groupBuys.' + key) : key
@@ -32,14 +31,22 @@ const failed = ref(false)
 const action = ref<Action>()
 const form = ref<Campaign>()
 const original = ref('')
-const wallet = ref('0.00')
 const preview = ref<Preview>()
+const previewFailed = ref(false)
+const refresh = ref(0)
 const dirty = computed(() => !!form.value && JSON.stringify(form.value) !== original.value)
 const canEdit = (c: Campaign) => ['draft', 'active', 'paused'].includes(c.status)
   && (c.id ? can('campaigns/:id', 'PUT') : can('campaigns'))
 const editable = computed(() => !!form.value && canEdit(form.value))
 const revisionHint = computed(() => editable.value && form.value?.status !== 'draft' ? t('groupBuys.revisionHint') : '')
 const invalid = computed(() => form.value && editable.value ? validateCampaign(form.value) : '')
+const canPreview = computed(() => can('campaigns/:id/preview'))
+const previewError = computed(() => form.value ? validatePreview(form.value) : '')
+const previewRequest = computed(() => {
+  const c = form.value
+  if (!c || !canPreview.value || previewError.value) return
+  return { id: c.id, version: c.version, rules: !c.id || dirty.value ? previewRules(c) : undefined }
+})
 const eligible = computed(() => !!preview.value && preview.value.max_groups > 0 && !!form.value?.sku_ids.length
   && form.value.sku_ids.every(id => preview.value!.items?.some(item => item.sku_id === id && item.eligible)))
 const steps = computed(() => {
@@ -63,12 +70,28 @@ const steps = computed(() => {
   }
   return result
 })
-const quoteColumns = ['price', 'cost', 'fee', 'max_reward', 'leader_margin', 'member_margin', 'wallet_cap', 'team_wallet_cap', 'online'] as const
-let revision = 0
-watch([form, wallet], () => {
-  revision++
+watch([previewRequest, refresh], ([request], _, onCleanup) => {
   preview.value = undefined
-}, { deep: true, flush: 'sync' })
+  previewFailed.value = false
+  if (!request) return
+  const { id, version, rules } = request
+  let stale = false
+  async function check() {
+    try {
+      const data = await groupBuys.preview(id, version, rules)
+      if (!stale) preview.value = data
+    } catch {
+      if (!stale) previewFailed.value = true
+    }
+  }
+  // 已保存版本立即核对，输入中的金额和规格等用户停顿后再试算。
+  const timer = rules ? setTimeout(check, 250) : undefined
+  if (!rules) void check()
+  onCleanup(() => {
+    stale = true
+    clearTimeout(timer)
+  })
+})
 
 async function load(next = page.value) {
   busy.value = true
@@ -87,7 +110,6 @@ async function load(next = page.value) {
 function show(value: Campaign) {
   original.value = JSON.stringify(value)
   form.value = value
-  wallet.value = '0.00'
 }
 async function open(id: number, duplicate = false) {
   busy.value = true
@@ -112,7 +134,7 @@ function save() {
     body: campaignPayload(c), title: t('groupBuys.saveDraft'),
     description: [
       t('groupBuys.saveHint', { name: c.names['zh-CN'], amount: c.budget, count: c.sku_ids.length }),
-      audience(c), revisionHint.value,
+      audience(c), revisionHint.value, preview.value && !eligible.value ? t('groupBuys.blocked') : '',
     ].filter(Boolean).join('\n'),
   }
 }
@@ -121,20 +143,6 @@ async function done(result: unknown) {
   form.value = undefined
   if (id) await open(id)
   if (!form.value) await load(1)
-}
-async function check() {
-  if (!form.value?.id || dirty.value || busy.value || !Number.isFinite(cents(wallet.value))) return
-  const initial = revision
-  busy.value = true
-  preview.value = undefined
-  try {
-    const data = await groupBuys.preview(form.value, wallet.value)
-    if (initial === revision) preview.value = data
-  } catch {
-    preview.value = undefined
-  } finally {
-    busy.value = false
-  }
 }
 onMounted(() => load())
 </script>
@@ -191,52 +199,67 @@ onMounted(() => load())
       <CampaignMetrics v-if="form.id && !dirty && can('campaigns/:id/metrics', 'GET')" :campaign="form" />
     </header>
     <p v-if="revisionHint" class="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3">{{ revisionHint }}</p>
-    <CampaignEditor v-model="form" :editable="editable" />
-    <div class="space-y-3 rounded-xl border bg-card p-4">
+    <CampaignEditor v-model="form" :editable="editable" :preview="preview" />
+    <section v-if="canPreview" class="space-y-3 rounded-xl border bg-card p-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h3 class="font-semibold">{{ t('groupBuys.preview') }}</h3>
+        <Button v-if="preview || previewFailed" size="sm" variant="ghost" @click="refresh++">
+          <RefreshCw />{{ t('admin.common.refresh') }}
+        </Button>
+      </div>
+      <p v-if="previewError" class="text-muted-foreground">{{ t('groupBuys.' + previewError) }}</p>
+      <p v-else-if="previewFailed" class="text-destructive" role="alert">{{ t('groupBuys.failed') }}</p>
+      <p v-else-if="!preview" class="text-muted-foreground" role="status">{{ t('admin.common.loading') }}</p>
+      <template v-else>
+        <p class="text-xs text-muted-foreground">{{ t('groupBuys.profitHint', { floor: form.profit_floor }) }}</p>
+        <article v-for="item in preview.items" :key="item.sku_id" class="overflow-hidden rounded-lg border tabular-nums">
+          <header class="flex flex-wrap items-center gap-x-4 gap-y-1 bg-muted/50 px-3 py-2">
+            <strong>SKU #{{ item.sku_id }}</strong>
+            <span v-if="item.reason !== 'SKU_UNAVAILABLE'">{{ t('groupBuys.price') }} ¥{{ item.price }}</span>
+            <span v-if="!['COST_MISSING', 'SKU_UNAVAILABLE'].includes(item.reason)"
+              :title="item.cost_source ? label(item.cost_source) + ' · ' + formatDate(item.cost_at) : undefined">
+              {{ t('groupBuys.cost') }} ¥{{ item.cost }}
+            </span>
+            <span class="ml-auto font-medium" :class="item.eligible ? 'text-emerald-600 dark:text-emerald-400' : 'text-destructive'">
+              {{ item.eligible ? t('groupBuys.eligible') : item.reason ? label(item.reason) : t('groupBuys.unavailable') }}
+            </span>
+            <Button v-if="!item.eligible && editable" size="xs" variant="outline"
+              @click="form.sku_ids = form.sku_ids.filter(id => id !== item.sku_id)">{{ t('groupBuys.exclude') }}</Button>
+          </header>
+          <Table v-if="item.outcomes?.length" class="text-xs sm:text-sm">
+            <TableHeader>
+              <TableRow>
+                <TableHead>{{ t('groupBuys.groupSize') }}</TableHead>
+                <TableHead class="text-right">{{ t('groupBuys.totalReward') }}</TableHead>
+                <TableHead class="text-right">{{ t('groupBuys.groupProfit') }}</TableHead>
+                <TableHead class="text-right">{{ t('groupBuys.averageProfit') }}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              <TableRow v-for="outcome in item.outcomes" :key="outcome.size">
+                <TableCell class="whitespace-nowrap">{{ t('groupBuys.people', { n: outcome.size }) }}</TableCell>
+                <TableCell class="text-right">¥{{ outcome.total_reward }}</TableCell>
+                <TableCell class="text-right">¥{{ outcome.profit }}</TableCell>
+                <TableCell class="text-right font-medium" :class="{ 'text-destructive': Number(outcome.shortfall) > 0 }">
+                  ¥{{ outcome.average_profit }}
+                  <span v-if="Number(outcome.shortfall) > 0" class="block whitespace-normal text-xs text-destructive">
+                    {{ t('groupBuys.shortfall', { amount: outcome.shortfall }) }}
+                  </span>
+                </TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
+        </article>
+        <p v-if="!eligible && form.budget" class="text-destructive">{{ t('groupBuys.blocked') }}</p>
+      </template>
+    </section>
+    <div v-if="editable || steps.length" class="space-y-3 rounded-xl border bg-card p-4">
       <div v-if="editable" class="flex flex-wrap items-center gap-3">
         <Button :disabled="busy || !!invalid || (form.id > 0 && !dirty)" @click="save"><Save />{{ t('groupBuys.saveDraft') }}</Button>
-        <p v-if="invalid" class="text-muted-foreground">{{ t('groupBuys.' + invalid) }}</p>
-        <p v-else-if="dirty || !form.id" class="text-muted-foreground">{{ t('groupBuys.unsaved') }}</p>
+        <p v-if="invalid && (!canPreview || invalid !== previewError)" class="text-muted-foreground">{{ t('groupBuys.' + invalid) }}</p>
+        <p v-else-if="!invalid && (dirty || !form.id)" class="text-muted-foreground">{{ t('groupBuys.unsaved') }}</p>
       </div>
-      <template v-if="form.id && !dirty && can('campaigns/:id/preview')">
-        <div class="flex flex-wrap items-end gap-3">
-          <label class="grid gap-1.5">{{ t('groupBuys.walletBalance') }}
-            <Input v-model="wallet" class="w-40" inputmode="decimal" />
-          </label>
-          <Button :disabled="busy || !Number.isFinite(cents(wallet))" @click="check"><Calculator />{{ t('groupBuys.preview') }}</Button>
-          <strong v-if="preview">{{ t('groupBuys.capacity', { amount: preview.reserve_per_group, count: preview.max_groups }) }}</strong>
-        </div>
-        <p class="text-xs text-muted-foreground">
-          {{ t('groupBuys.pair', { leader: form.leader_reward, member: form.member_reward, floor: form.profit_floor }) }}
-        </p>
-        <Table v-if="preview" class="whitespace-nowrap tabular-nums">
-          <TableHeader>
-            <TableRow>
-              <TableHead>SKU</TableHead>
-              <TableHead v-for="key in quoteColumns" :key="key">{{ t('groupBuys.' + key) }}</TableHead>
-              <TableHead>{{ t('groupBuys.result') }}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            <TableRow v-for="item in preview.items" :key="item.sku_id">
-              <TableCell>
-                #{{ item.sku_id }}
-                <p v-if="item.cost_source" class="text-xs text-muted-foreground">{{ label(item.cost_source) }} · {{ formatDate(item.cost_at) }}</p>
-              </TableCell>
-              <TableCell v-for="key in quoteColumns" :key="key">
-                {{ ['COST_MISSING', 'SKU_UNAVAILABLE'].includes(item.reason) && key !== 'price' ? '—' : item[key] ?? '—' }}
-              </TableCell>
-              <TableCell :class="item.eligible ? 'text-emerald-600 dark:text-emerald-400' : 'text-destructive'">
-                {{ item.eligible ? t('groupBuys.eligible') : item.reason ? label(item.reason) : t('groupBuys.unavailable') }}
-                <Button v-if="!item.eligible && editable" size="xs" variant="outline"
-                  @click="form.sku_ids = form.sku_ids.filter(id => id !== item.sku_id)">{{ t('groupBuys.exclude') }}</Button>
-              </TableCell>
-            </TableRow>
-          </TableBody>
-        </Table>
-        <p v-if="preview && !eligible" class="text-destructive">{{ t('groupBuys.blocked') }}</p>
-      </template>
-      <div v-if="steps.length" class="flex flex-wrap gap-2 border-t pt-3">
+      <div v-if="steps.length" class="flex flex-wrap gap-2" :class="{ 'border-t pt-3': editable }">
         <Button v-for="(step, i) in steps" :key="step.title" :variant="i ? 'outline' : 'default'" :disabled="busy" @click="action = step">
           {{ step.title }}
         </Button>

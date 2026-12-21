@@ -23,7 +23,7 @@ type Rules struct {
 	Slug         string `json:"product_slug"`
 	SKUs         []uint `json:"sku_ids"`
 	Profit       string `json:"profit_floor"`
-	Fee          string `json:"fee_reserve"`
+	Fee          string `json:"fee_reserve,omitempty"` // Required in old snapshots, including "0". Never written for new groups.
 	Leader       string `json:"leader_reward"`
 	Member       string `json:"member_reward"`
 	OpenHours    int    `json:"open_hours"`

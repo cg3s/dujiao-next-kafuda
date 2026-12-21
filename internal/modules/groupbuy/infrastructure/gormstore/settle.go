@@ -209,6 +209,35 @@ func (s *Store) check(tx *gorm.DB, id string, now time.Time, forceVoid bool) err
 	if err := budgetOK(tx, g.CampaignID); err != nil {
 		return review("BUDGET_MISMATCH")
 	}
+	// Old groups were committed under per-order limits. New groups must
+	// clear the aggregate floor with the orders remaining after refunds.
+	if g.Rules.Fee == "" {
+		if !g.Rules.ValidPricing() || g.Size != g.Rules.Size() || len(good) > g.Size {
+			return review("MEMBER_MISMATCH")
+		}
+		var margin int64
+		leaders := 0
+		for _, member := range good {
+			v := checks[member.ID]
+			if v.cost <= 0 || (v.q.CollectionMode == d.Platform) != (g.Rules.Mode == d.Platform) {
+				return review("ORDER_MISMATCH")
+			}
+			margin += v.margin()
+			switch {
+			case member.Role == "leader" && member.UserID == g.LeaderID:
+				leaders++
+				margin -= max(v.commission, member.CommissionAmount)
+			case member.Role != "member" || member.UserID == g.LeaderID:
+				return review("MEMBER_MISMATCH")
+			}
+		}
+		if leaders != 1 {
+			return review("MEMBER_MISMATCH")
+		}
+		if margin < g.Rules.RequiredMargin(len(good)) {
+			return review("MARGIN_LOW")
+		}
+	}
 	if s.Credit == nil {
 		return review("WALLET_UNAVAILABLE")
 	}

@@ -1,6 +1,5 @@
-import { languages, type Campaign, type Tier } from '@/api/groupBuys'
+import { languages, type Campaign, type PreviewRules, type Tier } from '@/api/groupBuys'
 
-export const moneyFields = ['leader_reward', 'member_reward', 'profit_floor', 'fee_reserve', 'budget'] as const
 export const limitFields = ['open_hours', 'invite_hours', 'confirm_hours', 'monthly_limit'] as const
 export const modes = ['merchant', 'platform_collect'] as const
 export const rewardFields = ['leader_reward', 'member_reward'] as const
@@ -11,7 +10,7 @@ export function newDraft(): Campaign {
     id: 0, version: 0, status: 'draft', name: '', names: copy(), poster: copy(), terms: copy(),
     timezone: 'Asia/Shanghai', starts_at: '', ends_at: '', mode: 'merchant',
     product_id: 0, sku_ids: [], leader_reward: '5.00', member_reward: '5.00', profit_floor: '8.00',
-    fee_reserve: '0.00', budget: '100.00', reserved: '0.00', spent: '0.00', open_hours: 24,
+    budget: '100.00', reserved: '0.00', spent: '0.00', open_hours: 24,
     invite_hours: 24, confirm_hours: 24, monthly_limit: 1, allow_public: false, allow_discounts: true, tiers: [],
     rollout_percent: 100, pilot_user_ids: [],
   }
@@ -35,19 +34,25 @@ export function editCampaign(source: Campaign, duplicate = false): Campaign {
   return draft
 }
 
+export function previewRules(draft: Campaign): PreviewRules {
+  return {
+    mode: draft.mode, product_id: draft.product_id, sku_ids: [...draft.sku_ids],
+    leader_reward: draft.leader_reward, member_reward: draft.member_reward,
+    profit_floor: draft.profit_floor, budget: draft.budget,
+    tiers: draft.tiers.length
+      ? [{ size: 2, leader_reward: draft.leader_reward, member_reward: draft.member_reward }, ...draft.tiers.map(tier => ({ ...tier }))]
+      : [],
+  }
+}
+
 export function campaignPayload(draft: Campaign) {
   return {
+    ...previewRules(draft),
     version: draft.version, name: draft.names['zh-CN'].trim(), names: draft.names, terms: draft.terms, poster: draft.poster,
     timezone: draft.timezone, starts_at: withOffset(draft.starts_at), ends_at: withOffset(draft.ends_at),
-    mode: draft.mode, product_id: draft.product_id, sku_ids: draft.sku_ids,
-    leader_reward: draft.leader_reward, member_reward: draft.member_reward, budget: draft.budget,
-    fee_reserve: draft.fee_reserve, profit_floor: draft.profit_floor, open_hours: draft.open_hours,
-    invite_hours: draft.invite_hours, confirm_hours: draft.confirm_hours, monthly_limit: draft.monthly_limit,
+    open_hours: draft.open_hours, invite_hours: draft.invite_hours, confirm_hours: draft.confirm_hours, monthly_limit: draft.monthly_limit,
     rollout_percent: draft.rollout_percent, pilot_user_ids: draft.pilot_user_ids,
     allow_discounts: draft.allow_discounts, allow_public: draft.allow_public,
-    tiers: draft.tiers.length
-      ? [{ size: 2, leader_reward: draft.leader_reward, member_reward: draft.member_reward }, ...draft.tiers]
-      : [],
   }
 }
 
@@ -84,15 +89,22 @@ export function validateAudience(form: Campaign) {
   return ''
 }
 
+export function validatePreview(form: Campaign) {
+  if (!form.product_id || !form.sku_ids.length || form.sku_ids.length > 100) return 'missingSku'
+  if (!Number.isFinite(cents(form.profit_floor)) || (form.budget && !Number.isFinite(cents(form.budget)))
+    || [form, ...form.tiers].some(tier => rewardFields.some(key => !(cents(tier[key]) > 0)))) return 'invalidMoney'
+  return ''
+}
+
 export function validateCampaign(form: Campaign) {
   const targeting = validateAudience(form)
   if (targeting) return targeting
   if (languages.some(lang => !form.names[lang].trim() || !form.terms[lang].trim())) return 'missingCopy'
   if (!(Date.parse(withOffset(form.starts_at)) < Date.parse(withOffset(form.ends_at)))) return 'invalidTime'
   if (limitFields.some(key => !Number.isSafeInteger(form[key]) || form[key] < 1 || form[key] > (key === 'monthly_limit' ? 100 : 720))) return 'invalidLimit'
-  if (!form.product_id || !form.sku_ids.length || form.sku_ids.length > 100) return 'missingSku'
-  if (moneyFields.some(key => !Number.isFinite(cents(form[key])))
-    || [form, ...form.tiers].some(tier => rewardFields.some(key => !(cents(tier[key]) > 0)))) return 'invalidMoney'
+  const previewError = validatePreview(form)
+  if (previewError) return previewError
+  if (!form.budget) return 'invalidMoney'
   const { reserve, available } = commitments(form)
   if (!Number.isSafeInteger(reserve) || !(available >= reserve)) return 'invalidBudget'
   return ''

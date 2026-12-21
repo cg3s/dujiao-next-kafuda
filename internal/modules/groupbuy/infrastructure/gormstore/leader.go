@@ -71,7 +71,7 @@ func (s *Store) open(db *gorm.DB, c app.Command, flags d.Controls) (app.Result, 
 		return fail(e)
 	}
 	for _, a := range list {
-		r := a.Rules
+		r := a.Rules.CampaignPricing()
 		if write && (a.ID != c.Form.CampaignID || a.RuleVersion != c.Form.RuleVersion) {
 			continue
 		}
@@ -93,7 +93,7 @@ func (s *Store) open(db *gorm.DB, c app.Command, flags d.Controls) (app.Result, 
 		if count >= int64(r.Monthly) {
 			continue
 		}
-		l, _, budget := r.Exposure()
+		_, _, budget := r.Exposure()
 		if a.Budget-a.Reserved-a.Spent < budget {
 			continue
 		}
@@ -105,14 +105,11 @@ func (s *Store) open(db *gorm.DB, c app.Command, flags d.Controls) (app.Result, 
 			}
 			commission = owed
 		}
-		margin := v.goods - v.cost - v.fee - commission - d.Fen(r.Fee)
-		if r.Mode == d.Platform {
-			margin -= fen(v.WalletPaidAmount)
-		}
-		if v.cost <= 0 || margin < l+d.Fen(r.Profit) {
+		if v.cost <= 0 {
 			continue
 		}
-		if _, ready := s.preview(db, r, 0); !ready {
+		margin := v.margin() - commission
+		if _, ready := s.preview(db, r, &margin); !ready {
 			continue
 		}
 		participates := s.cohort(a, c.User)

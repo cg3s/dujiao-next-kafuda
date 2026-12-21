@@ -202,6 +202,8 @@ func evidenceFor(db *gorm.DB, id, uid uint, exclusive bool) (evidence, error) {
 		}
 		if a.PaymentVerifiedAt == nil || a.UpstreamPaidAt == nil || a.UpstreamExpiresAt == nil || a.UpstreamPaidAt.After(*a.UpstreamExpiresAt) || a.UpstreamMerchantMargin == nil || a.UpstreamSupplyAmount == nil || !a.UpstreamSupplyAmount.IsPositive() || !a.UpstreamSupplyAmount.Add(*a.UpstreamMerchantMargin).Equal(v.OnlinePaidAmount) || !a.SaleAmount.Equal(v.OnlinePaidAmount) {
 			v.hold = true
+		} else {
+			v.cost = max(v.cost, fen(*a.UpstreamSupplyAmount))
 		}
 	} else if v.OnlinePaidAmount.IsPositive() {
 		var paid []struct {
@@ -242,4 +244,14 @@ func evidenceFor(db *gorm.DB, id, uid uint, exclusive bool) (evidence, error) {
 }
 func (v evidence) discounted() bool {
 	return v.CouponDiscount.IsPositive() || v.MemberDiscount.IsPositive() || v.PromotionDiscount.IsPositive() || v.EnterpriseDiscount.IsPositive() || v.WholesaleDiscount.IsPositive()
+}
+
+// Only verified goods revenue can fund rewards. Quefa settles the online
+// portion, and the actual supply charge may exceed the quoted cost floor.
+func (v evidence) margin() int64 {
+	revenue := v.goods
+	if v.q.CollectionMode == d.Platform {
+		revenue -= fen(v.WalletPaidAmount)
+	}
+	return revenue - v.cost - v.fee
 }

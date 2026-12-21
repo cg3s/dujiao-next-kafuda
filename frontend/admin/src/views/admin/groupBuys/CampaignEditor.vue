@@ -3,7 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
 import type { AdminProduct } from '@/api/types'
-import { languages, type Campaign } from '@/api/groupBuys'
+import { languages, type Campaign, type Preview } from '@/api/groupBuys'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
@@ -11,10 +11,10 @@ import { Textarea } from '@/components/ui/textarea'
 import { getLocalizedText } from '@/utils/format'
 import { formatCurrentLocaleSkuSpec } from '@/utils/sku'
 import { useAdminAuthStore } from '@/stores/auth'
-import { commitments, limitFields, modes, moneyFields, pilotMembers, rewardFields, shanghaiDate, validateAudience, withOffset } from './campaign'
+import { commitments, limitFields, modes, pilotMembers, rewardFields, shanghaiDate, validateAudience, withOffset } from './campaign'
 
 const form = defineModel<Campaign>({ required: true })
-const props = defineProps<{ editable: boolean }>()
+const props = defineProps<{ editable: boolean, preview?: Preview }>()
 const { t, locale } = useI18n()
 const auth = useAdminAuthStore()
 const lang = ref<typeof languages[number]>('zh-CN')
@@ -37,7 +37,14 @@ const timing = computed(() => {
   const first = shanghaiDate(withOffset(f.starts_at), f.confirm_hours)
   return t('groupBuys.example', { last: last.replace('T', ' '), first: first.replace('T', ' ') })
 })
-const commitment = computed(() => commitments(form.value))
+const capacity = computed(() => {
+  const { reserve, available } = commitments(form.value)
+  if (!(reserve > 0) || !Number.isFinite(available)) return
+  return {
+    amount: props.preview?.reserve_per_group ?? (reserve / 100).toFixed(2),
+    count: Math.max(0, props.preview?.max_groups ?? Math.floor(available / reserve)),
+  }
+})
 
 async function search() {
   loading.value = true
@@ -185,26 +192,35 @@ onMounted(async () => {
     </fieldset>
     <fieldset :disabled="!editable" class="min-w-0 space-y-4 rounded-xl border bg-card p-4">
       <h3 class="font-semibold">{{ t('groupBuys.rewards') }}</h3>
-      <div class="grid gap-3 sm:grid-cols-2">
-        <label v-for="key in moneyFields" :key="key" class="grid gap-1.5">
-          {{ t('groupBuys.' + key) }}<Input v-model="form[key]" :name="key" inputmode="decimal" />
+      <div class="grid grid-cols-2 gap-3">
+        <label v-for="key in rewardFields" :key="key" class="grid gap-1.5">
+          {{ t('groupBuys.tier', { n: 2 }) }} · {{ t('groupBuys.' + key) }}
+          <Input v-model="form[key]" :name="key" inputmode="decimal" />
         </label>
       </div>
-      <div class="flex flex-wrap gap-4 border-t pt-3">
+      <div class="flex flex-wrap items-center gap-4">
         <label v-for="size in ([3, 5] as const)" :key="size" class="flex items-center gap-2">
           <Switch :model-value="form.tiers.some(tier => tier.size === size)" :disabled="!editable"
             :aria-label="t('groupBuys.tier', { n: size })" @update:model-value="setTier(size, $event)" />
           {{ t('groupBuys.tier', { n: size }) }}
         </label>
+        <span v-if="form.tiers.some(tier => tier.size === 5)" class="text-xs text-muted-foreground">
+          {{ t(form.tiers.some(tier => tier.size === 3) ? 'groupBuys.fourUsesThree' : 'groupBuys.middleUsesTwo') }}
+        </span>
       </div>
-      <div v-for="tier in form.tiers.filter(row => row.size > 2)" :key="tier.size" class="grid gap-3 sm:grid-cols-2">
+      <div v-for="tier in form.tiers" :key="tier.size" class="grid grid-cols-2 gap-3">
         <label v-for="key in rewardFields" :key="key" class="grid gap-1.5">
           {{ t('groupBuys.tier', { n: tier.size }) }} · {{ t('groupBuys.' + key) }}
-          <Input v-model="tier[key]" inputmode="decimal" />
+          <Input v-model="tier[key]" :name="key + '_' + tier.size" inputmode="decimal" />
         </label>
       </div>
-      <p v-if="commitment.reserve > 0 && commitment.available >= 0" class="rounded-lg bg-muted p-3 tabular-nums">
-        {{ t('groupBuys.capacity', { amount: (commitment.reserve / 100).toFixed(2), count: Math.floor(commitment.available / commitment.reserve) }) }}
+      <div class="grid grid-cols-2 gap-3 border-t pt-3">
+        <label v-for="key in (['profit_floor', 'budget'] as const)" :key="key" class="grid gap-1.5">
+          {{ t('groupBuys.' + key) }}<Input v-model="form[key]" :name="key" inputmode="decimal" />
+        </label>
+      </div>
+      <p v-if="capacity" class="rounded-lg bg-muted p-3 tabular-nums" :class="{ 'text-destructive': !capacity.count }">
+        {{ t('groupBuys.capacity', capacity) }}
       </p>
     </fieldset>
   </div>

@@ -47,14 +47,44 @@ func quefaInvitation(t *testing.T) (*Module, *gorm.DB, time.Time, cp.Pricing) {
 }
 
 func TestQuefaQuoteFreezesAcceptedSplit(t *testing.T) {
+	t.Run("group_average", func(t *testing.T) { checkQuefaSplit(t, false, "10.00", "118.00") })
+	t.Run("existing_invitation", func(t *testing.T) { checkQuefaSplit(t, true, "5.00", "123.00") })
+}
+
+func TestQuefaWalletKeepsHigherTiersReachable(t *testing.T) {
+	m, db, _, p := quefaInvitation(t)
+	var g d.Group
+	require.NoError(t, db.First(&g).Error)
+	// Five orders earn ¥90 before rewards. After ¥46 in rewards and
+	// ¥40 in minimum profit, no more than ¥4 can fund wallet payments.
+	g.Size, g.Reserved = 5, 4600
+	g.Rules.Tiers = []d.Tier{
+		{Size: 2, Leader: "5", Member: "5"},
+		{Size: 5, Leader: "26", Member: "5"},
+	}
+	require.NoError(t, db.Save(&g).Error)
+	quote, err := m.Store.Preview(p)
+	require.NoError(t, err)
+	require.True(t, quote.Eligible)
+	require.Equal(t, "4.00", quote.Team.Wallet.String())
+	require.Equal(t, "124.00", quote.Team.Online.String())
+}
+
+func checkQuefaSplit(t *testing.T, legacy bool, wallet, online string) {
 	m, db, now, p := quefaInvitation(t)
+	if legacy {
+		var g d.Group
+		require.NoError(t, db.First(&g).Error)
+		g.Rules.Fee = "0.00"
+		require.NoError(t, db.Save(&g).Error)
+	}
 	quote, err := m.Store.Preview(p)
 	require.NoError(t, err)
 	require.True(t, quote.Eligible)
 	require.Equal(t, "10.00", quote.Ordinary.Wallet.String())
 	require.Equal(t, "118.00", quote.Ordinary.Online.String())
-	require.Equal(t, "5.00", quote.Team.Wallet.String())
-	require.Equal(t, "123.00", quote.Team.Online.String())
+	require.Equal(t, wallet, quote.Team.Wallet.String())
+	require.Equal(t, online, quote.Team.Online.String())
 	require.Equal(t, "5.00", quote.Team.Reward.String())
 	p.QuoteID, p.Confirmed, p.IdempotencyKey = quote.QuoteID, true, "quote"
 	order(t, db, 13, 2, now)
@@ -75,8 +105,8 @@ func TestQuefaQuoteFreezesAcceptedSplit(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, d.Platform, f.Mode)
 	require.Equal(t, uint(2), f.PaymentID)
-	require.Equal(t, "5.00", f.Wallet.String())
-	require.Equal(t, "123.00", f.Online.String())
+	require.Equal(t, wallet, f.Wallet.String())
+	require.Equal(t, online, f.Online.String())
 	require.Error(t, db.Transaction(func(tx *gorm.DB) error { return m.Store.Dispatch(tx, 13, 3, now) }))
 }
 
@@ -84,6 +114,7 @@ func TestQuefaDelayedConfirmationAndEvidence(t *testing.T) {
 	for _, tc := range []struct{ name, status string }{
 		{"verified", "rewarded"}, {"pure_adjustment", "rewarded"}, {"missing_verification", "review"},
 		{"missing_paid_at", "review"}, {"sale_short_cent", "review"}, {"margin_short_cent", "review"},
+		{"profit_at_floor", "rewarded"}, {"profit_short_cent", "review"},
 		{"payment_after_order_deadline", "review"}, {"refund_unverified", "review"}, {"refund_confirmed", "void"},
 		{"competing_later_order", "rewarded"}, {"competing_same_second", "review"},
 	} {
@@ -139,6 +170,12 @@ func TestQuefaDelayedConfirmationAndEvidence(t *testing.T) {
 						evidence.SaleAmount = money.FromDecimal(decimal.New(12299, -2))
 					case "margin_short_cent":
 						margin = money.FromDecimal(decimal.New(1299, -2))
+					case "profit_at_floor":
+						supply, margin = yuan(115), yuan(8)
+					case "profit_short_cent":
+						// Verified sale still adds up, but the group's profit is ¥15.99.
+						supply = money.FromDecimal(decimal.New(11501, -2))
+						margin = money.FromDecimal(decimal.New(799, -2))
 					case "refund_unverified":
 						evidence.PaymentEvidenceIssue = "refund_verify"
 					case "refund_confirmed":
@@ -160,6 +197,9 @@ func TestQuefaDelayedConfirmationAndEvidence(t *testing.T) {
 			require.NoError(t, m.Store.Tick(confirmed.Add(25*time.Hour)))
 			require.NoError(t, db.First(&g).Error)
 			require.Equal(t, tc.status, g.Status, g.Reason)
+			if tc.name == "profit_short_cent" {
+				require.Equal(t, "MARGIN_LOW", g.Reason)
+			}
 			var campaign d.Campaign
 			require.NoError(t, db.First(&campaign).Error)
 			var rewards []w.Transaction

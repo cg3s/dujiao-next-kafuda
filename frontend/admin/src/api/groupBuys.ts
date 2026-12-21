@@ -29,7 +29,6 @@ export interface Campaign {
   leader_reward: string
   member_reward: string
   profit_floor: string
-  fee_reserve: string
   budget: string
   reserved: string
   spent: string
@@ -58,6 +57,8 @@ export interface CampaignMetrics extends Record<typeof funnelStages[number], num
   spent: string
 }
 
+export type PreviewRules = Pick<Campaign, 'mode' | 'product_id' | 'sku_ids' | 'leader_reward' | 'member_reward' | 'profit_floor' | 'budget' | 'tiers'>
+
 export interface Preview {
   max_groups: number
   reserve_per_group: string
@@ -67,16 +68,17 @@ export interface Preview {
     cost: string
     cost_source: string
     cost_at: string
-    leader_margin: string
-    member_margin: string
-    fee: string
-    margin: string
-    max_reward: string
-    wallet_cap: string
-    team_wallet_cap: string
-    online: string
     eligible: boolean
     reason: string
+    outcomes: {
+      size: number
+      leader_reward: string
+      member_reward: string
+      total_reward: string
+      profit: string
+      average_profit: string
+      shortfall: string
+    }[]
   }[]
 }
 
@@ -96,7 +98,7 @@ export const stages = ['open', 'reserved', 'payment_verifying', 'awaiting_delive
 export const reviewReasons = [
   'MANUAL_REVIEW', 'ORDER_MISMATCH', 'MEMBER_MISMATCH', 'ACCOUNT_REVIEW', 'PAYMENT_VERIFYING',
   'PAYMENT_MISMATCH', 'FIRST_ORDER_REVIEW', 'LEADER_REFUND', 'DELIVERY_MISMATCH', 'DUPLICATE_ACCOUNT',
-  'WALLET_UNAVAILABLE', 'WALLET_MISMATCH', 'BUDGET_MISMATCH', 'POST_REWARD_DIFFERENCE',
+  'WALLET_UNAVAILABLE', 'WALLET_MISMATCH', 'BUDGET_MISMATCH', 'MARGIN_LOW', 'POST_REWARD_DIFFERENCE',
 ] as const
 export interface Group {
   id: string
@@ -164,10 +166,9 @@ export const groupBuys = {
   async group(id: string): Promise<Group> {
     return (await api.get(base + 'groups/' + encodeURIComponent(id))).data.data
   },
-  async preview(campaign: Campaign, wallet: string): Promise<Preview> {
-    return (await api.post(base + 'campaigns/' + campaign.id + '/preview', {
-      version: campaign.version, wallet,
-    }, { headers: { 'Idempotency-Key': crypto.randomUUID() } })).data.data
+  async preview(id: number, version: number, rules?: PreviewRules): Promise<Preview> {
+    return (await api.post(base + 'campaigns/' + id + '/preview', rules ? { version, rules } : { version },
+      { headers: { 'Idempotency-Key': crypto.randomUUID() } })).data.data
   },
 }
 

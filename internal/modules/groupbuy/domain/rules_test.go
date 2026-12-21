@@ -38,3 +38,24 @@ func TestTierCeilingAndRefund(t *testing.T) {
 		require.Equal(t, int64(-1), Fen(v))
 	}
 }
+
+func TestGroupMinimumProtectsRefundsAndRequiresPositiveProfit(t *testing.T) {
+	r := Rules{Profit: "20", Tiers: []Tier{{2, "40", "12"}, {3, "40", "20"}, {5, "60", "20"}}}
+	require.Equal(t, int64(4000), r.MemberMinimum(5200, nil))
+	require.Equal(t, int64(4800), r.MemberMinimum(5200, []int64{4000}))
+	// With the high-contributing buyer refunded, the three remaining
+	// orders still need to cover ¥80 in rewards plus ¥60 in profit.
+	require.Equal(t, int64(4800), r.MemberMinimum(5200, []int64{6200, 4000}))
+	require.Equal(t, int64(5200), r.MemberMinimum(5200, []int64{4800, 4800, 4000}))
+	r.Profit = "0"
+	require.Equal(t, r.TotalReward(3)+1, r.RequiredMargin(3))
+}
+
+func TestLegacyCampaignShowsOneEffectiveFloor(t *testing.T) {
+	old := Rules{Profit: "20.00", Fee: "10.00"}
+	current := old.CampaignPricing()
+	require.Equal(t, "30.00", current.Profit)
+	require.Empty(t, current.Fee)
+	require.Equal(t, current, current.CampaignPricing())
+	require.Equal(t, "10.00", old.Fee)
+}

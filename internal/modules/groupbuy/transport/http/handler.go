@@ -78,6 +78,13 @@ func (h *Handler) handle(op, scope string) gin.HandlerFunc {
 				return
 			}
 			input.Finance = allow("/admin/group-buys/reconciliation", "GET")
+			if op == "preview" {
+				if input.ID == "0" {
+					input.ReadOnly = !allow("/admin/group-buys/campaigns", "POST")
+				} else {
+					input.ReadOnly = !allow("/admin/group-buys/campaigns/"+input.ID, "PUT")
+				}
+			}
 		}
 		var body []byte
 		write := c.Request.Method != "GET"
@@ -94,7 +101,14 @@ func (h *Handler) handle(op, scope string) gin.HandlerFunc {
 			key := "error.group_buy_invalid"
 			switch {
 			case errors.Is(e, d.ErrEligibility):
+				if op == "preview" {
+					ginutil.RespondError(c, response.CodeForbidden, "error.forbidden", nil)
+					return
+				}
 				key = "error.group_buy_eligibility"
+				if op == "submit" || op == "decide" || op == "status" {
+					key = "error.group_buy_pricing"
+				}
 			case errors.Is(e, d.ErrSource):
 				key = "error.group_buy_source"
 			case errors.Is(e, d.ErrUnavailable):
