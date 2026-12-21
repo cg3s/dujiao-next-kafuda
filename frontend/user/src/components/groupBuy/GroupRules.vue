@@ -15,9 +15,9 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useLocalized } from '@/composables/useProduct'
-import type { Offer } from '@/utils/groupBuy'
+import { rewardTiers, type Offer } from '@/utils/groupBuy'
 const props = defineProps<{ offer: Offer }>()
 const { getLocalizedText } = useLocalized()
 const { t } = useI18n()
-const tiers = computed(() => props.offer.tiers?.length ? props.offer.tiers : [{ ...props.offer, size: 2 }])
+const tiers = computed(() => rewardTiers(props.offer))
 </script>

@@ -45,7 +45,7 @@ const loadAffiliateCode = async (token: string, isStale: () => boolean): Promise
 export function useAffiliateProductLink(
   slug: Ref<string>,
   // 用 getter 惰性读取：调用方的商品/规格状态在本 composable 之后才声明。
-  options: { productId: () => number; skuId: () => number },
+  options: { enabled?: boolean; productId: () => number; skuId: () => number },
 ) {
   const router = useRouter()
   const { t } = useI18n()
@@ -55,7 +55,7 @@ export function useAffiliateProductLink(
   const code = ref('')
   // 分销子站不参与主站推广返佣，不展示复制推广链接与返利比例，避免生成无效推广链接。
   const enabled = computed(
-    () => Boolean(appStore.config?.affiliate?.enabled) && isAffiliateAvailableOnSite(appStore.isResellerTenant),
+    () => options.enabled !== false && Boolean(appStore.config?.affiliate?.enabled) && isAffiliateAvailableOnSite(appStore.isResellerTenant),
   )
 
   const refreshCode = async () => {

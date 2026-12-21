@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 425 260">
+<defs>
+  <linearGradient id="p4-edge" x1="0" y1="0" x2="0.6" y2="1"><stop stop-color="#fffce3"/><stop offset=".33" stop-color="#ffcb33"/><stop offset=".58" stop-color="#ffa10d"/><stop offset=".8" stop-color="#eb6808"/><stop offset="1" stop-color="#ffbd27"/></linearGradient>
+  <radialGradient id="p4-warm" cx=".34" cy=".19" r=".85"><stop stop-color="#fffabc"/><stop offset=".36" stop-color="#ffe959"/><stop offset=".76" stop-color="#ffd02d"/><stop offset=".95" stop-color="#ffaa12"/><stop offset="1" stop-color="#ffdf5d"/></radialGradient>
+  <radialGradient id="p4-soft" cx=".3" cy=".06" r="1.03"><stop stop-color="#fff"/><stop offset=".45" stop-color="#ede9ff"/><stop offset=".76" stop-color="#cfbaff"/><stop offset=".91" stop-color="#b490fc"/><stop offset="1" stop-color="#e7dbff"/></radialGradient>
+  <radialGradient id="p4-pink"><stop stop-color="#ff7258" stop-opacity=".7"/><stop offset="1" stop-color="#ff7645" stop-opacity="0"/></radialGradient>
+  <linearGradient id="p4-arc"><stop stop-color="#fff" stop-opacity="0"/><stop offset=".4" stop-color="#e6deff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity=".06"/></linearGradient>
+  <filter id="p4-blur" x="-50%" y="-90%" width="200%" height="280%"><feGaussianBlur stdDeviation="9"/></filter>
+  <path id="p4-body" d="M0 -101 C21 -101 31 -61 43 -48 C56 -37 98 -41 101 -20 C106 2 66 22 64 39 C62 54 79 91 58 100 C39 109 14 84 -3 82 C-21 81 -53 109 -69 94 C-86 80 -63 47 -68 32 C-71 17 -109 -4 -101 -26 C-94 -44 -54 -40 -41 -51 C-26 -64 -21 -102 0 -101Z"/>
+  <path id="p4-speech" d="M-79 0C-78 -37 -45 -61 2 -61C48 -61 79 -35 79 0C79 33 48 57 12 59C-9 61 -19 79 -37 80C-44 81 -41 63 -39 52C-67 40 -80 22 -79 0Z"/>
+  <path id="p4-flash" d="M0 -18Q2 -2 15 0Q2 2 0 18Q-2 2 -15 0Q-2 -2 0 -18Z"/>
+  <symbol id="p4-art" viewBox="0 0 425 260">
+   <g fill="none" stroke="url(#p4-arc)">
+    <ellipse cx="210" cy="137" rx="240" ry="76" transform="rotate(-24 210 137)"/>
+    <ellipse cx="214" cy="140" rx="227" ry="65" transform="rotate(-24 214 140)"/>
+    <ellipse cx="216" cy="134" rx="246" ry="90" transform="rotate(-24 216 134)"/>
+   </g>
+   <g fill="#fffacc"><use href="#p4-flash" transform="translate(49 90) rotate(13) scale(.85)"/><use href="#p4-flash" transform="translate(338 39) rotate(8) scale(1.05)"/><use href="#p4-flash" transform="translate(373 209) scale(.7)"/><use href="#p4-flash" transform="translate(92 210) scale(.42)"/></g>
+   <g fill="#eae4ff"><circle cx="104" cy="20" r="2.4"/><circle cx="389" cy="109" r="2.5"/><circle cx="28" cy="158" r="1.7"/><circle cx="278" cy="25" r="2"/></g>
+   <path stroke="#9fffdc" stroke-width="7" d="M75 40l11 9M345 136l10 -9"/>
+   <path fill="none" stroke="#ff9ccb" stroke-width="7" d="M290 58q19 16 5 32M49 171q9 -10 21 -5"/>
+   <ellipse cx="215" cy="222" rx="136" ry="15" filter="url(#p4-blur)" fill="#230582" opacity=".4"/>
+   <g transform="translate(179 112) rotate(-12) scale(.93)">
+    <use href="#p4-body" transform="translate(-2 11)" fill="url(#p4-edge)"/>
+    <use href="#p4-body" fill="url(#p4-warm)" stroke="#ffec83" stroke-width="1.5"/>
+    <path d="M-32 -53Q-10 -101 4 -92 M-91 -22Q-86 -30 -61 -31" stroke="#fffde5" stroke-width="5" stroke-linecap="round" opacity=".87" fill="none"/>
+    <g fill="#382335"><ellipse cx="-24" cy="1" rx="7.5" ry="15"/><ellipse cx="31" cy="1" rx="7.5" ry="15"/></g>
+    <g fill="url(#p4-pink)"><ellipse cx="-45" cy="20" rx="21" ry="13"/><ellipse cx="50" cy="20" rx="21" ry="13"/></g>
+    <path d="M-12 22Q3 42 19 22" fill="none" stroke="#422224" stroke-linecap="round" stroke-width="6"/>
+   </g>
+   <g transform="translate(288 162) rotate(12) scale(.91)">
+    <use href="#p4-speech" fill="#290f8b" opacity=".26" filter="url(#p4-blur)" transform="translate(-6 9)"/>
+    <use href="#p4-speech" fill="#9471e4" transform="translate(1 7)"/>
+    <use href="#p4-speech" fill="url(#p4-soft)" stroke="#fff" stroke-opacity=".7" stroke-width="1.5"/>
+    <path d="M-60 -29Q-47 -46 -22 -49" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".85"/>
+    <g fill="none" stroke="#362366" stroke-width="6.4" stroke-linecap="round" stroke-linejoin="round"><path d="M-38 0Q-30 -16 -22 0M14 0Q22 -16 30 0M-13 14Q-4 27 6 14"/></g>
+    <ellipse cx="-46" cy="13" rx="10" ry="5.5" fill="#ff96be"/><ellipse cx="38" cy="13" rx="10" ry="5.5" fill="#ff96be"/>
+   </g>
+   <use href="#p4-flash" transform="translate(100 180) rotate(9) scale(1.1)" fill="#fff"/>
+  </symbol>
+</defs>
+<use href="#p4-art" width="425" height="260"/>
+</svg>

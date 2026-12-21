@@ -4,6 +4,7 @@ import { useAppStore } from '../stores/app'
 import { ticketEnabled } from '../utils/ticket'
 import { useTelegramMiniAppStore } from '../stores/telegramMiniApp'
 import { captureAffiliateFromRoute } from '../utils/affiliate'
+import { plazaPath } from '../utils/groupBuyLink'
 import { getActiveTemplate, templateView } from '../templates/registry'
 import { GOOGLE_REDIRECT_FRONTEND_CALLBACK_PATH } from '../utils/googleRedirect'
 import { waitForListScrollSignal } from '../utils/listScrollSignal'
@@ -152,6 +153,11 @@ const router = createRouter({
             name: 'points-preview',
             component: () => import('../views/personal/PointsPanel.vue'),
             props: { preview: true },
+        },
+        {
+            path: plazaPath,
+            name: 'group-plaza',
+            component: templateView('GroupBuy', () => import('../views/GroupBuy.vue')),
         },
         {
             path: '/promotions/team',
@@ -474,7 +480,7 @@ router.beforeEach(async (to, _from, next) => {
 
     const smsRedirect = syncSmsRoute(to, appStore.smsVerifyPath)
     if (smsRedirect) return next(smsRedirect)
-    if (appStore.isResellerTenant && (to.name === 'group-buy' || to.name === 'personal-center-group-buys')) {
+    if (appStore.isResellerTenant && (to.name === 'group-plaza' || to.name === 'group-buy' || to.name === 'personal-center-group-buys')) {
         return next('/products')
     }
     if (to.name === 'points-preview' || to.name === 'personal-center-points') {

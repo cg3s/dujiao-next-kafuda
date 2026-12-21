@@ -1,4 +1,16 @@
 export const teamPath = '/promotions/team'
+export const plazaPath = '/group-buy'
+
+// Only a public campaign ID may leave this page. Never reuse the current query or invitation hash.
+export function plazaLink(campaignId?: number) {
+  if (typeof window === 'undefined' || !window.location?.origin) return ''
+  const url = new URL(plazaPath, window.location.origin)
+  if (campaignId !== undefined) {
+    if (!Number.isInteger(campaignId) || campaignId <= 0 || campaignId > 0xffffffff) return ''
+    url.searchParams.set('campaign', String(campaignId))
+  }
+  return url.href
+}
 
 // Import this module before the router is constructed. Neither analytics nor
 // auth redirects should ever see an invitation fragment.

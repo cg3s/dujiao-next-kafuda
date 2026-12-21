@@ -34,7 +34,7 @@ export const groupBuyAPI = {
   },
   offers: (product_id?: number, sku_id?: number) =>
     data<Offers>(api.get('/public/group-buys/offers', { ...options, params: { product_id, sku_id } })),
-  find: (params: { product_id?: number; sku_id?: number; page: number; page_size: number }) =>
+  find: (params: { campaign_id?: number; product_id?: number; sku_id?: number; page: number; page_size: number }) =>
     data<GroupList>(api.get('/public/group-buys/groups', { ...options, params })),
   resolve: (selection: Selection, select = false) =>
     data<Group>(api.post('/public/group-buys/resolve', { ...selection, select }, write())),

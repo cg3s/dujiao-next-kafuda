@@ -16,6 +16,8 @@ export interface Offer {
   sku_ids: number[]
   leader_reward: string
   member_reward: string
+  ends_at: string
+  open_hours: number
   invite_hours: number
   confirm_hours: number
   allow_public: boolean
@@ -77,6 +79,35 @@ export function showGroupEntry(result: { enabled?: boolean; total: number }) {
 
 export function canJoin(group: Group, now: number) {
   return group.status === 'open' && group.count < group.size && Date.parse(group.expires_at) > now + 120000
+}
+
+export function plazaCampaign(value: unknown) {
+  if (value === undefined) return undefined
+  if (typeof value !== 'string' || !/^[1-9]\d*$/.test(value) || Number(value) > 0xffffffff) return null
+  return Number(value)
+}
+
+export function publicSeat(group: Group, now: number, campaign?: number) {
+  return !!group.id && group.public && group.offer?.allow_public
+    && (campaign === undefined || group.offer.campaign_id === campaign) && canJoin(group, now)
+}
+
+export function rewardTiers(offer: Offer): Tier[] {
+  return offer.tiers?.length ? offer.tiers : [{ size: 2, leader_reward: offer.leader_reward, member_reward: offer.member_reward }]
+}
+
+export function teamSize(offer: Offer) {
+  return Math.max(...rewardTiers(offer).map(tier => tier.size))
+}
+
+// A four-person group may still be on the two-person tier. Match Rules.Rewards on the server.
+export function rewardsAt(offer: Offer, people: number) {
+  return rewardTiers(offer).filter(tier => tier.size <= people).pop()
+}
+
+export function maxReward(offer: Offer, role: 'leader' | 'member') {
+  const key = role === 'leader' ? 'leader_reward' : 'member_reward'
+  return rewardTiers(offer).reduce((best, tier) => Number(tier[key]) > Number(best) ? tier[key] : best, '0')
 }
 
 export function timeLeft(deadline: string, now: number) {

@@ -1,0 +1,49 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { maxReward, plazaCampaign, publicSeat, rewardsAt, rewardTiers, teamSize, type Group, type Offer } from '../src/utils/groupBuy.ts'
+
+const offer = {
+  campaign_id: 5, allow_public: true, leader_reward: '23', member_reward: '17',
+  tiers: [
+    { size: 2, leader_reward: '20', member_reward: '10.50' },
+    { size: 5, leader_reward: '22.10', member_reward: '8' },
+  ],
+} as Offer
+
+test('an absent campaign opens the plaza, invalid or repeated IDs must not select any offer', () => {
+  assert.equal(plazaCampaign(undefined), undefined)
+  assert.equal(plazaCampaign('5'), 5)
+  for (const input of [null, '', '0', '0x10', '-3', '1e2', '2.2', '4294967296', ['5', '6']]) {
+    assert.equal(plazaCampaign(input), null)
+  }
+})
+
+test('each role has its own maximum and an intermediate size uses the last reached tier', () => {
+  assert.equal(maxReward(offer, 'leader'), '22.10')
+  assert.equal(maxReward(offer, 'member'), '10.50')
+  assert.equal(rewardsAt(offer, 1), undefined)
+  assert.equal(rewardsAt(offer, 2)?.leader_reward, '20')
+  assert.equal(rewardsAt(offer, 4)?.leader_reward, '20')
+  assert.equal(rewardsAt(offer, 5)?.member_reward, '8')
+  const pair = { ...offer, tiers: [] }
+  assert.equal(teamSize(pair), 2)
+  assert.equal(teamSize(offer), 5)
+  assert.deepEqual(rewardTiers(pair), [{ size: 2, leader_reward: '23', member_reward: '17' }])
+  assert.equal(maxReward(pair, 'member'), '17')
+})
+
+test('only voluntarily listed, joinable seats for the chosen campaign appear in the plaza', () => {
+  const now = Date.now()
+  const group: Group = {
+    id: 'open', public: true, status: 'open', count: 1, size: 5, offer,
+    expires_at: new Date(now + 121000).toISOString(),
+  }
+  assert.equal(publicSeat(group, now), true)
+  assert.equal(publicSeat(group, now, 5), true)
+  assert.equal(publicSeat(group, now, 6), false)
+  assert.equal(publicSeat(group, now + 1000), false)
+  assert.equal(publicSeat({ ...group, id: '' }, now), false)
+  assert.equal(publicSeat({ ...group, public: false }, now), false)
+  assert.equal(publicSeat({ ...group, count: 5 }, now), false)
+  assert.equal(publicSeat({ ...group, offer: { ...offer, allow_public: false } }, now), false)
+})

@@ -6,13 +6,21 @@ import (
 	d "github.com/dujiao-next/internal/modules/groupbuy/domain"
 	"gorm.io/gorm"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
 
 func offer(a d.Campaign) M {
 	r := a.Rules
-	return M{"campaign_id": a.ID, "rule_version": a.RuleVersion, "name": r.Name, "names": r.Names, "poster": r.Poster, "terms": r.Terms, "mode": r.Mode, "product_id": r.ProductID, "product_slug": r.Slug, "sku_ids": r.SKUs, "leader_reward": r.Leader, "member_reward": r.Member, "invite_hours": r.InviteHours, "confirm_hours": r.ConfirmHours, "allow_public": r.Public, "tiers": r.Tiers}
+	return M{
+		"campaign_id": a.ID, "rule_version": a.RuleVersion, "ends_at": a.EndsAt,
+		"name": r.Name, "names": r.Names, "poster": r.Poster, "terms": r.Terms, "mode": r.Mode,
+		"product_id": r.ProductID, "product_slug": r.Slug, "sku_ids": r.SKUs,
+		"leader_reward": r.Leader, "member_reward": r.Member, "tiers": r.Tiers,
+		"open_hours": r.OpenHours, "invite_hours": r.InviteHours, "confirm_hours": r.ConfirmHours,
+		"allow_public": r.Public,
+	}
 }
 func matches(c app.Command, r d.Rules) bool {
 	p, k := num(c.Query["product_id"]), num(c.Query["sku_id"])
@@ -147,6 +155,13 @@ func (s *Store) list(db *gorm.DB, c app.Command, f d.Controls) (app.Result, erro
 	items := []M{}
 	q := db.Model(&d.Group{})
 	if c.Op == "public" {
+		if raw, ok := c.Query["campaign_id"]; ok {
+			id, err := strconv.ParseUint(raw, 10, 32)
+			if err != nil || id == 0 {
+				return fail(d.ErrInvalid)
+			}
+			q = q.Where("campaign_id = ?", id)
+		}
 		if !f.Public || !f.Enabled || f.Frozen {
 			return ok(M{"items": items, "total": 0})
 		}

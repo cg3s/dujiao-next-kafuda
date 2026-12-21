@@ -50,6 +50,7 @@ export function useProductDetail(options: {
   onLoaded?: () => void
   slug?: MaybeRefOrGetter<string>
   manageSeo?: boolean
+  manageAffiliate?: boolean
   initialProduct?: MaybeRefOrGetter<any>
   fetchDetail?: (slug: string) => Promise<any>
 } = {}) {
@@ -95,7 +96,7 @@ export function useProductDetail(options: {
   const selectedSkuId = ref(0)
   const affiliate = useAffiliateProductLink(
     computed(() => String(product.value?.slug || '')),
-    { productId: () => Number(product.value?.id || 0), skuId: () => selectedSkuId.value },
+    { enabled: options.manageAffiliate, productId: () => Number(product.value?.id || 0), skuId: () => selectedSkuId.value },
   )
   const relatedPosts = computed<any[]>(() => product.value?.related_posts || [])
   const formatRelatedPostDate = (dateString: string) => {

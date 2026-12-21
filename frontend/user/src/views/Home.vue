@@ -94,12 +94,14 @@
     </section>
 
     <HomeRebateBar v-if="rebateBar?.position === 'middle'" :feed="rebateBar" class="container mx-auto px-4" :class="showHeroSection ? 'pt-5' : 'pt-24'" />
-    <ProductCatalog
-      class="pb-14"
-      :class="showHeroSection || (rebateBar && rebateBar.position !== 'below') ? 'pt-5 lg:pt-6' : 'pt-24'"
-      :layout="isListMode ? 'list' : 'grid'"
-      @category-name="seoCategoryName = $event"
-    />
+    <div :class="showHeroSection || (rebateBar && rebateBar.position !== 'below') ? 'pt-5 lg:pt-6' : 'pt-24'">
+      <GroupPlazaEntry class="container mx-auto px-4 pb-5 lg:pb-6" />
+      <ProductCatalog
+        class="pb-14"
+        :layout="isListMode ? 'list' : 'grid'"
+        @category-name="seoCategoryName = $event"
+      />
+    </div>
     <HomeRebateBar v-if="rebateBar?.position === 'below'" :feed="rebateBar" class="container mx-auto px-4 pb-8" />
 
 
@@ -161,6 +163,7 @@ import { postAPI } from '../api'
 import { Badge } from '../components/ui/badge'
 import StorefrontBanner from '../components/StorefrontBanner.vue'
 import HomeRebateBar from '../components/HomeRebateBar.vue'
+import GroupPlazaEntry from '../components/groupBuy/GroupPlazaEntry.vue'
 import { useRebateBar } from '../composables/useRebateBar'
 import { getImageUrl } from '../utils/image'
 import { useLocalized } from '../composables/useProduct'

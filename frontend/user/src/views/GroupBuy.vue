@@ -1,5 +1,6 @@
 <template>
-  <main class="mx-auto w-full max-w-5xl px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-6 text-foreground sm:pt-12">
+  <main class="mx-auto w-full max-w-5xl px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] text-foreground"
+    :class="fixedNav ? 'pt-24' : 'pt-6 sm:pt-10'">
     <div v-if="loading" role="status" class="h-72 rounded-3xl bg-secondary motion-safe:animate-pulse">
       <span class="sr-only">{{ t('common.loading') }}</span>
     </div>
@@ -12,7 +13,7 @@
             <span class="text-sm font-medium">{{ t('groupBuy.progress', { count: group.count, size: group.size }) }}</span>
           </div>
           <p class="mt-8 font-semibold text-indigo-100">{{ getLocalizedText(group.offer.names) || group.offer.name }}</p>
-          <h1 class="mt-2 break-words text-3xl font-bold leading-tight tracking-tight sm:text-4xl">
+          <h1 class="mt-2 break-words text-3xl font-bold leading-tight tracking-tight text-white sm:text-4xl">
             {{ getLocalizedText(product?.title) || group.offer.product_slug }}
           </h1>
           <div v-if="productLoading" class="mt-4 h-20 rounded-2xl bg-white/10 motion-safe:animate-pulse" />
@@ -47,12 +48,13 @@
           <div class="flex flex-wrap justify-center gap-x-5 text-sm font-medium">
             <RouterLink :to="ordinaryLink" class="inline-flex min-h-11 items-center hover:underline">{{ t('groupBuy.ordinary') }}</RouterLink>
             <button v-if="!auth.isAuthenticated && joinable" type="button" :disabled="busy" class="min-h-11 hover:underline" @click="authenticate(false)">{{ t('groupBuy.login') }}</button>
-            <button v-if="finding" type="button" class="min-h-11 hover:underline" :disabled="busy" @click="back">{{ t('groupBuy.find') }}</button>
+            <button v-if="finding" type="button" class="min-h-11 hover:underline" :disabled="busy" @click="back">{{ t(plaza ? 'groupBuy.plaza' : 'groupBuy.find') }}</button>
             <button v-if="error || !product" type="button" class="min-h-11 hover:underline" :disabled="busy" @click="retry">{{ t('groupBuy.refresh') }}</button>
           </div>
         </div>
       </div>
     </section>
+    <GroupPlaza v-else-if="plaza" :key="route.fullPath" :busy="busy" :error="error" @pick="pick" @refresh="error = ''" />
     <section v-else-if="finding" class="space-y-5">
       <header class="flex flex-wrap items-center justify-between gap-4">
         <h1 class="text-3xl font-bold tracking-tight">{{ t('groupBuy.find') }}</h1>
@@ -112,7 +114,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ArrowRight, Sparkles } from 'lucide-vue-next'
@@ -124,11 +126,14 @@ import { useGroupEntry } from '@/composables/useGroupEntry'
 import { useProductDetail } from '@/composables/useProductDetail'
 import { useUserAuthStore } from '@/stores/userAuth'
 import { useAppStore } from '@/stores/app'
-import { canJoin, type Group, type Offer } from '@/utils/groupBuy'
+import { canJoin, publicSeat, type Group, type Offer } from '@/utils/groupBuy'
+import { getActiveTemplate } from '@/templates/registry'
 import { takeInvitation, teamPath } from '@/utils/groupBuyLink'
 import { rememberGroupAffiliate } from '@/utils/affiliate'
 import { currentUserToken, isMemberView } from '@/utils/memberView'
 
+const GroupPlaza = defineAsyncComponent(() => import('@/components/groupBuy/GroupPlaza.vue'))
+const fixedNav = ['classic', 'atelier'].includes(getActiveTemplate())
 const app = useAppStore()
 const auth = useUserAuthStore()
 const showGroups = useGroupEntry()
@@ -148,16 +153,17 @@ const error = ref('')
 const loading = ref(true)
 const busy = ref(false)
 const readOnly = isMemberView()
-const token = takeInvitation()
+const plaza = computed(() => route.name === 'group-plaza')
+const token = plaza.value ? '' : takeInvitation()
 let selection: Selection = token ? { token } : {}
-const finding = computed(() => !token && route.query.find === '1')
+const finding = computed(() => plaza.value || (!token && route.query.find === '1'))
 const registrationAllowed = computed(() => auth.isAuthenticated || app.config?.registration_enabled !== false)
 const joinable = computed(() => !!group.value && canJoin(group.value, now.value))
 const {
   product, activeSkus, selectedSkuId, isSkuPurchasable, selectSkuById, skuDisplayText, skuButtonLabel, isDirect,
   formatPrice, siteCurrency, getLocalizedText, buyWithGroup, quantity, purchaseWarning, canPurchase,
   loading: productLoading, loadProduct, getSkuComparablePriceCents,
-} = useProductDetail({ slug: () => group.value?.offer.product_slug || '', manageSeo: false })
+} = useProductDetail({ slug: () => group.value?.offer.product_slug || '', manageSeo: false, manageAffiliate: false })
 
 const skus = computed(() => activeSkus.value.filter((row: any) =>
   product.value?.id === group.value?.offer.product_id && group.value?.offer.sku_ids.includes(row.id)))
@@ -185,6 +191,14 @@ let seq = 0
 
 async function load() {
   const request = ++seq
+  // An empty resolve would read the invitation cookie. Browsing the plaza must never select a team.
+  if (plaza.value) {
+    selection = {}
+    group.value = undefined
+    error.value = ''
+    loading.value = false
+    return
+  }
   if (route.name !== 'group-buy') return
   loading.value = true
   error.value = ''
@@ -218,11 +232,12 @@ async function load() {
 }
 
 async function pick(item: Group) {
-  if (busy.value || !item) return
+  if (busy.value || !item?.id || (plaza.value && !publicSeat(item, app.getServerTime()))) return
   // Public listings include the same group details. Avoid resolving an invitation
   // via POST or reading the browser's normal shopper intent while viewing a member.
   if (readOnly) {
     group.value = item
+    window.scrollTo(0, 0)
     return
   }
   const request = ++seq
@@ -231,8 +246,15 @@ async function pick(item: Group) {
   error.value = ''
   try {
     const next = await groupBuyAPI.resolve(selection)
-    if (request === seq) group.value = next
+    if (request !== seq) return
+    if (next.id !== item.id || (plaza.value && !publicSeat(next, app.getServerTime(), item.offer.campaign_id))) {
+      error.value = t('groupBuy.unavailable')
+      return
+    }
+    group.value = next
+    window.scrollTo(0, 0)
   } catch {
+    if (request !== seq) return
     error.value = t('groupBuy.unavailable')
     items.value = items.value.filter(row => row.id !== item.id)
   } finally { busy.value = false }
