@@ -117,6 +117,7 @@ type AvailablePaymentChannelFilter struct {
 // PaymentChannelPolicy 订单可用支付渠道端口。
 type PaymentChannelPolicy interface {
 	FrozenPayment(order *orderdomain.Order) *groupbuy.Frozen
+	HostedPaymentWindow(ctx context.Context, orderID uint, expiresAt *time.Time) (bool, *time.Time, error)
 	PendingPaymentReviewOrderIDs(orderIDs []uint) (map[uint]bool, error)
 	HasPendingPaymentReview(orderID uint) (bool, error)
 	GetAllowedChannelIDsForOrder(items []orderdomain.OrderItem) []uint
@@ -599,9 +600,7 @@ func (h *UserHandler) GetOrderByOrderNo(c *gin.Context) {
 		return
 	}
 
-	orderDetail := orderpresenter.NewOrderDetailTruncated(order)
-	enrichOrderWithAllowedChannels(h.payments, order, &orderDetail)
-	enrichOrderWithRefundRecords(h.refunds, order, &orderDetail)
+	orderDetail := newBuyerOrderDetail(c.Request.Context(), order, h.payments, h.refunds)
 	if readOnly {
 		orderDetail.RedactForStorefrontSession()
 	}
@@ -855,6 +854,24 @@ func orderSummariesWithReviews(payments PaymentChannelPolicy, orders []orderdoma
 		rows[i].PaymentReviewPending = reviews[orders[i].ID]
 	}
 	return rows
+}
+
+func newBuyerOrderDetail(ctx context.Context, order *orderdomain.Order, payments PaymentChannelPolicy, refunds RefundRecordDirectory) orderpresenter.OrderDetail {
+	detail := orderpresenter.NewOrderDetailTruncated(order)
+	enrichOrderWithAllowedChannels(payments, order, &detail)
+	enrichOrderWithRefundRecords(refunds, order, &detail)
+	if payments == nil || order.Status != constants.OrderStatusPendingPayment || !order.HasQuefaHosted() ||
+		detail.PaymentReviewPending || (detail.GroupBuy != nil && detail.GroupBuy.Verifying) {
+		return detail
+	}
+	waiting, deadline, err := payments.HostedPaymentWindow(ctx, order.ID, order.ExpiresAt)
+	if err != nil {
+		logger.Warnw("order_hosted_payment_window_lookup_failed", "order_id", order.ID, "error", err)
+	} else if waiting {
+		detail.PaymentAwaitingClosure = true
+		detail.PaymentDeadline = deadline
+	}
+	return detail
 }
 
 func enrichOrderWithAllowedChannels(payments PaymentChannelPolicy, order *orderdomain.Order, detail *orderpresenter.OrderDetail) {

@@ -49,11 +49,12 @@
           <Badge :variant="statusVariant(order.status)" class="rounded-full">{{ order.payment_review_pending ? t('payment.reviewPending') : statusLabel(order.status) }}</Badge>
           <OrderInvoiceDownload :order="order" :downloading="invoiceDownloading" :admin-assist="adminAssist"
             @download="handleDownloadInvoice" />
-          <Button v-if="!adminAssist && order.status === 'pending_payment' && !order.payment_review_pending" as-child size="sm" class="rounded-full">
+          <Button v-if="standardPaymentActions" as-child size="sm" class="rounded-full">
             <RouterLink :to="`/pay?order_no=${order.order_no}`">{{ t('orderDetail.payNow') }}</RouterLink>
           </Button>
-          <Button v-if="!adminAssist && order.status === 'pending_payment' && !order.payment_review_pending" type="button" variant="outline" size="sm" class="rounded-full border-destructive text-destructive hover:bg-destructive/10" @click="cancelOrder">{{ t('orderDetail.cancel') }}</Button>
+          <Button v-if="standardPaymentActions" type="button" variant="outline" size="sm" class="rounded-full border-destructive text-destructive hover:bg-destructive/10" @click="cancelOrder">{{ t('orderDetail.cancel') }}</Button>
         </div>
+        <OrderPaymentNotice v-if="paymentWindow" :payment="paymentWindow" />
         <OrderTicketAction ref="ticketAction" v-if="!adminAssist" :key="order.order_no" :order="order" />
         <OrderRefundAction v-if="!adminAssist" :key="'refund-' + order.order_no" :order="order" />
       </div>
@@ -87,6 +88,7 @@ import { useTemplateRef } from 'vue'
 import GroupOrderCard from '@/components/groupBuy/GroupOrderCard.vue'
 import OrderReviews from '@/components/review/OrderReviews.vue'
 import OrderRefundAction from '@/components/OrderRefundAction.vue'
+import OrderPaymentNotice from '@/components/OrderPaymentNotice.vue'
 import OrderTicketAction from '@/components/ticket/OrderTicketAction.vue'
 import { useI18n } from 'vue-i18n'
 import { AlertCircle } from 'lucide-vue-next'
@@ -100,6 +102,7 @@ const { t } = useI18n()
 const ticketAction = useTemplateRef<InstanceType<typeof OrderTicketAction>>('ticketAction')
 
 const {
+  paymentWindow, standardPaymentActions,
   invoiceDownloading, handleDownloadInvoice,
   adminAssist, paymentSucceeded, loading, order, orderOffline, orderLoadFailed, debouncedLoadOrder, cancelOrder, fulfillmentDownloading, handleDownloadFulfillment,
   statusLabel, statusVariant, formatDate, formatMoney,

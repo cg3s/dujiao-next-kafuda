@@ -8,7 +8,6 @@ import (
 	"github.com/dujiao-next/internal/constants"
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
 
-	orderpresenter "github.com/dujiao-next/internal/modules/order/transport/presenter"
 	quefacontract "github.com/dujiao-next/internal/modules/quefa/contract"
 	reseller "github.com/dujiao-next/internal/modules/reseller/contract"
 	"github.com/dujiao-next/internal/platform/http/ginutil"
@@ -314,9 +313,7 @@ func (h *GuestHandler) GetGuestOrderByOrderNo(c *gin.Context) {
 		ginutil.RespondError(c, response.CodeInternal, "error.order_fetch_failed", err)
 		return
 	}
-	orderDetail := orderpresenter.NewOrderDetailTruncated(order)
-	enrichOrderWithAllowedChannels(h.payments, order, &orderDetail)
-	enrichOrderWithRefundRecords(h.refunds, order, &orderDetail)
+	orderDetail := newBuyerOrderDetail(c.Request.Context(), order, h.payments, h.refunds)
 	response.Success(c, orderDetail)
 }
 

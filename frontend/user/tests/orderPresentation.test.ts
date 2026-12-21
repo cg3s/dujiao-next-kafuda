@@ -86,6 +86,9 @@ test('only pending and expired unpaid orders display a payment deadline', () => 
   for (const status of ['pending_payment', 'expired']) {
     assert.deepEqual(orderReceipt({ ...order, status }).times.map(row => row.value), ['created', 'deadline'])
   }
+  assert.deepEqual(orderReceipt({
+    ...order, status: 'pending_payment', payment_awaiting_closure: true, payment_deadline: 'earlier',
+  }).times.at(-1), { label: 'orderDetail.paymentDeadline', value: 'earlier' })
   const canceled = orderReceipt({ ...order, status: 'canceled', canceled_at: 'canceled' })
   assert.deepEqual(canceled.times.map(row => row.value), ['created', 'canceled'])
   assert.deepEqual(orderReceipt(order).times.map(row => row.value), ['created'])

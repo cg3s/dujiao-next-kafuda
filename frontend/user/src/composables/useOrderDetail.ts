@@ -12,6 +12,7 @@ import { useConfirmDialog } from './useConfirmDialog'
 import { toast } from './useToast'
 import { useOrderDisplayHelpers } from './useOrderDisplayHelpers'
 import { useOrderInvoiceDownload } from './useOrderInvoiceDownload'
+import { useOrderPaymentWindow } from './useOrderPaymentWindow'
 import { isPaidOrderStatus } from '../utils/paymentResumePolicy'
 
 const ORDER_LOAD_RETRY_DELAYS = [2_000, 5_000]
@@ -228,6 +229,10 @@ export function useOrderDetail() {
     return inFlight
   }
 
+  const { paymentWindow, standardPaymentActions } = useOrderPaymentWindow(
+    computed(() => adminAssist.value ? null : currentOrder.value), () => loadOrder('sync'),
+  )
+
   const canRefreshDirectPayment = (number: string) => !!number && pendingDirectOrderNo.value === number
     && isCurrentSession() && document.visibilityState === 'visible' && navigator.onLine
 
@@ -347,8 +352,7 @@ export function useOrderDetail() {
 
   const cancelOrder = async () => {
     if (readOnly) return void toast.info(t('memberView.readOnlyAction'))
-    if (order.value?.payment_review_pending) return
-    if (adminAssist.value) return
+    if (!standardPaymentActions.value) return
     const number = order.value?.order_no
     const isCurrent = () => isCurrentSession() && number === orderNo.value
     if (!number || !isCurrent()) return
@@ -359,7 +363,7 @@ export function useOrderDetail() {
       cancelText: t('common.cancel'),
       variant: 'danger',
     })
-    if (!confirmed || !isCurrent()) return
+    if (!confirmed || !isCurrent() || !standardPaymentActions.value) return
     try {
       await userOrderAPI.cancel(number)
       if (!isCurrent()) return
@@ -370,8 +374,13 @@ export function useOrderDetail() {
       } else {
         await debouncedLoadOrder()
       }
-    } catch {
-      if (isCurrent()) toast.error(t('orderDetail.cancelFailed'))
+    } catch (error) {
+      if (!isCurrent()) return
+      // A payment may have been started in another tab while the dialog was open.
+      await loadOrder('sync')
+      if (isCurrent() && standardPaymentActions.value) {
+        toast.error(error instanceof ApiRequestError && error.message || t('orderDetail.cancelFailed'))
+      }
     }
   }
 
@@ -412,6 +421,8 @@ export function useOrderDetail() {
     directStatus,
     hostedRechargeStatus,
     debouncedLoadOrder,
+    paymentWindow,
+    standardPaymentActions,
     cancelOrder,
     fulfillmentDownloading,
     handleDownloadFulfillment,

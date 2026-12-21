@@ -50,10 +50,11 @@
           <Badge :variant="statusVariant(order.status)" class="rounded-full">{{ order.payment_review_pending ? t('payment.reviewPending') : statusLabel(order.status) }}</Badge>
           <OrderInvoiceDownload :order="order" :downloading="invoiceDownloading"
             @download="handleDownloadInvoice" />
-          <Button v-if="order.status === 'pending_payment' && !order.payment_review_pending" as-child size="sm" class="rounded-full">
+          <Button v-if="standardPaymentActions" as-child size="sm" class="rounded-full">
             <RouterLink :to="`/pay?guest=1&order_no=${order.order_no}`">{{ t('orders.payNow') }}</RouterLink>
           </Button>
         </div>
+        <OrderPaymentNotice v-if="paymentWindow" :payment="paymentWindow" guest />
         <OrderTicketAction ref="ticketAction" :key="order.order_no" :order="order" :guest-auth="auth" />
         <OrderRefundAction :guest-auth="auth" :key="'refund-' + order.order_no" :order="order" />
       </div>
@@ -87,6 +88,7 @@ import { useTemplateRef } from 'vue'
 import GuestOrderClaim from '@/components/GuestOrderClaim.vue'
 import OrderReviews from '@/components/review/OrderReviews.vue'
 import OrderRefundAction from '@/components/OrderRefundAction.vue'
+import OrderPaymentNotice from '@/components/OrderPaymentNotice.vue'
 import OrderTicketAction from '@/components/ticket/OrderTicketAction.vue'
 import { useI18n } from 'vue-i18n'
 import { AlertCircle } from 'lucide-vue-next'
@@ -101,6 +103,7 @@ const { t } = useI18n()
 const ticketAction = useTemplateRef<InstanceType<typeof OrderTicketAction>>('ticketAction')
 
 const {
+  paymentWindow, standardPaymentActions,
   invoiceDownloading, handleDownloadInvoice,
   order, rechargePanel, deliveryPanel, panelTier, chatGPTBilling,
   authError, auth, viewState, handleAuthSubmit, clearAuth,

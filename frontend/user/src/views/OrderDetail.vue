@@ -65,10 +65,11 @@
           :invoice-downloading="invoiceDownloading" :admin-assist="adminAssist"
           @download="handleDownloadFulfillment" @download-invoice="handleDownloadInvoice">
           <template #actions>
-            <Button v-if="!adminAssist && order.status === 'pending_payment' && !order.payment_review_pending" as-child size="sm" class="rounded-full bg-foreground font-semibold text-background hover:bg-foreground/85">
+            <OrderPaymentNotice v-if="paymentWindow" :payment="paymentWindow" />
+            <Button v-if="standardPaymentActions" as-child size="sm" class="rounded-full bg-foreground font-semibold text-background hover:bg-foreground/85">
               <router-link :to="`/pay?order_no=${order.order_no}`">{{ t('orderDetail.payNow') }}</router-link>
             </Button>
-            <Button v-if="!adminAssist && order.status === 'pending_payment' && !order.payment_review_pending" variant="destructive" size="sm" @click="cancelOrder">
+            <Button v-if="standardPaymentActions" variant="destructive" size="sm" @click="cancelOrder">
               {{ t('orderDetail.cancel') }}
             </Button>
             <OrderTicketAction ref="ticketAction" v-if="!adminAssist" :key="order.order_no" :order="order" />
@@ -126,6 +127,7 @@ import { useTemplateRef } from 'vue'
 import GroupOrderCard from '@/components/groupBuy/GroupOrderCard.vue'
 import OrderReviews from '@/components/review/OrderReviews.vue'
 import OrderRefundAction from '@/components/OrderRefundAction.vue'
+import OrderPaymentNotice from '@/components/OrderPaymentNotice.vue'
 import OrderTicketAction from '@/components/ticket/OrderTicketAction.vue'
 import { useI18n } from 'vue-i18n'
 import OrderDetailOverview from '../components/OrderDetailOverview.vue'
@@ -139,6 +141,7 @@ const { t } = useI18n()
 const ticketAction = useTemplateRef<InstanceType<typeof OrderTicketAction>>('ticketAction')
 
 const {
+  paymentWindow, standardPaymentActions,
   adminAssist, paymentSucceeded, loading, order, orderOffline, orderLoadFailed, debouncedLoadOrder, cancelOrder,
   formatDate, formatMoney, refundReasonText, showRefundRecordsCard, refundRecords,
   invoiceDownloading, handleDownloadInvoice,

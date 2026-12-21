@@ -1055,7 +1055,7 @@ test('storefront purchase flows use the correct product selection and browser se
     })
   }
 
-  const mountOrderDetail = async (scenario: TestContext, direct: boolean, paymentSuccessOrder?: string) => {
+  const mountOrderDetail = async (scenario: TestContext, direct: boolean, paymentSuccessOrder?: string, overrides = {}) => {
     Object.assign(globalThis, { localStorage: memoryStorage(), sessionStorage: memoryStorage() })
     localStorage.setItem('user_token', 'initial-buyer-test-token')
     browserDocument.visibilityState = 'visible'
@@ -1064,6 +1064,7 @@ test('storefront purchase flows use the correct product selection and browser se
     const order = {
       order_no: 'ORDER-1', status: 'pending_payment',
       children: [{ items: [{ fulfillment_type: direct ? 'gpt_direct' : 'manual' }] }],
+      ...overrides,
     }
     const originalPath = '/api/v1/orders/ORDER-1'
     const requests: string[] = []
@@ -1082,6 +1083,7 @@ test('storefront purchase flows use the correct product selection and browser se
         return requests.length === 1 ? response(order) : refreshed.promise
       }
       if (path === `${originalPath}/direct-status`) return response({ stage: 'waiting_session', updated_at: '2026-11-18T08:00:00Z' })
+      if (path === `${originalPath}/hosted-recharge/status`) return response({ stage: 'waiting_submit', updated_at: '2026-11-18T08:00:00Z' })
       if (path === '/api/v1/orders/ORDER-2') return response({ ...order, order_no: 'ORDER-2', status: 'canceled' })
       assert.fail(`Unexpected order detail request: ${path}`)
     })
@@ -1188,6 +1190,8 @@ test('storefront purchase flows use the correct product selection and browser se
 
   await t.test('ordinary pending order detail does not use Direct payment refresh', async (scenario) => {
     const page = await mountOrderDetail(scenario, false)
+    assert.equal(page.detail.standardPaymentActions.value, true)
+    assert.equal(page.detail.paymentWindow.value, null)
     page.setVisibility('hidden')
     page.setOnline(false)
     page.setVisibility('visible')
@@ -1196,6 +1200,75 @@ test('storefront purchase flows use the correct product selection and browser se
     assert.deepEqual(page.requests, [page.originalPath])
     assert.equal(page.detail.order.value?.status, 'pending_payment')
     assert.equal(page.detail.directStatus.value, null)
+  })
+
+  await t.test('only dispatched payments hide cancel and check expiry against server time', async scenario => {
+    const { useConfirmDialog } = await vite.ssrLoadModule('/src/composables/useConfirmDialog.ts')
+    const page = await mountOrderDetail(scenario, false, undefined, {
+      payment_awaiting_closure: true,
+      payment_deadline: new Date(Date.now() + 60_000).toISOString(),
+      expires_at: new Date(Date.now() + 900_000).toISOString(),
+      children: [{ items: [{ fulfillment_type: 'hosted_recharge' }] }],
+    })
+    assert.equal(page.detail.standardPaymentActions.value, false)
+    assert.match(page.detail.paymentWindow.value!.countdown, /^(01:00|00:5\d)$/)
+    void page.detail.cancelOrder()
+    assert.equal(useConfirmDialog().visible.value, false)
+    page.setVisibility('hidden')
+    useAppStore().serverTimeOffset = 70_000
+    page.setOnline(false)
+    page.setVisibility('visible')
+    assert.equal(page.detail.paymentWindow.value?.expired, true)
+    assert.equal(page.detail.paymentWindow.value?.offline, true)
+    assert.deepEqual(page.requests, [page.originalPath])
+    page.setOnline(true)
+    browserWindow.dispatchEvent(new Event('pageshow'))
+    assert.deepEqual(page.requests, [page.originalPath, page.originalPath])
+    assert.equal(page.detail.order.value.status, 'pending_payment')
+    page.receivePayment()
+    for (let i = 0; page.detail.paymentWindow.value && i < 100; i++) await delay(10)
+    assert.equal(page.detail.order.value.status, 'paid')
+    assert.equal(page.detail.paymentWindow.value, null)
+    assert.equal(page.detail.standardPaymentActions.value, false)
+    assert.ok(!page.requests.some(path => path.endsWith('/cancel')))
+  })
+
+  await t.test('expired hosted guest payments refresh without losing guest verification or inventing a cancellation', async scenario => {
+    const { useGuestOrderDetail } = await vite.ssrLoadModule('/src/composables/useGuestOrderDetail.ts')
+    const { saveGuestOrderAuth, clearGuestOrderAuth } = await vite.ssrLoadModule('/src/utils/guestOrderAuth.ts')
+    Object.assign(globalThis, { localStorage: memoryStorage(), sessionStorage: memoryStorage() })
+    saveGuestOrderAuth({ email: 'guest@example.test', order_password: 'example-password' })
+    scenario.after(clearGuestOrderAuth)
+    const paths: string[] = []
+    const detailPath = '/api/v1/guest/orders/GUEST-1'
+    const order = { order_no: 'GUEST-1', status: 'pending_payment', payment_awaiting_closure: true, expires_at: new Date(Date.now() - 5000).toISOString() }
+    scenario.mock.method(globalThis, 'fetch', async (path: string, init: RequestInit) => {
+      paths.push(path)
+      assert.match(new Headers(init.headers).get('Authorization')!, /^Guest /)
+      if (paths.length === 2) return Response.json({ status_code: 503, msg: 'temporary' })
+      return Response.json({ status_code: 0, data: paths.length === 1 ? order : { ...order, status: 'canceled' } })
+    })
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/guest/orders/:order_no', component: {} }] })
+    await router.push('/guest/orders/GUEST-1')
+    let detail!: ReturnType<typeof import('../src/composables/useGuestOrderDetail.ts').useGuestOrderDetail>
+    const app = renderer.createApp({ setup() {
+      detail = useGuestOrderDetail()
+      return () => h('div')
+    } })
+    app.use(createPinia()).use(router).use(i18n).use(createHead()).mount({})
+    scenario.after(() => app.unmount())
+    for (let i = 0; paths.length < 2 && i < 100; i++) await delay(10)
+    assert.deepEqual(paths, [detailPath, detailPath])
+    assert.equal(detail.viewState.value, 'detail')
+    assert.equal(detail.order.value.status, 'pending_payment')
+    assert.equal(detail.paymentWindow.value?.expired, true)
+    useAppStore().serverTimeOffset = 20_000
+    browserWindow.dispatchEvent(new Event('pageshow'))
+    for (let i = 0; detail.paymentWindow.value && i < 100; i++) await delay(10)
+    assert.equal(detail.order.value.status, 'canceled')
+    assert.equal(detail.paymentWindow.value, null)
+    assert.equal(detail.standardPaymentActions.value, false)
+    assert.deepEqual(paths, [detailPath, detailPath, detailPath])
   })
 
   await t.test('canceling a Direct order supersedes a pending payment refresh', async (scenario) => {

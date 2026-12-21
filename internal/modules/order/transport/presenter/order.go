@@ -103,6 +103,8 @@ type OrderDetail struct {
 	CanceledAt               *time.Time        `json:"canceled_at"`
 	CreatedAt                time.Time         `json:"created_at"`
 	PaymentReviewPending     bool              `json:"payment_review_pending,omitempty"`
+	PaymentAwaitingClosure   bool              `json:"payment_awaiting_closure,omitempty"`
+	PaymentDeadline          *time.Time        `json:"payment_deadline,omitempty"`
 	AllowedPaymentChannelIDs *[]uint           `json:"allowed_payment_channel_ids,omitempty"`
 	RefundRecords            []OrderRefundResp `json:"refund_records,omitempty"`
 	Items                    []OrderItemResp   `json:"items,omitempty"`

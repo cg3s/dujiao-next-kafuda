@@ -2,6 +2,7 @@ package transport_test
 
 import (
 	"context"
+	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -10,13 +11,17 @@ import (
 
 	"github.com/dujiao-next/internal/app/container"
 	orderwiring "github.com/dujiao-next/internal/bootstrap/order"
+	quefawiring "github.com/dujiao-next/internal/bootstrap/quefa"
 	"github.com/dujiao-next/internal/constants"
 	fulfillmentdomain "github.com/dujiao-next/internal/modules/fulfillment/domain"
 	orderapp "github.com/dujiao-next/internal/modules/order/application"
 	ordercontract "github.com/dujiao-next/internal/modules/order/contract"
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
 	orderhttp "github.com/dujiao-next/internal/modules/order/transport/http"
+	paymentcontract "github.com/dujiao-next/internal/modules/payment/contract"
+	quefaapp "github.com/dujiao-next/internal/modules/quefa/application"
 	quefacontract "github.com/dujiao-next/internal/modules/quefa/contract"
+	quefadomain "github.com/dujiao-next/internal/modules/quefa/domain"
 	"github.com/dujiao-next/internal/shared/jsonmap"
 	"github.com/dujiao-next/internal/shared/money"
 	"github.com/gin-gonic/gin"
@@ -59,6 +64,73 @@ func (s *storefrontOrderStore) UpdateStatus(uint, string, map[string]interface{}
 
 func (s *storefrontOrderStore) ListRefundRecordsByOrderIDs([]uint) ([]orderdomain.OrderRefundRecord, error) {
 	return []orderdomain.OrderRefundRecord{{Remark: "private-refund", Currency: "CNY"}}, nil
+}
+
+func (s *storefrontOrderStore) GetByOrderNoAndGuestScoped(no, email, password string, scope ordercontract.TenantScope) (*orderdomain.Order, error) {
+	if email != "guest@example.com" || password != "test" {
+		return nil, nil
+	}
+	return s.GetByOrderNoAndUserScoped(no, 0, scope)
+}
+
+type storefrontHostedStore struct {
+	quefacontract.Store
+	deadline time.Time
+	reads    int
+}
+
+func (s *storefrontHostedStore) GetOrderByParentOrderID(_ context.Context, id uint) (*quefadomain.Order, error) {
+	s.reads++
+	key := "private-id"
+	return &quefadomain.Order{ParentOrderID: id, CollectionMode: quefadomain.CollectionModePlatformCollect,
+		UpstreamOrderID: &key, PayURL: "private-url", PayExpiresAt: &s.deadline, Stage: quefadomain.StageWaitingPayment}, nil
+}
+
+type storefrontReviewStore struct{ paymentcontract.Store }
+
+func (storefrontReviewStore) HasPendingPaymentReview(id uint) (bool, error) { return id == 5, nil }
+
+func TestStorefrontHostedPaymentWindow(t *testing.T) {
+	shopEnd := time.Now().UTC().Add(time.Hour).Truncate(time.Second)
+	remote := &storefrontHostedStore{deadline: shopEnd.Add(-time.Minute)}
+	hosted := []orderdomain.OrderItem{{FulfillmentType: constants.FulfillmentTypeQuefaHosted}}
+	store := &storefrontOrderStore{orders: []orderdomain.Order{
+		{ID: 1, OrderNo: "member", UserID: 3, Status: constants.OrderStatusPendingPayment, ExpiresAt: &shopEnd, Children: []orderdomain.Order{{Items: hosted}}},
+		{ID: 2, OrderNo: "guest", Status: constants.OrderStatusPendingPayment, ExpiresAt: &shopEnd, Items: hosted},
+		{ID: 3, OrderNo: "other", UserID: 3, Status: constants.OrderStatusPendingPayment, Items: []orderdomain.OrderItem{{FulfillmentType: constants.FulfillmentTypeManual}}},
+		{ID: 4, OrderNo: "paid", UserID: 3, Status: constants.OrderStatusPaid, Items: hosted},
+		{ID: 5, OrderNo: "review", UserID: 3, Status: constants.OrderStatusPendingPayment, Items: hosted},
+		{ID: 6, OrderNo: "verifying", UserID: 3, Status: constants.OrderStatusPendingPayment, GroupBuy: true, Items: hosted},
+	}}
+	orders := orderapp.NewOrderService(orderapp.OrderServiceOptions{OrderStore: store})
+	handlers := orderwiring.New(&container.Container{
+		OrderService: orders, OrderStore: store, PaymentStore: storefrontReviewStore{},
+		Quefa: &quefawiring.Module{Store: remote, Orders: quefaapp.NewOrderService(remote, nil)},
+	})
+	router := gin.New()
+	router.Use(func(c *gin.Context) { c.Set("user_id", uint(3)) })
+	orderhttp.RegisterUserReadRoutes(router, handlers.User)
+	orderhttp.RegisterGuestReadRoutes(router.Group("/guest"), handlers.Guest)
+	for _, path := range []string{"/orders/member", "/guest/orders/guest", "/orders/other", "/orders/paid", "/orders/review", "/orders/verifying"} {
+		request := httptest.NewRequest(http.MethodGet, path, nil)
+		if path == "/guest/orders/guest" {
+			request.Header.Set("Authorization", "Guest "+base64.RawURLEncoding.EncodeToString([]byte("guest@example.com\ntest")))
+		}
+		recorder := httptest.NewRecorder()
+		router.ServeHTTP(recorder, request)
+		body := recorder.Body.String()
+		wait := path == "/orders/member" || path == "/guest/orders/guest"
+		if recorder.Code != http.StatusOK || !strings.Contains(body, `"order_no"`) || strings.Contains(body, "private-") ||
+			strings.Contains(body, `"payment_awaiting_closure":true`) != wait ||
+			strings.Contains(body, `"payment_deadline":"`+remote.deadline.Format(time.RFC3339)+`"`) != wait ||
+			(wait && !strings.Contains(body, `"expires_at":"`+shopEnd.Format(time.RFC3339)+`"`)) ||
+			(path == "/orders/review" && !strings.Contains(body, `"payment_review_pending":true`)) {
+			t.Fatalf("unexpected order detail for %s: %s", path, body)
+		}
+	}
+	if remote.reads != 2 || store.updates != 0 {
+		t.Fatalf("hosted reads=%d updates=%d", remote.reads, store.updates)
+	}
 }
 
 func TestStorefrontOrdersSkipSyncAndRedactChildren(t *testing.T) {

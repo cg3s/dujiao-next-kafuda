@@ -180,6 +180,85 @@ func TestCatalogSyncPreservesLastValidOnFailureAndComputesCostFloor(t *testing.T
 	}
 }
 
+type paymentWindowStore struct {
+	quefacontract.Store
+	record *quefadomain.Order
+	err    error
+}
+
+func (s paymentWindowStore) GetOrderByParentOrderID(context.Context, uint) (*quefadomain.Order, error) {
+	return s.record, s.err
+}
+
+func TestPendingPaymentWindowAndLazyExpiry(t *testing.T) {
+	now := time.Now().UTC()
+	early, shop, late := now.Add(time.Minute), now.Add(2*time.Minute), now.Add(3*time.Minute)
+	active := quefadomain.Order{OrderID: 5, Stage: quefadomain.StageWaitingPayment, CollectionMode: quefadomain.CollectionModePlatformCollect}
+	upstreamID := "private-id"
+	for _, tc := range []struct {
+		name          string
+		update        func(*quefadomain.Order)
+		wait, enqueue bool
+		deadline      *time.Time
+	}{
+		{"not dispatched", func(*quefadomain.Order) {}, false, false, nil},
+		{"agent collect", func(r *quefadomain.Order) {
+			r.CollectionMode, r.CreateDispatched = quefadomain.CollectionModeAgentCollect, true
+		}, false, false, nil},
+		{"group dispatch reserved", func(r *quefadomain.Order) { r.GroupBuy, r.FirstDispatchAt = true, &now }, true, false, &shop},
+		{"dispatch result unknown", func(r *quefadomain.Order) { r.CreateDispatched = true }, true, true, &shop},
+		{"payment code ends first", func(r *quefadomain.Order) {
+			r.UpstreamOrderID, r.PayExpiresAt, r.UpstreamExpiresAt = &upstreamID, &early, &late
+		}, true, true, &early},
+		{"upstream ends first", func(r *quefadomain.Order) {
+			r.CreateDispatched, r.UpstreamExpiresAt, r.PayExpiresAt = true, &early, &late
+		}, true, true, &early},
+		{"shop ends first", func(r *quefadomain.Order) {
+			r.CreateDispatched, r.UpstreamExpiresAt, r.PayExpiresAt = true, &late, &time.Time{}
+		}, true, true, &shop},
+		{"backoff", func(r *quefadomain.Order) { r.CreateDispatched, r.NextPollAt = true, &late }, true, false, &shop},
+		{"polling stopped", func(r *quefadomain.Order) { r.CreateDispatched, r.PollStopped = true, true }, true, false, &shop},
+		{"terminal paid", func(r *quefadomain.Order) {
+			r.CreateDispatched, r.Stage, r.UpdatedAt = true, quefadomain.StageSucceeded, now
+		}, true, false, &now},
+		{"closed before shop expiry", func(r *quefadomain.Order) {
+			r.CreateDispatched, r.Stage, r.PollStopped, r.UpdatedAt = true, quefadomain.StageClosed, true, now
+		}, true, false, &now},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := active
+			tc.update(&r)
+			svc := NewOrderService(paymentWindowStore{record: &r}, nil)
+			svc.now = func() time.Time { return now }
+			var calls int
+			svc.SetHooks(LifecycleHooks{EnqueueSync: func(_ context.Context, id uint, delay time.Duration) error {
+				calls++
+				if id != active.OrderID || delay != 0 {
+					t.Fatalf("unexpected sync %d %s", id, delay)
+				}
+				return nil
+			}})
+			wait, deadline, err := svc.PendingPaymentWindow(t.Context(), 4, &shop)
+			if err != nil || wait != tc.wait || (deadline == nil) != (tc.deadline == nil) ||
+				(deadline != nil && !deadline.Equal(*tc.deadline)) || calls != 0 {
+				t.Fatalf("window wait=%v deadline=%v sync=%d err=%v", wait, deadline, calls, err)
+			}
+			deferred, err := svc.DeferLazyExpiry(t.Context(), 4)
+			if err != nil || deferred != (tc.wait && r.Stage != quefadomain.StageClosed) || (calls == 1) != tc.enqueue || calls > 1 {
+				t.Fatalf("expiry deferred=%v sync=%d err=%v", deferred, calls, err)
+			}
+		})
+	}
+	failure := errors.New("lookup failed")
+	svc := NewOrderService(paymentWindowStore{err: failure}, nil)
+	if wait, deadline, err := svc.PendingPaymentWindow(t.Context(), 4, &shop); wait || deadline != nil || !errors.Is(err, failure) {
+		t.Fatalf("unexpected hint on missing evidence: %v %v %v", wait, deadline, err)
+	}
+	if deferred, err := svc.DeferLazyExpiry(t.Context(), 4); !deferred || !errors.Is(err, failure) {
+		t.Fatalf("must not close on read failure: %v %v", deferred, err)
+	}
+}
+
 func TestPlatformCollectDomainBlockTimeoutRecoveryAndMonotonicCompletion(t *testing.T) {
 	var createdCalls int
 	gw := &stubGateway{}

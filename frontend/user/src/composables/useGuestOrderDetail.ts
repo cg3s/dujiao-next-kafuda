@@ -13,6 +13,7 @@ import { clearGuestOrderAuth, loadGuestOrderAuth, saveGuestOrderAuth } from '../
 import { resolveGuestOrderDetailViewState } from '../utils/guestOrderDetailState'
 import { useOrderDisplayHelpers } from './useOrderDisplayHelpers'
 import { useOrderInvoiceDownload } from './useOrderInvoiceDownload'
+import { useOrderPaymentWindow } from './useOrderPaymentWindow'
 
 /**
  * 游客订单详情逻辑（classic + vault 共用）。
@@ -161,6 +162,18 @@ export function useGuestOrderDetail() {
   }
 
   let disposed = false
+  const { paymentWindow, standardPaymentActions } = useOrderPaymentWindow(currentOrder, async () => {
+    const previous = currentOrder.value
+    const credentials = auth.value
+    if (disposed || !previous || showAuthForm.value) return
+    try {
+      const response = await guestOrderAPI.detail(previous.order_no, credentials, { silentBusinessError: true })
+      if (disposed || currentOrder.value !== previous || auth.value !== credentials || showAuthForm.value) return
+      if (response.data.data?.order_no === previous.order_no) order.value = response.data.data
+    } catch {
+      // A transient refresh failure must not clear the verified guest's order or reopen the form.
+    }
+  })
   const { invoiceDownloading, handleDownloadInvoice } = useOrderInvoiceDownload(currentOrder, {
     isCurrent: () => !disposed && !showAuthForm.value, guestAuth: auth,
   })
@@ -252,6 +265,8 @@ export function useGuestOrderDetail() {
     auth,
     showAuthForm,
     viewState,
+    paymentWindow,
+    standardPaymentActions,
     handleAuthSubmit,
     clearAuth,
     fulfillmentDownloading,

@@ -30,6 +30,8 @@ export interface OrderDisplayItem {
 
 export interface OrderDisplayData {
   payment_review_pending?: boolean
+  payment_awaiting_closure?: boolean
+  payment_deadline?: string
   order_no: string
   status: string
   currency?: string
@@ -136,7 +138,9 @@ export function orderReceipt(order: OrderDisplayData, item?: OrderDisplayItem) {
   const times = []
   if (order.created_at) times.push({ label: 'orderDetail.createdAtLabel', value: order.created_at })
   if (order.paid_at) times.push({ label: 'orderDetail.paidAtLabel', value: order.paid_at })
-  else if (order.expires_at && ['pending_payment', 'expired'].includes(order.status)) {
+  else if (order.status === 'pending_payment' && order.payment_awaiting_closure && order.payment_deadline) {
+    times.push({ label: 'orderDetail.paymentDeadline', value: order.payment_deadline })
+  } else if (order.expires_at && ['pending_payment', 'expired'].includes(order.status)) {
     times.push({ label: 'orderDetail.expiresAtLabel', value: order.expires_at })
   }
   if (order.canceled_at) times.push({ label: 'orderDetail.canceledAtLabel', value: order.canceled_at })

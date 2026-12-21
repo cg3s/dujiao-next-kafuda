@@ -917,6 +917,46 @@ func (s *OrderService) RecordWebhookEvent(ctx context.Context, env quefacontract
 	return false, childOrderID, nil
 }
 
+// PendingPaymentWindow is a read-only display hint. It never changes the shop expiry or checks the gateway.
+func (s *OrderService) PendingPaymentWindow(ctx context.Context, parentOrderID uint, shopExpiresAt *time.Time) (bool, *time.Time, error) {
+	record, err := s.store.GetOrderByParentOrderID(ctx, parentOrderID)
+	if err != nil || !record.HasDispatchedCollection() {
+		return false, nil, err
+	}
+	var deadline *time.Time
+	// The shop order can remain pending briefly after the gateway has finished.
+	// Never offer its payment link again while waiting for the local transition.
+	if record.Stage.IsTerminal() && !record.UpdatedAt.IsZero() {
+		deadline = &record.UpdatedAt
+	}
+	for _, candidate := range []*time.Time{shopExpiresAt, record.UpstreamExpiresAt, record.PayExpiresAt} {
+		if candidate != nil && !candidate.IsZero() && (deadline == nil || candidate.Before(*deadline)) {
+			deadline = candidate
+		}
+	}
+	return true, deadline, nil
+}
+
+// DeferLazyExpiry keeps an expired shop order open until upstream closure is confirmed.
+// Detail/list reads can only enqueue a due sync, never make a synchronous gateway request.
+func (s *OrderService) DeferLazyExpiry(ctx context.Context, parentOrderID uint) (bool, error) {
+	record, err := s.store.GetOrderByParentOrderID(ctx, parentOrderID)
+	if err != nil {
+		return true, err
+	}
+	if !record.HasDispatchedCollection() || record.Stage == quefadomain.StageClosed {
+		return false, nil
+	}
+	if record.Stage.IsTerminal() || record.PollStopped || (record.NextPollAt != nil && record.NextPollAt.After(s.now())) ||
+		(!record.CreateDispatched && (record.UpstreamOrderID == nil || *record.UpstreamOrderID == "")) {
+		return true, nil
+	}
+	if enqueue := s.getHooks().EnqueueSync; enqueue != nil {
+		return true, enqueue(ctx, record.OrderID, 0)
+	}
+	return true, nil
+}
+
 // EvaluateCancelOrExpire verifies upstream Quefa status before allowing a local platform_collect order to close.
 // Because Quefa does not allow partners to actively cancel an order, active/pending or unknown upstream orders
 // block immediate local cancellation.

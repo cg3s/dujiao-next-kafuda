@@ -46,7 +46,8 @@
           :invoice-downloading="invoiceDownloading"
           @download="handleDownloadFulfillment" @download-invoice="handleDownloadInvoice">
           <template #actions>
-            <Button v-if="order.status === 'pending_payment' && !order.payment_review_pending" as-child size="sm" class="rounded-full bg-foreground font-semibold text-background hover:bg-foreground/85">
+            <OrderPaymentNotice v-if="paymentWindow" :payment="paymentWindow" guest />
+            <Button v-if="standardPaymentActions" as-child size="sm" class="rounded-full bg-foreground font-semibold text-background hover:bg-foreground/85">
               <router-link :to="`/pay?guest=1&order_no=${order.order_no}`">{{ t('orders.payNow') }}</router-link>
             </Button>
             <OrderTicketAction ref="ticketAction" :key="order.order_no" :order="order" :guest-auth="auth" />
@@ -103,6 +104,7 @@ import { useTemplateRef } from 'vue'
 import GuestOrderClaim from '@/components/GuestOrderClaim.vue'
 import OrderReviews from '@/components/review/OrderReviews.vue'
 import OrderRefundAction from '@/components/OrderRefundAction.vue'
+import OrderPaymentNotice from '@/components/OrderPaymentNotice.vue'
 import OrderTicketAction from '@/components/ticket/OrderTicketAction.vue'
 import { useI18n } from 'vue-i18n'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -116,6 +118,7 @@ const { t } = useI18n()
 const ticketAction = useTemplateRef<InstanceType<typeof OrderTicketAction>>('ticketAction')
 
 const {
+  paymentWindow, standardPaymentActions,
   order, rechargePanel, deliveryPanel, panelTier, chatGPTBilling,
   authError, auth, viewState, handleAuthSubmit, clearAuth,
   fulfillmentDownloading, handleDownloadFulfillment,

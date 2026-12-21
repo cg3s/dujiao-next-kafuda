@@ -6,6 +6,7 @@ import (
 	"fmt"
 	groupbuy "github.com/dujiao-next/internal/modules/groupbuy/contract"
 	"strconv"
+	"time"
 
 	"github.com/dujiao-next/internal/app/container"
 	avanfinitycontract "github.com/dujiao-next/internal/modules/avanfinity/contract"
@@ -15,6 +16,7 @@ import (
 
 	paymentapp "github.com/dujiao-next/internal/modules/payment/application"
 	paymentcontract "github.com/dujiao-next/internal/modules/payment/contract"
+	quefaapp "github.com/dujiao-next/internal/modules/quefa/application"
 
 	paymentdomain "github.com/dujiao-next/internal/modules/payment/domain"
 
@@ -491,6 +493,14 @@ func (a orderUserQueryAdapter) CancelOrder(orderID uint, userID uint) (*orderdom
 type orderUserPaymentChannelAdapter struct {
 	payments *paymentapp.PaymentService
 	reviews  paymentcontract.Store
+	quefa    *quefaapp.OrderService
+}
+
+func (a orderUserPaymentChannelAdapter) HostedPaymentWindow(ctx context.Context, orderID uint, expiresAt *time.Time) (bool, *time.Time, error) {
+	if a.quefa == nil {
+		return false, nil, nil
+	}
+	return a.quefa.PendingPaymentWindow(ctx, orderID, expiresAt)
 }
 
 func (a orderUserPaymentChannelAdapter) FrozenPayment(order *orderdomain.Order) *groupbuy.Frozen {

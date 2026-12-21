@@ -133,6 +133,15 @@ type Order struct {
 
 func (Order) TableName() string { return "quefa_orders" }
 
+// HasDispatchedCollection includes reserved group payments and dispatches whose response was lost.
+func (o *Order) HasDispatchedCollection() bool {
+	if o == nil || o.CollectionMode != CollectionModePlatformCollect {
+		return false
+	}
+	return o.CreateDispatched || (o.UpstreamOrderID != nil && *o.UpstreamOrderID != "") ||
+		(o.GroupBuy && o.FirstDispatchAt != nil)
+}
+
 // ValidateSnapshot ensures immutable checkout snapshot fields are present and valid.
 func (o *Order) ValidateSnapshot() error {
 	if o == nil || o.OrderID == 0 || o.ParentOrderID == 0 || o.ProductID == 0 || o.SKUID == 0 {

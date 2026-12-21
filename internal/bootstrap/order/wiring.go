@@ -37,6 +37,10 @@ func New(c *container.Container) Handlers {
 	if c.OrderRefundService != nil {
 		refundWindowExpired = c.OrderRefundService.RefundWindowExpired
 	}
+	buyerPayments := orderUserPaymentChannelAdapter{payments: c.PaymentService, reviews: c.PaymentStore}
+	if c.Quefa != nil {
+		buyerPayments.quefa = c.Quefa.Orders
+	}
 	handlers := Handlers{
 		Admin: ordertransport.NewAdminHandler(
 			orderAdminQueryAdapter{orders: c.OrderService},
@@ -109,14 +113,14 @@ func New(c *container.Container) Handlers {
 		AdminRefund: NewAdminRefundHandler(c),
 		User: ordertransport.NewUserHandler(
 			orderUserQueryAdapter{orders: c.OrderService},
-			orderUserPaymentChannelAdapter{payments: c.PaymentService, reviews: c.PaymentStore},
+			buyerPayments,
 			orderUserRefundRecordAdapter{records: c.OrderStore},
 			orderUserLookupAdapter{users: c.UserStore},
 			newDirectStatusReader(c),
 		),
 		Guest: ordertransport.NewGuestHandler(
 			orderGuestQueryAdapter{orders: c.OrderService},
-			orderUserPaymentChannelAdapter{payments: c.PaymentService, reviews: c.PaymentStore},
+			buyerPayments,
 			orderUserRefundRecordAdapter{records: c.OrderStore},
 		),
 		Preview: ordertransport.NewPreviewHandler(

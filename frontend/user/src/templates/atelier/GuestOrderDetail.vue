@@ -62,7 +62,7 @@
               <OrderInvoiceDownload :order="order" :downloading="invoiceDownloading"
                 @download="handleDownloadInvoice" />
               <Button
-                v-if="order.status === 'pending_payment' && !order.payment_review_pending"
+                v-if="standardPaymentActions"
                 as-child
                 size="sm"
                 class="rounded-[10px] bg-primary px-4 font-semibold text-primary-foreground hover:bg-primary/90"
@@ -71,6 +71,7 @@
               </Button>
             </div>
           </div>
+          <OrderPaymentNotice v-if="paymentWindow" :payment="paymentWindow" guest class="mt-4" />
           <div class="mt-4 empty:hidden">
             <OrderTicketAction ref="ticketAction" :key="order.order_no" :order="order" :guest-auth="auth" />
             <OrderRefundAction :guest-auth="auth" :key="'refund-' + order.order_no" :order="order" />
@@ -131,6 +132,7 @@ import { useTemplateRef } from 'vue'
 import GuestOrderClaim from '@/components/GuestOrderClaim.vue'
 import OrderReviews from '@/components/review/OrderReviews.vue'
 import OrderRefundAction from '@/components/OrderRefundAction.vue'
+import OrderPaymentNotice from '@/components/OrderPaymentNotice.vue'
 import OrderTicketAction from '@/components/ticket/OrderTicketAction.vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronLeft } from 'lucide-vue-next'
@@ -147,6 +149,7 @@ const { t } = useI18n()
 const ticketAction = useTemplateRef<InstanceType<typeof OrderTicketAction>>('ticketAction')
 
 const {
+  paymentWindow, standardPaymentActions,
   invoiceDownloading, handleDownloadInvoice,
   rechargePanel, deliveryPanel, panelTier, chatGPTBilling,
   order, authError, auth, viewState, handleAuthSubmit, clearAuth,

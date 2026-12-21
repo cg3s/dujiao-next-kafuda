@@ -268,20 +268,12 @@ func (c *Container) wireQuefaLifecycle() {
 				return err == nil && eval.CanClose
 			},
 			func(parentOrderID uint) bool {
-				rec, err := c.Quefa.Orders.GetOrderByParentOrder(context.Background(), parentOrderID)
-				if err != nil || rec == nil {
-					return false
+				deferred, err := c.Quefa.Orders.DeferLazyExpiry(context.Background(), parentOrderID)
+				if err != nil {
+					logger.Warnw("quefa_lazy_expiry_deferred", "order_id", parentOrderID, "error", err)
+					return true
 				}
-				if rec.CollectionMode != quefadomain.CollectionModePlatformCollect {
-					return false
-				}
-				if !rec.CreateDispatched && (rec.UpstreamOrderID == nil || *rec.UpstreamOrderID == "") {
-					return false
-				}
-				if c.QueueClient != nil && c.QueueClient.Enabled() {
-					_ = c.QueueClient.EnqueueQuefaSyncOrder(context.Background(), rec.OrderID, 0)
-				}
-				return true
+				return deferred
 			},
 		)
 	}
