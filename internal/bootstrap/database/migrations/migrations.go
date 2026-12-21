@@ -34,6 +34,7 @@ const (
 	orderRefundPaymentFeeMigrationSettingKey        = "migration/order_refund_payment_fee_v1"
 	orderItemOriginalPriceMigrationKey              = "migration/order_item_original_price_v1"
 	productAffiliateRateMigrationKey                = "migration/product_affiliate_rate_v1"
+	groupBuySnapshotMigrationKey                    = "migration/group_buy_snapshot_v1"
 	manualStockUnlimitedValue                       = -1
 	cartProductForeignKeyConstraint                 = "fk_cart_items_product"
 	cartSKUForeignKeyConstraint                     = "fk_cart_items_sku"
@@ -470,6 +471,39 @@ func ensureProductAffiliateRateMigration() error {
 			},
 		}
 		return tx.Save(&marker).Error
+	})
+}
+
+// 旧版已发布的活动不能修改，首次允许编辑前可从活动补齐历史拼团的快照。
+func ensureGroupBuySnapshotMigration() error {
+	if gormdb.DB == nil {
+		return errors.New("database is not initialized")
+	}
+	var marker settingsstore.SettingRecord
+	if err := gormdb.DB.First(&marker, "key = ?", groupBuySnapshotMigrationKey).Error; err != nil {
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
+	} else if migrationDone(marker.ValueJSON) {
+		return nil
+	}
+
+	return gormdb.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Exec(`UPDATE gb_groups
+			SET rule_version = COALESCE(gb_groups.rule_version, c.rule_version),
+			    campaign_ends_at = COALESCE(gb_groups.campaign_ends_at, c.ends_at)
+			FROM gb_campaigns AS c
+			WHERE c.id = gb_groups.campaign_id
+			  AND (gb_groups.rule_version IS NULL OR gb_groups.campaign_ends_at IS NULL)`).Error; err != nil {
+			return err
+		}
+		return tx.Save(&settingsstore.SettingRecord{
+			Key: groupBuySnapshotMigrationKey,
+			ValueJSON: jsonmap.JSON{
+				"done":        true,
+				"migrated_at": time.Now().UTC().Format(time.RFC3339),
+			},
+		}).Error
 	})
 }
 

@@ -106,7 +106,7 @@ func (s *Store) price(db *gorm.DB, p cp.Pricing, reserve bool) (*cp.Quote, d.Gro
 	}
 	exp = min(exp, in.ExpiresAt.Unix(), g.ExpiresAt.Add(-2*time.Minute).Unix())
 	_, base := r.Rewards(2)
-	quote := &cp.Quote{Eligible: est.Eligible, RuleVersion: a.RuleVersion, Mode: p.Mode, Currency: p.Currency, Total: p.Total, ExpiresAt: time.Unix(exp, 0).UTC(), Ordinary: cp.Breakdown{Wallet: amount(est.Ordinary), Online: amount(total - est.Ordinary)}, Team: cp.Breakdown{Wallet: amount(est.Team), Online: amount(online), Reward: amount(base)}}
+	quote := &cp.Quote{Eligible: est.Eligible, RuleVersion: g.RuleVersion, Mode: p.Mode, Currency: p.Currency, Total: p.Total, ExpiresAt: time.Unix(exp, 0).UTC(), Ordinary: cp.Breakdown{Wallet: amount(est.Ordinary), Online: amount(total - est.Ordinary)}, Team: cp.Breakdown{Wallet: amount(est.Team), Online: amount(online), Reward: amount(base)}}
 	if !est.Eligible {
 		quote.Reason = "NOT_ELIGIBLE"
 	}

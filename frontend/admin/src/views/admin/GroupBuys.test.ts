@@ -39,6 +39,14 @@ async function mount() {
 }
 const byText = (value: string) => [...document.querySelectorAll('button')].find(el => el.textContent?.trim() === value)
 const ok = (data: unknown) => ({ data: { data } })
+async function confirmChange(reason: string) {
+  const area = document.querySelector<HTMLTextAreaElement>('[role=dialog] textarea')!
+  area.value = reason
+  area.dispatchEvent(new Event('input', { bubbles: true }))
+  await flush()
+  byText('确认')!.click()
+  await flush()
+}
 beforeEach(() => {
   hasPermission.mockReturnValue(true)
   api.get.mockResolvedValue(ok({ items: [], total: 0 }))
@@ -162,6 +170,74 @@ it('only queries the granted tab and cannot expose a finance action to support',
   expect(api.post).not.toHaveBeenCalled()
 })
 
+it.each(['active', 'paused'])('edits a %s campaign in place and resubmits the checked draft for approval', async status => {
+  hasPermission.mockImplementation(key => ['GET:/admin/group-buys/campaigns', 'GET:/admin/group-buys/campaigns/:id',
+    'PUT:/admin/group-buys/campaigns/:id', 'POST:/admin/group-buys/campaigns/:id/preview',
+    'POST:/admin/group-buys/campaigns/:id/status', 'POST:/admin/group-buys/approvals'].includes(key))
+  const row = { ...campaign(), status, spent: '10.00', reserved: '20.00', applicant_id: 1, approver_id: 2 }
+  const draft = { ...row, status: 'draft', version: 5, budget: '40.00', applicant_id: 0, approver_id: 0 }
+  const pending = { ...draft, status: 'pending', version: 6, applicant_id: 3 }
+  const preview = { items: [{ sku_id: 7, eligible: true }], max_groups: 1, reserve_per_group: '10.00' }
+  api.get.mockResolvedValueOnce(ok({ items: [row], total: 1 })).mockResolvedValueOnce(ok(row))
+    .mockResolvedValueOnce(ok(draft)).mockResolvedValueOnce(ok(pending))
+  api.put.mockResolvedValueOnce(ok(draft))
+  api.post.mockResolvedValueOnce(ok(preview)).mockResolvedValueOnce(ok(preview)).mockResolvedValueOnce(ok(pending))
+  await mount()
+  byText('编辑活动')!.click()
+  await flush()
+  expect(host.textContent).toContain('原活动将转为草稿并停止新开团')
+  expect(byText('保存草稿')!.disabled).toBe(true)
+  byText('检查全部 SKU')!.click()
+  await flush()
+  expect(byText(status === 'paused' ? '发布活动' : '暂停开团')).toBeTruthy()
+  const budget = host.querySelector<HTMLInputElement>('input[name=budget]')!
+  expect(budget.closest('fieldset')!.disabled).toBe(false)
+  budget.value = '39.99'
+  budget.dispatchEvent(new Event('input', { bubbles: true }))
+  await flush()
+  expect(byText('保存草稿')!.disabled).toBe(true)
+  expect(byText('发布活动')).toBeUndefined()
+  expect(byText('暂停开团')).toBeUndefined()
+  budget.value = '40.00'
+  budget.dispatchEvent(new Event('input', { bubbles: true }))
+  await flush()
+  byText('保存草稿')!.click()
+  await flush()
+  expect(document.querySelector('[role=dialog]')!.textContent).toContain('已有拼单继续按原规则处理')
+  expect(api.put).not.toHaveBeenCalled()
+  await confirmChange('revise budget')
+  expect(api.put).toHaveBeenCalledWith('/admin/group-buys/campaigns/9',
+    expect.objectContaining({ version: 4, budget: '40.00', reason: 'revise budget' }),
+    { headers: { 'Idempotency-Key': expect.any(String) } })
+  expect(host.textContent).toContain('#9 · 草稿 · v5')
+  expect(byText('提交预算审批')).toBeUndefined()
+  byText('检查全部 SKU')!.click()
+  await flush()
+  expect(api.post.mock.calls[1]?.slice(0, 2)).toEqual(['/admin/group-buys/campaigns/9/preview', { version: 5, wallet: '0.00' }])
+  expect(byText('发布活动')).toBeUndefined()
+  byText('提交预算审批')!.click()
+  await flush()
+  await confirmChange('review budget')
+  expect(api.post).toHaveBeenLastCalledWith('/admin/group-buys/approvals',
+    { campaign_id: 9, version: 5, reason: 'review budget' }, { headers: { 'Idempotency-Key': expect.any(String) } })
+  expect(host.textContent).toContain('#9 · 待审批 · v6')
+  expect(byText('保存草稿')).toBeUndefined()
+})
+
+it.each(['active', 'paused', 'pending', 'approved', 'ended'])('keeps %s read-only without edit permission or in a locked state', async status => {
+  const permissions = ['GET:/admin/group-buys/campaigns', 'GET:/admin/group-buys/campaigns/:id']
+  if (!['active', 'paused'].includes(status)) permissions.push('PUT:/admin/group-buys/campaigns/:id')
+  hasPermission.mockImplementation(key => permissions.includes(key))
+  const row = { ...campaign(), status }
+  api.get.mockResolvedValueOnce(ok({ items: [row], total: 1 })).mockResolvedValueOnce(ok(row))
+  await mount()
+  expect(byText('编辑活动')).toBeUndefined()
+  byText('查看详情')!.click()
+  await flush()
+  expect(host.querySelector('input[name=budget]')!.closest('fieldset')!.disabled).toBe(true)
+  expect(byText('保存草稿')).toBeUndefined()
+})
+
 it('gates approval on a fresh successful SKU check and never writes on preview', async () => {
   hasPermission.mockImplementation(key => ['GET:/admin/group-buys/campaigns','GET:/admin/group-buys/campaigns/:id',
     'POST:/admin/group-buys/campaigns/:id/preview','POST:/admin/group-buys/approvals/:id/decide'].includes(key))
@@ -196,12 +272,7 @@ it('requires a reason and confirmation before applying a versioned real-payout s
   await flush()
   expect(api.put).not.toHaveBeenCalled()
   expect(byText('确认')!.disabled).toBe(true)
-  const area = document.querySelector<HTMLTextAreaElement>('[role=dialog] textarea')!
-  area.value = 'approved'
-  area.dispatchEvent(new Event('input', { bubbles: true }))
-  await flush()
-  byText('确认')!.click()
-  await flush()
+  await confirmChange('approved')
   expect(api.put).toHaveBeenCalledWith('/admin/group-buys/controls',
     { version: 8, enabled: false, payout_enabled: true, reason: 'approved' },
     { headers: { 'Idempotency-Key': expect.any(String) } })

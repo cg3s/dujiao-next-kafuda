@@ -51,7 +51,7 @@ func (s *Store) support(db *gorm.DB, c app.Command) (app.Result, error) {
 			q = q.Where("campaign_id=?", v)
 		}
 		if v := query["mode"]; v != "" {
-			q = q.Where("campaign_id IN (?)", db.Model(&d.Campaign{}).Select("id").Where("rules LIKE ?", "%\"mode\":\""+v+"\"%"))
+			q = q.Where("rules LIKE ?", "%\"mode\":\""+v+"\"%")
 		}
 		if v := strings.TrimSpace(query["q"]); v != "" {
 			q = q.Where("(id=? OR id IN (?))", v, db.Model(&d.Member{}).Select("group_id").Where("user_id=? OR order_no=?", num(v), v))

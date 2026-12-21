@@ -66,6 +66,8 @@ func (Campaign) TableName() string { return "gb_campaigns" }
 type Group struct {
 	ID                   string `gorm:"primaryKey;size:32"`
 	CampaignID           uint   `gorm:"index"`
+	RuleVersion          int
+	CampaignEndsAt       time.Time
 	Version              int
 	LeaderID             uint `gorm:"index"`
 	Month                string

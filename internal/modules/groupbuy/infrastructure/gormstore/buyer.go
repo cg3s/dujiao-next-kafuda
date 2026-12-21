@@ -22,12 +22,26 @@ func offer(a d.Campaign) M {
 		"allow_public": r.Public,
 	}
 }
+
+// A revised campaign may already describe a different product. Invitations
+// keep the original offer, but only the current revision can be listed.
+func groupOffer(g d.Group, a d.Campaign) M {
+	if g.RuleVersion != a.RuleVersion {
+		g.Rules.Public = false
+	}
+	return offer(d.Campaign{ID: g.CampaignID, RuleVersion: g.RuleVersion, EndsAt: g.CampaignEndsAt, Rules: g.Rules})
+}
+
+func publicGroup(g d.Group, a d.Campaign, flags d.Controls) bool {
+	return g.Public && flags.Public && g.RuleVersion == a.RuleVersion
+}
+
 func matches(c app.Command, r d.Rules) bool {
 	p, k := num(c.Query["product_id"]), num(c.Query["sku_id"])
 	return (p == 0 || r.ProductID == p) && (k == 0 || slices.Contains(r.SKUs, k))
 }
 func (s *Store) view(db *gorm.DB, c app.Command, g d.Group, a d.Campaign, flags d.Controls) (M, error) {
-	out := M{"id": g.ID, "role": "member", "count": g.Count, "size": g.Size, "expires_at": g.ExpiresAt, "confirm_at": g.ConfirmAt, "status": g.Status, "public": g.Public && flags.Public, "offer": offer(a), "reward": g.Rules.Member, "server_time": c.Now}
+	out := M{"id": g.ID, "role": "member", "count": g.Count, "size": g.Size, "expires_at": g.ExpiresAt, "confirm_at": g.ConfirmAt, "status": g.Status, "public": publicGroup(g, a, flags), "offer": groupOffer(g, a), "reward": g.Rules.Member, "server_time": c.Now}
 	if c.User == 0 {
 		return out, nil
 	}
@@ -118,7 +132,7 @@ func (s *Store) buyer(db *gorm.DB, c app.Command) (app.Result, error) {
 		if e := lock(db).Where("user_id=? AND group_id=?", c.User, g.ID).Order("created_at DESC").Take(&in).Error; e != nil || in.OrderID != 0 || !in.ExpiresAt.After(c.Now) {
 			return fail(d.ErrEligibility)
 		}
-		if in.AcceptedAt == nil && in.Public && (!g.Public || !flags.Public) {
+		if in.AcceptedAt == nil && in.Public && !publicGroup(g, a, flags) {
 			return fail(d.ErrUnavailable)
 		}
 		if _, e := activeUser(db, c.User, true); e != nil {
@@ -138,9 +152,9 @@ func (s *Store) buyer(db *gorm.DB, c app.Command) (app.Result, error) {
 		if e := db.Save(&in).Error; e != nil {
 			return fail(e)
 		}
-		return ok(M{"id": g.ID, "intent": in.ID, "offer": offer(a), "affiliate_code": code})
+		return ok(M{"id": g.ID, "intent": in.ID, "offer": groupOffer(g, a), "affiliate_code": code})
 	case "visibility":
-		if g.LeaderID != c.User || c.Form.Visible && (!flags.Public || !g.Rules.Public || !a.Available(flags, c.Now) || !g.Joinable(c.Now)) {
+		if g.LeaderID != c.User || c.Form.Visible && (!flags.Public || !g.Rules.Public || g.RuleVersion != a.RuleVersion || !a.Available(flags, c.Now) || !g.Joinable(c.Now)) {
 			return fail(d.ErrEligibility)
 		}
 		if e := db.Model(&g).Update("public", c.Form.Visible).Error; e != nil {
@@ -175,7 +189,8 @@ func (s *Store) list(db *gorm.DB, c app.Command, f d.Controls) (app.Result, erro
 				ids = append(ids, a.ID)
 			}
 		}
-		q = q.Where("public=? AND campaign_id IN ? AND status=? AND count < size AND expires_at>?", true, ids, "open", c.Now.Add(2*time.Minute)).Order("expires_at ASC, created_at ASC,id")
+		current := db.Model(&d.Campaign{}).Select("id, rule_version").Where("id IN ? AND status = ?", ids, "active")
+		q = q.Where("public=? AND (campaign_id, rule_version) IN (?) AND status=? AND count < size AND expires_at>?", true, current, "open", c.Now.Add(2*time.Minute)).Order("expires_at ASC, created_at ASC,id")
 	} else {
 		if c.User == 0 {
 			return fail(d.ErrEligibility)
@@ -231,7 +246,7 @@ func (s *Store) resolve(db *gorm.DB, c app.Command, f d.Controls) (app.Result, e
 	}
 	var g d.Group
 	var a d.Campaign
-	if db.Where("id=?", c.ID).Take(&g).Error != nil || !g.CanJoin(f, c.Now) || public && (!g.Public || !f.Public) || db.First(&a, g.CampaignID).Error != nil {
+	if db.Where("id=?", c.ID).Take(&g).Error != nil || !g.CanJoin(f, c.Now) || db.First(&a, g.CampaignID).Error != nil || public && !publicGroup(g, a, f) {
 		return fail(d.ErrUnavailable)
 	}
 	row, e := s.view(db, c, g, a, f)

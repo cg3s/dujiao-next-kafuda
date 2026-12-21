@@ -13,6 +13,7 @@ import (
 	externalidentitydomain "github.com/dujiao-next/internal/modules/identity/externalidentity/domain"
 
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
+	groupbuydomain "github.com/dujiao-next/internal/modules/groupbuy/domain"
 	kafudadomain "github.com/dujiao-next/internal/modules/kafudagpt/domain"
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
 	procurementdomain "github.com/dujiao-next/internal/modules/procurement/domain"
@@ -23,6 +24,7 @@ import (
 	"github.com/dujiao-next/internal/shared/money"
 	"github.com/glebarez/sqlite"
 	"github.com/shopspring/decimal"
+	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 )
 
@@ -564,6 +566,36 @@ func TestAutoMigrateAddsDirectCostConfirmationWithoutChangingLegacyPrices(t *tes
 	if sku.DirectCostConfigured || sku.DirectCatalogRevision != 0 || !sku.CostPriceAmount.Equal(decimal.NewFromInt(45)) || !sku.PriceAmount.Equal(decimal.NewFromInt(100)) {
 		t.Fatalf("migration changed legacy price or invented cost confirmation: %+v", sku)
 	}
+}
+
+func TestGroupBuySnapshotMigrationPreservesExistingGroups(t *testing.T) {
+	db := setupRegistryMigrationTestDB(t)
+	require.NoError(t, db.AutoMigrate(&groupbuydomain.Campaign{}, &groupbuydomain.Group{}))
+	end := time.Now().UTC().Truncate(time.Second)
+	campaign := groupbuydomain.Campaign{ID: 1, RuleVersion: 7, EndsAt: end}
+	require.NoError(t, db.Create(&campaign).Error)
+	// 新增列在旧行中均为 NULL。
+	legacy := groupbuydomain.Group{ID: "legacy", CampaignID: campaign.ID, Reserved: 1000, Rules: groupbuydomain.Rules{Name: "Original"}}
+	require.NoError(t, db.Omit("RuleVersion", "CampaignEndsAt").Create(&legacy).Error)
+	existing := groupbuydomain.Group{ID: "existing", CampaignID: campaign.ID, RuleVersion: 2, CampaignEndsAt: end.Add(-time.Hour)}
+	require.NoError(t, db.Create(&existing).Error)
+
+	require.NoError(t, AutoMigrate())
+	var marker settingsstore.SettingRecord
+	require.NoError(t, db.First(&marker, "key = ?", groupBuySnapshotMigrationKey).Error)
+	require.True(t, migrationDone(marker.ValueJSON))
+	require.NoError(t, db.Model(&campaign).Updates(map[string]any{"rule_version": 8, "ends_at": end.Add(time.Hour)}).Error)
+	require.NoError(t, ensureGroupBuySnapshotMigration())
+
+	var old, saved groupbuydomain.Group
+	require.NoError(t, db.First(&old, "id = ?", legacy.ID).Error)
+	require.Equal(t, 7, old.RuleVersion)
+	require.Equal(t, end, old.CampaignEndsAt)
+	require.Equal(t, legacy.Rules, old.Rules)
+	require.Equal(t, legacy.Reserved, old.Reserved)
+	require.NoError(t, db.First(&saved, "id = ?", existing.ID).Error)
+	require.Equal(t, existing.RuleVersion, saved.RuleVersion)
+	require.Equal(t, existing.CampaignEndsAt, saved.CampaignEndsAt)
 }
 
 func TestBackfillPendingOrderRiskIPsHandlesLegacyNullsAndIPv6(t *testing.T) {

@@ -35,7 +35,10 @@ const original = ref('')
 const wallet = ref('0.00')
 const preview = ref<Preview>()
 const dirty = computed(() => !!form.value && JSON.stringify(form.value) !== original.value)
-const editable = computed(() => form.value?.status === 'draft' && (form.value.id ? can('campaigns/:id', 'PUT') : can('campaigns')))
+const canEdit = (c: Campaign) => ['draft', 'active', 'paused'].includes(c.status)
+  && (c.id ? can('campaigns/:id', 'PUT') : can('campaigns'))
+const editable = computed(() => !!form.value && canEdit(form.value))
+const revisionHint = computed(() => editable.value && form.value?.status !== 'draft' ? t('groupBuys.revisionHint') : '')
 const invalid = computed(() => form.value && editable.value ? validateCampaign(form.value) : '')
 const eligible = computed(() => !!preview.value && preview.value.max_groups > 0 && !!form.value?.sku_ids.length
   && form.value.sku_ids.every(id => preview.value!.items?.some(item => item.sku_id === id && item.eligible)))
@@ -107,7 +110,10 @@ function save() {
   action.value = {
     path: c.id ? 'campaigns/' + c.id : 'campaigns', method: c.id ? 'put' : 'post',
     body: campaignPayload(c), title: t('groupBuys.saveDraft'),
-    description: t('groupBuys.saveHint', { name: c.names['zh-CN'], amount: c.budget, count: c.sku_ids.length }) + '\n' + audience(c),
+    description: [
+      t('groupBuys.saveHint', { name: c.names['zh-CN'], amount: c.budget, count: c.sku_ids.length }),
+      audience(c), revisionHint.value,
+    ].filter(Boolean).join('\n'),
   }
 }
 async function done(result: unknown) {
@@ -167,7 +173,9 @@ onMounted(() => load())
           <Copy />{{ t('groupBuys.duplicate') }}
         </Button>
         <CampaignMetrics v-if="can('campaigns/:id/metrics', 'GET')" :campaign="row" />
-        <Button v-if="can('campaigns/:id', 'GET')" variant="outline" size="sm" :disabled="busy" @click="open(row.id)">{{ t('groupBuys.details') }}<ChevronRight /></Button>
+        <Button v-if="can('campaigns/:id', 'GET')" variant="outline" size="sm" :disabled="busy" @click="open(row.id)">
+          {{ t(canEdit(row) ? 'groupBuys.edit' : 'groupBuys.details') }}<ChevronRight />
+        </Button>
       </div>
     </article>
     <ListPagination :page="page" :total="total" :total-page="Math.ceil(total / pageSize)" @change-page="load" />
@@ -182,6 +190,7 @@ onMounted(() => load())
       <span class="text-muted-foreground">{{ t('groupBuys.workflow') }}</span>
       <CampaignMetrics v-if="form.id && !dirty && can('campaigns/:id/metrics', 'GET')" :campaign="form" />
     </header>
+    <p v-if="revisionHint" class="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3">{{ revisionHint }}</p>
     <CampaignEditor v-model="form" :editable="editable" />
     <div class="space-y-3 rounded-xl border bg-card p-4">
       <div v-if="editable" class="flex flex-wrap items-center gap-3">

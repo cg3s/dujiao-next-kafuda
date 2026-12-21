@@ -135,7 +135,12 @@ func (s *Store) open(db *gorm.DB, c app.Command, flags d.Controls) (app.Result, 
 		if reserve.Error != nil || reserve.RowsAffected != 1 {
 			return fail(d.ErrConflict)
 		}
-		g := d.Group{ID: nonce(), LeaderID: c.User, Month: month, CampaignID: a.ID, Rules: r, Count: 1, Size: r.Size(), Status: "open", Version: 1, Reserved: budget, ExpiresAt: c.Now.Add(time.Duration(r.InviteHours) * time.Hour), NextCheck: c.Now, CreatedAt: c.Now}
+		g := d.Group{
+			ID: nonce(), LeaderID: c.User, Month: month,
+			CampaignID: a.ID, RuleVersion: a.RuleVersion, CampaignEndsAt: a.EndsAt, Rules: r,
+			Count: 1, Size: r.Size(), Status: "open", Version: 1, Reserved: budget,
+			ExpiresAt: c.Now.Add(time.Duration(r.InviteHours) * time.Hour), NextCheck: c.Now, CreatedAt: c.Now,
+		}
 		if err := db.Create(&g).Error; err != nil {
 			return fail(err)
 		}

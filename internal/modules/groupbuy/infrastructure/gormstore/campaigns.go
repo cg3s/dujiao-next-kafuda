@@ -100,17 +100,24 @@ func (s *Store) manage(db *gorm.DB, c app.Command) (app.Result, error) {
 	switch c.Op {
 	case "save", "edit":
 		if c.Op == "edit" && a.Status != "draft" {
-			return fail(d.ErrConflict)
+			if a.Status != "active" && a.Status != "paused" {
+				return fail(d.ErrConflict)
+			}
+			if f.Reason == "" {
+				return fail(d.ErrInvalid)
+			}
 		}
 		if !f.Rules.Valid() || !f.StartsAt.Before(f.EndsAt) || !c.Now.Before(f.EndsAt) {
 			return fail(d.ErrInvalid)
 		}
 		_, _, budget := f.Rules.Exposure()
-		if d.Fen(f.Budget) < budget {
+		// Existing groups retain their commitments when a campaign returns to draft.
+		total := d.Fen(f.Budget)
+		if total-a.Spent-a.Reserved < budget {
 			return fail(d.ErrInvalid)
 		}
 		a.Author, a.Applicant, a.Approver = c.Admin, 0, 0
-		a.Status, a.Rules, a.Budget = "draft", f.Rules, d.Fen(f.Budget)
+		a.Status, a.Rules, a.Budget = "draft", f.Rules, total
 		a.StartsAt, a.EndsAt = f.StartsAt.UTC(), f.EndsAt.UTC()
 		if e := db.Table("products").Where("id = ? AND deleted_at IS NULL", a.Rules.ProductID).Pluck("slug", &a.Rules.Slug).Error; e != nil || a.Rules.Slug == "" {
 			return fail(d.ErrInvalid)

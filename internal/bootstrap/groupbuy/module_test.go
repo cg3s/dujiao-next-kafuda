@@ -1,6 +1,7 @@
 package groupbuy
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/dujiao-next/internal/constants"
@@ -146,6 +147,125 @@ func reserve(t *testing.T, m *Module, db *gorm.DB, now time.Time) {
 	require.NoError(t, db.Transaction(func(tx *gorm.DB) error { return m.Store.Dispatch(tx, 13, 2, now) }))
 	require.NoError(t, db.Model(&o.Order{}).Where("id=13").Update("paid_at", now).Error)
 }
+
+func TestCampaignRevisionRequiresNewApproval(t *testing.T) {
+	for _, status := range []string{"active", "paused"} {
+		t.Run(status, func(t *testing.T) {
+			m, db, now := ready(t)
+			if status == "paused" {
+				reserve(t, m, db, now)
+				require.NoError(t, m.Store.Tick(now.Add(25*time.Hour)))
+			} else {
+				invite(t, m, db, now)
+			}
+			var a d.Campaign
+			require.NoError(t, db.First(&a).Error)
+			require.Equal(t, int64(1000), a.Reserved+a.Spent)
+			input := app.Form{
+				CampaignID: a.ID, Version: a.Version, Rules: a.Rules, StartsAt: a.StartsAt,
+				EndsAt: a.EndsAt, Budget: "21.00", Reason: "update rewards",
+			}
+			call := func(admin uint, op string, want error) gs.M {
+				t.Helper()
+				raw, err := json.Marshal(input)
+				require.NoError(t, err)
+				cmd := app.Command{Op: op, Admin: admin, ID: "1", Key: fmt.Sprintf("%s-v%d", op, input.Version)}
+				out, err := m.Handler.Service.Execute(cmd, raw, true)
+				require.ErrorIs(t, err, want, op)
+				if want != nil {
+					return nil
+				}
+				return out.Body.(gs.M)
+			}
+			if status == "paused" {
+				input.Status = "paused"
+				call(11, "status", nil)
+				input.Version++
+			}
+			input.Name, input.Member, input.Status = "Revised", "6", "active"
+			input.Reason = " "
+			call(13, "edit", d.ErrInvalid)
+			input.Reason, input.Budget = "update rewards", "20.99"
+			call(13, "edit", d.ErrInvalid)
+			input.Budget = "21.00"
+			draft := call(13, "edit", nil)
+			require.Equal(t, a.ID, draft["id"])
+			require.Equal(t, "draft", draft["status"])
+			require.Zero(t, draft["applicant_id"])
+			require.Zero(t, draft["approver_id"])
+			require.Equal(t, d.Yuan(a.Reserved), draft["reserved"])
+			require.Equal(t, d.Yuan(a.Spent), draft["spent"])
+			require.Equal(t, input.Version+1, draft["rule_version"])
+			call(14, "edit", d.ErrConflict) // stale editor
+			input.Version++
+			call(13, "status", d.ErrConflict)
+			require.Equal(t, int64(1), call(13, "preview", nil)["max_groups"])
+			require.Equal(t, "pending", call(14, "submit", nil)["status"])
+			input.Version++
+			call(13, "edit", d.ErrConflict)
+			input.Approve = true
+			call(13, "decide", d.ErrConflict) // editor
+			call(14, "decide", d.ErrConflict) // applicant
+			require.Equal(t, "approved", call(12, "decide", nil)["status"])
+			input.Version++
+			call(13, "edit", d.ErrConflict)
+			published := call(13, "status", nil)
+			require.Equal(t, "active", published["status"])
+			require.Equal(t, "Revised", published["name"])
+			require.Equal(t, draft["rule_version"], published["rule_version"])
+			input.Version++
+			input.Status = "ended"
+			call(13, "status", nil)
+			input.Version++
+			call(13, "edit", d.ErrConflict)
+		})
+	}
+}
+
+func TestCampaignRevisionPreservesInviteAndQuote(t *testing.T) {
+	m, db, now := ready(t)
+	intent := invite(t, m, db, now)
+	var g d.Group
+	require.NoError(t, db.First(&g).Error)
+	p := cp.Pricing{Selection: cp.Selection{Intent: intent, ChannelID: 9}, ProductID: 7, SKUID: 8, UserID: 2, Total: yuan(128), Goods: yuan(128), Cost: yuan(110), Currency: "CNY", Mode: "agent_collect", FulfillmentType: constants.FulfillmentTypeKafudaGPT}
+	quote, err := m.Store.Preview(p)
+	require.NoError(t, err)
+	var a d.Campaign
+	require.NoError(t, db.First(&a).Error)
+	revision := app.Form{Version: a.Version, Rules: a.Rules, StartsAt: a.StartsAt, EndsAt: a.EndsAt.Add(time.Hour), Budget: "100", Reason: "change offer"}
+	revision.Name, revision.Member = "Unapproved", "9"
+	_, err = m.Store.Run(app.Command{Op: "edit", ID: "1", Admin: 13, Now: now, Form: revision, Key: "edit", Digest: app.Hash("edit")})
+	require.NoError(t, err)
+	offers, err := m.Store.Run(app.Command{Op: "offers", Now: now})
+	require.NoError(t, err)
+	require.Empty(t, offers.Body.(gs.M)["items"])
+	for _, c := range []app.Command{
+		{Op: "mine.get", ID: g.ID, User: 1},
+		{Op: "accept", ID: g.ID, User: 2, Key: "reaccept", Digest: app.Hash("reaccept")},
+	} {
+		c.Now = now
+		out, err := m.Store.Run(c)
+		require.NoError(t, err)
+		offer := out.Body.(gs.M)["offer"].(gs.M)
+		require.Equal(t, a.Rules.Name, offer["name"])
+		require.Equal(t, a.Rules.Member, offer["member_reward"])
+		require.Equal(t, a.RuleVersion, offer["rule_version"])
+		require.Equal(t, a.EndsAt, offer["ends_at"])
+	}
+	// The signed quote issued before the edit still belongs to this group.
+	p.Confirmed, p.QuoteID, p.IdempotencyKey = true, quote.QuoteID, "join"
+	order(t, db, 13, 2, now)
+	require.NoError(t, db.Model(&o.Order{}).Where("id=13").Update("paid_at", nil).Error)
+	require.NoError(t, db.Transaction(func(tx *gorm.DB) error { return m.Store.Reserve(tx, p, 13, 14) }))
+	require.NoError(t, db.Transaction(func(tx *gorm.DB) error { return m.Store.Dispatch(tx, 13, 2, now) }))
+	require.NoError(t, db.Model(&o.Order{}).Where("id=13").Update("paid_at", now).Error)
+	require.NoError(t, m.Store.Tick(now.Add(25*time.Hour)))
+	require.NoError(t, db.First(&a).Error)
+	require.Equal(t, "draft", a.Status)
+	require.Zero(t, a.Reserved)
+	require.Equal(t, int64(1000), a.Spent, "pay the original rewards while the revision is still a draft")
+}
+
 func TestClaimedGuestOrderUsesOriginalGroupBuyWindow(t *testing.T) {
 	m, db, now := ready(t)
 	invite(t, m, db, now)

@@ -207,6 +207,9 @@ func AutoMigrate() error {
 	if err := ensureProductAffiliateRateMigration(); err != nil {
 		return err
 	}
+	if err := ensureGroupBuySnapshotMigration(); err != nil {
+		return err
+	}
 	if err := ensureCartForeignKeyConstraints(); err != nil {
 		return err
 	}
