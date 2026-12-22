@@ -3,6 +3,7 @@ import { isSmsRoutePath } from '../../../utils/smsRoute.ts'
 interface MenuContext {
   desktop: boolean
   hasOffers: boolean
+  hasHomeActivities?: boolean
   lotteryChances?: number | null
   cartCount: number
   hasCartableProducts: boolean
@@ -17,7 +18,7 @@ export function spotlightMenuEntries(ctx: MenuContext) {
     desktop: ctx.desktop,
     headerCart: ctx.desktop && ctx.cartCount > 0,
     headerOffers: ctx.desktop && ctx.hasOffers,
-    headerLottery: ctx.desktop && ctx.lotteryChances != null,
+    headerLottery: ctx.desktop && !ctx.hasHomeActivities && ctx.lotteryChances != null,
     menuLottery,
     menuDraws: menuLottery && Number.isSafeInteger(chances) && chances > 0 ? chances : 0,
     lotteryBadge: chances > 99 ? '99+' : chances > 0 ? String(chances) : '',

@@ -53,6 +53,26 @@ test('the lottery has a single entry independent of promotions, with a badge onl
   assert.equal(isExtraMenuLink('/lottery/'), false)
 })
 
+test('home activity cards replace only the desktop lottery link, even with zero chances', () => {
+  for (const lotteryChances of [null, 0, 3]) {
+    const desktop = { ...defaults, lotteryChances }
+    const home = spotlightMenuEntries({ ...desktop, hasHomeActivities: true })
+    assert.equal(home.headerLottery, false)
+    assert.equal(home.menuLottery, false)
+    assert.equal(home.headerOffers, true)
+
+    const otherPage = spotlightMenuEntries({ ...desktop, hasHomeActivities: false })
+    assert.equal(otherPage.headerLottery, lotteryChances !== null)
+    assert.deepEqual(otherPage, spotlightMenuEntries(desktop))
+
+    const mobile = { ...desktop, desktop: false }
+    const menu = spotlightMenuEntries({ ...mobile, hasHomeActivities: true })
+    assert.equal(menu.menuLottery, lotteryChances !== null)
+    assert.equal(menu.menuDraws, lotteryChances ?? 0)
+    assert.deepEqual(menu, spotlightMenuEntries(mobile))
+  }
+})
+
 test('the mobile ticket uses the full chance count and only prompts for usable draws', () => {
   const mobile = { ...defaults, desktop: false, hasOffers: false }
   assert.equal(spotlightMenuEntries(mobile).menuLottery, false)

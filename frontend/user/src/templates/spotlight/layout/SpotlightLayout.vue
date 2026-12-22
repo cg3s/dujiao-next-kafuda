@@ -236,6 +236,7 @@ import { useUserAuthStore } from '../../../stores/userAuth'
 import { useLocalized } from '../../../composables/useProduct'
 import WeChatContact from '@/components/WeChatContact.vue'
 import { useFooterConfig } from '../../../composables/useFooterConfig'
+import { useHomeActivitiesVisible } from '../../../composables/useHomeActivitiesVisible'
 import { provideLotteryEntry } from '../../../composables/useLotteryEntry'
 import { lotteryAPI } from '../../../api/lottery'
 import { isSingleItemDirectType } from '../../../utils/directPurchase'
@@ -283,6 +284,7 @@ const {
 
 const desktop = useMediaQuery('(min-width: 1024px)')
 const menuOpen = ref(false)
+const homeActivities = useHomeActivitiesVisible()
 const lotteryChances = provideLotteryEntry(() => userAuthStore.token, lotteryAPI.getEntry)
 const { chatAvailable, openChat } = useSpotlightChat(menuOpen)
 const showGlobalBanner = computed(() => isStorefrontGlobalBannerRoute(route.name, route.path))
@@ -403,6 +405,7 @@ const hasCartableProducts = computed(() => {
 const entries = computed(() => spotlightMenuEntries({
   desktop: desktop.value,
   hasOffers: hasOffers.value,
+  hasHomeActivities: homeActivities.value,
   lotteryChances: lotteryChances.value,
   cartCount: cartCount.value,
   hasCartableProducts: hasCartableProducts.value,

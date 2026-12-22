@@ -1,27 +1,23 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute } from 'vue-router'
 import { groupBuyAPI } from '@/api/groupBuy'
 import { lotteryAPI } from '@/api/lottery'
+import { useHomeActivitiesVisible } from '@/composables/useHomeActivitiesVisible'
 import { provideLotteryEntry, useLotteryEntry } from '@/composables/useLotteryEntry'
 import { usePointsSummary } from '@/composables/usePointsSummary'
 import type { RebateBarFeed } from '@/composables/useRebateBar'
-import { useAppStore } from '@/stores/app'
 import { useUserAuthStore } from '@/stores/userAuth'
 import SpotlightRebateDock from '@/templates/spotlight/components/SpotlightRebateDock.vue'
 import { plazaPath } from '@/utils/groupBuyLink'
-import { isMemberView } from '@/utils/memberView'
 import { earningRules } from '@/utils/points'
 import { rebateAmount, rebateCopy, rebateInvitation } from '@/utils/rebateBar'
 import HomeActivityCard from './HomeActivityCard.vue'
 
 const props = defineProps<{ rebateFeed?: RebateBarFeed | null }>()
 const { t, locale } = useI18n()
-const route = useRoute()
-const app = useAppStore()
 const auth = useUserAuthStore()
-const active = computed(() => route.name === 'home' && !!app.config && !app.isResellerTenant && !isMemberView())
+const active = useHomeActivitiesVisible()
 const showTeam = ref(false)
 const chances = useLotteryEntry()?.chances ?? provideLotteryEntry(() => auth.token, lotteryAPI.getEntry, () => active.value)
 const { summary } = usePointsSummary(() => active.value)
