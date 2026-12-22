@@ -186,6 +186,7 @@ type OrderPreview struct {
 	PromotionDiscountAmount  money.Amount       `json:"promotion_discount_amount"`
 	WholesaleDiscountAmount  money.Amount       `json:"wholesale_discount_amount"`
 	InvoiceAllowed           bool               `json:"invoice_allowed"`
+	ChatGPTBilling           bool               `json:"chatgpt_billing_enabled"`
 	InvoiceRequested         bool               `json:"invoice_requested"`
 	InvoiceFeeRatePercent    money.Amount       `json:"invoice_fee_rate_percent"`
 	InvoiceFeeAmount         money.Amount       `json:"invoice_fee_amount"`

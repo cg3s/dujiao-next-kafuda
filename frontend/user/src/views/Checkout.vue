@@ -139,6 +139,7 @@
           </section>
           <InvoiceForm v-if="invoiceEnabled" :form="invoiceForm" :rate="invoiceRatePercent" :class="panel" />
           <p v-else-if="showInvoiceSplitHint" :class="panel">{{ t('invoice.splitOrderHint') }}</p>
+          <ChatGPTBillingEntry v-if="showChatGPTBilling" mode="checkout" :class="panel" />
         </div>
 
         <aside class="theme-float h-fit rounded-[22px] bg-card p-5 md:rounded-[28px] md:p-6 lg:sticky lg:top-24 lg:col-span-5">
@@ -283,6 +284,7 @@
 
 <script setup lang="ts">
 import InvoiceForm from '@/components/checkout/InvoiceForm.vue'
+import ChatGPTBillingEntry from '@/components/ChatGPTBillingEntry.vue'
 import GroupCheckout from '@/components/groupBuy/GroupCheckout.vue'
 import GroupOfferHint from '@/components/groupBuy/GroupOfferHint.vue'
 import { useI18n } from 'vue-i18n'
@@ -307,7 +309,7 @@ const panelTitle = 'text-[17px] font-bold'
 
 const {
   userAuthStore, getLocalizedText, formatPrice, getImageUrl,
-  invoiceForm, invoiceEnabled, showInvoiceSplitHint, invoiceRequested, invoiceRatePercent, previewInvoiceFee,
+  invoiceForm, invoiceEnabled, showInvoiceSplitHint, showChatGPTBilling, invoiceRequested, invoiceRatePercent, previewInvoiceFee,
   isBuyNowMode, checkoutLoginTo, cartItems, totalItems, cartItemKey, checkoutItemImage, itemSkuDisplay,
   itemStockExceeded, itemStockHint,
   checkoutItemCurrency, checkoutItemPriceParts, checkoutItemOriginalPriceParts, checkoutItemHasPriceDiscount,

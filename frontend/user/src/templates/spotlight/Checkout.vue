@@ -161,6 +161,7 @@
           <p v-else-if="showInvoiceSplitHint" class="sp-card px-6 py-4 text-sm leading-relaxed text-muted-foreground">
             {{ t('invoice.splitOrderHint') }}
           </p>
+          <ChatGPTBillingEntry v-if="showChatGPTBilling" mode="checkout" class="sp-card p-6" />
         </div>
 
         <!-- Right Sticky Payment & Summary Card (430px) -->
@@ -305,6 +306,7 @@
 
 <script setup lang="ts">
 import InvoiceForm from '@/components/checkout/InvoiceForm.vue'
+import ChatGPTBillingEntry from '@/components/ChatGPTBillingEntry.vue'
 import GroupCheckout from '@/components/groupBuy/GroupCheckout.vue'
 import GroupOfferHint from '@/components/groupBuy/GroupOfferHint.vue'
 import { useI18n } from 'vue-i18n'
@@ -331,7 +333,7 @@ const {
   checkoutItemCurrency, checkoutItemPriceParts, checkoutItemOriginalPriceParts, checkoutItemHasPriceDiscount,
   manualFormProducts, manualFormData, submitAttempted, getManualFieldLabel, getManualFieldPlaceholder, manualFieldError,
   couponCode, availablePersonalCoupons, selectPersonalCoupon, isResellerTenant,
-  invoiceForm, invoiceEnabled, showInvoiceSplitHint, invoiceRequested, invoiceRatePercent, previewInvoiceFee,
+  invoiceForm, invoiceEnabled, showInvoiceSplitHint, showChatGPTBilling, invoiceRequested, invoiceRatePercent, previewInvoiceFee,
   checkoutLoginTo, hasDirectItems, isGuestCheckout, guestEmail, guestPassword,
   guestCaptchaEnabled, captchaProvider, guestCaptchaPayload, guestTurnstileToken, guestTurnstileSiteKey,
   guestImageCaptchaRef, guestTurnstileRef, handleGuestCaptchaConfigStale,

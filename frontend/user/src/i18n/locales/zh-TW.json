@@ -1062,9 +1062,12 @@
   "chatgptBilling": {
     "title": "報銷憑證",
     "description": "登入本次儲值的 ChatGPT 帳號，在「帳單」中依帳期查找報銷憑證。",
+    "checkoutTitle": "支援官方帳單報銷",
+    "checkoutDescription": "本方案儲值完成後，可登入所儲值的 ChatGPT 帳號，在「帳單」中查看並下載官方帳單用於報銷。",
     "open": "查看官方帳單",
     "help": "找不到帳單？",
-    "hint": "請先確認登入的帳號，再點選「查看全部」。若透過 Apple App Store 或 Google Play 訂閱，請至對應商店查看購買紀錄。"
+    "hint": "請先確認登入的帳號，再點選「查看全部」。若透過 Apple App Store 或 Google Play 訂閱，請至對應商店查看購買紀錄。",
+    "checkoutHint": "儲值生效後，登入對應 ChatGPT 帳號進入「設定 → 帳單」點選「查看全部」即可依帳期查找並下載官方帳單憑證。"
   },
   "directPurchase": {
     "authorization": {

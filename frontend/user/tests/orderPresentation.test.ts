@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { hostedRechargeTier, orderPlanLabel, orderProductGroups, orderReceipt, orderRechargeRegion, rechargeTier, showChatGPTBilling, singleRechargeItem, type OrderDisplayData, type OrderDisplayItem } from '../src/utils/orderPresentation.ts'
+import { hostedRechargeTier, orderPlanLabel, orderProductGroups, orderReceipt, orderRechargeRegion, rechargeTier, showChatGPTBilling, showCheckoutChatGPTBilling, singleRechargeItem, type OrderDisplayData, type OrderDisplayItem } from '../src/utils/orderPresentation.ts'
 
 const parent = { order_no: 'ORDER', status: 'completed', currency: 'CNY' }
 const voucher = { fulfillment_type: 'auto', quantity: 2, instructions: { 'en-US': 'Redeem your voucher' } }
@@ -112,6 +112,22 @@ test('ChatGPT billing is limited to enabled, completed subscription orders', () 
     assert.equal(showChatGPTBilling(enabled, { ...item('plus'), fulfillment_type: 'manual' }, 'en-US'), false)
   }
   assert.equal(showChatGPTBilling(enabled, undefined, 'en-US'), false)
+})
+
+test('checkout ChatGPT billing shows for enabled direct/hosted subscription plans only', () => {
+  for (const fulfillmentType of ['gpt_direct', 'hosted_recharge', 'kafuda_gpt_direct', 'quefa_hosted']) {
+    const item = (plan: string) => ({ fulfillmentType, skuSpecValues: { plan } })
+    for (const plan of ['plus', 'pro_5x', 'go_1m']) {
+      assert.equal(showCheckoutChatGPTBilling(true, item(plan), 'zh-CN'), true)
+      assert.equal(showCheckoutChatGPTBilling(false, item(plan), 'zh-CN'), false)
+      assert.equal(showCheckoutChatGPTBilling(undefined, item(plan), 'zh-CN'), false)
+    }
+    for (const plan of ['codex_250', 'credits_100', 'other', '']) {
+      assert.equal(showCheckoutChatGPTBilling(true, item(plan), 'zh-CN'), false)
+    }
+    assert.equal(showCheckoutChatGPTBilling(true, { ...item('plus'), fulfillmentType: 'manual' }, 'en-US'), false)
+  }
+  assert.equal(showCheckoutChatGPTBilling(true, undefined, 'en-US'), false)
 })
 
 test('success titles identify the purchased subscription, credit packs and unknown plans separately', () => {

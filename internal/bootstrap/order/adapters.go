@@ -877,6 +877,7 @@ func mapOrderPreview(preview *orderapp.OrderPreview) *ordertransport.OrderPrevie
 		PromotionDiscountAmount:  preview.PromotionDiscountAmount,
 		WholesaleDiscountAmount:  preview.WholesaleDiscountAmount,
 		InvoiceAllowed:           preview.InvoiceAllowed,
+		ChatGPTBilling:           preview.ChatGPTBilling,
 		InvoiceRequested:         preview.InvoiceRequested,
 		InvoiceFeeRatePercent:    preview.InvoiceFeeRatePercent,
 		InvoiceFeeAmount:         preview.InvoiceFeeAmount,

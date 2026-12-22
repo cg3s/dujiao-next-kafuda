@@ -98,6 +98,7 @@
           <p v-else-if="showInvoiceSplitHint" class="au-card px-5 py-4 text-sm leading-relaxed text-muted-foreground">
             {{ t('invoice.splitOrderHint') }}
           </p>
+          <ChatGPTBillingEntry v-if="showChatGPTBilling" mode="checkout" class="au-card p-5" />
 
           <!-- Guest / Login Mode -->
           <section v-if="!userAuthStore.isAuthenticated" class="au-card p-5 space-y-4">
@@ -284,6 +285,7 @@
 
 <script setup lang="ts">
 import InvoiceForm from '@/components/checkout/InvoiceForm.vue'
+import ChatGPTBillingEntry from '@/components/ChatGPTBillingEntry.vue'
 import GroupCheckout from '@/components/groupBuy/GroupCheckout.vue'
 import GroupOfferHint from '@/components/groupBuy/GroupOfferHint.vue'
 import { useI18n } from 'vue-i18n'
@@ -304,7 +306,7 @@ const { t } = useI18n()
 
 const {
   userAuthStore, getLocalizedText, formatPrice, getImageUrl,
-  invoiceForm, invoiceEnabled, showInvoiceSplitHint, invoiceRequested, invoiceRatePercent, previewInvoiceFee,
+  invoiceForm, invoiceEnabled, showInvoiceSplitHint, showChatGPTBilling, invoiceRequested, invoiceRatePercent, previewInvoiceFee,
   cartItems, totalItems, cartItemKey, checkoutItemImage, itemSkuDisplay,
   itemStockExceeded, itemStockHint,
   checkoutItemCurrency, checkoutItemPriceParts, checkoutItemOriginalPriceParts, checkoutItemHasPriceDiscount,

@@ -126,9 +126,11 @@ export const refreshCartStockSnapshots = async (cartStore: CartStoreLike) => {
     const direct = isSingleItemDirectType(fulfillmentType)
     const matchedSku = resolveMatchedSku(item, activeSkus, direct || wasDirect)
     const invoiceEnabled = product.invoice_enabled !== false
+    const chatgptBillingEnabled = product.chatgpt_billing_enabled !== false
     if (!matchedSku) {
       cartStore.patchItem(item.productId, item.skuId, {
         invoiceEnabled,
+        chatgptBillingEnabled,
         ...(direct || wasDirect
           ? { skuStockStatus: 'out_of_stock', skuStockQuantityHidden: true }
           : {}),
@@ -147,6 +149,7 @@ export const refreshCartStockSnapshots = async (cartStore: CartStoreLike) => {
 
     cartStore.patchItem(item.productId, item.skuId, {
       invoiceEnabled,
+      chatgptBillingEnabled,
       ...resolveCartPricingSnapshot(product, matchedSku),
       skuCode: String(matchedSku?.sku_code || item.skuCode || ''),
       skuSpecValues: (matchedSku?.spec_values && typeof matchedSku.spec_values === 'object')

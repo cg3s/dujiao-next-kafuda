@@ -75,6 +75,11 @@ func (p *Product) AllowsInvoice() bool {
 	return p != nil && (p.InvoiceEnabled == nil || *p.InvoiceEnabled)
 }
 
+// AllowsChatGPTBilling 返回商品是否允许展示 ChatGPT 官方账单报销凭证入口（默认开启）。
+func (p *Product) AllowsChatGPTBilling() bool {
+	return p != nil && (p.ChatGPTBilling == nil || *p.ChatGPTBilling)
+}
+
 func (p *Product) AllowsInvoiceReissue() bool {
 	return p.AllowsInvoice() && p.InvoiceReissueEnabled
 }

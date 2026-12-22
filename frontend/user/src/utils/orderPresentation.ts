@@ -179,6 +179,22 @@ export function showChatGPTBilling(order: OrderDisplayData | null, item: OrderDi
   return tier === 'Go' || tier === 'Plus' || tier === 'Pro'
 }
 
+export function showCheckoutChatGPTBilling(
+  enabled: boolean | undefined,
+  item: { fulfillmentType?: string; skuCode?: string; skuSpecValues?: Record<string, unknown> } | undefined,
+  locale: string,
+) {
+  if (enabled !== true || !item) return false
+  const tier = rechargeTier({
+    fulfillment_type: item.fulfillmentType || '',
+    sku_snapshot: {
+      sku_code: item.skuCode || '',
+      spec_values: item.skuSpecValues,
+    },
+  }, locale)
+  return tier === 'Go' || tier === 'Plus' || tier === 'Pro'
+}
+
 // Identify the subscription from the purchased SKU, including older localized snapshots.
 export function rechargeTier(item: OrderDisplayItem | undefined, locale: string): HostedRechargeTier {
   if (!item?.sku_snapshot || !isSingleItemDirectType(item.fulfillment_type)) return ''

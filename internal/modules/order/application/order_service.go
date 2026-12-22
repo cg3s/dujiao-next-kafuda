@@ -380,6 +380,7 @@ type OrderPreview struct {
 	PromotionDiscountAmount  money.Amount       `json:"promotion_discount_amount"`
 	WholesaleDiscountAmount  money.Amount       `json:"wholesale_discount_amount"`
 	InvoiceAllowed           bool               `json:"invoice_allowed"`
+	ChatGPTBilling           bool               `json:"chatgpt_billing_enabled"`
 	InvoiceRequested         bool               `json:"invoice_requested"`
 	InvoiceFeeRatePercent    money.Amount       `json:"invoice_fee_rate_percent"`
 	InvoiceFeeAmount         money.Amount       `json:"invoice_fee_amount"`
@@ -536,6 +537,10 @@ func (s *OrderService) previewOrder(input orderCreateParams) (*OrderPreview, err
 			FulfillmentType:    item.FulfillmentType,
 		})
 	}
+	chatGPTBilling := len(result.Plans) == 1 &&
+		constants.IsDirectRechargeFulfillment(result.Plans[0].Item.FulfillmentType) &&
+		result.Plans[0].Product != nil &&
+		result.Plans[0].Product.AllowsChatGPTBilling()
 	return &OrderPreview{
 		GroupBuy:                 quote,
 		Currency:                 result.Currency,
@@ -546,6 +551,7 @@ func (s *OrderService) previewOrder(input orderCreateParams) (*OrderPreview, err
 		PromotionDiscountAmount:  money.FromDecimal(result.PromotionDiscountAmount),
 		WholesaleDiscountAmount:  money.FromDecimal(result.WholesaleDiscountAmount),
 		InvoiceAllowed:           invoice.Allowed,
+		ChatGPTBilling:           chatGPTBilling,
 		InvoiceRequested:         invoice.Requested,
 		InvoiceFeeRatePercent:    money.FromDecimal(invoice.RatePercent),
 		InvoiceFeeAmount:         money.FromDecimal(invoice.FeeAmount),

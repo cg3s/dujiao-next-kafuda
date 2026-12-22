@@ -1,6 +1,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useInvoiceForm } from './useInvoiceForm'
+import { showCheckoutChatGPTBilling } from '../utils/orderPresentation'
 import { useI18n } from 'vue-i18n'
 import { cartCheckoutItems, cartIdentity as cartItemKey, useCartStore, type CartItem } from '../stores/cart'
 import { useBuyNowStore } from '../stores/buyNow'
@@ -119,11 +120,29 @@ export function useCheckout() {
   // The invoice covers the entire order. Use product snapshots until the current
   // selection has a server verdict, including when an old cart is re-opened.
   const previewInvoiceAllowed = ref<boolean>()
+  const previewChatGPTBilling = ref<boolean>()
   watch(
-    () => cartItems.value.map(item => [item.productId, item.invoiceEnabled]),
-    () => { previewInvoiceAllowed.value = undefined },
+    () => cartItems.value.map(item => [item.productId, item.skuId, item.invoiceEnabled, item.chatgptBillingEnabled]),
+    () => {
+      previewInvoiceAllowed.value = undefined
+      previewChatGPTBilling.value = undefined
+    },
     { flush: 'sync' },
   )
+  const showChatGPTBilling = computed(() => {
+    if (cartItems.value.length !== 1) return false
+    const item = cartItems.value[0]
+    const enabled = previewChatGPTBilling.value ?? item?.chatgptBillingEnabled
+    const previewItem = preview.value?.items?.[0]
+    const candidate = previewItem
+      ? {
+          fulfillmentType: previewItem.fulfillment_type || item?.fulfillmentType,
+          skuCode: previewItem.sku_snapshot?.sku_code || item?.skuCode,
+          skuSpecValues: previewItem.sku_snapshot?.spec_values || item?.skuSpecValues,
+        }
+      : item
+    return showCheckoutChatGPTBilling(enabled, candidate, appStore.locale)
+  })
   const invoiceEnabled = computed(() => invoiceConfig.value.enabled && cartItems.value.length > 0
     && (previewInvoiceAllowed.value ?? cartItems.value.every(item => item.invoiceEnabled !== false)))
   const showInvoiceSplitHint = computed(() => invoiceConfig.value.enabled && !invoiceEnabled.value
@@ -941,6 +960,7 @@ export function useCheckout() {
         throw new Error(t('checkout.previewFailed'))
       }
       previewInvoiceAllowed.value = typeof result?.invoice_allowed === 'boolean' ? result.invoice_allowed : undefined
+      previewChatGPTBilling.value = typeof result?.chatgpt_billing_enabled === 'boolean' ? result.chatgpt_billing_enabled : undefined
       if (!isCurrentRequest()) return false
       preview.value = result
       setGroupQuote(result?.group_buy)
@@ -1442,6 +1462,7 @@ export function useCheckout() {
     // invoice
     invoiceEnabled,
     showInvoiceSplitHint,
+    showChatGPTBilling,
     invoiceForm,
     ...invoiceForm,
     invoiceRatePercent,

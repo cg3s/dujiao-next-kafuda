@@ -636,7 +636,7 @@ func TestProductInvoiceSwitchRoundTrip(t *testing.T) {
 			got.Data.ID == 0 || got.Data.InvoiceEnabled == nil || *got.Data.InvoiceEnabled != allowed {
 			t.Fatalf("%s %s expected invoice_enabled=%t, got %s", method, path, allowed, w.Body.String())
 		}
-		if strings.HasPrefix(path, "/admin/") && (got.Data.ChatGPTBilling == nil || *got.Data.ChatGPTBilling != billing) {
+		if got.Data.ChatGPTBilling == nil || *got.Data.ChatGPTBilling != billing {
 			t.Fatalf("%s %s expected chatgpt_billing_enabled=%t, got %s", method, path, billing, w.Body.String())
 		}
 		return got.Data.ID

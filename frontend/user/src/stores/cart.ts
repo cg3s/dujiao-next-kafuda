@@ -41,6 +41,7 @@ export interface CartItem {
     purchaseType?: string
     fulfillmentType?: string
     invoiceEnabled?: boolean
+    chatgptBillingEnabled?: boolean
     manualFormSchema?: any
     paymentChannelIds?: number[]
 }
@@ -119,6 +120,7 @@ const loadCartItems = (): CartItem[] => {
                     productId: Math.trunc(productId),
                     skuId: normalizeSkuId(row.skuId),
                     invoiceEnabled: (row.invoiceEnabled ?? row.invoice_enabled) !== false,
+                    chatgptBillingEnabled: normalizeOptionalBoolean(row.chatgptBillingEnabled ?? row.chatgpt_billing_enabled),
                     skuManualStockTotal: normalizeOptionalStockNumber(row.skuManualStockTotal ?? row.sku_manual_stock_total, true),
                     skuManualStockLocked: normalizeOptionalStockNumber(row.skuManualStockLocked ?? row.sku_manual_stock_locked),
                     skuManualStockSold: normalizeOptionalStockNumber(row.skuManualStockSold ?? row.sku_manual_stock_sold),
@@ -210,6 +212,7 @@ export const useCartStore = defineStore('cart', () => {
             existing.purchaseType = normalizedItem.purchaseType
             existing.fulfillmentType = normalizedItem.fulfillmentType
             existing.invoiceEnabled = normalizedItem.invoiceEnabled
+            existing.chatgptBillingEnabled = normalizedItem.chatgptBillingEnabled
             existing.manualFormSchema = normalizedItem.manualFormSchema
             existing.skuId = normalizedItem.skuId
             existing.skuCode = normalizedItem.skuCode
