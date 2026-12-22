@@ -240,15 +240,18 @@ func TestTieredCampaignUsesGroupProfitAndSettlesOnce(t *testing.T) {
 	// affordable at five seats, but would fail a per-order leader check.
 	const price, cost = 661, 609
 	for _, tc := range []struct {
-		name    string
-		joined  uint
-		refund  bool
-		rewards []int64
-		spent   int64
+		name     string
+		joined   uint
+		refund   bool
+		fourTier bool
+		rewards  []int64
+		spent    int64
 	}{
-		{"pair_at_expiry", 2, false, []int64{40, 12}, 5200},
-		{"full", 5, false, []int64{60, 20, 20, 20, 20}, 14000},
-		{"refund_drops_to_three_person_tier", 5, true, []int64{40, 20, 20, 20}, 10000},
+		{"pair_at_expiry", 2, false, false, []int64{40, 12}, 5200},
+		{"full", 5, false, false, []int64{60, 20, 20, 20, 20}, 14000},
+		{"refund_drops_to_three_person_tier", 5, true, false, []int64{40, 20, 20, 20}, 10000},
+		{"four_at_expiry", 4, false, true, []int64{53, 19, 19, 19}, 11000},
+		{"refund_drops_to_four_person_tier", 5, true, true, []int64{53, 19, 19, 19}, 11000},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m, db, now := ready(t)
@@ -274,9 +277,12 @@ func TestTieredCampaignUsesGroupProfitAndSettlesOnce(t *testing.T) {
 				Tiers: []d.Tier{
 					{Size: 2, Leader: "40", Member: "12"},
 					{Size: 3, Leader: "40", Member: "20"},
-					{Size: 5, Leader: "60", Member: "20"},
 				},
 			}
+			if tc.fourTier {
+				rules.Tiers = append(rules.Tiers, d.Tier{Size: 4, Leader: "53", Member: "19"})
+			}
+			rules.Tiers = append(rules.Tiers, d.Tier{Size: 5, Leader: "60", Member: "20"})
 			call(app.Command{Op: "save", Admin: 11}, app.Form{
 				Rules: rules, StartsAt: now.Add(-4 * time.Hour), EndsAt: now.Add(72 * time.Hour), Budget: "140", Reason: "tiered",
 			})

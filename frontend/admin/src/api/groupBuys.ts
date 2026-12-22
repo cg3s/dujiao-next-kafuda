@@ -3,8 +3,9 @@ import { api } from './client'
 export const languages = ['zh-CN', 'zh-TW', 'en-US'] as const
 type Copy = Record<typeof languages[number], string>
 export type CollectionMode = 'merchant' | 'platform_collect'
+export const optionalTierSizes = [3, 4, 5] as const
 export interface Tier {
-  size: 2 | 3 | 5
+  size: 2 | typeof optionalTierSizes[number]
   leader_reward: string
   member_reward: string
 }

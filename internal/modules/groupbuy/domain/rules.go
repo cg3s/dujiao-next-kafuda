@@ -58,12 +58,12 @@ func (r Rules) ValidPricing() bool {
 			return false
 		}
 	}
-	if len(r.Tiers) > 3 || Fen(r.Leader) <= 0 || Fen(r.Member) <= 0 {
+	if len(r.Tiers) > 4 || Fen(r.Leader) <= 0 || Fen(r.Member) <= 0 {
 		return false
 	}
 	prev := 0
 	for i, t := range r.Tiers {
-		if !slices.Contains([]int{2, 3, 5}, t.Size) || t.Size <= prev || Fen(t.Leader) <= 0 || Fen(t.Member) <= 0 || i == 0 && t.Size != 2 {
+		if t.Size < 2 || t.Size > 5 || t.Size <= prev || Fen(t.Leader) <= 0 || Fen(t.Member) <= 0 || i == 0 && t.Size != 2 {
 			return false
 		}
 		prev = t.Size

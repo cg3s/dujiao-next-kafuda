@@ -100,6 +100,22 @@ it('reuses the request key only for a retry of the same unconfirmed change', asy
   expect(keys[2]).not.toBe(keys[1])
 })
 
+it('preserves a four-person cap and reserves the highest payout even if five pays less', () => {
+  const row = editCampaign(campaign())
+  row.tiers = [{ size: 4, leader_reward: '55.00', member_reward: '17.50' }]
+  const four = campaignPayload(row)
+  expect(four.tiers.map(tier => tier.size)).toEqual([2, 4])
+  expect(commitments(row).reserve).toBe(10750)
+  expect(editCampaign({ ...campaign(), ...four }).tiers).toEqual(row.tiers)
+  row.tiers.push({ size: 5, leader_reward: '20.00', member_reward: '10.00' })
+  row.budget = '107.49'
+  expect(validateCampaign(row)).toBe('invalidBudget')
+  row.budget = '107.50'
+  expect(validateCampaign(row)).toBe('')
+  row.tiers[0]!.member_reward = '0'
+  expect(validateCampaign(row)).toBe('invalidMoney')
+})
+
 it('preserves zero rollout and rejects malformed pilot lists instead of reopening the campaign to everyone', () => {
   const draft = editCampaign(campaign())
   expect(campaignPayload(draft)).toMatchObject({ rollout_percent: 100, pilot_user_ids: [] })
@@ -223,6 +239,42 @@ it('previews every group size before saving and updates the shortfall as rewards
   expect(api.post.mock.calls[1]?.[1].rules).toMatchObject({ profit_floor: '25', budget: '' })
   expect(byText('保存草稿')!.disabled).toBe(true)
   expect(api.put).not.toHaveBeenCalled()
+})
+
+it('inserts an independent four-person tier between three and five and restores fallback hints on removal', async () => {
+  hasPermission.mockImplementation(key => key.includes('/group-buys/campaigns'))
+  const row = campaign()
+  row.tiers = [
+    { size: 2, leader_reward: row.leader_reward, member_reward: row.member_reward },
+    { size: 3, leader_reward: '40', member_reward: '15' },
+    { size: 5, leader_reward: '70', member_reward: '20' },
+  ]
+  api.get.mockResolvedValueOnce(ok({ items: [row], total: 1 })).mockResolvedValueOnce(ok(row))
+  api.post.mockResolvedValue(ok({ items: [], max_groups: 0 }))
+  await mount()
+  byText('编辑活动')!.click()
+  await flush()
+  const toggle = async (size: number) => {
+    host.querySelector<HTMLButtonElement>(`[aria-label="${size} 人档"]`)!.click()
+    await nextTick()
+  }
+  expect(host.textContent).toContain('4 人按 3 人档发奖')
+  await toggle(4)
+  expect(host.textContent).not.toContain('4 人按 3 人档发奖')
+  expect(host.querySelector<HTMLInputElement>('input[name=leader_reward_4]')!.value).toBe('40')
+  expect(host.querySelector<HTMLInputElement>('input[name=member_reward_4]')!.value).toBe('15')
+  setMoney('leader_reward_4', '55')
+  setMoney('member_reward_4', '17.50')
+  await vi.waitFor(() => expect(api.post.mock.lastCall?.[1].rules?.tiers).toEqual([
+    row.tiers[0], row.tiers[1], { size: 4, leader_reward: '55', member_reward: '17.50' }, row.tiers[2],
+  ]))
+  await toggle(3)
+  expect(host.textContent).toContain('3 人按 2 人档发奖')
+  await toggle(4)
+  expect(host.querySelector('input[name=leader_reward_4]')).toBeNull()
+  expect(host.textContent).toContain('3、4 人按 2 人档发奖')
+  await toggle(5)
+  expect(host.textContent).not.toContain('按 2 人档发奖')
 })
 
 it.each(['active', 'paused'])('edits a %s campaign in place and resubmits the checked draft for approval', async status => {

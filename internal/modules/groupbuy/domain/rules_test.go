@@ -39,6 +39,47 @@ func TestTierCeilingAndRefund(t *testing.T) {
 	}
 }
 
+func TestFourPersonTierPricing(t *testing.T) {
+	pair := Tier{2, "20", "10"}
+	three := Tier{3, "40", "15"}
+	four := Tier{4, "55", "17.50"}
+	five := Tier{5, "70", "20"}
+	r := Rules{ProductID: 1, SKUs: []uint{1}, Mode: "merchant", Profit: "20", Leader: pair.Leader, Member: pair.Member}
+
+	r.Tiers = []Tier{pair, three, four, five}
+	require.True(t, r.ValidPricing())
+	require.Equal(t, 5, r.Size())
+	leader, member := r.Rewards(4)
+	require.Equal(t, int64(5500), leader)
+	require.Equal(t, int64(1750), member)
+	require.Equal(t, int64(10750), r.TotalReward(4))
+	require.Equal(t, int64(18750), r.RequiredMargin(4))
+	require.Equal(t, int64(3750), r.MemberMinimum(5000, []int64{5000, 5000}))
+	require.Equal(t, int64(15000), r.TotalReward(5))
+
+	// A refund can leave a more expensive four-person group than a full one.
+	r.Tiers[2] = Tier{4, "100", "20"}
+	_, _, reserve := r.Exposure()
+	require.Equal(t, int64(16000), reserve)
+
+	r.Tiers = []Tier{pair, four}
+	require.True(t, r.ValidPricing())
+	require.Equal(t, 4, r.Size())
+	require.Equal(t, int64(4000), r.TotalReward(3))
+	require.Equal(t, int64(10750), r.TotalReward(4))
+	r.Tiers = []Tier{pair, three, five}
+	require.True(t, r.ValidPricing())
+	require.Equal(t, int64(8500), r.TotalReward(4))
+
+	for _, tiers := range [][]Tier{
+		{four}, {pair, four, four}, {pair, four, three}, {pair, {6, "1", "1"}},
+		{pair, {4, "0", "1"}}, {pair, {4, "1", "0"}},
+	} {
+		r.Tiers = tiers
+		require.False(t, r.ValidPricing(), "tiers: %v", tiers)
+	}
+}
+
 func TestGroupMinimumProtectsRefundsAndRequiresPositiveProfit(t *testing.T) {
 	r := Rules{Profit: "20", Tiers: []Tier{{2, "40", "12"}, {3, "40", "20"}, {5, "60", "20"}}}
 	require.Equal(t, int64(4000), r.MemberMinimum(5200, nil))

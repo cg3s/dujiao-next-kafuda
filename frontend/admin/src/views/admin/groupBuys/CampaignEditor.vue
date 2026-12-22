@@ -3,7 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
 import type { AdminProduct } from '@/api/types'
-import { languages, type Campaign, type Preview } from '@/api/groupBuys'
+import { languages, optionalTierSizes, type Campaign, type Preview } from '@/api/groupBuys'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
@@ -75,11 +75,20 @@ async function select(id: number) {
     loading.value = false
   }
 }
-function setTier(size: 3 | 5, checked: boolean) {
+const enabledTiers = computed(() => new Set(form.value.tiers.map(tier => tier.size)))
+const tierHint = computed(() => {
+  const sizes = enabledTiers.value
+  if (sizes.has(4)) return sizes.has(3) ? '' : t('groupBuys.threeUsesTwo')
+  if (sizes.has(5)) return t(sizes.has(3) ? 'groupBuys.fourUsesThree' : 'groupBuys.middleUsesTwo')
+  return ''
+})
+function setTier(size: typeof optionalTierSizes[number], checked: boolean) {
   const f = form.value
   f.tiers = f.tiers.filter(tier => tier.size !== size)
   if (checked) {
-    f.tiers.push({ size, leader_reward: f.leader_reward, member_reward: f.member_reward })
+    // Enabling a missing tier starts with the payout already effective at this size.
+    const previous = f.tiers.filter(tier => tier.size < size).pop() ?? f
+    f.tiers.push({ size, leader_reward: previous.leader_reward, member_reward: previous.member_reward })
     f.tiers.sort((a, b) => a.size - b.size)
   }
 }
@@ -199,14 +208,12 @@ onMounted(async () => {
         </label>
       </div>
       <div class="flex flex-wrap items-center gap-4">
-        <label v-for="size in ([3, 5] as const)" :key="size" class="flex items-center gap-2">
-          <Switch :model-value="form.tiers.some(tier => tier.size === size)" :disabled="!editable"
+        <label v-for="size in optionalTierSizes" :key="size" class="flex items-center gap-2">
+          <Switch :model-value="enabledTiers.has(size)" :disabled="!editable"
             :aria-label="t('groupBuys.tier', { n: size })" @update:model-value="setTier(size, $event)" />
           {{ t('groupBuys.tier', { n: size }) }}
         </label>
-        <span v-if="form.tiers.some(tier => tier.size === 5)" class="text-xs text-muted-foreground">
-          {{ t(form.tiers.some(tier => tier.size === 3) ? 'groupBuys.fourUsesThree' : 'groupBuys.middleUsesTwo') }}
-        </span>
+        <span v-if="tierHint" class="text-xs text-muted-foreground">{{ tierHint }}</span>
       </div>
       <div v-for="tier in form.tiers" :key="tier.size" class="grid grid-cols-2 gap-3">
         <label v-for="key in rewardFields" :key="key" class="grid gap-1.5">
