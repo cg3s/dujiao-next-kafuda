@@ -347,7 +347,7 @@ it.each(['active', 'paused'])('edits a %s campaign in place and resubmits the ch
   expect(byText('提交预算审批')).toBeUndefined()
   byText('保存草稿')!.click()
   await flush()
-  expect(document.querySelector('[role=dialog]')!.textContent).toContain('已有拼单继续按原规则处理')
+  expect(document.querySelector('[role=dialog]')!.textContent).toContain('已有拼团继续按原规则处理')
   expect(api.put).not.toHaveBeenCalled()
   await confirmChange('revise budget')
   expect(api.put).toHaveBeenCalledWith('/admin/group-buys/campaigns/9',

@@ -84,7 +84,7 @@ watch([orders, canReactivate, eligibilityRefresh], async ([rows, allowed], _, on
     const { items } = await groupBuys.list<OrderReactivation>('reactivations', { order_ids: rows.map(row => row.id).join(',') })
     if (!stale) candidates.value = new Map(items.map(item => [item.order_id, item]))
   } catch {
-    // 拼单资格单独加载。查询失败时保留正常的订单列表和操作。
+    // 拼团资格单独加载。查询失败时保留正常的订单列表和操作。
   }
 })
 
