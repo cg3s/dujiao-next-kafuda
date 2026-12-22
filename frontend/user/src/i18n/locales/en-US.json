@@ -3385,6 +3385,10 @@
   },
   "lottery": {
     "navLabel": "Lucky Draw",
+    "poster": "Event poster",
+    "posterHint": "Press and hold the image or save it to share. The QR code opens the public draw page. Your personal records stay private.",
+    "posterScan": "Scan to enter",
+    "posterNote": "See the draw page for rules and prize availability.",
     "ticket": {
       "remaining": "{count} draw left | {count} draws left",
       "guest": "Sign in to play",

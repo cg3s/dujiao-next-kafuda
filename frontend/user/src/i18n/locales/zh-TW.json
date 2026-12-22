@@ -3385,6 +3385,10 @@
   },
   "lottery": {
     "navLabel": "幸運抽獎",
+    "poster": "活動海報",
+    "posterHint": "長按圖片或點選「儲存海報」即可分享。掃碼直達抽獎頁，海報不含個人紀錄。",
+    "posterScan": "掃碼參與抽獎",
+    "posterNote": "活動規則與獎品庫存以頁面為準",
     "ticket": {
       "remaining": "還可抽 {count} 次",
       "guest": "登入後參與",

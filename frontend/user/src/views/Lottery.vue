@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { isMemberView } from '../utils/memberView'
 import TicketServiceAction from '@/components/ticket/TicketServiceAction.vue'
+import PromotionPosterDialog from '@/components/PromotionPosterDialog.vue'
+import { lotteryGrid, lotteryPromotion } from '@/utils/lotteryPromotion'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
@@ -52,9 +54,6 @@ function goBack() {
   else void router.replace('/')
 }
 
-// Clockwise mapping of the 9-grid cells (center cell is null).
-const GRID_LAYOUT: Array<number | null> = [0, 1, 2, 7, null, 3, 6, 5, 4]
-
 const loading = ref(true)
 const campaign = ref<LotteryPublicCampaign | LotteryUserCampaign | null>(null)
 const remainingChances = ref(0)
@@ -79,6 +78,22 @@ const localized = (map?: Record<string, string> | null) => {
   const cur = String(locale.value || appStore.locale || 'zh-CN')
   return map[cur] || map['zh-CN'] || map['zh-TW'] || map['en-US'] || Object.values(map).find(Boolean) || ''
 }
+
+const poster = computed(() => {
+  if (!campaign.value || isMemberView() || appStore.isResellerTenant || typeof window === 'undefined') return
+  const data = lotteryPromotion(campaign.value, window.location.origin, String(appStore.config?.brand?.site_name || ''), localized, t)
+  return {
+    label: t('lottery.poster'),
+    hint: t('lottery.posterHint'),
+    filename: 'lottery-' + campaign.value.id + '.png',
+    title: data.title,
+    url: data.url,
+    generate: async () => {
+      const { lotteryPoster } = await import('@/utils/lotteryPoster')
+      return lotteryPoster(data, prizeArt)
+    },
+  }
+})
 
 const prizeBySlot = computed(() => {
   const map = new Map<number, LotteryPrizePublic>()
@@ -338,9 +353,13 @@ onBeforeUnmount(() => {
           <button type="button" class="inline-flex min-h-11 items-center gap-1 pr-3" @click="goBack">
             <ChevronLeft class="size-4" aria-hidden="true" />{{ t('lottery.ticket.back') }}
           </button>
-          <button type="button" class="min-h-11 pl-3" aria-haspopup="dialog" @click="rulesDialog?.showModal()">
-            {{ t('lottery.rulesTitle') }}
-          </button>
+          <div class="flex items-center gap-4">
+            <PromotionPosterDialog v-if="poster" v-bind="poster" :disabled="spinning"
+              class="inline-flex min-h-11 items-center gap-1.5 font-semibold text-[var(--sp-accent)] disabled:opacity-50" />
+            <button type="button" class="min-h-11" aria-haspopup="dialog" @click="rulesDialog?.showModal()">
+              {{ t('lottery.rulesTitle') }}
+            </button>
+          </div>
         </div>
         <div class="flex items-center justify-between gap-2 px-1">
           <div class="min-w-0 space-y-1 wrap-anywhere">
@@ -361,10 +380,14 @@ onBeforeUnmount(() => {
 
         <div class="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
           <div class="space-y-2">
-            <span class="inline-flex items-center gap-1.5 rounded-full border border-primary/25 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
-              <Sparkles class="h-3.5 w-3.5" />
-              {{ t('lottery.badge') }}
-            </span>
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <span class="inline-flex items-center gap-1.5 rounded-full border border-primary/25 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
+                <Sparkles class="h-3.5 w-3.5" />
+                {{ t('lottery.badge') }}
+              </span>
+              <PromotionPosterDialog v-if="poster" v-bind="poster" :disabled="spinning"
+                class="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-primary hover:underline disabled:opacity-50" />
+            </div>
             <h1 class="text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">
               {{ localized(campaign.title) }}
             </h1>
@@ -425,7 +448,7 @@ onBeforeUnmount(() => {
         <div class="lg:col-span-7">
           <div :class="mobileSpotlight ? 'sp-lucky-board' : 'rounded-3xl border-2 border-primary/25 bg-gradient-to-br from-primary/10 via-card to-amber-500/10 p-3.5 sm:p-5 shadow-md'">
             <div class="grid grid-cols-3 gap-2.5 sm:gap-3.5">
-              <template v-for="(slotIndex, cellIdx) in GRID_LAYOUT" :key="cellIdx">
+              <template v-for="(slotIndex, cellIdx) in lotteryGrid" :key="cellIdx">
                 <!-- Center Spin Trigger -->
                 <button
                   v-if="slotIndex === null"
