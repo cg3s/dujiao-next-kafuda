@@ -38,9 +38,9 @@ export const groupBuyAPI = {
     data<GroupList>(api.get('/public/group-buys/groups', { ...options, params })),
   resolve: (selection: Selection, select = false) =>
     data<Group>(api.post('/public/group-buys/resolve', { ...selection, select }, write())),
-  accept: (id: string, selection: Selection = {}) =>
+  accept: (id: string, selection: Selection = {}, ruleVersion?: number) =>
     data<{ intent: string; offer: Offer; affiliate_code?: string }>(userApi.post(path + '/accept', {
-      id, token: selection.token, public: selection.id === id,
+      id, token: selection.token, public: selection.id === id, rule_version: ruleVersion,
       visitor_key: getAffiliateVisitorKey(), affiliate_code: getAffiliateCode(),
     }, write())),
   eligibility: (order_no: string) =>

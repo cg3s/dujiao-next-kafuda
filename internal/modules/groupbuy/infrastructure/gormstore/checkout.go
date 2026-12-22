@@ -206,7 +206,7 @@ func (s *Store) Reserve(raw any, p cp.Pricing, order, child uint) error {
 	if e := tx.Table("orders").Where("id=? AND user_id=?", order, p.UserID).Pluck("order_no", &m.OrderNo).Error; e != nil || m.OrderNo == "" {
 		return cp.ErrRequote
 	}
-	if r := tx.Model(&d.Intent{}).Where("id=? AND order_id=0 AND user_id=?", p.Intent, p.UserID).Update("order_id", order); r.Error != nil || r.RowsAffected != 1 {
+	if r := tx.Model(&d.Intent{}).Where("id=? AND order_id=0 AND user_id=? AND accepted_at IS NOT NULL", p.Intent, p.UserID).Update("order_id", order); r.Error != nil || r.RowsAffected != 1 {
 		return cp.ErrRequote
 	}
 	if e := tx.Create(&m).Error; e != nil {

@@ -20,6 +20,7 @@ const props = defineProps<{
   busy?: boolean
   fetchDetail: (slug: string) => Promise<any>
 }>()
+const emit = defineEmits<{ selectSku: [id?: number] }>()
 const { t } = useI18n()
 const app = useAppStore()
 const auth = useUserAuthStore()
@@ -60,6 +61,7 @@ watch(() => props.offer.campaign_id, () => { picked.value = undefined })
 const selected = computed(() => choices.value.find(row => row.id === picked.value) || choices.value[0])
 watch(selected, row => {
   if (row) selectSkuById(row.id)
+  if (props.detail) emit('selectSku', row?.id)
 })
 const ready = computed(() => !!selected.value && selected.value.id === selectedSkuId.value
   && quantity.value === 1 && canPurchase.value && !isMemberView() && !app.isResellerTenant)

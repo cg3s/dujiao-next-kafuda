@@ -83,20 +83,39 @@ test('storefront purchase flows use the correct product selection and browser se
     }
   })
 
-  await t.test('team acceptance distinguishes explicit public selection, private invitation and auth return', async scenario => {
+  await t.test('each public team shows the eligibility and rewards for its own revision', async scenario => {
+    const { default: PlazaTeams } = await vite.ssrLoadModule('/src/components/groupBuy/PlazaTeams.vue')
+    scenario.mock.timers.enable({ apis: ['setInterval'] })
+    const group = { count: 1, size: 2, expires_at: new Date(Date.now() + 3600000).toISOString() }
+    const teams = [
+      { ...group, id: 'old', previous_rules: true, offer: { rule_version: 1, member_reward: '11' } },
+      { ...group, id: 'new', offer: { rule_version: 2, member_reward: '22', allow_existing_paid: true } },
+    ]
+    const props = { teams, detail: true, busy: false, loading: false, error: '', more: false }
+    const html = await renderToString(createSSRApp(PlazaTeams, props).use(createPinia()).use(i18n).use(createHead()))
+    const [old, current] = html.match(/<article\b[^>]*>[\s\S]*?<\/article>/g) ?? []
+    assert.ok(old?.includes(i18n.global.t('groupBuy.previousRules')))
+    assert.ok(old?.includes(i18n.global.t('groupBuy.publicNote')))
+    assert.ok(old?.includes(i18n.global.t('groupBuy.maxMember', { amount: '11' })))
+    assert.ok(!current?.includes(i18n.global.t('groupBuy.previousRules')))
+    assert.ok(current?.includes(i18n.global.t('groupBuy.paidNote')))
+    assert.ok(current?.includes(i18n.global.t('groupBuy.maxMember', { amount: '22' })))
+  })
+
+  await t.test('team acceptance sends the reviewed rules on public, private and login return requests', async scenario => {
     const { groupBuyAPI } = await vite.ssrLoadModule('/src/api/groupBuy.ts')
     const calls: Array<{ url: string; body: Record<string, unknown> }> = []
     scenario.mock.method(globalThis, 'fetch', async (input: string, opts: RequestInit) => {
       calls.push({ url: input, body: JSON.parse(String(opts.body)) })
       return Response.json({ status_code: 0, data: { intent: 'fixture' } })
     })
-    await groupBuyAPI.accept('team', { token: 'team.signature' })
-    await groupBuyAPI.accept('team', { id: 'team' })
-    await groupBuyAPI.accept('team')
-    assert.deepEqual(calls.map(({ body }) => [body.id, body.public, body.token]), [
-      ['team', false, 'team.signature'],
-      ['team', true, undefined],
-      ['team', false, undefined],
+    await groupBuyAPI.accept('team', { token: 'team.signature' }, 4)
+    await groupBuyAPI.accept('team', { id: 'team' }, 7)
+    await groupBuyAPI.accept('team', {}, 9)
+    assert.deepEqual(calls.map(({ body }) => [body.id, body.public, body.token, body.rule_version]), [
+      ['team', false, 'team.signature', 4],
+      ['team', true, undefined, 7],
+      ['team', false, undefined, 9],
     ])
     for (const call of calls) assert.ok(call.url.endsWith('/group-buys/accept'))
   })

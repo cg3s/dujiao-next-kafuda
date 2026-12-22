@@ -104,12 +104,17 @@ func (h *Handler) handle(op, scope string) gin.HandlerFunc {
 				key = "error.group_buy_existing_unpaid"
 			case errors.Is(e, d.ErrExistingPaid):
 				key = "error.group_buy_existing_paid"
+			case errors.Is(e, d.ErrReactivationBudget):
+				key = "error.group_buy_reactivation_budget"
 			case errors.Is(e, d.ErrEligibility):
 				if op == "preview" {
 					ginutil.RespondError(c, response.CodeForbidden, "error.forbidden", nil)
 					return
 				}
 				key = "error.group_buy_eligibility"
+				if op == "reactivate" {
+					key = "error.group_buy_reactivation"
+				}
 				if op == "submit" || op == "decide" || op == "status" {
 					key = "error.group_buy_pricing"
 				}
@@ -121,6 +126,9 @@ func (h *Handler) handle(op, scope string) gin.HandlerFunc {
 				key = "error.group_buy_verifying"
 			case errors.Is(e, d.ErrConflict):
 				key = "error.group_buy_conflict"
+				if op == "accept" {
+					key = "error.group_buy_requote"
+				}
 			}
 			ginutil.RespondError(c, response.CodeBadRequest, key, nil)
 			return
@@ -160,6 +168,8 @@ func (h *Handler) Admin(r gin.IRoutes) {
 	r.POST(base+"/approvals/:id/decide", h.handle("decide", "admin"))
 	r.GET(base+"/groups", h.handle("groups", "admin"))
 	r.GET(base+"/groups/:id", h.handle("details", "admin"))
+	r.GET(base+"/reactivations", h.handle("reactivations", "admin"))
+	r.POST(base+"/reactivations", h.handle("reactivate", "admin"))
 	r.POST(base+"/cases", h.handle("case", "admin"))
 	r.POST(base+"/cases/:id/resolve", h.handle("resolve.case", "admin"))
 	r.GET(base+"/reconciliation", h.handle("reconciliation", "admin"))

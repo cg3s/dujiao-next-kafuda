@@ -23,17 +23,31 @@ func offer(a d.Campaign) M {
 	}
 }
 
-// A revised campaign may already describe a different product. Invitations
-// keep the original offer, but only the current revision can be listed.
-func groupOffer(g d.Group, a d.Campaign) M {
-	if g.RuleVersion != a.RuleVersion {
-		g.Rules.Public = false
+// A new revision may change the rewards or audience, but must still offer
+// every SKU a shopper can select from the original invitation.
+func compatiblePublicRules(r, current d.Rules) bool {
+	if !r.Public || !current.Public || r.ProductID != current.ProductID || r.Slug != current.Slug || r.Mode != current.Mode || len(r.SKUs) == 0 {
+		return false
 	}
+	for _, id := range r.SKUs {
+		if !slices.Contains(current.SKUs, id) {
+			return false
+		}
+	}
+	return true
+}
+
+func groupOffer(g d.Group, a d.Campaign) M {
+	g.Rules.Public = compatiblePublicRules(g.Rules, a.Rules)
 	return offer(d.Campaign{ID: g.CampaignID, RuleVersion: g.RuleVersion, EndsAt: g.CampaignEndsAt, Rules: g.Rules})
 }
 
-func publicGroup(g d.Group, a d.Campaign, flags d.Controls) bool {
-	return g.Public && flags.Public && g.RuleVersion == a.RuleVersion
+func canPublish(r d.Rules, a d.Campaign, flags d.Controls, now time.Time) bool {
+	return flags.Public && a.Available(flags, now) && (flags.Tiers || r.Size() == 2) && compatiblePublicRules(r, a.Rules)
+}
+
+func publicGroup(g d.Group, a d.Campaign, flags d.Controls, now time.Time) bool {
+	return g.Public && g.CanJoin(flags, now) && canPublish(g.Rules, a, flags, now)
 }
 
 func matches(c app.Command, r d.Rules) bool {
@@ -41,7 +55,9 @@ func matches(c app.Command, r d.Rules) bool {
 	return (p == 0 || r.ProductID == p) && (k == 0 || slices.Contains(r.SKUs, k))
 }
 func (s *Store) view(db *gorm.DB, c app.Command, g d.Group, a d.Campaign, flags d.Controls) (M, error) {
-	out := M{"id": g.ID, "role": "member", "count": g.Count, "size": g.Size, "expires_at": g.ExpiresAt, "confirm_at": g.ConfirmAt, "status": g.Status, "public": publicGroup(g, a, flags), "offer": groupOffer(g, a), "reward": g.Rules.Member, "server_time": c.Now}
+	out := M{"id": g.ID, "role": "member", "count": g.Count, "size": g.Size, "expires_at": g.ExpiresAt, "confirm_at": g.ConfirmAt, "status": g.Status,
+		"public": publicGroup(g, a, flags, c.Now), "previous_rules": g.RuleVersion != a.RuleVersion,
+		"offer": groupOffer(g, a), "reward": g.Rules.Member, "server_time": c.Now}
 	if c.User == 0 {
 		return out, nil
 	}
@@ -54,7 +70,7 @@ func (s *Store) view(db *gorm.DB, c app.Command, g d.Group, a d.Campaign, flags 
 		if e := db.Where("group_id=? AND user_id=?", g.ID, c.User).Order("created_at DESC").Take(&in).Error; e != nil {
 			return nil, d.ErrUnavailable
 		}
-		if !c.ReadOnly && in.AcceptedAt != nil && in.OrderID == 0 && g.CanJoin(flags, c.Now) {
+		if !c.ReadOnly && in.AcceptedAt != nil && in.OrderID == 0 && in.ExpiresAt.After(c.Now) && g.CanJoin(flags, c.Now) {
 			out["intent"] = in.ID
 		}
 	} else {
@@ -125,6 +141,9 @@ func (s *Store) buyer(db *gorm.DB, c app.Command) (app.Result, error) {
 	}
 	switch c.Op {
 	case "accept":
+		if c.Form.RuleVersion != 0 && c.Form.RuleVersion != g.RuleVersion {
+			return fail(d.ErrConflict)
+		}
 		if !g.CanJoin(flags, c.Now) || g.LeaderID == c.User {
 			return fail(d.ErrUnavailable)
 		}
@@ -132,8 +151,11 @@ func (s *Store) buyer(db *gorm.DB, c app.Command) (app.Result, error) {
 		if e != nil {
 			return fail(e)
 		}
-		if in.AcceptedAt == nil && in.Public {
-			if !publicGroup(g, a, flags) || in.ExistingUser && (!g.Rules.Public || !a.Available(flags, c.Now)) {
+		if in.AcceptedAt == nil && in.Public && !publicGroup(g, a, flags, c.Now) {
+			// An earlier plaza selection is not permission to join a private
+			// group. Accept a fresh signed invitation without reassigning its
+			// original public attribution to the leader.
+			if id, err := s.invitationID(c.Form.Token); err != nil || id != g.ID {
 				return fail(d.ErrUnavailable)
 			}
 		}
@@ -162,7 +184,7 @@ func (s *Store) buyer(db *gorm.DB, c app.Command) (app.Result, error) {
 		}
 		return ok(M{"id": g.ID, "intent": in.ID, "offer": groupOffer(g, a), "affiliate_code": code})
 	case "visibility":
-		if g.LeaderID != c.User || c.Form.Visible && (!flags.Public || !g.Rules.Public || g.RuleVersion != a.RuleVersion || !a.Available(flags, c.Now) || !g.Joinable(c.Now)) {
+		if g.LeaderID != c.User || c.Form.Visible && (!g.CanJoin(flags, c.Now) || !canPublish(g.Rules, a, flags, c.Now)) {
 			return fail(d.ErrEligibility)
 		}
 		if e := db.Model(&g).Update("public", c.Form.Visible).Error; e != nil {
@@ -173,9 +195,68 @@ func (s *Store) buyer(db *gorm.DB, c app.Command) (app.Result, error) {
 	return app.Result{Body: out}, e
 }
 
+// Groups in one campaign revision share an immutable offer. Count them by
+// snapshot, then walk only the ordered IDs needed to fill the requested page.
+// Neither the rule text nor an unbounded list of revisions becomes SQL input.
+func publicPage(q *gorm.DB, c app.Command, f d.Controls, campaigns map[uint]d.Campaign) ([]string, int64, error) {
+	type revision struct {
+		campaign uint
+		version  int
+	}
+	var snapshots []struct {
+		CampaignID  uint
+		RuleVersion int
+		Rules       d.Rules `gorm:"serializer:json"`
+		Total       int64
+	}
+	err := q.Session(&gorm.Session{}).Select("campaign_id, rule_version, rules, COUNT(*) AS total").
+		Group("campaign_id, rule_version, rules").Find(&snapshots).Error
+	if err != nil {
+		return nil, 0, err
+	}
+	var total int64
+	allowed := make(map[revision]bool)
+	for _, v := range snapshots {
+		if canPublish(v.Rules, campaigns[v.CampaignID], f, c.Now) && matches(c, v.Rules) {
+			allowed[revision{v.CampaignID, v.RuleVersion}] = true
+			total += v.Total
+		}
+	}
+	offset := (c.Page - 1) * c.Limit
+	if int64(offset) >= total {
+		return nil, total, nil
+	}
+	rows, err := q.Session(&gorm.Session{}).Select("id, campaign_id, rule_version").Order(publicOrder).Rows()
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+	ids := make([]string, 0, c.Limit)
+	for len(ids) < c.Limit && rows.Next() {
+		var id string
+		var key revision
+		if err := rows.Scan(&id, &key.campaign, &key.version); err != nil {
+			return nil, 0, err
+		}
+		if !allowed[key] {
+			continue
+		}
+		if offset > 0 {
+			offset--
+			continue
+		}
+		ids = append(ids, id)
+	}
+	return ids, total, rows.Err()
+}
+
+const publicOrder = "expires_at ASC, created_at ASC, id"
+
 func (s *Store) list(db *gorm.DB, c app.Command, f d.Controls) (app.Result, error) {
 	items := []M{}
 	q := db.Model(&d.Group{})
+	campaigns := make(map[uint]d.Campaign)
+	var total int64
 	if c.Op == "public" {
 		if raw, ok := c.Query["campaign_id"]; ok {
 			id, err := strconv.ParseUint(raw, 10, 32)
@@ -184,21 +265,32 @@ func (s *Store) list(db *gorm.DB, c app.Command, f d.Controls) (app.Result, erro
 			}
 			q = q.Where("campaign_id = ?", id)
 		}
-		if !f.Public || !f.Enabled || f.Frozen {
-			return ok(M{"items": items, "total": 0})
+		if !f.Public || !f.Enabled || !f.Payout || f.Frozen {
+			return ok(M{"items": items, "total": int64(0), "enabled": f.Enabled && f.Payout && !f.Frozen})
 		}
 		list, e := active(db, f, c.Now)
 		if e != nil {
 			return fail(e)
 		}
-		ids := []uint{}
 		for _, a := range list {
 			if matches(c, a.Rules) && a.Rules.Public {
-				ids = append(ids, a.ID)
+				campaigns[a.ID] = a
 			}
 		}
-		current := db.Model(&d.Campaign{}).Select("id, rule_version").Where("id IN ? AND status = ?", ids, "active")
-		q = q.Where("public=? AND (campaign_id, rule_version) IN (?) AND status=? AND count < size AND expires_at>?", true, current, "open", c.Now.Add(2*time.Minute)).Order("expires_at ASC, created_at ASC,id")
+		if len(campaigns) == 0 {
+			return ok(M{"items": items, "total": int64(0), "enabled": true})
+		}
+		current := db.Model(&d.Campaign{}).Select("id").Where("status = ?", "active")
+		q = q.Where("public=? AND campaign_id IN (?) AND status=? AND count < size AND expires_at>?", true, current, "open", c.Now.Add(2*time.Minute))
+		var ids []string
+		ids, total, e = publicPage(q, c, f, campaigns)
+		if e != nil {
+			return fail(e)
+		}
+		if len(ids) == 0 {
+			return ok(M{"items": items, "total": total, "enabled": true})
+		}
+		q = q.Where("id IN ?", ids).Order(publicOrder)
 	} else {
 		if c.User == 0 {
 			return fail(d.ErrEligibility)
@@ -212,19 +304,25 @@ func (s *Store) list(db *gorm.DB, c app.Command, f d.Controls) (app.Result, erro
 		} else if role == "member" {
 			q = q.Where("leader_id<>?", c.User)
 		}
+		if e := q.Count(&total).Error; e != nil {
+			return fail(e)
+		}
+		q = q.Offset((c.Page - 1) * c.Limit).Limit(c.Limit)
 	}
 	var list []d.Group
-	var total int64
-	if e := q.Count(&total).Error; e != nil {
-		return fail(e)
-	}
-	if e := q.Offset((c.Page - 1) * c.Limit).Limit(c.Limit).Find(&list).Error; e != nil {
+	if e := q.Find(&list).Error; e != nil {
 		return fail(e)
 	}
 	for _, g := range list {
-		var a d.Campaign
-		if e := db.First(&a, g.CampaignID).Error; e != nil {
-			return fail(e)
+		a, found := campaigns[g.CampaignID]
+		if c.Op == "public" && (!found || !publicGroup(g, a, f, c.Now) || !matches(c, g.Rules)) {
+			continue
+		}
+		if !found {
+			if e := db.First(&a, g.CampaignID).Error; e != nil {
+				return fail(e)
+			}
+			campaigns[g.CampaignID] = a
 		}
 		row, e := s.view(db, c, g, a, f)
 		if e != nil {
@@ -297,7 +395,7 @@ func (s *Store) resolve(db *gorm.DB, c app.Command, f d.Controls) (app.Result, e
 	}
 	var g d.Group
 	var a d.Campaign
-	if db.Where("id=?", c.ID).Take(&g).Error != nil || !g.CanJoin(f, c.Now) || db.First(&a, g.CampaignID).Error != nil || public && !publicGroup(g, a, f) {
+	if db.Where("id=?", c.ID).Take(&g).Error != nil || !g.CanJoin(f, c.Now) || db.First(&a, g.CampaignID).Error != nil || public && !publicGroup(g, a, f, c.Now) {
 		return fail(d.ErrUnavailable)
 	}
 	row, e := s.view(db, c, g, a, f)

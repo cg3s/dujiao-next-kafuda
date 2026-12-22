@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { useDebounceFn } from '@vueuse/core'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
+import { groupBuys, type Action, type OrderReactivation } from '@/api/groupBuys'
 import type { AdminOrder, AdminOrderItem } from '@/api/types'
 import IdCell from '@/components/IdCell.vue'
 import { Copy, ReceiptText } from 'lucide-vue-next'
@@ -25,6 +26,9 @@ import OrderDetailDialog from './components/OrderDetailDialog.vue'
 import OrderFulfillmentModal from './components/OrderFulfillmentModal.vue'
 import { adminUrl } from '@/utils/adminBase'
 import { useAdminAuthStore } from '@/stores/auth'
+import { groupBuyPermission } from '@/utils/groupBuyPermissions'
+import { memberAudience } from './groupBuys/campaign'
+import ConfirmChange from './groupBuys/ConfirmChange.vue'
 
 const auth = useAdminAuthStore()
 const deliveryPageUrl = (orderNo: string) => `/orders/${encodeURIComponent(orderNo)}?admin_assist=1`
@@ -65,6 +69,44 @@ const fulfillmentParentId = ref<number | null>(null)
 const route = useRoute()
 const { t, locale } = useI18n()
 const userDetailLink = (userId: number) => adminUrl(`/users/${userId}`)
+
+const canReactivate = computed(() => auth.hasPermission(groupBuyPermission('reactivations'))
+  && auth.hasPermission(groupBuyPermission('reactivations', 'POST')))
+const candidates = shallowRef(new Map<number, OrderReactivation>())
+const reactivation = ref<Action>()
+const eligibilityRefresh = ref(0)
+watch([orders, canReactivate, eligibilityRefresh], async ([rows, allowed], _, onCleanup) => {
+  candidates.value = new Map()
+  if (!allowed || !rows.length) return
+  let stale = false
+  onCleanup(() => { stale = true })
+  try {
+    const { items } = await groupBuys.list<OrderReactivation>('reactivations', { order_ids: rows.map(row => row.id).join(',') })
+    if (!stale) candidates.value = new Map(items.map(item => [item.order_id, item]))
+  } catch {
+    // 拼单资格单独加载。查询失败时保留正常的订单列表和操作。
+  }
+})
+
+function reactivate(order: AdminOrder) {
+  const item = candidates.value.get(order.id)
+  if (!canReactivate.value || !item) return
+  const { group_id, version, campaign_id, rule_version } = item
+  reactivation.value = {
+    path: 'reactivations',
+    title: t('groupBuys.reactivateTitle'),
+    body: { order_no: order.order_no, group_id, version, campaign_id, rule_version },
+    description: [
+      t('groupBuys.reactivateOrder', { order: order.order_no, name: item.name, group: group_id }),
+      t('groupBuys.reactivateRules', { previous: item.previous_rule_version, current: rule_version, hours: item.invite_hours, size: item.size }),
+      t('groupBuys.reactivateReward', { leader: item.leader_reward, member: item.member_reward }),
+      t('groupBuys.reactivateBudget', { previous: item.previous_reserved, current: item.reserve_per_group }),
+      memberAudience(item, t),
+      t(item.public ? 'groupBuys.reactivatePublic' : 'groupBuys.reactivatePrivate'),
+      t('groupBuys.reactivateHint'),
+    ].join('\n'),
+  }
+}
 
 const itemSkuLabel = (item: AdminOrderItem & Record<string, unknown>) =>
   formatSkuDisplayLabel((item as any)?.sku_snapshot, locale.value)
@@ -484,6 +526,9 @@ watch(
                 <Button v-if="order.status === 'delivered'" size="xs" variant="outline" @click="markCompleted(order)">
                   {{ t('admin.orders.markCompleted') }}
                 </Button>
+                <Button v-if="candidates.has(order.id)" size="xs" variant="secondary" @click="reactivate(order)">
+                  {{ t('groupBuys.reactivate') }}
+                </Button>
                 <Button
                   v-if="order.order_no && auth.hasPermission('GET:/admin/order-delivery/:order_no')"
                   as-child
@@ -513,6 +558,9 @@ watch(
         @change-page-size="changePageSize"
       />
     </div>
+
+    <ConfirmChange v-if="canReactivate && reactivation" :action="reactivation"
+      @done="eligibilityRefresh++" @close="reactivation = undefined" />
 
     <OrderDetailDialog
       :model-value="showDetail"

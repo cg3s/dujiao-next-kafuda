@@ -12,19 +12,19 @@ import GroupRules from './GroupRules.vue'
 import PlazaShare from './PlazaShare.vue'
 import illustration from '@/assets/group-plaza.svg'
 
-const props = defineProps<{ offer?: Offer; privateOnly: boolean; joinOnly: boolean }>()
+const props = defineProps<{ offer?: Offer; campaignId?: number; privateOnly: boolean; joinOnly: boolean }>()
 const { t } = useI18n()
 const { getLocalizedText } = useLocalized()
 const leader = computed(() => props.offer && maxReward(props.offer, 'leader'))
 const member = computed(() => props.offer && maxReward(props.offer, 'member'))
-const compact = computed(() => !!props.offer && !props.privateOnly)
+const compact = computed(() => !!props.campaignId && !props.privateOnly)
 </script>
 
 <template>
   <header :class="compact ? '' : ['hero relative isolate flex items-center overflow-hidden rounded-[28px] px-5 py-7 text-white sm:p-9 lg:px-11', { mint: privateOnly }]">
     <div :class="compact ? 'flex flex-wrap items-center justify-between gap-x-5 gap-y-1' : 'relative z-10 w-full md:w-[62%]'">
-      <div v-if="offer && compact" class="min-w-0 flex-1 basis-72">
-        <h1 class="break-words text-xl font-bold sm:text-2xl">{{ getLocalizedText(offer.names) || offer.name }}</h1>
+      <div v-if="compact" class="min-w-0 flex-1 basis-72">
+        <h1 class="break-words text-xl font-bold sm:text-2xl">{{ offer ? getLocalizedText(offer.names) || offer.name : t('groupBuy.plaza') }}</h1>
         <p class="mt-1 text-sm leading-relaxed text-muted-foreground">{{ t('groupBuy.independent') }}</p>
       </div>
       <template v-else>
@@ -44,7 +44,7 @@ const compact = computed(() => !!props.offer && !props.privateOnly)
         </div>
       </template>
       <div class="flex flex-wrap items-center gap-x-5 gap-y-1" :class="{ 'mt-5': !compact }">
-        <PlazaShare :offer="offer" :variant="compact ? 'inline' : 'hero'" />
+        <PlazaShare :offer="offer" :campaign-id="campaignId" :variant="compact ? 'inline' : 'hero'" />
         <DialogRoot>
           <DialogTrigger type="button" class="inline-flex min-h-11 items-center gap-0.5 text-sm font-semibold hover:underline">
             {{ t('groupBuy.rules') }}<ChevronRight class="size-4" />

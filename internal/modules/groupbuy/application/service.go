@@ -76,12 +76,13 @@ func (s Service) Execute(c Command, raw []byte, write bool) (Result, error) {
 			dst = &c.Preference
 		case "accept", "resolve":
 			var in struct {
-				ID        string `json:"id"`
-				Token     string `json:"token"`
-				Select    bool   `json:"select"`
-				Public    bool   `json:"public"`
-				Visitor   string `json:"visitor_key"`
-				Affiliate string `json:"affiliate_code"`
+				ID          string `json:"id"`
+				Token       string `json:"token"`
+				Select      bool   `json:"select"`
+				Public      bool   `json:"public"`
+				Visitor     string `json:"visitor_key"`
+				Affiliate   string `json:"affiliate_code"`
+				RuleVersion int    `json:"rule_version"`
 			}
 			if json.Unmarshal(raw, &in) != nil {
 				return Result{}, d.ErrInvalid
@@ -92,6 +93,7 @@ func (s Service) Execute(c Command, raw []byte, write bool) (Result, error) {
 			c.Form.Visible = in.Public
 			c.Form.Visitor = in.Visitor
 			c.Form.Affiliate = in.Affiliate
+			c.Form.RuleVersion = in.RuleVersion
 			dst = nil
 		}
 		if dst != nil && json.Unmarshal(raw, dst) != nil {

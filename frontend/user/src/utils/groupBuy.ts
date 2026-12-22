@@ -44,6 +44,7 @@ export interface Group {
   share_token?: string
   offer: Offer
   public: boolean
+  previous_rules?: boolean
   reason?: string
   intent?: string
 }
@@ -98,6 +99,15 @@ export function parsePlazaId(value: unknown) {
 export function publicSeat(group: Group, now: number, campaign?: number) {
   return !!group.id && group.public && group.offer?.allow_public
     && (campaign === undefined || group.offer.campaign_id === campaign) && canJoin(group, now)
+}
+
+// A team can outlive its original offer. Only share a product picker and reward
+// estimate across teams when they are on the same campaign revision.
+export function campaignTeams(active: Offer | undefined, teams: Group[]) {
+  const offer = active ?? teams[0]?.offer
+  const mixed = teams.some(team => team.offer.rule_version !== offer?.rule_version
+    || team.offer.product_id !== offer?.product_id || (active && team.previous_rules))
+  return { offer: mixed ? active : offer, mixed }
 }
 
 export function rewardTiers(offer: Offer): Tier[] {

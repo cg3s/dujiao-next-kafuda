@@ -661,6 +661,222 @@ func TestCampaignRevisionPreservesInviteAndQuote(t *testing.T) {
 	require.Equal(t, int64(1000), a.Spent, "pay the original rewards while the revision is still a draft")
 }
 
+func orderReactivations(t *testing.T, m *Module, now time.Time) []gs.M {
+	t.Helper()
+	out, err := m.Store.Run(app.Command{Admin: 20, Op: "reactivations", Now: now, Query: map[string]string{"order_ids": "11,12,13,999"}})
+	require.NoError(t, err)
+	return out.Body.(gs.M)["items"].([]gs.M)
+}
+
+func TestReactivateSoloGroupUsesPublishedRulesOnce(t *testing.T) {
+	m, db, join := existingBuyerGroup(t, true, false)
+	_, err := m.Store.Run(app.Command{Op: "visibility", User: 1, ID: join.ID, Now: join.Now, Form: app.Form{Visible: true}})
+	require.NoError(t, err)
+	accepted, err := m.Store.Run(join)
+	require.NoError(t, err)
+	intent := accepted.Body.(gs.M)["intent"].(string)
+	p := cp.Pricing{Selection: cp.Selection{Intent: intent, ChannelID: 9}, ProductID: 7, SKUID: 8, UserID: 2, Total: yuan(128), Goods: yuan(128), Cost: yuan(110), Currency: "CNY", Mode: "agent_collect", FulfillmentType: constants.FulfillmentTypeKafudaGPT}
+	before, err := m.Store.Preview(p)
+	require.NoError(t, err)
+	var a d.Campaign
+	require.NoError(t, db.First(&a).Error)
+	f := app.Form{Version: a.Version, CampaignID: a.ID, Rules: a.Rules, StartsAt: a.StartsAt, EndsAt: a.EndsAt, Budget: "23", Reason: "change rewards", Approve: true, Status: "active"}
+	f.Name, f.Leader, f.Member, f.InviteHours, f.ExistingPaid = "Updated", "7", "6", 48, true
+	for _, op := range []string{"edit", "submit", "decide", "status"} {
+		require.Empty(t, orderReactivations(t, m, join.Now), "current, draft and unapproved rules cannot be used")
+		admin := uint(11)
+		if op == "decide" {
+			admin = 12
+		}
+		_, err := m.Store.Run(app.Command{Op: op, Admin: admin, ID: "1", Now: join.Now, Key: op, Digest: app.Hash(op), Form: f})
+		require.NoError(t, err)
+		f.Version++
+	}
+	rows := orderReactivations(t, m, join.Now)
+	require.Len(t, rows, 1)
+	row := rows[0]
+	require.Equal(t, uint(11), row["order_id"])
+	require.Equal(t, join.ID, row["group_id"])
+	require.Equal(t, "10.00", row["previous_reserved"])
+	require.Equal(t, "13.00", row["reserve_per_group"])
+	require.Equal(t, "7.00", row["leader_reward"])
+	require.Equal(t, true, row["allow_existing_paid"])
+	require.Equal(t, true, row["public"])
+	require.Equal(t, 1, row["previous_rule_version"])
+	require.Equal(t, 5, row["rule_version"])
+	payload := gs.M{"order_no": "TEST11", "group_id": join.ID, "campaign_id": 1, "version": row["version"], "rule_version": row["rule_version"], "reason": "customer request", "leader_reward": "999"}
+	raw, err := json.Marshal(payload)
+	require.NoError(t, err)
+	cmd := app.Command{Op: "reactivate", Admin: 20, Key: "restart-once"}
+	// Other groups could have consumed the remaining budget after preview.
+	require.NoError(t, db.Model(&a).Update("budget", 1299).Error)
+	_, err = m.Handler.Service.Execute(cmd, raw, true)
+	require.ErrorIs(t, err, d.ErrReactivationBudget)
+	require.Len(t, orderReactivations(t, m, join.Now), 1)
+	_, err = m.Store.Preview(p)
+	require.NoError(t, err)
+	require.NoError(t, db.Model(&a).Update("budget", 1300).Error)
+	out, err := m.Handler.Service.Execute(cmd, raw, true)
+	require.NoError(t, err)
+	replayed, err := m.Handler.Service.Execute(cmd, raw, true)
+	require.NoError(t, err)
+	require.Equal(t, out.Body, replayed.Body)
+	cmd.Key = "different-request"
+	_, err = m.Handler.Service.Execute(cmd, raw, true)
+	require.ErrorIs(t, err, d.ErrConflict)
+	require.Empty(t, orderReactivations(t, m, join.Now))
+	var g d.Group
+	require.NoError(t, db.First(&g).Error)
+	require.Equal(t, join.ID, g.ID)
+	require.True(t, g.Public)
+	require.Equal(t, 5, g.RuleVersion)
+	require.Equal(t, int64(1300), g.Reserved)
+	require.WithinDuration(t, time.Now().Add(48*time.Hour), g.ExpiresAt, 5*time.Second)
+	require.NoError(t, db.First(&a).Error)
+	require.Equal(t, g.Reserved, a.Reserved)
+	require.Zero(t, a.Spent)
+	var leader d.Member
+	require.NoError(t, db.First(&leader).Error)
+	require.Equal(t, int64(700), leader.Reward)
+	var events []d.Event
+	require.NoError(t, db.Where("action=?", "reactivate").Find(&events).Error)
+	require.Len(t, events, 1)
+	require.Equal(t, cmd.Admin, events[0].AdminID)
+	require.Contains(t, events[0].Reason, "customer request")
+	view, err := m.Store.Run(app.Command{Op: "resolve", Now: join.Now, Form: app.Form{Token: join.Form.Token}})
+	require.NoError(t, err)
+	require.Equal(t, "Updated", view.Body.(gs.M)["offer"].(gs.M)["name"])
+	_, err = m.Store.Preview(p)
+	require.ErrorIs(t, err, cp.ErrRequote)
+	accept := func(version int) error {
+		input, err := json.Marshal(gs.M{"id": join.ID, "token": join.Form.Token, "rule_version": version})
+		require.NoError(t, err)
+		_, err = m.Handler.Service.Execute(app.Command{Op: "accept", User: 2, Key: "reconfirm"}, input, true)
+		return err
+	}
+	require.ErrorIs(t, accept(1), d.ErrConflict)
+	require.NoError(t, accept(5))
+	after, err := m.Store.Preview(p)
+	require.NoError(t, err)
+	require.Equal(t, 5, after.RuleVersion)
+	p.Confirmed, p.QuoteID, p.IdempotencyKey = true, before.QuoteID, "order"
+	order(t, db, 13, 2, join.Now)
+	require.NoError(t, db.Model(&o.Order{}).Where("id=13").Update("paid_at", nil).Error)
+	require.ErrorIs(t, db.Transaction(func(tx *gorm.DB) error { return m.Store.Reserve(tx, p, 13, 14) }), cp.ErrRequote)
+	p.QuoteID = after.QuoteID
+	require.NoError(t, db.Transaction(func(tx *gorm.DB) error { return m.Store.Reserve(tx, p, 13, 14) }))
+	require.NoError(t, db.Transaction(func(tx *gorm.DB) error { return m.Store.Dispatch(tx, 13, 2, join.Now) }))
+	require.NoError(t, db.Model(&o.Order{}).Where("id=13").Update("paid_at", join.Now).Error)
+	require.NoError(t, m.Store.Tick(join.Now.Add(2*time.Hour)))
+	require.NoError(t, db.First(&a).Error)
+	require.Zero(t, a.Reserved)
+	require.Equal(t, int64(1300), a.Spent)
+}
+
+func TestReactivateExpiredLeaderAfterOriginalOpeningWindow(t *testing.T) {
+	m, db, join := existingBuyerGroup(t, false, false)
+	now := join.Now.Add(25 * time.Hour)
+	require.NoError(t, m.Store.Tick(now))
+	rows := orderReactivations(t, m, now)
+	require.Len(t, rows, 1)
+	require.Equal(t, "0.00", rows[0]["previous_reserved"])
+	c := app.Command{Admin: 20, Op: "reactivate", Key: "expired", Digest: app.Hash("expired"), Now: now,
+		Form: app.Form{OrderNo: "TEST11", GroupID: join.ID, Version: rows[0]["version"].(int), CampaignID: 1, RuleVersion: 1, Reason: "retry"}}
+	_, err := m.Store.Run(c)
+	require.NoError(t, err)
+	var g d.Group
+	require.NoError(t, db.First(&g).Error)
+	require.Equal(t, "open", g.Status)
+	require.Equal(t, now.Add(24*time.Hour), g.ExpiresAt)
+	require.False(t, g.Public)
+	require.Equal(t, int64(1000), g.Reserved)
+	require.NoError(t, m.Store.Tick(now.Add(25*time.Hour)))
+	var a d.Campaign
+	require.NoError(t, db.First(&a).Error)
+	require.Zero(t, a.Reserved)
+	require.Zero(t, a.Spent)
+}
+
+func TestReactivateRechecksLeaderAndPreservesInvitationSource(t *testing.T) {
+	m, db, join := existingBuyerGroup(t, true, false)
+	_, err := m.Store.Run(app.Command{Op: "visibility", User: 1, ID: join.ID, Now: join.Now, Form: app.Form{Visible: true}})
+	require.NoError(t, err)
+	public := join
+	public.Form = app.Form{Visible: true}
+	accepted, err := m.Store.Run(public)
+	require.NoError(t, err)
+	var a d.Campaign
+	require.NoError(t, db.First(&a).Error)
+	a.RuleVersion, a.Rules.Public, a.Rules.Member = 2, false, "3"
+	require.NoError(t, db.Save(&a).Error)
+	rows := orderReactivations(t, m, join.Now)
+	require.Len(t, rows, 1)
+	require.Equal(t, false, rows[0]["public"])
+	now := join.Now.Add(2 * time.Minute)
+	require.NoError(t, m.Store.Tick(now))
+	cmd := app.Command{Admin: 20, Op: "reactivate", Key: "reopen", Digest: app.Hash("reopen"), Now: now,
+		Form: app.Form{OrderNo: "TEST11", GroupID: join.ID, Version: rows[0]["version"].(int), CampaignID: 1, RuleVersion: 2, Reason: "retry"}}
+	for _, change := range []func(*app.Command){
+		func(c *app.Command) { c.Admin = 0 },
+		func(c *app.Command) { c.Form.Reason = " " },
+		func(c *app.Command) { c.Form.OrderNo = "TEST12" },
+		func(c *app.Command) { c.Form.CampaignID++ },
+		func(c *app.Command) { c.Form.RuleVersion++ },
+	} {
+		bad := cmd
+		change(&bad)
+		_, err = m.Store.Run(bad)
+		require.Error(t, err)
+	}
+	require.NoError(t, db.Model(&o.Order{}).Where("id=12").Update("status", "refunded").Error)
+	_, err = m.Store.Run(cmd)
+	require.ErrorIs(t, err, d.ErrEligibility)
+	require.NoError(t, db.Model(&o.Order{}).Where("id=12").Update("status", "completed").Error)
+	require.NoError(t, db.Model(&d.Controls{}).Where("id=1").Update("frozen", true).Error)
+	require.Empty(t, orderReactivations(t, m, now))
+	_, err = m.Store.Run(cmd)
+	require.ErrorIs(t, err, d.ErrEligibility)
+	require.NoError(t, db.Model(&d.Controls{}).Where("id=1").Update("frozen", false).Error)
+	_, err = m.Store.Run(cmd)
+	require.NoError(t, err)
+	require.NoError(t, db.First(&a).Error)
+	require.Equal(t, int64(800), a.Reserved)
+	join.Key, join.Digest, join.Now = "retry", app.Hash("retry"), now
+	for _, token := range []string{"", join.Form.Token + "x"} {
+		bad := join
+		bad.Form.Token = token
+		_, err = m.Store.Run(bad)
+		require.ErrorIs(t, err, d.ErrUnavailable)
+	}
+	out, err := m.Store.Run(join)
+	require.NoError(t, err)
+	require.Equal(t, accepted.Body.(gs.M)["intent"], out.Body.(gs.M)["intent"])
+	var in d.Intent
+	require.NoError(t, db.Where("id=?", out.Body.(gs.M)["intent"]).Take(&in).Error)
+	require.True(t, in.Public)
+	require.Zero(t, in.ProfileID)
+}
+
+func TestReactivateRejectsOccupiedOrSettlingGroup(t *testing.T) {
+	m, db, now := ready(t)
+	reserve(t, m, db, now)
+	require.NoError(t, db.Model(&d.Campaign{}).Where("id=1").Update("rule_version", 5).Error)
+	var g d.Group
+	require.NoError(t, db.First(&g).Error)
+	c := app.Command{Admin: 20, Op: "reactivate", Key: "blocked", Digest: app.Hash("blocked"), Now: now,
+		Form: app.Form{OrderNo: "TEST11", GroupID: g.ID, Version: g.Version, CampaignID: 1, RuleVersion: 5, Reason: "retry"}}
+	for _, state := range []string{"open", "reserved", "payment_verifying", "awaiting_delivery", "confirming", "review", "rewarded", "void"} {
+		// A stale counter must never conceal an actual member.
+		require.NoError(t, db.Model(&g).Updates(map[string]any{"status": state, "count": 1}).Error)
+		require.Empty(t, orderReactivations(t, m, now))
+		_, err := m.Store.Run(c)
+		require.ErrorIs(t, err, d.ErrEligibility)
+	}
+	require.NoError(t, db.First(&g).Error)
+	require.Equal(t, 1, g.RuleVersion)
+	require.Equal(t, int64(1000), g.Reserved)
+}
+
 func TestClaimedGuestOrderUsesOriginalGroupBuyWindow(t *testing.T) {
 	m, db, now := ready(t)
 	invite(t, m, db, now)

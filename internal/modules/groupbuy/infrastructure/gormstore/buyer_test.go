@@ -88,3 +88,128 @@ func TestPublicCampaignOffersAndGroupFilter(t *testing.T) {
 		require.ErrorIs(t, err, d.ErrInvalid, id)
 	}
 }
+
+func TestPublicTeamsKeepTheirOfferAfterCampaignRevision(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	s := noticeStore(t, now)
+	s.Secret = "test"
+	db := s.DB
+	require.NoError(t, db.Save(&d.Controls{ID: 1, Enabled: true, Public: true, Payout: true}).Error)
+	r := d.Rules{Public: true, ProductID: 9, Slug: "pro", Mode: "merchant", SKUs: []uint{101, 102}, Member: "12"}
+	a := d.Campaign{ID: 1, Rules: r, RuleVersion: 3, Status: "active", StartsAt: now.Add(-time.Hour), EndsAt: now.Add(48 * time.Hour)}
+	require.NoError(t, db.Create(&a).Error)
+	var old d.Group
+	require.NoError(t, db.First(&old, "id=?", "g").Error)
+	old.CampaignID, old.RuleVersion, old.CampaignEndsAt, old.Public = a.ID, 2, now.Add(24*time.Hour), true
+	old.Rules = r
+	old.Rules.SKUs, old.Rules.Member, old.Rules.ExistingUnpaid = []uint{101}, "5", true
+	require.NoError(t, db.Save(&old).Error)
+	removed := old
+	removed.ID, removed.RuleVersion, removed.Rules.SKUs, removed.ExpiresAt = "removed", 1, []uint{101, 103}, now.Add(30*time.Minute)
+	require.NoError(t, db.Create(&removed).Error)
+	latest := old
+	latest.ID, latest.RuleVersion, latest.Rules, latest.ExpiresAt = "latest", a.RuleVersion, a.Rules, now.Add(2*time.Hour)
+	require.NoError(t, db.Create(&latest).Error)
+
+	page := func(sku string, number int, total int64) M {
+		t.Helper()
+		result, err := s.Run(app.Command{Op: "public", Now: now, Page: number, Limit: 1, Query: map[string]string{"campaign_id": "1", "sku_id": sku}})
+		require.NoError(t, err)
+		body := result.Body.(M)
+		require.Equal(t, total, body["total"])
+		rows := body["items"].([]M)
+		if total == 0 {
+			require.Empty(t, rows)
+			return nil
+		}
+		require.Len(t, rows, 1)
+		return rows[0]
+	}
+	// The earliest expiring team has a removed SKU and cannot take a page slot.
+	row := page("101", 1, 2)
+	require.Equal(t, old.ID, row["id"])
+	require.Equal(t, true, row["previous_rules"])
+	require.Equal(t, true, row["public"])
+	require.Equal(t, true, row["offer"].(M)["allow_public"])
+	require.Equal(t, true, row["offer"].(M)["allow_existing_unpaid"])
+	require.Equal(t, old.CampaignEndsAt, row["offer"].(M)["ends_at"])
+	require.Equal(t, old.RuleVersion, row["offer"].(M)["rule_version"])
+	require.Equal(t, "5", row["offer"].(M)["member_reward"])
+	require.Equal(t, false, page("101", 2, 2)["previous_rules"])
+	require.Equal(t, latest.ID, page("102", 1, 1)["id"])
+	resolve := app.Command{Op: "resolve", ID: old.ID, Now: now}
+	visible := app.Command{Op: "visibility", User: old.LeaderID, ID: old.ID, Now: now}
+	_, err := s.Run(visible)
+	require.NoError(t, err)
+	_, err = s.Run(resolve)
+	require.ErrorIs(t, err, d.ErrUnavailable)
+	visible.Form.Visible = true
+	_, err = s.Run(visible)
+	require.NoError(t, err)
+	resolved, err := s.Run(resolve)
+	require.NoError(t, err)
+	require.Equal(t, row, resolved.Body)
+
+	accept := app.Command{Op: "accept", User: 10, ID: old.ID, Now: now, Form: app.Form{Visible: true, RuleVersion: a.RuleVersion}}
+	_, err = s.Run(accept)
+	require.ErrorIs(t, err, d.ErrConflict)
+	accept.Form.RuleVersion = old.RuleVersion
+	for _, status := range []string{"draft", "pending", "approved", "paused", "ended"} {
+		require.NoError(t, db.Model(&a).Update("status", status).Error)
+		page("101", 1, 0)
+		_, err = s.Run(resolve)
+		require.ErrorIs(t, err, d.ErrUnavailable, status)
+		_, err = s.Run(visible)
+		require.ErrorIs(t, err, d.ErrEligibility, status)
+		_, err = s.Run(accept)
+		require.ErrorIs(t, err, d.ErrUnavailable, status)
+	}
+	require.NoError(t, db.Model(&a).Update("status", "active").Error)
+	for _, sql := range []string{
+		"CREATE TABLE users (id INTEGER PRIMARY KEY, status TEXT, created_at DATETIME, deleted_at DATETIME)",
+		"CREATE TABLE orders (id INTEGER PRIMARY KEY, user_id INTEGER, parent_id INTEGER, reseller_id INTEGER, paid_at DATETIME, total_amount NUMERIC)",
+		"CREATE TABLE settings (key TEXT, value_json TEXT)",
+	} {
+		require.NoError(t, db.Exec(sql).Error)
+	}
+	require.NoError(t, db.Exec("INSERT INTO users(id, status, created_at) VALUES(10,'active',?)", now.Add(-time.Hour)).Error)
+	accepted, err := s.Run(accept)
+	require.NoError(t, err)
+	require.Equal(t, row["offer"], accepted.Body.(M)["offer"])
+	require.NoError(t, db.Model(&a).Update("status", "paused").Error)
+	resumed, err := s.Run(accept)
+	require.NoError(t, err)
+	require.Equal(t, accepted.Body.(M)["intent"], resumed.Body.(M)["intent"])
+	require.NoError(t, db.Model(&d.Controls{}).Where("id=1").Update("frozen", true).Error)
+	_, err = s.Run(accept)
+	require.ErrorIs(t, err, d.ErrUnavailable)
+}
+
+func TestPublicTeamNeedsCompatiblePublishedRules(t *testing.T) {
+	now := time.Now().UTC()
+	r := d.Rules{Public: true, ProductID: 9, Slug: "pro", Mode: "merchant", SKUs: []uint{102, 101}}
+	a := d.Campaign{Status: "active", Rules: r, StartsAt: now.Add(-time.Hour), EndsAt: now.Add(time.Hour)}
+	f := d.Controls{Public: true, Enabled: true, Payout: true}
+	require.True(t, canPublish(r, a, f, now))
+	for name, change := range map[string]func(*d.Rules){
+		"nonpublic": func(v *d.Rules) { v.Public = false },
+		"product":   func(v *d.Rules) { v.ProductID = 8 },
+		"slug":      func(v *d.Rules) { v.Slug = "other" },
+		"mode":      func(v *d.Rules) { v.Mode = d.Platform },
+		"sku":       func(v *d.Rules) { v.SKUs = []uint{101, 103} },
+	} {
+		changed := r
+		change(&changed)
+		require.False(t, canPublish(changed, a, f, now), name)
+		revised := a
+		revised.Rules = changed
+		require.False(t, canPublish(r, revised, f, now), name)
+	}
+	require.False(t, canPublish(r, a, f, a.EndsAt))
+	r.Tiers = []d.Tier{{Size: 2}, {Size: 3}}
+	require.False(t, canPublish(r, a, f, now))
+	f.Tiers = true
+	require.True(t, canPublish(r, a, f, now))
+	f.Public = false
+	require.False(t, canPublish(r, a, f, now))
+}

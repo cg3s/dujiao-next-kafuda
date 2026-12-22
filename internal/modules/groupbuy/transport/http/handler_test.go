@@ -77,3 +77,40 @@ func TestGroupActionsDoNotTrustClientIdentity(t *testing.T) {
 	require.Len(t, r.calls, 3)
 	require.Zero(t, r.calls[2].User)
 }
+
+func TestOrderReactivationUsesSupportPermissionsAndIdempotency(t *testing.T) {
+	r := &recorder{}
+	const path = "/admin/group-buys/reactivations"
+	allowed := map[string]bool{}
+	h := Handler{Service: app.Service{Store: r}, Authorize: func(id uint, requestPath, method string) (bool, error) {
+		return id == 7 && requestPath == path && allowed[method], nil
+	}}
+	router := gin.New()
+	h.Admin(router.Group("/api/v1/admin", func(c *gin.Context) { c.Set("admin_id", uint(7)) }))
+	send := func(method, key string) {
+		const payload = `{"admin":99,"user":8,"order_no":"TEST11","group_id":"g","campaign_id":3,"version":9,"rule_version":5,"reason":" request "}`
+		req := httptest.NewRequest(method, "/api/v1"+path+"?order_ids=11,12", strings.NewReader(payload))
+		req.Header.Set("Idempotency-Key", key)
+		router.ServeHTTP(httptest.NewRecorder(), req)
+	}
+	send("GET", "")
+	allowed["GET"] = true
+	send("GET", "")
+	send("POST", "key")
+	require.Len(t, r.calls, 1)
+	require.Equal(t, "reactivations", r.calls[0].Op)
+	require.Equal(t, "11,12", r.calls[0].Query["order_ids"])
+	allowed["POST"] = true
+	send("POST", "")
+	require.Len(t, r.calls, 1)
+	send("POST", "once")
+	require.Len(t, r.calls, 2)
+	c := r.calls[1]
+	require.Equal(t, "reactivate", c.Op)
+	require.Equal(t, uint(7), c.Admin)
+	require.Zero(t, c.User)
+	require.NotEmpty(t, c.Digest)
+	require.Equal(t, "TEST11", c.Form.OrderNo)
+	require.Equal(t, 5, c.Form.RuleVersion)
+	require.Equal(t, "request", c.Form.Reason)
+}

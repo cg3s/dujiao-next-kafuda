@@ -9,8 +9,12 @@ import (
 )
 
 func freeUser(db *gorm.DB, uid uint) error {
+	return freeOutsideGroup(db, uid, "")
+}
+
+func freeOutsideGroup(db *gorm.DB, uid uint, groupID string) error {
 	var n int64
-	e := db.Table("gb_members AS m").Joins("JOIN gb_groups g ON m.group_id=g.id").Where("m.user_id=? AND m.status<>? AND g.status NOT IN ?", uid, "released", []string{"expired", "void", "rewarded"}).Count(&n).Error
+	e := db.Table("gb_members AS m").Joins("JOIN gb_groups g ON m.group_id=g.id").Where("m.user_id=? AND m.status<>? AND g.id<>? AND g.status NOT IN ?", uid, "released", groupID, []string{"expired", "void", "rewarded"}).Count(&n).Error
 	if e != nil {
 		return e
 	}
@@ -19,6 +23,44 @@ func freeUser(db *gorm.DB, uid uint) error {
 	}
 	return nil
 }
+
+func leaderMonth(db *gorm.DB, uid uint, except string, now time.Time, limit int) (string, error) {
+	month := now.In(time.FixedZone("Asia/Shanghai", 8*3600)).Format("2006-01")
+	var count int64
+	if e := db.Model(&d.Group{}).Where("leader_id=? AND month=? AND id<>? AND status NOT IN ?", uid, month, except, []string{"expired", "void"}).Count(&count).Error; e != nil {
+		return "", e
+	}
+	if count >= int64(limit) {
+		return "", nil
+	}
+	return month, nil
+}
+
+func deliveredLeader(v evidence, now time.Time) bool {
+	return v.PaidAt != nil && !v.delivered.IsZero() && !v.refund && !v.hold && !v.delivered.After(now) && !v.PaidAt.After(v.delivered)
+}
+
+func leaderMatches(v evidence, a d.Campaign) bool {
+	r := a.Rules
+	return r.ProductID == v.ProductID && slices.Contains(r.SKUs, v.SKU) && !v.PaidAt.Before(a.StartsAt) && v.PaidAt.Before(a.EndsAt) && (r.Discounts || !v.discounted()) && (r.Mode == d.Platform) == (v.q.CollectionMode == d.Platform)
+}
+
+func (s *Store) leaderPricing(db *gorm.DB, v evidence, r d.Rules) (margin, commission int64, ready bool, err error) {
+	commission = v.commission
+	if v.AffiliateProfileID != nil && commission == 0 {
+		_, commission, _, err = commissionTerms(db, v.SKU, v.goods)
+		if err != nil {
+			return 0, 0, false, err
+		}
+	}
+	if v.cost <= 0 {
+		return 0, 0, false, nil
+	}
+	margin = v.margin() - commission
+	_, ready = s.preview(db, r, &margin)
+	return margin, commission, ready, nil
+}
+
 func (s *Store) open(db *gorm.DB, c app.Command, flags d.Controls) (app.Result, error) {
 	write := c.Op == "create"
 	no := c.Query["order_no"]
@@ -57,7 +99,7 @@ func (s *Store) open(db *gorm.DB, c app.Command, flags d.Controls) (app.Result, 
 		return reject()
 	}
 	v, e := evidenceFor(db, row.ID, c.User, write)
-	if e != nil || v.PaidAt == nil || v.delivered.IsZero() || v.refund || v.hold || v.delivered.After(c.Now) || v.PaidAt.After(v.delivered) {
+	if e != nil || !deliveredLeader(v, c.Now) {
 		return reject()
 	}
 	if _, e := activeUser(db, c.User, write); e != nil {
@@ -75,7 +117,7 @@ func (s *Store) open(db *gorm.DB, c app.Command, flags d.Controls) (app.Result, 
 		if write && (a.ID != c.Form.CampaignID || a.RuleVersion != c.Form.RuleVersion) {
 			continue
 		}
-		if r.ProductID != v.ProductID || !slices.Contains(r.SKUs, v.SKU) || v.PaidAt.Before(a.StartsAt) || !v.PaidAt.Before(a.EndsAt) || !r.Discounts && v.discounted() || (r.Mode == d.Platform) != (v.q.CollectionMode == d.Platform) {
+		if !leaderMatches(v, a) {
 			continue
 		}
 		until := v.delivered.Add(time.Duration(r.OpenHours) * time.Hour)
@@ -85,31 +127,22 @@ func (s *Store) open(db *gorm.DB, c app.Command, flags d.Controls) (app.Result, 
 		if !c.Now.Before(until) {
 			continue
 		}
-		month := c.Now.In(time.FixedZone("Asia/Shanghai", 8*3600)).Format("2006-01")
-		var count int64
-		if e := db.Model(&d.Group{}).Where("leader_id=? AND month=? AND status NOT IN ?", c.User, month, []string{"expired", "void"}).Count(&count).Error; e != nil {
+		month, e := leaderMonth(db, c.User, "", c.Now, r.Monthly)
+		if e != nil {
 			return fail(e)
 		}
-		if count >= int64(r.Monthly) {
+		if month == "" {
 			continue
 		}
 		_, _, budget := r.Exposure()
 		if a.Budget-a.Reserved-a.Spent < budget {
 			continue
 		}
-		commission := v.commission
-		if v.AffiliateProfileID != nil && commission == 0 {
-			_, owed, _, err := commissionTerms(db, v.SKU, v.goods)
-			if err != nil {
-				return fail(err)
-			}
-			commission = owed
+		margin, commission, ready, err := s.leaderPricing(db, v, r)
+		if err != nil {
+			return fail(err)
 		}
-		if v.cost <= 0 {
-			continue
-		}
-		margin := v.margin() - commission
-		if _, ready := s.preview(db, r, &margin); !ready {
+		if !ready {
 			continue
 		}
 		participates := s.cohort(a, c.User)

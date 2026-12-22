@@ -5,6 +5,13 @@ export const modes = ['merchant', 'platform_collect'] as const
 export const rewardFields = ['leader_reward', 'member_reward'] as const
 export const memberOptions = ['allow_existing_unpaid', 'allow_existing_paid'] as const
 
+export function memberAudience(c: Pick<Campaign, typeof memberOptions[number]>, t: (key: string) => string) {
+  return [
+    t('groupBuys.memberAudience'), t('groupBuys.invitedMembers'),
+    ...memberOptions.filter(key => c[key]).map(key => t('groupBuys.' + key)),
+  ].join(' · ')
+}
+
 const copy = () => ({ 'zh-CN': '', 'zh-TW': '', 'en-US': '' })
 export function newDraft(): Campaign {
   return {

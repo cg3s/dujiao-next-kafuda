@@ -79,6 +79,13 @@ func (s *Store) Run(c app.Command) (app.Result, error) {
 			case "observation":
 				out = app.Result{Body: M{"ok": true}}
 				return nil
+			case "reactivate":
+				var g d.Group
+				if e := tx.Select("id", "expires_at").Where("id=?", old.Resource).Take(&g).Error; e != nil {
+					return e
+				}
+				out = app.Result{Body: reactivated(g)}
+				return nil
 			case "create", "accept", "visibility":
 				c.Op = "mine.get"
 			case "controls.update":
@@ -116,7 +123,7 @@ func (s *Store) route(db *gorm.DB, c app.Command) (app.Result, error) {
 		return observeAction(db, c)
 	case "controls", "controls.update", "campaign", "campaigns", "save", "edit", "preview", "submit", "decide", "status":
 		return s.manage(db, c)
-	case "details", "groups", "case", "resolve.case", "retry", "audit", "reconciliation", "export":
+	case "details", "groups", "case", "resolve.case", "retry", "audit", "reconciliation", "export", "reactivations", "reactivate":
 		return s.support(db, c)
 	case "offers", "resolve", "public", "mine", "mine.get", "accept", "create", "visibility", "eligibility", "preferences", "preferences.update":
 		return s.buyer(db, c)

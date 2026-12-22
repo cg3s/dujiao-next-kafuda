@@ -8,7 +8,7 @@ import { productAPI } from '@/api'
 import { groupBuyAPI } from '@/api/groupBuy'
 import { useGroupTime } from '@/composables/useGroupTime'
 import { useLocalized } from '@/composables/useProduct'
-import { parsePlazaId, publicSeat, type Group, type Offer } from '@/utils/groupBuy'
+import { campaignTeams, parsePlazaId, publicSeat, type Group, type Offer } from '@/utils/groupBuy'
 import { plazaLink, plazaPath, soloProductRoute } from '@/utils/groupBuyLink'
 import PlazaTeams from './PlazaTeams.vue'
 import PlazaHero from './PlazaHero.vue'
@@ -27,6 +27,7 @@ const failed = ref(false)
 const offers = shallowRef<Offer[]>([])
 const publicEnabled = ref(false)
 const groups = shallowRef<Group[]>([])
+const selectedSku = ref<number>()
 const finding = ref(false)
 const findFailed = ref(false)
 const more = ref(false)
@@ -39,14 +40,21 @@ const active = computed(() => offers.value.filter(row => !row.ends_at || Date.pa
 const visible = computed(() => groups.value.filter(row => publicSeat(row, now.value, campaign || undefined)))
 const available = computed(() => active.value.find(row => row.campaign_id === campaign))
 // A public team has already reserved its payout. It may still accept members when new teams cannot open.
-const offer = computed(() => campaign ? available.value || visible.value[0]?.offer : undefined)
-const canFind = computed(() => publicEnabled.value && (!campaign || offer.value?.allow_public))
-const empty = computed(() => campaign !== undefined ? !offer.value : !active.value.length && !visible.value.length)
+const listing = computed(() => campaignTeams(available.value, visible.value))
+const offer = computed(() => campaign ? listing.value.offer : undefined)
+const canFind = computed(() => publicEnabled.value && available.value?.allow_public !== false)
+const inlineTeams = computed(() => !!available.value && canFind.value && !!selectedSku.value && !listing.value.mixed)
+const empty = computed(() => !visible.value.length && (campaign !== undefined ? !available.value : !active.value.length))
 const name = (row: Offer) => getLocalizedText(row.names) || row.name
 const teamList = computed(() => ({
-  teams: visible.value, detail: !!offer.value, busy: props.busy, loading: finding.value,
+  teams: visible.value, detail: !!campaign, busy: props.busy, loading: finding.value,
   error: props.error || (findFailed.value ? t('groupBuy.failed') : ''), more: more.value,
 }))
+
+function pick(team: Group) {
+  const preferred = available.value ? selectedSku.value : campaign ? props.preferredSku : undefined
+  emit('pick', team, preferred && team.offer.sku_ids.includes(preferred) ? preferred : undefined)
+}
 
 const products = new Map<string, Promise<any>>()
 function fetchDetail(slug: string) {
@@ -107,10 +115,10 @@ void load()
 const title = computed(() => offer.value ? name(offer.value) + ' · ' + t('groupBuy.plaza') : t('groupBuy.plaza'))
 useHead(() => ({
   title: title.value,
-  link: [{ rel: 'canonical', href: plazaLink(offer.value?.campaign_id) }],
+  link: [{ rel: 'canonical', href: plazaLink(campaign || undefined) }],
   meta: [
     { property: 'og:title', content: title.value },
-    { property: 'og:url', content: plazaLink(offer.value?.campaign_id) },
+    { property: 'og:url', content: plazaLink(campaign || undefined) },
     { name: 'description', content: t('groupBuy.intro') },
   ],
 }))
@@ -145,10 +153,11 @@ useHead(() => ({
     </section>
 
     <template v-else>
-      <PlazaHero :offer="offer" :private-only="!!offer && !canFind" :join-only="!!offer && !available" />
-      <PlazaProduct v-if="available" :offer="available" :fetch-detail="fetchDetail" :preferred-sku="preferredSku" :busy="busy" detail>
-        <template v-if="canFind" #default="{ skuId }">
-          <PlazaTeams v-bind="teamList" @pick="emit('pick', $event, skuId)" @load="loadGroups">
+      <PlazaHero :offer="offer" :campaign-id="campaign || undefined" :private-only="!!offer && !canFind" :join-only="!!campaign && !available" />
+      <PlazaProduct v-if="available" :offer="available" :fetch-detail="fetchDetail" :preferred-sku="preferredSku" :busy="busy" detail
+        @select-sku="selectedSku = $event">
+        <template v-if="inlineTeams" #default="{ skuId }">
+          <PlazaTeams v-bind="teamList" @pick="pick" @load="loadGroups">
             <RouterLink :to="soloProductRoute(available.product_slug, skuId)"
               class="inline-flex min-h-11 items-center rounded-full border px-5 text-sm font-semibold hover:bg-secondary">
               {{ t('groupBuy.ordinary') }}
@@ -157,16 +166,16 @@ useHead(() => ({
         </template>
       </PlazaProduct>
       <template v-else>
-        <p v-if="offer" class="rounded-2xl bg-secondary p-4 text-sm">{{ t('groupBuy.joinOnly') }}</p>
+        <p v-if="campaign" class="rounded-2xl bg-secondary p-4 text-sm">{{ t('groupBuy.joinOnly') }}</p>
         <section v-else-if="active.length" class="space-y-3">
           <h2 class="text-xl font-bold">{{ t('groupBuy.plans') }}</h2>
           <PlazaProduct v-for="row in active" :key="row.campaign_id" :offer="row" :fetch-detail="fetchDetail" />
         </section>
-        <PlazaTeams v-if="canFind && (visible.length || findFailed || more)" v-bind="teamList"
-          class="rounded-3xl border bg-card px-5 py-3 sm:px-6" @pick="emit('pick', $event, offer ? preferredSku : undefined)" @load="loadGroups" />
       </template>
+      <PlazaTeams v-if="canFind && !inlineTeams && (visible.length || findFailed || more)" v-bind="teamList"
+        class="rounded-3xl border bg-card px-5 py-3 sm:px-6" @pick="pick" @load="loadGroups" />
 
-      <PlazaRewards :offer="offer" :join-only="!!offer && !available" :ends="offer?.ends_at ? deadline(offer.ends_at) : ''" />
+      <PlazaRewards :key="offer?.rule_version" :offer="offer" :join-only="!!campaign && !available" :ends="offer?.ends_at ? deadline(offer.ends_at) : ''" />
     </template>
   </div>
 </template>

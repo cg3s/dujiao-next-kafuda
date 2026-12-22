@@ -163,6 +163,8 @@ func BuiltinRoleSeeds() []RoleSeed {
 			Policies: []Policy{
 				{Object: "/admin/group-buys/groups", Action: "GET"},
 				{Object: "/admin/group-buys/groups/:id", Action: "GET"},
+				{Object: "/admin/group-buys/reactivations", Action: "GET"},
+				{Object: "/admin/group-buys/reactivations", Action: "POST"},
 				{Object: "/admin/group-buys/cases", Action: "POST"},
 				{Object: "/admin/tickets", Action: "GET"},
 				{Object: "/admin/reviews", Action: "GET"},

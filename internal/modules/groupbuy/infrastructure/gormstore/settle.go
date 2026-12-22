@@ -192,6 +192,11 @@ func (s *Store) check(tx *gorm.DB, id string, now time.Time, forceVoid bool) err
 		return finish(tx, &g, good, checks, "void", now)
 	}
 	if now.Before(g.ExpiresAt) && (g.Size > 2 || g.Count < 2) {
+		// A routine poll of an unchanged solo invitation must not invalidate
+		// the version a support agent is reviewing in the order list.
+		if g.Status == "open" && g.Reason == "" && g.Count == 1 && before.Count == 1 {
+			return tx.Model(&g).Update("next_check", now.Add(time.Minute)).Error
+		}
 		return saveGroup(tx, &g, "open", "", now)
 	}
 	if len(good) < 2 {

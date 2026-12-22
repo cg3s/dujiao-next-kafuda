@@ -31,7 +31,10 @@
           <p v-if="joinable" class="mt-1 text-2xl font-semibold tabular-nums">{{ countdown(group.expires_at) }}</p>
         </div>
         <div class="space-y-5 p-6 sm:p-9">
-          <h2 class="text-xl font-bold">{{ t('groupBuy.rewards') }}</h2>
+          <div>
+            <h2 class="text-xl font-bold">{{ t('groupBuy.rewards') }}</h2>
+            <p v-if="group.previous_rules" class="mt-1 text-sm text-muted-foreground">{{ t('groupBuy.previousRules') }}</p>
+          </div>
           <GroupRules :offer="group.offer" />
           <p class="text-sm leading-relaxed text-muted-foreground">{{ t('groupBuy.cutoff') }}</p>
           <p v-if="!plaza" class="text-sm leading-relaxed text-muted-foreground">{{ t('groupBuy.affiliate') }}</p>
@@ -240,6 +243,11 @@ async function authenticate(register: boolean) {
       error.value = t('groupBuy.unavailable')
       return
     }
+    if (resolved.offer.rule_version !== group.value.offer.rule_version) {
+      group.value = resolved
+      error.value = t('groupBuy.rulesChanged')
+      return
+    }
     await router.push({ path: register ? '/auth/register' : '/auth/login', query: { redirect: teamPath } })
   } catch { error.value = t('groupBuy.unavailable') }
   finally { busy.value = false }
@@ -255,7 +263,11 @@ async function join() {
   busy.value = true
   error.value = ''
   try {
-    const result = await groupBuyAPI.accept(current.id, selection)
+    const result = await groupBuyAPI.accept(current.id, selection, current.offer.rule_version)
+    if (result.offer.rule_version !== current.offer.rule_version) {
+      error.value = t('groupBuy.rulesChanged')
+      return
+    }
     if (!auth.user?.id || auth.token !== user || user !== currentUserToken() || current !== group.value
         || !result.intent || !result.offer.sku_ids.includes(sku) || result.offer.product_id !== product.value?.id
         || sku !== selectedSkuId.value || !joinable.value) {

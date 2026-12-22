@@ -63,6 +63,9 @@ const focused = computed(() => props.detail && !props.more && props.teams.length
             <strong :class="focused ? 'text-lg sm:text-xl' : 'text-sm'">
               {{ t((team.offer.tiers?.length ?? 0) > 1 ? 'groupBuy.seatsLeft' : 'groupBuy.left', { count: team.size - team.count }) }}
             </strong>
+            <span v-if="team.previous_rules" class="ml-2 inline-block rounded-lg bg-secondary px-2 py-1 text-xs">
+              {{ t('groupBuy.previousRules') }}
+            </span>
             <div class="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm" :class="{ 'justify-center': focused }">
               <time :datetime="team.expires_at" :title="deadline(team.expires_at)" class="inline-flex items-center gap-1.5 tabular-nums text-muted-foreground">
                 <Clock3 class="size-4" aria-hidden="true" />{{ t('groupBuy.remaining', { time: countdown(team.expires_at) }) }}

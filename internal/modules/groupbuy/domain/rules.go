@@ -10,14 +10,15 @@ import (
 )
 
 var (
-	ErrInvalid        = errors.New("invalid group configuration")
-	ErrUnavailable    = errors.New("unavailable group")
-	ErrEligibility    = errors.New("ineligible")
-	ErrExistingUnpaid = fmt.Errorf("%w: existing account without a paid order", ErrEligibility)
-	ErrExistingPaid   = fmt.Errorf("%w: prior paid order", ErrEligibility)
-	ErrConflict       = errors.New("stale or duplicate group request")
-	ErrSource         = errors.New("conflicting attribution")
-	ErrReview         = errors.New("review required")
+	ErrInvalid            = errors.New("invalid group configuration")
+	ErrUnavailable        = errors.New("unavailable group")
+	ErrEligibility        = errors.New("ineligible")
+	ErrReactivationBudget = errors.New("insufficient budget to reactivate group")
+	ErrExistingUnpaid     = fmt.Errorf("%w: existing account without a paid order", ErrEligibility)
+	ErrExistingPaid       = fmt.Errorf("%w: prior paid order", ErrEligibility)
+	ErrConflict           = errors.New("stale or duplicate group request")
+	ErrSource             = errors.New("conflicting attribution")
+	ErrReview             = errors.New("review required")
 )
 
 const Platform = "platform_collect"

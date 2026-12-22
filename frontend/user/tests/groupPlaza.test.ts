@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { maxReward, parsePlazaId, publicSeat, rewardsAt, rewardTiers, teamSize, type Group, type Offer } from '../src/utils/groupBuy.ts'
+import { campaignTeams, maxReward, parsePlazaId, publicSeat, rewardsAt, rewardTiers, teamSize, type Group, type Offer } from '../src/utils/groupBuy.ts'
 import { campaignRoute, soloProductRoute } from '../src/utils/groupBuyLink.ts'
 
 const offer = {
@@ -57,4 +57,22 @@ test('only voluntarily listed, joinable seats for the chosen campaign appear in 
   assert.equal(publicSeat({ ...group, public: false }, now), false)
   assert.equal(publicSeat({ ...group, count: 5 }, now), false)
   assert.equal(publicSeat({ ...group, offer: { ...offer, allow_public: false } }, now), false)
+})
+
+test('open teams outlive their original offer without inheriting a later revision’s product or rewards', () => {
+  const now = Date.now()
+  const old = { ...offer, rule_version: 1, product_id: 9, sku_ids: [1], ends_at: new Date(now - 1000).toISOString() }
+  const current = { ...old, rule_version: 2, sku_ids: [1, 2], ends_at: new Date(now + 3600000).toISOString() }
+  const team: Group = {
+    id: 'old', public: true, previous_rules: true, status: 'open', count: 1, size: 5, offer: old,
+    expires_at: new Date(now + 1800000).toISOString(),
+  }
+  const newer = { ...team, id: 'current', previous_rules: false, offer: current }
+  assert.ok(publicSeat(team, now, current.campaign_id))
+  assert.deepEqual(campaignTeams(current, [newer]), { offer: current, mixed: false })
+  assert.deepEqual(campaignTeams(current, [team]), { offer: current, mixed: true })
+  assert.deepEqual(campaignTeams(current, [newer, team]), { offer: current, mixed: true })
+  assert.deepEqual(campaignTeams(undefined, [team, newer]), { offer: undefined, mixed: true })
+  assert.deepEqual(campaignTeams(undefined, [team]), { offer: old, mixed: false })
+  assert.equal(campaignTeams({ ...current, product_id: 10 }, [newer]).mixed, true)
 })

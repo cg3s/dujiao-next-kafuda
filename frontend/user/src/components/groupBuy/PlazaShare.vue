@@ -9,13 +9,14 @@ import { plazaLink } from '@/utils/groupBuyLink'
 import { isMemberView } from '@/utils/memberView'
 
 defineOptions({ inheritAttrs: false })
-const props = defineProps<{ offer?: Offer; productName?: string; variant?: 'hero' | 'inline' }>()
+const props = defineProps<{ offer?: Offer; campaignId?: number; productName?: string; variant?: 'hero' | 'inline' }>()
 const { t } = useI18n()
 const { getLocalizedText } = useLocalized()
 const app = useAppStore()
+const campaign = computed(() => props.offer ? props.offer.campaign_id || 0 : props.campaignId)
 const link = computed(() => {
   if (isMemberView() || app.isResellerTenant) return ''
-  return plazaLink(props.offer ? props.offer.campaign_id || 0 : undefined)
+  return plazaLink(campaign.value)
 })
 const title = computed(() => getLocalizedText(props.offer?.names) || props.offer?.name || props.productName || t('groupBuy.plaza'))
 const generate = computed(() => {
@@ -31,9 +32,9 @@ const generate = computed(() => {
     })))
     lines.push(t(joinRuleKey(offer)), t('groupBuy.inviteTime', { hours: offer.invite_hours }))
   } else {
-    lines.push(t('plazaShare.discover'))
+    lines.push(t(campaign.value ? 'groupBuy.joinGuide' : 'plazaShare.discover'))
   }
-  const caption = t(offer ? 'plazaShare.scanCampaign' : 'plazaShare.scanPlaza')
+  const caption = t(campaign.value ? 'plazaShare.scanCampaign' : 'plazaShare.scanPlaza')
   const style = {
     brand: String(app.config?.brand?.site_name || '').trim() || window.location.host,
     inviteOnly: offer?.allow_public === false,
@@ -47,8 +48,8 @@ const generate = computed(() => {
 
 <template>
   <PromotionPosterDialog v-if="link" v-bind="$attrs" :url="link" :title="title" :generate="generate"
-    :label="t(offer ? 'plazaShare.campaign' : 'plazaShare.plaza')" :hint="t('plazaShare.hint')"
-    :filename="offer ? 'campaign-' + offer.campaign_id + '.png' : 'group-buy.png'"
+    :label="t(campaign ? 'plazaShare.campaign' : 'plazaShare.plaza')" :hint="t('plazaShare.hint')"
+    :filename="campaign ? 'campaign-' + campaign + '.png' : 'group-buy.png'"
     class="inline-flex min-h-11 items-center justify-center gap-2 rounded-full font-semibold hover:opacity-90"
     :class="variant === 'hero' ? 'bg-white px-5 text-sm text-indigo-800' : 'text-[13px] hover:underline'" />
 </template>

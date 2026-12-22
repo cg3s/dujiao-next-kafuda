@@ -124,6 +124,8 @@
     "recruiting": "Public teams you can join",
     "remaining": "{time} left",
     "backToTeams": "Back to teams",
+    "previousRules": "This team uses the rules in effect when it opened.",
+    "rulesChanged": "The team rules have changed. Review them again before joining.",
     "loadMore": "See more teams",
     "kicker": "Team rewards",
     "together": "Team up for ",

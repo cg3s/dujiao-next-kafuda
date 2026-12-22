@@ -124,6 +124,8 @@
     "recruiting": "可加入的公开团",
     "remaining": "剩余 {time}",
     "backToTeams": "返回拼单列表",
+    "previousRules": "本团沿用开团时的规则",
+    "rulesChanged": "拼单规则已更新，请重新核对后再参团。",
     "loadMore": "查看更多拼单",
     "kicker": "组队享好礼",
     "together": "一起拼，返",

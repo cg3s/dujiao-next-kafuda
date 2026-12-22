@@ -62,6 +62,19 @@ export interface CampaignMetrics extends Record<typeof funnelStages[number], num
 
 export type PreviewRules = Pick<Campaign, 'mode' | 'product_id' | 'sku_ids' | 'leader_reward' | 'member_reward' | 'profit_floor' | 'budget' | 'tiers'>
 
+export interface OrderReactivation extends Pick<Campaign, 'name' | 'invite_hours' | 'allow_existing_unpaid' | 'allow_existing_paid' | 'leader_reward' | 'member_reward'> {
+  order_id: number
+  group_id: string
+  version: number
+  campaign_id: number
+  rule_version: number
+  previous_rule_version: number
+  previous_reserved: string
+  reserve_per_group: string
+  public: boolean
+  size: number
+}
+
 export interface Preview {
   max_groups: number
   reserve_per_group: string

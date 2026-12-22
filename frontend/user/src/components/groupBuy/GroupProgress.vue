@@ -8,6 +8,7 @@
           <p class="mt-0.5 text-xs text-muted-foreground">
             {{ t('groupBuy.' + group.role) }} · {{ t('groupBuy.progress', { count: group.count, size: group.size }) }}
           </p>
+          <p v-if="group.previous_rules" class="mt-1 text-xs text-muted-foreground">{{ t('groupBuy.previousRules') }}</p>
         </div>
       </div>
       <button type="button" class="inline-flex min-h-11 items-center gap-2 rounded-full bg-secondary px-4 font-medium"
