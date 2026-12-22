@@ -177,7 +177,8 @@
         </span>
       </RouterLink>
 
-      <GroupOfferHint v-if="canPurchase && effectiveQty === 1" :product-id="product?.id" :sku-id="selectedSkuId" />
+      <GroupOfferHint v-if="canPurchase && effectiveQty === 1" :product-id="product.id" :sku-id="selectedSkuId"
+        :variant-label="groupVariantLabel" />
 
       <!-- Validation / Stock Warning -->
       <div
@@ -289,7 +290,8 @@ import {
 import HostedRechargeSkuPicker from '../../../components/HostedRechargeSkuPicker.vue'
 import SpotlightProductHeader from './SpotlightProductHeader.vue'
 import type { SpotlightProductTag } from '../utils/spotlightProductTags'
-import type { DirectSkuSpecOption, HostedSkuChoice } from '../../../utils/directPurchase'
+import { isHostedChannel2Sku, type DirectSkuSpecOption, type HostedSkuChoice } from '../../../utils/directPurchase'
+import { orderPlanLabel, orderRechargeRegion } from '../../../utils/orderPresentation'
 import GroupOfferHint from '@/components/groupBuy/GroupOfferHint.vue'
 import { normalizeSkuId } from '../../../utils/sku'
 import { useTheme } from '../../../utils/theme'
@@ -351,13 +353,23 @@ const emit = defineEmits<{
   openDetails: []
 }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const { theme } = useTheme()
 const ctaSentinelRef = ref<HTMLElement | null>(null)
 
 defineExpose({ ctaSentinelRef })
 
 const selectControlId = computed(() => `sp-sku-select-${props.product?.id ?? 'default'}`)
+
+function groupVariantLabel(id: number) {
+  const sku = props.activeSkus.find(row => normalizeSkuId(row.id) === id)
+  if (!sku || sku.is_sold_out || sku.stock_status === 'out_of_stock' || !props.isSkuPurchasable(sku)) return
+  if (!props.isDirect && !props.isHostedRecharge) return props.skuDisplayText(sku)
+  const item = { fulfillment_type: props.product.fulfillment_type, sku_snapshot: sku }
+  const plan = orderPlanLabel(item, locale.value, t('hostedRecharge.oneMonth')) || props.skuDisplayText(sku)
+  const channel = props.isHostedRecharge && isHostedChannel2Sku(sku) ? t('hostedRecharge.deliveryTags.channel2') : ''
+  return [plan, orderRechargeRegion(item, locale.value), channel].filter(Boolean).join(' · ')
+}
 
 const visibility = computed(() =>
   resolveSpotlightBuyCardVisibility({

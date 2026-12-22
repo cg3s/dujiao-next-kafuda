@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { createHead } from '@unhead/vue/server'
 import { createPinia } from 'pinia'
 import { createServer } from 'vite'
-import { createRenderer, createSSRApp, h, type Component } from 'vue'
+import { createRenderer, createSSRApp, h, nextTick, reactive, type Component } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { soloProductRoute } from '../src/utils/groupBuyLink.ts'
@@ -14,6 +14,7 @@ import type { useCart as CartFactory } from '../src/composables/useCart.ts'
 import type { useOrderDetail as OrderDetailFactory } from '../src/composables/useOrderDetail.ts'
 import type { usePayment as PaymentFactory } from '../src/composables/usePayment.ts'
 import type { useProductDetail as ProductDetailFactory } from '../src/composables/useProductDetail.ts'
+import type { useGroupOfferHint as GroupHintFactory } from '../src/composables/useGroupOfferHint.ts'
 import type { useBuyNowStore as BuyNowStoreFactory } from '../src/stores/buyNow.ts'
 import type { useCartStore as CartStoreFactory } from '../src/stores/cart.ts'
 
@@ -64,6 +65,63 @@ test('storefront purchase flows use the correct product selection and browser se
   const { useBuyNowStore } = await vite.ssrLoadModule('/src/stores/buyNow.ts')
   const { useCartStore, cartIdentity, cartCheckoutItems } = await vite.ssrLoadModule('/src/stores/cart.ts')
   const { default: i18n } = await vite.ssrLoadModule('/src/i18n/index.ts')
+
+  await t.test('a team deal on another region is discoverable without granting it to the selected SKU', async scenario => {
+    const { useGroupOfferHint } = await vite.ssrLoadModule('/src/composables/useGroupOfferHint.ts')
+    const { groupBuyAPI } = await vite.ssrLoadModule('/src/api/groupBuy.ts')
+    const props = reactive({ productId: 8, skuId: 301, checkout: false })
+    const deal = { product_id: 8, campaign_id: 12, sku_ids: [302] }
+    const other = { product_id: 9, campaign_id: 13, sku_ids: [301] }
+    const expired = { ...deal, campaign_id: 14, sku_ids: [301], ends_at: new Date(0).toISOString() }
+    const requests: [number, number | undefined][] = []
+    scenario.mock.method(groupBuyAPI, 'offers', async (product: number, sku?: number) => {
+      requests.push([product, sku])
+      return { enabled: true, public_enabled: true, items: [deal, other, expired] }
+    })
+    const seat = { id: 'open', public: true, status: 'open', count: 1, size: 2,
+      expires_at: new Date(Date.now() + 3600000).toISOString(),
+      offer: { ...deal, campaign_id: 15, allow_public: true, sku_ids: [301] } }
+    const lookup = scenario.mock.method(groupBuyAPI, 'find', async () => ({ items: [seat] }))
+    let hint!: ReturnType<typeof GroupHintFactory>
+    const app = renderer.createApp({ setup() {
+      hint = useGroupOfferHint(props)
+      return () => h('div')
+    } })
+    scenario.mock.timers.enable({ apis: ['setTimeout'] })
+    const tick = async () => {
+      await nextTick()
+      scenario.mock.timers.tick(200)
+      await Promise.resolve()
+      await nextTick()
+    }
+    app.use(createPinia()).use(i18n).use(createHead()).mount({})
+    scenario.after(() => app.unmount())
+    await tick()
+    assert.deepEqual(hint.offers.value, [deal])
+    assert.equal(hint.offer.value, undefined)
+    await tick()
+    assert.equal(hint.joinOnly.value?.campaign_id, 15)
+    assert.deepEqual(lookup.mock.calls[0].arguments[0], { product_id: 8, sku_id: 301, page: 1, page_size: 1 })
+    props.skuId = 302
+    await tick()
+    assert.deepEqual(hint.offer.value, deal)
+    assert.equal(hint.joinOnly.value, undefined)
+    assert.deepEqual(requests, [[8, undefined]])
+
+    props.skuId = 303
+    await tick()
+    assert.equal(hint.joinOnly.value, undefined)
+    props.checkout = true
+    await tick()
+    await tick()
+    assert.deepEqual(requests.at(-1), [8, 303])
+    assert.equal(hint.offer.value, undefined)
+    assert.equal(lookup.mock.callCount(), 2)
+    useAppStore().config = { tenant: { mode: 'reseller' } }
+    await tick()
+    assert.deepEqual(hint.offers.value, [])
+    assert.equal(requests.length, 2)
+  })
 
   await t.test('hosted direct recharge defaults to the first spec and the first available region', async (scenario) => {
     Object.assign(browserWindow, { location: { origin: 'https://shop.test' } })

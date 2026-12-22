@@ -163,7 +163,7 @@ useHead(() => ({
           <PlazaProduct v-for="row in active" :key="row.campaign_id" :offer="row" :fetch-detail="fetchDetail" />
         </section>
         <PlazaTeams v-if="canFind && (visible.length || findFailed || more)" v-bind="teamList"
-          class="rounded-3xl border bg-card px-5 py-3 sm:px-6" @pick="emit('pick', $event)" @load="loadGroups" />
+          class="rounded-3xl border bg-card px-5 py-3 sm:px-6" @pick="emit('pick', $event, offer ? preferredSku : undefined)" @load="loadGroups" />
       </template>
 
       <PlazaRewards :offer="offer" :join-only="!!offer && !available" :ends="offer?.ends_at ? deadline(offer.ends_at) : ''" />
