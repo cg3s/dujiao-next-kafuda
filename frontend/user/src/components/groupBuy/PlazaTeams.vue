@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { ArrowRight, Clock3, RefreshCw, Search, UsersRound } from 'lucide-vue-next'
 import { useGroupTime } from '@/composables/useGroupTime'
 import { useLocalized } from '@/composables/useProduct'
-import { maxReward, type Group } from '@/utils/groupBuy'
+import { joinRuleKey, maxReward, type Group } from '@/utils/groupBuy'
 import { campaignRoute, plazaPath } from '@/utils/groupBuyLink'
 import GroupFaces from './GroupFaces.vue'
 
@@ -52,7 +52,6 @@ const focused = computed(() => props.detail && !props.more && props.teams.length
       </div>
     </div>
     <template v-else>
-      <p v-if="teams.length && !focused" class="pb-3 text-sm text-muted-foreground">{{ t('groupBuy.publicNote') }}</p>
       <div class="divide-y">
         <article v-for="team in teams" :key="team.id" class="flex flex-wrap items-center gap-x-5 gap-y-3"
           :class="focused ? 'flex-col pb-5 pt-3 text-center' : 'py-4'">
@@ -72,8 +71,8 @@ const focused = computed(() => props.detail && !props.more && props.teams.length
                 {{ t('groupBuy.maxMember', { amount: maxReward(team.offer, 'member') }) }}
               </span>
             </div>
+            <p class="mt-2 text-pretty text-sm text-muted-foreground">{{ t(joinRuleKey(team.offer)) }}</p>
           </div>
-          <p v-if="focused" class="text-pretty text-sm text-muted-foreground">{{ t('groupBuy.publicNote') }}</p>
           <div class="flex flex-wrap justify-center gap-3" :class="{ 'mt-2': focused }">
             <button type="button" :disabled="busy || loading" class="inline-flex min-h-11 items-center gap-2 rounded-full bg-foreground px-5 text-sm font-semibold text-background hover:opacity-90 disabled:opacity-50"
               @click="emit('pick', team)">

@@ -21,6 +21,8 @@ export interface Offer {
   invite_hours: number
   confirm_hours: number
   allow_public: boolean
+  allow_existing_unpaid?: boolean
+  allow_existing_paid?: boolean
   tiers?: Tier[]
 }
 
@@ -79,6 +81,12 @@ export function showGroupEntry(result: { enabled?: boolean; total: number }) {
 
 export function canJoin(group: Group, now: number) {
   return group.status === 'open' && group.count < group.size && Date.parse(group.expires_at) > now + 120000
+}
+
+// Older team snapshots omit both flags and still require registration through this invitation.
+export function joinRuleKey(offer: Pick<Offer, 'allow_existing_unpaid' | 'allow_existing_paid'>) {
+  if (offer.allow_existing_unpaid) return offer.allow_existing_paid ? 'groupBuy.allNote' : 'groupBuy.unpaidNote'
+  return offer.allow_existing_paid ? 'groupBuy.paidNote' : 'groupBuy.publicNote'
 }
 
 export function parsePlazaId(value: unknown) {

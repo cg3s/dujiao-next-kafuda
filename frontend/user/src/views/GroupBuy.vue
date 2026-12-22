@@ -40,14 +40,21 @@
           </p>
           <p v-else-if="!auth.isAuthenticated && app.config?.invite_only_enabled" class="text-sm">{{ t('groupBuy.inviteCode') }}</p>
           <p v-if="error || purchaseWarning" role="alert" class="text-sm text-destructive">{{ error || purchaseWarning }}</p>
-          <button v-if="joinable && registrationAllowed" type="button"
-            class="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-indigo-600 px-5 py-3 font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
-            :disabled="readOnly || busy || productLoading || !selected || quantity !== 1 || !canPurchase" @click="join">
-            {{ t(auth.isAuthenticated ? 'groupBuy.join' : 'groupBuy.register') }}<ArrowRight class="size-4" />
-          </button>
+          <div v-if="joinable && (registrationAllowed || showLogin)" class="grid gap-2" :class="{ 'sm:grid-cols-2': showLogin && registrationAllowed }">
+            <button v-if="showLogin" type="button" :disabled="readOnly || busy" @click="authenticate(false)"
+              class="min-h-12 rounded-full bg-indigo-600 px-4 py-3 font-semibold text-white hover:bg-indigo-700 disabled:opacity-50">
+              {{ t('groupBuy.loginJoin') }}
+            </button>
+            <button v-if="registrationAllowed" type="button"
+              class="inline-flex min-h-12 items-center justify-center gap-2 rounded-full px-4 py-3 font-semibold disabled:opacity-50"
+              :class="showLogin ? 'border border-indigo-500 text-indigo-700 hover:bg-indigo-500/10 dark:text-indigo-300' : 'bg-indigo-600 text-white hover:bg-indigo-700'"
+              :disabled="readOnly || busy || productLoading || !selected || quantity !== 1 || !canPurchase" @click="join">
+              {{ t(auth.isAuthenticated ? 'groupBuy.join' : 'groupBuy.register') }}<ArrowRight v-if="!showLogin" class="size-4" />
+            </button>
+          </div>
           <div class="flex flex-wrap justify-center gap-x-5 text-sm font-medium">
             <RouterLink :to="soloProductRoute(group.offer.product_slug, selected?.id)" class="inline-flex min-h-11 items-center hover:underline">{{ t('groupBuy.ordinary') }}</RouterLink>
-            <button v-if="!auth.isAuthenticated && joinable" type="button" :disabled="busy" class="min-h-11 hover:underline" @click="authenticate(false)">{{ t('groupBuy.login') }}</button>
+            <button v-if="!auth.isAuthenticated && joinable && !showLogin" type="button" :disabled="busy" class="min-h-11 hover:underline" @click="authenticate(false)">{{ t('groupBuy.login') }}</button>
             <button v-if="plaza" type="button" class="min-h-11 hover:underline" :disabled="busy" @click="back">{{ t('groupBuy.backToTeams') }}</button>
             <button v-if="error || !product" type="button" class="min-h-11 hover:underline" :disabled="busy" @click="retry">{{ t('groupBuy.refresh') }}</button>
           </div>
@@ -106,6 +113,7 @@ const plaza = computed(() => route.name === 'group-plaza')
 const token = plaza.value ? '' : takeInvitation()
 let selection: Selection = token ? { token } : {}
 const registrationAllowed = computed(() => auth.isAuthenticated || app.config?.registration_enabled !== false)
+const showLogin = computed(() => !auth.isAuthenticated && (group.value?.offer.allow_existing_unpaid || group.value?.offer.allow_existing_paid))
 const joinable = computed(() => !!group.value && canJoin(group.value, now.value))
 const {
   product, activeSkus, selectedSkuId, isSkuPurchasable, selectSkuById, skuDisplayText, skuButtonLabel, isDirect,
@@ -247,7 +255,7 @@ async function join() {
   busy.value = true
   error.value = ''
   try {
-    const result = await groupBuyAPI.accept(current.id)
+    const result = await groupBuyAPI.accept(current.id, selection)
     if (!auth.user?.id || auth.token !== user || user !== currentUserToken() || current !== group.value
         || !result.intent || !result.offer.sku_ids.includes(sku) || result.offer.product_id !== product.value?.id
         || sku !== selectedSkuId.value || !joinable.value) {

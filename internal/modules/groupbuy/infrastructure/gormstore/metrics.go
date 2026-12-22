@@ -72,12 +72,14 @@ func (s *Store) metrics(db *gorm.DB, c app.Command) (app.Result, error) {
 		return fail(err)
 	}
 	out["opened"], out["confirming"] = groups.Opened, groups.Confirming
-	var visits struct{ Anonymous, Registered int64 }
+	var visits struct{ Anonymous, Accounts, Registered int64 }
 	if err := db.Table("gb_intents i").Joins("JOIN gb_groups g ON g.id=i.group_id").Where("g.campaign_id=?", id).
-		Select("COUNT(CASE WHEN i.user_id=0 THEN 1 END) AS anonymous, COUNT(DISTINCT NULLIF(i.user_id,0)) AS registered").Scan(&visits).Error; err != nil {
+		Select(`COUNT(CASE WHEN i.user_id=0 THEN 1 END) AS anonymous,
+			COUNT(DISTINCT NULLIF(i.user_id,0)) AS accounts,
+			COUNT(DISTINCT CASE WHEN NOT i.existing_user THEN NULLIF(i.user_id,0) END) AS registered`).Scan(&visits).Error; err != nil {
 		return fail(err)
 	}
-	out["visitors"], out["registered"] = visits.Anonymous+visits.Registered, visits.Registered
+	out["visitors"], out["registered"] = visits.Anonymous+visits.Accounts, visits.Registered
 	// A group status is not a wallet receipt. Require the original reference,
 	// beneficiary, order, direction, currency and exact amount.
 	var credits []struct {

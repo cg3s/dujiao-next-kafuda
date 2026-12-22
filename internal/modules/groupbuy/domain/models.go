@@ -11,28 +11,30 @@ type Tier struct {
 	Member string `json:"member_reward"`
 }
 type Rules struct {
-	Rollout      *int   `json:"rollout_percent"`
-	Pilot        []uint `json:"pilot_user_ids"`
-	Name         string `json:"name"`
-	Names        Text   `json:"names"`
-	Terms        Text   `json:"terms"`
-	Poster       Text   `json:"poster"`
-	Timezone     string `json:"timezone"`
-	Mode         string `json:"mode"`
-	ProductID    uint   `json:"product_id"`
-	Slug         string `json:"product_slug"`
-	SKUs         []uint `json:"sku_ids"`
-	Profit       string `json:"profit_floor"`
-	Fee          string `json:"fee_reserve,omitempty"` // Required in old snapshots, including "0". Never written for new groups.
-	Leader       string `json:"leader_reward"`
-	Member       string `json:"member_reward"`
-	OpenHours    int    `json:"open_hours"`
-	InviteHours  int    `json:"invite_hours"`
-	ConfirmHours int    `json:"confirm_hours"`
-	Monthly      int    `json:"monthly_limit"`
-	Public       bool   `json:"allow_public"`
-	Discounts    bool   `json:"allow_discounts"`
-	Tiers        []Tier `json:"tiers"`
+	Rollout        *int   `json:"rollout_percent"`
+	Pilot          []uint `json:"pilot_user_ids"`
+	Name           string `json:"name"`
+	Names          Text   `json:"names"`
+	Terms          Text   `json:"terms"`
+	Poster         Text   `json:"poster"`
+	Timezone       string `json:"timezone"`
+	Mode           string `json:"mode"`
+	ProductID      uint   `json:"product_id"`
+	Slug           string `json:"product_slug"`
+	SKUs           []uint `json:"sku_ids"`
+	Profit         string `json:"profit_floor"`
+	Fee            string `json:"fee_reserve,omitempty"` // Required in old snapshots, including "0". Never written for new groups.
+	Leader         string `json:"leader_reward"`
+	Member         string `json:"member_reward"`
+	OpenHours      int    `json:"open_hours"`
+	InviteHours    int    `json:"invite_hours"`
+	ConfirmHours   int    `json:"confirm_hours"`
+	Monthly        int    `json:"monthly_limit"`
+	Public         bool   `json:"allow_public"`
+	Discounts      bool   `json:"allow_discounts"`
+	ExistingUnpaid bool   `json:"allow_existing_unpaid"`
+	ExistingPaid   bool   `json:"allow_existing_paid"`
+	Tiers          []Tier `json:"tiers"`
 }
 type Controls struct {
 	ID        uint      `gorm:"primaryKey" json:"-"`
@@ -93,6 +95,7 @@ type Intent struct {
 	UserID               uint   `gorm:"index"`
 	ProfileID            uint
 	Public               bool
+	ExistingUser         bool `gorm:"not null;default:false"` // Accepted without registering through this invitation.
 	AcceptedAt           *time.Time
 	OrderID              uint
 	CreatedAt, ExpiresAt time.Time
@@ -117,6 +120,7 @@ type Member struct {
 	Base, Rate, CommissionAmount, Fee      int64
 	ConfirmDays                            int
 	CustomerFeeEnabled                     bool
+	RepeatBuyer                            bool `gorm:"not null;default:false"` // Paid history verified when reserving the seat.
 	DispatchedAt, DeliveredAt              *time.Time
 	CreatedAt, UpdatedAt                   time.Time
 }

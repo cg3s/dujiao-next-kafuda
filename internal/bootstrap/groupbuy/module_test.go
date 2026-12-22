@@ -152,6 +152,206 @@ func reserve(t *testing.T, m *Module, db *gorm.DB, now time.Time) {
 	require.NoError(t, db.Model(&o.Order{}).Where("id=13").Update("paid_at", now).Error)
 }
 
+func existingBuyerGroup(t *testing.T, unpaid, paid bool) (*Module, *gorm.DB, app.Command) {
+	t.Helper()
+	m, db, now := ready(t)
+	require.NoError(t, db.Create(&d.Controls{ID: 1, Enabled: true, Payout: true, Public: true}).Error)
+	rules := d.Rules{
+		Name: "Example", ProductID: 7, SKUs: []uint{8}, Mode: "merchant", Timezone: "Asia/Shanghai",
+		OpenHours: 24, InviteHours: 24, ConfirmHours: 1, Monthly: 1, Leader: "5", Member: "5", Profit: "8", Public: true,
+		Terms: d.Text{"zh-CN": "A", "zh-TW": "B", "en-US": "C"}, ExistingUnpaid: unpaid, ExistingPaid: paid,
+	}
+	a := d.Campaign{ID: 1, Version: 4, RuleVersion: 1, Rules: rules, Status: "active", Budget: 10000,
+		StartsAt: now.Add(-4 * time.Hour), EndsAt: now.Add(72 * time.Hour)}
+	require.NoError(t, db.Create(&a).Error)
+	order(t, db, 11, 1, now.Add(-time.Hour))
+	out, err := m.Store.Run(app.Command{Op: "create", User: 1, Now: now, Key: "open", Digest: app.Hash("open"),
+		Form: app.Form{OrderNo: "TEST11", CampaignID: a.ID, RuleVersion: a.RuleVersion}})
+	require.NoError(t, err)
+	group := out.Body.(gs.M)
+	offer := group["offer"].(gs.M)
+	require.Equal(t, unpaid, offer["allow_existing_unpaid"])
+	require.Equal(t, paid, offer["allow_existing_paid"])
+	require.NoError(t, db.Create(&u.User{ID: 2, Status: "active", Email: "existing@example.invalid", CreatedAt: now.Add(-24 * time.Hour)}).Error)
+	return m, db, app.Command{Op: "accept", ID: group["id"].(string), User: 2, Now: now, Key: "join", Digest: app.Hash("join"),
+		Form: app.Form{Token: group["share_token"].(string)}}
+}
+
+func TestExistingBuyerInvitationSource(t *testing.T) {
+	m, db, join := existingBuyerGroup(t, true, false)
+	accept := func(key, token, cookie string, public bool) (app.Result, error) {
+		t.Helper()
+		raw, err := json.Marshal(gs.M{"id": join.ID, "token": token, "public": public})
+		require.NoError(t, err)
+		return m.Handler.Service.Execute(app.Command{Op: "accept", User: join.User, Key: key, Cookie: cookie}, raw, true)
+	}
+	// A private team is never accessible with just its ID, even if both
+	// the campaign and the global controls permit public listings.
+	for _, token := range []string{"", join.Form.Token + "x"} {
+		_, err := accept("private", token, "", false)
+		require.ErrorIs(t, err, d.ErrUnavailable)
+	}
+	selection, err := m.Store.Run(app.Command{Op: "resolve", Now: join.Now, Form: app.Form{Token: join.Form.Token, Select: true}})
+	require.NoError(t, err)
+	_, err = accept("private", "", selection.Cookie, true)
+	require.ErrorIs(t, err, d.ErrUnavailable)
+	expired := join
+	expired.Form.Token, expired.Cookie, expired.Now = "", selection.Cookie, join.Now.Add(31*time.Minute)
+	_, err = m.Store.Run(expired)
+	require.ErrorIs(t, err, d.ErrUnavailable)
+
+	// An explicit public selection must not claim a previously selected
+	// private invitation and attribute a commission to its leader.
+	visibility := app.Command{Op: "visibility", ID: join.ID, User: 1, Now: join.Now, Form: app.Form{Visible: true}}
+	_, err = m.Store.Run(visibility)
+	require.NoError(t, err)
+	accepted, err := accept("public", "", selection.Cookie, true)
+	require.NoError(t, err)
+	var public d.Intent
+	require.NoError(t, db.First(&public, "id=?", accepted.Body.(gs.M)["intent"]).Error)
+	require.True(t, public.Public)
+	require.True(t, public.ExistingUser)
+	require.Zero(t, public.ProfileID)
+
+	// A different member can resume the original invitation after logging
+	// in, but a consumed cookie cannot be bound to another account.
+	visibility.Form.Visible = false
+	_, err = m.Store.Run(visibility)
+	require.NoError(t, err)
+	require.NoError(t, db.Create(&u.User{ID: 3, Status: "active", Email: "member@example.invalid", CreatedAt: join.Now.Add(-time.Hour)}).Error)
+	join.User = 3
+	resumed, err := accept("login", "", selection.Cookie, false)
+	require.NoError(t, err)
+	var private d.Intent
+	require.NoError(t, db.First(&private, "digest=?", app.Hash(selection.Cookie)).Error)
+	require.Equal(t, private.ID, resumed.Body.(gs.M)["intent"])
+	require.False(t, private.Public)
+	require.True(t, private.ExistingUser)
+	require.Equal(t, join.User, private.UserID)
+	require.NoError(t, db.Create(&u.User{ID: 4, Status: "active", Email: "other@example.invalid"}).Error)
+	join.User = 4
+	_, err = accept("replay", "", selection.Cookie, false)
+	require.ErrorIs(t, err, d.ErrUnavailable)
+}
+
+func TestExistingBuyerEligibilityByCampaign(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		unpaid, paid bool
+	}{
+		{"invited_only", false, false},
+		{"unpaid_only", true, false},
+		{"paid_only", false, true},
+		{"both", true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, db, join := existingBuyerGroup(t, tc.unpaid, tc.paid)
+			// A later campaign revision must neither grant nor revoke access to this invitation.
+			var a d.Campaign
+			require.NoError(t, db.First(&a).Error)
+			a.Rules.ExistingUnpaid, a.Rules.ExistingPaid = !tc.unpaid, !tc.paid
+			_, err := m.Store.Run(app.Command{Op: "edit", Admin: 11, ID: "1", Now: join.Now, Key: "edit", Digest: app.Hash("edit"),
+				Form: app.Form{Rules: a.Rules, Version: a.Version, StartsAt: a.StartsAt, EndsAt: a.EndsAt, Budget: "100", Reason: "change eligibility"}})
+			require.NoError(t, err)
+			require.NoError(t, db.Create(&u.User{ID: 3, Status: "active", Email: "paid@example.invalid", CreatedAt: join.Now.Add(-24 * time.Hour)}).Error)
+			order(t, db, 31, 3, join.Now.Add(-time.Hour))
+
+			invitation, err := m.Store.Run(app.Command{Op: "resolve", Now: join.Now, Form: app.Form{Token: join.Form.Token, Select: true}})
+			require.NoError(t, err)
+			require.Error(t, m.Store.BindRegistration(invitation.Cookie, 2))
+			require.NoError(t, db.Create(&u.User{ID: 4, Status: "active", Email: "new@example.invalid", CreatedAt: join.Now}).Error)
+			require.NoError(t, m.Store.BindRegistration(invitation.Cookie, 4))
+			for uid, allowed := range map[uint]bool{2: tc.unpaid, 3: tc.paid, 4: true} {
+				cmd := join
+				cmd.User = uid
+				if uid == 4 {
+					cmd.Form.Token = "" // A registered invitee resumes with their bound account.
+				}
+				out, err := m.Store.Run(cmd)
+				if !allowed {
+					reason := d.ErrExistingUnpaid
+					if uid == 3 {
+						reason = d.ErrExistingPaid
+					}
+					require.ErrorIs(t, err, reason, "user %d", uid)
+					continue
+				}
+				require.NoError(t, err, "user %d", uid)
+				var intent d.Intent
+				require.NoError(t, db.First(&intent, "id=?", out.Body.(gs.M)["intent"]).Error)
+				require.Equal(t, uid, intent.UserID)
+				require.Equal(t, uid != 4, intent.ExistingUser)
+			}
+		})
+	}
+}
+
+func TestExistingBuyerCheckoutAndSettlement(t *testing.T) {
+	for _, tc := range []struct {
+		name                string
+		paid, before, after bool
+	}{
+		{name: "first_purchase"},
+		{name: "repeat_purchase", paid: true},
+		{name: "paid_after_quote", before: true},
+		{name: "earlier_payment_reported_after_reservation", after: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Even when both audiences are allowed, a first purchase must remain first at settlement.
+			m, db, join := existingBuyerGroup(t, !tc.paid, tc.paid || tc.after)
+			if tc.paid {
+				order(t, db, 21, 2, join.Now.Add(-time.Hour))
+			}
+			out, err := m.Store.Run(join)
+			require.NoError(t, err)
+			pricing := cp.Pricing{
+				Selection: cp.Selection{Intent: out.Body.(gs.M)["intent"].(string), ChannelID: 9},
+				UserID:    2, ProductID: 7, SKUID: 8, Mode: "agent_collect", Currency: "CNY",
+				Total: yuan(128), Goods: yuan(128), Cost: yuan(110), FulfillmentType: constants.FulfillmentTypeKafudaGPT,
+			}
+			quote, err := m.Store.Preview(pricing)
+			require.NoError(t, err)
+			require.True(t, quote.Eligible)
+			pricing.Confirmed, pricing.QuoteID, pricing.IdempotencyKey = true, quote.QuoteID, "purchase"
+			if tc.before {
+				order(t, db, 21, 2, join.Now.Add(-time.Minute))
+				_, err = m.Store.Preview(pricing)
+				require.ErrorIs(t, err, cp.ErrRequote)
+			}
+			order(t, db, 13, 2, join.Now)
+			require.NoError(t, db.Model(&o.Order{}).Where("id=13").Update("paid_at", nil).Error)
+			err = db.Transaction(func(tx *gorm.DB) error { return m.Store.Reserve(tx, pricing, 13, 14) })
+			if tc.before {
+				require.ErrorIs(t, err, cp.ErrRequote)
+				return
+			}
+			require.NoError(t, err)
+			var member d.Member
+			require.NoError(t, db.First(&member, "order_id=13").Error)
+			require.Equal(t, tc.paid, member.RepeatBuyer)
+			require.NoError(t, db.Transaction(func(tx *gorm.DB) error { return m.Store.Dispatch(tx, 13, 2, join.Now) }))
+			require.NoError(t, db.Model(&o.Order{}).Where("id=13").Update("paid_at", join.Now).Error)
+			if tc.after {
+				order(t, db, 21, 2, join.Now.Add(-time.Minute))
+			}
+			require.NoError(t, m.Store.Tick(join.Now.Add(25*time.Hour)))
+			var group d.Group
+			require.NoError(t, db.First(&group).Error)
+			var credits []w.Transaction
+			require.NoError(t, db.Order("user_id").Find(&credits).Error)
+			if tc.after {
+				require.Equal(t, "void", group.Status)
+				require.Empty(t, credits)
+				return
+			}
+			require.Equal(t, "rewarded", group.Status, group.Reason)
+			require.Len(t, credits, 2)
+			require.Equal(t, uint(2), credits[1].UserID)
+			require.Equal(t, yuan(5).String(), credits[1].Amount.String())
+		})
+	}
+}
+
 func TestPreviewUnsavedQuefaRewards(t *testing.T) {
 	m, db, _ := ready(t)
 	require.NoError(t, db.Model(&p.Product{}).Where("id=7").Update("fulfillment_type", constants.FulfillmentTypeQuefaHosted).Error)

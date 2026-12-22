@@ -13,7 +13,7 @@ import ListPagination from '@/components/ListPagination.vue'
 import ConfirmChange from './ConfirmChange.vue'
 import CampaignEditor from './CampaignEditor.vue'
 import CampaignMetrics from './CampaignMetrics.vue'
-import { campaignPayload, editCampaign, newDraft, previewRules, validateCampaign, validatePreview } from './campaign'
+import { campaignPayload, editCampaign, memberOptions, newDraft, previewRules, validateCampaign, validatePreview } from './campaign'
 
 const { t, te } = useI18n()
 const label = (key: string) => te('groupBuys.' + key) ? t('groupBuys.' + key) : key
@@ -22,6 +22,10 @@ const can = (path: string, method = 'POST') => auth.hasPermission(groupBuyPermis
 const audience = (c: Campaign) => c.pilot_user_ids?.length
   ? t('groupBuys.pilotOnly', { n: c.pilot_user_ids.length })
   : t('groupBuys.ratio', { n: c.rollout_percent ?? 100 })
+const memberAudience = (c: Campaign) => [
+  t('groupBuys.memberAudience'), t('groupBuys.invitedMembers'),
+  ...memberOptions.filter(key => c[key]).map(key => t('groupBuys.' + key)),
+].join(' · ')
 const pageSize = 20
 const rows = ref<Campaign[]>([])
 const total = ref(0)
@@ -55,7 +59,7 @@ const steps = computed(() => {
   if (!c?.id || dirty.value) return result
   const add = (key: string, path: string, body: object) => result.push({
     title: t('groupBuys.' + key), path, body: { version: c.version, ...body },
-    description: [t('groupBuys.summary', { name: c.name, v: c.version, amount: c.budget }), audience(c), t('groupBuys.' + key + 'Hint')].join('\n'),
+    description: [t('groupBuys.summary', { name: c.name, v: c.version, amount: c.budget }), audience(c), memberAudience(c), t('groupBuys.' + key + 'Hint')].join('\n'),
   })
   if (c.status === 'draft' && can('approvals') && eligible.value) add('submit', 'approvals', { campaign_id: c.id })
   if (c.status === 'pending' && can('approvals/:id/decide')) {
@@ -134,7 +138,7 @@ function save() {
     body: campaignPayload(c), title: t('groupBuys.saveDraft'),
     description: [
       t('groupBuys.saveHint', { name: c.names['zh-CN'], amount: c.budget, count: c.sku_ids.length }),
-      audience(c), revisionHint.value, preview.value && !eligible.value ? t('groupBuys.blocked') : '',
+      audience(c), memberAudience(c), revisionHint.value, preview.value && !eligible.value ? t('groupBuys.blocked') : '',
     ].filter(Boolean).join('\n'),
   }
 }

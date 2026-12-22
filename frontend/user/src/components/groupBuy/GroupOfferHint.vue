@@ -48,7 +48,7 @@
     <UsersRound class="size-5 shrink-0" aria-hidden="true" />
     <span class="min-w-0 flex-1">
       <strong class="block">{{ t('groupBuy.openTeams') }}</strong>
-      <span class="mt-0.5 block text-xs leading-relaxed text-foreground">{{ t('groupBuy.joinOnlyHint') }}</span>
+      <span class="mt-0.5 block text-xs leading-relaxed text-foreground">{{ t('groupBuy.joinOnlyHint') }} {{ t(joinRuleKey(joinOnly)) }}</span>
     </span>
     <ArrowUpRight class="size-4 shrink-0" aria-hidden="true" />
   </RouterLink>
@@ -76,6 +76,7 @@ import { useI18n } from 'vue-i18n'
 import { useUserAuthStore } from '@/stores/userAuth'
 import { useGroupOfferHint } from '@/composables/useGroupOfferHint'
 import { useLocalized } from '@/composables/useProduct'
+import { joinRuleKey } from '@/utils/groupBuy'
 import { campaignRoute, plazaPath } from '@/utils/groupBuyLink'
 import GroupRewardSummary from './GroupRewardSummary.vue'
 import GroupRules from './GroupRules.vue'

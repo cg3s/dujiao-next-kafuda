@@ -79,6 +79,7 @@ func (s Service) Execute(c Command, raw []byte, write bool) (Result, error) {
 				ID        string `json:"id"`
 				Token     string `json:"token"`
 				Select    bool   `json:"select"`
+				Public    bool   `json:"public"`
 				Visitor   string `json:"visitor_key"`
 				Affiliate string `json:"affiliate_code"`
 			}
@@ -88,6 +89,7 @@ func (s Service) Execute(c Command, raw []byte, write bool) (Result, error) {
 			c.ID = in.ID
 			c.Form.Token = in.Token
 			c.Form.Select = in.Select
+			c.Form.Visible = in.Public
 			c.Form.Visitor = in.Visitor
 			c.Form.Affiliate = in.Affiliate
 			dst = nil

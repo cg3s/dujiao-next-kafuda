@@ -3,6 +3,7 @@ import { languages, type Campaign, type PreviewRules, type Tier } from '@/api/gr
 export const limitFields = ['open_hours', 'invite_hours', 'confirm_hours', 'monthly_limit'] as const
 export const modes = ['merchant', 'platform_collect'] as const
 export const rewardFields = ['leader_reward', 'member_reward'] as const
+export const memberOptions = ['allow_existing_unpaid', 'allow_existing_paid'] as const
 
 const copy = () => ({ 'zh-CN': '', 'zh-TW': '', 'en-US': '' })
 export function newDraft(): Campaign {
@@ -12,6 +13,7 @@ export function newDraft(): Campaign {
     product_id: 0, sku_ids: [], leader_reward: '5.00', member_reward: '5.00', profit_floor: '8.00',
     budget: '100.00', reserved: '0.00', spent: '0.00', open_hours: 24,
     invite_hours: 24, confirm_hours: 24, monthly_limit: 1, allow_public: false, allow_discounts: true, tiers: [],
+    allow_existing_unpaid: false, allow_existing_paid: false,
     rollout_percent: 100, pilot_user_ids: [],
   }
 }
@@ -26,6 +28,7 @@ export const withOffset = (local: string) => local ? local + (local.length === 1
 
 export function editCampaign(source: Campaign, duplicate = false): Campaign {
   const draft = { ...source, names: { ...copy(), ...source.names }, terms: { ...copy(), ...source.terms },
+    allow_existing_unpaid: source.allow_existing_unpaid ?? false, allow_existing_paid: source.allow_existing_paid ?? false,
     rollout_percent: source.rollout_percent ?? 100, pilot_user_ids: [...(source.pilot_user_ids ?? [])],
     poster: { ...copy(), ...source.poster }, tiers: (source.tiers ?? []).filter(tier => tier.size > 2).map(tier => ({ ...tier })),
     sku_ids: [...(source.sku_ids ?? [])], starts_at: shanghaiDate(source.starts_at), ends_at: shanghaiDate(source.ends_at) }
@@ -53,6 +56,7 @@ export function campaignPayload(draft: Campaign) {
     open_hours: draft.open_hours, invite_hours: draft.invite_hours, confirm_hours: draft.confirm_hours, monthly_limit: draft.monthly_limit,
     rollout_percent: draft.rollout_percent, pilot_user_ids: draft.pilot_user_ids,
     allow_discounts: draft.allow_discounts, allow_public: draft.allow_public,
+    allow_existing_unpaid: draft.allow_existing_unpaid, allow_existing_paid: draft.allow_existing_paid,
   }
 }
 

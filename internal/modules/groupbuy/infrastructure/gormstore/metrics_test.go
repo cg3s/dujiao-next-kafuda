@@ -93,6 +93,17 @@ func TestMetricsDeduplicatesCohortsAndMatchesWalletReceipts(t *testing.T) {
 	require.Nil(t, result.Body.(M)["contribution"])
 }
 
+func TestReturningVisitorsDoNotCountAsRegistrations(t *testing.T) {
+	s, start := metricFixture(t)
+	for _, id := range []string{"existing", "repeat"} {
+		require.NoError(t, s.DB.Create(&d.Intent{ID: id, Digest: id, GroupID: "campaign", UserID: 222, ExistingUser: true}).Error)
+	}
+	result, err := s.metrics(s.DB, app.Command{ID: "1", Now: start.Add(40 * 24 * time.Hour)})
+	require.NoError(t, err)
+	require.EqualValues(t, 4, result.Body.(M)["visitors"])
+	require.EqualValues(t, 2, result.Body.(M)["registered"])
+}
+
 func TestMetricsCountsVerifiedQuefaMarginOnlyOnce(t *testing.T) {
 	s, start := metricFixture(t)
 	require.NoError(t, s.DB.Exec("CREATE TABLE quefa_orders (parent_order_id INTEGER, collection_mode TEXT, payment_verified_at DATETIME, upstream_paid_at DATETIME, upstream_merchant_margin NUMERIC, payment_evidence_issue TEXT, stage TEXT)").Error)

@@ -9,7 +9,7 @@ import {
 import { useLocalized } from '@/composables/useProduct'
 import { useAppStore } from '@/stores/app'
 import { copyText } from '@/utils/clipboard'
-import { rewardTiers, type Offer } from '@/utils/groupBuy'
+import { joinRuleKey, rewardTiers, type Offer } from '@/utils/groupBuy'
 import { plazaLink } from '@/utils/groupBuyLink'
 import { isMemberView } from '@/utils/memberView'
 
@@ -39,7 +39,7 @@ const poster = computed(() => {
     lines.push(...rewardTiers(offer).map(tier => t('groupBuy.posterReward', {
       size: tier.size, leader: tier.leader_reward, member: tier.member_reward,
     })))
-    lines.push(t('groupBuy.inviteTime', { hours: offer.invite_hours }))
+    lines.push(t(joinRuleKey(offer)), t('groupBuy.inviteTime', { hours: offer.invite_hours }))
   } else {
     lines.push(t('plazaShare.discover'))
   }

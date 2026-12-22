@@ -116,6 +116,47 @@ it('preserves a four-person cap and reserves the highest payout even if five pay
   expect(validateCampaign(row)).toBe('invalidMoney')
 })
 
+it('defaults to invited first purchases and keeps both existing-user options when copying a campaign', () => {
+  expect(campaignPayload(newDraft())).toMatchObject({ allow_existing_unpaid: false, allow_existing_paid: false })
+  for (const allow_existing_unpaid of [false, true]) {
+    for (const allow_existing_paid of [false, true]) {
+      const flags = { allow_existing_unpaid, allow_existing_paid }
+      const copy = editCampaign({ ...campaign(), ...flags }, true)
+      expect(campaignPayload(copy)).toMatchObject({ ...flags, version: 0 })
+    }
+  }
+})
+
+it('changes member eligibility independently of leader targeting and confirms the selected users before saving', async () => {
+  hasPermission.mockImplementation(key => ['GET:/admin/group-buys/campaigns', 'GET:/admin/group-buys/campaigns/:id',
+    'PUT:/admin/group-buys/campaigns/:id'].includes(key))
+  const row = { ...campaign(), allow_existing_unpaid: true, pilot_user_ids: [42] }
+  const saved = { ...row, allow_existing_unpaid: false, allow_existing_paid: true, version: 5 }
+  api.get.mockResolvedValueOnce(ok({ items: [row], total: 1 })).mockResolvedValueOnce(ok(row)).mockResolvedValueOnce(ok(saved))
+  api.put.mockResolvedValueOnce(ok(saved))
+  await mount()
+  byText('编辑活动')!.click()
+  await flush()
+  const unpaid = host.querySelector<HTMLButtonElement>('[aria-label="已注册但从未付费的用户"]')!
+  const paid = host.querySelector<HTMLButtonElement>('[aria-label="已有付费记录的用户"]')!
+  expect(unpaid.getAttribute('aria-checked')).toBe('true')
+  expect(paid.getAttribute('aria-checked')).toBe('false')
+  paid.click()
+  await nextTick()
+  expect(unpaid.getAttribute('aria-checked')).toBe('true')
+  expect(paid.getAttribute('aria-checked')).toBe('true')
+  unpaid.click()
+  await nextTick()
+  byText('保存草稿')!.click()
+  await flush()
+  const summary = document.querySelector('[role=dialog]')!.textContent
+  expect(summary).toContain('通过本团邀请注册并首购的新用户')
+  expect(summary).toContain('已有付费记录的用户')
+  expect(summary).not.toContain('已注册但从未付费的用户')
+  await confirmChange('allow returning buyers')
+  expect(api.put.mock.calls[0]?.[1]).toMatchObject({ allow_existing_unpaid: false, allow_existing_paid: true, pilot_user_ids: [42] })
+})
+
 it('preserves zero rollout and rejects malformed pilot lists instead of reopening the campaign to everyone', () => {
   const draft = editCampaign(campaign())
   expect(campaignPayload(draft)).toMatchObject({ rollout_percent: 100, pilot_user_ids: [] })
@@ -335,6 +376,8 @@ it.each(['active', 'paused', 'pending', 'approved', 'ended'])('keeps %s read-onl
   byText('查看详情')!.click()
   await flush()
   expect(host.querySelector('input[name=budget]')!.closest('fieldset')!.disabled).toBe(true)
+  expect(host.querySelector<HTMLButtonElement>('[aria-label="已注册但从未付费的用户"]')!.disabled).toBe(true)
+  expect(host.querySelector<HTMLButtonElement>('[aria-label="已有付费记录的用户"]')!.disabled).toBe(true)
   expect(byText('保存草稿')).toBeUndefined()
   expect(api.post).not.toHaveBeenCalled()
 })

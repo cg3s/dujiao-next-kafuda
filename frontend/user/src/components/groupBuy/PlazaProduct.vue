@@ -7,7 +7,7 @@ import { useProductDetail } from '@/composables/useProductDetail'
 import { useAppStore } from '@/stores/app'
 import { useUserAuthStore } from '@/stores/userAuth'
 import { isHostedChannel2Sku } from '@/utils/directPurchase'
-import { maxReward, type Offer } from '@/utils/groupBuy'
+import { joinRuleKey, maxReward, type Offer } from '@/utils/groupBuy'
 import { campaignRoute, plazaPath } from '@/utils/groupBuyLink'
 import { isMemberView } from '@/utils/memberView'
 import { centsToAmount } from '@/utils/money'
@@ -104,6 +104,7 @@ function purchase() {
           {{ t('groupBuy.maxMember', { amount: maxReward(offer, 'member') }) }}
         </span>
       </div>
+      <p v-if="!$slots.default" class="text-pretty text-xs leading-relaxed text-muted-foreground">{{ t(joinRuleKey(offer)) }}</p>
       <p v-if="purchaseWarning" role="alert" class="text-sm text-destructive">{{ purchaseWarning }}</p>
     </div>
     <div class="flex flex-wrap items-center justify-between gap-3 sm:flex-col sm:items-end lg:flex-row lg:items-center lg:gap-5"

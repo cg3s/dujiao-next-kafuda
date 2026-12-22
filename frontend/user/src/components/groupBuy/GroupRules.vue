@@ -5,6 +5,7 @@
       <span>{{ t('groupBuy.leader') }} <b class="tabular-nums">¥{{ tier.leader_reward }}</b></span>
       <span>{{ t('groupBuy.member') }} <b class="tabular-nums">¥{{ tier.member_reward }}</b></span>
     </div>
+    <p class="font-medium text-indigo-700 dark:text-indigo-300">{{ t(joinRuleKey(offer)) }}</p>
     <p>{{ t('groupBuy.terms', { hours: offer.confirm_hours }) }}</p>
     <p v-if="tiers.length > 1">{{ t('groupBuy.tierNote') }}</p>
     <p v-if="getLocalizedText(offer.terms)" class="whitespace-pre-line break-words text-muted-foreground">{{ getLocalizedText(offer.terms) }}</p>
@@ -15,7 +16,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useLocalized } from '@/composables/useProduct'
-import { rewardTiers, type Offer } from '@/utils/groupBuy'
+import { joinRuleKey, rewardTiers, type Offer } from '@/utils/groupBuy'
 const props = defineProps<{ offer: Offer }>()
 const { getLocalizedText } = useLocalized()
 const { t } = useI18n()

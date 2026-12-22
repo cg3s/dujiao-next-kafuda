@@ -41,6 +41,8 @@ export interface Campaign {
   pilot_user_ids: number[]
   allow_public: boolean
   allow_discounts: boolean
+  allow_existing_unpaid: boolean
+  allow_existing_paid: boolean
   tiers: Tier[]
 }
 

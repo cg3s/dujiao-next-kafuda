@@ -66,6 +66,41 @@ test('storefront purchase flows use the correct product selection and browser se
   const { useCartStore, cartIdentity, cartCheckoutItems } = await vite.ssrLoadModule('/src/stores/cart.ts')
   const { default: i18n } = await vite.ssrLoadModule('/src/i18n/index.ts')
 
+  await t.test('team rules explain each existing-account policy and preserve custom campaign terms', async () => {
+    const { default: GroupRules } = await vite.ssrLoadModule('/src/components/groupBuy/GroupRules.vue')
+    const policies = [
+      [{}, 'publicNote'],
+      [{ allow_existing_unpaid: false, allow_existing_paid: false }, 'publicNote'],
+      [{ allow_existing_unpaid: true }, 'unpaidNote'],
+      [{ allow_existing_paid: true }, 'paidNote'],
+      [{ allow_existing_unpaid: true, allow_existing_paid: true }, 'allNote'],
+    ] as const
+    for (const [policy, expected] of policies) {
+      const offer = { ...policy, confirm_hours: 24, leader_reward: '20', member_reward: '10', terms: { 'zh-CN': 'fixture terms' } }
+      const html = await renderToString(createSSRApp(GroupRules, { offer }).use(createPinia()).use(i18n).use(createHead()))
+      for (const [, key] of policies) assert.equal(html.includes(i18n.global.t('groupBuy.' + key)), key === expected)
+      assert.ok(html.includes('fixture terms'))
+    }
+  })
+
+  await t.test('team acceptance distinguishes explicit public selection, private invitation and auth return', async scenario => {
+    const { groupBuyAPI } = await vite.ssrLoadModule('/src/api/groupBuy.ts')
+    const calls: Array<{ url: string; body: Record<string, unknown> }> = []
+    scenario.mock.method(globalThis, 'fetch', async (input: string, opts: RequestInit) => {
+      calls.push({ url: input, body: JSON.parse(String(opts.body)) })
+      return Response.json({ status_code: 0, data: { intent: 'fixture' } })
+    })
+    await groupBuyAPI.accept('team', { token: 'team.signature' })
+    await groupBuyAPI.accept('team', { id: 'team' })
+    await groupBuyAPI.accept('team')
+    assert.deepEqual(calls.map(({ body }) => [body.id, body.public, body.token]), [
+      ['team', false, 'team.signature'],
+      ['team', true, undefined],
+      ['team', false, undefined],
+    ])
+    for (const call of calls) assert.ok(call.url.endsWith('/group-buys/accept'))
+  })
+
   await t.test('a team deal on another region is discoverable without granting it to the selected SKU', async scenario => {
     const { useGroupOfferHint } = await vite.ssrLoadModule('/src/composables/useGroupOfferHint.ts')
     const { groupBuyAPI } = await vite.ssrLoadModule('/src/api/groupBuy.ts')

@@ -11,7 +11,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { getLocalizedText } from '@/utils/format'
 import { formatCurrentLocaleSkuSpec } from '@/utils/sku'
 import { useAdminAuthStore } from '@/stores/auth'
-import { commitments, limitFields, modes, pilotMembers, rewardFields, shanghaiDate, validateAudience, withOffset } from './campaign'
+import { commitments, limitFields, memberOptions, modes, pilotMembers, rewardFields, shanghaiDate, validateAudience, withOffset } from './campaign'
 
 const form = defineModel<Campaign>({ required: true })
 const props = defineProps<{ editable: boolean, preview?: Preview }>()
@@ -119,6 +119,16 @@ onMounted(async () => {
         <p v-else class="text-sm font-medium text-primary">
           {{ form.pilot_user_ids.length ? t('groupBuys.pilotOnly', { n: form.pilot_user_ids.length }) : t('groupBuys.ratio', { n: form.rollout_percent }) }}
         </p>
+      </div>
+      <div class="space-y-3 border-t pt-4 sm:col-span-2">
+        <h3 class="font-semibold">{{ t('groupBuys.memberAudience') }}</h3>
+        <p class="text-xs leading-5 text-muted-foreground">{{ t('groupBuys.memberAudienceHint') }}</p>
+        <div class="grid gap-3 sm:grid-cols-2">
+          <label v-for="key in memberOptions" :key="key" class="flex items-center justify-between gap-2 rounded-lg border px-3 py-2">
+            {{ t('groupBuys.' + key) }}
+            <Switch v-model="form[key]" :aria-label="t('groupBuys.' + key)" :disabled="!editable" />
+          </label>
+        </div>
       </div>
     </fieldset>
     <section class="min-w-0 space-y-4 rounded-xl border bg-card p-4">

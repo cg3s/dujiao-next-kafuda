@@ -100,6 +100,10 @@ func (h *Handler) handle(op, scope string) gin.HandlerFunc {
 		if e != nil {
 			key := "error.group_buy_invalid"
 			switch {
+			case errors.Is(e, d.ErrExistingUnpaid):
+				key = "error.group_buy_existing_unpaid"
+			case errors.Is(e, d.ErrExistingPaid):
+				key = "error.group_buy_existing_paid"
 			case errors.Is(e, d.ErrEligibility):
 				if op == "preview" {
 					ginutil.RespondError(c, response.CodeForbidden, "error.forbidden", nil)

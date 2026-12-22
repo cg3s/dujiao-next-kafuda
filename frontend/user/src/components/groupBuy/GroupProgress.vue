@@ -76,7 +76,7 @@ import { useGroupTime } from '@/composables/useGroupTime'
 import { useGroupEvents } from '@/composables/useGroupEvents'
 import { useLocalized } from '@/composables/useProduct'
 import { copyText } from '@/utils/clipboard'
-import { canJoin, type Group } from '@/utils/groupBuy'
+import { canJoin, joinRuleKey, type Group } from '@/utils/groupBuy'
 import { teamLink, teamPath } from '@/utils/groupBuyLink'
 import { isMemberView } from '@/utils/memberView'
 import GroupRules from './GroupRules.vue'
@@ -146,6 +146,7 @@ async function makePoster() {
     const image = await groupPoster(url, title.value, [
       getLocalizedText(offer.poster) || offer.product_slug,
       ...tiers.map(tier => t('groupBuy.posterReward', { size: tier.size, leader: tier.leader_reward, member: tier.member_reward })),
+      t(joinRuleKey(offer)),
       t('groupBuy.terms', { hours: offer.confirm_hours }),
       t('groupBuy.ends', { date: deadline(expires_at) }),
     ], t('groupBuy.scan'))

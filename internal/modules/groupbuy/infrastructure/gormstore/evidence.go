@@ -55,18 +55,43 @@ func activeUser(db *gorm.DB, id uint, exclusive bool) (time.Time, error) {
 	}
 	return v.CreatedAt, nil
 }
+
+// Refunds and soft deletes do not restore first-purchase eligibility.
+func paidOrders(db *gorm.DB, uid uint) *gorm.DB {
+	return db.Table("orders").Where("user_id=? AND parent_id IS NULL AND reseller_id IS NULL AND paid_at IS NOT NULL AND total_amount>0", uid)
+}
+
+// Recheck on every quote and reservation, since an account can pay for
+// another order between accepting the invitation and submitting this one.
+func memberEligibility(db *gorm.DB, r d.Rules, in d.Intent) (bool, error) {
+	var prior struct{ ID uint }
+	if err := paidOrders(db, in.UserID).Select("id").Limit(1).Find(&prior).Error; err != nil {
+		return false, err
+	}
+	if prior.ID != 0 {
+		if !r.ExistingPaid {
+			return false, d.ErrExistingPaid
+		}
+		return true, nil
+	}
+	if in.ExistingUser && !r.ExistingUnpaid {
+		return false, d.ErrExistingUnpaid
+	}
+	return false, nil
+}
+
 func first(db *gorm.DB, uid, order uint) error {
 	var list []struct {
 		ID     uint
 		PaidAt time.Time
 	}
-	e := db.Table("orders").Select("id,paid_at").Where("user_id=? AND parent_id IS NULL AND reseller_id IS NULL AND paid_at IS NOT NULL AND total_amount>0", uid).Order("paid_at,id").Find(&list).Error
+	e := paidOrders(db, uid).Select("id,paid_at").Order("paid_at,id").Find(&list).Error
 	if e != nil {
 		return e
 	}
 	// Payment callbacks may arrive after fulfillment. Resolve ranking against
 	// the verified upstream payment clock before comparing competing orders.
-	if order != 0 && len(list) > 1 && db.Migrator().HasTable("quefa_orders") {
+	if len(list) > 1 && db.Migrator().HasTable("quefa_orders") {
 		ids := make([]uint, len(list))
 		for i := range list {
 			ids[i] = list[i].ID
@@ -96,9 +121,6 @@ func first(db *gorm.DB, uid, order uint) error {
 		}) int {
 			return a.PaidAt.Compare(b.PaidAt)
 		})
-	}
-	if len(list) == 0 && order == 0 {
-		return nil
 	}
 	if len(list) > 1 && list[0].PaidAt.Unix() == list[1].PaidAt.Unix() {
 		return d.ErrReview

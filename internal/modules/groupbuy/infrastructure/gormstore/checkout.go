@@ -86,7 +86,11 @@ func (s *Store) price(db *gorm.DB, p cp.Pricing, reserve bool) (*cp.Quote, d.Gro
 	if e != nil || !g.CanJoin(f, now) || r.ProductID != p.ProductID || !slices.Contains(r.SKUs, p.SKUID) || (p.Mode == d.Platform) != (r.Mode == d.Platform) || p.HasDiscount && !r.Discounts {
 		return bad()
 	}
-	if _, e = activeUser(db, p.UserID, reserve); e != nil || freeUser(db, p.UserID) != nil || first(db, p.UserID, 0) != nil {
+	if _, e = activeUser(db, p.UserID, reserve); e != nil || freeUser(db, p.UserID) != nil {
+		return bad()
+	}
+	m.RepeatBuyer, e = memberEligibility(db, r, in)
+	if e != nil {
 		return bad()
 	}
 	if (in.ProfileID != 0 && p.AffiliateProfileID == nil) || (p.AffiliateProfileID != nil && *p.AffiliateProfileID != in.ProfileID) {

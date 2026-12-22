@@ -19,7 +19,7 @@ func offer(a d.Campaign) M {
 		"product_id": r.ProductID, "product_slug": r.Slug, "sku_ids": r.SKUs,
 		"leader_reward": r.Leader, "member_reward": r.Member, "tiers": r.Tiers,
 		"open_hours": r.OpenHours, "invite_hours": r.InviteHours, "confirm_hours": r.ConfirmHours,
-		"allow_public": r.Public,
+		"allow_public": r.Public, "allow_existing_unpaid": r.ExistingUnpaid, "allow_existing_paid": r.ExistingPaid,
 	}
 }
 
@@ -128,12 +128,14 @@ func (s *Store) buyer(db *gorm.DB, c app.Command) (app.Result, error) {
 		if !g.CanJoin(flags, c.Now) || g.LeaderID == c.User {
 			return fail(d.ErrUnavailable)
 		}
-		var in d.Intent
-		if e := lock(db).Where("user_id=? AND group_id=?", c.User, g.ID).Order("created_at DESC").Take(&in).Error; e != nil || in.OrderID != 0 || !in.ExpiresAt.After(c.Now) {
-			return fail(d.ErrEligibility)
+		in, e := s.acceptIntent(db, c, g)
+		if e != nil {
+			return fail(e)
 		}
-		if in.AcceptedAt == nil && in.Public && !publicGroup(g, a, flags) {
-			return fail(d.ErrUnavailable)
+		if in.AcceptedAt == nil && in.Public {
+			if !publicGroup(g, a, flags) || in.ExistingUser && (!g.Rules.Public || !a.Available(flags, c.Now)) {
+				return fail(d.ErrUnavailable)
+			}
 		}
 		if _, e := activeUser(db, c.User, true); e != nil {
 			return fail(e)
@@ -141,7 +143,7 @@ func (s *Store) buyer(db *gorm.DB, c app.Command) (app.Result, error) {
 		if e := freeUser(db, c.User); e != nil {
 			return fail(e)
 		}
-		if e := first(db, c.User, 0); e != nil {
+		if _, e := memberEligibility(db, g.Rules, in); e != nil {
 			return fail(e)
 		}
 		code, e := attribution(db, c, g, &in)
@@ -149,7 +151,13 @@ func (s *Store) buyer(db *gorm.DB, c app.Command) (app.Result, error) {
 			return fail(e)
 		}
 		in.AcceptedAt = &c.Now
-		if e := db.Save(&in).Error; e != nil {
+		if in.ID == "" {
+			in.ID, in.Digest = nonce(), app.Hash(nonce()+nonce())
+			e = db.Create(&in).Error
+		} else {
+			e = db.Save(&in).Error
+		}
+		if e != nil {
 			return fail(e)
 		}
 		return ok(M{"id": g.ID, "intent": in.ID, "offer": groupOffer(g, a), "affiliate_code": code})
@@ -226,12 +234,55 @@ func (s *Store) list(db *gorm.DB, c app.Command, f d.Controls) (app.Result, erro
 	}
 	return ok(M{"items": items, "total": total, "enabled": f.Enabled && f.Payout && !f.Frozen})
 }
+func (s *Store) invitationID(token string) (string, error) {
+	id, sig, yes := strings.Cut(token, ".")
+	if !yes || id == "" || s.Secret == "" || !hmac.Equal([]byte(sig), []byte(s.sign("invite", id))) {
+		return "", d.ErrUnavailable
+	}
+	return id, nil
+}
+
+// A registration or a previous acceptance already identifies the invitation.
+// Otherwise an existing account needs a signed link, the anonymous selection
+// saved before login, or a currently public group. Browsing never binds a user.
+func (s *Store) acceptIntent(db *gorm.DB, c app.Command, g d.Group) (d.Intent, error) {
+	var in d.Intent
+	if err := lock(db).Where("user_id=? AND group_id=?", c.User, g.ID).Order("created_at DESC").Limit(1).Find(&in).Error; err != nil {
+		return in, err
+	}
+	if in.ID != "" {
+		if in.OrderID != 0 || !in.ExpiresAt.After(c.Now) {
+			return in, d.ErrEligibility
+		}
+		return in, nil
+	}
+	if c.Form.Token != "" {
+		if id, err := s.invitationID(c.Form.Token); err != nil || id != g.ID {
+			return in, d.ErrUnavailable
+		}
+	} else if !c.Form.Visible && c.Cookie != "" {
+		// Only a login redirect needs the cookie. An explicit plaza selection
+		// must not inherit a private referral from an earlier visit.
+		if err := lock(db).Where("digest=? AND group_id=? AND user_id=0", app.Hash(c.Cookie), g.ID).Limit(1).Find(&in).Error; err != nil {
+			return in, err
+		}
+		if in.ID != "" && (!in.ExpiresAt.After(c.Now) || c.Now.Sub(in.CreatedAt) > 30*time.Minute) {
+			return in, d.ErrUnavailable
+		}
+	}
+	if in.ID == "" {
+		in = d.Intent{GroupID: g.ID, Public: c.Form.Token == "", CreatedAt: c.Now, ExpiresAt: g.ExpiresAt}
+	}
+	in.UserID, in.ExistingUser = c.User, true
+	return in, nil
+}
+
 func (s *Store) resolve(db *gorm.DB, c app.Command, f d.Controls) (app.Result, error) {
 	public := c.ID != ""
 	if c.Form.Token != "" {
-		id, sig, yes := strings.Cut(c.Form.Token, ".")
-		if !yes || s.Secret == "" || !hmac.Equal([]byte(sig), []byte(s.sign("invite", id))) {
-			return fail(d.ErrUnavailable)
+		id, err := s.invitationID(c.Form.Token)
+		if err != nil {
+			return fail(err)
 		}
 		c.ID = id
 		public = false
@@ -256,7 +307,7 @@ func (s *Store) resolve(db *gorm.DB, c app.Command, f d.Controls) (app.Result, e
 	out := app.Result{Body: row}
 	if c.Form.Select {
 		var prev d.Intent
-		if c.Cookie != "" && db.Where("digest=?", app.Hash(c.Cookie)).Take(&prev).Error == nil && c.Now.Sub(prev.CreatedAt) < 30*time.Minute && prev.GroupID == g.ID && prev.ExpiresAt.After(c.Now) && prev.Public == public {
+		if c.Cookie != "" && db.Where("digest=? AND user_id=0", app.Hash(c.Cookie)).Take(&prev).Error == nil && c.Now.Sub(prev.CreatedAt) < 30*time.Minute && prev.GroupID == g.ID && prev.ExpiresAt.After(c.Now) && prev.Public == public {
 			return out, nil
 		}
 		out.Cookie = nonce() + nonce()
