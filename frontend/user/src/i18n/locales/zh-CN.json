@@ -912,6 +912,12 @@
     "backPrevious": "返回上一页"
   },
   "home": {
+    "activities": {
+      "label": "活动入口",
+      "lottery": "下单赢抽奖机会",
+      "checkin": "签到领积分，兑换好礼",
+      "points": "赚取积分，兑换好礼"
+    },
     "rebate": {
       "short": "返利",
       "dockTitle": "邀请与返利",

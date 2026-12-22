@@ -912,6 +912,12 @@
     "backPrevious": "Go Back"
   },
   "home": {
+    "activities": {
+      "label": "Promotions and rewards",
+      "lottery": "Order for a chance",
+      "checkin": "Check in for points",
+      "points": "Earn & redeem points"
+    },
     "rebate": {
       "short": "Rewards",
       "dockTitle": "Invites and rewards",

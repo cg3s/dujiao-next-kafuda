@@ -3,7 +3,8 @@
     <!-- 站长配置的横幅轮播（两种模式共用，顶部展示） -->
     <HomeRebateBar v-if="rebateBar?.position === 'above'" :feed="rebateBar" class="mx-auto max-w-[1180px] px-4 pt-6 sm:px-6" />
     <VaultBannerHero />
-    <GroupPlazaEntry class="mx-auto max-w-[1180px] px-4 pt-6 sm:px-6" />
+    <HomeActivityCards v-if="route.name === 'home'" :rebate-feed="rebateBar?.position === 'activity' ? rebateBar : null"
+      class="mx-auto max-w-[1180px] px-4 pt-6 sm:px-6" />
     <HomeRebateBar v-if="rebateBar?.position === 'middle'" :feed="rebateBar" class="mx-auto max-w-[1180px] px-4 pt-6 sm:px-6" />
 
     <!-- ==================== 列表模式 ==================== -->
@@ -194,7 +195,7 @@ import ProductQuickBuy from '../../components/ProductQuickBuy.vue'
 import AnnouncementModal from '../../components/AnnouncementModal.vue'
 import StorefrontBanner from '../../components/StorefrontBanner.vue'
 import HomeRebateBar from '../../components/HomeRebateBar.vue'
-import GroupPlazaEntry from '../../components/groupBuy/GroupPlazaEntry.vue'
+import HomeActivityCards from '@/components/HomeActivityCards.vue'
 import { useRebateBar } from '../../composables/useRebateBar'
 import { useAnnouncement, type HomeAnnouncement } from '../../composables/useAnnouncement'
 

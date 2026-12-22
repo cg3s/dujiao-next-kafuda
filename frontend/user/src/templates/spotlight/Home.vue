@@ -62,12 +62,12 @@
       <div class="sp-home-notices">
         <HomeRebateBar v-if="rebateBar?.position === 'above'" :feed="rebateBar" />
         <StorefrontBanner v-if="isHomeRoute" position="home_hero" default-style="slim" />
-        <GroupPlazaEntry />
+        <HomeActivityCards v-if="isHomeRoute" :rebate-feed="rebateMode === 'activity' ? rebateFeed : null" />
         <HomeRebateBar v-if="rebateBar?.position === 'middle'" :feed="rebateBar" />
       </div>
 
       <div
-        v-if="rebateFeed && rebateMode !== 'inline'"
+        v-if="rebateFeed && (rebateMode === 'stage' || rebateMode === 'side')"
         :class="{ 'sp-rebate-slot': rebateMode === 'stage', 'over-stage': rebateMode === 'stage' && activeProduct && !showStageSkeleton }"
       >
         <SpotlightRebateDock :feed="rebateFeed" :side="rebateMode === 'side'" />
@@ -295,7 +295,7 @@ import EmptyState from '../../components/EmptyState.vue'
 import StorefrontBanner from '../../components/StorefrontBanner.vue'
 import { spotlightRebateMode } from '../../utils/rebateBar'
 import HomeRebateBar from '../../components/HomeRebateBar.vue'
-import GroupPlazaEntry from '../../components/groupBuy/GroupPlazaEntry.vue'
+import HomeActivityCards from '@/components/HomeActivityCards.vue'
 import { useRebateBar } from '../../composables/useRebateBar'
 import SpotlightRebateDock from './components/SpotlightRebateDock.vue'
 import SpotlightStage from './components/SpotlightStage.vue'

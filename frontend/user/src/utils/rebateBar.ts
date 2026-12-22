@@ -3,7 +3,7 @@ import { uploadedImagePath } from './image.ts'
 export type RebateCopyKey = 'title' | 'earned' | 'anonymous' | 'invite' | 'share' | 'how' | 'guide' | 'description' | 'go'
 
 interface SpotlightRebateSettings {
-  mode: 'stage' | 'side' | 'inline'
+  mode: 'stage' | 'side' | 'inline' | 'activity'
   rotate: boolean
   interval_ms: number
   page_size: number
@@ -51,8 +51,13 @@ export function rebateRoute(name: unknown, configured: unknown, shell: boolean) 
 
 export function spotlightRebateMode(settings?: RebateBarSettings, legacyDock?: boolean) {
   const mode = settings?.spotlight?.mode
-  if (mode === 'stage' || mode === 'side' || mode === 'inline') return mode
+  if (mode === 'stage' || mode === 'side' || mode === 'inline' || mode === 'activity') return mode
   return legacyDock === false ? 'inline' : 'stage'
+}
+
+// An activity card owns the feed instead of any of the three inline slots.
+export function rebatePosition(settings: RebateBarSettings) {
+  return settings.spotlight?.mode === 'activity' ? 'activity' : settings.position
 }
 
 export function rebateCopy(settings: RebateBarSettings, locale: string, key: RebateCopyKey) {
@@ -101,9 +106,11 @@ export const rebateDockView = (feed: RebatePage & { page: number }, requested: n
 }
 
 // Public data only. Never fall back to a buyer name, email or commission identifier.
-export const normalizeRebatePage = (data?: RebatePage | null, options?: { spotlight?: boolean }): RebatePage | null => {
+export const normalizeRebatePage = (data?: RebatePage | null, options?: { spotlight?: boolean; shell?: boolean }): RebatePage | null => {
   if (data?.settings?.enabled !== true || !Array.isArray(data.items)) return null
   const { settings } = data
+  const mode = spotlightRebateMode(settings)
+  if (options?.shell && mode === 'activity') return null
   const items: RebateEntry[] = []
   for (const row of data.items) {
     if (typeof row?.alias !== 'string' || !/^[A-Z2-7]{4}$/.test(row.alias)) continue
@@ -116,7 +123,8 @@ export const normalizeRebatePage = (data?: RebatePage | null, options?: { spotli
     items.push(entry)
   }
   if (!items.length) {
-    if (!options?.spotlight || settings.spotlight?.invite_enabled === false || spotlightRebateMode(settings) === 'inline') return null
+    const inviteOnly = mode === 'activity' || (options?.spotlight && mode !== 'inline')
+    if (!inviteOnly || settings.spotlight?.invite_enabled === false) return null
     return { settings, items, total: 0 }
   }
   return { settings, items, total: data.total }

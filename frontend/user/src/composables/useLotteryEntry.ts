@@ -3,6 +3,7 @@ import type { LotteryEntry, lotteryAPI } from '../api/lottery'
 
 interface EntryContext {
   orderNo: Ref<string>
+  chances: Readonly<Ref<number | null>>
   orderChances: Readonly<Ref<number>>
   refresh: () => Promise<void>
 }
@@ -12,7 +13,7 @@ export const useLotteryEntry = () => inject(entryKey, null)
 
 // One lookup supplies the header, mobile menu and the current order. No prize
 // records or user-specific counters survive a change of account or layout.
-export function provideLotteryEntry(token: () => string, getEntry: typeof lotteryAPI.getEntry) {
+export function provideLotteryEntry(token: () => string, getEntry: typeof lotteryAPI.getEntry, enabled: () => boolean = () => true) {
   const orderNo = ref('')
   const entry = ref<LotteryEntry | null>(null)
   let request = 0
@@ -24,6 +25,10 @@ export function provideLotteryEntry(token: () => string, getEntry: typeof lotter
     const current = ++request
     const session = token()
     clearTimeout(timer)
+    if (!enabled()) {
+      entry.value = null
+      return
+    }
     let next: LotteryEntry | null = null
     try {
       next = await getEntry(session, orderNo.value)
@@ -44,7 +49,7 @@ export function provideLotteryEntry(token: () => string, getEntry: typeof lotter
   const onVisible = () => {
     if (!document.hidden) void refresh()
   }
-  watch(token, () => {
+  watch([token, enabled], () => {
     entry.value = null
     void refresh()
   }, { flush: 'sync' })
@@ -64,6 +69,7 @@ export function provideLotteryEntry(token: () => string, getEntry: typeof lotter
 
   const orderChances = computed(() => token() && orderNo.value && entry.value
     ? Math.min(entry.value.order_chances, entry.value.remaining_chances) : 0)
-  provide(entryKey, { orderNo, orderChances, refresh })
-  return computed(() => entry.value ? (token() ? entry.value.remaining_chances : 0) : null)
+  const chances = computed(() => entry.value ? (token() ? entry.value.remaining_chances : 0) : null)
+  provide(entryKey, { orderNo, chances, orderChances, refresh })
+  return chances
 }

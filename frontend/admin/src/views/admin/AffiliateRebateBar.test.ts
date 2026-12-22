@@ -91,6 +91,42 @@ it('previews changes locally, saves all options and restores defaults only on ex
   expect(api.updateAffiliateRebateBar).toHaveBeenLastCalledWith(defaults)
 })
 
+it('keeps the activity card exclusive to home and copies its settings to other pages as summaries', async () => {
+  api.getAffiliateRebateBar.mockResolvedValue({ data: { data: { ...defaults, enabled: true } } })
+  await mount()
+  await click('首页活动卡片')
+  expect(host.querySelectorAll('button[data-mode]')).toHaveLength(4)
+  expect(host.querySelectorAll('button[data-mode][aria-pressed=true]')).toHaveLength(1)
+  expect(host.querySelector('.summary, .side-link, .feed')).toBeNull()
+  expect(host.querySelector('.activity-card')?.textContent).toContain('邀请返利')
+  await change('[type=range]', '7500')
+  await click('动态文案')
+  expect(host.querySelector<HTMLInputElement>('#rebate-text-title')?.placeholder).toBe('邀请返利')
+  await change('#rebate-text-title', '我的返利')
+  await change('#rebate-text-earned', '已获得')
+  await click('邀请卡')
+  await change('#rebate-invite-path', '/me/affiliate?from=activity')
+  await change('#rebate-route', 'products')
+  host.querySelector<HTMLButtonElement>('#rebate-add')!.click()
+  await nextTick()
+  expect(button('首页活动卡片')).toBeUndefined()
+  expect(button('单条摘要')?.getAttribute('aria-pressed')).toBe('true')
+  expect(host.querySelector('.summary')?.textContent).toContain('已获得')
+  await click('保存设置')
+  const copied = { interval_ms: 7500, invite_path: '/me/affiliate?from=activity', copy: { 'zh-CN': { title: '我的返利', earned: '已获得' } } }
+  expect(api.updateAffiliateRebateBar.mock.calls[0]![0]).toMatchObject({
+    spotlight: { ...copied, mode: 'activity' },
+    pages: { routes: { products: { spotlight: { ...copied, mode: 'stage' } } } },
+  })
+  host.querySelector<HTMLButtonElement>('[data-route=home]')!.click()
+  await nextTick()
+  expect(host.querySelector('.activity-card')?.textContent).toContain('我的返利')
+  expect(button('首页活动卡片')?.getAttribute('aria-pressed')).toBe('true')
+  await click('独立返利栏')
+  expect(host.querySelector('.activity-card')).toBeNull()
+  expect(host.querySelector('.feed')).not.toBeNull()
+})
+
 it('edits pages independently, validates hidden drafts and saves removals', async () => {
   api.getAffiliateRebateBar.mockResolvedValue({ data: { data: { ...defaults, enabled: true, pages: undefined } } })
   await mount()

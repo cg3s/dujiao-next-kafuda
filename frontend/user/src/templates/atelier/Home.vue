@@ -157,7 +157,7 @@
           </aside>
         </section>
         <HomeRebateBar v-if="rebateBar?.position === 'middle'" :feed="rebateBar" class="mt-5" />
-        <GroupPlazaEntry class="mt-5" />
+        <HomeActivityCards v-if="route.name === 'home'" :rebate-feed="rebateBar?.position === 'activity' ? rebateBar : null" class="mt-5" />
       </template>
     </AtelierCatalog>
     <HomeRebateBar v-if="rebateBar?.position === 'below'" :feed="rebateBar" class="mx-auto mt-6 max-w-[1240px] px-4 sm:px-6" />
@@ -191,7 +191,7 @@ import AtelierCatalog from './components/AtelierCatalog.vue'
 import AnnouncementModal from '../../components/AnnouncementModal.vue'
 import StorefrontBanner from '../../components/StorefrontBanner.vue'
 import HomeRebateBar from '../../components/HomeRebateBar.vue'
-import GroupPlazaEntry from '../../components/groupBuy/GroupPlazaEntry.vue'
+import HomeActivityCards from '@/components/HomeActivityCards.vue'
 import { useRebateBar } from '../../composables/useRebateBar'
 
 const { t } = useI18n()

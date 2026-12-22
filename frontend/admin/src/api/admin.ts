@@ -340,7 +340,7 @@ export interface AffiliateRebateCopy {
 }
 
 export interface AffiliateRebateSpotlight {
-  mode: 'stage' | 'side' | 'inline'
+  mode: 'stage' | 'side' | 'inline' | 'activity'
   rotate: boolean
   interval_ms: number
   page_size: number

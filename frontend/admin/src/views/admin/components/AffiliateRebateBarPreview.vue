@@ -4,7 +4,7 @@ import { useDocumentVisibility, useElementSize, usePreferredReducedMotion } from
 import { useI18n } from 'vue-i18n'
 import {
   ArrowLeft, ArrowRight, ChevronDown, ChevronLeft, ChevronRight, Gift, Menu, Monitor, Moon,
-  Pause, Play, Radio, ReceiptText, ShieldCheck, Smartphone, Sparkles, Sun, Ticket, X,
+  Pause, Play, Radio, ReceiptText, ShieldCheck, Smartphone, Sparkles, Sun, Ticket, Wallet, X,
 } from 'lucide-vue-next'
 import type { AffiliateRebateBarSetting, AffiliateRebateCopy } from '@/api/admin'
 import { useSiteBrandStore } from '@/stores/siteBrand'
@@ -25,8 +25,12 @@ const localized = (key: string, params: Record<string, string | number> = {}) =>
 const spotlight = computed(() => props.settings.spotlight)
 const mode = computed(() => spotlight.value.mode)
 const inline = computed(() => mode.value === 'inline')
+const activity = computed(() => mode.value === 'activity')
+const simulateEmpty = ref(false)
 const copy = (key: keyof AffiliateRebateCopy) =>
   spotlight.value.copy[props.language]?.[key]?.trim() || localized('defaults.' + key)
+const activityTitle = computed(() => spotlight.value.copy[props.language]?.title?.trim()
+  || localized(spotlight.value.invite_enabled ? 'activityTitle' : 'defaults.title'))
 const money = computed(() => new Intl.NumberFormat(props.language, { style: 'currency', currency: 'CNY' }))
 const imageFailed = ref(false)
 const inviteImage = computed(() => {
@@ -52,7 +56,7 @@ const start = ref(0)
 const page = ref(1)
 
 // Keep all preview records local. Even a 12-entry page should have a second page.
-const samples = [
+const examples = [
   { code: 'XJNZ', amount: 10.45, minutes: 2 }, { code: 'UV72', amount: 2.19, minutes: 5 },
   { code: 'MA6K', amount: 6.80, minutes: 11 }, { code: 'R6V4', amount: 12.8, minutes: 17 },
   { code: 'B3P6', amount: 2.56, minutes: 28 }, { code: 'H5N7', amount: 1.28, minutes: 44 },
@@ -62,6 +66,8 @@ const samples = [
   { code: 'GJ52', amount: 1.28, minutes: 54 }, { code: 'FK3R', amount: 5.60, minutes: 55 },
   { code: 'YZN4', amount: 3.84, minutes: 57 }, { code: 'L7MC', amount: 2.56, minutes: 58 },
 ]
+const samples = computed(() => activity.value
+  ? [{ code: 'SHPX', amount: 6.29, minutes: 2 }, ...examples.slice(1)] : examples)
 const count = computed(() => {
   if (!inline.value) return 1
   if (props.settings.style === 'list') return 3
@@ -71,15 +77,15 @@ const count = computed(() => {
   return width.value >= 570 ? 2 : 1
 })
 const pageSize = computed(() => inline.value ? 12 : spotlight.value.page_size)
-const pageCount = computed(() => Math.ceil(samples.length / pageSize.value))
-const summary = computed(() => samples[start.value]!)
+const pageCount = computed(() => Math.ceil(samples.value.length / pageSize.value))
+const summary = computed(() => samples.value[start.value]!)
 const rows = computed(() => {
-  if (expanded.value) return samples.slice((page.value - 1) * pageSize.value, page.value * pageSize.value)
-  return Array.from({ length: count.value }, (_, i) => samples[(start.value + i) % samples.length]!)
+  if (expanded.value) return samples.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value)
+  return Array.from({ length: count.value }, (_, i) => samples.value[(start.value + i) % samples.value.length]!)
 })
 const canRotate = computed(() => inline.value
   ? props.settings.effect !== 'none'
-  : mode.value === 'stage' && spotlight.value.rotate)
+  : (mode.value === 'stage' || activity.value && !simulateEmpty.value) && spotlight.value.rotate)
 
 function setExpanded(open: boolean, invite = false) {
   expanded.value = open
@@ -88,13 +94,14 @@ function setExpanded(open: boolean, invite = false) {
   page.value = 1
 }
 
-watch([mode, () => props.settings.enabled, () => props.section, () => spotlight.value.invite_enabled], () => {
+watch(mode, () => { simulateEmpty.value = false })
+watch([mode, simulateEmpty, () => props.settings.enabled, () => props.section, () => spotlight.value.invite_enabled], () => {
   const invite = props.section === 'invite' && spotlight.value.invite_enabled
-  setExpanded(props.settings.enabled && !inline.value && (props.section === 'copy' || invite), invite)
+  setExpanded(props.settings.enabled && !inline.value && !simulateEmpty.value && (props.section === 'copy' || invite), invite)
 }, { immediate: true })
 // Bring the part being edited into view without switching away from the language the operator selected.
 watch(() => ({ language: props.language, ...spotlight.value.copy[props.language] }), (current, prior) => {
-  if (current.language !== prior.language || !props.settings.enabled || inline.value || !spotlight.value.invite_enabled || props.section !== 'invite') return
+  if (current.language !== prior.language || !props.settings.enabled || inline.value || simulateEmpty.value || !spotlight.value.invite_enabled || props.section !== 'invite') return
   if (current.share !== prior.share || current.how !== prior.how) setExpanded(true)
   else if (current.guide !== prior.guide || current.description !== prior.description || current.go !== prior.go) setExpanded(true, true)
 })
@@ -111,7 +118,7 @@ watchEffect(onCleanup => {
   if (!props.settings.enabled || !canRotate.value || paused.value || hovered.value || focused.value ||
     expanded.value || visibility.value === 'hidden') return
   const timer = window.setInterval(() => {
-    start.value = (start.value + count.value) % samples.length
+    start.value = (start.value + count.value) % samples.value.length
   }, inline.value ? props.settings.interval_ms : spotlight.value.interval_ms)
   onCleanup(() => window.clearInterval(timer))
 })
@@ -125,6 +132,8 @@ watchEffect(onCleanup => {
         <span class="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">{{ label('sample') }}</span>
       </div>
       <div class="flex items-center gap-2">
+        <Button v-if="activity && settings.enabled" type="button" size="xs" :variant="simulateEmpty ? 'secondary' : 'outline'"
+          :aria-pressed="simulateEmpty" @click="simulateEmpty = !simulateEmpty">{{ label('previewEmpty') }}</Button>
         <div class="flex gap-1 rounded-lg bg-muted p-1">
           <Button v-for="mode in ['desktop', 'phone']" :key="mode" size="xs" variant="ghost"
             :aria-label="label(mode)" :aria-pressed="phone === (mode === 'phone')"
@@ -191,6 +200,28 @@ watchEffect(onCleanup => {
             </footer>
           </div>
 
+          <div v-if="settings.enabled && activity" class="activity-slot">
+            <p v-if="simulateEmpty && !spotlight.invite_enabled" class="text-center">{{ label('activityHidden') }}</p>
+            <button v-else type="button" class="activity-card" :aria-expanded="simulateEmpty ? pathShown : expanded"
+              @click="simulateEmpty ? (pathShown = !pathShown) : setExpanded(!expanded)"
+              @mouseenter="hovered = true" @mouseleave="hovered = false" @focus="focused = true" @blur="focused = false">
+              <span class="activity-icon"><Wallet :size="18" aria-hidden="true" /></span>
+              <span class="min-w-0 flex-1">
+                <b class="block truncate text-sm" :title="activityTitle">{{ activityTitle }}</b>
+                <span v-if="simulateEmpty" class="block truncate">{{ copy('share') }}</span>
+                <span v-else class="relative grid overflow-hidden">
+                  <Transition name="fade" :css="canRotate && motion !== 'reduce'">
+                    <span :key="summary.code" class="flex min-w-0 items-center gap-1 whitespace-nowrap">
+                      <span class="truncate">{{ summary.code }} {{ copy('earned') }}</span>
+                      <strong>{{ money.format(summary.amount) }}</strong>
+                    </span>
+                  </Transition>
+                </span>
+              </span>
+              <ChevronRight :size="15" class="shrink-0" aria-hidden="true" />
+            </button>
+            <code v-if="simulateEmpty && pathShown && spotlight.invite_enabled">{{ spotlight.invite_path }}</code>
+          </div>
           <div class="stage">
             <button v-if="settings.enabled && mode === 'stage'" type="button" class="summary"
               :aria-expanded="expanded" @click="setExpanded(!expanded)"
@@ -301,6 +332,22 @@ watchEffect(onCleanup => {
 .night[data-color=gold] { --accent: #ffb44b; }
 .screen button:not(:disabled) { cursor: pointer; }
 .page { display: flex; flex-direction: column; padding: 0 3cqw 18px; font-size: 11px; overflow-wrap: anywhere; }
+.activity-slot { margin-bottom: 12px; color: var(--dim); }
+.activity-card {
+  --tint: #079669;
+  display: flex; align-items: center; gap: 10px; text-align: left; width: min(100%, 275px); padding: 12px;
+  border-radius: 14px; border: 1px solid color-mix(in srgb, var(--tint) 17%, var(--fill));
+  background: linear-gradient(110deg, color-mix(in srgb, var(--tint) 7%, var(--fill)), color-mix(in srgb, var(--tint) 4%, var(--fill)));
+}
+.activity-card:hover, .activity-card[aria-expanded=true] { border-color: color-mix(in srgb, var(--tint) 48%, var(--fill)); }
+.activity-card b { color: var(--ink); }
+.activity-card strong { color: #087357; }
+.night .activity-card strong { color: #51d8ae; }
+.activity-icon {
+  display: grid; place-items: center; width: 34px; height: 34px; flex-shrink: 0; border-radius: 11px;
+  background: linear-gradient(145deg, #65ce9a, var(--tint) 90%); color: white; box-shadow: inset 0 1px 1px #fff5, 0 3px 7px #07966926;
+}
+.activity-slot code { display: block; margin-top: 5px; }
 .stage {
   position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0,1fr);
   justify-items: center; border-radius: 18px;

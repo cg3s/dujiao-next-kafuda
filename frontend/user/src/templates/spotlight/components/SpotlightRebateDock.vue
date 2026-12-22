@@ -91,8 +91,7 @@ watch(visible, (inView) => {
         <button
           ref="trigger"
           type="button"
-          class="sp-rebate-trigger"
-          :class="{ 'is-side': side }"
+          :class="$slots.trigger ? 'w-full min-w-0 rounded-2xl text-left' : ['sp-rebate-trigger', { 'is-side': side }]"
           :aria-label="side ? label : undefined"
           :data-color="feed.settings.color"
           @pointerenter="hovered = $event.pointerType === 'mouse'"
@@ -100,7 +99,8 @@ watch(visible, (inView) => {
           @focus="focused = true"
           @blur="focused = false"
         >
-          <template v-if="side">
+          <slot v-if="$slots.trigger" name="trigger" :entry="entry" :index="index" :rotating="rotating" />
+          <template v-else-if="side">
             <span class="gift-icon"><Gift class="size-[18px]" aria-hidden="true" /></span>
             <span class="tab-name" :lang="locale">{{ t('home.rebate.short') }}</span>
           </template>
@@ -121,12 +121,13 @@ watch(visible, (inView) => {
           <span v-else class="inline-flex min-w-0 items-center gap-2 font-semibold text-[var(--sp-accent)]">
             <Gift class="size-4 shrink-0" aria-hidden="true" /><span class="truncate">{{ text('invite') }}</span>
           </span>
-          <ChevronRight class="tab-arrow size-4 shrink-0" aria-hidden="true" />
+          <ChevronRight v-if="!$slots.trigger" class="tab-arrow size-4 shrink-0" aria-hidden="true" />
         </button>
       </PopoverTrigger>
     </Teleport>
     <PopoverContent
       class="sp-rebate-dock z-[51] p-0"
+      :class="{ 'activity-dock': $slots.trigger }"
       :side="desktopSide ? 'right' : 'bottom'"
       :align="desktopSide ? 'start' : 'center'"
       :side-offset="desktopSide ? 4 : 8"
@@ -248,6 +249,18 @@ watch(visible, (inView) => {
   color: var(--sp-ink);
   background: var(--sp-bg-surface);
   box-shadow: var(--sp-shadow-float);
+}
+/* The home activity row is shared by storefronts without Spotlight tokens. */
+.sp-rebate-dock.activity-dock {
+  --sp-ink: var(--ui-text-primary);
+  --sp-ink-2: var(--ui-text-secondary);
+  --sp-bg-surface: var(--ui-bg-elevated);
+  --sp-bg-hover: var(--ui-bg-soft);
+  --sp-accent: var(--ui-accent);
+  --sp-accent-hover: var(--ui-accent-hover);
+  --sp-accent-soft: var(--ui-accent-soft);
+  --sp-accent-ring: color-mix(in srgb, var(--ui-accent) 28%, transparent);
+  box-shadow: 0 12px 40px -12px rgb(15 23 42 / 24%);
 }
 @media (max-width: 1023px) {
   .sp-rebate-dock { width: min(360px, 100vw - 32px); }

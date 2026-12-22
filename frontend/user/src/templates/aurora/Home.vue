@@ -111,7 +111,7 @@
     <HomeRebateBar v-if="rebateBar?.position === 'above'" :feed="rebateBar" class="au-container mt-6" />
     <!-- System Banner Top Slot (renders only when admin configures active home_hero banners) -->
     <StorefrontBanner position="home_hero" default-style="slim" class="au-container mt-6" />
-    <GroupPlazaEntry class="au-container mt-6" />
+    <HomeActivityCards v-if="route.name === 'home'" :rebate-feed="rebateBar?.position === 'activity' ? rebateBar : null" class="au-container mt-6" />
     <HomeRebateBar v-if="rebateBar?.position === 'middle'" :feed="rebateBar" class="au-container mt-6" />
 
     <!-- Business Overview Bento Row -->
@@ -209,7 +209,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ArrowRight, FileText, Search, ShieldCheck } from 'lucide-vue-next'
 import { categoryAPI, postAPI, productAPI } from '../../api'
@@ -220,7 +220,7 @@ import { getProductRoutePath } from '../../utils/productRoute'
 import ProductQuickBuy from '../../components/ProductQuickBuy.vue'
 import StorefrontBanner from '../../components/StorefrontBanner.vue'
 import HomeRebateBar from '../../components/HomeRebateBar.vue'
-import GroupPlazaEntry from '../../components/groupBuy/GroupPlazaEntry.vue'
+import HomeActivityCards from '@/components/HomeActivityCards.vue'
 import { useRebateBar } from '../../composables/useRebateBar'
 import AuroraPricingMatrix from './components/AuroraPricingMatrix.vue'
 import AuroraBentoOverview from './components/AuroraBentoOverview.vue'
@@ -230,6 +230,7 @@ import { readAuroraConfig, resolveAuroraLocalized } from './utils/auroraConfig'
 import { buildAuroraBentoCategories, buildAuroraPricingMatrixTabs, type AuroraMatrixCell } from './utils/pricingMatrix'
 
 const { t } = useI18n()
+const route = useRoute()
 const router = useRouter()
 const appStore = useAppStore()
 const rebateBar = useRebateBar()

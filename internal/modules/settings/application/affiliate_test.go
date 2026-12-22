@@ -80,6 +80,7 @@ func TestRebateBarRoutes(t *testing.T) {
 	svc := NewService(newMockSettingRepo())
 	raw := rebateBarPayload(t, settingscontract.DefaultRebateBarSetting())
 	raw["enabled"] = true
+	raw["spotlight"].(map[string]any)["mode"] = "activity"
 	page := rebateBarPayload(t, settingscontract.DefaultRebateBarSetting())
 	page["position"], page["enabled"] = "above", true
 	routes := map[string]any{"products": page}
@@ -102,6 +103,9 @@ func TestRebateBarRoutes(t *testing.T) {
 	page["position"] = "middle"
 	reject()
 	page["position"] = "below"
+	page["spotlight"].(map[string]any)["mode"] = "activity"
+	reject()
+	page["spotlight"].(map[string]any)["mode"] = "inline"
 	page["pages"] = map[string]any{}
 	reject()
 	delete(page, "pages")
@@ -109,8 +113,13 @@ func TestRebateBarRoutes(t *testing.T) {
 	reject()
 	raw["pages"] = map[string]any{"home_enabled": true, "routes": map[string]any{}}
 	got, err = svc.UpdateRebateBarSetting(raw)
-	if err != nil || !got.DisplayFor("").Enabled || got.DisplayFor("products").Enabled {
+	if err != nil || !got.DisplayFor("").Enabled || got.DisplayFor("home").Spotlight.Mode != "activity" || got.DisplayFor("products").Enabled {
 		t.Fatal("explicit route removal failed")
+	}
+	delete(raw, "spotlight")
+	delete(raw, "pages")
+	if saved, err := svc.UpdateRebateBarSetting(raw); err != nil || saved.DisplayFor("").Spotlight.Mode != "activity" {
+		t.Fatalf("legacy update lost the home activity card: %+v %v", saved, err)
 	}
 }
 

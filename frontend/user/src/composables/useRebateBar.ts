@@ -3,7 +3,7 @@ import { useRoute } from 'vue-router'
 import { useDocumentVisibility } from '@vueuse/core'
 import { affiliateAPI } from '../api'
 import { useAppStore } from '../stores/app'
-import { normalizeRebatePage, rebatePageSize, rebateRoute, type RebatePage } from '../utils/rebateBar'
+import { normalizeRebatePage, rebatePageSize, rebatePosition, rebateRoute, type RebatePage } from '../utils/rebateBar'
 import { isAffiliateAvailableOnSite } from '../utils/tenantFeature'
 
 export function useRebateBar(options?: { spotlight?: boolean; shell?: boolean }) {
@@ -67,7 +67,7 @@ export function useRebateBar(options?: { spotlight?: boolean; shell?: boolean })
 
   return computed(() => result.value && {
     ...result.value,
-    position: result.value.settings.position,
+    position: rebatePosition(result.value.settings),
     page: page.value,
     pages: Math.ceil(result.value.total / rebatePageSize),
     loading: loading.value,

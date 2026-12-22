@@ -912,6 +912,12 @@
     "backPrevious": "返回上一頁"
   },
   "home": {
+    "activities": {
+      "label": "活動入口",
+      "lottery": "下單贏抽獎機會",
+      "checkin": "簽到領積分，兌換好禮",
+      "points": "賺取積分，兌換好禮"
+    },
     "rebate": {
       "short": "返利",
       "dockTitle": "邀請與返利",

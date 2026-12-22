@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Check, Gift, LayoutPanelTop, PanelLeft, RotateCcw, Rows3, Save } from 'lucide-vue-next'
+import { Check, Gift, LayoutPanelTop, PanelLeft, RotateCcw, Rows3, Save, Wallet } from 'lucide-vue-next'
 import { adminAPI, type AffiliateRebateBarSetting, type AffiliateRebateDisplay, type AffiliateRebateCopy } from '@/api/admin'
 import { useAdminAuthStore } from '@/stores/auth'
 import MediaPicker from '@/components/admin/MediaPicker.vue'
@@ -34,7 +34,7 @@ const emptyCopy = (): AffiliateRebateCopy => ({
   title: '', earned: '', anonymous: '', invite: '', share: '', how: '', guide: '', description: '', go: '',
 })
 
-function makeDisplay(data?: AffiliateRebateDisplay): AffiliateRebateDisplay {
+function makeDisplay(data?: AffiliateRebateDisplay, isHome = false): AffiliateRebateDisplay {
   const spot = data?.spotlight
   const localized = (lang: keyof typeof languages) => ({ ...emptyCopy(), ...spot?.copy?.[lang] })
   return {
@@ -42,9 +42,10 @@ function makeDisplay(data?: AffiliateRebateDisplay): AffiliateRebateDisplay {
     color: 'green', radius: 16, show_avatar: true, show_time: true, show_more: true,
     ...data,
     spotlight: {
-      mode: 'stage', rotate: data?.effect !== 'none', interval_ms: 10000, page_size: 3,
+      rotate: data?.effect !== 'none', interval_ms: 10000, page_size: 3,
       invite_enabled: true, invite_image: '', invite_path: '/me/affiliate',
       ...spot,
+      mode: !isHome && spot?.mode === 'activity' ? 'stage' : spot?.mode ?? 'stage',
       copy: { 'zh-CN': localized('zh-CN'), 'zh-TW': localized('zh-TW'), 'en-US': localized('en-US') },
     },
   }
@@ -97,13 +98,14 @@ function makeForm(data?: AffiliateRebateBarSetting) {
     routes[name] = makeDisplay(display)
   }
   return {
-    ...makeDisplay(data),
+    ...makeDisplay(data, true),
     pages: { home_enabled: data?.pages?.home_enabled ?? true, routes },
   }
 }
 const settings = ref(makeForm())
 const routes = computed(() => settings.value.pages.routes)
 const home = computed(() => selected.value === 'home')
+const pageModes = computed(() => home.value ? [...modes, { id: 'activity', icon: Wallet } as const] : modes)
 const form = computed(() => routes.value[selected.value] ?? settings.value)
 const pageEnabled = computed({
   get: () => home.value ? settings.value.pages.home_enabled : form.value.enabled,
@@ -153,7 +155,8 @@ const copyFields = computed<(keyof AffiliateRebateCopy)[]>(() => {
   return spot.value.mode === 'side' ? ['title', 'anonymous'] : ['title', 'earned', 'anonymous']
 })
 const placeholder = (key: keyof AffiliateRebateCopy) =>
-  t('admin.rebateBar.defaults.' + key, {}, { locale: editLanguage.value })
+  t('admin.rebateBar.' + (key === 'title' && spot.value.mode === 'activity' && spot.value.invite_enabled
+    ? 'activityTitle' : 'defaults.' + key), {}, { locale: editLanguage.value })
 const loading = ref(true)
 const saving = ref(false)
 const dirty = computed(() => saved.value !== undefined && saved.value !== JSON.stringify(settings.value))
@@ -302,8 +305,8 @@ onMounted(load)
           <template v-if="section === 'display'">
             <div class="space-y-2">
               <h2 class="font-medium">{{ label('mode') }}</h2>
-              <div class="choices" role="group" :aria-label="label('mode')">
-                <button v-for="mode in modes" :key="mode.id" type="button" :data-mode="mode.id"
+              <div class="choices" :class="{ pair: home }" role="group" :aria-label="label('mode')">
+                <button v-for="mode in pageModes" :key="mode.id" type="button" :data-mode="mode.id"
                   :aria-pressed="spot.mode === mode.id" @click="spot.mode = mode.id">
                   <component :is="mode.icon" aria-hidden="true" class="mode-icon" />
                   {{ label(!home && mode.id === 'stage' ? 'summary' : mode.id) }}
@@ -370,7 +373,7 @@ onMounted(load)
               </div>
             </template>
             <div v-else class="space-y-4 border-t pt-4">
-              <template v-if="spot.mode === 'stage'">
+              <template v-if="spot.mode === 'stage' || spot.mode === 'activity'">
                 <div class="flex items-center justify-between gap-3">
                   <div>
                     <Label for="rebate-rotate">{{ label('rotate') }}</Label>
@@ -393,6 +396,7 @@ onMounted(load)
               <p v-if="!form.show_more" class="text-xs text-muted-foreground">{{ label('pageLimit') }}</p>
             </div>
             <div class="space-y-4 border-t pt-4">
+              <p v-if="spot.mode === 'activity'" class="text-xs leading-relaxed text-muted-foreground">{{ label('activityDetails') }}</p>
               <div class="flex items-center justify-between gap-2">
                 <span>{{ label('color') }}</span>
                 <div role="group" class="flex gap-1" :aria-label="label('color')">

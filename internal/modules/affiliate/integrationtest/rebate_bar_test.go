@@ -146,14 +146,26 @@ func TestRebateBarAdminAndPublicRoutes(t *testing.T) {
 		t.Fatal("unsafe invite path overwrote settings")
 	}
 	spot["invite_path"] = "/me/affiliate"
-	// 非首页独立控制展示、翻页、时间和邀请卡，公开响应只包含本页配置。
-	product := make(map[string]any)
-	for k, v := range cfg {
-		product[k] = v
+	spot["mode"] = "activity"
+	store.empty = false
+	call("PUT", admin, cfg, 0, false)
+	home := get(public + "?route=home&page_size=6")
+	card := home["settings"].(map[string]any)["spotlight"].(map[string]any)
+	record := home["items"].([]any)[0].(map[string]any)
+	if card["mode"] != "activity" || card["invite_image"] != spot["invite_image"] || card["invite_enabled"] != true ||
+		len(record) != 3 || record["alias"] != entry["alias"] || record["confirmed_at"] != nil || home["total"] != float64(1) {
+		t.Fatalf("home activity card lost its settings or anonymous feed restrictions: %v", home)
 	}
+	// 非首页独立控制展示、翻页、时间和邀请卡，公开响应只包含本页配置。
+	product := get(admin)
 	product["position"], product["style"], product["show_time"] = "below", "list", true
 	pages := map[string]any{"home_enabled": false, "routes": map[string]any{"product-detail": product}}
 	cfg["pages"] = pages
+	call("PUT", admin, cfg, response.CodeBadRequest, false)
+	if get(admin)["pages"] != nil || get(public)["settings"].(map[string]any)["spotlight"].(map[string]any)["mode"] != "activity" {
+		t.Fatal("a non-home activity card overwrote the saved home display")
+	}
+	product["spotlight"].(map[string]any)["mode"] = "side"
 	call("PUT", admin, cfg, 0, false)
 	assertOff()
 	current := store.calls
@@ -162,7 +174,7 @@ func TestRebateBarAdminAndPublicRoutes(t *testing.T) {
 	}
 	detail := get(public + "?route=product-detail")
 	display := detail["settings"].(map[string]any)
-	if display["style"] != "list" || display["position"] != "below" || display["pages"] != nil ||
+	if display["style"] != "list" || display["position"] != "below" || display["pages"] != nil || display["spotlight"].(map[string]any)["mode"] != "side" ||
 		detail["items"].([]any)[0].(map[string]any)["confirmed_at"] == nil {
 		t.Fatalf("route settings not applied: %v", detail)
 	}

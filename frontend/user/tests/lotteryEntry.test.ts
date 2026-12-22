@@ -17,6 +17,7 @@ function setup(t: TestContext, token: string, lookup: (token: string, order?: st
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'document')
   Object.defineProperty(globalThis, 'document', { configurable: true, value: doc })
   const session = ref(token)
+  const enabled = ref(true)
   let count!: ReturnType<typeof provideLotteryEntry>
   let context!: NonNullable<ReturnType<typeof useLotteryEntry>>
   const Child = { setup() {
@@ -24,7 +25,7 @@ function setup(t: TestContext, token: string, lookup: (token: string, order?: st
     return () => null
   } }
   const app = renderer.createApp({ setup() {
-    count = provideLotteryEntry(() => session.value, lookup)
+    count = provideLotteryEntry(() => session.value, lookup, () => enabled.value)
     return () => h(Child)
   } })
   app.mount({})
@@ -33,8 +34,30 @@ function setup(t: TestContext, token: string, lookup: (token: string, order?: st
     if (previous) Object.defineProperty(globalThis, 'document', previous)
     else Reflect.deleteProperty(globalThis, 'document')
   })
-  return { session, count, context, doc }
+  return { session, count, context, doc, enabled }
 }
+
+test('the activity card shares the header entry and hidden pages discard pending lookups', async t => {
+  let calls = 0
+  let resolve!: (value: LotteryEntry) => void
+  const { count, context, doc, enabled } = setup(t, 'member', () => {
+    calls++
+    return new Promise(done => { resolve = done })
+  })
+  assert.equal(context.chances, count)
+  assert.equal(calls, 1)
+  enabled.value = false
+  resolve(active)
+  await Promise.resolve()
+  doc.dispatchEvent(new Event('visibilitychange'))
+  assert.equal(calls, 1)
+  assert.equal(context.chances.value, null)
+  enabled.value = true
+  resolve(active)
+  await Promise.resolve()
+  assert.equal(context.chances.value, 4)
+  assert.equal(calls, 2)
+})
 
 test('guest entry requires an active visible campaign and never shows personal balances', async t => {
   let result: LotteryEntry | null = active

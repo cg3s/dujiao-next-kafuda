@@ -217,7 +217,7 @@ func DecodeRebateBarSetting(raw jsonmap.JSON) (RebateBarSetting, error) {
 			return fallback, ErrInvalidRebateBar
 		}
 		page, err := decodeRebateDisplay(fields)
-		if err != nil || page.Position == "middle" {
+		if err != nil || page.Position == "middle" || page.Spotlight.Mode == "activity" {
 			return fallback, ErrInvalidRebateBar
 		}
 		result.Pages.Routes[name] = page
@@ -251,7 +251,7 @@ func decodeRebateDisplay(raw jsonmap.JSON) (RebateBarDisplay, error) {
 	}
 	if !hasSpotlight {
 		v.Spotlight.Rotate = v.Effect != "none"
-	} else if sp := v.Spotlight; !slices.Contains([]string{"stage", "side", "inline"}, sp.Mode) ||
+	} else if sp := v.Spotlight; !slices.Contains([]string{"stage", "side", "inline", "activity"}, sp.Mode) ||
 		sp.IntervalMS < 3000 || sp.IntervalMS > 30000 || sp.IntervalMS%500 != 0 ||
 		!slices.Contains([]int{1, 2, 3, 4, 6, 12}, sp.PageSize) ||
 		(sp.InviteImage != "" && !uploadcontract.IsImagePath(sp.InviteImage)) || !validRebateInvitePath(sp.InvitePath) {

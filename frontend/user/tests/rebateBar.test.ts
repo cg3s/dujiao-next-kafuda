@@ -13,6 +13,7 @@ import {
   rebateGroup,
   rebateGroupSize,
   rebateInvitation,
+  rebatePosition,
   rebateRelativeTime,
   rebateRoute,
   spotlightRebateMode,
@@ -64,14 +65,14 @@ test('the public bar retains only anonymous fields and respects time visibility'
 test('Spotlight prefers the saved mode and only consults the template switch for old responses', () => {
   assert.equal(spotlightRebateMode(page.settings), 'stage')
   assert.equal(spotlightRebateMode(page.settings, false), 'inline')
-  for (const mode of ['stage', 'side', 'inline'] as const) {
+  for (const mode of ['stage', 'side', 'inline', 'activity'] as const) {
     const settings = { ...page.settings, spotlight: { mode } }
     assert.equal(spotlightRebateMode(settings, true), mode)
     assert.equal(spotlightRebateMode(settings, false), mode)
   }
 })
 
-test('only Spotlight summary and side modes can show an independent invitation without records', () => {
+test('outside the activity cards, only Spotlight summary and side modes show an invitation without records', () => {
   const empty = { ...page, items: [], total: 0 }
   const options = { spotlight: true }
   assert.equal(normalizeRebatePage(null, options), null)
@@ -87,6 +88,27 @@ test('only Spotlight summary and side modes can show an independent invitation w
   }
   const inline = { ...page.settings, spotlight: { mode: 'inline' as const, invite_enabled: true } }
   assert.equal(normalizeRebatePage({ ...empty, settings: inline }, options), null)
+})
+
+test('activity cards replace every inline position and are never rendered by non-home layouts', () => {
+  for (const position of ['above', 'middle', 'below'] as const) {
+    const settings = { ...page.settings, position, spotlight: { mode: 'activity' as const } }
+    assert.equal(rebatePosition(settings), 'activity')
+    for (const mode of ['stage', 'side', 'inline'] as const) {
+      assert.equal(rebatePosition({ ...settings, spotlight: { mode } }), position)
+    }
+    for (const spotlight of [true, false]) {
+      const data = { ...page, settings }
+      const empty = { ...data, items: [], total: 0 }
+      assert.deepEqual(normalizeRebatePage(data, { spotlight }), data)
+      assert.deepEqual(normalizeRebatePage(empty, { spotlight }), empty)
+      assert.equal(normalizeRebatePage(data, { spotlight, shell: true }), null)
+      assert.equal(normalizeRebatePage(empty, { spotlight, shell: true }), null)
+      const noInvite = { ...settings, spotlight: { ...settings.spotlight, invite_enabled: false } }
+      assert.equal(normalizeRebatePage({ ...empty, settings: noInvite }, { spotlight }), null)
+      assert.deepEqual(normalizeRebatePage({ ...data, settings: noInvite }, { spotlight })?.items, page.items)
+    }
+  }
 })
 
 test('rebate copy is plain text and missing fields never borrow a different language', () => {
@@ -244,11 +266,18 @@ test('Spotlight rotation and speed override inline effects and update without in
   assert.equal(summary.entry.value, entry)
 })
 
-test('all home templates provide three placements and all supported languages label the public controls', () => {
+test('each home template shares one feed across inline slots and activity cards, with localized controls', () => {
   const read = (path: string) => readFileSync(new URL('../src/' + path, import.meta.url), 'utf8')
   for (const folder of ['views', 'templates/spotlight', 'templates/atelier', 'templates/aurora', 'templates/vault']) {
     const home = read(folder + '/Home.vue')
     assert.equal(home.match(/useRebateBar\(/g)?.length, 1)
+    assert.equal(home.match(/<HomeActivityCards\b/g)?.length, 1)
+    assert.match(home, /<HomeActivityCards v-if="(?:isHomeRoute|route\.name === 'home')"/)
+    assert.match(home, /:rebate-feed="[^"]+ === 'activity' \? rebate(?:Bar|Feed) : null"/)
+    assert.ok(!home.includes('GroupPlazaEntry'))
+    if (folder === 'templates/spotlight') {
+      assert.ok(home.includes("rebateFeed && (rebateMode === 'stage' || rebateMode === 'side')"))
+    }
     for (const pos of ['above', 'middle', 'below']) assert.ok(home.includes("rebateBar?.position === '" + pos + "'"))
   }
   for (const locale of ['zh-CN', 'zh-TW', 'en-US']) {

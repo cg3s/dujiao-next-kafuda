@@ -65,6 +65,65 @@ it('rotates the stage summary on its own interval and pauses for hover and histo
   expect(host.querySelector('time, .face, .dock footer button')).toBeNull()
 })
 
+it('previews one rotating referral activity without timestamps or avatars and pauses on focus and details', async () => {
+  vi.useFakeTimers()
+  const { spotlight, state } = mount()
+  spotlight.mode = 'activity'
+  await nextTick()
+  const card = host.querySelector<HTMLButtonElement>('.activity-card')!
+  expect(card.textContent).toContain('邀请返利')
+  expect(card.textContent).toContain('SHPX')
+  expect(card.textContent).toContain('获得返利')
+  expect(card.textContent).toContain('6.29')
+  expect(card.querySelector('time, .face')).toBeNull()
+  expect(host.querySelector('.summary, .side-link, .feed')).toBeNull()
+  card.dispatchEvent(new FocusEvent('focus'))
+  await vi.advanceTimersByTimeAsync(3500)
+  expect(card.textContent).toContain('SHPX')
+  card.dispatchEvent(new FocusEvent('blur'))
+  await nextTick()
+  await vi.advanceTimersByTimeAsync(3000)
+  expect(card.textContent).toContain('UV72')
+  await click('.activity-card')
+  expect(host.querySelector('.dock-body')?.textContent).toContain('SHPX')
+  expect(host.querySelector('.dock-body time')).not.toBeNull()
+  await vi.advanceTimersByTimeAsync(7500)
+  expect(card.textContent).toContain('UV72')
+  await click('.activity-card')
+  spotlight.rotate = false
+  spotlight.invite_enabled = false
+  await nextTick()
+  expect(card.textContent).toContain('全站返利动态')
+  await vi.advanceTimersByTimeAsync(4500)
+  expect(card.textContent).toContain('SHPX')
+  state.language = 'en-US'
+  await nextTick()
+  expect(card.textContent).toContain('Recent rewards')
+})
+
+it('simulates an empty activity card with a local invite destination or no entry at all', async () => {
+  const { spotlight, settings } = mount()
+  spotlight.mode = 'activity'
+  spotlight.invite_path = '/me/affiliate?from=activity'
+  spotlight.copy['zh-CN'].share = '分享邀请链接'
+  await nextTick()
+  const empty = [...host.querySelectorAll('button')].find(button => button.textContent?.trim() === '模拟无记录')!
+  empty.click()
+  await nextTick()
+  expect(host.querySelector('.activity-card')?.textContent).toContain('分享邀请链接')
+  expect(host.querySelector('.activity-card')?.textContent).not.toContain('SHPX')
+  await click('.activity-card')
+  expect(host.querySelector('.activity-slot code')?.textContent).toBe(spotlight.invite_path)
+  expect(host.querySelector('.dock, a')).toBeNull()
+  spotlight.invite_enabled = false
+  await nextTick()
+  expect(host.querySelector('.activity-card, .activity-slot code')).toBeNull()
+  expect(host.querySelector('.activity-slot')?.textContent).toContain('首页将隐藏此卡片')
+  settings.enabled = false
+  await nextTick()
+  expect(host.querySelector('.activity-slot')).toBeNull()
+})
+
 it('previews the selected locale and invitation changes without navigating or exposing real data', async () => {
   const { state, settings, spotlight } = mount()
   state.language = 'en-US'
