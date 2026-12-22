@@ -4,14 +4,28 @@ import i18n from '@/i18n'
 import Orders from './Orders.vue'
 
 const getOrders = vi.hoisted(() => vi.fn())
+const getPaymentChannels = vi.hoisted(() => vi.fn())
+const getSettings = vi.hoisted(() => vi.fn())
+const getProduct = vi.hoisted(() => vi.fn())
+const updateOrderInvoiceReissue = vi.hoisted(() => vi.fn())
+const notifyError = vi.hoisted(() => vi.fn())
+const notifySuccess = vi.hoisted(() => vi.fn())
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }))
 const hasPermission = vi.hoisted(() => vi.fn((_key: string) => false))
-vi.mock('@/api/admin', () => ({ adminAPI: { getOrders } }))
+vi.mock('@/api/admin', () => ({
+  adminAPI: {
+    getOrders,
+    getPaymentChannels,
+    getSettings,
+    getProduct,
+    updateOrderInvoiceReissue,
+  },
+}))
 vi.mock('@/api/client', () => ({ api }))
 vi.mock('@/stores/auth', () => ({ useAdminAuthStore: () => ({ hasPermission }) }))
 const route = vi.hoisted(() => ({ query: {} as Record<string, string> }))
 vi.mock('vue-router', () => ({ useRoute: () => route }))
-vi.mock('@/utils/notify', () => ({ notifySuccess: vi.fn() }))
+vi.mock('@/utils/notify', () => ({ notifySuccess, notifyError }))
 vi.mock('./components/OrderDetailDialog.vue', () => ({ default: { render: () => null } }))
 vi.mock('./components/OrderFulfillmentModal.vue', () => ({ default: { render: () => null } }))
 
@@ -246,4 +260,119 @@ it('filters by invoice and order status independently across pages and refreshes
     app.unmount()
     host.remove()
   }
+})
+
+it('configures order-level invoice reissue from the orders list using the shared reissue UI', async () => {
+  hasPermission.mockImplementation(key => key === 'PATCH:/admin/orders/:id/invoice-reissue')
+  const paidOrder = {
+    id: 31,
+    order_no: 'ORD-REISSUE-31',
+    status: 'completed',
+    currency: 'CNY',
+    total_amount: 199,
+    refunded_amount: 0,
+    paid_at: '2026-12-22T00:00:00Z',
+    invoice_requested: false,
+    invoice_reissue_enabled: false,
+    items: [{ id: 1, product_id: 101, quantity: 1, title: { 'zh-CN': 'Demo' } }],
+  }
+  const unpaidOrder = {
+    id: 32,
+    order_no: 'ORD-UNPAID-32',
+    status: 'pending_payment',
+    currency: 'CNY',
+    total_amount: 199,
+    refunded_amount: 0,
+  }
+  const invoicedOrder = {
+    id: 33,
+    order_no: 'ORD-INVOICED-33',
+    status: 'completed',
+    currency: 'CNY',
+    total_amount: 199,
+    refunded_amount: 0,
+    paid_at: '2026-12-22T00:00:00Z',
+    invoice_requested: true,
+    invoice_status: 'pending',
+  }
+  getOrders.mockResolvedValue({
+    data: {
+      data: [paidOrder, unpaidOrder, invoicedOrder],
+      pagination: { page: 1, page_size: 20, total: 3, total_page: 1 },
+    },
+  })
+  getPaymentChannels.mockResolvedValue({
+    data: {
+      data: [
+        { id: 1, name: 'Alipay', is_active: true, payment_types: ['order'] },
+        { id: 2, name: 'Wechat', is_active: true, payment_types: ['order'] },
+        { id: 3, name: 'Inactive', is_active: false },
+        { id: 4, name: 'Wallet only', is_active: true, payment_types: ['wallet'] },
+        { id: 5, name: 'Hosted', is_active: true, provider_type: 'quefa' },
+      ],
+    },
+  })
+  getSettings.mockResolvedValue({
+    data: {
+      data: {
+        currency: 'CNY',
+        invoice_config: { enabled: true, surcharge_rate_percent: 6, special_surcharge_rate_percent: 8, min_amount: 100 },
+      },
+    },
+  })
+  getProduct.mockResolvedValue({ data: { data: { id: 101, payment_channel_ids: '[1]' } } })
+  updateOrderInvoiceReissue.mockResolvedValue({
+    data: { data: { ...paidOrder, invoice_reissue_enabled: true, invoice_reissue_payment_channel_ids: '[2]' } },
+  })
+
+  const host = document.createElement('div')
+  document.body.append(host)
+  const app = createApp(Orders).use(i18n)
+  onTestFinished(() => {
+    app.unmount()
+    host.remove()
+    vi.resetAllMocks()
+  })
+  app.mount(host)
+  await flush()
+
+  const rows = host.querySelectorAll('tbody tr')
+  expect(rows[0]?.textContent).toContain('补开发票')
+  expect(rows[1]?.textContent).not.toContain('补开发票')
+  expect(rows[2]?.textContent).not.toContain('补开发票')
+
+  findButton('补开发票')!.click()
+  await flush()
+
+  const dialog = document.querySelector('[role=dialog]')!
+  expect(dialog.textContent).toContain('ORD-REISSUE-31')
+  const toggle = dialog.querySelector<HTMLButtonElement>('#order_invoice_reissue_enabled')!
+  expect(toggle.getAttribute('aria-checked')).toBe('false')
+  toggle.click()
+  await flush()
+
+  const modes = dialog.querySelectorAll<HTMLInputElement>('input[name="order-invoice-reissue-mode"]')
+  expect(modes[0]!.checked).toBe(true)
+  expect(dialog.textContent).toContain('Alipay')
+
+  modes[1]!.click()
+  await flush()
+  const channels = dialog.querySelectorAll<HTMLInputElement>('input[name="order-invoice-reissue-channel"]')
+  expect([...channels].map(el => el.value)).toEqual(['1', '2'])
+
+  findButton('保存')!.click()
+  await flush()
+  expect(updateOrderInvoiceReissue).not.toHaveBeenCalled()
+  expect(notifyError).toHaveBeenCalled()
+
+  channels[1]!.click()
+  await flush()
+  findButton('保存')!.click()
+  await flush()
+
+  expect(updateOrderInvoiceReissue).toHaveBeenCalledExactlyOnceWith(31, {
+    invoice_reissue_enabled: true,
+    invoice_reissue_payment_channel_ids: [2],
+  })
+  expect(notifySuccess).toHaveBeenCalled()
 })

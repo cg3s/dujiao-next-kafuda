@@ -25,6 +25,7 @@ import { formatDate, formatMoney, getLocalizedText, toRFC3339 } from '@/utils/fo
 import { formatSkuDisplayLabel } from '@/utils/sku'
 import OrderDetailDialog from './components/OrderDetailDialog.vue'
 import OrderFulfillmentModal from './components/OrderFulfillmentModal.vue'
+import OrderInvoiceReissueDialog from './components/OrderInvoiceReissueDialog.vue'
 import { adminUrl } from '@/utils/adminBase'
 import { useAdminAuthStore } from '@/stores/auth'
 import { groupBuyPermission } from '@/utils/groupBuyPermissions'
@@ -66,7 +67,9 @@ const handleCopyOrderNo = async (orderNo: string) => {
 const statusEdits = reactive<Record<number, string>>({})
 const showDetail = ref(false)
 const showFulfillmentModal = ref(false)
+const showInvoiceReissueDialog = ref(false)
 const selectedOrder = ref<AdminOrder | null>(null)
+const reissueOrder = ref<AdminOrder | null>(null)
 const fulfillmentParentId = ref<number | null>(null)
 const route = useRoute()
 const { t, locale } = useI18n()
@@ -212,6 +215,36 @@ const markCompleted = async (order: AdminOrder) => {
   if (!order || order.status !== 'delivered') return
   await adminAPI.updateOrderStatus(order.id, { status: 'completed' })
   fetchOrders(pagination.value.page)
+}
+
+const canConfigureOrderInvoiceReissue = computed(() =>
+  auth.hasPermission('PATCH:/admin/orders/:id/invoice-reissue'),
+)
+const PAID_REISSUE_STATUSES = new Set(['paid', 'fulfilling', 'partially_delivered', 'delivered', 'completed'])
+const canConfigureInvoiceReissue = (order: AdminOrder | null) => {
+  if (!order || !canConfigureOrderInvoiceReissue.value) return false
+  if (order.parent_id != null || order.reseller_id != null) return false
+  if (!order.paid_at || !PAID_REISSUE_STATUSES.has(order.status)) return false
+  if (Number(order.total_amount || 0) <= 0 || Number(order.refunded_amount || 0) > 0) return false
+  if (order.invoice_requested || order.invoice_status || order.invoice_reissue_no || Number(order.invoice_fee_amount || 0) > 0) {
+    return false
+  }
+  if (Array.isArray(order.children) && order.children.some(child => !PAID_REISSUE_STATUSES.has(child.status) || Number(child.refunded_amount || 0) > 0)) {
+    return false
+  }
+  return true
+}
+
+const openInvoiceReissue = (order: AdminOrder) => {
+  reissueOrder.value = order
+  showInvoiceReissueDialog.value = true
+}
+
+const handleInvoiceReissueClose = (value: boolean) => {
+  showInvoiceReissueDialog.value = value
+  if (!value) {
+    reissueOrder.value = null
+  }
 }
 
 const canCreateFulfillment = (order: AdminOrder | null) => {
@@ -506,6 +539,9 @@ watch(
               <div v-if="order.invoice_reissue_no" class="mt-1 text-xs font-medium text-blue-700 dark:text-blue-300">
                 {{ t('admin.orders.invoice.reissue') }} · {{ formatMoney(order.invoice_reissue_fee_amount, order.currency) }}
               </div>
+              <div v-else-if="!order.invoice_requested && order.invoice_reissue_enabled" class="mt-1 text-xs text-blue-700 dark:text-blue-300">
+                {{ t('admin.orders.invoice.reissueEnabledTag') }}
+              </div>
             </TableCell>
             <TableCell data-order-source class="hidden px-4 py-3 text-xs xl:table-cell">
               <bdi v-if="order.source_domain" dir="ltr" class="block max-w-28 truncate text-foreground 2xl:max-w-40" :title="order.source_domain">{{ order.source_domain }}</bdi>
@@ -542,6 +578,9 @@ watch(
                 </Button>
                 <Button v-if="candidates.has(order.id)" size="xs" variant="secondary" @click="reactivate(order)">
                   {{ t('groupBuys.reactivate') }}
+                </Button>
+                <Button v-if="canConfigureInvoiceReissue(order)" size="xs" variant="outline" @click="openInvoiceReissue(order)">
+                  {{ t('admin.orders.invoiceReissueAction') }}
                 </Button>
                 <Button
                   v-if="order.order_no && auth.hasPermission('GET:/admin/order-delivery/:order_no')"
@@ -592,6 +631,13 @@ watch(
       :parent-id="fulfillmentParentId"
       @update:model-value="handleFulfillmentClose"
       @success="handleFulfillmentSuccess"
+    />
+
+    <OrderInvoiceReissueDialog
+      :model-value="showInvoiceReissueDialog"
+      :order="reissueOrder"
+      @update:model-value="handleInvoiceReissueClose"
+      @saved="refresh"
     />
   </div>
 </template>

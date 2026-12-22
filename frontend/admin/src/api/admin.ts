@@ -914,6 +914,10 @@ export const adminAPI = {
     id: number,
     data: { invoice_type?: 'normal' | 'special'; title: string; tax_no?: string; email: string; remark?: string },
   ) => api.patch(`/admin/orders/${id}/invoice-info`, data),
+  updateOrderInvoiceReissue: (
+    id: number,
+    data: { invoice_reissue_enabled: boolean; invoice_reissue_payment_channel_ids: number[] },
+  ) => api.patch(`/admin/orders/${id}/invoice-reissue`, data),
   searchInvoiceTitles: (q: string) =>
     api.get('/admin/orders/invoice-titles', { params: { q } }),
   getInvoiceLookupSettings: () => api.get('/admin/settings/invoice-lookup'),

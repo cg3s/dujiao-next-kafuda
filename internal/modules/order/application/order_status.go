@@ -1,6 +1,7 @@
 package application
 
 import (
+	"errors"
 	"net/mail"
 	"strings"
 	"time"
@@ -228,4 +229,79 @@ func (s *OrderService) UpdateOrderInvoiceInfo(orderID uint, input UpdateOrderInv
 	order.InvoiceInfoJSON = nextInfo
 	order.UpdatedAt = now
 	return order, nil
+}
+
+func isPaidStatusForOrderInvoiceReissue(status string) bool {
+	switch status {
+	case constants.OrderStatusPaid, constants.OrderStatusFulfilling, constants.OrderStatusPartiallyDelivered, constants.OrderStatusDelivered, constants.OrderStatusCompleted:
+		return true
+	}
+	return false
+}
+
+// UpdateOrderInvoiceReissue 管理员对指定已支付父订单单独开启或关闭补开发票（可绕过商品开票关闭限制）。
+func (s *OrderService) UpdateOrderInvoiceReissue(orderID uint, enabled bool, channelIDs []uint) (*orderdomain.Order, error) {
+	if orderID == 0 || s.orderStore == nil {
+		return nil, ErrOrderNotFound
+	}
+	var encoded string
+	if enabled && len(channelIDs) > 0 {
+		unique := make([]uint, 0, len(channelIDs))
+		seen := make(map[uint]struct{}, len(channelIDs))
+		for _, id := range channelIDs {
+			if id == 0 {
+				continue
+			}
+			if _, ok := seen[id]; ok {
+				continue
+			}
+			seen[id] = struct{}{}
+			unique = append(unique, id)
+		}
+		encoded = orderdomain.EncodeInvoiceReissueChannelIDs(unique)
+	}
+
+	now := time.Now()
+	if err := s.orderStore.WithinTransaction(func(tx ordercontract.Transaction) error {
+		locked, err := tx.Orders().GetByIDForUpdateWithChildren(orderID)
+		if err != nil {
+			return err
+		}
+		if locked == nil {
+			return ErrOrderNotFound
+		}
+		if locked.ParentID != nil || locked.ResellerID != nil ||
+			locked.InvoiceRequested || locked.InvoiceStatus != "" || locked.InvoiceReissueNo != "" || !locked.InvoiceFeeAmount.Decimal.IsZero() {
+			return ErrOrderInvoiceStatusInvalid
+		}
+		if enabled {
+			if locked.PaidAt == nil || !locked.TotalAmount.Decimal.IsPositive() || !locked.RefundedAmount.Decimal.IsZero() || !isPaidStatusForOrderInvoiceReissue(locked.Status) {
+				return ErrOrderInvoiceStatusInvalid
+			}
+			for _, child := range locked.Children {
+				if !isPaidStatusForOrderInvoiceReissue(child.Status) || !child.RefundedAmount.Decimal.IsZero() {
+					return ErrOrderInvoiceStatusInvalid
+				}
+			}
+		}
+		return tx.Orders().UpdateFields(locked.ID, map[string]interface{}{
+			"invoice_reissue_enabled":             enabled,
+			"invoice_reissue_payment_channel_ids": encoded,
+			"updated_at":                          now,
+		})
+	}); err != nil {
+		if errors.Is(err, ErrOrderNotFound) || errors.Is(err, ErrOrderInvoiceStatusInvalid) {
+			return nil, err
+		}
+		return nil, ErrOrderUpdateFailed
+	}
+
+	updated, err := s.orderStore.GetByID(orderID)
+	if err != nil {
+		return nil, ErrOrderFetchFailed
+	}
+	if updated == nil {
+		return nil, ErrOrderNotFound
+	}
+	return updated, nil
 }

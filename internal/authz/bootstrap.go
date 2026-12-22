@@ -333,6 +333,7 @@ func BuiltinRoleSeeds() []RoleSeed {
 				{Object: "/admin/orders/:id", Action: "PATCH"},
 				{Object: "/admin/orders/:id/invoice-status", Action: "PATCH"},
 				{Object: "/admin/orders/:id/invoice-info", Action: "PATCH"},
+				{Object: "/admin/orders/:id/invoice-reissue", Action: "PATCH"},
 				{Object: "/admin/orders/invoice-titles", Action: "GET"},
 				{Object: "/admin/orders/:id/invoice-file", Action: "POST"},
 				{Object: "/admin/orders/:id/invoice-file", Action: "GET"},

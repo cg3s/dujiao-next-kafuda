@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -14,7 +15,9 @@ import (
 	"github.com/dujiao-next/internal/constants"
 	product "github.com/dujiao-next/internal/modules/catalog/product/domain"
 	productstore "github.com/dujiao-next/internal/modules/catalog/product/store/gormstore"
+	coupondomain "github.com/dujiao-next/internal/modules/coupon/domain"
 	fulfillment "github.com/dujiao-next/internal/modules/fulfillment/domain"
+	userdomain "github.com/dujiao-next/internal/modules/identity/user/domain"
 	app "github.com/dujiao-next/internal/modules/order/application"
 	"github.com/dujiao-next/internal/modules/order/application/reissue"
 	"github.com/dujiao-next/internal/modules/order/contract"
@@ -23,6 +26,8 @@ import (
 	orderhttp "github.com/dujiao-next/internal/modules/order/transport/http"
 	"github.com/dujiao-next/internal/modules/order/transport/presenter"
 	pay "github.com/dujiao-next/internal/modules/payment/contract"
+	paymentdomain "github.com/dujiao-next/internal/modules/payment/domain"
+	promotiondomain "github.com/dujiao-next/internal/modules/promotion/domain"
 	settings "github.com/dujiao-next/internal/modules/settings/application"
 	settingsstore "github.com/dujiao-next/internal/modules/settings/infrastructure/gormstore"
 	"github.com/dujiao-next/internal/shared/jsonmap"
@@ -296,4 +301,147 @@ func TestInvoiceReissueRequiresAllProductsAndOwnership(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, v.Available)
 	require.Zero(t, g.calls)
+}
+
+type reissueTestChannels struct {
+	channels []paymentdomain.PaymentChannel
+}
+
+func (c reissueTestChannels) ListByIDs(ids []uint) ([]paymentdomain.PaymentChannel, error) {
+	var out []paymentdomain.PaymentChannel
+	for _, ch := range c.channels {
+		for _, id := range ids {
+			if ch.ID == id {
+				out = append(out, ch)
+				break
+			}
+		}
+	}
+	return out, nil
+}
+
+type reissueTestUsers struct{}
+
+func (reissueTestUsers) ListByIDs([]uint) ([]userdomain.User, error) { return nil, nil }
+func (reissueTestUsers) GetByID(uint) (*userdomain.User, error)      { return nil, nil }
+
+type reissueTestCoupons struct{}
+
+func (reissueTestCoupons) GetByID(uint) (*coupondomain.Coupon, error) { return nil, nil }
+
+type reissueTestPromotions struct{}
+
+func (reissueTestPromotions) GetByID(uint) (*promotiondomain.Promotion, error) { return nil, nil }
+
+type reissueTestPayments struct{}
+
+func (reissueTestPayments) ListByOrderID(uint) ([]paymentdomain.Payment, error) { return nil, nil }
+
+type reissueTestAccounting struct{}
+
+func (reissueTestAccounting) RefundReversesCost() bool { return false }
+
+func TestOrderLevelInvoiceReissueOverride(t *testing.T) {
+	db, g, b, cmd := setupReissue(t, false, 6)
+	ctx := t.Context()
+
+	// 关闭全部商品的开票与补开开关，并给商品设置各自的商品支付渠道。
+	require.NoError(t, db.Model(&product.Product{}).Where("1 = 1").Updates(map[string]any{
+		"invoice_enabled":                     false,
+		"invoice_reissue_enabled":             false,
+		"invoice_reissue_payment_channel_ids": "",
+		"payment_channel_ids":                 "[2,3]",
+	}).Error)
+
+	// 默认情况下商品已关票，订单不能补开。
+	v, err := g.service.Preview(ctx, b, "normal")
+	require.NoError(t, err)
+	require.False(t, v.Available)
+
+	order, err := g.store.GetByOrderNo(b.OrderNo)
+	require.NoError(t, err)
+	require.NotNil(t, order)
+
+	products := productstore.NewProductStore(db)
+	cfg := settings.NewService(settingsstore.New(db))
+	orderSvc := app.NewOrderService(app.OrderServiceOptions{OrderStore: g.store, ProductStore: products, SettingService: cfg, ExpireMinutes: 15})
+	handler := orderhttp.NewAdminHandler(
+		invoiceTestOrderQuery{svc: orderSvc},
+		reissueTestUsers{},
+		reissueTestCoupons{},
+		reissueTestPromotions{},
+		reissueTestPayments{},
+		reissueTestChannels{channels: []paymentdomain.PaymentChannel{
+			{ID: 2, Name: "Alipay", ProviderType: "epay", PaymentTypes: []string{constants.PaymentTypeOrder}, IsActive: true},
+			{ID: 7, Name: "Wechat", ProviderType: "wechat", PaymentTypes: []string{constants.PaymentTypeOrder}, IsActive: true},
+			{ID: 8, Name: "Inactive", ProviderType: "epay", PaymentTypes: []string{constants.PaymentTypeOrder}, IsActive: false},
+			{ID: 9, Name: "WalletOnly", ProviderType: "epay", PaymentTypes: []string{constants.PaymentTypeWallet}, IsActive: true},
+			{ID: 10, Name: "Quefa", ProviderType: constants.PaymentProviderQuefa, PaymentTypes: []string{constants.PaymentTypeOrder}, IsActive: true},
+		}},
+		reissueTestAccounting{},
+		nil, nil, nil, nil, nil, nil,
+	)
+	router := gin.New()
+	adminGroup := router.Group("/admin")
+	orderhttp.RegisterAdminRoutes(adminGroup, handler)
+
+	patchReissue := func(orderID uint, body string) int {
+		req := httptest.NewRequest(http.MethodPatch, "/admin/orders/"+strconv.FormatUint(uint64(orderID), 10)+"/invoice-reissue", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code)
+		var env struct {
+			StatusCode int `json:"status_code"`
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &env))
+		return env.StatusCode
+	}
+
+	// 非法渠道（禁用/仅充值/代收/0）应被拒绝。
+	for _, badID := range []string{"[0]", "[8]", "[9]", "[10]", "[999]"} {
+		code := patchReissue(order.ID, `{"invoice_reissue_enabled":true,"invoice_reissue_payment_channel_ids":`+badID+`}`)
+		require.Equal(t, 400, code, "channel %s should fail", badID)
+	}
+
+	// 单独指定渠道 [7]：即使商品关票也应开放补开并仅展示渠道 7。
+	require.Equal(t, 0, patchReissue(order.ID, `{"invoice_reissue_enabled":true,"invoice_reissue_payment_channel_ids":[7]}`))
+	v, err = g.service.Preview(ctx, b, "normal")
+	require.NoError(t, err)
+	require.True(t, v.Available)
+	require.Equal(t, []uint{7}, g.last.AllowedChannelIDs)
+	require.Len(t, v.Channels, 1)
+	require.Equal(t, uint(7), v.Channels[0].ID)
+
+	// 切换为沿用商品支付方式（空数组）：应沿用商品的 [2,3]，不检查商品 invoice_enabled。
+	require.Equal(t, 0, patchReissue(order.ID, `{"invoice_reissue_enabled":true,"invoice_reissue_payment_channel_ids":[]}`))
+	v, err = g.service.Preview(ctx, b, "normal")
+	require.NoError(t, err)
+	require.True(t, v.Available)
+	require.Equal(t, []uint{2, 3}, g.last.AllowedChannelIDs)
+
+	// 关闭订单级补开后恢复商品限制。
+	require.Equal(t, 0, patchReissue(order.ID, `{"invoice_reissue_enabled":false,"invoice_reissue_payment_channel_ids":[]}`))
+	v, err = g.service.Preview(ctx, b, "normal")
+	require.NoError(t, err)
+	require.False(t, v.Available)
+
+	// 再次开启并实际完成一次补开提交与回调，确认关票商品可完整走通补开。
+	require.Equal(t, 0, patchReissue(order.ID, `{"invoice_reissue_enabled":true,"invoice_reissue_payment_channel_ids":[2]}`))
+	submitted, err := g.service.Submit(ctx, b, cmd)
+	require.NoError(t, err)
+	require.Equal(t, domain.ReissuePending, submitted.Status)
+	applied, err := g.settle(submitted.RequestNo, constants.PaymentStatusSuccess)
+	require.NoError(t, err)
+	require.True(t, applied)
+
+	// 已开票订单禁止再修改订单级补开配置。
+	require.Equal(t, 400, patchReissue(order.ID, `{"invoice_reissue_enabled":false,"invoice_reissue_payment_channel_ids":[]}`))
+
+	// 未支付订单禁止开启订单级补开。
+	unpaid := domain.Order{OrderNo: "DJ-UNPAID-REISSUE", UserID: 88, Status: constants.OrderStatusPendingPayment, Currency: "CNY",
+		OriginalAmount: money.FromDecimal(decimal.NewFromInt(200)), TotalAmount: money.FromDecimal(decimal.NewFromInt(200))}
+	require.NoError(t, g.store.Create(&unpaid, nil))
+	_, err = orderSvc.UpdateOrderInvoiceReissue(unpaid.ID, true, []uint{2})
+	require.ErrorIs(t, err, app.ErrOrderInvoiceStatusInvalid)
 }

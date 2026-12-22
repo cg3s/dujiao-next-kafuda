@@ -210,9 +210,12 @@ export interface AdminOrder {
   invoice_requested?: boolean
   invoice_fee_rate_percent?: number | string
   invoice_fee_amount?: number | string
+  invoice_reissue_enabled?: boolean
+  invoice_reissue_payment_channel_ids?: string
   invoice_reissue_no?: string
   invoice_reissue_fee_amount?: string | number
   invoice_reissue_fee_rate_percent?: string | number
+  reseller_id?: number
   invoice_info?: {
     invoice_type?: 'normal' | 'special' | string
     title?: string

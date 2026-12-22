@@ -501,6 +501,17 @@ func (q invoiceTestOrderQuery) UpdateOrderInvoiceInfo(id uint, input orderhttp.U
 		return o, err
 	}
 }
+func (q invoiceTestOrderQuery) UpdateOrderInvoiceReissue(id uint, enabled bool, channelIDs []uint) (*orderdomain.Order, error) {
+	o, err := q.svc.UpdateOrderInvoiceReissue(id, enabled, channelIDs)
+	switch {
+	case errors.Is(err, orderapp.ErrOrderNotFound):
+		return nil, orderhttp.ErrOrderNotFound
+	case errors.Is(err, orderapp.ErrOrderInvoiceStatusInvalid):
+		return nil, orderhttp.ErrOrderInvoiceStatusInvalid
+	default:
+		return o, err
+	}
+}
 func (q invoiceTestOrderQuery) ListOrdersByUserForTenant(reseller.TenantContext, orderhttp.UserOrderListFilter) ([]orderdomain.Order, int64, error) {
 	return nil, 0, nil
 }

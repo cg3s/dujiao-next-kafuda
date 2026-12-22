@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -167,6 +168,7 @@ type OrderQuery interface {
 	UpdateOrderStatus(orderID uint, status string) (*orderdomain.Order, error)
 	UpdateOrderInvoiceStatus(orderID uint, status string) (*orderdomain.Order, error)
 	UpdateOrderInvoiceInfo(orderID uint, input UpdateOrderInvoiceInfoInput) (*orderdomain.Order, error)
+	UpdateOrderInvoiceReissue(orderID uint, enabled bool, channelIDs []uint) (*orderdomain.Order, error)
 }
 
 // UserDirectory 用户目录端口。
@@ -895,6 +897,85 @@ func (h *AdminHandler) AdminUpdateOrderInvoiceInfo(c *gin.Context) {
 			ginutil.RespondError(c, response.CodeBadRequest, "error.order_invoice_status_invalid", nil)
 		case errors.Is(err, ErrInvoiceInfoInvalid):
 			ginutil.RespondError(c, response.CodeBadRequest, "error.invoice_info_invalid", nil)
+		default:
+			ginutil.RespondError(c, response.CodeInternal, "error.order_update_failed", err)
+		}
+		return
+	}
+
+	response.Success(c, order)
+}
+
+// AdminUpdateOrderInvoiceReissueRequest 管理端配置订单级补开发票请求
+type AdminUpdateOrderInvoiceReissueRequest struct {
+	InvoiceReissueEnabled           bool   `json:"invoice_reissue_enabled"`
+	InvoiceReissuePaymentChannelIDs []uint `json:"invoice_reissue_payment_channel_ids"`
+}
+
+// AdminUpdateOrderInvoiceReissue 管理端对指定订单单独开启或关闭补开发票及支付渠道
+func (h *AdminHandler) AdminUpdateOrderInvoiceReissue(c *gin.Context) {
+	orderID, err := ginutil.ParseParamUint(c, "id")
+	if err != nil {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.order_item_invalid", nil)
+		return
+	}
+
+	var req AdminUpdateOrderInvoiceReissueRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		ginutil.RespondBindError(c, err)
+		return
+	}
+
+	var channelIDs []uint
+	if req.InvoiceReissueEnabled && len(req.InvoiceReissuePaymentChannelIDs) > 0 {
+		uniqueIDs := make([]uint, 0, len(req.InvoiceReissuePaymentChannelIDs))
+		seen := make(map[uint]struct{}, len(req.InvoiceReissuePaymentChannelIDs))
+		for _, id := range req.InvoiceReissuePaymentChannelIDs {
+			if id == 0 {
+				ginutil.RespondError(c, response.CodeBadRequest, "error.payment_channel_invalid", nil)
+				return
+			}
+			if _, ok := seen[id]; ok {
+				continue
+			}
+			seen[id] = struct{}{}
+			uniqueIDs = append(uniqueIDs, id)
+		}
+		if h.channels == nil {
+			ginutil.RespondError(c, response.CodeBadRequest, "error.payment_channel_invalid", nil)
+			return
+		}
+		channels, err := h.channels.ListByIDs(uniqueIDs)
+		if err != nil {
+			ginutil.RespondError(c, response.CodeInternal, "error.order_update_failed", err)
+			return
+		}
+		valid := make(map[uint]struct{}, len(channels))
+		for _, channel := range channels {
+			if !channel.IsActive ||
+				strings.EqualFold(channel.ProviderType, constants.PaymentProviderQuefa) ||
+				strings.EqualFold(channel.ProviderType, constants.PaymentProviderWallet) ||
+				(len(channel.PaymentTypes) > 0 && !slices.Contains(channel.PaymentTypes, constants.PaymentTypeOrder)) {
+				continue
+			}
+			valid[channel.ID] = struct{}{}
+		}
+		for _, id := range uniqueIDs {
+			if _, ok := valid[id]; !ok {
+				ginutil.RespondError(c, response.CodeBadRequest, "error.payment_channel_invalid", nil)
+				return
+			}
+		}
+		channelIDs = uniqueIDs
+	}
+
+	order, err := h.orders.UpdateOrderInvoiceReissue(orderID, req.InvoiceReissueEnabled, channelIDs)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrOrderNotFound):
+			ginutil.RespondError(c, response.CodeNotFound, "error.order_not_found", nil)
+		case errors.Is(err, ErrOrderInvoiceStatusInvalid):
+			ginutil.RespondError(c, response.CodeBadRequest, "error.order_invoice_status_invalid", nil)
 		default:
 			ginutil.RespondError(c, response.CodeInternal, "error.order_update_failed", err)
 		}

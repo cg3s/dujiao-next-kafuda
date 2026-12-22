@@ -4,6 +4,12 @@ import { useI18n } from 'vue-i18n'
 import { adminAPI, type KafudaCatalogOption, type QuefaCatalogProduct } from '@/api/admin'
 import { orbit } from '@/api/orbitcard'
 import DeliveryUISelector from './DeliveryUISelector.vue'
+import InvoiceReissueSettings from './InvoiceReissueSettings.vue'
+import {
+  parsePaymentChannelIDs,
+  resolveSelectedReissueChannels,
+  type InvoiceReissueSiteConfig,
+} from './invoiceReissue'
 import { gptDeliveryModules } from '../../../../../shared/deliveryUI'
 import { useAdminAuthStore } from '@/stores/auth'
 import type { AdminProduct, AdminCategory, AdminProductSKU, AdminPaymentChannel, LocalizedText } from '@/api/types'
@@ -41,7 +47,7 @@ const props = defineProps<{
   productId: number | null
   categories: AdminCategory[]
   siteCurrency: string
-  invoiceConfig?: { enabled: boolean; normal: number; special: number; minimum: number }
+  invoiceConfig?: InvoiceReissueSiteConfig
   supportedLocales: string[]
 }>()
 
@@ -378,27 +384,14 @@ const loadPaymentChannels = async () => {
   }
 }
 
-const parsePaymentChannelIDs = (raw: string | number[] | null | undefined): number[] => {
-  if (!raw) return []
-  if (Array.isArray(raw)) return raw.filter((id) => Number.isFinite(id) && id > 0)
-  if (typeof raw === 'string') {
-    const trimmed = raw.trim()
-    if (!trimmed || trimmed === '[]') return []
-    try {
-      const parsed = JSON.parse(trimmed)
-      if (Array.isArray(parsed)) return parsed.filter((id: unknown) => typeof id === 'number' && id > 0)
-    } catch { /* ignore */ }
-  }
-  return []
-}
-
-const reissueChannels = computed(() => paymentChannels.value.filter(channel =>
-  channel.provider_type !== 'quefa' && channel.provider_type !== 'wallet'
-  && (!channel.payment_types?.length || channel.payment_types.includes('order'))))
-const selectedReissueChannels = computed(() => {
-  const ids = form.invoice_reissue_custom ? form.invoice_reissue_payment_channel_ids : form.payment_channel_ids
-  return reissueChannels.value.filter(channel => (!form.invoice_reissue_custom && !ids.length) || ids.includes(channel.id))
-})
+const selectedReissueChannels = computed(() =>
+  resolveSelectedReissueChannels(
+    paymentChannels.value,
+    form.invoice_reissue_custom,
+    form.invoice_reissue_payment_channel_ids,
+    form.payment_channel_ids,
+  ),
+)
 
 const togglePaymentChannel = (channelId: number) => {
   const idx = form.payment_channel_ids.indexOf(channelId)
@@ -2158,48 +2151,17 @@ watch(
             <Switch id="invoice_enabled" v-model="form.invoice_enabled" aria-describedby="invoice_enabled_tip" class="mt-0.5" />
           </div>
 
-          <div v-if="form.invoice_enabled" class="col-span-1 space-y-3 rounded-xl border border-border bg-muted/20 p-4 md:col-span-2">
-            <div class="flex items-start justify-between gap-4">
-              <div>
-                <Label for="invoice_reissue_enabled">{{ t('admin.products.form.invoiceReissueEnabled') }}</Label>
-                <p id="invoice_reissue_tip" class="mt-1 text-xs leading-relaxed text-muted-foreground">{{ t('admin.products.form.invoiceReissueTip') }}</p>
-              </div>
-              <Switch id="invoice_reissue_enabled" v-model="form.invoice_reissue_enabled" aria-describedby="invoice_reissue_tip" class="mt-0.5 shrink-0" />
-            </div>
-            <fieldset v-if="form.invoice_reissue_enabled" class="space-y-2 text-xs">
-              <legend class="font-medium">{{ t('admin.products.form.invoiceReissuePayment') }}</legend>
-              <div class="grid gap-2 sm:grid-cols-2">
-                <label v-for="custom in [false, true]" :key="String(custom)"
-                  class="flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2"
-                  :class="form.invoice_reissue_custom === custom ? 'border-primary bg-primary/5' : 'border-border bg-background'">
-                  <input v-model="form.invoice_reissue_custom" type="radio" name="invoice-reissue-mode" :value="custom" class="accent-primary">
-                  {{ t(custom ? 'admin.products.form.invoiceReissueCustom' : 'admin.products.form.invoiceReissueInherit') }}
-                </label>
-              </div>
-              <div v-if="form.invoice_reissue_custom" class="flex flex-wrap gap-3 rounded-lg border bg-background p-3">
-                <label v-for="channel in reissueChannels" :key="channel.id" class="inline-flex cursor-pointer items-center gap-1.5">
-                  <input v-model="form.invoice_reissue_payment_channel_ids" type="checkbox" name="invoice-reissue-channel" :value="channel.id" class="accent-primary">
-                  {{ channel.name }}
-                </label>
-                <p v-if="!reissueChannels.length" class="text-muted-foreground">{{ t('admin.products.form.invoiceReissueEmpty') }}</p>
-              </div>
-              <p class="leading-relaxed text-muted-foreground">{{ t('admin.products.form.invoiceReissuePaymentTip') }}</p>
-              <div class="space-y-1.5 rounded-lg bg-muted px-3 py-2.5 leading-relaxed" aria-live="polite">
-                <p v-if="invoiceConfig && !invoiceConfig.enabled" class="text-amber-700 dark:text-amber-300">{{ t('admin.products.form.invoiceReissueSiteOff') }}</p>
-                <template v-else>
-                  <div class="flex flex-wrap items-center gap-1.5">
-                    <span class="font-medium">{{ t('admin.products.form.invoiceReissuePreview') }}</span>
-                    <span v-for="channel in selectedReissueChannels" :key="channel.id" class="rounded-md border bg-background px-2 py-0.5">{{ channel.name }}</span>
-                    <span v-if="!selectedReissueChannels.length" class="text-muted-foreground">{{ t('admin.products.form.invoiceReissueUnavailable') }}</span>
-                  </div>
-                  <p v-if="invoiceConfig" class="text-muted-foreground">
-                    {{ t('admin.products.form.invoiceReissueRates', { normal: invoiceConfig.normal, special: invoiceConfig.special }) }}
-                    <span v-if="invoiceConfig.minimum > 0"> · {{ t('admin.settings.invoice.minAmount') }} {{ invoiceConfig.minimum }} {{ siteCurrency }}</span>
-                  </p>
-                </template>
-              </div>
-            </fieldset>
-          </div>
+          <InvoiceReissueSettings
+            v-if="form.invoice_enabled"
+            v-model:enabled="form.invoice_reissue_enabled"
+            v-model:custom="form.invoice_reissue_custom"
+            v-model:channel-ids="form.invoice_reissue_payment_channel_ids"
+            :payment-channels="paymentChannels"
+            :inherit-channel-ids="form.payment_channel_ids"
+            :invoice-config="invoiceConfig"
+            :site-currency="siteCurrency"
+            class="col-span-1 md:col-span-2"
+          />
 
           <div v-if="isDirect || isQuefa" class="col-span-1 md:col-span-2 flex items-start justify-between gap-4 rounded-xl border border-border bg-muted/20 p-4">
             <div>

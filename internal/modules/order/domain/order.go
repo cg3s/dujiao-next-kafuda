@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"encoding/json"
 	"strings"
 	"time"
 
@@ -99,9 +100,11 @@ func (o Order) HasQuefaHosted() bool {
 
 // Order 订单表
 type Order struct {
-	InvoiceReissueNo             string       `gorm:"size:48;not null;default:''" json:"invoice_reissue_no,omitempty"`
-	InvoiceReissueFeeAmount      money.Amount `gorm:"type:decimal(20,2);not null;default:0" json:"invoice_reissue_fee_amount"`
-	InvoiceReissueFeeRatePercent money.Amount `gorm:"type:decimal(10,2);not null;default:0" json:"invoice_reissue_fee_rate_percent"`
+	InvoiceReissueEnabled           bool         `gorm:"not null;default:false" json:"invoice_reissue_enabled"`
+	InvoiceReissuePaymentChannelIDs string       `gorm:"type:text" json:"invoice_reissue_payment_channel_ids,omitempty"`
+	InvoiceReissueNo                string       `gorm:"size:48;not null;default:''" json:"invoice_reissue_no,omitempty"`
+	InvoiceReissueFeeAmount         money.Amount `gorm:"type:decimal(20,2);not null;default:0" json:"invoice_reissue_fee_amount"`
+	InvoiceReissueFeeRatePercent    money.Amount `gorm:"type:decimal(10,2);not null;default:0" json:"invoice_reissue_fee_rate_percent"`
 
 	GuestClaimedAt           *time.Time   `json:"-"` // 认领时间，原游客订单不追溯会员权益
 	GroupBuy                 bool         `gorm:"not null;default:false" json:"-"`
@@ -158,6 +161,48 @@ type Order struct {
 // TableName 指定表名
 func (Order) TableName() string {
 	return "orders"
+}
+
+// DecodeInvoiceReissueChannelIDs 将订单补开支付渠道 JSON 解码为有效 ID 列表。
+func DecodeInvoiceReissueChannelIDs(raw string) []uint {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" || trimmed == "[]" {
+		return nil
+	}
+	var ids []uint
+	if err := json.Unmarshal([]byte(trimmed), &ids); err != nil {
+		return nil
+	}
+	result := make([]uint, 0, len(ids))
+	for _, id := range ids {
+		if id > 0 {
+			result = append(result, id)
+		}
+	}
+	if len(result) == 0 {
+		return nil
+	}
+	return result
+}
+
+// EncodeInvoiceReissueChannelIDs 将有效补开支付渠道 ID 编码为订单持久化格式。
+func EncodeInvoiceReissueChannelIDs(ids []uint) string {
+	if len(ids) == 0 {
+		return ""
+	}
+	payload, err := json.Marshal(ids)
+	if err != nil {
+		return ""
+	}
+	return string(payload)
+}
+
+// InvoiceReissueChannels 返回订单单独指定的补开支付渠道 ID 列表（未指定时返回 nil）。
+func (o *Order) InvoiceReissueChannels() []uint {
+	if o == nil {
+		return nil
+	}
+	return DecodeInvoiceReissueChannelIDs(o.InvoiceReissuePaymentChannelIDs)
 }
 
 // StripCostPrice 清除订单项中的成本价信息，避免前台用户看到成本价。

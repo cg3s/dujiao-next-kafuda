@@ -11,6 +11,7 @@ import (
 
 	"github.com/dujiao-next/internal/constants"
 	product "github.com/dujiao-next/internal/modules/catalog/product/contract"
+	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
 	app "github.com/dujiao-next/internal/modules/order/application"
 	"github.com/dujiao-next/internal/modules/order/contract"
 	"github.com/dujiao-next/internal/modules/order/domain"
@@ -107,6 +108,13 @@ func reissueEligible(o *domain.Order) bool {
 
 // An empty intersection forbids payment. Only a nil slice means unrestricted.
 func reissueChannels(repo product.Repository, o *domain.Order, lock bool) ([]uint, error) {
+	if o.InvoiceReissueEnabled && strings.TrimSpace(o.InvoiceReissuePaymentChannelIDs) != "" {
+		channels := o.InvoiceReissueChannels()
+		if len(channels) == 0 {
+			return nil, ErrReissueUnavailable
+		}
+		return channels, nil
+	}
 	var ids []uint
 	add := func(items []domain.OrderItem) {
 		for _, item := range items {
@@ -137,14 +145,20 @@ func reissueChannels(repo product.Repository, o *domain.Order, lock bool) ([]uin
 	var common []uint
 	for i := range products {
 		p := &products[i]
-		if !p.AllowsInvoiceReissue() {
-			return nil, ErrReissueUnavailable
-		}
-		channels := p.InvoiceReissueChannels()
-		if len(channels) == 0 {
-			if p.InvoiceReissuePaymentChannelIDs != "" {
+		var channels []uint
+		if o.InvoiceReissueEnabled {
+			// 订单级补开沿用商品支付方式时，绕过商品的开票/补开开关。
+			channels = productdomain.DecodePaymentChannelIDs(p.PaymentChannelIDs)
+		} else {
+			if !p.AllowsInvoiceReissue() {
 				return nil, ErrReissueUnavailable
 			}
+			channels = p.InvoiceReissueChannels()
+			if len(channels) == 0 && p.InvoiceReissuePaymentChannelIDs != "" {
+				return nil, ErrReissueUnavailable
+			}
+		}
+		if len(channels) == 0 {
 			continue
 		}
 		if common == nil {

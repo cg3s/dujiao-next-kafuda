@@ -385,6 +385,11 @@ func (a orderAdminQueryAdapter) UpdateOrderInvoiceInfo(orderID uint, input order
 	return order, mapOrderTransportError(err)
 }
 
+func (a orderAdminQueryAdapter) UpdateOrderInvoiceReissue(orderID uint, enabled bool, channelIDs []uint) (*orderdomain.Order, error) {
+	order, err := a.orders.UpdateOrderInvoiceReissue(orderID, enabled, channelIDs)
+	return order, mapOrderTransportError(err)
+}
+
 type orderAdminUserAdapter struct {
 	users usercontract.Store
 }
