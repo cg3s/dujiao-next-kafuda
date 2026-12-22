@@ -217,9 +217,10 @@ type Detail struct {
 	*StaffDetail
 }
 type StaffDetail struct {
-	Notes  []domain.Note  `json:"notes"`
-	Events []domain.Event `json:"events"`
-	Failed int64          `json:"failed_notifications"`
+	EmailEnabled bool           `json:"email_enabled"`
+	Notes        []domain.Note  `json:"notes"`
+	Events       []domain.Event `json:"events"`
+	Failed       int64          `json:"failed_notifications"`
 }
 
 func (s *Service) history(x access, t *domain.Ticket, before uint) (History, error) {
@@ -292,7 +293,7 @@ func (s *Service) Detail(ctx context.Context, a Actor, ref Ref) (Detail, error) 
 		return out, err
 	}
 	if a.AdminID != 0 {
-		out.StaffDetail = &StaffDetail{}
+		out.StaffDetail = &StaffDetail{EmailEnabled: x.cfg.EmailEnabled}
 		if out.Notes, err = s.Store.Notes(t.ID); err != nil {
 			return out, err
 		}

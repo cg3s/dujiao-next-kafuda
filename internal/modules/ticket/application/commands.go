@@ -30,7 +30,9 @@ type Command struct {
 	Business      string `json:"business,omitempty"`
 	ReferenceType string `json:"reference_type,omitempty"`
 	ReferenceNo   string `json:"reference_no,omitempty"`
-	images        []domain.Attachment
+	// A missing choice keeps the link-only notification used by older clients.
+	EmailReply *bool `json:"email_reply,omitempty"`
+	images     []domain.Attachment
 }
 type Result struct {
 	TicketNo  string `json:"ticket_no"`
@@ -210,13 +212,13 @@ func (x access) create(tx contract.Store, c Command, now time.Time) (*domain.Tic
 	if err := tx.CreateTicket(t); err != nil {
 		return t, err
 	}
-	if err := x.message(tx, t, c.Body, now); err != nil {
+	if err := x.message(tx, t, c.Body, nil, now); err != nil {
 		return t, err
 	}
 	return t, tx.AddEvent(&domain.Event{TicketID: t.ID, Role: domain.RoleUser, ActorID: t.UserID, Action: "create", To: t.Status, CreatedAt: now})
 }
 
-func (x access) message(tx contract.Store, t *domain.Ticket, body string, now time.Time) error {
+func (x access) message(tx contract.Store, t *domain.Ticket, body string, emailReply *bool, now time.Time) error {
 	role, id := x.actor.identity()
 	if role == domain.RoleUser {
 		n, err := tx.CountRecentUserMessages(site, t.OrderID, t.UserID, now.Add(-time.Minute))
@@ -231,8 +233,11 @@ func (x access) message(tx contract.Store, t *domain.Ticket, body string, now ti
 	if err := tx.AddMessage(&msg); err != nil {
 		return err
 	}
-	if role == domain.RoleStaff && x.cfg.EmailEnabled {
-		return tx.Enqueue(&domain.Outbox{TicketID: t.ID, Seq: t.LastSeq, Status: t.Status, Channel: "email", NextAttemptAt: &now, CreatedAt: now})
+	if role == domain.RoleStaff && x.cfg.EmailEnabled && (emailReply == nil || *emailReply) {
+		return tx.Enqueue(&domain.Outbox{
+			TicketID: t.ID, Seq: t.LastSeq, Status: t.Status, Channel: "email",
+			IncludeReply: emailReply != nil && *emailReply, NextAttemptAt: &now, CreatedAt: now,
+		})
 	}
 	if role == domain.RoleUser {
 		kind := "reply"
@@ -272,6 +277,7 @@ func (x access) change(tx contract.Store, t *domain.Ticket, c Command, op string
 	previousStatus := t.Status
 	event := domain.Event{TicketID: t.ID, Role: role, ActorID: id, Action: op, From: t.Status, CreatedAt: now}
 	var msg string
+	var emailReply *bool
 	if staff && (op == "messages" || op == "close" || op == "claim") {
 		if t.AssigneeID != 0 && (t.AssigneeID != id || op == "claim") {
 			return ErrOwner
@@ -337,6 +343,7 @@ func (x access) change(tx contract.Store, t *domain.Ticket, c Command, op string
 		t.ResolvedAt = nil
 		t.CloseDueAt = nil
 		if staff {
+			emailReply = c.EmailReply
 			switch c.Action {
 			case domain.StatusProcessing, domain.StatusWaitingCustomer:
 			case domain.StatusResolved:
@@ -391,7 +398,7 @@ func (x access) change(tx contract.Store, t *domain.Ticket, c Command, op string
 		return err
 	}
 	if msg != "" {
-		if err := x.message(tx, t, msg, now); err != nil {
+		if err := x.message(tx, t, msg, emailReply, now); err != nil {
 			return err
 		}
 	}

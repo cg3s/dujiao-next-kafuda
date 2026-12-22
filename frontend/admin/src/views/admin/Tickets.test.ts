@@ -53,6 +53,7 @@ const write = async (value: string, selector = 'textarea') => {
   await flush()
 }
 const text = () => host.querySelector('textarea')?.value
+const emailCheckbox = () => host.querySelector<HTMLInputElement>('section form input[type="checkbox"]')
 const result = (data: unknown) => ({ data: { data } })
 
 beforeEach(() => {
@@ -64,7 +65,7 @@ beforeEach(() => {
     agents: [{ id: 8, username: 'Staff A' }, { id: 9, username: 'Staff B' }],
   }
   detail = {
-    mode: 'open', ticket: { ...fixture }, has_more: false, failed_notifications: 0,
+    mode: 'open', ticket: { ...fixture }, has_more: false, failed_notifications: 0, email_enabled: true,
     messages: [{ seq: 1, body: '<i>demo</i>', role: 'user', actor_id: 0, created_at: fixture.created_at }],
     notes: [], events: [], order: { status: 'paid', currency: 'CNY', amount: '10.00' },
   }
@@ -84,8 +85,10 @@ it('opens a filtered order, escapes user text, and keeps private notes out of pu
   expect(host.textContent).toContain('<i>demo</i>')
   expect(host.querySelector('article i')).toBeNull()
   expect(host.querySelector('a[href$="/orders?order_id=1"]')).toBeTruthy()
+  expect(emailCheckbox()!.checked).toBe(true)
   await write('A public answer')
   await click('内部备注')
+  expect(emailCheckbox()).toBeNull()
   expect(text()).toBe('')
   await write('Private note')
   await click('公开对话')
@@ -100,9 +103,44 @@ it('opens a filtered order, escapes user text, and keeps private notes out of pu
   await write('resolved', 'section select')
   await click('认领并回复')
   expect(api.post).toHaveBeenCalledWith('/admin/tickets/4/messages', {
-    version: 7, body: 'A public answer', action: 'resolved', request_id: expect.any(String),
+    version: 7, body: 'A public answer', action: 'resolved', email_reply: true, request_id: expect.any(String),
   })
   expect(text()).toBe('')
+})
+
+it('keeps the email opt-out with a public draft until the reply succeeds', async () => {
+  await open()
+  await write('Site only')
+  const label = emailCheckbox()!.closest('label')!
+  expect(label.textContent).toContain('邮件发送本条回复')
+  label.click()
+  await flush()
+  await click('内部备注')
+  await write('Private note')
+  await click('保存备注')
+  await click('公开对话')
+  expect(emailCheckbox()!.checked).toBe(false)
+  api.post.mockRejectedValueOnce(new Error('timeout'))
+  await click('认领并回复')
+  const payload = api.post.mock.lastCall?.[1]
+  expect(payload).toMatchObject({ body: 'Site only', email_reply: false })
+  expect(emailCheckbox()!.checked).toBe(false)
+  await click('认领并回复')
+  expect(api.post.mock.lastCall?.[1]).toEqual(payload)
+  expect(emailCheckbox()!.checked).toBe(true)
+})
+
+it('disables email when ticket email is off and still accepts a public reply', async () => {
+  detail.email_enabled = false
+  await open()
+  expect(emailCheckbox()!.disabled).toBe(true)
+  expect(emailCheckbox()!.checked).toBe(false)
+  expect(host.textContent).toContain('请在工单设置中开启邮件提醒')
+  await write('Site only')
+  await click('认领并回复')
+  expect(api.post).toHaveBeenCalledWith('/admin/tickets/4/messages', expect.objectContaining({ email_reply: false }))
+  expect(emailCheckbox()!.checked).toBe(false)
+  expect(api.get).not.toHaveBeenCalledWith('/admin/settings/tickets')
 })
 
 it('blocks sensitive messages and retries a failed reply with the same idempotency key', async () => {
@@ -170,6 +208,7 @@ it('loads previous messages, shows the historical recharge region and closes wit
   expect(api.get).toHaveBeenCalledWith('/admin/tickets/4/messages', { params: { before_seq: 3 } })
   expect(host.querySelector('article')!.textContent).toContain('earlier')
   await click('关闭工单')
+  expect(emailCheckbox()).toBeNull()
   expect(host.textContent).toContain('关闭说明将发送给用户')
   await write('Issue already resolved')
   await click('确认')
@@ -472,6 +511,7 @@ it('isolates public and private files, strips original names and reuses the requ
     expect(file.name).toBe('image.png')
     expect(file.size).toBe('private-note'.length)
     expect(JSON.parse(String(first.get('payload'))).body).toBe('Staff note')
+    expect(JSON.parse(String(first.get('payload')))).not.toHaveProperty('email_reply')
     await click('保存备注')
     expect(api.post.mock.lastCall?.[1].get('payload')).toBe(first.get('payload'))
     await click('公开对话')
@@ -479,7 +519,7 @@ it('isolates public and private files, strips original names and reuses the requ
     await click('认领并回复')
     const sent = api.post.mock.lastCall?.[1] as FormData
     expect((sent.get('images') as File).size).toBe('public'.length)
-    expect(JSON.parse(String(sent.get('payload'))).body).toBe('Public response')
+    expect(JSON.parse(String(sent.get('payload')))).toMatchObject({ body: 'Public response', email_reply: true })
     expect(host.querySelector('img')).toBeNull()
     expect(urls.revokeObjectURL).toHaveBeenCalled()
   } finally {

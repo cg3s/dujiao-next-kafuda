@@ -111,7 +111,7 @@ type Dependencies struct {
 	Order            func(Actor) (*Order, error)
 	Progress         func(context.Context, Target) string
 	Agents           func() ([]Agent, error)
-	Notify           func(context.Context, domain.Ticket, string) error
+	Notify           func(context.Context, domain.Ticket, BuyerNotice) error
 	NotifyOperators  func(context.Context, OperatorNotice, []string) ([]string, error)
 	StaffEvents      func() []string
 	NotifyStaff      func(context.Context, uint, string, []string) ([]string, error)

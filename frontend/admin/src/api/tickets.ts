@@ -148,6 +148,7 @@ interface MessagePage {
 
 export interface TicketDetail extends MessagePage, TicketOptions {
   mode: Mode
+  email_enabled: boolean
   ticket: Ticket
   source?: {
     type: string
@@ -180,7 +181,7 @@ export const ticketAPI = {
     (await api.get(base + '/' + id)).data.data,
   earlier: async (id: number, before_seq: number): Promise<MessagePage> =>
     (await api.get(base + '/' + id + '/messages', { params: { before_seq } })).data.data,
-  submit: (id: number, action: TicketAction, body: Record<string, string | number>, images: File[] = []) => {
+  submit: (id: number, action: TicketAction, body: Record<string, string | number | boolean>, images: File[] = []) => {
     const url = base + '/' + id + '/' + action
     if (!images.length) return api.post(url, body)
     const form = new FormData()

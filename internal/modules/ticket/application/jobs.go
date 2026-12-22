@@ -82,6 +82,31 @@ func (s *Service) Deliver(ctx context.Context) error {
 	return errors.Join(s.deliverBuyer(ctx), s.deliverOperators(ctx))
 }
 
+type BuyerNotice struct {
+	Status string
+	Reply  string
+}
+
+func (s *Service) notifyBuyer(ctx context.Context, row domain.Outbox) error {
+	t, err := s.Store.ByID(site, row.TicketID)
+	if err != nil || t == nil {
+		return err
+	}
+	notice := BuyerNotice{Status: row.Status}
+	if row.IncludeReply {
+		// A delayed job must never substitute a newer reply or an adjacent message.
+		messages, err := s.Store.Messages(t.ID, row.Seq+1, 1)
+		if err != nil {
+			return err
+		}
+		if len(messages) != 1 || messages[0].TicketID != t.ID || messages[0].Seq != row.Seq || messages[0].Role != domain.RoleStaff {
+			return ErrMissing
+		}
+		notice.Reply = messages[0].Body
+	}
+	return s.Notify(ctx, *t, notice)
+}
+
 func (s *Service) deliverBuyer(ctx context.Context) error {
 	for range 20 {
 		if ctx.Err() != nil {
@@ -97,10 +122,7 @@ func (s *Service) deliverBuyer(ctx context.Context) error {
 			return err
 		}
 		row := batch[0]
-		t, err := s.Store.ByID(site, row.TicketID)
-		if err == nil && t != nil {
-			err = s.Notify(ctx, *t, row.Status)
-		}
+		err = s.notifyBuyer(ctx, row)
 		done := s.now()
 		row.NextAttemptAt = nil
 		if err == nil {

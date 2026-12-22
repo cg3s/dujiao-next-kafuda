@@ -117,8 +117,8 @@ func (d Dependencies) agents() ([]app.Agent, error) {
 }
 
 // Resolve the recipient from the original account or order at delivery time.
-// No conversation text, guest credentials or user-provided URL enters the email.
-func (d Dependencies) notify(ctx context.Context, t domain.Ticket, status string) error {
+// Only the selected public reply can accompany the store's own ticket link.
+func (d Dependencies) notify(ctx context.Context, t domain.Ticket, notice app.BuyerNotice) error {
 	var email, locale, path string
 	if t.Business == "order" || t.OrderID != 0 {
 		o, err := d.Orders.GetByOrderNo(t.OrderNo)
@@ -152,5 +152,10 @@ func (d Dependencies) notify(ctx context.Context, t domain.Ticket, status string
 		return errors.New("missing ticket site URL")
 	}
 	link := base.Scheme + "://" + base.Host + path
-	return d.Sender.SendCustomEmail(email, i18n.T(locale, "ticket.mail_subject"), i18n.Sprintf(locale, "ticket.mail_body", t.TicketNo, i18n.T(locale, "ticket.status."+status), link))
+	status := i18n.T(locale, "ticket.status."+notice.Status)
+	body := i18n.Sprintf(locale, "ticket.mail_body", t.TicketNo, status, link)
+	if notice.Reply != "" {
+		body = i18n.Sprintf(locale, "ticket.mail_reply_body", t.TicketNo, status, notice.Reply, link)
+	}
+	return d.Sender.SendCustomEmail(email, i18n.T(locale, "ticket.mail_subject"), body)
 }

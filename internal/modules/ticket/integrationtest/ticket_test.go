@@ -38,6 +38,7 @@ import (
 
 type mailer struct {
 	to, subject, body string
+	bodies            []string
 	calls             int
 	fail              bool
 }
@@ -48,6 +49,7 @@ func (m *mailer) SendCustomEmail(to, subject, body string) error {
 		return errors.New("test transport unavailable")
 	}
 	m.to, m.subject, m.body = to, subject, body
+	m.bodies = append(m.bodies, body)
 	return nil
 }
 func (m *mailer) ResolveEmailBrand(context.Context, mailbrand.Scope) (mailbrand.Brand, error) {
@@ -216,6 +218,103 @@ func TestGuestLifecycle(t *testing.T) {
 	var o order.Order
 	require.NoError(t, db.First(&o, 1).Error)
 	require.Equal(t, "pending_payment", o.Status)
+}
+
+func TestReplyEmailIsScopedToOnePublicMessage(t *testing.T) {
+	_, m, mail := setup(t)
+	s := m.Service
+	enable(t, s)
+	ctx := t.Context()
+	buyer, staff := guest("GUEST-1"), app.Actor{AdminID: 1}
+	created, err := s.Execute(buyer, app.Ref{}, "create", createCommand())
+	require.NoError(t, err)
+	ref, id := app.Ref{No: created.TicketNo}, app.Ref{ID: 1}
+	detail, err := s.Detail(ctx, staff, id)
+	require.NoError(t, err)
+	require.True(t, detail.EmailEnabled)
+
+	_, err = s.Execute(buyer, ref, "messages", app.Command{RequestID: "buyer-message", Version: 1, Body: "Buyer follow-up", EmailReply: new(true)})
+	require.NoError(t, err)
+	_, err = s.Execute(staff, id, "notes", app.Command{RequestID: "staff-note", Version: 2, Body: "Internal note", EmailReply: new(true)})
+	require.NoError(t, err)
+	first := app.Command{RequestID: "first-reply", Version: 3, Action: "processing", Body: "First public reply", EmailReply: new(true)}
+	second := app.Command{RequestID: "second-reply", Version: 4, Action: "waiting_customer", Body: "Second public reply", EmailReply: new(true)}
+	silent := app.Command{RequestID: "silent-reply", Version: 5, Action: "processing", Body: "In-app only", EmailReply: new(false)}
+	for _, cmd := range []app.Command{first, first, second, silent} {
+		_, err = s.Execute(staff, id, "messages", cmd)
+		require.NoError(t, err)
+	}
+	changed := silent
+	changed.EmailReply = new(true)
+	_, err = s.Execute(staff, id, "messages", changed)
+	require.ErrorIs(t, err, contract.ErrConflict)
+	detail, err = s.Detail(ctx, buyer, ref)
+	require.NoError(t, err)
+	require.Len(t, detail.Messages, 5)
+	require.Equal(t, silent.Body, detail.Messages[4].Body)
+	raw, err := json.Marshal(detail)
+	require.NoError(t, err)
+	require.NotContains(t, string(raw), "email_enabled")
+
+	// Deliver after newer messages exist, then poll again to catch duplicate sends.
+	require.Zero(t, mail.calls)
+	require.NoError(t, s.Deliver(ctx))
+	require.NoError(t, s.Deliver(ctx))
+	require.Equal(t, 2, mail.calls)
+	require.Equal(t, buyer.Email, mail.to)
+	require.Len(t, mail.bodies, 2)
+	require.Contains(t, mail.bodies[0], first.Body)
+	require.NotContains(t, mail.bodies[0], second.Body)
+	require.Contains(t, mail.bodies[1], second.Body)
+	require.NotContains(t, mail.bodies[1], first.Body)
+	for _, body := range mail.bodies {
+		require.Contains(t, body, "https://store.example.test/guest/orders")
+		require.Contains(t, body, ref.No)
+		for _, excluded := range []string{silent.Body, "Internal note", "Buyer follow-up", "Please check my payment", buyer.Password} {
+			require.NotContains(t, body, excluded)
+		}
+	}
+}
+
+func TestReplyEmailRespectsTicketSettings(t *testing.T) {
+	db, m, mail := setup(t)
+	s := m.Service
+	cfg := enable(t, s)
+	cfg.EmailEnabled, cfg.AttachmentsEnabled = false, true
+	require.NoError(t, s.SaveConfig(cfg))
+	require.NoError(t, db.AutoMigrate(&user.User{}))
+	now := time.Now().UTC()
+	require.NoError(t, db.Create(&user.User{ID: 9, Email: "member@example.test", EmailVerifiedAt: &now}).Error)
+	member, staff := app.Actor{UserID: 9, OrderNo: "MEMBER-1"}, app.Actor{AdminID: 1}
+	created, err := s.Execute(member, app.Ref{}, "create", createCommand())
+	require.NoError(t, err)
+	id := app.Ref{ID: 1}
+	detail, err := s.Detail(t.Context(), staff, id)
+	require.NoError(t, err)
+	raw, err := json.Marshal(detail)
+	require.NoError(t, err)
+	require.Contains(t, string(raw), `"email_enabled":false`)
+	_, err = s.Execute(staff, id, "messages", app.Command{RequestID: "disabled-reply", Version: 1, Action: "processing", Body: "Disabled email", EmailReply: new(true)})
+	require.NoError(t, err)
+	cfg.EmailEnabled = true
+	require.NoError(t, s.SaveConfig(cfg))
+	require.NoError(t, s.Deliver(t.Context()))
+	require.Zero(t, mail.calls)
+
+	image, _ := samples(t)
+	reply := app.Command{RequestID: "reply-with-image", Version: 2, Action: "resolved", Body: "See the screenshot", EmailReply: new(true)}
+	_, err = s.ExecuteWithImages(staff, id, "messages", func() (app.Command, [][]byte, error) {
+		return reply, [][]byte{image}, nil
+	})
+	require.NoError(t, err)
+	require.NoError(t, s.Deliver(t.Context()))
+	require.Equal(t, 1, mail.calls)
+	require.Equal(t, "member@example.test", mail.to)
+	require.Contains(t, mail.body, "/me/tickets?ticket_no="+created.TicketNo)
+	require.Contains(t, mail.body, reply.Body)
+	require.NotContains(t, mail.body, "Disabled email")
+	require.NotContains(t, mail.body, "/attachments/")
+	require.NotContains(t, mail.body, "data:image/")
 }
 
 func prepareGuestClaim(t *testing.T, db *gorm.DB) *orderstore.Store {

@@ -128,6 +128,7 @@ type Outbox struct {
 	TicketID      uint       `gorm:"not null;uniqueIndex:uidx_st_delivery"`
 	Seq           uint       `gorm:"not null;uniqueIndex:uidx_st_delivery"`
 	Channel       string     `gorm:"size:32;not null;uniqueIndex:uidx_st_delivery"`
+	IncludeReply  bool       `gorm:"not null;default:false"`
 	Status        string     `gorm:"size:32;not null"`
 	Attempts      int        `gorm:"not null"`
 	LeaseVersion  uint       `gorm:"not null"`

@@ -51,6 +51,11 @@ const replies = computed(() => (data.value?.quick_replies ?? [])
   .filter(item => !item.category || item.category === ticket.value?.category)
   .sort((a, b) => Number(!a.category) - Number(!b.category)))
 const outcome = ref('processing')
+const wantsEmail = ref(true)
+const emailReply = computed({
+  get: () => data.value?.email_enabled === true && wantsEmail.value,
+  set: (checked: boolean) => { wantsEmail.value = checked },
+})
 const operation = ref<'assign' | 'priority' | 'close'>()
 const reason = ref('')
 const assignee = ref(0)
@@ -157,7 +162,7 @@ function showOperation(key?: typeof operation.value) {
 }
 
 const attempts = new Map<string, { fingerprint: string; id: string; images?: File[] }>()
-async function submit(action: TicketAction, fields: Record<string, string | number> = {}) {
+async function submit(action: TicketAction, fields: Record<string, string | number | boolean> = {}) {
   if (!editable.value || !ticket.value || blocked.value || !actionAllowed(action)) return
   const payload = { ...fields, version: ticket.value.version }
   const fingerprint = JSON.stringify(payload)
@@ -176,7 +181,10 @@ async function submit(action: TicketAction, fields: Record<string, string | numb
       drafts.value[action] = ''
       files.value[action] = []
     }
-    if (action === 'messages') outcome.value = 'processing'
+    if (action === 'messages') {
+      outcome.value = 'processing'
+      wantsEmail.value = true
+    }
     showOperation()
     notifySuccess(t('admin.common.operationSuccess'))
     emit('refresh')
@@ -199,7 +207,7 @@ function insertReply(text: string) {
 function send() {
   if (!canPost.value || !body.value || unsafe(body.value) || imageBlocked.value || operation.value) return
   if (tab.value === 'notes') submit('notes', { body: body.value })
-  if (tab.value === 'messages') submit('messages', { body: body.value, action: outcome.value })
+  if (tab.value === 'messages') submit('messages', { body: body.value, action: outcome.value, email_reply: emailReply.value })
 }
 
 function applyOperation() {
@@ -382,11 +390,18 @@ onUnmounted(() => {
               </select>
               <span v-if="unsafe(body)" class="text-destructive" role="alert">{{ t('tickets.sensitive') }}</span>
               <span v-else class="text-muted-foreground">{{ body.length }}/2000</span>
-              <Button type="submit" size="sm" class="ml-auto" :class="{ 'bg-amber-700 text-white hover:bg-amber-800': tab === 'notes' }"
-                :disabled="blocked || !body || unsafe(body) || imageBlocked">
-                <Send v-if="tab === 'messages'" /><LockKeyhole v-else />
-                {{ t(tab === 'notes' ? 'tickets.addNote' : ticket.assignee_id ? 'tickets.send' : 'tickets.claimReply') }}
-              </Button>
+              <div class="ml-auto flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+                <label v-if="tab === 'messages'" class="flex min-h-8 items-center gap-1.5"
+                  :class="data.email_enabled && !submitting ? 'cursor-pointer' : 'cursor-not-allowed text-muted-foreground'">
+                  <input v-model="emailReply" type="checkbox" :disabled="submitting || !data.email_enabled" class="size-4 shrink-0 accent-primary" />
+                  {{ t(data.email_enabled ? 'tickets.emailReply' : 'tickets.emailReplyDisabled') }}
+                </label>
+                <Button type="submit" size="sm" :class="{ 'bg-amber-700 text-white hover:bg-amber-800': tab === 'notes' }"
+                  :disabled="blocked || !body || unsafe(body) || imageBlocked">
+                  <Send v-if="tab === 'messages'" /><LockKeyhole v-else />
+                  {{ t(tab === 'notes' ? 'tickets.addNote' : ticket.assignee_id ? 'tickets.send' : 'tickets.claimReply') }}
+                </Button>
+              </div>
             </div>
           </form>
           <p v-else-if="editable && !owner && tab === 'messages' && !operation" class="border-t p-4 text-xs text-muted-foreground">
