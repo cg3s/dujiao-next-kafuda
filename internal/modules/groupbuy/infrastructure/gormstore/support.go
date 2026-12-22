@@ -201,7 +201,7 @@ func (s *Store) reactivate(tx *gorm.DB, c app.Command) (app.Result, error) {
 	// Keep registration attribution but require a fresh acceptance before
 	// checkout. A member with a submitted order cannot reach this branch.
 	if err := tx.Model(&d.Intent{}).Where("group_id=? AND order_id=0 AND user_id<>0", g.ID).
-		Updates(map[string]any{"accepted_at": nil, "expires_at": g.ExpiresAt}).Error; err != nil {
+		Updates(map[string]any{"accepted_at": nil, "accepted_audience": nil, "expires_at": g.ExpiresAt}).Error; err != nil {
 		return fail(err)
 	}
 	if err := saveGroup(tx, &g, "open", "", c.Now); err != nil {

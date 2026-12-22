@@ -25,8 +25,8 @@ func offer(a d.Campaign) M {
 
 // A new revision may change the rewards or audience, but must still offer
 // every SKU a shopper can select from the original invitation.
-func compatiblePublicRules(r, current d.Rules) bool {
-	if !r.Public || !current.Public || r.ProductID != current.ProductID || r.Slug != current.Slug || r.Mode != current.Mode || len(r.SKUs) == 0 {
+func compatibleProducts(r, current d.Rules) bool {
+	if r.ProductID != current.ProductID || r.Slug != current.Slug || r.Mode != current.Mode || len(r.SKUs) == 0 {
 		return false
 	}
 	for _, id := range r.SKUs {
@@ -37,13 +37,30 @@ func compatiblePublicRules(r, current d.Rules) bool {
 	return true
 }
 
-func groupOffer(g d.Group, a d.Campaign) M {
-	g.Rules.Public = compatiblePublicRules(g.Rules, a.Rules)
+// Only the audience follows a live revision. A signed private invitation
+// can use the same audience without becoming eligible for public listing.
+func joinAudience(g d.Group, a d.Campaign, flags d.Controls, now time.Time, in d.Intent) d.MemberAudience {
+	if in.AcceptedAt != nil {
+		if in.AcceptedAudience != nil {
+			return *in.AcceptedAudience
+		}
+		return g.Rules.Audience()
+	}
+	if g.CampaignID == a.ID && g.RuleVersion < a.RuleVersion && g.CanJoin(flags, now) &&
+		a.Available(flags, now) && compatibleProducts(g.Rules, a.Rules) {
+		return a.Rules.Audience()
+	}
+	return g.Rules.Audience()
+}
+
+func groupOffer(g d.Group, a d.Campaign, audience d.MemberAudience) M {
+	g.Rules.Public = g.Rules.Public && a.Rules.Public && compatibleProducts(g.Rules, a.Rules)
+	g.Rules.ExistingUnpaid, g.Rules.ExistingPaid = audience.ExistingUnpaid, audience.ExistingPaid
 	return offer(d.Campaign{ID: g.CampaignID, RuleVersion: g.RuleVersion, EndsAt: g.CampaignEndsAt, Rules: g.Rules})
 }
 
 func canPublish(r d.Rules, a d.Campaign, flags d.Controls, now time.Time) bool {
-	return flags.Public && a.Available(flags, now) && (flags.Tiers || r.Size() == 2) && compatiblePublicRules(r, a.Rules)
+	return flags.Public && r.Public && a.Rules.Public && a.Available(flags, now) && (flags.Tiers || r.Size() == 2) && compatibleProducts(r, a.Rules)
 }
 
 func publicGroup(g d.Group, a d.Campaign, flags d.Controls, now time.Time) bool {
@@ -55,10 +72,12 @@ func matches(c app.Command, r d.Rules) bool {
 	return (p == 0 || r.ProductID == p) && (k == 0 || slices.Contains(r.SKUs, k))
 }
 func (s *Store) view(db *gorm.DB, c app.Command, g d.Group, a d.Campaign, flags d.Controls) (M, error) {
+	var in d.Intent
 	out := M{"id": g.ID, "role": "member", "count": g.Count, "size": g.Size, "expires_at": g.ExpiresAt, "confirm_at": g.ConfirmAt, "status": g.Status,
 		"public": publicGroup(g, a, flags, c.Now), "previous_rules": g.RuleVersion != a.RuleVersion,
-		"offer": groupOffer(g, a), "reward": g.Rules.Member, "server_time": c.Now}
+		"reward": g.Rules.Member, "server_time": c.Now}
 	if c.User == 0 {
+		out["offer"] = groupOffer(g, a, joinAudience(g, a, flags, c.Now, in))
 		return out, nil
 	}
 	var m d.Member
@@ -66,7 +85,6 @@ func (s *Store) view(db *gorm.DB, c app.Command, g d.Group, a d.Campaign, flags 
 		return nil, err
 	}
 	if m.ID == 0 {
-		var in d.Intent
 		if e := db.Where("group_id=? AND user_id=?", g.ID, c.User).Order("created_at DESC").Take(&in).Error; e != nil {
 			return nil, d.ErrUnavailable
 		}
@@ -85,6 +103,7 @@ func (s *Store) view(db *gorm.DB, c app.Command, g d.Group, a d.Campaign, flags 
 	if g.Status == "review" {
 		out["reason"] = "REVIEW_PENDING"
 	}
+	out["offer"] = groupOffer(g, a, joinAudience(g, a, flags, c.Now, in))
 	return out, nil
 }
 func (s *Store) buyer(db *gorm.DB, c app.Command) (app.Result, error) {
@@ -165,7 +184,8 @@ func (s *Store) buyer(db *gorm.DB, c app.Command) (app.Result, error) {
 		if e := freeUser(db, c.User); e != nil {
 			return fail(e)
 		}
-		if _, e := memberEligibility(db, g.Rules, in); e != nil {
+		audience := joinAudience(g, a, flags, c.Now, in)
+		if _, e := memberEligibility(db, audience, in); e != nil {
 			return fail(e)
 		}
 		code, e := attribution(db, c, g, &in)
@@ -173,6 +193,7 @@ func (s *Store) buyer(db *gorm.DB, c app.Command) (app.Result, error) {
 			return fail(e)
 		}
 		in.AcceptedAt = &c.Now
+		in.AcceptedAudience = &audience
 		if in.ID == "" {
 			in.ID, in.Digest = nonce(), app.Hash(nonce()+nonce())
 			e = db.Create(&in).Error
@@ -182,7 +203,7 @@ func (s *Store) buyer(db *gorm.DB, c app.Command) (app.Result, error) {
 		if e != nil {
 			return fail(e)
 		}
-		return ok(M{"id": g.ID, "intent": in.ID, "offer": groupOffer(g, a), "affiliate_code": code})
+		return ok(M{"id": g.ID, "intent": in.ID, "offer": groupOffer(g, a, audience), "affiliate_code": code})
 	case "visibility":
 		if g.LeaderID != c.User || c.Form.Visible && (!g.CanJoin(flags, c.Now) || !canPublish(g.Rules, a, flags, c.Now)) {
 			return fail(d.ErrEligibility)

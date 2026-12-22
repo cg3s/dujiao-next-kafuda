@@ -89,7 +89,7 @@ func (s *Store) price(db *gorm.DB, p cp.Pricing, reserve bool) (*cp.Quote, d.Gro
 	if _, e = activeUser(db, p.UserID, reserve); e != nil || freeUser(db, p.UserID) != nil {
 		return bad()
 	}
-	m.RepeatBuyer, e = memberEligibility(db, r, in)
+	m.RepeatBuyer, e = memberEligibility(db, joinAudience(g, a, f, now, in), in)
 	if e != nil {
 		return bad()
 	}

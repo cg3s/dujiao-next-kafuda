@@ -131,8 +131,9 @@ func (s *Store) check(tx *gorm.DB, id string, now time.Time, forceVoid bool) err
 			} else if !v.PaidAt.Before(g.ExpiresAt) || v.ExpiresAt != nil && v.PaidAt.After(*v.ExpiresAt) {
 				disqualified = true
 			}
-			// A later payment cannot turn a first-purchase reservation into a repeat purchase.
-			if !m.RepeatBuyer || !g.Rules.ExistingPaid {
+			// RepeatBuyer records verified paid history and permission at reservation.
+			// The opening snapshot may predate that permission.
+			if !m.RepeatBuyer {
 				if e := first(tx, m.UserID, m.OrderID); e != nil {
 					if !errors.Is(e, d.ErrEligibility) || g.Rules.Mode == d.Platform {
 						return review("FIRST_ORDER_REVIEW")

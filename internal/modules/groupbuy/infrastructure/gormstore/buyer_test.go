@@ -95,14 +95,14 @@ func TestPublicTeamsKeepTheirOfferAfterCampaignRevision(t *testing.T) {
 	s.Secret = "test"
 	db := s.DB
 	require.NoError(t, db.Save(&d.Controls{ID: 1, Enabled: true, Public: true, Payout: true}).Error)
-	r := d.Rules{Public: true, ProductID: 9, Slug: "pro", Mode: "merchant", SKUs: []uint{101, 102}, Member: "12"}
+	r := d.Rules{Public: true, ProductID: 9, Slug: "pro", Mode: "merchant", SKUs: []uint{101, 102}, Member: "12", ExistingUnpaid: true}
 	a := d.Campaign{ID: 1, Rules: r, RuleVersion: 3, Status: "active", StartsAt: now.Add(-time.Hour), EndsAt: now.Add(48 * time.Hour)}
 	require.NoError(t, db.Create(&a).Error)
 	var old d.Group
 	require.NoError(t, db.First(&old, "id=?", "g").Error)
 	old.CampaignID, old.RuleVersion, old.CampaignEndsAt, old.Public = a.ID, 2, now.Add(24*time.Hour), true
 	old.Rules = r
-	old.Rules.SKUs, old.Rules.Member, old.Rules.ExistingUnpaid = []uint{101}, "5", true
+	old.Rules.SKUs, old.Rules.Member, old.Rules.ExistingUnpaid, old.Rules.ExistingPaid = []uint{101}, "5", false, true
 	require.NoError(t, db.Save(&old).Error)
 	removed := old
 	removed.ID, removed.RuleVersion, removed.Rules.SKUs, removed.ExpiresAt = "removed", 1, []uint{101, 103}, now.Add(30*time.Minute)
@@ -132,6 +132,7 @@ func TestPublicTeamsKeepTheirOfferAfterCampaignRevision(t *testing.T) {
 	require.Equal(t, true, row["public"])
 	require.Equal(t, true, row["offer"].(M)["allow_public"])
 	require.Equal(t, true, row["offer"].(M)["allow_existing_unpaid"])
+	require.Equal(t, false, row["offer"].(M)["allow_existing_paid"])
 	require.Equal(t, old.CampaignEndsAt, row["offer"].(M)["ends_at"])
 	require.Equal(t, old.RuleVersion, row["offer"].(M)["rule_version"])
 	require.Equal(t, "5", row["offer"].(M)["member_reward"])
@@ -180,9 +181,37 @@ func TestPublicTeamsKeepTheirOfferAfterCampaignRevision(t *testing.T) {
 	resumed, err := s.Run(accept)
 	require.NoError(t, err)
 	require.Equal(t, accepted.Body.(M)["intent"], resumed.Body.(M)["intent"])
+	require.Equal(t, accepted.Body.(M)["offer"], resumed.Body.(M)["offer"])
 	require.NoError(t, db.Model(&d.Controls{}).Where("id=1").Update("frozen", true).Error)
 	_, err = s.Run(accept)
 	require.ErrorIs(t, err, d.ErrUnavailable)
+}
+
+func TestJoinAudienceFollowsOnlyCompatibleLiveRevisions(t *testing.T) {
+	now := time.Now().UTC()
+	flags := d.Controls{Enabled: true, Payout: true}
+	r := d.Rules{ProductID: 9, Slug: "pro", Mode: "merchant", SKUs: []uint{101}}
+	g := d.Group{Status: "open", Count: 1, Size: 2, CampaignID: 1, RuleVersion: 1, Rules: r, ExpiresAt: now.Add(time.Hour)}
+	a := d.Campaign{ID: 1, RuleVersion: 2, Rules: r, Status: "active", StartsAt: now.Add(-time.Hour), EndsAt: now.Add(time.Hour)}
+	a.Rules.ExistingPaid = true
+	require.Equal(t, a.Rules.Audience(), joinAudience(g, a, flags, now, d.Intent{}))
+	// Pre-upgrade acceptances had no snapshot and used the group's original rules.
+	require.Equal(t, r.Audience(), joinAudience(g, a, flags, now, d.Intent{AcceptedAt: &now}))
+	for name, change := range map[string]func(*d.Campaign){
+		"other campaign": func(v *d.Campaign) { v.ID++ },
+		"draft":          func(v *d.Campaign) { v.Status = "draft" },
+		"pending":        func(v *d.Campaign) { v.Status = "pending" },
+		"unpublished":    func(v *d.Campaign) { v.Status = "approved" },
+		"future":         func(v *d.Campaign) { v.StartsAt = now.Add(time.Minute) },
+		"expired":        func(v *d.Campaign) { v.EndsAt = now },
+		"removed SKU":    func(v *d.Campaign) { v.Rules.SKUs = []uint{102} },
+	} {
+		changed := a
+		change(&changed)
+		require.Equal(t, r.Audience(), joinAudience(g, changed, flags, now, d.Intent{}), name)
+	}
+	g.Status = "confirming"
+	require.Equal(t, r.Audience(), joinAudience(g, a, flags, now, d.Intent{}))
 }
 
 func TestPublicTeamNeedsCompatiblePublishedRules(t *testing.T) {

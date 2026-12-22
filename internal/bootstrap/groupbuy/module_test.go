@@ -157,7 +157,7 @@ func existingBuyerGroup(t *testing.T, unpaid, paid bool) (*Module, *gorm.DB, app
 	m, db, now := ready(t)
 	require.NoError(t, db.Create(&d.Controls{ID: 1, Enabled: true, Payout: true, Public: true}).Error)
 	rules := d.Rules{
-		Name: "Example", ProductID: 7, SKUs: []uint{8}, Mode: "merchant", Timezone: "Asia/Shanghai",
+		Name: "Example", ProductID: 7, Slug: "test", SKUs: []uint{8}, Mode: "merchant", Timezone: "Asia/Shanghai",
 		OpenHours: 24, InviteHours: 24, ConfirmHours: 1, Monthly: 1, Leader: "5", Member: "5", Profit: "8", Public: true,
 		Terms: d.Text{"zh-CN": "A", "zh-TW": "B", "en-US": "C"}, ExistingUnpaid: unpaid, ExistingPaid: paid,
 	}
@@ -246,7 +246,7 @@ func TestExistingBuyerEligibilityByCampaign(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m, db, join := existingBuyerGroup(t, tc.unpaid, tc.paid)
-			// A later campaign revision must neither grant nor revoke access to this invitation.
+			// An unpublished draft must neither grant nor revoke access to this invitation.
 			var a d.Campaign
 			require.NoError(t, db.First(&a).Error)
 			a.Rules.ExistingUnpaid, a.Rules.ExistingPaid = !tc.unpaid, !tc.paid
@@ -286,24 +286,72 @@ func TestExistingBuyerEligibilityByCampaign(t *testing.T) {
 	}
 }
 
+func publishBuyerAudience(t *testing.T, m *Module, db *gorm.DB, unpaid, paid bool) {
+	t.Helper()
+	var a d.Campaign
+	require.NoError(t, db.First(&a).Error)
+	input := app.Form{CampaignID: a.ID, Version: a.Version, Rules: a.Rules, StartsAt: a.StartsAt, EndsAt: a.EndsAt,
+		Budget: d.Yuan(a.Budget), Reason: "change eligibility", Approve: true, Status: "active"}
+	input.ExistingUnpaid, input.ExistingPaid, input.Member = unpaid, paid, "6"
+	for _, op := range []string{"edit", "submit", "decide", "status"} {
+		admin := uint(11)
+		if op == "decide" {
+			admin = 12
+		}
+		raw, err := json.Marshal(input)
+		require.NoError(t, err)
+		cmd := app.Command{Op: op, ID: "1", Admin: admin, Key: fmt.Sprintf("%s-v%d", op, input.Version)}
+		_, err = m.Handler.Service.Execute(cmd, raw, true)
+		require.NoError(t, err, op)
+		input.Version++
+	}
+}
+
+func TestPublishedAudienceCanRestrictExistingGroup(t *testing.T) {
+	m, db, join := existingBuyerGroup(t, true, true)
+	publishBuyerAudience(t, m, db, false, false)
+	_, err := m.Store.Run(join)
+	require.ErrorIs(t, err, d.ErrExistingUnpaid)
+	order(t, db, 21, 2, join.Now.Add(-time.Hour))
+	_, err = m.Store.Run(join)
+	require.ErrorIs(t, err, d.ErrExistingPaid)
+}
+
 func TestExistingBuyerCheckoutAndSettlement(t *testing.T) {
 	for _, tc := range []struct {
-		name                string
-		paid, before, after bool
+		name                         string
+		paid, before, after, revised bool
 	}{
 		{name: "first_purchase"},
 		{name: "repeat_purchase", paid: true},
+		{name: "first_purchase_after_republication", revised: true},
+		{name: "repeat_purchase_after_republication", paid: true, revised: true},
 		{name: "paid_after_quote", before: true},
 		{name: "earlier_payment_reported_after_reservation", after: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// Even when both audiences are allowed, a first purchase must remain first at settlement.
-			m, db, join := existingBuyerGroup(t, !tc.paid, tc.paid || tc.after)
+			m, db, join := existingBuyerGroup(t, !tc.revised && !tc.paid, !tc.revised && (tc.paid || tc.after))
 			if tc.paid {
 				order(t, db, 21, 2, join.Now.Add(-time.Hour))
 			}
+			if tc.revised {
+				publishBuyerAudience(t, m, db, true, true)
+				join.Form.RuleVersion = 1
+				view, err := m.Store.Run(app.Command{Op: "resolve", Now: join.Now, Form: app.Form{Token: join.Form.Token}})
+				require.NoError(t, err)
+				offer := view.Body.(gs.M)["offer"].(gs.M)
+				require.Equal(t, true, offer["allow_existing_unpaid"])
+				require.Equal(t, true, offer["allow_existing_paid"])
+				require.Equal(t, 1, offer["rule_version"])
+				require.Equal(t, "5", offer["member_reward"])
+			}
 			out, err := m.Store.Run(join)
 			require.NoError(t, err)
+			if tc.revised {
+				// Tightening the audience after acceptance must not block this checkout.
+				publishBuyerAudience(t, m, db, false, false)
+			}
 			pricing := cp.Pricing{
 				Selection: cp.Selection{Intent: out.Body.(gs.M)["intent"].(string), ChannelID: 9},
 				UserID:    2, ProductID: 7, SKUID: 8, Mode: "agent_collect", Currency: "CNY",
@@ -337,6 +385,12 @@ func TestExistingBuyerCheckoutAndSettlement(t *testing.T) {
 			require.NoError(t, m.Store.Tick(join.Now.Add(25*time.Hour)))
 			var group d.Group
 			require.NoError(t, db.First(&group).Error)
+			if tc.revised {
+				require.Equal(t, 1, group.RuleVersion)
+				require.Equal(t, "5", group.Rules.Member)
+				require.False(t, group.Rules.ExistingUnpaid)
+				require.False(t, group.Rules.ExistingPaid)
+			}
 			var credits []w.Transaction
 			require.NoError(t, db.Order("user_id").Find(&credits).Error)
 			if tc.after {

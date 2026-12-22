@@ -63,7 +63,7 @@ func paidOrders(db *gorm.DB, uid uint) *gorm.DB {
 
 // Recheck on every quote and reservation, since an account can pay for
 // another order between accepting the invitation and submitting this one.
-func memberEligibility(db *gorm.DB, r d.Rules, in d.Intent) (bool, error) {
+func memberEligibility(db *gorm.DB, r d.MemberAudience, in d.Intent) (bool, error) {
 	var prior struct{ ID uint }
 	if err := paidOrders(db, in.UserID).Select("id").Limit(1).Find(&prior).Error; err != nil {
 		return false, err

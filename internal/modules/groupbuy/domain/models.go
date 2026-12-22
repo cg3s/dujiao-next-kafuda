@@ -88,6 +88,17 @@ type Group struct {
 
 func (Group) TableName() string { return "gb_groups" }
 
+// MemberAudience is frozen at acceptance. A nil snapshot on a legacy
+// acceptance means it was checked against the group's original rules.
+type MemberAudience struct {
+	ExistingUnpaid bool `json:"allow_existing_unpaid"`
+	ExistingPaid   bool `json:"allow_existing_paid"`
+}
+
+func (r Rules) Audience() MemberAudience {
+	return MemberAudience{ExistingUnpaid: r.ExistingUnpaid, ExistingPaid: r.ExistingPaid}
+}
+
 type Intent struct {
 	ID                   string `gorm:"primaryKey;size:48"`
 	GroupID              string `gorm:"index"`
@@ -97,6 +108,7 @@ type Intent struct {
 	Public               bool
 	ExistingUser         bool `gorm:"not null;default:false"` // Accepted without registering through this invitation.
 	AcceptedAt           *time.Time
+	AcceptedAudience     *MemberAudience `gorm:"serializer:json;type:text"`
 	OrderID              uint
 	CreatedAt, ExpiresAt time.Time
 }

@@ -347,7 +347,10 @@ it.each(['active', 'paused'])('edits a %s campaign in place and resubmits the ch
   expect(byText('提交预算审批')).toBeUndefined()
   byText('保存草稿')!.click()
   await flush()
-  expect(document.querySelector('[role=dialog]')!.textContent).toContain('已有拼团继续按原规则处理')
+  const summary = document.querySelector('[role=dialog]')!.textContent
+  expect(summary).toContain('最新参团范围也适用于本活动中仍在招募且商品规格兼容的团')
+  expect(summary).toContain('调整仅影响新参团者')
+  expect(summary).toContain('已确认的参团资格和原团奖励标准不变')
   expect(api.put).not.toHaveBeenCalled()
   await confirmChange('revise budget')
   expect(api.put).toHaveBeenCalledWith('/admin/group-buys/campaigns/9',
