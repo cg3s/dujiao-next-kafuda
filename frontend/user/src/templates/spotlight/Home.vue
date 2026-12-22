@@ -4,16 +4,10 @@
 
   <div
     v-else
-    class="flex flex-1 flex-col pt-3"
-    :class="[
-      isHomeRoute ? 'lg:pt-5' : 'lg:pt-8',
-      hasInlineDetailsFallback ? 'pb-16' : 'pb-20 lg:pb-8',
-    ]"
+    class="flex flex-1 flex-col pt-3 lg:pt-5"
+    :class="hasInlineDetailsFallback ? 'pb-16' : 'pb-20 lg:pb-8'"
   >
-    <div
-      class="sp-stage-container flex flex-1 flex-col"
-      :class="{ 'justify-center': isProductDetailRoute && !hasInlineDetailsFallback }"
-    >
+    <div class="sp-stage-container flex flex-1 flex-col">
       <!-- Mobile Compact Single-Row Scrollable Product Capsule Bar (40px tall) -->
       <div v-if="!catalogLoading && (mobileCapsuleItems.length > 1 || showAllProductsLink)" class="mb-2 lg:hidden">
         <div
