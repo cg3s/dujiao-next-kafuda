@@ -76,7 +76,16 @@
               <OrderInvoiceDownload :order="order" :downloading="invoiceDownloading" :admin-assist="adminAssist"
                 @download="handleDownloadInvoice" />
               <Button
-                v-if="standardPaymentActions"
+                v-if="standardPaymentActions && adminAssist"
+                type="button"
+                size="sm"
+                class="rounded-[10px] bg-primary px-4 font-semibold text-primary-foreground hover:bg-primary/90"
+                @click="notifyAdminReadOnly"
+              >
+                {{ t('orderDetail.payNow') }}
+              </Button>
+              <Button
+                v-else-if="standardPaymentActions"
                 as-child
                 size="sm"
                 class="rounded-[10px] bg-primary px-4 font-semibold text-primary-foreground hover:bg-primary/90"
@@ -88,15 +97,15 @@
               </Button>
             </div>
           </div>
-          <OrderPaymentNotice v-if="paymentWindow" :payment="paymentWindow" class="mt-4" />
+          <OrderPaymentNotice v-if="paymentWindow" :payment="paymentWindow" :admin-assist="adminAssist" class="mt-4" />
           <div class="mt-4 empty:hidden">
-            <OrderTicketAction ref="ticketAction" v-if="!adminAssist" :key="order.order_no" :order="order" />
-            <OrderRefundAction v-if="!adminAssist" :key="'refund-' + order.order_no" :order="order" />
+            <OrderTicketAction ref="ticketAction" :key="order.order_no" :order="order" :admin-assist="adminAssist" :assist-data="order.assist_preview?.tickets" />
+            <OrderRefundAction :key="'refund-' + order.order_no" :order="order" :admin-assist="adminAssist" :assist-data="order.assist_preview?.self_refund" />
           </div>
         </section>
 
         <OrderInvoicePanel :order="order" :admin-assist="adminAssist" class="mb-[18px]" @refresh="debouncedLoadOrder()" />
-        <GroupOrderCard v-if="!adminAssist && !paymentSucceeded" :order="order" />
+        <GroupOrderCard v-if="!paymentSucceeded" :order="order" :admin-assist="adminAssist" :assist-data="order.assist_preview?.group_buy" />
         <component :is="deliveryPanel"
           v-if="rechargePanel"
           :key="rechargePanel.mode + '-' + rechargePanel.orderNo"
@@ -107,7 +116,7 @@
           :format-date="formatDate"
         />
 
-        <OrderReviews v-if="!adminAssist" :order="order"
+        <OrderReviews :order="order" :admin-assist="adminAssist" :assist-data="order.assist_preview?.reviews"
           :support="ticketAction?.available ? ticketAction.start : undefined" />
 
         <AtelierOrderBody
@@ -163,10 +172,12 @@ import EmptyState from '../../components/EmptyState.vue'
 import BreadcrumbNav from '../../components/BreadcrumbNav.vue'
 import AtelierOrderBody from './components/AtelierOrderBody.vue'
 import { useOrderDetail } from '../../composables/useOrderDetail'
+import { toast } from '../../composables/useToast'
 
 
 const { t } = useI18n()
 const ticketAction = useTemplateRef<InstanceType<typeof OrderTicketAction>>('ticketAction')
+const notifyAdminReadOnly = () => toast.info(t('orderDetail.adminAssistReadOnly'))
 
 const {
   paymentWindow, standardPaymentActions,

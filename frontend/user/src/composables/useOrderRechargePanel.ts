@@ -53,16 +53,21 @@ export function useOrderRechargePanel(order: Readonly<Ref<OrderDisplayData | nul
   const rechargePanel = computed(() => {
     if (!order.value || ['refund_pending', 'refunded'].includes(order.value.status)) return null
     const { order_no: orderNo } = order.value
-    const api = 'adminAssist' in access && access.adminAssist.value ? adminAssistOrderAPI : userOrderAPI
+    const isAdminPreview = 'adminAssist' in access && access.adminAssist.value
+    const api = isAdminPreview ? adminAssistOrderAPI : userOrderAPI
     if (directOrderNo.value) {
       return {
         mode: 'direct' as const,
         orderNo,
+        readOnly: isAdminPreview,
         status: directPanelStatus(directStatus.value),
         unavailable: directStatusUnavailable.value,
-        submit: (session: string) => 'guestAuth' in access
-          ? guestOrderAPI.authorizeDirect(orderNo, session, access.guestAuth.value)
-          : api.authorizeDirect(orderNo, session),
+        submit: (session: string) => {
+          if (isAdminPreview) return Promise.resolve()
+          return 'guestAuth' in access
+            ? guestOrderAPI.authorizeDirect(orderNo, session, access.guestAuth.value)
+            : api.authorizeDirect(orderNo, session)
+        },
         onRefresh: () => { directStatusRefresh.value++ },
       }
     }
@@ -70,9 +75,11 @@ export function useOrderRechargePanel(order: Readonly<Ref<OrderDisplayData | nul
     return {
       mode: 'hosted' as const,
       orderNo,
+      readOnly: isAdminPreview,
       status: hostedRechargeStatus.value,
       unavailable: hostedRechargeUnavailable.value,
       submit: (session: string) => {
+        if (isAdminPreview) return Promise.resolve()
         const payload = { credential_mode: 'session', session, customer_confirmed_email: true }
         return 'guestAuth' in access
           ? guestOrderAPI.submitHostedRecharge(orderNo, payload, access.guestAuth.value)

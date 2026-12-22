@@ -441,6 +441,24 @@ func (s *OrderService) getUserOrderForTenant(tenant resellercontract.TenantConte
 	return order, nil
 }
 
+// GetOrderForDeliveryAssist 管理员按订单号读取与买家视角一致的订单详情，不触发状态写操作。
+func (s *OrderService) GetOrderForDeliveryAssist(orderNo string) (*orderdomain.Order, error) {
+	orderNo = strings.TrimSpace(orderNo)
+	if orderNo == "" || s.orderStore == nil {
+		return nil, ErrOrderNotFound
+	}
+	order, err := s.orderStore.GetByOrderNo(orderNo)
+	if err != nil {
+		return nil, ErrOrderFetchFailed
+	}
+	if order == nil {
+		return nil, ErrOrderNotFound
+	}
+	FillOrderItemsFromChildren(order)
+	s.fillChatGPTBilling(order)
+	return order, nil
+}
+
 // GetAnyOrderByUserOrderNoForTenant 支持父订单或子订单号获取当前租户上下文中的用户订单。
 func (s *OrderService) GetAnyOrderByUserOrderNoForTenant(tenant resellercontract.TenantContext, orderNo string, userID uint) (*orderdomain.Order, error) {
 	orderNo = strings.TrimSpace(orderNo)

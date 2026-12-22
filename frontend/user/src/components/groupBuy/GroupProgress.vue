@@ -76,6 +76,7 @@ import { groupBuyAPI } from '@/api/groupBuy'
 import { useGroupTime } from '@/composables/useGroupTime'
 import { useGroupEvents } from '@/composables/useGroupEvents'
 import { useLocalized } from '@/composables/useProduct'
+import { toast } from '@/composables/useToast'
 import { copyText } from '@/utils/clipboard'
 import { canJoin, joinRuleKey, type Group } from '@/utils/groupBuy'
 import { teamLink, teamPath } from '@/utils/groupBuyLink'
@@ -83,7 +84,7 @@ import { isMemberView } from '@/utils/memberView'
 import GroupRules from './GroupRules.vue'
 import GroupFaces from './GroupFaces.vue'
 
-const props = defineProps<{ group: Group; inOrder?: boolean }>()
+const props = defineProps<{ group: Group; inOrder?: boolean; adminAssist?: boolean }>()
 const emit = defineEmits<{ update: [value: Group] }>()
 const { t, locale } = useI18n()
 const { getLocalizedText } = useLocalized()
@@ -96,6 +97,7 @@ const shareUrl = computed(() => !isMemberView() && props.group.role === 'leader'
   ? teamLink(props.group.share_token) : '')
 const record = useGroupEvents()
 function trackShare(action: 'copy' | 'poster') {
+  if (props.adminAssist) return
   if (props.group.id && shareUrl.value) record({ group_id: props.group.id, action })
 }
 const copied = ref(false)
@@ -106,6 +108,10 @@ const poster = ref('')
 watch([shareUrl, locale], () => { copied.value = false; manual.value = false; poster.value = '' })
 
 async function refresh(changeVisibility = false) {
+  if (props.adminAssist) {
+    toast.info(t('orderDetail.adminAssistReadOnly'))
+    return
+  }
   if (busy.value) return
   busy.value = true
   error.value = ''

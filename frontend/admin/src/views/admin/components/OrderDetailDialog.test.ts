@@ -760,6 +760,15 @@ it('allows admin to manually edit invoice info inline and updates order display'
   host.querySelector<HTMLButtonElement>('[data-testid="invoice-edit-info-btn"]')!.click()
   await nextTick()
 
+  // Normal invoice also requires a non-empty tax_no.
+  const taxNoInput = host.querySelector<HTMLInputElement>('[data-testid="invoice-info-taxno-input"]')!
+  taxNoInput.value = ''
+  taxNoInput.dispatchEvent(new Event('input', { bubbles: true }))
+  await nextTick()
+  host.querySelector<HTMLFormElement>('[data-testid="invoice-info-form"]')!.dispatchEvent(new Event('submit', { cancelable: true }))
+  await nextTick()
+  expect(api.updateOrderInvoiceInfo).not.toHaveBeenCalled()
+
   host.querySelector<HTMLButtonElement>('[data-testid="invoice-info-type-special"]')!.click()
   await nextTick()
 

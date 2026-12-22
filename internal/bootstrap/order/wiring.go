@@ -10,9 +10,12 @@ import (
 	"github.com/dujiao-next/internal/logger"
 	avanfinitycontract "github.com/dujiao-next/internal/modules/avanfinity/contract"
 	avanfinitydomain "github.com/dujiao-next/internal/modules/avanfinity/domain"
+	groupbuyapp "github.com/dujiao-next/internal/modules/groupbuy/application"
 	kafudaapp "github.com/dujiao-next/internal/modules/kafudagpt/application"
 	kafudacontract "github.com/dujiao-next/internal/modules/kafudagpt/contract"
 	kafudadomain "github.com/dujiao-next/internal/modules/kafudagpt/domain"
+	orderrefund "github.com/dujiao-next/internal/modules/order/application/refund"
+	"github.com/dujiao-next/internal/modules/order/application/reissue"
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
 	orderqueue "github.com/dujiao-next/internal/modules/order/infrastructure/queueadapter"
 	ordertransport "github.com/dujiao-next/internal/modules/order/transport/http"
@@ -156,15 +159,19 @@ func New(c *container.Container) Handlers {
 	handlers.Guest.SetDirectAuthorizer(newGuestDirectAuthorizer(c))
 
 	adminAssist := ordertransport.AdminOrderDeliveryAssist{
-		Payments:        orderUserPaymentChannelAdapter{payments: c.PaymentService, reviews: c.PaymentStore},
+		Payments:        buyerPayments,
 		Refunds:         orderUserRefundRecordAdapter{records: c.OrderStore},
+		Preview:         newAdminOrderAssistPreview(c),
 		DirectStatus:    newAdminDeliveryDirectStatusReader(c),
 		AuthorizeDirect: newAdminDirectAuthorizer(c),
 	}
+	if c.OrderService != nil {
+		adminAssist.GetByOrderNo = c.OrderService.GetOrderForDeliveryAssist
+	} else if c.OrderStore != nil {
+		adminAssist.GetByOrderNo = c.OrderStore.GetByOrderNo
+	}
 	if c.OrderStore != nil {
-		oStore := c.OrderStore
-		adminAssist.GetByOrderNo = oStore.GetByOrderNo
-		adminAssist.GetAnyByOrderNo = oStore.GetAnyByOrderNo
+		adminAssist.GetAnyByOrderNo = c.OrderStore.GetAnyByOrderNo
 	}
 	if c.Quefa != nil && c.Quefa.Orders != nil && c.OrderStore != nil {
 		qOrders := c.Quefa.Orders
@@ -254,6 +261,66 @@ func New(c *container.Container) Handlers {
 		handlers.Guest.SetInvoiceTitleSearcher(invoiceLookup.SearchForGuest)
 	}
 	return handlers
+}
+
+func newAdminOrderAssistPreview(c *container.Container) func(context.Context, *orderdomain.Order, string, string) *ordertransport.AdminOrderAssistPreview {
+	return func(ctx context.Context, order *orderdomain.Order, clientIP, scheme string) *ordertransport.AdminOrderAssistPreview {
+		if order == nil || order.ParentID != nil || order.ResellerID != nil || order.DeletedAt != nil {
+			return nil
+		}
+		out := &ordertransport.AdminOrderAssistPreview{}
+		if c.GroupBuy != nil && c.GroupBuy.Handler != nil && order.UserID > 0 {
+			if res, err := c.GroupBuy.Handler.Service.Execute(groupbuyapp.Command{
+				Op:       "eligibility",
+				User:     order.UserID,
+				ReadOnly: true,
+				Query:    map[string]string{"order_no": order.OrderNo},
+			}, nil, false); err == nil {
+				out.GroupBuy = res.Body
+			}
+		}
+		if c.Reviews != nil && (order.Status == constants.OrderStatusCompleted || order.Status == constants.OrderStatusDelivered) {
+			if view, err := c.Reviews.PreviewOrder(order); err == nil {
+				out.Reviews = view
+			}
+		}
+		if c.Lottery != nil && c.Lottery.Service != nil && order.UserID > 0 &&
+			(order.Status == constants.OrderStatusCompleted || order.Status == constants.OrderStatusDelivered) {
+			if entry, err := c.Lottery.Service.GetEntry(order.UserID, order.OrderNo); err == nil && entry != nil && entry.ShowEntry {
+				if entry.OrderChances > 0 && entry.RemainingChances > 0 {
+					out.LotteryChances = min(entry.OrderChances, entry.RemainingChances)
+				}
+			}
+		}
+		if c.Tickets != nil {
+			if list, err := c.Tickets.PreviewOrder(order); err == nil {
+				out.Tickets = list
+			}
+		}
+		if c.SelfRefunds != nil {
+			switch order.Status {
+			case constants.OrderStatusPaid, constants.OrderStatusFulfilling, constants.OrderStatusRefundPending, constants.OrderStatusRefunded:
+				if view, err := c.SelfRefunds.Buyer(ctx, order, nil); err == nil {
+					out.SelfRefund = view
+				} else if errors.Is(err, orderrefund.ErrSelfRefund) || errors.Is(err, orderrefund.ErrOrderStatusInvalid) {
+					out.SelfRefund = map[string]any{"methods": []string{}}
+				}
+			}
+		}
+		if c.InvoiceReissues != nil && order.PaidAt != nil && !order.InvoiceRequested {
+			quotes := map[string]reissue.ReissueView{}
+			if v, err := c.InvoiceReissues.PreviewForOrder(ctx, order, clientIP, scheme, constants.OrderInvoiceTypeNormal); err == nil {
+				quotes[constants.OrderInvoiceTypeNormal] = v
+			}
+			if v, err := c.InvoiceReissues.PreviewForOrder(ctx, order, clientIP, scheme, constants.OrderInvoiceTypeSpecial); err == nil {
+				quotes[constants.OrderInvoiceTypeSpecial] = v
+			}
+			if len(quotes) > 0 {
+				out.InvoiceReissue = quotes
+			}
+		}
+		return out
+	}
 }
 
 func mapDirectAuthorizationError(err error) error {

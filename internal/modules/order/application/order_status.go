@@ -195,10 +195,7 @@ func (s *OrderService) UpdateOrderInvoiceInfo(orderID uint, input UpdateOrderInv
 	taxNo := trimInvoiceRuneLimit(input.TaxNo, 64)
 	email := trimInvoiceRuneLimit(input.Email, 160)
 	remark := trimInvoiceRuneLimit(input.Remark, 300)
-	if title == "" || email == "" || telegramidentity.IsPlaceholderEmail(email) {
-		return nil, ErrInvoiceInfoInvalid
-	}
-	if invoiceType == constants.OrderInvoiceTypeSpecial && taxNo == "" {
+	if title == "" || taxNo == "" || email == "" || telegramidentity.IsPlaceholderEmail(email) {
 		return nil, ErrInvoiceInfoInvalid
 	}
 	parsed, err := mail.ParseAddress(email)

@@ -230,7 +230,7 @@ export function useOrderDetail() {
   }
 
   const { paymentWindow, standardPaymentActions } = useOrderPaymentWindow(
-    computed(() => adminAssist.value ? null : currentOrder.value), () => loadOrder('sync'),
+    currentOrder, () => loadOrder('sync'),
   )
 
   const canRefreshDirectPayment = (number: string) => !!number && pendingDirectOrderNo.value === number
@@ -352,6 +352,7 @@ export function useOrderDetail() {
 
   const cancelOrder = async () => {
     if (readOnly) return void toast.info(t('memberView.readOnlyAction'))
+    if (adminAssist.value) return void toast.info(t('orderDetail.adminAssistReadOnly'))
     if (!standardPaymentActions.value) return
     const number = order.value?.order_no
     const isCurrent = () => isCurrentSession() && number === orderNo.value

@@ -2742,7 +2742,8 @@
   "orderDetail": {
     "title": "Order Detail",
     "subtitle": "Check order status and fulfillment",
-    "adminAssistBanner": "Admin Assist Mode: You are viewing and operating this customer's order delivery page with administrator permissions.",
+    "adminAssistBanner": "Admin Preview Mode: You are viewing the exact customer delivery page. UI controls are interactive for inspection, but submissions are disabled.",
+    "adminAssistReadOnly": "Submissions are disabled in Admin Preview Mode",
     "notFound": "Order not found or deleted",
     "offline": "You’re offline. The order will reload when you reconnect.",
     "loadFailed": "The order could not be loaded right now.",
@@ -3079,7 +3080,7 @@
     "reissue": {
       "label": "Additional invoice request",
       "toggle": "Request an e-invoice for this order",
-      "hint": "The invoice fee is {rate}% of the discounted goods amount. We’ll email the invoice when it’s ready.",
+      "hint": "Company invoices only (personal invoices are not supported). The invoice fee is {rate}% of the discounted goods amount. We’ll email the invoice when it’s ready.",
       "due": "Due now",
       "net": "Original net goods amount",
       "noRepeat": "Your original purchase has been paid. You won’t be charged for the goods again.",
@@ -3113,7 +3114,7 @@
     "checkoutToggle": "Request Electronic Invoice",
     "splitOrderHint": "Some items in your order are ineligible for invoicing. To receive an electronic invoice, place a separate order for eligible items.",
     "viewPolicyAndCalc": "Calculator & Policy",
-    "checkoutHint": "Adds a {rate}% invoice surcharge to the net product subtotal. Electronic invoices are sent to your email.",
+    "checkoutHint": "Company invoices only (personal invoices are not supported). Adds a {rate}% invoice surcharge to the net product subtotal. Electronic invoices are sent to your email.",
     "surchargeLabel": "Invoice Surcharge ({rate}%)",
     "downloadFile": "Download E-Invoice",
     "downloading": "Downloading...",
@@ -3130,14 +3131,14 @@
     },
     "fields": {
       "type": "Invoice Type",
-      "title": "Invoice Title",
-      "titlePlaceholder": "Search company name or enter personal name",
+      "title": "Company Full Name",
+      "titlePlaceholder": "Search or enter company full name",
       "searchingTitles": "Searching company titles...",
       "sourceHistory": "History",
       "sourceExternal": "Directory",
       "taxNo": "Tax ID",
-      "taxNoPlaceholder": "Optional tax registration number",
-      "taxNoRequiredPlaceholder": "Tax ID (required for Special VAT)",
+      "taxNoPlaceholder": "Enter Tax ID",
+      "taxNoRequiredPlaceholder": "Enter Tax ID",
       "email": "Recipient Email",
       "emailPlaceholder": "Email to receive electronic invoice",
       "syncAccountEmail": "Same as account email",
@@ -3147,8 +3148,8 @@
       "remarkPlaceholder": "Optional notes"
     },
     "errors": {
-      "infoInvalid": "Please enter a valid invoice title and recipient email",
-      "taxNoRequiredForSpecial": "Tax ID is required for a Special VAT Invoice"
+      "infoInvalid": "Please enter the company full name, Tax ID, and a valid recipient email",
+      "taxNoRequiredForSpecial": "Tax ID is required"
     },
     "calculator": {
       "title": "Interactive Invoice Calculator",
@@ -3166,7 +3167,7 @@
     "rules": {
       "title": "Invoicing Rules",
       "typeTitle": "Invoice Format",
-      "typeDesc": "Supports both General VAT e-invoices and Special VAT e-invoices (Tax ID required) for corporate reimbursement, accounting, and tax credit.",
+      "typeDesc": "Company invoices only (personal invoices are not supported). Supports both General VAT and Special VAT e-invoices — company full name and Tax ID are required for corporate reimbursement, accounting, and tax credit.",
       "rateTitle": "Surcharge Rate",
       "rateDesc": "A {rate}% surcharge is calculated on the discounted product subtotal and paid together with the order.",
       "deliveryTitle": "Turnaround Time",
@@ -3184,7 +3185,7 @@
       "s1Title": "Select Items & Checkout",
       "s1Desc": "Choose your products or tiers and proceed to checkout.",
       "s2Title": "Check Invoice & Fill Info",
-      "s2Desc": "Toggle electronic invoice and enter your title, optional tax ID, and email.",
+      "s2Desc": "Toggle electronic invoice and enter your company full name, Tax ID, and email (company invoices only).",
       "s3Title": "Verify Total & Pay",
       "s3Desc": "Review the live server-calculated total including the surcharge and pay.",
       "s4Title": "Receive Electronic Invoice",

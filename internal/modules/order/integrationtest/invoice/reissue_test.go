@@ -151,7 +151,7 @@ func TestInvoiceReissueIndependentCollection(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, v.RequestNo, resumed.RequestNo)
 	other := cmd
-	other.Info = jsonmap.JSON{"invoice_type": "normal", "title": "Other company", "email": "other@example.test"}
+	other.Info = jsonmap.JSON{"invoice_type": "normal", "title": "Other company", "tax_no": "91110105MA0088888X", "email": "other@example.test"}
 	_, err = g.service.Submit(ctx, b, other)
 	require.ErrorIs(t, err, reissue.ErrReissueChanged)
 	require.Equal(t, 1, g.calls)
@@ -205,7 +205,7 @@ func TestInvoiceReissueEarlyCallback(t *testing.T) {
 func TestInvoiceReissueValidationAndRefundRace(t *testing.T) {
 	db, g, b, cmd := setupReissue(t, false, 6)
 	ctx := t.Context()
-	for _, field := range []string{"channel", "fee", "total", "tax", "email"} {
+	for _, field := range []string{"channel", "fee", "total", "normal_tax", "tax", "email"} {
 		bad := cmd
 		switch field {
 		case "channel":
@@ -214,10 +214,12 @@ func TestInvoiceReissueValidationAndRefundRace(t *testing.T) {
 			bad.ExpectedFee = "0.01"
 		case "total":
 			bad.ExpectedPayable = "39.72"
+		case "normal_tax":
+			bad.Info = jsonmap.JSON{"invoice_type": "normal", "title": "Test", "email": "example@example.test"}
 		case "tax":
 			bad.Info = jsonmap.JSON{"invoice_type": "special", "title": "Test", "email": "example@example.test"}
 		case "email":
-			bad.Info = jsonmap.JSON{"title": "Test", "email": "invalid"}
+			bad.Info = jsonmap.JSON{"title": "Test", "tax_no": "EXAMPLE123456789", "email": "invalid"}
 		}
 		_, err := g.service.Submit(ctx, b, bad)
 		require.Error(t, err, field)

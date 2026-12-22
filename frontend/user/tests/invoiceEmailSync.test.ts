@@ -142,21 +142,27 @@ test('checkout invoice details and order invoice downloads', { timeout: 90_000 }
     }
   })
 
-  await t.test('panel submissions and refreshes stay on the original fulfillment and viewer APIs', async (scenario) => {
+  await t.test('panel submissions stay on user/guest APIs while admin preview is read-only', async (scenario) => {
     const { userOrderAPI, guestOrderAPI, adminAssistOrderAPI } = await vite.ssrLoadModule('/src/api/index.ts')
     const guestAuth = ref({ email: 'buyer@example.com', order_password: 'example' })
     const session = '{"example":true}'
     for (const api of [userOrderAPI, guestOrderAPI, adminAssistOrderAPI]) {
-      const access = api === guestOrderAPI ? { guestAuth } : { adminAssist: ref(api === adminAssistOrderAPI) }
+      const isAdmin = api === adminAssistOrderAPI
+      const access = api === guestOrderAPI ? { guestAuth } : { adminAssist: ref(isAdmin) }
       for (const direct of [true, false]) {
         const method = direct ? 'authorizeDirect' : 'submitHostedRecharge'
         const request = scenario.mock.method(api, method, async () => {})
         const state = useOrderRechargePanel(rechargeOrder(direct ? 'gpt_direct' : 'hosted_recharge'), access)
         const panel = state.rechargePanel.value
         assert.equal(panel.mode, direct ? 'direct' : 'hosted')
+        assert.equal(panel.readOnly, isAdmin)
         await panel.submit(session)
-        const payload = direct ? session : { credential_mode: 'session', session, customer_confirmed_email: true }
-        assert.deepEqual(request.mock.calls[0].arguments, ['ORDER-1', payload, ...(api === guestOrderAPI ? [guestAuth.value] : [])])
+        if (isAdmin) {
+          assert.equal(request.mock.callCount(), 0)
+        } else {
+          const payload = direct ? session : { credential_mode: 'session', session, customer_confirmed_email: true }
+          assert.deepEqual(request.mock.calls[0].arguments, ['ORDER-1', payload, ...(api === guestOrderAPI ? [guestAuth.value] : [])])
+        }
         panel.onRefresh()
         assert.equal(state.directStatusRefresh.value, direct ? 1 : 0)
         assert.equal(state.hostedRechargeRefresh.value, direct ? 0 : 1)
@@ -530,7 +536,7 @@ test('checkout invoice details and order invoice downloads', { timeout: 90_000 }
     }
   })
 
-  await t.test('supports switching between normal and special invoice types with separate rates and required tax_no for special', async (scenario) => {
+  await t.test('supports switching between normal and special invoice types with separate rates and requires tax_no for both', async (scenario) => {
     const { useAppStore } = await vite.ssrLoadModule('/src/stores/app.ts')
     const { useCartStore } = await vite.ssrLoadModule('/src/stores/cart.ts')
     storage.setItem('user_token', 'tok_special_test')
@@ -561,18 +567,20 @@ test('checkout invoice details and order invoice downloads', { timeout: 90_000 }
       assert.equal(checkout.invoiceNormalRatePercent.value, 6)
       assert.equal(checkout.invoiceSpecialRatePercent.value, 13)
       assert.equal(checkout.invoiceRatePercent.value, 6)
+      assert.equal(checkout.canSubmit.value, false)
+      assert.equal(checkout.checkoutAlert.value?.message, i18n.global.t('invoice.errors.infoInvalid'))
 
-      // Switching to special updates rate to 13% and blocks submission while tax_no is empty.
+      // Switching to special updates rate to 13% and continues blocking submission while tax_no is empty.
       checkout.invoiceType.value = 'special'
       await nextTick()
       assert.equal(checkout.invoiceRatePercent.value, 13)
       assert.equal(checkout.canSubmit.value, false)
-      assert.equal(checkout.checkoutAlert.value?.message, i18n.global.t('invoice.errors.taxNoRequiredForSpecial'))
+      assert.equal(checkout.checkoutAlert.value?.message, i18n.global.t('invoice.errors.infoInvalid'))
 
-      // Filling tax_no clears the invoice tax_no block.
+      // Filling tax_no clears the invoice validation block.
       checkout.invoiceTaxNo.value = '91110105MA0012345X'
       await nextTick()
-      assert.notEqual(checkout.checkoutAlert.value?.message, i18n.global.t('invoice.errors.taxNoRequiredForSpecial'))
+      assert.notEqual(checkout.checkoutAlert.value?.message, i18n.global.t('invoice.errors.infoInvalid'))
     } finally {
       app.unmount()
       storage.removeItem('cart_items')

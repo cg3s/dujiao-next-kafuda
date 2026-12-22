@@ -15,8 +15,8 @@
     </div>
   </section>
   <OrderInvoiceReissue
-    v-else-if="!adminAssist && !isMemberView() && !app.isResellerTenant && canPreviewReissue(order)"
-    :key="order.order_no" :order="order" :guest="guest" @refresh="emit('refresh')"
+    v-else-if="!isMemberView() && !app.isResellerTenant && canPreviewReissue(order)"
+    :key="order.order_no" :order="order" :guest="guest" :admin-assist="adminAssist" @refresh="emit('refresh')"
   />
 </template>
 

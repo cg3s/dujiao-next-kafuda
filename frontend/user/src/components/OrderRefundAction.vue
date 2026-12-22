@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { ChevronRight, RotateCcw, Wallet, CreditCard } from 'lucide-vue-next'
 import { userApi } from '../api/client'
 import { withGuestAuth } from '../api/order'
+import { toast } from '../composables/useToast'
 import { isMemberView } from '../utils/memberView'
 import type { TicketScope } from '../api/ticket'
 import TicketDialog from './ticket/TicketDialog.vue'
@@ -19,7 +20,7 @@ interface Preview {
   status?: string
   review?: boolean
 }
-const props = defineProps<{ order: { order_no: string, status?: string }, guestAuth?: TicketScope['guest'], compact?: boolean }>()
+const props = defineProps<{ order: { order_no: string, status?: string }, guestAuth?: TicketScope['guest'], compact?: boolean, adminAssist?: boolean, assistData?: Preview }>()
 const { t } = useI18n()
 const reasons = ['wrong_product', 'region', 'credentials', 'delay', 'failed', 'duplicate', 'changed', 'other']
 const preview = ref<Preview>()
@@ -43,6 +44,10 @@ const label = computed(() => preview.value?.status ? t('selfRefund.' + preview.v
 watch([method, reason], () => { agreed.value = false })
 
 async function refresh() {
+  if (props.adminAssist) {
+    toast.info(t('orderDetail.adminAssistReadOnly'))
+    return
+  }
   if (isMemberView() || busy.value) return
   busy.value = true
   error.value = false
@@ -57,13 +62,22 @@ async function refresh() {
     busy.value = false
   }
 }
-watch(() => props.order.status, status => {
+watch([() => props.order.status, () => props.adminAssist, () => props.assistData], ([status, assist, assistData]) => {
+  if (assist) {
+    preview.value = assistData
+    method.value = assistData?.method || (assistData?.methods?.length === 1 ? assistData.methods[0] || '' : '')
+    return
+  }
   if (['paid', 'fulfilling', 'refund_pending', 'refunded'].includes(status || '')) void refresh()
   else preview.value = undefined
 }, { immediate: true })
 
 async function submit() {
   if (!valid.value || busy.value || preview.value?.number) return
+  if (props.adminAssist) {
+    toast.info(t('orderDetail.adminAssistReadOnly'))
+    return
+  }
   busy.value = true
   error.value = false
   try {

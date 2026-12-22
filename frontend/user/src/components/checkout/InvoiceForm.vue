@@ -79,13 +79,13 @@
       </div>
       <div>
         <label class="mb-1 block text-xs font-medium text-muted-foreground">
-          {{ t('invoice.fields.taxNo') }}<span v-if="invoiceType === 'special'"> *</span>
+          {{ t('invoice.fields.taxNo') }} *
         </label>
         <Input
           v-model="invoiceTaxNo"
           maxlength="64"
           class="h-10 rounded-[11px]"
-          :placeholder="invoiceType === 'special' ? t('invoice.fields.taxNoRequiredPlaceholder') : t('invoice.fields.taxNoPlaceholder')"
+          :placeholder="t('invoice.fields.taxNoPlaceholder')"
         />
       </div>
       <div>

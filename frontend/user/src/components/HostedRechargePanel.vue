@@ -288,6 +288,7 @@ import ChatGPTBillingEntry from './ChatGPTBillingEntry.vue'
 const props = defineProps<{
   mode: 'direct' | 'hosted'
   orderNo: string
+  readOnly?: boolean
   tier: HostedRechargeTier
   chatgptBilling: boolean
   hideOrderNo?: boolean
@@ -369,6 +370,10 @@ const stageBadgeVariant = computed<'warning' | 'destructive' | 'info' | 'neutral
 
 const handleSubmitCredentials = async () => {
   if (!canSubmit.value || !sessionValidation.value.valid || !confirmedEmail.value || submitting.value) return
+  if (props.readOnly) {
+    toast.info(t('orderDetail.adminAssistReadOnly'))
+    return
+  }
   const raw = sessionInput.value.trim()
 
   // Clear raw credentials from memory immediately before dispatching network request.

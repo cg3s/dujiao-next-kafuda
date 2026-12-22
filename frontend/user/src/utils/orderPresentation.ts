@@ -28,7 +28,17 @@ export interface OrderDisplayItem {
   instructions?: Record<string, string>
 }
 
+export interface OrderAssistPreview {
+  group_buy?: any
+  reviews?: any
+  lottery_chances?: number
+  tickets?: any
+  self_refund?: any
+  invoice_reissue?: Record<string, any>
+}
+
 export interface OrderDisplayData {
+  assist_preview?: OrderAssistPreview
   payment_review_pending?: boolean
   payment_awaiting_closure?: boolean
   payment_deadline?: string

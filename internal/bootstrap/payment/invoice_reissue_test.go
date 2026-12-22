@@ -84,7 +84,7 @@ func TestInvoiceReissueCollectionWritesBackOnce(t *testing.T) {
 	require.Len(t, quote.Channels, 1)
 	require.Equal(t, "39.72", quote.FeeAmount.StringFixed(2))
 	require.Equal(t, "40.72", quote.Channels[0].PayableAmount.StringFixed(2))
-	input := reissue.ReissueSubmission{Info: jsonmap.JSON{"title": "Test Company", "invoice_type": "normal", "email": "billing@example.com"},
+	input := reissue.ReissueSubmission{Info: jsonmap.JSON{"title": "Test Company", "tax_no": "91110105MA0012345X", "invoice_type": "normal", "email": "billing@example.com"},
 		ExpectedFee: "39.72", ExpectedPayable: "40.72", ChannelID: channel.ID}
 	v, err := invoices.Submit(t.Context(), buyer, input)
 	require.NoError(t, err)

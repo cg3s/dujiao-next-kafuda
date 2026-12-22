@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { ChevronDown, Send, ShieldCheck } from 'lucide-vue-next'
 import { Button } from '../ui/button'
 import { useOrderDisplayHelpers } from '../../composables/useOrderDisplayHelpers'
+import { toast } from '../../composables/useToast'
 import { ticketAPI, type TicketScope, type TicketSource } from '../../api/ticket'
 import { orderRechargeRegion, type OrderDisplayData, type OrderDisplayItem } from '../../utils/orderPresentation'
 import { isSingleItemDirectType } from '../../utils/directPurchase'
@@ -22,6 +23,7 @@ const props = defineProps<{
   related?: string
   hours?: SupportHours
   attachmentsEnabled?: boolean
+  adminAssist?: boolean
 }>()
 const emit = defineEmits<{ open: [ticketNo: string] }>()
 const { t, locale } = useI18n()
@@ -61,6 +63,10 @@ async function create() {
   const invalid = ticketTextError(body.value, true)
   if (invalid) {
     error.value = t('tickets.' + invalid)
+    return
+  }
+  if (props.adminAssist) {
+    toast.info(t('orderDetail.adminAssistReadOnly'))
     return
   }
   sending.value = true

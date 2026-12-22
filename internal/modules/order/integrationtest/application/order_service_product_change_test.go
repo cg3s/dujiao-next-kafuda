@@ -102,7 +102,7 @@ func TestCreateOrderRejectsProductChangesAfterSnapshot(t *testing.T) {
 					t.Fatal(err)
 				}
 				input.InvoiceRequested = true
-				input.InvoiceInfo = jsonmap.JSON{"title": "Example", "email": "billing@example.com"}
+				input.InvoiceInfo = jsonmap.JSON{"title": "Example", "tax_no": "91110105MA0012345X", "email": "billing@example.com"}
 				wantErr = orderapplication.ErrProductInvoiceDisabled
 			}
 			_, err := orderapplication.NewOrderService(opts).CreateOrder(input)

@@ -2528,7 +2528,8 @@
   "orderDetail": {
     "title": "订单详情",
     "subtitle": "查看订单状态与交付信息",
-    "adminAssistBanner": "管理员协助模式：当前正在以管理员权限查看并协助操作此用户订单的交付页面。",
+    "adminAssistBanner": "管理员预览模式：当前页面与用户实际看到的交付页完全一致，可交互预览界面但不可提交任何信息。",
+    "adminAssistReadOnly": "管理员预览模式不可提交信息",
     "notFound": "订单不存在或已被删除",
     "offline": "网络已断开，联网后将自动重试。",
     "loadFailed": "暂时无法加载订单。",
@@ -3079,7 +3080,7 @@
     "reissue": {
       "label": "补开发票",
       "toggle": "补开电子发票",
-      "hint": "按商品折后净额收取 {rate}% 开票附加费，开票后发送至收票邮箱。",
+      "hint": "仅支持企业开票（不支持个人开票）。按商品折后净额收取 {rate}% 开票附加费，开票后发送至收票邮箱。",
       "due": "本次应付",
       "net": "原订单商品净额",
       "noRepeat": "原订单已付款，商品不会重复扣款。",
@@ -3113,7 +3114,7 @@
     "checkoutToggle": "需要开具电子发票",
     "splitOrderHint": "此订单含不支持开票的商品。如需电子发票，请将支持开票的商品单独下单。",
     "viewPolicyAndCalc": "费用试算与开票规则",
-    "checkoutHint": "勾选后将按商品净额加收 {rate}% 开票附加费，发票开具后发送至您填写的邮箱。",
+    "checkoutHint": "仅支持企业开票（不支持个人开票）。勾选后将按商品净额加收 {rate}% 开票附加费，发票开具后发送至您填写的邮箱。",
     "surchargeLabel": "开票附加费 ({rate}%)",
     "downloadFile": "下载电子发票",
     "downloading": "下载中...",
@@ -3130,14 +3131,14 @@
     },
     "fields": {
       "type": "发票类型",
-      "title": "发票抬头",
-      "titlePlaceholder": "输入公司关键词搜索或填写个人姓名",
+      "title": "公司全称",
+      "titlePlaceholder": "输入公司关键词搜索或填写公司全称",
       "searchingTitles": "正在检索企业抬头...",
       "sourceHistory": "历史记录",
       "sourceExternal": "企业库",
       "taxNo": "纳税人识别号",
-      "taxNoPlaceholder": "企业发票请填写税号（可选）",
-      "taxNoRequiredPlaceholder": "增值税专用发票必填纳税人识别号",
+      "taxNoPlaceholder": "请填写纳税人识别号",
+      "taxNoRequiredPlaceholder": "请填写纳税人识别号",
       "email": "收票邮箱",
       "emailPlaceholder": "用于接收电子发票 PDF",
       "syncAccountEmail": "同当前账号邮箱",
@@ -3147,8 +3148,8 @@
       "remarkPlaceholder": "其他开票要求（可选）"
     },
     "errors": {
-      "infoInvalid": "请填写完整的发票抬头与有效的收票邮箱",
-      "taxNoRequiredForSpecial": "增值税专用发票必须填写纳税人识别号"
+      "infoInvalid": "请填写完整的公司全称、纳税人识别号与有效的收票邮箱",
+      "taxNoRequiredForSpecial": "请填写纳税人识别号"
     },
     "calculator": {
       "title": "开票费用实时试算",
@@ -3166,7 +3167,7 @@
     "rules": {
       "title": "开票规则说明",
       "typeTitle": "发票类型",
-      "typeDesc": "支持增值税电子普通发票（普票）与增值税电子专用发票（专票，需填写纳税人识别号），适用于企业报销、合规记账与进项抵扣。",
+      "typeDesc": "仅支持企业开票（不支持个人开票），提供增值税电子普通发票（普票）与增值税电子专用发票（专票），均需填写公司全称与纳税人识别号，适用于企业报销、合规记账与进项抵扣。",
       "rateTitle": "附加费标准",
       "rateDesc": "按商品折后净额加收 {rate}% 开票附加费，并在结算页透明展示，随订单一并支付。",
       "deliveryTitle": "开具时效",
@@ -3184,7 +3185,7 @@
       "s1Title": "选择商品进入结算",
       "s1Desc": "挑选所需套餐或规格并进入结算页面。",
       "s2Title": "勾选开票并填写抬头",
-      "s2Desc": "填写公司抬头、税号（可选）与接收电子发票的邮箱。",
+      "s2Desc": "填写公司全称、纳税人识别号与接收电子发票的邮箱（仅支持企业开票）。",
       "s3Title": "确认总额并支付",
       "s3Desc": "核对包含开票附加费的实时总额后完成支付。",
       "s4Title": "查收电子发票",

@@ -13,6 +13,7 @@ import (
 	user "github.com/dujiao-next/internal/modules/identity/user/contract"
 	kf "github.com/dujiao-next/internal/modules/kafudagpt/contract"
 	order "github.com/dujiao-next/internal/modules/order/contract"
+	od "github.com/dujiao-next/internal/modules/order/domain"
 	quefa "github.com/dujiao-next/internal/modules/quefa/contract"
 	settings "github.com/dujiao-next/internal/modules/settings/contract"
 	app "github.com/dujiao-next/internal/modules/ticket/application"
@@ -44,6 +45,14 @@ type Dependencies struct {
 type Module struct {
 	Service *app.Service
 	Handler *tickethttp.Handler
+}
+
+// PreviewOrder returns the read-only buyer ticket state for an already authorized parent order.
+func (m *Module) PreviewOrder(o *od.Order) (app.ListResult, error) {
+	if m == nil || m.Service == nil || o == nil || o.ParentID != nil || o.ResellerID != nil || o.DeletedAt != nil {
+		return app.ListResult{}, app.ErrUnavailable
+	}
+	return m.Service.PreviewOrder(project(o), o.UserID)
 }
 
 func New(d Dependencies) *Module {

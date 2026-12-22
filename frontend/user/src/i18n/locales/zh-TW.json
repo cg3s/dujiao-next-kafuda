@@ -2742,7 +2742,8 @@
   "orderDetail": {
     "title": "訂單詳情",
     "subtitle": "查看訂單狀態與交付資訊",
-    "adminAssistBanner": "管理員協助模式：目前正以管理員權限檢視並協助操作此用戶訂單的交付頁面。",
+    "adminAssistBanner": "管理員預覽模式：目前頁面與用戶實際看到的交付頁完全一致，可互動預覽介面但不可提交任何資訊。",
+    "adminAssistReadOnly": "管理員預覽模式不可提交資訊",
     "notFound": "訂單不存在或已被刪除",
     "offline": "網路已中斷，恢復連線後將自動重試。",
     "loadFailed": "暫時無法載入訂單。",
@@ -3079,7 +3080,7 @@
     "reissue": {
       "label": "補開發票",
       "toggle": "補開電子發票",
-      "hint": "按商品折後淨額收取 {rate}% 開票附加費，開票後傳送至收票信箱。",
+      "hint": "僅支援企業開票（不支援個人開票）。按商品折後淨額收取 {rate}% 開票附加費，開票後傳送至收票信箱。",
       "due": "本次應付",
       "net": "原訂單商品淨額",
       "noRepeat": "原訂單已付款，商品不會重複扣款。",
@@ -3113,7 +3114,7 @@
     "checkoutToggle": "需要開具電子發票",
     "splitOrderHint": "此訂單含不支援開票的商品。如需電子發票，請將支援開票的商品單獨下單。",
     "viewPolicyAndCalc": "費用試算與開票規則",
-    "checkoutHint": "勾選後將按商品淨額加收 {rate}% 開票附加費，發票開具後發送至您填寫的信箱。",
+    "checkoutHint": "僅支援企業開票（不支援個人開票）。勾選後將按商品淨額加收 {rate}% 開票附加費，發票開具後發送至您填寫的信箱。",
     "surchargeLabel": "開票附加費 ({rate}%)",
     "downloadFile": "下載電子發票",
     "downloading": "下載中...",
@@ -3130,14 +3131,14 @@
     },
     "fields": {
       "type": "發票類型",
-      "title": "發票抬頭",
-      "titlePlaceholder": "輸入公司關鍵詞搜尋或填寫個人姓名",
+      "title": "公司全稱",
+      "titlePlaceholder": "輸入公司關鍵詞搜尋或填寫公司全稱",
       "searchingTitles": "正在檢索企業抬頭...",
       "sourceHistory": "歷史紀錄",
       "sourceExternal": "企業庫",
       "taxNo": "統一編號 / 稅號",
-      "taxNoPlaceholder": "企業發票請填寫稅號（可選）",
-      "taxNoRequiredPlaceholder": "增值稅專用發票必填統一編號 / 稅號",
+      "taxNoPlaceholder": "請填寫統一編號 / 稅號",
+      "taxNoRequiredPlaceholder": "請填寫統一編號 / 稅號",
       "email": "收票信箱",
       "emailPlaceholder": "用於接收電子發票 PDF",
       "syncAccountEmail": "同目前帳號信箱",
@@ -3147,8 +3148,8 @@
       "remarkPlaceholder": "其他開票要求（可選）"
     },
     "errors": {
-      "infoInvalid": "請填寫完整的發票抬頭與有效的收票信箱",
-      "taxNoRequiredForSpecial": "增值稅專用發票必須填寫統一編號 / 稅號"
+      "infoInvalid": "請填寫完整的公司全稱、統一編號 / 稅號與有效的收票信箱",
+      "taxNoRequiredForSpecial": "請填寫統一編號 / 稅號"
     },
     "calculator": {
       "title": "開票費用即時試算",
@@ -3166,7 +3167,7 @@
     "rules": {
       "title": "開票規則說明",
       "typeTitle": "發票類型",
-      "typeDesc": "支援增值稅電子普通發票（普票）與增值稅電子專用發票（專票，須填寫稅號），適用於企業報銷、合規記帳與進項抵扣。",
+      "typeDesc": "僅支援企業開票（不支援個人開票），提供增值稅電子普通發票（普票）與增值稅電子專用發票（專票），均須填寫公司全稱與統一編號 / 稅號，適用於企業報銷、合規記帳與進項抵扣。",
       "rateTitle": "附加費標準",
       "rateDesc": "按商品折後淨額加收 {rate}% 開票附加費，並在結算頁透明展示，隨訂單一併支付。",
       "deliveryTitle": "開具時效",
@@ -3184,7 +3185,7 @@
       "s1Title": "選擇商品進入結算",
       "s1Desc": "挑選所需方案或規格並進入結算頁面。",
       "s2Title": "勾選開票並填寫抬頭",
-      "s2Desc": "填寫公司抬頭、稅號（可選）與接收電子發票的信箱。",
+      "s2Desc": "填寫公司全稱、統一編號 / 稅號與接收電子發票的信箱（僅支援企業開票）。",
       "s3Title": "確認總額並支付",
       "s3Desc": "核對包含開票附加費的即時總額後完成支付。",
       "s4Title": "查收電子發票",

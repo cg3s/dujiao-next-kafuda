@@ -8,7 +8,8 @@ import { useAppStore } from '../../stores/app'
 import { useTicketStore } from '../../stores/ticket'
 import { useUserAuthStore } from '../../stores/userAuth'
 import { useTicketList } from '../../composables/useTicketList'
-import type { TicketScope } from '../../api/ticket'
+import { toast } from '../../composables/useToast'
+import type { TicketPage, TicketScope } from '../../api/ticket'
 import type { OrderDisplayData } from '../../utils/orderPresentation'
 import { hasContactChannels } from '../../utils/siteContact'
 import { orderTicketLabels } from '../../utils/ticket'
@@ -18,7 +19,7 @@ import TicketList from './TicketList.vue'
 
 const TicketThread = defineAsyncComponent(() => import('./TicketThread.vue'))
 const TicketCreate = defineAsyncComponent(() => import('./TicketCreate.vue'))
-const props = defineProps<{ order: OrderDisplayData; guestAuth?: TicketScope['guest']; dialogOnly?: boolean }>()
+const props = defineProps<{ order: OrderDisplayData; guestAuth?: TicketScope['guest']; dialogOnly?: boolean; adminAssist?: boolean; assistData?: TicketPage }>()
 const emit = defineEmits<{ dismiss: [] }>()
 const { t } = useI18n()
 const app = useAppStore()
@@ -26,11 +27,12 @@ const auth = useUserAuthStore()
 const store = useTicketStore()
 const route = useRoute()
 const scope = { orderNo: props.order.order_no, guest: props.guestAuth }
-const active = computed(() => props.dialogOnly ? store.canStart('order') : store.active && (!!scope.guest || auth.isAuthenticated))
+const active = computed(() => props.adminAssist ? Boolean(props.assistData) : (props.dialogOnly ? store.canStart('order') : store.active && (!!scope.guest || auth.isAuthenticated)))
 const screen = ref<'list' | 'create' | 'thread'>()
 const ticketNo = ref('')
 const related = ref('')
-const { data, page, error, loading, refresh } = useTicketList(scope, () => active.value, () => screen.value === 'list')
+const { data: fetchedData, page, error, loading, refresh } = useTicketList(scope, () => !props.adminAssist && active.value, () => screen.value === 'list')
+const data = computed(() => props.adminAssist ? props.assistData : fetchedData.value)
 const readOnly = isMemberView()
 const canCreate = computed(() => !readOnly && data.value?.can_create && !!data.value.categories?.length)
 const labels = computed(() => orderTicketLabels(props.order))
@@ -49,6 +51,10 @@ function create(previous = '') {
 }
 
 function open(no: string) {
+  if (props.adminAssist) {
+    toast.info(t('orderDetail.adminAssistReadOnly'))
+    return
+  }
   ticketNo.value = no
   screen.value = 'thread'
 }
@@ -56,7 +62,7 @@ function open(no: string) {
 function start() {
   if (!data.value?.total) {
     if (canCreate.value) create()
-  } else if (!readOnly && data.value.total === 1 && data.value.items[0]) open(data.value.items[0].ticket_no)
+  } else if (!readOnly && !props.adminAssist && data.value.total === 1 && data.value.items[0]) open(data.value.items[0].ticket_no)
   else screen.value = 'list'
 }
 
@@ -111,7 +117,7 @@ watch(data, (result, previous) => {
       </p>
       <TicketCreate v-else-if="screen === 'create'" :scope="scope" :order="order" :categories="data.categories"
         :targets="data.targets" :related="related" :hours="data.hours" :attachments-enabled="data.attachments_enabled"
-        @open="open($event); refresh()" />
+        :admin-assist="adminAssist" @open="open($event); refresh()" />
       <TicketThread v-else :key="ticketNo" :scope="scope" :ticket-no="ticketNo" :can-create="canCreate"
         @updated="refresh" @create="create" />
       <div v-if="canCreate && screen !== 'create'" class="shrink-0 border-t px-4 py-2 text-center">

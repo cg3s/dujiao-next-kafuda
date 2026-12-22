@@ -54,12 +54,12 @@ const saveRecentInvoiceTitle = (title: string, taxNo: string) => {
   } catch {}
 }
 
-export function useInvoiceForm(guestEmail: Readonly<Ref<string>>, guest?: boolean) {
+export function useInvoiceForm(guestEmail: Readonly<Ref<string>>, guest?: boolean, adminAssist = false) {
   const appStore = useAppStore()
   const userAuthStore = useUserAuthStore()
   const { t } = useI18n()
   // On order pages the order's owner type determines which lookup API and email to use.
-  const member = computed(() => guest === undefined ? userAuthStore.isAuthenticated : !guest)
+  const member = computed(() => adminAssist ? false : (guest === undefined ? userAuthStore.isAuthenticated : !guest))
   let disposed = false
   const invoiceConfig = computed(() => {
     const raw = (appStore.config as Record<string, any> | null)?.invoice_config
@@ -138,6 +138,12 @@ export function useInvoiceForm(guestEmail: Readonly<Ref<string>>, guest?: boolea
       invoiceTitleDropdownOpen.value = true
     }
 
+    if (adminAssist) {
+      invoiceTitleSearching.value = false
+      invoiceTitleSuggestions.value = localItems
+      invoiceTitleDropdownOpen.value = localItems.length > 0
+      return
+    }
     const authenticated = member.value
     if (!authenticated && keyword.length < 2) {
       invoiceTitleSearching.value = false
@@ -232,6 +238,7 @@ export function useInvoiceForm(guestEmail: Readonly<Ref<string>>, guest?: boolea
     return guestEmail.value.trim()
   })
   const canSyncInvoiceEmail = computed(() => {
+    if (adminAssist) return defaultInvoiceEmail.value !== ''
     if (!member.value) return true
     return defaultInvoiceEmail.value !== ''
   })
@@ -259,8 +266,9 @@ export function useInvoiceForm(guestEmail: Readonly<Ref<string>>, guest?: boolea
     remark: invoiceRemark.value.trim(),
   }))
   const invoiceError = computed(() => {
-    if (!invoiceInfo.value.title || !invoiceEmailValid.value) return t('invoice.errors.infoInvalid')
-    if (invoiceType.value === 'special' && !invoiceInfo.value.tax_no) return t('invoice.errors.taxNoRequiredForSpecial')
+    if (!invoiceInfo.value.title || !invoiceInfo.value.tax_no || !invoiceEmailValid.value) {
+      return t('invoice.errors.infoInvalid')
+    }
     return ''
   })
 

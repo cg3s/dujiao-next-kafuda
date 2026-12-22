@@ -2,10 +2,12 @@
 import { Clock3, RefreshCw, WifiOff } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import type { PaymentWindow } from '../composables/useOrderPaymentWindow'
+import { toast } from '../composables/useToast'
 import { Button } from './ui/button'
 
-defineProps<{ payment: PaymentWindow; guest?: boolean }>()
+defineProps<{ payment: PaymentWindow; guest?: boolean; adminAssist?: boolean }>()
 const { t } = useI18n()
+const notifyAdminReadOnly = () => toast.info(t('orderDetail.adminAssistReadOnly'))
 </script>
 
 <template>
@@ -23,7 +25,10 @@ const { t } = useI18n()
         {{ t(payment.expired ? 'orderDetail.paymentCheckingHint' : 'orderDetail.paymentAutoCloseHint') }}
       </p>
     </div>
-    <Button v-if="!payment.expired && !payment.offline" as-child size="sm" class="shrink-0 rounded-full bg-foreground px-4 font-semibold text-background hover:bg-foreground/85">
+    <Button v-if="!payment.expired && !payment.offline && adminAssist" type="button" size="sm" class="shrink-0 rounded-full bg-foreground px-4 font-semibold text-background hover:bg-foreground/85" @click="notifyAdminReadOnly">
+      {{ t(guest ? 'orders.payNow' : 'orderDetail.payNow') }}
+    </Button>
+    <Button v-else-if="!payment.expired && !payment.offline" as-child size="sm" class="shrink-0 rounded-full bg-foreground px-4 font-semibold text-background hover:bg-foreground/85">
       <RouterLink :to="{ path: '/pay', query: { ...(guest ? { guest: '1' } : {}), order_no: payment.orderNo } }">
         {{ t(guest ? 'orders.payNow' : 'orderDetail.payNow') }}
       </RouterLink>

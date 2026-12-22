@@ -21,7 +21,18 @@ import (
 	"gorm.io/gorm"
 )
 
-type Module struct{ Handler *reviewhttp.Handler }
+type Module struct {
+	Handler *reviewhttp.Handler
+}
+
+// PreviewOrder returns the read-only buyer review view for an already authorized parent order.
+func (m *Module) PreviewOrder(parent *od.Order) (app.OrderView, error) {
+	if m == nil || m.Handler == nil || m.Handler.Service == nil ||
+		parent == nil || parent.ParentID != nil || parent.ResellerID != nil || parent.DeletedAt != nil {
+		return app.OrderView{Items: []app.OrderItem{}}, nil
+	}
+	return m.Handler.Service.OrderFor(projectParent(parent), parent.UserID == 0)
+}
 
 func New(db *gorm.DB, settings settings.Store, products product.Repository, secret string) *Module {
 	store := &gormstore.Store{DB: db,
@@ -57,11 +68,15 @@ func resolve(store orders.Store, a contract.Actor) (*contract.Order, error) {
 	if parent == nil || parent.ParentID != nil || parent.ResellerID != nil || parent.DeletedAt != nil || parent.UserID != a.UserID {
 		return nil, contract.ErrMissing
 	}
+	return projectParent(parent), nil
+}
+
+func projectParent(parent *od.Order) *contract.Order {
 	// Ownership authorizes the review, but only the original buyer can earn
 	// a lottery grant. Claiming a guest purchase never adds reward eligibility.
 	out := &contract.Order{ID: parent.ID, No: parent.OrderNo, UserID: parent.PurchaseUserID()}
 	if !delivered(parent) || parent.PaidAt == nil || parent.RefundedAmount.IsPositive() {
-		return out, nil
+		return out
 	}
 	seen := make(map[uint]bool)
 	collect := func(o *od.Order) {
@@ -92,7 +107,7 @@ func resolve(store orders.Store, a contract.Actor) (*contract.Order, error) {
 			collect(child)
 		}
 	}
-	return out, nil
+	return out
 }
 
 func delivered(o *od.Order) bool {

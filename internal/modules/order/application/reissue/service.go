@@ -198,6 +198,23 @@ func (s *Service) Preview(ctx context.Context, b InvoiceBuyer, kind string) (Rei
 	if err != nil {
 		return ReissueView{}, err
 	}
+	return s.previewOrder(ctx, o, b, kind)
+}
+
+// PreviewForOrder returns the read-only buyer quote for an already authorized order.
+func (s *Service) PreviewForOrder(ctx context.Context, o *domain.Order, ip, scheme, kind string) (ReissueView, error) {
+	if o == nil {
+		return ReissueView{}, app.ErrOrderNotFound
+	}
+	b := InvoiceBuyer{OrderNo: o.OrderNo, UserID: o.UserID, IP: ip, Scheme: scheme}
+	v, err := s.previewOrder(ctx, o, b, kind)
+	if err == nil {
+		v.Payment = nil
+	}
+	return v, err
+}
+
+func (s *Service) previewOrder(ctx context.Context, o *domain.Order, b InvoiceBuyer, kind string) (ReissueView, error) {
 	if o.InvoiceReissueNo != "" {
 		return s.read(ctx, o, o.InvoiceReissueNo, false)
 	}

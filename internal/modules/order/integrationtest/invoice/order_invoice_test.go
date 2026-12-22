@@ -281,14 +281,22 @@ func TestOrderInvoiceSurchargeStatusAndRefundProtection(t *testing.T) {
 		t.Fatalf("unexpected preview amounts: requested=%v fee=%s total=%s", preview.InvoiceRequested, preview.InvoiceFeeAmount.String(), preview.TotalAmount.String())
 	}
 
-	// 4. Create rejects missing title/email.
+	// 4. Create rejects missing title/tax_no/email.
 	if _, err := svc.CreateOrder(orderapp.CreateOrderInput{
 		UserID:           user.ID,
 		Items:            []orderapp.CreateOrderItem{{ProductID: prod.ID, SKUID: sku.ID, Quantity: 1}},
 		InvoiceRequested: true,
-		InvoiceInfo:      jsonmap.JSON{"title": "测试公司"},
+		InvoiceInfo:      jsonmap.JSON{"title": "测试公司", "tax_no": "91110105MA0012345X"},
 	}); !errors.Is(err, orderapp.ErrInvoiceInfoInvalid) {
 		t.Fatalf("expected ErrInvoiceInfoInvalid for missing email, got %v", err)
+	}
+	if _, err := svc.CreateOrder(orderapp.CreateOrderInput{
+		UserID:           user.ID,
+		Items:            []orderapp.CreateOrderItem{{ProductID: prod.ID, SKUID: sku.ID, Quantity: 1}},
+		InvoiceRequested: true,
+		InvoiceInfo:      jsonmap.JSON{"title": "测试公司", "email": "finance@example.com"},
+	}); !errors.Is(err, orderapp.ErrInvoiceInfoInvalid) {
+		t.Fatalf("expected ErrInvoiceInfoInvalid for normal invoice missing tax_no, got %v", err)
 	}
 
 	// 5. Create succeeds with valid info and persists invoice fields.
@@ -356,7 +364,7 @@ func TestOrderInvoiceSurchargeStatusAndRefundProtection(t *testing.T) {
 			t.Helper()
 			payload, err := json.Marshal(orderhttp.CreateGuestOrderRequest{
 				Email: "guest@example.com", OrderPassword: "order-password", Items: items,
-				InvoiceRequested: requestInvoice, InvoiceInfo: jsonmap.JSON{"title": "Example", "email": "billing@example.com"},
+				InvoiceRequested: requestInvoice, InvoiceInfo: jsonmap.JSON{"title": "Example", "tax_no": "91110105MA0012345X", "email": "billing@example.com"},
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -644,8 +652,9 @@ func TestOrderInvoiceFileUploadDownloadResendAndMasking(t *testing.T) {
 		Items:            []orderapp.CreateOrderItem{{ProductID: prod.ID, SKUID: sku.ID, Quantity: 1}},
 		InvoiceRequested: true,
 		InvoiceInfo: jsonmap.JSON{
-			"title": "Guest Corp",
-			"email": "guest-billing@example.com",
+			"title":  "Guest Corp",
+			"tax_no": "91110105MA0054321X",
+			"email":  "guest-billing@example.com",
 		},
 	})
 	if err != nil {
@@ -865,7 +874,15 @@ func TestOrderInvoiceFileUploadDownloadResendAndMasking(t *testing.T) {
 	}
 
 	// Admin updates invoice info manually -> updates invoice_type/title/tax_no/email/remark while preserving uploaded file metadata.
-	// Special VAT invoice requires a non-empty tax_no.
+	// Both normal and special VAT invoices require a non-empty tax_no.
+	if _, err := orderSvc.UpdateOrderInvoiceInfo(memberOrder.ID, orderapp.UpdateOrderInvoiceInfoInput{
+		InvoiceType: constants.OrderInvoiceTypeNormal,
+		Title:       "无税号普票测试",
+		TaxNo:       "",
+		Email:       "new-finance@example.com",
+	}); !errors.Is(err, orderapp.ErrInvoiceInfoInvalid) {
+		t.Fatalf("expected ErrInvoiceInfoInvalid for normal invoice without tax_no, got %v", err)
+	}
 	if _, err := orderSvc.UpdateOrderInvoiceInfo(memberOrder.ID, orderapp.UpdateOrderInvoiceInfoInput{
 		InvoiceType: constants.OrderInvoiceTypeSpecial,
 		Title:       "无税号专票测试",

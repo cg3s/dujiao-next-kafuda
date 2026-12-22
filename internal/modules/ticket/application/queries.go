@@ -167,6 +167,50 @@ func (s *Service) List(a Actor, f contract.Filter) (ListResult, error) {
 	return out, err
 }
 
+// PreviewOrder builds the read-only buyer ticket list and entry options for an already authorized order.
+func (s *Service) PreviewOrder(order *Order, userID uint) (ListResult, error) {
+	var out ListResult
+	cfg, err := s.Config()
+	if err != nil {
+		return out, err
+	}
+	if cfg.Mode == "off" || order == nil || order.ID == 0 {
+		return out, ErrUnavailable
+	}
+	if cfg.Gray && !slices.Contains(cfg.UserIDs, userID) && !slices.Contains(cfg.OrderNos, order.No) {
+		return out, ErrMissing
+	}
+	x := access{
+		actor: Actor{UserID: userID, OrderNo: order.No},
+		cfg:   cfg,
+		scope: contract.Scope{Site: site, UserID: userID, OrderID: order.ID},
+		order: order,
+	}
+	now := s.now()
+	cal, err := cfg.Hours.calendar()
+	if err != nil {
+		return out, err
+	}
+	p, err := s.Store.List(contract.Filter{Scope: x.scope, Page: 1, PageSize: 10})
+	if err != nil {
+		return out, err
+	}
+	out = ListResult{Total: p.Total, Unread: p.Unread, Items: make([]TicketView, 0, len(p.Items)), Categories: []string{}, Mode: cfg.Mode}
+	out.ConversationOptions = x.options(cal, now)
+	out.Counts = p.Counts
+	for _, t := range p.Items {
+		item := view(t, false)
+		cal.decorate(&item, cfg, now)
+		out.Items = append(out.Items, item)
+	}
+	out.Categories = x.available(order.target("order", 0))
+	out.CanCreate = len(out.Categories) > 0
+	for _, target := range order.Targets {
+		out.Targets = append(out.Targets, TargetView{Kind: target.Kind, ID: target.ID, Name: target.Name, OrderNo: target.OrderNo, Direct: target.Direct != ""})
+	}
+	return out, nil
+}
+
 type Ref struct {
 	ID uint
 	No string

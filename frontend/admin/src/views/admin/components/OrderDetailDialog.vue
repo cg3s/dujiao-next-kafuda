@@ -696,12 +696,8 @@ const saveInvoiceInfo = async () => {
   const title = invoiceInfoForm.title.trim()
   const taxNo = invoiceInfoForm.tax_no.trim()
   const email = invoiceInfoForm.email.trim()
-  if (!title || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+  if (!title || !taxNo || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     notifyError(t('admin.orders.invoice.infoInvalid'))
-    return
-  }
-  if (invoiceType === 'special' && !taxNo) {
-    notifyError(t('admin.orders.invoice.taxNoRequiredForSpecial'))
     return
   }
   invoiceInfoSaving.value = true
@@ -1614,12 +1610,12 @@ onUnmounted(() => { detailSession++ })
                 </div>
                 <div>
                   <label class="mb-1 block text-muted-foreground">
-                    {{ t('admin.orders.invoice.taxNoLabel') }}<span v-if="invoiceInfoForm.invoice_type === 'special'"> *</span>
+                    {{ t('admin.orders.invoice.taxNoLabel') }} *
                   </label>
                   <Input
                     v-model="invoiceInfoForm.tax_no"
                     data-testid="invoice-info-taxno-input"
-                    :placeholder="invoiceInfoForm.invoice_type === 'special' ? t('admin.orders.invoice.taxNoRequiredPlaceholder') : t('admin.orders.invoice.taxNoPlaceholder')"
+                    :placeholder="t('admin.orders.invoice.taxNoPlaceholder')"
                   />
                 </div>
                 <div>

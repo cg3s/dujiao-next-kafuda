@@ -24,6 +24,9 @@
     <span v-if="error" role="alert">{{ error }}</span>
     <span v-else>{{ t(quote?.status === 'review' ? 'invoice.reissue.review' : 'invoice.reissue.pending') }}</span>
     <Button v-if="error" variant="outline" :disabled="busy" @click="reload">{{ t('errorBoundary.retry') }}</Button>
+    <Button v-else-if="quote?.status === 'pending_payment' && adminAssist" type="button" @click="notifyReadOnly">
+      {{ t('invoice.reissue.resume') }}
+    </Button>
     <Button v-else-if="quote?.status === 'pending_payment'" as-child>
       <RouterLink :to="invoiceCartRoute(order.order_no, guest)">{{ t('invoice.reissue.resume') }}</RouterLink>
     </Button>
@@ -39,19 +42,20 @@ import { Button } from '@/components/ui/button'
 import { useInvoiceForm } from '@/composables/useInvoiceForm'
 import { useInvoiceReissue } from '@/composables/useInvoiceReissue'
 import { useLocalized } from '@/composables/useProduct'
+import { toast } from '@/composables/useToast'
 import { amountToCents } from '@/utils/money'
 import { invoiceCartRoute } from '@/utils/invoiceReissue'
 import type { OrderDisplayData } from '@/utils/orderPresentation'
 import InvoiceForm from './InvoiceForm.vue'
 import InvoiceCost from './InvoiceCost.vue'
 
-const props = withDefaults(defineProps<{ order: OrderDisplayData; guest?: boolean }>(), { guest: false })
+const props = withDefaults(defineProps<{ order: OrderDisplayData; guest?: boolean; adminAssist?: boolean }>(), { guest: false, adminAssist: false })
 const emit = defineEmits<{ refresh: [] }>()
 const { t } = useI18n()
 const { getLocalizedText } = useLocalized()
 const router = useRouter()
 const { cart, draft, guestEmail, quote, error, busy, preview, submit, isCurrent } = useInvoiceReissue(props.order.order_no, props.guest)
-const form = useInvoiceForm(guestEmail, props.guest)
+const form = useInvoiceForm(guestEmail, props.guest, props.adminAssist)
 const { invoiceRequested: requested, invoiceType } = form
 const attempted = ref(false)
 const submitting = ref(false)
@@ -59,7 +63,7 @@ const free = computed(() => amountToCents(quote.value?.fee_amount) === 0)
 const noChannels = computed(() => !free.value && !quote.value?.channels?.length)
 const rate = computed(() => Number(quote.value?.fee_rate_percent ?? 0))
 
-if (draft.value) {
+if (!props.adminAssist && draft.value) {
   requested.value = true
   const { info, syncEmail } = draft.value
   invoiceType.value = info.invoice_type
@@ -70,16 +74,30 @@ if (draft.value) {
   form.invoiceRemark.value = info.remark
 }
 
+function notifyReadOnly() {
+  toast.info(t('orderDetail.adminAssistReadOnly'))
+}
+
 async function reload() {
+  if (props.adminAssist) {
+    quote.value = props.order.assist_preview?.invoice_reissue?.[invoiceType.value]
+    return
+  }
   const result = await preview(invoiceType.value)
   if (result?.status === 'submitted') emit('refresh')
 }
 
-watch(invoiceType, reload)
+watch([invoiceType, () => props.order.assist_preview?.invoice_reissue], reload)
 onMounted(reload)
 
 async function proceed() {
   const current = quote.value
+  if (props.adminAssist) {
+    attempted.value = true
+    if (form.invoiceError.value) return
+    notifyReadOnly()
+    return
+  }
   if (!isCurrent() || submitting.value || busy.value || error.value || !requested.value || !current ||
     current.status !== 'ready' || current.invoice_type !== invoiceType.value || noChannels.value) return
   attempted.value = true

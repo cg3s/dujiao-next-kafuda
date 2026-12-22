@@ -98,10 +98,7 @@ func (s *OrderService) ResolveInvoiceTerms(rawInfo jsonmap.JSON, netGoodsAmount 
 	remark := trimInvoiceRuneLimit(rawInfo["remark"], 300)
 
 	if strictInfo {
-		if title == "" || email == "" {
-			return InvoiceTerms{}, ErrInvoiceInfoInvalid
-		}
-		if invoiceType == constants.OrderInvoiceTypeSpecial && taxNo == "" {
+		if title == "" || taxNo == "" || email == "" {
 			return InvoiceTerms{}, ErrInvoiceInfoInvalid
 		}
 		parsed, err := mail.ParseAddress(email)

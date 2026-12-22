@@ -201,12 +201,23 @@ type AccountingPolicy interface {
 	RefundReversesCost() bool
 }
 
+// AdminOrderAssistPreview 管理员预览用户交付页所需的只读模块聚合数据。
+type AdminOrderAssistPreview struct {
+	GroupBuy       any `json:"group_buy,omitempty"`
+	Reviews        any `json:"reviews,omitempty"`
+	LotteryChances int `json:"lottery_chances,omitempty"`
+	Tickets        any `json:"tickets,omitempty"`
+	SelfRefund     any `json:"self_refund,omitempty"`
+	InvoiceReissue any `json:"invoice_reissue,omitempty"`
+}
+
 // AdminOrderDeliveryAssist 管理员代客访问/操作用户订单交付页所需的端口。
 type AdminOrderDeliveryAssist struct {
 	GetByOrderNo         func(orderNo string) (*orderdomain.Order, error)
 	GetAnyByOrderNo      func(orderNo string) (*orderdomain.Order, error)
 	Payments             PaymentChannelPolicy
 	Refunds              RefundRecordDirectory
+	Preview              func(ctx context.Context, order *orderdomain.Order, clientIP, scheme string) *AdminOrderAssistPreview
 	DirectStatus         func(ctx context.Context, orderNo string) (*DirectStatus, error)
 	AuthorizeDirect      func(ctx context.Context, orderNo, session string) error
 	HostedRechargeStatus func(ctx context.Context, orderNo string) (*quefacontract.BuyerStatus, error)
@@ -1192,13 +1203,21 @@ func (h *AdminHandler) AdminGetOrderDelivery(c *gin.Context) {
 		ginutil.RespondError(c, response.CodeNotFound, "error.order_not_found", nil)
 		return
 	}
-	orderDetail := orderpresenter.NewOrderDetailTruncated(order)
+	orderDetail := newBuyerOrderDetail(c.Request.Context(), order, h.deliveryAssist.Payments, h.deliveryAssist.Refunds)
 	// Only the assist view needs the ID for the existing RBAC-protected admin download.
 	if orderDetail.InvoiceRequested && orderDetail.InvoiceStatus == constants.OrderInvoiceStatusIssued && orderDetail.InvoiceInfo["has_file"] == true {
 		orderDetail.InvoiceInfo["admin_order_id"] = order.ID
 	}
-	enrichOrderWithAllowedChannels(h.deliveryAssist.Payments, order, &orderDetail)
-	enrichOrderWithRefundRecords(h.deliveryAssist.Refunds, order, &orderDetail)
+	if h.deliveryAssist.Preview != nil {
+		response.Success(c, struct {
+			orderpresenter.OrderDetail
+			AssistPreview *AdminOrderAssistPreview `json:"assist_preview,omitempty"`
+		}{
+			OrderDetail:   orderDetail,
+			AssistPreview: h.deliveryAssist.Preview(c.Request.Context(), order, c.ClientIP(), ginutil.RequestScheme(c)),
+		})
+		return
+	}
 	response.Success(c, orderDetail)
 }
 

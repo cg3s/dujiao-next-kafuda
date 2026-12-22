@@ -1,5 +1,5 @@
 <template>
-  <GroupProgress v-if="result?.group" :key="result.group.id" :group="result.group" in-order @update="result.group = $event" />
+  <GroupProgress v-if="result?.group" :key="result.group.id" :group="result.group" :admin-assist="adminAssist" in-order @update="result.group = $event" />
   <section v-else-if="result?.offer && (canOpen || awaitingDelivery)"
     class="rounded-2xl border border-indigo-500/25 bg-indigo-500/7 px-4 py-3.5 text-sm text-indigo-800 dark:text-indigo-200 sm:px-5 sm:py-4">
     <div class="flex flex-wrap items-center gap-x-5 gap-y-3">
@@ -47,13 +47,14 @@ import { groupKey } from '@/utils/groupBuy'
 import { isMemberView } from '@/utils/memberView'
 import { useGroupEvents } from '@/composables/useGroupEvents'
 import { useGroupTime } from '@/composables/useGroupTime'
+import { toast } from '@/composables/useToast'
 import { orderProductGroups, type OrderDisplayData } from '@/utils/orderPresentation'
 import GroupProgress from './GroupProgress.vue'
 import GroupFaces from './GroupFaces.vue'
 import GroupRewardSummary from './GroupRewardSummary.vue'
 import GroupRules from './GroupRules.vue'
 
-const props = defineProps<{ order: OrderDisplayData }>()
+const props = defineProps<{ order: OrderDisplayData; adminAssist?: boolean; assistData?: Eligibility }>()
 const readOnly = isMemberView()
 const app = useAppStore()
 const auth = useUserAuthStore()
@@ -71,21 +72,20 @@ const inviteVisible = useElementVisibility(useTemplateRef<HTMLButtonElement>('in
 const visibility = useDocumentVisibility()
 const record = useGroupEvents()
 watch([inviteVisible, visibility, result], ([visible, state, checked]) => {
-  if (!visible || state !== 'visible' || readOnly || !canOpen.value || !checked?.offer || checked.group) return
+  if (!visible || state !== 'visible' || readOnly || props.adminAssist || !canOpen.value || !checked?.offer || checked.group) return
   if (checked.expires_at && Date.parse(checked.expires_at) <= app.getServerTime()) return
   record({ order_no: props.order.order_no, campaign_id: checked.offer.campaign_id, action: 'exposed' })
 }, { flush: 'post' })
 let key = ''
-watch([() => props.order.order_no, () => props.order.status, () => auth.token, () => app.isResellerTenant], (_, __, cleanup) => {
+watch([() => props.order.order_no, () => props.order.status, () => auth.token, () => app.isResellerTenant, () => props.adminAssist, () => props.assistData], (_, __, cleanup) => {
   result.value = undefined
   expanded.value = false
   key = ''
   error.value = ''
-  if (!auth.isAuthenticated || app.isResellerTenant || !props.order.order_no) return
+  if (app.isResellerTenant || !props.order.order_no) return
   let current = true
   cleanup(() => { current = false })
-  groupBuyAPI.eligibility(props.order.order_no).then(async data => {
-    if (!current) return
+  const resolveOfferHint = async (data: Eligibility) => {
     if (!data.group && !data.offer && awaitingDelivery.value) {
       const items = orderProductGroups(props.order).flatMap(row => row.items)
       const sku = Number((items[0]?.sku_snapshot as { sku_id?: unknown })?.sku_id)
@@ -95,11 +95,25 @@ watch([() => props.order.order_no, () => props.order.status, () => auth.token, (
       }
     }
     if (current) result.value = data
+  }
+  if (props.adminAssist) {
+    if (!props.assistData) return
+    void resolveOfferHint({ ...props.assistData }).catch(() => {})
+    return
+  }
+  if (!auth.isAuthenticated) return
+  groupBuyAPI.eligibility(props.order.order_no).then(data => {
+    if (!current) return
+    return resolveOfferHint(data)
   }).catch(() => { /* A failed promotion lookup must not cover delivery actions. */ })
 }, { immediate: true })
 
 async function create() {
   const checked = result.value
+  if (props.adminAssist) {
+    toast.info(t('orderDetail.adminAssistReadOnly'))
+    return
+  }
   if (readOnly || !canOpen.value || !checked?.offer || busy.value) return
   if (checked.expires_at && Date.parse(checked.expires_at) <= app.getServerTime()) return
   error.value = ''

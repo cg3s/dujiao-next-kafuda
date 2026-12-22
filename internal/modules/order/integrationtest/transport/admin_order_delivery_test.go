@@ -91,6 +91,19 @@ func TestAdminOrderDeliveryAssistEndpoints(t *testing.T) {
 			}
 			return nil, nil
 		},
+		Preview: func(_ context.Context, order *orderdomain.Order, _, _ string) *orderhttp.AdminOrderAssistPreview {
+			if order.OrderNo != memberOrder.OrderNo {
+				return nil
+			}
+			return &orderhttp.AdminOrderAssistPreview{
+				LotteryChances: 2,
+				GroupBuy:       map[string]any{"eligible": true},
+				Reviews:        map[string]any{"enabled": true},
+				Tickets:        map[string]any{"can_create": true},
+				SelfRefund:     map[string]any{"methods": []string{"wallet"}},
+				InvoiceReissue: map[string]any{"normal": map[string]any{"status": "ready"}},
+			}
+		},
 		DirectStatus: func(_ context.Context, orderNo string) (*orderhttp.DirectStatus, error) {
 			if orderNo == guestOrder.OrderNo {
 				return &orderhttp.DirectStatus{Stage: "waiting_session", UpdatedAt: now}, nil
@@ -151,11 +164,17 @@ func TestAdminOrderDeliveryAssistEndpoints(t *testing.T) {
 		var body struct {
 			StatusCode int `json:"status_code"`
 			Data       struct {
-				OrderNo string `json:"order_no"`
+				OrderNo       string `json:"order_no"`
+				AssistPreview *struct {
+					LotteryChances int `json:"lottery_chances"`
+				} `json:"assist_preview"`
 			} `json:"data"`
 		}
 		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || body.StatusCode != 0 || body.Data.OrderNo != tc.want {
 			t.Fatalf("GET delivery %s unexpected body: %s (err=%v)", tc.orderNo, w.Body.String(), err)
+		}
+		if tc.orderNo == memberOrder.OrderNo && (body.Data.AssistPreview == nil || body.Data.AssistPreview.LotteryChances != 2) {
+			t.Fatalf("expected assist_preview for %s, got %s", tc.orderNo, w.Body.String())
 		}
 	}
 

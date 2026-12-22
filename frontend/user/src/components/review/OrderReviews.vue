@@ -6,6 +6,7 @@ import { ApiRequestError } from '../../api/client'
 import type { TicketScope } from '../../api/ticket'
 import { orderReviews, type OrderReviews, type ReviewItem } from '../../api/review'
 import { useLotteryEntry } from '../../composables/useLotteryEntry'
+import { toast } from '../../composables/useToast'
 import { useAppStore } from '../../stores/app'
 import { useUserAuthStore } from '../../stores/userAuth'
 import { getLocalizedText } from '../../utils/resellerSiteConfig'
@@ -16,6 +17,8 @@ const props = defineProps<{
   order: { order_no: string; status: string }
   guestAuth?: TicketScope['guest']
   support?: () => void
+  adminAssist?: boolean
+  assistData?: OrderReviews
 }>()
 const { t, locale } = useI18n()
 const app = useAppStore()
@@ -42,6 +45,12 @@ async function load() {
   saving.value = false
   granted.value = false
   if (!scope.value.orderNo || app.isResellerTenant || !['completed', 'delivered'].includes(props.order.status)) return
+  if (props.adminAssist) {
+    if (!props.assistData) return
+    data.value = props.assistData
+    selected.value = (items.value.find(item => !item.review) || items.value[0])?.product_id ?? 0
+    return
+  }
   try {
     const result = await orderReviews(scope.value)
     if (current !== epoch) return
@@ -53,10 +62,15 @@ async function load() {
 }
 
 watch([() => props.order.order_no, () => props.order.status, () => app.isResellerTenant,
-  () => props.guestAuth?.email, () => props.guestAuth?.order_password, () => auth.token], load, { immediate: true })
+  () => props.guestAuth?.email, () => props.guestAuth?.order_password, () => auth.token,
+  () => props.adminAssist, () => props.assistData], load, { immediate: true })
 onScopeDispose(() => { ++epoch })
 
 async function submit(draft: ReviewDraft) {
+  if (props.adminAssist) {
+    toast.info(t('orderDetail.adminAssistReadOnly'))
+    return
+  }
   if (saving.value || !data.value?.enabled) return
   const current = epoch
   saving.value = true

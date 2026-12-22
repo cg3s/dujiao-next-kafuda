@@ -112,6 +112,27 @@ func (s *Service) Order(a contract.Actor) (OrderView, error) {
 	if err != nil {
 		return out, err
 	}
+	return s.orderView(cfg, order, a.UserID == 0)
+}
+
+// OrderFor builds the read-only buyer review view for an already authorized order.
+func (s *Service) OrderFor(order *contract.Order, isGuest bool) (OrderView, error) {
+	cfg, err := s.Config()
+	out := OrderView{Config: cfg, Items: []OrderItem{}}
+	if err != nil {
+		return out, err
+	}
+	if isGuest && !cfg.GuestEnabled {
+		out.Enabled = false
+	}
+	if !out.Enabled || order == nil {
+		return out, nil
+	}
+	return s.orderView(cfg, order, isGuest)
+}
+
+func (s *Service) orderView(cfg Config, order *contract.Order, _ bool) (OrderView, error) {
+	out := OrderView{Config: cfg, Items: []OrderItem{}}
 	rows, err := s.Store.ForOrder(order.ID)
 	if err != nil {
 		return out, err
