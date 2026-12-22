@@ -1,24 +1,29 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute, useRouter } from 'vue-router'
-import { ArrowRight, Package } from 'lucide-vue-next'
+import { useRouter } from 'vue-router'
+import { ArrowRight, ChevronDown, CircleHelp, Package } from 'lucide-vue-next'
 import { useProductDetail } from '@/composables/useProductDetail'
 import { useAppStore } from '@/stores/app'
 import { useUserAuthStore } from '@/stores/userAuth'
 import { isHostedChannel2Sku } from '@/utils/directPurchase'
 import { maxReward, type Offer } from '@/utils/groupBuy'
-import { plazaPath } from '@/utils/groupBuyLink'
+import { campaignRoute, plazaPath } from '@/utils/groupBuyLink'
 import { isMemberView } from '@/utils/memberView'
 import { centsToAmount } from '@/utils/money'
 import { orderPlanLabel } from '@/utils/orderPresentation'
 
-const props = defineProps<{ offer: Offer; detail?: boolean; fetchDetail: (slug: string) => Promise<any> }>()
+const props = defineProps<{
+  offer: Offer
+  detail?: boolean
+  preferredSku?: number
+  busy?: boolean
+  fetchDetail: (slug: string) => Promise<any>
+}>()
 const { t } = useI18n()
 const app = useAppStore()
 const auth = useUserAuthStore()
 const router = useRouter()
-const campaign = computed(() => ({ path: plazaPath, query: { campaign: props.offer.campaign_id } }))
 const {
   loading, product, currentImage, getLocalizedText, activeSkus, skuDisplayText, skuButtonLabel,
   isDirect, isHostedRecharge, isSkuPurchasable, getSkuComparablePriceCents, formatPrice,
@@ -50,8 +55,7 @@ const choices = computed(() => {
 })
 
 // Re-evaluate the cheapest eligible SKU as member prices load, until the shopper makes a choice.
-const requestedSku = useRoute().query.sku
-const picked = ref<number | undefined>(props.detail && typeof requestedSku === 'string' ? Number(requestedSku) : undefined)
+const picked = ref(props.preferredSku)
 watch(() => props.offer.campaign_id, () => { picked.value = undefined })
 const selected = computed(() => choices.value.find(row => row.id === picked.value) || choices.value[0])
 watch(selected, row => {
@@ -61,13 +65,10 @@ const ready = computed(() => !!selected.value && selected.value.id === selectedS
   && quantity.value === 1 && canPurchase.value && !isMemberView() && !app.isResellerTenant)
 
 function purchase() {
-  if (!props.detail || !ready.value) return
+  if (!props.detail || props.busy || !ready.value) return
   if (!auth.isAuthenticated) {
     // Restore a manual selection after login only if it is still in the campaign's available choices.
-    const target = router.resolve({
-      path: plazaPath,
-      query: { ...campaign.value.query, sku: picked.value === selected.value?.id ? picked.value : undefined },
-    })
+    const target = router.resolve(campaignRoute(props.offer.campaign_id, selected.value?.id))
     void router.push({ path: '/auth/login', query: { redirect: target.fullPath } })
     return
   }
@@ -76,22 +77,23 @@ function purchase() {
 </script>
 
 <template>
-  <article class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 rounded-3xl border bg-card p-4 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:gap-5 sm:p-5">
-    <div class="grid size-14 place-items-center overflow-hidden rounded-2xl bg-secondary sm:size-16">
+  <article class="grid items-center gap-3 rounded-3xl border bg-card p-4 sm:gap-x-5 sm:p-5"
+    :class="detail ? 'grid-cols-[auto_minmax(0,1fr)_auto]' : 'grid-cols-[auto_minmax(0,1fr)] sm:grid-cols-[auto_minmax(0,1fr)_auto]'">
+    <div class="grid size-11 place-items-center overflow-hidden rounded-xl bg-secondary sm:size-14">
       <img v-if="currentImage" :src="currentImage" alt="" loading="lazy" class="size-full object-cover" @error="currentImage = ''" />
       <Package v-else class="size-6 text-muted-foreground" aria-hidden="true" />
     </div>
     <div class="min-w-0 space-y-2">
-      <h3 class="break-words text-base font-bold sm:text-lg">
+      <h3 class="break-words text-base font-semibold sm:text-lg">
         {{ detail ? getLocalizedText(product?.title) || offer.product_slug : getLocalizedText(offer.names) || offer.name }}
       </h3>
       <div v-if="loading" role="status" class="h-5 w-3/4 rounded-full bg-secondary motion-safe:animate-pulse">
         <span class="sr-only">{{ t('common.loading') }}</span>
       </div>
-      <select v-else-if="detail && choices.length > 1" :value="selected?.id" :aria-label="t('groupBuy.plan')"
+      <select v-else-if="detail && choices.length > 1" :value="selected?.id" :disabled="busy" :aria-label="t('groupBuy.plan')"
         class="min-h-11 max-w-full rounded-xl border bg-card px-3 text-sm"
         @change="picked = Number(($event.target as HTMLSelectElement).value)">
-        <option v-for="row in choices" :key="row.id" :value="row.id">{{ row.label }} · {{ row.price }}</option>
+        <option v-for="row in choices" :key="row.id" :value="row.id">{{ row.label }}</option>
       </select>
       <p v-else class="break-words text-sm text-muted-foreground">{{ selected?.label || t('groupBuy.notForSale') }}</p>
       <div v-if="!detail" class="flex flex-wrap gap-1.5 text-xs font-medium">
@@ -104,16 +106,34 @@ function purchase() {
       </div>
       <p v-if="purchaseWarning" role="alert" class="text-sm text-destructive">{{ purchaseWarning }}</p>
     </div>
-    <div class="col-span-2 flex flex-wrap items-center justify-between gap-3 sm:col-span-1 sm:flex-col sm:items-end lg:flex-row lg:items-center lg:gap-5">
-      <strong v-if="selected" class="text-lg font-bold tabular-nums" aria-live="polite">{{ selected.price }}</strong>
-      <button v-if="detail" type="button" :disabled="!ready" @click="purchase"
-        class="inline-flex min-h-11 items-center justify-center rounded-full bg-indigo-600 px-5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50">
-        {{ t(auth.isAuthenticated ? 'groupBuy.buyFirst' : 'groupBuy.loginBuy') }}
-      </button>
-      <RouterLink v-else :to="campaign"
+    <div class="flex flex-wrap items-center justify-between gap-3 sm:flex-col sm:items-end lg:flex-row lg:items-center lg:gap-5"
+      :class="{ 'col-span-2 sm:col-span-1': !detail }">
+      <strong v-if="selected" class="text-base font-bold tabular-nums sm:text-lg" aria-live="polite">{{ selected.price }}</strong>
+      <RouterLink v-if="!detail" :to="campaignRoute(offer.campaign_id)"
         class="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-indigo-600 px-5 text-sm font-semibold text-white hover:bg-indigo-700">
         {{ t('groupBuy.details') }}<ArrowRight class="size-4" aria-hidden="true" />
       </RouterLink>
     </div>
+    <div v-if="detail && !loading" class="col-span-full border-t pt-3">
+      <slot v-if="selected" :sku-id="selected.id">
+        <button type="button" :disabled="!ready || busy" @click="purchase"
+          class="inline-flex min-h-11 items-center justify-center rounded-full bg-indigo-600 px-5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50">
+          {{ t(auth.isAuthenticated ? 'groupBuy.buyFirst' : 'groupBuy.loginBuy') }}
+        </button>
+      </slot>
+      <RouterLink v-else :to="plazaPath" class="inline-flex min-h-11 items-center gap-2 text-sm font-semibold hover:underline">
+        {{ t('groupBuy.otherDeals') }}<ArrowRight class="size-4" />
+      </RouterLink>
+    </div>
+    <details v-if="detail && $slots.default" class="group col-span-full border-t pt-1 text-sm">
+      <summary class="flex min-h-11 cursor-pointer list-none items-center gap-2 font-semibold">
+        <CircleHelp class="size-4 shrink-0" aria-hidden="true" />{{ t('groupBuy.howToOpen') }}
+        <ChevronDown class="ml-auto size-4 shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" />
+      </summary>
+      <p class="text-pretty leading-relaxed text-muted-foreground">{{ t('groupBuy.openGuide') }}</p>
+      <RouterLink to="/me/orders" class="inline-flex min-h-11 items-center gap-2 font-semibold hover:underline">
+        {{ t('groupBuy.checkOrders') }}<ArrowRight class="size-4" aria-hidden="true" />
+      </RouterLink>
+    </details>
   </article>
 </template>

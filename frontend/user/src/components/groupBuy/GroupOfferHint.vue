@@ -1,7 +1,7 @@
 <template>
-  <RouterLink v-if="findOnly && publicEnabled" :to="findLink"
+  <RouterLink v-if="findOnly && showPlaza" :to="plazaPath"
     class="mr-4 mt-5 inline-flex min-h-11 items-center gap-2 rounded-full bg-foreground px-4 text-sm font-semibold text-background">
-    <UsersRound class="size-4" />{{ t('groupBuy.find') }}<ArrowUpRight class="size-4" />
+    <UsersRound class="size-4" />{{ t('groupBuy.plaza') }}<ArrowUpRight class="size-4" />
   </RouterLink>
   <section v-else-if="offer && !findOnly && !checkout"
     class="rounded-2xl border border-indigo-500/25 bg-indigo-500/7 px-3 pt-3 text-sm text-indigo-800 dark:text-indigo-200">
@@ -19,9 +19,9 @@
         {{ t('groupBuy.rules') }}
         <ChevronDown class="size-3.5 motion-safe:transition-transform" :class="{ 'rotate-180': rulesOpen }" aria-hidden="true" />
       </button>
-      <RouterLink v-if="publicEnabled && offer.allow_public" :to="findLink"
+      <RouterLink :to="campaignRoute(offer.campaign_id, skuId)"
         class="inline-flex min-h-11 items-center gap-1 font-semibold hover:underline">
-        {{ t('groupBuy.find') }}<ArrowUpRight class="size-4" aria-hidden="true" />
+        {{ t('groupBuy.details') }}<ArrowUpRight class="size-4" aria-hidden="true" />
       </RouterLink>
     </div>
     <div v-show="rulesOpen" :id="rulesId" class="border-t border-indigo-500/15 py-3">
@@ -37,8 +37,8 @@
     </summary>
     <GroupRules :offer="offer" class="pb-3" />
     <div class="flex flex-wrap gap-x-4 border-t border-current/10">
-      <RouterLink v-if="publicEnabled && offer.allow_public" :to="findLink" class="inline-flex min-h-11 items-center gap-1 font-semibold">
-        {{ t('groupBuy.find') }}<ArrowUpRight class="size-4" />
+      <RouterLink :to="campaignRoute(offer.campaign_id, skuId)" class="inline-flex min-h-11 items-center gap-1 font-semibold">
+        {{ t('groupBuy.details') }}<ArrowUpRight class="size-4" />
       </RouterLink>
       <RouterLink v-if="!auth.isAuthenticated" :to="loginLink" class="inline-flex min-h-11 items-center">{{ t('groupBuy.login') }}</RouterLink>
     </div>
@@ -54,7 +54,7 @@ import { useAppStore } from '@/stores/app'
 import { useUserAuthStore } from '@/stores/userAuth'
 import { groupBuyAPI } from '@/api/groupBuy'
 import type { Offer } from '@/utils/groupBuy'
-import { teamPath } from '@/utils/groupBuyLink'
+import { campaignRoute, plazaPath } from '@/utils/groupBuyLink'
 import GroupRewardSummary from './GroupRewardSummary.vue'
 import GroupRules from './GroupRules.vue'
 
@@ -64,14 +64,13 @@ const app = useAppStore()
 const auth = useUserAuthStore()
 const route = useRoute()
 const loginLink = computed(() => ({ path: '/auth/login', query: { redirect: route.fullPath } }))
-const publicEnabled = ref(false)
+const showPlaza = ref(false)
 const offer = ref<Offer>()
 const rulesId = useId()
 const rulesOpen = ref(false)
-const findLink = computed(() => ({ path: teamPath, query: { find: '1', product: props.productId, sku: props.skuId } }))
 watch(() => [props.productId, props.skuId, app.isResellerTenant], (_, __, cleanup) => {
   offer.value = undefined
-  publicEnabled.value = false
+  showPlaza.value = false
   rulesOpen.value = false
   if (app.isResellerTenant || (!props.findOnly && (!props.productId || !props.skuId))) return
   let current = true
@@ -79,7 +78,7 @@ watch(() => [props.productId, props.skuId, app.isResellerTenant], (_, __, cleanu
     try {
       const data = await groupBuyAPI.offers(props.productId, props.skuId)
       if (!current || !data.enabled) return
-      publicEnabled.value = data.public_enabled
+      showPlaza.value = data.public_enabled || !!data.items?.length
       offer.value = data.items?.find(row => row.product_id === props.productId && row.sku_ids.includes(Number(props.skuId)))
     } catch { /* Marketing must never block a purchase. */ }
   }, 180)

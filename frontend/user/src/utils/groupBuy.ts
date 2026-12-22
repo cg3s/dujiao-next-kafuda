@@ -81,7 +81,7 @@ export function canJoin(group: Group, now: number) {
   return group.status === 'open' && group.count < group.size && Date.parse(group.expires_at) > now + 120000
 }
 
-export function plazaCampaign(value: unknown) {
+export function parsePlazaId(value: unknown) {
   if (value === undefined) return undefined
   if (typeof value !== 'string' || !/^[1-9]\d*$/.test(value) || Number(value) > 0xffffffff) return null
   return Number(value)

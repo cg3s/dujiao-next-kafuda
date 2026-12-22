@@ -1,6 +1,14 @@
 export const teamPath = '/promotions/team'
 export const plazaPath = '/group-buy'
 
+export function campaignRoute(campaign: number, sku?: number) {
+  return { path: plazaPath, query: { campaign, sku } }
+}
+
+export function soloProductRoute(slug: string, sku?: number) {
+  return { name: 'product-detail', params: { slug }, query: { sku } }
+}
+
 // Only a public campaign ID may leave this page. Never reuse the current query or invitation hash.
 export function plazaLink(campaignId?: number) {
   if (typeof window === 'undefined' || !window.location?.origin) return ''

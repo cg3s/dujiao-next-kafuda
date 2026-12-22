@@ -7,7 +7,7 @@ import {
   DialogRoot, DialogTitle, DialogTrigger,
 } from 'reka-ui'
 import { useLocalized } from '@/composables/useProduct'
-import { maxReward, teamSize, type Offer } from '@/utils/groupBuy'
+import { maxReward, type Offer } from '@/utils/groupBuy'
 import GroupRules from './GroupRules.vue'
 import PlazaShare from './PlazaShare.vue'
 import illustration from '@/assets/group-plaza.svg'
@@ -17,36 +17,34 @@ const { t } = useI18n()
 const { getLocalizedText } = useLocalized()
 const leader = computed(() => props.offer && maxReward(props.offer, 'leader'))
 const member = computed(() => props.offer && maxReward(props.offer, 'member'))
-const size = computed(() => props.offer && teamSize(props.offer))
+const compact = computed(() => !!props.offer && !props.privateOnly)
 </script>
 
 <template>
-  <header class="hero relative isolate flex items-center overflow-hidden rounded-[28px] px-5 py-7 text-white sm:p-9 lg:px-11" :class="{ mint: privateOnly }">
-    <div class="relative z-10 w-full md:w-[62%]">
-      <div class="flex min-h-11 items-center pr-[29%] md:min-h-0 md:pr-0">
-        <span class="inline-flex max-w-full items-center gap-2 rounded-2xl border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-semibold sm:text-sm">
-          <span class="size-2 shrink-0 rounded-full bg-lime-300" />
-          <span class="min-w-0 break-words">{{ offer ? getLocalizedText(offer.names) || offer.name : t('groupBuy.kicker') }}</span>
-        </span>
+  <header :class="compact ? '' : ['hero relative isolate flex items-center overflow-hidden rounded-[28px] px-5 py-7 text-white sm:p-9 lg:px-11', { mint: privateOnly }]">
+    <div :class="compact ? 'flex flex-wrap items-center justify-between gap-x-5 gap-y-1' : 'relative z-10 w-full md:w-[62%]'">
+      <div v-if="offer && compact" class="min-w-0 flex-1 basis-72">
+        <h1 class="break-words text-xl font-bold sm:text-2xl">{{ getLocalizedText(offer.names) || offer.name }}</h1>
+        <p class="mt-1 text-sm leading-relaxed text-muted-foreground">{{ t('groupBuy.independent') }}</p>
       </div>
-      <h1 class="mt-4 text-balance text-[clamp(1.65rem,4.25vw,2.9rem)] font-extrabold leading-tight tracking-tight text-white">
-        <template v-if="!offer">{{ t('groupBuy.together') }}<span class="text-lime-200">{{ t('groupBuy.balance') }}</span></template>
-        <template v-else-if="privateOnly">{{ t('groupBuy.inviteTitle') }}</template>
-        <template v-else>{{ t(joinOnly ? 'groupBuy.memberUpTo' : 'groupBuy.leaderUpTo') }} <span class="text-lime-200">¥{{ joinOnly ? member : leader }}</span></template>
-      </h1>
-      <div class="mt-3 text-pretty text-sm leading-relaxed text-white/95 sm:text-base">
-        <template v-if="offer">
-          <p v-if="privateOnly">{{ t('groupBuy.privateRewards', { leader, member }) }}</p>
-          <p v-else-if="!joinOnly">{{ t('groupBuy.publicRewards', { member, size }) }}</p>
-          <p>{{ t(privateOnly ? 'groupBuy.friendOnly' : 'groupBuy.independent') }}</p>
-        </template>
-        <template v-else>
-          <p>{{ t('groupBuy.independent') }}</p>
-          <p>{{ t('groupBuy.intro') }}</p>
-        </template>
-      </div>
-      <div class="mt-5 flex flex-wrap items-center gap-x-5 gap-y-1">
-        <PlazaShare :offer="offer" variant="hero" />
+      <template v-else>
+        <div class="flex min-h-11 items-center pr-[29%] md:min-h-0 md:pr-0">
+          <span class="inline-flex max-w-full items-center gap-2 rounded-2xl border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-semibold sm:text-sm">
+            <span class="size-2 shrink-0 rounded-full bg-lime-300" />
+            <span class="min-w-0 break-words">{{ offer ? getLocalizedText(offer.names) || offer.name : t('groupBuy.kicker') }}</span>
+          </span>
+        </div>
+        <h1 class="mt-4 text-balance text-[clamp(1.65rem,4.25vw,2.9rem)] font-extrabold leading-tight tracking-tight text-white">
+          <template v-if="offer">{{ t('groupBuy.inviteTitle') }}</template>
+          <template v-else>{{ t('groupBuy.together') }}<span class="text-lime-200">{{ t('groupBuy.balance') }}</span></template>
+        </h1>
+        <div class="mt-3 text-pretty text-sm leading-relaxed text-white/95 sm:text-base">
+          <p>{{ offer ? t('groupBuy.privateRewards', { leader, member }) : t('groupBuy.independent') }}</p>
+          <p>{{ t(offer ? 'groupBuy.friendOnly' : 'groupBuy.intro') }}</p>
+        </div>
+      </template>
+      <div class="flex flex-wrap items-center gap-x-5 gap-y-1" :class="{ 'mt-5': !compact }">
+        <PlazaShare :offer="offer" :variant="compact ? 'inline' : 'hero'" />
         <DialogRoot>
           <DialogTrigger type="button" class="inline-flex min-h-11 items-center gap-0.5 text-sm font-semibold hover:underline">
             {{ t('groupBuy.rules') }}<ChevronRight class="size-4" />
@@ -79,7 +77,7 @@ const size = computed(() => props.offer && teamSize(props.offer))
       <div class="my-2 break-words text-[clamp(1.6rem,4vw,3.5rem)] font-black tracking-tighter">¥{{ leader }}</div>
       <div class="border-t border-dashed border-emerald-900/40 pt-3 text-sm font-bold">{{ t('groupBuy.friends') }}</div>
     </div>
-    <img :src="illustration" alt="" class="pointer-events-none absolute -right-2 top-1 w-[35%] max-w-40 md:right-0 md:top-1/2 md:w-[42%] md:max-w-none md:-translate-y-1/2" :class="{ 'md:hidden': privateOnly }" />
+    <img v-if="!compact" :src="illustration" alt="" class="pointer-events-none absolute -right-2 top-1 w-[35%] max-w-40 md:right-0 md:top-1/2 md:w-[42%] md:max-w-none md:-translate-y-1/2" :class="{ 'md:hidden': privateOnly }" />
   </header>
 </template>
 

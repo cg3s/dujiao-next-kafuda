@@ -254,8 +254,7 @@
 <script setup lang="ts">
 import GroupOfferHint from '@/components/groupBuy/GroupOfferHint.vue'
 import ProductReviews from '@/components/review/ProductReviews.vue'
-import { computed, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowLeft, Check, PlayCircle, ShieldCheck } from 'lucide-vue-next'
 import DOMPurify from 'dompurify'
@@ -271,17 +270,7 @@ import { readAuroraConfig, resolveAuroraLocalized } from './utils/auroraConfig'
 import { parseProductHighlights } from './utils/productHighlights'
 
 const { t } = useI18n()
-const route = useRoute()
 const appStore = useAppStore()
-
-const applyQuerySkuSelection = () => {
-  const querySku = Number(route.query.sku || 0)
-  if (!Number.isFinite(querySku) || querySku <= 0) return
-  const matched = activeSkus.value.find((sku: any) => normalizeSkuId(sku.id) === querySku)
-  if (matched) {
-    selectedSkuId.value = querySku
-  }
-}
 
 const {
   getLocalizedText, siteCurrency, formatPrice,
@@ -298,9 +287,7 @@ const {
   requiresLogin, canPurchase, cannotPurchaseReason,
   categoryName, images, backToListTo,
   addToCart, buyNow, goLogin,
-} = useProductDetail({ onLoaded: applyQuerySkuSelection })
-
-watch(() => route.query.sku, applyQuerySkuSelection)
+} = useProductDetail()
 
 const resolvedPrice = computed(() => {
   const sku = selectedSku.value

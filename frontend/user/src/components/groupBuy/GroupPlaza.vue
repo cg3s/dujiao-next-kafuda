@@ -3,25 +3,25 @@ import { computed, onBeforeUnmount, ref, shallowRef } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useHead } from '@unhead/vue'
-import { ArrowLeft, ArrowRight, Clock3, RefreshCw, Ticket, UsersRound } from 'lucide-vue-next'
+import { ArrowLeft, ArrowRight, Ticket, UsersRound } from 'lucide-vue-next'
 import { productAPI } from '@/api'
 import { groupBuyAPI } from '@/api/groupBuy'
 import { useGroupTime } from '@/composables/useGroupTime'
 import { useLocalized } from '@/composables/useProduct'
-import { maxReward, plazaCampaign, publicSeat, type Group, type Offer } from '@/utils/groupBuy'
-import { plazaLink, plazaPath } from '@/utils/groupBuyLink'
-import GroupFaces from './GroupFaces.vue'
+import { parsePlazaId, publicSeat, type Group, type Offer } from '@/utils/groupBuy'
+import { plazaLink, plazaPath, soloProductRoute } from '@/utils/groupBuyLink'
+import PlazaTeams from './PlazaTeams.vue'
 import PlazaHero from './PlazaHero.vue'
 import PlazaProduct from './PlazaProduct.vue'
 import PlazaRewards from './PlazaRewards.vue'
 
-defineProps<{ busy: boolean; error: string }>()
-const emit = defineEmits<{ pick: [item: Group]; refresh: [] }>()
+const props = defineProps<{ busy: boolean; error: string; preferredSku?: number }>()
+const emit = defineEmits<{ pick: [item: Group, skuId?: number]; refresh: [] }>()
 const { t } = useI18n()
 const { getLocalizedText } = useLocalized()
-const { now, countdown, deadline } = useGroupTime()
+const { now, deadline } = useGroupTime()
 // The parent keys this view by URL. Missing, malformed and unavailable campaigns have distinct fallbacks.
-const campaign = plazaCampaign(useRoute().query.campaign)
+const campaign = parsePlazaId(useRoute().query.campaign)
 const loading = ref(true)
 const failed = ref(false)
 const offers = shallowRef<Offer[]>([])
@@ -43,6 +43,10 @@ const offer = computed(() => campaign ? available.value || visible.value[0]?.off
 const canFind = computed(() => publicEnabled.value && (!campaign || offer.value?.allow_public))
 const empty = computed(() => campaign !== undefined ? !offer.value : !active.value.length && !visible.value.length)
 const name = (row: Offer) => getLocalizedText(row.names) || row.name
+const teamList = computed(() => ({
+  teams: visible.value, detail: !!offer.value, busy: props.busy, loading: finding.value,
+  error: props.error || (findFailed.value ? t('groupBuy.failed') : ''), more: more.value,
+}))
 
 const products = new Map<string, Promise<any>>()
 function fetchDetail(slug: string) {
@@ -142,51 +146,25 @@ useHead(() => ({
 
     <template v-else>
       <PlazaHero :offer="offer" :private-only="!!offer && !canFind" :join-only="!!offer && !available" />
-      <PlazaProduct v-if="available" :offer="available" :fetch-detail="fetchDetail" detail />
-      <p v-else-if="offer" class="rounded-2xl bg-secondary p-4 text-sm">{{ t('groupBuy.joinOnly') }}</p>
-
-      <section v-else-if="active.length" class="space-y-3">
-        <h2 class="text-xl font-bold">{{ t('groupBuy.plans') }}</h2>
-        <PlazaProduct v-for="row in active" :key="row.campaign_id" :offer="row" :fetch-detail="fetchDetail" />
-      </section>
-
-      <section v-if="canFind && (offer || visible.length || findFailed || more)" class="rounded-3xl border bg-card px-5 pb-4 pt-3 sm:px-6">
-        <div class="flex items-center justify-between gap-3">
-          <h2 class="inline-flex items-center gap-2 text-lg font-bold">
-            <span class="size-2.5 rounded-full bg-emerald-500 ring-4 ring-emerald-500/15" />{{ t('groupBuy.recruiting') }}
-          </h2>
-          <button type="button" class="inline-flex min-h-11 items-center gap-1.5 text-sm hover:underline" :disabled="finding || busy" @click="loadGroups(true)">
-            <RefreshCw class="size-3.5" :class="{ 'motion-safe:animate-spin': finding }" />{{ t('groupBuy.refresh') }}
-          </button>
-        </div>
-        <p v-if="error || findFailed" role="alert" class="py-2 text-sm text-destructive">{{ error || t('groupBuy.failed') }}</p>
-        <p v-else-if="!visible.length" class="py-2 text-sm text-muted-foreground">{{ t('groupBuy.noMatches') }}</p>
-        <div v-else class="divide-y">
-          <article v-for="item in visible" :key="item.id" class="flex flex-wrap items-center gap-x-5 gap-y-3 py-4">
-            <GroupFaces :count="item.count" :size="item.size" />
-            <div class="min-w-0 flex-1" :class="offer ? 'basis-24' : 'basis-36'">
-              <RouterLink v-if="!offer" :to="{ path: plazaPath, query: { campaign: item.offer.campaign_id } }"
-                class="mb-1 block break-words font-bold hover:underline">{{ name(item.offer) }}</RouterLink>
-              <strong class="text-sm">{{ t('groupBuy.left', { count: item.size - item.count }) }}</strong>
-              <time :datetime="item.expires_at" :title="deadline(item.expires_at)" class="mt-1 flex items-center gap-1.5 text-xs tabular-nums text-muted-foreground">
-                <Clock3 class="size-3.5" />{{ t('groupBuy.remaining', { time: countdown(item.expires_at) }) }}
-              </time>
-            </div>
-            <div class="flex w-full flex-wrap items-center justify-between gap-3 sm:w-auto sm:gap-5">
-              <span class="text-sm font-semibold text-emerald-700 dark:text-emerald-400">
-                {{ t('groupBuy.maxMember', { amount: maxReward(item.offer, 'member') }) }}
-              </span>
-              <button type="button" :disabled="busy || finding" class="min-h-11 rounded-full bg-indigo-600 px-5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50" @click="emit('pick', item)">
-                {{ t('groupBuy.joinNew') }}
-              </button>
-            </div>
-          </article>
-        </div>
-        <button v-if="more" type="button" :disabled="busy || finding" class="mx-auto block min-h-11 text-sm font-semibold hover:underline" @click="loadGroups()">
-          {{ t('groupBuy.loadMore') }}
-        </button>
-        <p v-if="visible.length" class="text-xs leading-relaxed text-muted-foreground">{{ t('groupBuy.publicNote') }}</p>
-      </section>
+      <PlazaProduct v-if="available" :offer="available" :fetch-detail="fetchDetail" :preferred-sku="preferredSku" :busy="busy" detail>
+        <template v-if="canFind" #default="{ skuId }">
+          <PlazaTeams v-bind="teamList" @pick="emit('pick', $event, skuId)" @load="loadGroups">
+            <RouterLink :to="soloProductRoute(available.product_slug, skuId)"
+              class="inline-flex min-h-11 items-center rounded-full border px-5 text-sm font-semibold hover:bg-secondary">
+              {{ t('groupBuy.ordinary') }}
+            </RouterLink>
+          </PlazaTeams>
+        </template>
+      </PlazaProduct>
+      <template v-else>
+        <p v-if="offer" class="rounded-2xl bg-secondary p-4 text-sm">{{ t('groupBuy.joinOnly') }}</p>
+        <section v-else-if="active.length" class="space-y-3">
+          <h2 class="text-xl font-bold">{{ t('groupBuy.plans') }}</h2>
+          <PlazaProduct v-for="row in active" :key="row.campaign_id" :offer="row" :fetch-detail="fetchDetail" />
+        </section>
+        <PlazaTeams v-if="canFind && (visible.length || findFailed || more)" v-bind="teamList"
+          class="rounded-3xl border bg-card px-5 py-3 sm:px-6" @pick="emit('pick', $event)" @load="loadGroups" />
+      </template>
 
       <PlazaRewards :offer="offer" :join-only="!!offer && !available" :ends="offer?.ends_at ? deadline(offer.ends_at) : ''" />
     </template>

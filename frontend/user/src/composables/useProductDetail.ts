@@ -1005,6 +1005,13 @@ export function useProductDetail(options: {
         void loadProduct()
       }
     })
+  } else {
+    // Product pages accept a preselected SKU. Embedded product cards manage their own selection.
+    watch([() => route.query.sku, product], ([raw, item]) => {
+      if (!item || typeof raw !== 'string' || !/^[1-9]\d*$/.test(raw)) return
+      const id = Number(raw)
+      if (Number.isSafeInteger(id)) selectSkuById(id)
+    })
   }
 
   watch(userMemberLevelId, () => {

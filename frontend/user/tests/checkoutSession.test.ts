@@ -8,6 +8,7 @@ import { createServer } from 'vite'
 import { createRenderer, createSSRApp, h, type Component } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { createMemoryHistory, createRouter } from 'vue-router'
+import { soloProductRoute } from '../src/utils/groupBuyLink.ts'
 import type { useCheckout as CheckoutFactory } from '../src/composables/useCheckout.ts'
 import type { useCart as CartFactory } from '../src/composables/useCart.ts'
 import type { useOrderDetail as OrderDetailFactory } from '../src/composables/useOrderDetail.ts'
@@ -152,6 +153,14 @@ test('storefront purchase flows use the correct product selection and browser se
     assert.equal(detail.canPurchase.value, false)
     detail.addToCart()
     assert.equal(cart.items.length, 2)
+
+    // Leaving a public team for a solo purchase must restore both the plan and its selected region.
+    await router.push(soloProductRoute(product.slug, 9))
+    assert.equal(detail.activeSkuSpec.value, 'plus_1m')
+    assert.equal(detail.selectedSkuId.value, 9)
+    assert.equal(detail.mobileBarSkuPriceDisplay.value, '125.00 CNY')
+    await router.push(soloProductRoute(product.slug, 999))
+    assert.equal(detail.selectedSkuId.value, 9)
 
     product = { ...product, id: 2, slug: 'single-region', skus: [skus.find(row => row.id === 3)!] }
     await router.push('/products/single-region')

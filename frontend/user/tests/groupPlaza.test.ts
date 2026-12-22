@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { maxReward, plazaCampaign, publicSeat, rewardsAt, rewardTiers, teamSize, type Group, type Offer } from '../src/utils/groupBuy.ts'
+import { maxReward, parsePlazaId, publicSeat, rewardsAt, rewardTiers, teamSize, type Group, type Offer } from '../src/utils/groupBuy.ts'
+import { campaignRoute, soloProductRoute } from '../src/utils/groupBuyLink.ts'
 
 const offer = {
   campaign_id: 5, allow_public: true, leader_reward: '23', member_reward: '17',
@@ -11,11 +12,21 @@ const offer = {
 } as Offer
 
 test('an absent campaign opens the plaza, invalid or repeated IDs must not select any offer', () => {
-  assert.equal(plazaCampaign(undefined), undefined)
-  assert.equal(plazaCampaign('5'), 5)
+  assert.equal(parsePlazaId(undefined), undefined)
+  assert.equal(parsePlazaId('5'), 5)
   for (const input of [null, '', '0', '0x10', '-3', '1e2', '2.2', '4294967296', ['5', '6']]) {
-    assert.equal(plazaCampaign(input), null)
+    assert.equal(parsePlazaId(input), null)
   }
+})
+
+test('a product link opens its campaign with the selected SKU and no invitation parameters', () => {
+  assert.deepEqual(campaignRoute(5, 23), { path: '/group-buy', query: { campaign: 5, sku: 23 } })
+})
+
+test('buying separately takes the chosen SKU back to the product without a team or invitation', () => {
+  assert.deepEqual(soloProductRoute('music', 23), {
+    name: 'product-detail', params: { slug: 'music' }, query: { sku: 23 },
+  })
 })
 
 test('each role has its own maximum and an intermediate size uses the last reached tier', () => {

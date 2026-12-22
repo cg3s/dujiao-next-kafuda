@@ -34,7 +34,7 @@
           <h2 class="text-xl font-bold">{{ t('groupBuy.rewards') }}</h2>
           <GroupRules :offer="group.offer" />
           <p class="text-sm leading-relaxed text-muted-foreground">{{ t('groupBuy.cutoff') }}</p>
-          <p v-if="!finding" class="text-sm leading-relaxed text-muted-foreground">{{ t('groupBuy.affiliate') }}</p>
+          <p v-if="!plaza" class="text-sm leading-relaxed text-muted-foreground">{{ t('groupBuy.affiliate') }}</p>
           <p v-if="!joinable || !registrationAllowed" role="alert" class="rounded-xl bg-secondary p-3 text-sm">
             {{ t(!joinable ? 'groupBuy.unavailable' : 'groupBuy.registrationOff') }}
           </p>
@@ -46,61 +46,16 @@
             {{ t(auth.isAuthenticated ? 'groupBuy.join' : 'groupBuy.register') }}<ArrowRight class="size-4" />
           </button>
           <div class="flex flex-wrap justify-center gap-x-5 text-sm font-medium">
-            <RouterLink :to="ordinaryLink" class="inline-flex min-h-11 items-center hover:underline">{{ t('groupBuy.ordinary') }}</RouterLink>
+            <RouterLink :to="soloProductRoute(group.offer.product_slug, selected?.id)" class="inline-flex min-h-11 items-center hover:underline">{{ t('groupBuy.ordinary') }}</RouterLink>
             <button v-if="!auth.isAuthenticated && joinable" type="button" :disabled="busy" class="min-h-11 hover:underline" @click="authenticate(false)">{{ t('groupBuy.login') }}</button>
-            <button v-if="finding" type="button" class="min-h-11 hover:underline" :disabled="busy" @click="back">{{ t(plaza ? 'groupBuy.plaza' : 'groupBuy.find') }}</button>
+            <button v-if="plaza" type="button" class="min-h-11 hover:underline" :disabled="busy" @click="back">{{ t('groupBuy.backToTeams') }}</button>
             <button v-if="error || !product" type="button" class="min-h-11 hover:underline" :disabled="busy" @click="retry">{{ t('groupBuy.refresh') }}</button>
           </div>
         </div>
       </div>
     </section>
-    <GroupPlaza v-else-if="plaza" :key="route.fullPath" :busy="busy" :error="error" @pick="pick" @refresh="error = ''" />
-    <section v-else-if="finding" class="space-y-5">
-      <header class="flex flex-wrap items-center justify-between gap-4">
-        <h1 class="text-3xl font-bold tracking-tight">{{ t('groupBuy.find') }}</h1>
-        <button type="button" :disabled="!suggestion" class="inline-flex min-h-11 items-center gap-2 rounded-full bg-indigo-600 px-5 font-semibold text-white disabled:opacity-50" @click="pick(suggestion!)">
-          <Sparkles class="size-4" />{{ t('groupBuy.match') }}
-        </button>
-      </header>
-      <p class="text-sm text-muted-foreground">{{ t('groupBuy.publicNote') }}</p>
-      <div class="flex flex-wrap items-center gap-3 text-sm">
-        <select v-if="offers.length" v-model="filter" class="min-h-11 max-w-full rounded-xl border bg-card px-3" :aria-label="t('groupBuy.plan')">
-          <option :value="0">{{ t('groupBuy.plans') }}</option>
-          <option v-for="row in offers" :key="row.campaign_id" :value="row.campaign_id">{{ getLocalizedText(row.names) || row.name }}</option>
-        </select>
-        <label class="flex min-h-11 cursor-pointer items-center gap-2">
-          <input v-model="ending" type="checkbox" class="size-4 accent-indigo-600" />{{ t('groupBuy.ending') }}
-        </label>
-        <button type="button" class="min-h-11 font-medium" @click="load">{{ t('groupBuy.refresh') }}</button>
-      </div>
-      <p v-if="error" class="text-sm text-destructive" role="alert">{{ error }}</p>
-      <div v-if="visible.length" class="grid gap-4 sm:grid-cols-2">
-        <article v-for="item in visible" :key="item.id" class="space-y-3 rounded-3xl border bg-card p-5 text-sm">
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <GroupFaces :count="item.count" :size="item.size" />
-            <span class="font-semibold tabular-nums text-indigo-700 dark:text-indigo-300">{{ t('groupBuy.left', { count: item.size - item.count }) }}</span>
-          </div>
-          <h2 class="text-lg font-bold">{{ getLocalizedText(item.offer.names) || item.offer.name }}</h2>
-          <p>{{ t('groupBuy.memberReward', { reward: item.offer.tiers?.[0]?.member_reward || item.offer.member_reward }) }}</p>
-          <p class="text-muted-foreground">{{ t('groupBuy.ends', { date: deadline(item.expires_at) }) }}</p>
-          <button type="button" class="inline-flex min-h-11 items-center gap-2 font-semibold hover:underline" :disabled="busy" @click="pick(item)">
-            {{ t('groupBuy.view') }}<ArrowRight class="size-4" />
-          </button>
-        </article>
-      </div>
-      <div v-else-if="!error" class="rounded-2xl bg-secondary p-6 text-center text-sm">
-        <p>{{ t('groupBuy.noMatches') }}</p>
-        <RouterLink v-if="showGroups" to="/me/group-buys" class="inline-flex min-h-11 items-center font-semibold hover:underline">
-          {{ t('groupBuy.reminder') }}
-        </RouterLink>
-      </div>
-      <div v-if="page > 1 || page * pageSize < total" class="flex items-center justify-center gap-6">
-        <button type="button" class="min-h-11 disabled:opacity-40" :disabled="page === 1" @click="page--">{{ t('groupBuy.prev') }}</button>
-        {{ page }}
-        <button type="button" class="min-h-11 disabled:opacity-40" :disabled="page * pageSize >= total" @click="page++">{{ t('groupBuy.next') }}</button>
-      </div>
-      <RouterLink to="/products" class="inline-flex min-h-11 items-center text-sm font-semibold hover:underline">{{ t('groupBuy.ordinary') }}</RouterLink>
-    </section>
+    <GroupPlaza v-else-if="plaza" :key="route.fullPath" :busy="busy" :error="error" :preferred-sku="preferredSku"
+      @pick="pick" @refresh="error = ''" />
     <section v-else class="space-y-4 rounded-3xl border bg-card p-8 text-center">
       <h1 class="text-xl font-semibold">{{ error || t('groupBuy.unavailable') }}</h1>
       <p class="text-sm text-muted-foreground">{{ t(readOnly ? 'memberView.readOnlyAction' : 'groupBuy.reopen') }}</p>
@@ -114,10 +69,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, defineAsyncComponent, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { ArrowRight, Sparkles } from 'lucide-vue-next'
+import { ArrowRight } from 'lucide-vue-next'
 import { groupBuyAPI, type Selection } from '@/api/groupBuy'
 import GroupFaces from '@/components/groupBuy/GroupFaces.vue'
 import GroupRules from '@/components/groupBuy/GroupRules.vue'
@@ -126,9 +81,9 @@ import { useGroupEntry } from '@/composables/useGroupEntry'
 import { useProductDetail } from '@/composables/useProductDetail'
 import { useUserAuthStore } from '@/stores/userAuth'
 import { useAppStore } from '@/stores/app'
-import { canJoin, publicSeat, type Group, type Offer } from '@/utils/groupBuy'
+import { canJoin, parsePlazaId, publicSeat, type Group } from '@/utils/groupBuy'
 import { getActiveTemplate } from '@/templates/registry'
-import { takeInvitation, teamPath } from '@/utils/groupBuyLink'
+import { campaignRoute, plazaPath, soloProductRoute, takeInvitation, teamPath } from '@/utils/groupBuyLink'
 import { rememberGroupAffiliate } from '@/utils/affiliate'
 import { currentUserToken, isMemberView } from '@/utils/memberView'
 
@@ -142,13 +97,7 @@ const router = useRouter()
 const { t } = useI18n()
 const { now, countdown, deadline } = useGroupTime()
 const group = ref<Group>()
-const items = ref<Group[]>([])
-const offers = ref<Offer[]>([])
-const pageSize = 12
-const page = ref(1)
-const total = ref(0)
-const filter = ref(0)
-const ending = ref(false)
+const preferredSku = ref<number>()
 const error = ref('')
 const loading = ref(true)
 const busy = ref(false)
@@ -156,7 +105,6 @@ const readOnly = isMemberView()
 const plaza = computed(() => route.name === 'group-plaza')
 const token = plaza.value ? '' : takeInvitation()
 let selection: Selection = token ? { token } : {}
-const finding = computed(() => plaza.value || (!token && route.query.find === '1'))
 const registrationAllowed = computed(() => auth.isAuthenticated || app.config?.registration_enabled !== false)
 const joinable = computed(() => !!group.value && canJoin(group.value, now.value))
 const {
@@ -173,24 +121,37 @@ const skuPrice = (sku: any) => {
   return cents === null ? sku.price_amount : (cents / 100).toFixed(2)
 }
 watch(skus, rows => {
-  if (selected.value || !rows.length) return
-  const next = rows.find(isSkuPurchasable) || rows[0]
+  if (!rows.length) return
+  const preferred = rows.find((row: any) => row.id === preferredSku.value && isSkuPurchasable(row))
+  const next = preferred || selected.value || rows.find(isSkuPurchasable) || rows[0]
   if (next) selectSkuById(next.id)
 }, { flush: 'post' })
 
-const ordinaryLink = computed(() => ({
-  path: '/products/' + encodeURIComponent(group.value?.offer.product_slug || ''),
-  query: { sku: selected.value?.id },
-}))
-const visible = computed(() => {
-  const open = items.value.filter(item => canJoin(item, now.value) && (!filter.value || item.offer.campaign_id === filter.value))
-  return ending.value ? open.sort((a, b) => Date.parse(a.expires_at) - Date.parse(b.expires_at)) : open
-})
-const suggestion = computed(() => visible.value[0])
+// Old product links used a product/SKU pair. Never forward an invitation or resolve the shopper's cookie here.
+async function legacyPlazaTarget() {
+  const product = parsePlazaId(route.query.product)
+  const sku = parsePlazaId(route.query.sku)
+  if (!product || !sku) return plazaPath
+  const catalog = await groupBuyAPI.offers(product, sku)
+  if (!catalog.enabled) return plazaPath
+  let offer = catalog.items?.find(row => row.product_id === product && row.sku_ids.includes(sku))
+  if (!offer && catalog.public_enabled) {
+    // Existing teams can still have seats when the budget for starting new teams is exhausted.
+    const result = await groupBuyAPI.find({ product_id: product, sku_id: sku, page: 1, page_size: 1 })
+    const team = result.items?.[0]
+    if (team && publicSeat(team, app.getServerTime()) && team.offer.product_id === product && team.offer.sku_ids.includes(sku)) {
+      offer = team.offer
+    }
+  }
+  return offer ? campaignRoute(offer.campaign_id, sku) : plazaPath
+}
+
 let seq = 0
+onBeforeUnmount(() => { seq++ })
 
 async function load() {
   const request = ++seq
+  preferredSku.value = plaza.value ? parsePlazaId(route.query.sku) || undefined : undefined
   // An empty resolve would read the invitation cookie. Browsing the plaza must never select a team.
   if (plaza.value) {
     selection = {}
@@ -203,22 +164,10 @@ async function load() {
   loading.value = true
   error.value = ''
   group.value = undefined
-  items.value = []
   try {
-    if (finding.value) {
-      const selectedOffer = offers.value.find(row => row.campaign_id === filter.value)
-      const [catalog, result] = await Promise.all([
-        groupBuyAPI.offers(),
-        groupBuyAPI.find({
-          product_id: selectedOffer?.product_id || Number(route.query.product) || undefined,
-          sku_id: Number(route.query.sku) || undefined,
-          page: page.value, page_size: pageSize,
-        }),
-      ])
-      if (request !== seq) return
-      offers.value = (catalog.items || []).filter(row => row.allow_public)
-      items.value = result.items || []
-      total.value = result.total
+    if (!token && route.query.find === '1') {
+      const target = await legacyPlazaTarget().catch(() => plazaPath)
+      if (request === seq) await router.replace(target)
       return
     }
     const resume = typeof route.query.resume === 'string' && /^[\w-]+$/.test(route.query.resume)
@@ -227,12 +176,13 @@ async function load() {
     const data = resume ? await groupBuyAPI.get(resume) : await groupBuyAPI.resolve(selection)
     if (request === seq) group.value = data
   } catch {
-    if (request === seq) error.value = t(finding.value ? 'groupBuy.failed' : 'groupBuy.unavailable')
+    if (request === seq) error.value = t('groupBuy.unavailable')
   } finally { if (request === seq) loading.value = false }
 }
 
-async function pick(item: Group) {
-  if (busy.value || !item?.id || (plaza.value && !publicSeat(item, app.getServerTime()))) return
+async function pick(item: Group, skuId?: number) {
+  if (busy.value || !publicSeat(item, app.getServerTime())) return
+  preferredSku.value = skuId
   // Public listings include the same group details. Avoid resolving an invitation
   // via POST or reading the browser's normal shopper intent while viewing a member.
   if (readOnly) {
@@ -247,7 +197,7 @@ async function pick(item: Group) {
   try {
     const next = await groupBuyAPI.resolve(selection)
     if (request !== seq) return
-    if (next.id !== item.id || (plaza.value && !publicSeat(next, app.getServerTime(), item.offer.campaign_id))) {
+    if (next.id !== item.id || !publicSeat(next, app.getServerTime(), item.offer.campaign_id)) {
       error.value = t('groupBuy.unavailable')
       return
     }
@@ -256,17 +206,18 @@ async function pick(item: Group) {
   } catch {
     if (request !== seq) return
     error.value = t('groupBuy.unavailable')
-    items.value = items.value.filter(row => row.id !== item.id)
   } finally { busy.value = false }
 }
 
 function back() {
+  if (selected.value) preferredSku.value = selected.value.id
   selection = {}
-  void load()
+  group.value = undefined
+  error.value = ''
 }
 
 function retry() {
-  if (finding.value && group.value) void pick(group.value)
+  if (plaza.value && group.value) void pick(group.value, selected.value?.id)
   else void load()
   if (!product.value) void loadProduct()
 }
@@ -310,6 +261,5 @@ async function join() {
   } finally { busy.value = false }
 }
 
-watch(filter, () => { page.value = 1 }, { flush: 'sync' })
-watch([() => route.fullPath, () => auth.token, filter, page], load, { immediate: true })
+watch([() => route.fullPath, () => auth.token], load, { immediate: true })
 </script>
