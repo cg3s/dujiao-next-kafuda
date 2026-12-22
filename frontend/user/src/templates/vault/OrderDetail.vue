@@ -59,6 +59,7 @@
         <OrderRefundAction v-if="!adminAssist" :key="'refund-' + order.order_no" :order="order" />
       </div>
 
+      <OrderInvoicePanel :order="order" :admin-assist="adminAssist" class="mb-[18px]" @refresh="debouncedLoadOrder()" />
       <GroupOrderCard v-if="!adminAssist && !paymentSucceeded" :order="order" class="mb-[18px]" />
       <component :is="deliveryPanel"
         v-if="rechargePanel"
@@ -94,6 +95,7 @@ import { useI18n } from 'vue-i18n'
 import { AlertCircle } from 'lucide-vue-next'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import OrderInvoicePanel from '@/components/OrderInvoicePanel.vue'
 import OrderInvoiceDownload from '../../components/OrderInvoiceDownload.vue'
 import VaultOrderBody from './components/VaultOrderBody.vue'
 import { useOrderDetail } from '../../composables/useOrderDetail'

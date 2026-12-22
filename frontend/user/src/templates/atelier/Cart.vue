@@ -18,9 +18,11 @@
         <AtelierCheckoutSteps v-if="!viewing" current-step="cart" class="w-full sm:w-[22rem]" />
       </div>
 
+      <InvoiceCartItems />
+
       <!-- 空购物车 -->
       <EmptyState
-        v-if="cartItems.length === 0"
+        v-if="cartItems.length === 0 && !invoiceCart.drafts.length"
         icon="cart"
         :title="t('cart.empty')"
         :action-label="t('cart.emptyAction')"
@@ -28,7 +30,7 @@
       />
 
       <!-- 购物清单 + 吸顶账单卡 -->
-      <div v-else class="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+      <div v-else-if="cartItems.length" class="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
         <div class="atelier-card overflow-hidden rounded-[16px] bg-card lg:col-span-8">
           <div class="divide-y">
             <article
@@ -178,6 +180,8 @@
 </template>
 
 <script setup lang="ts">
+import InvoiceCartItems from '@/components/checkout/InvoiceCartItems.vue'
+import { useInvoiceCart } from '@/stores/invoiceCart'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowRight, Minus, Plus, Trash2, Zap } from 'lucide-vue-next'
@@ -188,6 +192,7 @@ import AtelierCheckoutSteps from './components/AtelierCheckoutSteps.vue'
 import { splitPrice } from './utils/price'
 import { useCart } from '../../composables/useCart'
 
+const invoiceCart = useInvoiceCart()
 const { t } = useI18n()
 
 const {

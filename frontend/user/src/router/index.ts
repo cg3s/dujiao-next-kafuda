@@ -4,6 +4,8 @@ import { useAppStore } from '../stores/app'
 import { ticketEnabled } from '../utils/ticket'
 import { useTelegramMiniAppStore } from '../stores/telegramMiniApp'
 import { captureAffiliateFromRoute } from '../utils/affiliate'
+import { invoiceReturnRoute } from '../utils/invoiceReissue'
+import { validGuestOrderNo } from '../utils/guestOrderClaim'
 import { plazaPath } from '../utils/groupBuyLink'
 import { getActiveTemplate, templateView } from '../templates/registry'
 import { GOOGLE_REDIRECT_FRONTEND_CALLBACK_PATH } from '../utils/googleRedirect'
@@ -209,6 +211,11 @@ const router = createRouter({
             path: '/cart',
             name: 'cart',
             component: templateView('Cart', cartViewLoader),
+        },
+        {
+            path: '/cart/invoice/:order_no',
+            name: 'invoice-reissue-cart',
+            component: () => import('../views/InvoiceCart.vue'),
         },
         {
             path: '/checkout',
@@ -486,6 +493,16 @@ router.beforeEach(async (to, _from, next) => {
     if (to.name === 'points-preview' || to.name === 'personal-center-points') {
         if (appStore.isResellerTenant) return next('/products')
         if (to.name === 'points-preview' && userAuthStore.isAuthenticated) return next('/me/points')
+    }
+    if (to.name === 'payment') {
+        const reissue = invoiceReturnRoute(to.query)
+        if (reissue) return next({ ...reissue, replace: true })
+    }
+    if (to.name === 'invoice-reissue-cart') {
+        if (appStore.isResellerTenant || !validGuestOrderNo(String(to.params.order_no))) return next('/cart')
+        if (to.query.guest !== '1' && !userAuthStore.isAuthenticated) {
+            return next({ path: '/auth/login', query: { redirect: to.path } })
+        }
     }
     if (!isMemberView()) void captureAffiliateFromRoute(to)
 

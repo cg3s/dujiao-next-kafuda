@@ -728,7 +728,7 @@ func (s *OrderService) createOrder(input orderCreateParams) (*orderdomain.Order,
 		}
 	}
 
-	expireMinutes := s.resolveExpireMinutes()
+	expireMinutes := s.PaymentExpireMinutes()
 	if input.RiskPaymentExpireMinutes > 0 {
 		expireMinutes = input.RiskPaymentExpireMinutes
 	}

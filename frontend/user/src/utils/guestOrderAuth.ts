@@ -12,6 +12,9 @@ const EMPTY_GUEST_ORDER_AUTH: GuestOrderAuth = {
 type GuestOrderAuthStorage = 'sessionStorage' | 'localStorage'
 
 let volatileGuestOrderAuth: GuestOrderAuth | null = null
+// A non-secret identity for in-memory drafts, never persisted or sent to the server.
+let guestSession = 0
+export const guestOrderSession = () => guestSession
 
 const normalizeGuestOrderAuth = (auth: Partial<GuestOrderAuth>): GuestOrderAuth => ({
   email: typeof auth.email === 'string' ? auth.email : '',
@@ -85,6 +88,9 @@ export const loadGuestOrderAuth = (): GuestOrderAuth => {
 export const saveGuestOrderAuth = (auth: GuestOrderAuth) => {
   if (typeof window === 'undefined') return
   const normalized = normalizeGuestOrderAuth(auth)
+  if (normalized.email !== volatileGuestOrderAuth?.email || normalized.order_password !== volatileGuestOrderAuth?.order_password) {
+    guestSession++
+  }
   volatileGuestOrderAuth = cloneGuestOrderAuth(normalized)
   writeStorage('sessionStorage', GUEST_ORDER_AUTH_KEY, JSON.stringify(normalized))
   // 不回退到 localStorage，避免把游客订单凭据重新变成长生命周期数据。
@@ -92,6 +98,7 @@ export const saveGuestOrderAuth = (auth: GuestOrderAuth) => {
 }
 
 export const clearGuestOrderAuth = () => {
+  guestSession++
   volatileGuestOrderAuth = null
   if (typeof window === 'undefined') return
   removeStorage('sessionStorage', GUEST_ORDER_AUTH_KEY)

@@ -44,7 +44,7 @@
       <div v-else-if="viewState === 'detail' && order" class="space-y-6">
         <OrderDetailOverview :key="order.order_no" :order="order" :downloading="fulfillmentDownloading"
           :invoice-downloading="invoiceDownloading"
-          @download="handleDownloadFulfillment" @download-invoice="handleDownloadInvoice">
+          @download="handleDownloadFulfillment" guest @download-invoice="handleDownloadInvoice" @refresh-invoice="debouncedLoadOrder()">
           <template #actions>
             <OrderPaymentNotice v-if="paymentWindow" :payment="paymentWindow" guest />
             <Button v-if="standardPaymentActions" as-child size="sm" class="rounded-full bg-foreground font-semibold text-background hover:bg-foreground/85">
@@ -122,7 +122,7 @@ const {
   order, rechargePanel, deliveryPanel, panelTier, chatGPTBilling,
   authError, auth, viewState, handleAuthSubmit, clearAuth,
   fulfillmentDownloading, handleDownloadFulfillment,
-  invoiceDownloading, handleDownloadInvoice,
+  invoiceDownloading, handleDownloadInvoice, debouncedLoadOrder,
   formatDate, formatMoney, refundReasonText, showRefundRecordsCard, refundRecords,
 } = useGuestOrderDetail()
 </script>

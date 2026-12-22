@@ -1,5 +1,6 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
+import { useInvoiceForm } from './useInvoiceForm'
 import { useI18n } from 'vue-i18n'
 import { cartCheckoutItems, cartIdentity as cartItemKey, useCartStore, type CartItem } from '../stores/cart'
 import { useBuyNowStore } from '../stores/buyNow'
@@ -112,22 +113,9 @@ export function useCheckout() {
   }
 
   // Invoice state (opt-in when site invoice_config.enabled === true)
-  const invoiceConfig = computed(() => {
-    const raw = (appStore.config as Record<string, any> | null)?.invoice_config
-    const normalRate = Number(raw?.surcharge_rate_percent ?? 10)
-    const safeNormalRate = Number.isFinite(normalRate) && normalRate >= 0 ? normalRate : 0
-    const specialRateRaw = raw?.special_surcharge_rate_percent
-    const specialRate = specialRateRaw === undefined || specialRateRaw === null
-      ? safeNormalRate
-      : Number(specialRateRaw)
-    const safeSpecialRate = Number.isFinite(specialRate) && specialRate >= 0 ? specialRate : safeNormalRate
-    return {
-      enabled: raw?.enabled === true,
-      surchargeRatePercent: safeNormalRate,
-      specialSurchargeRatePercent: safeSpecialRate,
-      minAmount: Number(raw?.min_amount ?? 0) || 0,
-    }
-  })
+  const guestEmail = ref('')
+  const invoiceForm = useInvoiceForm(guestEmail)
+  const { invoiceConfig, invoiceRequested, invoiceType, invoiceInfo, invoiceError } = invoiceForm
   // The invoice covers the entire order. Use product snapshots until the current
   // selection has a server verdict, including when an old cart is re-opened.
   const previewInvoiceAllowed = ref<boolean>()
@@ -140,193 +128,6 @@ export function useCheckout() {
     && (previewInvoiceAllowed.value ?? cartItems.value.every(item => item.invoiceEnabled !== false)))
   const showInvoiceSplitHint = computed(() => invoiceConfig.value.enabled && !invoiceEnabled.value
     && cartProductQuantities.value.size > 1 && cartItems.value.some(item => item.invoiceEnabled !== false))
-  const invoiceRequested = ref(false)
-  const invoiceType = ref<'normal' | 'special'>('normal')
-  const invoiceTitle = ref('')
-  const invoiceTaxNo = ref('')
-  const invoiceEmail = ref('')
-  const invoiceSyncEmail = ref(true)
-  const invoiceRemark = ref('')
-  const isTelegramPlaceholderEmail = (raw: unknown) => {
-    const lower = String(raw || '').trim().toLowerCase()
-    return lower.startsWith('telegram_') && lower.endsWith('@login.local')
-  }
-  const invoiceEmailValid = computed(() => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(invoiceEmail.value.trim()))
-
-  type InvoiceTitleSuggestion = {
-    title: string
-    tax_no: string
-    source: 'history' | 'external'
-  }
-  const RECENT_INVOICE_TITLES_KEY = 'dujiao_recent_invoice_titles'
-  const invoiceTitleSuggestions = ref<InvoiceTitleSuggestion[]>([])
-  const invoiceTitleSearching = ref(false)
-  const invoiceTitleDropdownOpen = ref(false)
-  const invoiceTitleActiveIndex = ref(-1)
-  let invoiceTitleSearchTimer: ReturnType<typeof setTimeout> | null = null
-  let invoiceTitleSearchSeq = 0
-
-  const readRecentInvoiceTitles = (keyword: string): InvoiceTitleSuggestion[] => {
-    try {
-      const raw = localStorage.getItem(RECENT_INVOICE_TITLES_KEY)
-      if (!raw) return []
-      const parsed = JSON.parse(raw)
-      if (!Array.isArray(parsed)) return []
-      const lower = keyword.trim().toLowerCase()
-      return parsed
-        .filter((item: any) => item && typeof item.title === 'string' && item.title.trim())
-        .map((item: any): InvoiceTitleSuggestion => ({
-          title: String(item.title).trim(),
-          tax_no: String(item.tax_no || '').trim(),
-          source: 'history',
-        }))
-        .filter((item) => !lower || item.title.toLowerCase().includes(lower) || item.tax_no.toLowerCase().includes(lower))
-        .slice(0, 10)
-    } catch {
-      return []
-    }
-  }
-
-  const saveRecentInvoiceTitle = (title: string, taxNo: string) => {
-    const cleanTitle = title.trim()
-    const cleanTaxNo = taxNo.trim()
-    if (!cleanTitle) return
-    try {
-      const existing = readRecentInvoiceTitles('')
-      const filtered = existing.filter(
-        (item) => !(item.title.toLowerCase() === cleanTitle.toLowerCase() && item.tax_no.toUpperCase() === cleanTaxNo.toUpperCase()),
-      )
-      const next = [{ title: cleanTitle, tax_no: cleanTaxNo }, ...filtered.map((item) => ({ title: item.title, tax_no: item.tax_no }))].slice(0, 10)
-      localStorage.setItem(RECENT_INVOICE_TITLES_KEY, JSON.stringify(next))
-    } catch {}
-  }
-
-  const mergeInvoiceSuggestions = (local: InvoiceTitleSuggestion[], remote: InvoiceTitleSuggestion[]): InvoiceTitleSuggestion[] => {
-    const result: InvoiceTitleSuggestion[] = []
-    const byTitleIdx = new Map<string, number>()
-    const seenPair = new Set<string>()
-    const pushItem = (item: InvoiceTitleSuggestion) => {
-      const title = String(item.title || '').trim()
-      const taxNo = String(item.tax_no || '').trim()
-      if (!title) return
-      const normTitle = title.toLowerCase()
-      const pairKey = `${normTitle}|${taxNo.toUpperCase()}`
-      if (seenPair.has(pairKey)) return
-      const existingIdx = byTitleIdx.get(normTitle)
-      if (existingIdx !== undefined) {
-        const existingItem = result[existingIdx]
-        if (existingItem && !existingItem.tax_no && taxNo) {
-          result[existingIdx] = { ...existingItem, tax_no: taxNo }
-          seenPair.add(pairKey)
-          return
-        }
-        if (!taxNo) return
-      }
-      if (result.length >= 10) return
-      byTitleIdx.set(normTitle, result.length)
-      seenPair.add(pairKey)
-      result.push({ title, tax_no: taxNo, source: item.source === 'external' ? 'external' : 'history' })
-    }
-    remote.forEach(pushItem)
-    local.forEach(pushItem)
-    return result
-  }
-
-  const fetchInvoiceTitleSuggestions = async (rawKeyword: string) => {
-    const keyword = rawKeyword.trim()
-    const seq = ++invoiceTitleSearchSeq
-    const localItems = readRecentInvoiceTitles(keyword)
-    if (localItems.length > 0) {
-      invoiceTitleSuggestions.value = localItems
-      invoiceTitleActiveIndex.value = 0
-      invoiceTitleDropdownOpen.value = true
-    }
-
-    const authenticated = userAuthStore.isAuthenticated
-    if (!authenticated && keyword.length < 2) {
-      invoiceTitleSearching.value = false
-      invoiceTitleSuggestions.value = localItems
-      invoiceTitleDropdownOpen.value = localItems.length > 0
-      return
-    }
-
-    invoiceTitleSearching.value = true
-    try {
-      const res = authenticated
-        ? await userOrderAPI.searchInvoiceTitles(keyword)
-        : await guestOrderAPI.searchInvoiceTitles(keyword)
-      if (seq !== invoiceTitleSearchSeq || disposed) return
-      const remoteRaw = Array.isArray(res.data?.data) ? res.data.data : []
-      const remoteItems: InvoiceTitleSuggestion[] = remoteRaw
-        .filter((item: any) => item && typeof item.title === 'string' && item.title.trim())
-        .map((item: any): InvoiceTitleSuggestion => ({
-          title: String(item.title).trim(),
-          tax_no: String(item.tax_no || '').trim(),
-          source: item.source === 'external' ? 'external' : 'history',
-        }))
-      const merged = mergeInvoiceSuggestions(localItems, remoteItems)
-      invoiceTitleSuggestions.value = merged
-      invoiceTitleActiveIndex.value = merged.length > 0 ? 0 : -1
-      invoiceTitleDropdownOpen.value = merged.length > 0
-    } catch {
-      if (seq === invoiceTitleSearchSeq && !disposed) {
-        invoiceTitleSuggestions.value = localItems
-        invoiceTitleDropdownOpen.value = localItems.length > 0
-      }
-    } finally {
-      if (seq === invoiceTitleSearchSeq && !disposed) {
-        invoiceTitleSearching.value = false
-      }
-    }
-  }
-
-  const handleInvoiceTitleInput = () => {
-    if (invoiceTitleSearchTimer) {
-      clearTimeout(invoiceTitleSearchTimer)
-    }
-    invoiceTitleSearchTimer = setTimeout(() => {
-      void fetchInvoiceTitleSuggestions(invoiceTitle.value)
-    }, 250)
-  }
-
-  const handleInvoiceTitleFocus = () => {
-    void fetchInvoiceTitleSuggestions(invoiceTitle.value)
-  }
-
-  const handleInvoiceTitleBlur = () => {
-    setTimeout(() => {
-      invoiceTitleDropdownOpen.value = false
-    }, 150)
-  }
-
-  const selectInvoiceTitleSuggestion = (item: InvoiceTitleSuggestion) => {
-    invoiceTitle.value = item.title
-    if (item.tax_no) {
-      invoiceTaxNo.value = item.tax_no
-    }
-    invoiceTitleDropdownOpen.value = false
-    invoiceTitleActiveIndex.value = -1
-  }
-
-  const handleInvoiceTitleKeydown = (event: KeyboardEvent) => {
-    if (!invoiceTitleDropdownOpen.value || invoiceTitleSuggestions.value.length === 0) return
-    if (event.key === 'ArrowDown') {
-      event.preventDefault()
-      invoiceTitleActiveIndex.value = (invoiceTitleActiveIndex.value + 1) % invoiceTitleSuggestions.value.length
-    } else if (event.key === 'ArrowUp') {
-      event.preventDefault()
-      invoiceTitleActiveIndex.value =
-        (invoiceTitleActiveIndex.value - 1 + invoiceTitleSuggestions.value.length) % invoiceTitleSuggestions.value.length
-    } else if (event.key === 'Enter' && invoiceTitleActiveIndex.value >= 0) {
-      event.preventDefault()
-      const picked = invoiceTitleSuggestions.value[invoiceTitleActiveIndex.value]
-      if (picked) selectInvoiceTitleSuggestion(picked)
-    } else if (event.key === 'Escape') {
-      invoiceTitleDropdownOpen.value = false
-    }
-  }
-  const invoiceNormalRatePercent = computed(() => invoiceConfig.value.surchargeRatePercent)
-  const invoiceSpecialRatePercent = computed(() => invoiceConfig.value.specialSurchargeRatePercent)
   const invoiceRatePercent = computed(() => {
     if (invoiceRequested.value) {
       const fromPreview = Number(preview.value?.invoice_fee_rate_percent)
@@ -619,35 +420,7 @@ export function useCheckout() {
   }
 
   const checkoutMode = ref<'guest' | 'member'>('guest')
-  const guestEmail = ref('')
   const guestPassword = ref('')
-  const defaultInvoiceEmail = computed(() => {
-    if (userAuthStore.isAuthenticated) {
-      const accountEmail = String(userAuthStore.user?.email || '').trim()
-      if (!accountEmail || isTelegramPlaceholderEmail(accountEmail)) return ''
-      return accountEmail
-    }
-    return guestEmail.value.trim()
-  })
-  const canSyncInvoiceEmail = computed(() => {
-    if (!userAuthStore.isAuthenticated) return true
-    return defaultInvoiceEmail.value !== ''
-  })
-  watch(
-    [() => userAuthStore.isAuthenticated, () => userAuthStore.user, defaultInvoiceEmail, invoiceSyncEmail],
-    ([isAuth, userProfile, syncedEmail, shouldSync]) => {
-      if (isAuth && userProfile && !syncedEmail) {
-        if (invoiceSyncEmail.value) {
-          invoiceSyncEmail.value = false
-        }
-        return
-      }
-      if (shouldSync) {
-        invoiceEmail.value = syncedEmail
-      }
-    },
-    { immediate: true },
-  )
   const GUEST_PASSWORD_MIN_LENGTH = 6
   const guestPasswordValid = computed(() => guestPassword.value.trim().length >= GUEST_PASSWORD_MIN_LENGTH)
   const guestCaptchaPayload = ref<CaptchaPayload>({})
@@ -982,14 +755,7 @@ export function useCheckout() {
       return t('cart.minPurchaseNotMet', { count: itemPurchaseMin(minBlockedItem) })
     }
     if (walletOnlyPayment.value && hasHostedRechargeItems.value) return t('hostedRecharge.walletOnlyUnavailable')
-    if (invoiceEnabled.value && invoiceRequested.value) {
-      if (!invoiceTitle.value.trim() || !invoiceEmailValid.value) {
-        return t('invoice.errors.infoInvalid')
-      }
-      if (invoiceType.value === 'special' && !invoiceTaxNo.value.trim()) {
-        return t('invoice.errors.taxNoRequiredForSpecial')
-      }
-    }
+    if (invoiceEnabled.value && invoiceRequested.value && invoiceError.value) return invoiceError.value
     if (walletOnlyPayment.value && expectedOnlinePayCents.value > 0) return t('payment.walletInsufficientHint')
     const selectedChannel = hasDirectItems.value ? selectedPaymentChannel.value : selectedChannelId.value
     if (!walletOnlyPayment.value && requiresOnlineChannel.value && !selectedChannel) return t('checkout.errors.selectPayment')
@@ -1054,13 +820,7 @@ export function useCheckout() {
     }
     if (invoiceEnabled.value && invoiceRequested.value) {
       payload.invoice_requested = true
-      payload.invoice_info = {
-        invoice_type: invoiceType.value,
-        title: invoiceTitle.value.trim(),
-        tax_no: invoiceTaxNo.value.trim(),
-        email: invoiceEmail.value.trim(),
-        remark: invoiceRemark.value.trim(),
-      }
+      payload.invoice_info = invoiceInfo.value
     }
     return payload
   }
@@ -1320,7 +1080,7 @@ export function useCheckout() {
 
       if (guestAuth) saveGuestOrderAuth(guestAuth)
       if (invoiceEnabled.value && invoiceRequested.value) {
-        saveRecentInvoiceTitle(invoiceTitle.value, invoiceTaxNo.value)
+        invoiceForm.saveRecentInvoiceTitle(invoiceInfo.value.title, invoiceInfo.value.tax_no)
       }
       // A successful order still opens payment if the same buyer edited the form during the request.
       // Preserve any newly selected items, and clear only an unchanged purchase selection.
@@ -1484,10 +1244,6 @@ export function useCheckout() {
     if (buyNowStore.group) buyNowStore.clear()
     debouncedLoadPreview.cancel()
     debouncedLoadOrderPaymentChannels.cancel()
-    if (invoiceTitleSearchTimer) {
-      clearTimeout(invoiceTitleSearchTimer)
-      invoiceTitleSearchTimer = null
-    }
     window.removeEventListener('storage', handleStoredSessionChange)
     window.removeEventListener('pageshow', checkStoredSession)
     document.removeEventListener('visibilitychange', checkStoredSession)
@@ -1686,25 +1442,8 @@ export function useCheckout() {
     // invoice
     invoiceEnabled,
     showInvoiceSplitHint,
-    invoiceRequested,
-    invoiceType,
-    invoiceNormalRatePercent,
-    invoiceSpecialRatePercent,
-    invoiceTitle,
-    invoiceTaxNo,
-    invoiceTitleSuggestions,
-    invoiceTitleSearching,
-    invoiceTitleDropdownOpen,
-    invoiceTitleActiveIndex,
-    handleInvoiceTitleInput,
-    handleInvoiceTitleFocus,
-    handleInvoiceTitleBlur,
-    handleInvoiceTitleKeydown,
-    selectInvoiceTitleSuggestion,
-    invoiceEmail,
-    invoiceSyncEmail,
-    canSyncInvoiceEmail,
-    invoiceRemark,
+    invoiceForm,
+    ...invoiceForm,
     invoiceRatePercent,
     previewInvoiceFee,
     // mode select / guest

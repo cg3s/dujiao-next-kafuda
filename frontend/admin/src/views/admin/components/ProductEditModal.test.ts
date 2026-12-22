@@ -321,6 +321,57 @@ describe('ProductEditModal electronic invoices', () => {
 
   const invoiceSwitch = () => host.querySelector<HTMLButtonElement>('#invoice_enabled')!
 
+  it('defaults reissue off and validates independent order payment methods', async () => {
+    const product = productResponse(1, 'PH')
+    Object.assign(product.data.data, { payment_channel_ids: '[1]' })
+    api.getProduct.mockResolvedValue(product)
+    api.getPaymentChannels.mockResolvedValue({ data: { data: [
+      { id: 1, name: 'Primary', is_active: true },
+      { id: 2, name: 'Invoice', is_active: true, payment_types: ['order'] },
+      { id: 3, name: 'Inactive', is_active: false },
+      { id: 4, name: 'Wallet only', is_active: true, payment_types: ['wallet'] },
+      { id: 5, name: 'Hosted', is_active: true, provider_type: 'quefa' },
+      { id: 6, name: 'Balance', is_active: true, provider_type: 'wallet' },
+    ] } })
+    const context = mountModal()
+    context.productId = 1
+    context.open = true
+    await flushRequests()
+    const toggle = host.querySelector<HTMLButtonElement>('#invoice_reissue_enabled')!
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
+    toggle.click()
+    await nextTick()
+    const modes = host.querySelectorAll<HTMLInputElement>('input[name="invoice-reissue-mode"]')
+    expect(modes[0]!.checked).toBe(true)
+    modes[1]!.click()
+    await nextTick()
+    const channels = host.querySelectorAll<HTMLInputElement>('input[name="invoice-reissue-channel"]')
+    expect([...channels].map(option => option.value)).toEqual(['1', '2'])
+    host.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }))
+    expect(api.updateProduct).not.toHaveBeenCalled()
+    expect(notifyError).toHaveBeenCalledWith(expect.stringContaining('admin.products.form.invoiceReissueRequired'))
+    channels[1]!.click()
+    await nextTick()
+    expect(submitUpdate()).toMatchObject({
+      payment_channel_ids: [1], invoice_reissue_enabled: true, invoice_reissue_payment_channel_ids: [2],
+    })
+  })
+
+  it('loads the saved custom channel and allows switching back to product methods', async () => {
+    const product = productResponse(1, 'PH')
+    Object.assign(product.data.data, { invoice_reissue_enabled: true, invoice_reissue_payment_channel_ids: '[2]' })
+    api.getProduct.mockResolvedValue(product)
+    api.getPaymentChannels.mockResolvedValue({ data: { data: [{ id: 2, name: 'Invoice', is_active: true }] } })
+    const context = mountModal()
+    context.productId = 1
+    context.open = true
+    await flushRequests()
+    expect(host.querySelector<HTMLInputElement>('input[name="invoice-reissue-channel"]')!.checked).toBe(true)
+    host.querySelector<HTMLInputElement>('input[name="invoice-reissue-mode"]')!.click()
+    await nextTick()
+    expect(submitUpdate()).toMatchObject({ invoice_reissue_enabled: true, invoice_reissue_payment_channel_ids: [] })
+  })
+
   it.each([
     { saved: undefined, toggle: true, expected: false },
     { saved: false, toggle: false, expected: false },

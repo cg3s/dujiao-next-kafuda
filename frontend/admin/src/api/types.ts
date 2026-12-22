@@ -86,6 +86,8 @@ export interface AdminProduct {
   manual_stock_sold: number
   payment_channel_ids: string
   invoice_enabled?: boolean
+  invoice_reissue_enabled?: boolean
+  invoice_reissue_payment_channel_ids?: string | number[]
   chatgpt_billing_enabled?: boolean
   delivery_ui_module?: string
   // 返利比例（%）：缺省/null 继承全站比例，0 表示该商品不参与返利
@@ -208,6 +210,9 @@ export interface AdminOrder {
   invoice_requested?: boolean
   invoice_fee_rate_percent?: number | string
   invoice_fee_amount?: number | string
+  invoice_reissue_no?: string
+  invoice_reissue_fee_amount?: string | number
+  invoice_reissue_fee_rate_percent?: string | number
   invoice_info?: {
     invoice_type?: 'normal' | 'special' | string
     title?: string
@@ -562,6 +567,7 @@ export interface AdminPayment {
   updated_at: string
   order_no?: string
   channel_name?: string
+  invoice_reissue_no?: string
   recharge_no?: string
   recharge_user_id?: number
   recharge_status?: string

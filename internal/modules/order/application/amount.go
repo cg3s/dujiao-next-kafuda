@@ -18,7 +18,7 @@ func normalizeOrderAmount(amount decimal.Decimal) decimal.Decimal {
 	return normalized
 }
 
-type resolvedOrderInvoice struct {
+type InvoiceTerms struct {
 	Allowed     bool // 整单商品是否均支持开票，独立于站点开关和起开金额
 	Requested   bool
 	RatePercent decimal.Decimal
@@ -57,35 +57,40 @@ func normalizeInvoiceType(raw interface{}) (string, bool) {
 	}
 }
 
-func (s *OrderService) resolveOrderInvoice(requested bool, rawInfo jsonmap.JSON, result *orderBuildResult, strictInfo bool) (resolvedOrderInvoice, error) {
+func (s *OrderService) resolveOrderInvoice(requested bool, rawInfo jsonmap.JSON, result *orderBuildResult, strictInfo bool) (InvoiceTerms, error) {
 	// 发票和附加费按父订单计算，不能对混合订单中的部分商品单独开票。
 	for i := range result.Plans {
 		if !result.Plans[i].Product.AllowsInvoice() {
 			if requested {
-				return resolvedOrderInvoice{}, ErrProductInvoiceDisabled
+				return InvoiceTerms{}, ErrProductInvoiceDisabled
 			}
-			return resolvedOrderInvoice{}, nil
+			return InvoiceTerms{}, nil
 		}
 	}
 	if !requested {
-		return resolvedOrderInvoice{Allowed: true}, nil
+		return InvoiceTerms{Allowed: true}, nil
 	}
+	return s.ResolveInvoiceTerms(rawInfo, result.TotalAmount, strictInfo)
+}
+
+// Both checkout and later requests apply the same invoice policy to the
+// discounted goods amount. Read settings before entering a write transaction.
+func (s *OrderService) ResolveInvoiceTerms(rawInfo jsonmap.JSON, netGoodsAmount decimal.Decimal, strictInfo bool) (InvoiceTerms, error) {
 	if s.settingService == nil {
-		return resolvedOrderInvoice{}, ErrInvoiceDisabled
+		return InvoiceTerms{}, ErrInvoiceDisabled
 	}
 	cfg, err := s.settingService.GetInvoiceConfig()
 	if err != nil || !cfg.Enabled {
-		return resolvedOrderInvoice{}, ErrInvoiceDisabled
+		return InvoiceTerms{}, ErrInvoiceDisabled
 	}
-	netGoodsAmount := result.TotalAmount
 	minAmount := decimal.NewFromFloat(cfg.MinAmount).Round(2)
 	if minAmount.GreaterThan(decimal.Zero) && netGoodsAmount.LessThan(minAmount) {
-		return resolvedOrderInvoice{}, ErrInvoiceMinAmountNotMet
+		return InvoiceTerms{}, ErrInvoiceMinAmountNotMet
 	}
 
 	invoiceType, ok := normalizeInvoiceType(rawInfo["invoice_type"])
 	if !ok {
-		return resolvedOrderInvoice{}, ErrInvoiceInfoInvalid
+		return InvoiceTerms{}, ErrInvoiceInfoInvalid
 	}
 	title := trimInvoiceRuneLimit(rawInfo["title"], 120)
 	taxNo := trimInvoiceRuneLimit(rawInfo["tax_no"], 64)
@@ -94,14 +99,14 @@ func (s *OrderService) resolveOrderInvoice(requested bool, rawInfo jsonmap.JSON,
 
 	if strictInfo {
 		if title == "" || email == "" {
-			return resolvedOrderInvoice{}, ErrInvoiceInfoInvalid
+			return InvoiceTerms{}, ErrInvoiceInfoInvalid
 		}
 		if invoiceType == constants.OrderInvoiceTypeSpecial && taxNo == "" {
-			return resolvedOrderInvoice{}, ErrInvoiceInfoInvalid
+			return InvoiceTerms{}, ErrInvoiceInfoInvalid
 		}
 		parsed, err := mail.ParseAddress(email)
 		if err != nil || parsed == nil || !strings.Contains(parsed.Address, "@") {
-			return resolvedOrderInvoice{}, ErrInvoiceInfoInvalid
+			return InvoiceTerms{}, ErrInvoiceInfoInvalid
 		}
 		email = parsed.Address
 	}
@@ -126,7 +131,7 @@ func (s *OrderService) resolveOrderInvoice(requested bool, rawInfo jsonmap.JSON,
 		"email":        email,
 		"remark":       remark,
 	}
-	return resolvedOrderInvoice{
+	return InvoiceTerms{
 		Allowed:     true,
 		Requested:   true,
 		RatePercent: rate,

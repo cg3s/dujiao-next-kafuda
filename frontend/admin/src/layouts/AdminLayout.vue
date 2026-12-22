@@ -74,6 +74,7 @@ import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
 import { adminUrl } from '@/utils/adminBase'
 import { groupBuyPermissions } from '@/utils/groupBuyPermissions'
+import { pendingInvoiceQuery, useInvoiceUpdates, usePendingInvoices } from '@/composables/usePendingInvoices'
 
 interface NavGroupItem {
   label: string
@@ -122,6 +123,13 @@ const readExpandedGroups = () => {
 const { t, locale } = useI18n()
 const route = useRoute()
 const authStore = useAdminAuthStore()
+const pendingInvoiceCount = usePendingInvoices()
+const invoiceUpdates = useInvoiceUpdates()
+const reopenInvoiceQueue = () => {
+  if (route.path === '/orders' && route.query.invoice_actionable === '1' && route.query.invoice_status === 'pending') {
+    invoiceUpdates.emit('open')
+  }
+}
 const site = useSiteBrandStore()
 const workspaceTitle = computed(() => t('admin.layout.workspace', { name: site.name }).trim())
 const headerPinned = useLocalStorage('admin_header_pinned', false)
@@ -1035,14 +1043,23 @@ onBeforeUnmount(() => {
 
       <div class="flex-1 flex flex-col min-w-0">
         <header
-          class="flex items-center justify-between border-b border-border bg-background px-2 sm:px-4 md:px-8 py-3 md:py-4 gap-1 sm:gap-2"
+          class="flex flex-wrap items-center justify-between border-b border-border bg-background px-2 sm:px-4 md:px-8 py-3 md:py-4 gap-1 sm:gap-2"
           :class="{ 'sticky top-0 z-30': headerPinned }"
         >
-          <div class="flex min-w-0 items-center gap-3">
+          <div class="flex shrink-0 items-center gap-1 sm:min-w-0 sm:flex-1 sm:gap-3">
             <Button size="icon-sm" variant="ghost" class="md:hidden" :aria-label="t('admin.layout.navigation')" @click="mobileNavOpen = true">
               <Menu class="h-5 w-5" />
             </Button>
             <div class="hidden truncate text-sm text-muted-foreground sm:block" :title="workspaceTitle">{{ workspaceTitle }}</div>
+            <RouterLink v-if="pendingInvoiceCount" :to="{ path: '/orders', query: pendingInvoiceQuery }"
+              class="inline-flex shrink-0 items-center gap-1 rounded-md bg-amber-100 px-1.5 py-1.5 text-xs font-medium text-amber-950 hover:bg-amber-200 dark:bg-amber-950 dark:text-amber-200 sm:px-2"
+              :aria-label="t('admin.orders.invoice.reminderCount', { count: pendingInvoiceCount })"
+              :title="t('admin.orders.invoice.reminderCount', { count: pendingInvoiceCount })"
+              @click="reopenInvoiceQueue">
+              <ReceiptText class="size-4" aria-hidden="true" />
+              <span class="hidden sm:inline">{{ t('admin.orders.invoice.reminder') }}</span>
+              <span class="tabular-nums">{{ pendingInvoiceCount > 99 ? '99+' : pendingInvoiceCount }}</span>
+            </RouterLink>
           </div>
           <div class="flex items-center gap-1 sm:gap-2">
             <Select

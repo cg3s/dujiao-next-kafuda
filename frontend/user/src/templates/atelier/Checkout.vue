@@ -147,6 +147,8 @@
               @select="selectPersonalCoupon"
             />
           </section>
+          <InvoiceForm v-if="invoiceEnabled" :form="invoiceForm" :rate="invoiceRatePercent" class="atelier-card rounded-[16px] bg-card p-5 md:p-6" />
+          <p v-else-if="showInvoiceSplitHint" class="atelier-card rounded-[16px] bg-card p-5 md:p-6">{{ t('invoice.splitOrderHint') }}</p>
         </div>
 
         <!-- 右侧 5 列：吸顶结算账单 + 支付渠道 -->
@@ -183,6 +185,10 @@
             <div v-if="Number(previewEnterpriseDiscount) > 0" class="flex items-center justify-between">
               <dt>{{ t('checkout.previewEnterpriseDiscount') }}</dt>
               <dd class="tabular-nums text-success">-{{ formatPrice(previewEnterpriseDiscount, previewCurrency) }}</dd>
+            </div>
+            <div v-if="invoiceEnabled && invoiceRequested && hasPositiveAmount(previewInvoiceFee)" class="flex items-center justify-between">
+              <dt>{{ t('invoice.surchargeLabel', { rate: invoiceRatePercent }) }}</dt>
+              <dd class="tabular-nums text-foreground">+{{ formatPrice(previewInvoiceFee, previewCurrency) }}</dd>
             </div>
           </dl>
 
@@ -308,6 +314,7 @@
 </template>
 
 <script setup lang="ts">
+import InvoiceForm from '@/components/checkout/InvoiceForm.vue'
 import GroupCheckout from '@/components/groupBuy/GroupCheckout.vue'
 import GroupOfferHint from '@/components/groupBuy/GroupOfferHint.vue'
 import { computed } from 'vue'
@@ -332,6 +339,7 @@ const { t } = useI18n()
 
 const {
   userAuthStore, getLocalizedText, formatPrice, getImageUrl,
+  invoiceForm, invoiceEnabled, showInvoiceSplitHint, invoiceRequested, invoiceRatePercent, previewInvoiceFee,
   isBuyNowMode, checkoutLoginTo, cartItems, totalItems, cartItemKey, checkoutItemImage, itemSkuDisplay,
   itemStockExceeded, itemStockHint,
   checkoutItemCurrency, checkoutItemPriceParts, checkoutItemOriginalPriceParts, checkoutItemHasPriceDiscount,

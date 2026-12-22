@@ -180,12 +180,15 @@ type orderAdminQueryAdapter struct {
 
 func (a orderAdminQueryAdapter) ListOrdersForAdmin(filter ordertransport.OrderListFilter) ([]orderdomain.Order, int64, error) {
 	return a.orders.ListOrdersForAdmin(ordercontract.ListFilter{
-		Page:           filter.Page,
-		PageSize:       filter.PageSize,
-		UserID:         filter.UserID,
-		UserKeyword:    filter.UserKeyword,
-		Status:         filter.Status,
-		InvoiceStatus:  filter.InvoiceStatus,
+		Page:              filter.Page,
+		PageSize:          filter.PageSize,
+		UserID:            filter.UserID,
+		UserKeyword:       filter.UserKeyword,
+		Status:            filter.Status,
+		InvoiceStatus:     filter.InvoiceStatus,
+		CountOnly:         filter.CountOnly,
+		InvoiceActionable: filter.InvoiceActionable,
+
 		OrderNo:        filter.OrderNo,
 		GuestEmail:     filter.GuestEmail,
 		ProductKeyword: filter.ProductKeyword,

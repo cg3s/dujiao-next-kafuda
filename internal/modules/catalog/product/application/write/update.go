@@ -70,11 +70,15 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 	product.SortOrder = input.SortOrder
 	product.Images = jsonslice.Strings(input.Images)
 	product.Tags = jsonslice.Strings(input.Tags)
-	paymentChannelIDs, err := s.filterAvailablePaymentChannelIDs(input.PaymentChannelIDs)
+	paymentChannelIDs, err := s.filterAvailablePaymentChannelIDs(input.PaymentChannelIDs, false)
 	if err != nil {
 		return nil, err
 	}
 	product.PaymentChannelIDs = productdomain.EncodePaymentChannelIDs(paymentChannelIDs)
+	reissueChannels, err := s.filterAvailablePaymentChannelIDs(input.InvoiceReissuePaymentChannelIDs, true)
+	if err != nil {
+		return nil, err
+	}
 	if input.IsActive != nil {
 		product.IsActive = *input.IsActive
 	}
@@ -290,6 +294,15 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 		product.InvoiceEnabled = current.InvoiceEnabled
 		if input.InvoiceEnabled != nil {
 			product.InvoiceEnabled = input.InvoiceEnabled
+		}
+		product.InvoiceReissueEnabled = current.InvoiceReissueEnabled
+		if input.InvoiceReissueEnabled != nil {
+			product.InvoiceReissueEnabled = *input.InvoiceReissueEnabled
+		}
+		product.InvoiceReissueEnabled = product.AllowsInvoice() && product.InvoiceReissueEnabled
+		product.InvoiceReissuePaymentChannelIDs = current.InvoiceReissuePaymentChannelIDs
+		if input.InvoiceReissuePaymentChannelIDs != nil {
+			product.InvoiceReissuePaymentChannelIDs = productdomain.EncodePaymentChannelIDs(reissueChannels)
 		}
 		product.ChatGPTBilling = current.ChatGPTBilling
 		if input.ChatGPTBilling != nil {

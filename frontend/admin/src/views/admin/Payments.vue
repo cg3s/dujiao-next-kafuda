@@ -477,6 +477,10 @@ watch(
               <a v-if="payment.order_id" :href="orderLink(payment.order_id)" target="_blank" rel="noopener" class="text-primary underline-offset-4 hover:underline">
                 #{{ payment.order_id }}
               </a>
+              <div v-else-if="payment.invoice_reissue_no" class="space-y-1">
+                <div class="break-all font-mono">{{ payment.invoice_reissue_no }}</div>
+                <div class="text-xs text-blue-700 dark:text-blue-300">{{ t('admin.orders.invoice.reissue') }}</div>
+              </div>
               <div v-else-if="payment.recharge_no" class="break-all text-foreground font-mono">
                 {{ payment.recharge_no }}
               </div>
@@ -565,7 +569,9 @@ watch(
               </Card>
               <Card class="rounded-lg border-border bg-background shadow-none">
                 <CardContent class="p-4">
-                  <div class="text-xs text-muted-foreground mb-2">{{ t('admin.payments.detailOrderId') }}</div>
+                  <div class="text-xs text-muted-foreground mb-2">
+                    {{ t(detailPayment.invoice_reissue_no ? 'admin.orders.invoice.reissueNo' : 'admin.payments.detailOrderId') }}
+                  </div>
                   <div class="text-foreground font-mono text-sm break-all">
                     <div v-if="detailPayment.order_id" class="flex items-center gap-1.5">
                       <a :href="orderLink(detailPayment.order_id)" target="_blank" rel="noopener" class="break-all text-primary underline-offset-4 hover:underline">
@@ -580,6 +586,7 @@ watch(
                         <Copy class="h-3 w-3" />
                       </button>
                     </div>
+                    <span v-else-if="detailPayment.invoice_reissue_no">{{ detailPayment.invoice_reissue_no }}</span>
                     <span v-else-if="detailPayment.recharge_no">{{ detailPayment.recharge_no }}</span>
                     <span v-else>-</span>
                     <div v-if="detailPayment.recharge_no" class="mt-2 space-y-1 text-xs text-muted-foreground">

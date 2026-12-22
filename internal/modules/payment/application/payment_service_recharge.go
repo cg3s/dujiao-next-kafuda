@@ -241,7 +241,7 @@ func (s *PaymentService) ExpireWalletRechargePayment(paymentID uint) (*paymentdo
 			return ErrPaymentNotFound
 		}
 		payment := *locked
-		if payment.OrderID != 0 {
+		if payment.OrderID != 0 || payment.InvoiceReissueNo != "" {
 			output = &payment
 			return nil
 		}

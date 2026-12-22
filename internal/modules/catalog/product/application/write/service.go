@@ -1,6 +1,10 @@
 package productwrite
 
 import (
+	"slices"
+	"strings"
+
+	"github.com/dujiao-next/internal/constants"
 	avanfinitycontract "github.com/dujiao-next/internal/modules/avanfinity/contract"
 	kafudacontract "github.com/dujiao-next/internal/modules/kafudagpt/contract"
 	orbitcardcontract "github.com/dujiao-next/internal/modules/orbitcard/contract"
@@ -8,6 +12,7 @@ import (
 	paymentdomain "github.com/dujiao-next/internal/modules/payment/domain"
 	quefacontract "github.com/dujiao-next/internal/modules/quefa/contract"
 
+	productcontract "github.com/dujiao-next/internal/modules/catalog/product/contract"
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
 
 	"github.com/dujiao-next/internal/shared/money"
@@ -159,6 +164,9 @@ type CreateProductInput struct {
 	PaymentChannelIDs   []uint
 	InvoiceEnabled      *bool // 新建时默认允许，更新时未提供则保留原设置。
 	ChatGPTBilling      *bool
+
+	InvoiceReissueEnabled           *bool
+	InvoiceReissuePaymentChannelIDs []uint // nil 保留，显式空数组改为沿用商品支付渠道。
 	// AffiliateRatePercent 是商品级返利比例：nil 表示继承全站比例，0 表示不参与返利。
 	// 需配合 AffiliateRatePercentSet 使用：未携带字段时保留原值，显式 null 才清除为继承。
 	AffiliateRatePercent *money.Amount
@@ -194,7 +202,7 @@ type ProductSKUInput struct {
 	KeepSortOrder           bool // 直充编辑省略排序时保留锁内读取的值。
 }
 
-func (s *WriteService) filterAvailablePaymentChannelIDs(ids []uint) ([]uint, error) {
+func (s *WriteService) filterAvailablePaymentChannelIDs(ids []uint, forReissue bool) ([]uint, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
@@ -203,6 +211,9 @@ func (s *WriteService) filterAvailablePaymentChannelIDs(ids []uint) ([]uint, err
 	seen := make(map[uint]struct{}, len(ids))
 	for _, id := range ids {
 		if id == 0 {
+			if forReissue {
+				return nil, productcontract.ErrReissueChannelInvalid
+			}
 			continue
 		}
 		if _, ok := seen[id]; ok {
@@ -215,6 +226,9 @@ func (s *WriteService) filterAvailablePaymentChannelIDs(ids []uint) ([]uint, err
 		return nil, nil
 	}
 	if s.paymentChannels == nil {
+		if forReissue {
+			return nil, productcontract.ErrReissueChannelInvalid
+		}
 		return uniqueIDs, nil
 	}
 
@@ -224,6 +238,11 @@ func (s *WriteService) filterAvailablePaymentChannelIDs(ids []uint) ([]uint, err
 	}
 	activeIDs := make(map[uint]struct{}, len(channels))
 	for _, channel := range channels {
+		if forReissue && (strings.EqualFold(channel.ProviderType, constants.PaymentProviderQuefa) ||
+			strings.EqualFold(channel.ProviderType, constants.PaymentProviderWallet) ||
+			len(channel.PaymentTypes) > 0 && !slices.Contains(channel.PaymentTypes, constants.PaymentTypeOrder)) {
+			continue
+		}
 		if channel.IsActive {
 			activeIDs[channel.ID] = struct{}{}
 		}
@@ -233,6 +252,9 @@ func (s *WriteService) filterAvailablePaymentChannelIDs(ids []uint) ([]uint, err
 	for _, id := range uniqueIDs {
 		if _, ok := activeIDs[id]; ok {
 			filtered = append(filtered, id)
+		} else if forReissue {
+			// 不可把失效的自定义渠道静默存为“沿用商品支付方式”。
+			return nil, productcontract.ErrReissueChannelInvalid
 		}
 	}
 	if len(filtered) == 0 {

@@ -636,6 +636,12 @@ func (r *Store) ListAdmin(filter ordercontract.ListFilter) ([]orderdomain.Order,
 		if filter.InvoiceStatus == constants.OrderInvoiceStatusPending {
 			// 与订单详情一致，已申请但状态为空的历史订单按待开票处理。
 			query = query.Where("invoice_status IN ?", []string{constants.OrderInvoiceStatusPending, ""})
+			if filter.InvoiceActionable {
+				query = query.Where("paid_at IS NOT NULL AND refunded_amount = 0 AND status IN ?", []string{
+					constants.OrderStatusPaid, constants.OrderStatusFulfilling, constants.OrderStatusPartiallyDelivered,
+					constants.OrderStatusDelivered, constants.OrderStatusCompleted,
+				})
+			}
 		} else {
 			query = query.Where("invoice_status = ?", filter.InvoiceStatus)
 		}
@@ -673,6 +679,9 @@ func (r *Store) ListAdmin(filter ordercontract.ListFilter) ([]orderdomain.Order,
 	var total int64
 	if err := query.Session(&gorm.Session{}).Count(&total).Error; err != nil {
 		return nil, 0, err
+	}
+	if filter.CountOnly {
+		return nil, total, nil
 	}
 
 	dataQuery := gormutil.ApplyPagination(query.Session(&gorm.Session{}), filter.Page, filter.PageSize)
@@ -1055,4 +1064,30 @@ func (r *Store) GetByIDForUpdateWithChildren(id uint) (*orderdomain.Order, error
 		return nil, err
 	}
 	return &order, nil
+}
+
+func (r *Store) InvoiceReissueByNo(requestNo string) (*orderdomain.InvoiceReissue, error) {
+	return findReissue(r.db.Where("request_no = ?", requestNo))
+}
+
+func (r *Store) ActiveInvoiceReissue(orderID uint) (*orderdomain.InvoiceReissue, error) {
+	return findReissue(r.db.Where("order_id = ? AND status IN ?", orderID,
+		[]string{orderdomain.ReissuePending, orderdomain.ReissueReview}).Order("status DESC, id DESC"))
+}
+
+func findReissue(query *gorm.DB) (*orderdomain.InvoiceReissue, error) {
+	var request orderdomain.InvoiceReissue
+	err := query.Take(&request).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	return &request, err
+}
+
+// Writers serialize on the original order row before inserting or updating.
+func (r *Store) SaveInvoiceReissue(request *orderdomain.InvoiceReissue) error {
+	if request.ID == 0 {
+		return r.db.Create(request).Error
+	}
+	return r.db.Model(request).Select("Status", "Info", "PaymentID", "PaidAt", "ExpiresAt", "UpdatedAt").Updates(request).Error
 }

@@ -268,6 +268,81 @@ test('checkout invoice details and order invoice downloads', { timeout: 90_000 }
 
   const item = { productId: 1, skuId: 7, slug: 'demo', title: 'Demo', priceAmount: '100.00', quantity: 1, purchaseType: 'guest' }
 
+  await t.test('invoice checkout isolates credentials, channel quotes and drafts from product purchases', async scenario => {
+    const { useInvoiceReissue } = await vite.ssrLoadModule('/src/composables/useInvoiceReissue.ts')
+    const { useInvoiceForm } = await vite.ssrLoadModule('/src/composables/useInvoiceForm.ts')
+    const { useCartStore } = await vite.ssrLoadModule('/src/stores/cart.ts')
+    const { saveGuestOrderAuth, clearGuestOrderAuth } = await vite.ssrLoadModule('/src/utils/guestOrderAuth.ts')
+    const requests: Array<{ path: string; auth: string | null; body: Record<string, unknown> }> = []
+    scenario.mock.method(globalThis, 'fetch', async (path: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body))
+      requests.push({ path, auth: new Headers(init.headers).get('Authorization'), body })
+      const status = path.endsWith('/preview') ? 'ready' : path.endsWith('/status') ? 'submitted' : 'pending_payment'
+      return Response.json({ status_code: 0, data: {
+        order_no: 'DJ-123', request_no: 'IR-1', status, available: true, net_amount: '100.00',
+        currency: 'CNY', fee_amount: '6.00', invoice_type: 'normal', fee_rate_percent: '6',
+        channels: [{ id: 12, name: 'Example', fee_amount: '0.10', payable_amount: '6.10' }],
+      } })
+    })
+    storage.setItem('user_token', 'invoice-member')
+    storage.setItem('user_profile', JSON.stringify({ email: 'member@example.com' }))
+    saveGuestOrderAuth({ email: 'guest@example.com', order_password: 'guest-secret' })
+    const pinia = createPinia()
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ name: 'cart', path: '/cart', component: {} }] })
+    await router.push('/cart')
+    let member, guest, guestForm
+    const app = renderer.createApp({
+      setup() {
+        member = useInvoiceReissue('DJ-123', false)
+        guest = useInvoiceReissue('DJ-123', true)
+        guestForm = useInvoiceForm(guest.guestEmail, true)
+        return () => h('div')
+      },
+    })
+    app.use(pinia).use(router).use(i18n).use(createHead()).mount({})
+    scenario.after(() => {
+      app.unmount()
+      clearGuestOrderAuth()
+      for (const key of ['cart_items', 'user_profile', 'user_token']) storage.removeItem(key)
+    })
+    assert.equal(guestForm.invoiceEmail.value, 'guest@example.com')
+    const products = useCartStore(pinia)
+    products.addItem(item)
+    const info = { invoice_type: 'normal', title: 'Invoice Co', tax_no: 'ACC123', remark: '', email: 'finance@example.com' }
+    guest.cart.add({ orderNo: 'DJ-123', product: 'Demo', guest: true, fee: '6.00', currency: 'CNY', syncEmail: false, info })
+    assert.equal(guest.draft.value.info.title, info.title)
+    assert.equal(member.draft.value, undefined)
+    assert.doesNotMatch(storage.getItem('cart_items') || '', /ACC123|finance@|guest-secret/)
+    await member.preview('normal')
+    assert.equal(requests[0]?.auth, 'Bearer invoice-member')
+    await guest.preview('normal')
+    await guest.submit(info, '6.00', 12, '6.10')
+    assert.equal(guest.cart.drafts.length, 0)
+    assert.equal(guest.quote.value.status, 'pending_payment')
+    await guest.refresh('IR-1')
+    assert.equal(guest.quote.value.status, 'submitted')
+    for (const { path, auth, body } of requests.slice(1)) {
+      assert.match(auth || '', /^Guest /)
+      assert.ok(path.startsWith('/api/v1/guest/orders/DJ-123/invoice-reissue'))
+      assert.doesNotMatch(JSON.stringify({ path, body }), /guest-secret|guest@example.com/)
+    }
+    assert.deepEqual(requests[2]?.body, {
+      invoice_info: info, expected_fee_amount: '6.00', expected_payable_amount: '6.10', channel_id: 12,
+    })
+    assert.deepEqual(requests[3]?.body, { request_no: 'IR-1' })
+    assert.equal(products.items.length, 1)
+    guest.cart.add({ orderNo: 'DJ-456', product: 'Demo', guest: true, fee: '6.00', currency: 'CNY', syncEmail: false, info })
+    saveGuestOrderAuth({ email: 'guest@example.com', order_password: 'another-secret' })
+    guest.cart.checkGuest()
+    assert.equal(guest.cart.drafts.length, 0, 'a different guest must not see an earlier draft')
+    clearGuestOrderAuth()
+    assert.equal(guest.isCurrent(), false)
+    await guest.preview('normal')
+    storage.setItem('user_token', 'a-different-member')
+    await member.preview('normal')
+    assert.equal(requests.length, 4, 'an old checkout must not access another session')
+  })
+
   await t.test('mixed cart clears the invoice choice and never sends invoice data with preview or payment', async (scenario) => {
     const { useCartStore } = await vite.ssrLoadModule('/src/stores/cart.ts')
     const { refreshCartStockSnapshots } = await vite.ssrLoadModule('/src/utils/cartStock.ts')

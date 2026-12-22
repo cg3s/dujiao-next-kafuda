@@ -19,16 +19,18 @@
         <CheckoutSteps v-if="!viewing" plain current-step="cart" class="sp-checkout-steps w-full sm:w-[26rem]" />
       </div>
 
+      <InvoiceCartItems />
+
       <!-- Empty State -->
       <EmptyState
-        v-if="cartItems.length === 0"
+        v-if="cartItems.length === 0 && !invoiceCart.drafts.length"
         icon="cart"
         :title="t('cart.empty')"
         :action-label="t('cart.emptyAction')"
         action-to="/products"
       />
 
-      <div v-else class="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-8">
+      <div v-else-if="cartItems.length" class="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-8">
         <!-- Items List -->
         <div class="sp-card divide-y divide-border/75 overflow-hidden">
           <article
@@ -177,6 +179,8 @@
 </template>
 
 <script setup lang="ts">
+import InvoiceCartItems from '@/components/checkout/InvoiceCartItems.vue'
+import { useInvoiceCart } from '@/stores/invoiceCart'
 import { useI18n } from 'vue-i18n'
 import { ArrowRight, Minus, Plus, Trash2 } from 'lucide-vue-next'
 import CheckoutSteps from '../../components/checkout/CheckoutSteps.vue'
@@ -184,6 +188,7 @@ import EmptyState from '../../components/EmptyState.vue'
 import SmartImage from '../../components/SmartImage.vue'
 import { useCart } from '../../composables/useCart'
 
+const invoiceCart = useInvoiceCart()
 const { t } = useI18n()
 
 const {

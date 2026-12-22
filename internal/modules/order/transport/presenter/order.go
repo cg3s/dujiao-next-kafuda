@@ -76,6 +76,10 @@ func (s *OrderSummary) RedactForStorefrontSession() {
 
 // OrderDetail 订单详情响应（完整字段）
 type OrderDetail struct {
+	InvoiceReissueNo             string       `json:"invoice_reissue_no,omitempty"`
+	InvoiceReissueFeeAmount      money.Amount `json:"invoice_reissue_fee_amount"`
+	InvoiceReissueFeeRatePercent money.Amount `json:"invoice_reissue_fee_rate_percent"`
+
 	GroupBuy                 *groupbuy.Frozen  `json:"group_buy,omitempty"`
 	ChatGPTBilling           bool              `json:"chatgpt_billing_enabled,omitempty"`
 	OrderNo                  string            `json:"order_no"`
@@ -148,6 +152,10 @@ func redactOrderItems(items []OrderItemResp) {
 // 内部自动处理 upstream 类型伪装和成本价清除。
 func NewOrderDetail(o *orderdomain.Order) OrderDetail {
 	d := OrderDetail{
+		InvoiceReissueNo:             o.InvoiceReissueNo,
+		InvoiceReissueFeeAmount:      o.InvoiceReissueFeeAmount,
+		InvoiceReissueFeeRatePercent: o.InvoiceReissueFeeRatePercent,
+
 		ChatGPTBilling:           o.ChatGPTBilling,
 		OrderNo:                  o.OrderNo,
 		GuestEmail:               o.GuestEmail,

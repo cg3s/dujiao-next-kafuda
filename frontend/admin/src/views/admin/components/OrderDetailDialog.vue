@@ -32,6 +32,7 @@ import { adminUrl } from '@/utils/adminBase'
 import { confirmAction } from '@/utils/confirm'
 import { notifyError, notifySuccess } from '@/utils/notify'
 import { useAdminAuthStore } from '@/stores/auth'
+import { useInvoiceUpdates } from '@/composables/usePendingInvoices'
 import { buildItemRefundAllocation, calcItemProfit, toNumber } from '@/utils/orderProfit'
 import DirectQuoteCosts from './DirectQuoteCosts.vue'
 
@@ -752,6 +753,7 @@ const canDownloadInvoiceFile = (order: AdminOrder | null) =>
 const canResendInvoiceEmail = (order: AdminOrder | null) =>
   Boolean(order?.id && hasInvoiceFile(order) && auth.hasPermission(`POST:/admin/orders/${order.id}/invoice-send-email`))
 
+const invoiceUpdates = useInvoiceUpdates()
 const updateInvoiceStatus = async (status: 'pending' | 'issued' | 'voided') => {
   if (!selectedOrder.value?.id || invoiceStatusUpdating.value) return
   invoiceStatusUpdating.value = true
@@ -763,6 +765,7 @@ const updateInvoiceStatus = async (status: 'pending' | 'issued' | 'voided') => {
       selectedOrder.value = { ...selectedOrder.value, invoice_status: status }
     }
     notifySuccess(t('admin.orders.invoice.statusUpdated'))
+    invoiceUpdates.emit('changed')
     emit('refresh')
   } catch (err: any) {
     notifyError(err?.message || t('admin.common.operationFailed'))
@@ -798,6 +801,7 @@ const handleInvoiceFileChange = async (event: Event) => {
     formData.append('auto_mark_issued', String(invoiceAutoMarkIssued.value))
     formData.append('send_email', String(invoiceSendEmail.value))
     const res = await adminAPI.uploadOrderInvoiceFile(order.id, formData)
+    invoiceUpdates.emit('changed')
     if (!isCurrent()) return
     const payload = res.data?.data
     if (payload?.order) {
@@ -1444,7 +1448,7 @@ onUnmounted(() => { detailSession++ })
                   <div class="text-foreground font-mono mt-1">{{ formatMoney(selectedOrder.total_amount, selectedOrder.currency) }}</div>
                 </CardContent>
               </Card>
-              <Card v-if="selectedOrder.invoice_requested" class="min-w-0 rounded-lg border-blue-200 bg-blue-50/40 shadow-none">
+              <Card v-if="selectedOrder.invoice_requested && !selectedOrder.invoice_reissue_no" class="min-w-0 rounded-lg border-blue-200 bg-blue-50/40 shadow-none">
                 <CardContent class="p-3">
                   <div class="text-xs text-blue-700">{{ t('admin.orders.invoice.surcharge') }} ({{ selectedOrder.invoice_fee_rate_percent || 0 }}%)</div>
                   <div class="text-blue-700 font-mono mt-1">{{ formatMoney(selectedOrder.invoice_fee_amount, selectedOrder.currency) }}</div>
@@ -1479,8 +1483,9 @@ onUnmounted(() => { detailSession++ })
 
           <div v-if="selectedOrder.invoice_requested" class="rounded-xl border border-blue-200 bg-blue-50/30 p-4 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <div class="flex items-center gap-2">
+              <div class="flex flex-wrap items-center gap-2">
                 <h3 class="text-sm font-semibold text-foreground">{{ t('admin.orders.invoice.sectionTitle') }}</h3>
+                <Badge v-if="selectedOrder.invoice_reissue_no" variant="secondary">{{ t('admin.orders.invoice.reissue') }}</Badge>
                 <span class="rounded-full border px-2 py-0.5 text-xs font-medium" :class="normalizeInvoiceType(selectedOrder.invoice_info?.invoice_type) === 'special' ? 'border-purple-300 bg-purple-50 text-purple-700' : 'border-blue-300 bg-blue-50 text-blue-700'">
                   {{ t(`admin.orders.invoice.types.${normalizeInvoiceType(selectedOrder.invoice_info?.invoice_type)}`) }}
                 </span>
@@ -1527,6 +1532,16 @@ onUnmounted(() => { detailSession++ })
                     {{ t('admin.orders.invoice.markPending') }}
                   </Button>
                 </template>
+              </div>
+            </div>
+            <div v-if="selectedOrder.invoice_reissue_no" class="grid gap-2 rounded-lg border border-blue-200/80 bg-background p-3 text-xs sm:grid-cols-2">
+              <div class="min-w-0">
+                <div class="text-muted-foreground">{{ t('admin.orders.invoice.reissueNo') }}</div>
+                <div class="mt-1 break-all font-mono">{{ selectedOrder.invoice_reissue_no }}</div>
+              </div>
+              <div>
+                <div class="text-muted-foreground">{{ t('admin.orders.invoice.reissueFee') }}</div>
+                <div class="mt-1 font-mono">{{ formatMoney(selectedOrder.invoice_reissue_fee_amount, selectedOrder.currency) }} ({{ selectedOrder.invoice_reissue_fee_rate_percent || 0 }}%)</div>
               </div>
             </div>
             <form

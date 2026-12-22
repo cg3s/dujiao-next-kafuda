@@ -122,6 +122,7 @@ const handleBatchDelete = async () => {
 }
 
 const siteCurrency = ref('CNY')
+const invoiceConfig = ref<{ enabled: boolean; normal: number; special: number; minimum: number }>()
 
 const formatPrice = (amount: number | string, currency: string) => {
   return formatMoney(amount, currency)
@@ -315,6 +316,16 @@ const fetchSiteCurrency = async () => {
     const data = response.data?.data as Record<string, unknown> | undefined
     const raw = String(data?.currency || 'CNY').trim().toUpperCase()
     siteCurrency.value = /^[A-Z]{3}$/.test(raw) ? raw : 'CNY'
+    const invoice = data?.invoice_config as Record<string, unknown> | undefined
+    if (invoice) {
+      const normal = Number(invoice.surcharge_rate_percent ?? 10)
+      invoiceConfig.value = {
+        enabled: invoice.enabled === true,
+        normal,
+        special: Number(invoice.special_surcharge_rate_percent ?? normal),
+        minimum: Number(invoice.min_amount ?? 0),
+      }
+    }
   } catch {
     siteCurrency.value = 'CNY'
   }
@@ -859,6 +870,7 @@ watch(
       :product-id="editingProductId"
       :categories="orderedCategories"
       :site-currency="siteCurrency"
+      :invoice-config="invoiceConfig"
       :supported-locales="['zh-CN', 'zh-TW', 'en-US']"
       @success="handleModalSuccess"
     />

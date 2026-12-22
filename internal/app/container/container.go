@@ -70,6 +70,7 @@ import (
 	notificationsmtp "github.com/dujiao-next/internal/modules/notification/infrastructure/smtp"
 	orderapp "github.com/dujiao-next/internal/modules/order/application"
 	orderrefund "github.com/dujiao-next/internal/modules/order/application/refund"
+	reissue "github.com/dujiao-next/internal/modules/order/application/reissue"
 	ordercontract "github.com/dujiao-next/internal/modules/order/contract"
 	orderriskapp "github.com/dujiao-next/internal/modules/orderrisk/application"
 	paymentapp "github.com/dujiao-next/internal/modules/payment/application"
@@ -189,6 +190,7 @@ type Container struct {
 	OrderRefundService            *orderrefund.Service
 	SelfRefunds                   *orderrefund.SelfService
 	OrderService                  *orderapp.OrderService
+	InvoiceReissues               *reissue.Service
 	FulfillmentService            *fulfillmentapp.Service
 	CouponAdminService            *couponapp.AdminService
 	PromotionAdminService         *promotionapp.AdminService

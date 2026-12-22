@@ -41,6 +41,7 @@ const props = defineProps<{
   productId: number | null
   categories: AdminCategory[]
   siteCurrency: string
+  invoiceConfig?: { enabled: boolean; normal: number; special: number; minimum: number }
   supportedLocales: string[]
 }>()
 
@@ -302,6 +303,9 @@ const form = reactive({
   category_id: null as number | null,
   payment_channel_ids: [] as number[],
   invoice_enabled: true,
+  invoice_reissue_enabled: false,
+  invoice_reissue_custom: false,
+  invoice_reissue_payment_channel_ids: [] as number[],
   chatgpt_billing_enabled: true,
   delivery_ui_module: '',
   affiliate_mode: 'disabled' as AffiliateMode,
@@ -387,6 +391,14 @@ const parsePaymentChannelIDs = (raw: string | number[] | null | undefined): numb
   }
   return []
 }
+
+const reissueChannels = computed(() => paymentChannels.value.filter(channel =>
+  channel.provider_type !== 'quefa' && channel.provider_type !== 'wallet'
+  && (!channel.payment_types?.length || channel.payment_types.includes('order'))))
+const selectedReissueChannels = computed(() => {
+  const ids = form.invoice_reissue_custom ? form.invoice_reissue_payment_channel_ids : form.payment_channel_ids
+  return reissueChannels.value.filter(channel => (!form.invoice_reissue_custom && !ids.length) || ids.includes(channel.id))
+})
 
 const togglePaymentChannel = (channelId: number) => {
   const idx = form.payment_channel_ids.indexOf(channelId)
@@ -815,6 +827,9 @@ const resetForm = () => {
     category_id: null,
     payment_channel_ids: [],
     invoice_enabled: true,
+    invoice_reissue_enabled: false,
+    invoice_reissue_custom: false,
+    invoice_reissue_payment_channel_ids: [],
     chatgpt_billing_enabled: true,
     delivery_ui_module: '',
     affiliate_mode: 'disabled',
@@ -846,6 +861,7 @@ const populateForm = (product: AdminProduct) => {
     }
   }
 
+  const reissueChannelIDs = parsePaymentChannelIDs(product.invoice_reissue_payment_channel_ids)
   Object.assign(form, {
     id: product.id,
     directSKUManualSort: product.direct_sku_manual_sort ?? false,
@@ -878,6 +894,9 @@ const populateForm = (product: AdminProduct) => {
     category_id: Number(product.category_id || 0) || null,
     payment_channel_ids: parsePaymentChannelIDs(product.payment_channel_ids),
     invoice_enabled: product.invoice_enabled ?? true,
+    invoice_reissue_enabled: product.invoice_reissue_enabled ?? false,
+    invoice_reissue_custom: reissueChannelIDs.length > 0,
+    invoice_reissue_payment_channel_ids: reissueChannelIDs,
     chatgpt_billing_enabled: product.chatgpt_billing_enabled ?? true,
     delivery_ui_module: gptDeliveryModules.find(module => module.id === product.delivery_ui_module)?.id ?? '',
     affiliate_mode: resolveAffiliateMode(product.affiliate_rate_percent),
@@ -1341,6 +1360,11 @@ const handleSubmit = async () => {
     if (!isProductCategorySelectable(normalizedCategoryID)) {
       throw new Error(getCategoryLeafTip())
     }
+    const reissueEnabled = form.invoice_enabled && form.invoice_reissue_enabled
+    const reissueIDs = form.invoice_reissue_custom ? selectedReissueChannels.value.map(channel => channel.id) : []
+    if (reissueEnabled && form.invoice_reissue_custom && !reissueIDs.length) {
+      throw new Error(t('admin.products.form.invoiceReissueRequired'))
+    }
 
     const markupValues = isDirect.value ? [activeDirectPercent.value, activeDirectMaxMarkup.value]
       : isQuefa.value ? [form.quefaPercent, form.quefaMaxMarkup] : []
@@ -1429,6 +1453,8 @@ const handleSubmit = async () => {
       skus: editingDirect && skuPayload.length === 0 ? undefined : skuPayload,
       payment_channel_ids: form.payment_channel_ids.length > 0 ? form.payment_channel_ids : [],
       invoice_enabled: form.invoice_enabled,
+      invoice_reissue_enabled: reissueEnabled,
+      invoice_reissue_payment_channel_ids: reissueEnabled ? reissueIDs : undefined,
       chatgpt_billing_enabled: isDirect.value || isQuefa.value ? form.chatgpt_billing_enabled : undefined,
       delivery_ui_module: isDirect.value || isQuefa.value ? form.delivery_ui_module : undefined,
       affiliate_rate_percent: resolveAffiliateRateForSubmit(),
@@ -2130,6 +2156,49 @@ watch(
               </p>
             </div>
             <Switch id="invoice_enabled" v-model="form.invoice_enabled" aria-describedby="invoice_enabled_tip" class="mt-0.5" />
+          </div>
+
+          <div v-if="form.invoice_enabled" class="col-span-1 space-y-3 rounded-xl border border-border bg-muted/20 p-4 md:col-span-2">
+            <div class="flex items-start justify-between gap-4">
+              <div>
+                <Label for="invoice_reissue_enabled">{{ t('admin.products.form.invoiceReissueEnabled') }}</Label>
+                <p id="invoice_reissue_tip" class="mt-1 text-xs leading-relaxed text-muted-foreground">{{ t('admin.products.form.invoiceReissueTip') }}</p>
+              </div>
+              <Switch id="invoice_reissue_enabled" v-model="form.invoice_reissue_enabled" aria-describedby="invoice_reissue_tip" class="mt-0.5 shrink-0" />
+            </div>
+            <fieldset v-if="form.invoice_reissue_enabled" class="space-y-2 text-xs">
+              <legend class="font-medium">{{ t('admin.products.form.invoiceReissuePayment') }}</legend>
+              <div class="grid gap-2 sm:grid-cols-2">
+                <label v-for="custom in [false, true]" :key="String(custom)"
+                  class="flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2"
+                  :class="form.invoice_reissue_custom === custom ? 'border-primary bg-primary/5' : 'border-border bg-background'">
+                  <input v-model="form.invoice_reissue_custom" type="radio" name="invoice-reissue-mode" :value="custom" class="accent-primary">
+                  {{ t(custom ? 'admin.products.form.invoiceReissueCustom' : 'admin.products.form.invoiceReissueInherit') }}
+                </label>
+              </div>
+              <div v-if="form.invoice_reissue_custom" class="flex flex-wrap gap-3 rounded-lg border bg-background p-3">
+                <label v-for="channel in reissueChannels" :key="channel.id" class="inline-flex cursor-pointer items-center gap-1.5">
+                  <input v-model="form.invoice_reissue_payment_channel_ids" type="checkbox" name="invoice-reissue-channel" :value="channel.id" class="accent-primary">
+                  {{ channel.name }}
+                </label>
+                <p v-if="!reissueChannels.length" class="text-muted-foreground">{{ t('admin.products.form.invoiceReissueEmpty') }}</p>
+              </div>
+              <p class="leading-relaxed text-muted-foreground">{{ t('admin.products.form.invoiceReissuePaymentTip') }}</p>
+              <div class="space-y-1.5 rounded-lg bg-muted px-3 py-2.5 leading-relaxed" aria-live="polite">
+                <p v-if="invoiceConfig && !invoiceConfig.enabled" class="text-amber-700 dark:text-amber-300">{{ t('admin.products.form.invoiceReissueSiteOff') }}</p>
+                <template v-else>
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="font-medium">{{ t('admin.products.form.invoiceReissuePreview') }}</span>
+                    <span v-for="channel in selectedReissueChannels" :key="channel.id" class="rounded-md border bg-background px-2 py-0.5">{{ channel.name }}</span>
+                    <span v-if="!selectedReissueChannels.length" class="text-muted-foreground">{{ t('admin.products.form.invoiceReissueUnavailable') }}</span>
+                  </div>
+                  <p v-if="invoiceConfig" class="text-muted-foreground">
+                    {{ t('admin.products.form.invoiceReissueRates', { normal: invoiceConfig.normal, special: invoiceConfig.special }) }}
+                    <span v-if="invoiceConfig.minimum > 0"> · {{ t('admin.settings.invoice.minAmount') }} {{ invoiceConfig.minimum }} {{ siteCurrency }}</span>
+                  </p>
+                </template>
+              </div>
+            </fieldset>
           </div>
 
           <div v-if="isDirect || isQuefa" class="col-span-1 md:col-span-2 flex items-start justify-between gap-4 rounded-xl border border-border bg-muted/20 p-4">

@@ -131,6 +131,9 @@ type GuestInvoiceTitleSearcher func(ctx context.Context, keyword string) ([]Invo
 
 // OrderListFilter 管理端订单列表过滤。
 type OrderListFilter struct {
+	CountOnly         bool
+	InvoiceActionable bool
+
 	Page           int
 	PageSize       int
 	UserID         uint
@@ -497,6 +500,9 @@ func (h *AdminHandler) AdminListOrders(c *gin.Context) {
 	sortOrder := strings.TrimSpace(c.Query("sort_order"))
 
 	orders, total, err := h.orders.ListOrdersForAdmin(OrderListFilter{
+		CountOnly:         c.Query("count_only") == "1",
+		InvoiceActionable: invoiceStatus == constants.OrderInvoiceStatusPending && c.Query("invoice_actionable") == "1",
+
 		Page:           page,
 		PageSize:       pageSize,
 		UserID:         userID,
@@ -519,6 +525,10 @@ func (h *AdminHandler) AdminListOrders(c *gin.Context) {
 	}
 
 	pagination := response.BuildPagination(page, pageSize, total)
+	if c.Query("count_only") == "1" {
+		response.SuccessWithPage(c, []any{}, pagination)
+		return
+	}
 	userMap := map[uint]userdomain.User{}
 	userIDs := make([]uint, 0, len(orders))
 	seen := map[uint]struct{}{}

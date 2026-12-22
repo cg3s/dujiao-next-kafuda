@@ -95,6 +95,7 @@
           </div>
         </section>
 
+        <OrderInvoicePanel :order="order" :admin-assist="adminAssist" class="mb-[18px]" @refresh="debouncedLoadOrder()" />
         <GroupOrderCard v-if="!adminAssist && !paymentSucceeded" :order="order" />
         <component :is="deliveryPanel"
           v-if="rechargePanel"
@@ -156,6 +157,7 @@ import OrderTicketAction from '@/components/ticket/OrderTicketAction.vue'
 import { useI18n } from 'vue-i18n'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import OrderInvoicePanel from '@/components/OrderInvoicePanel.vue'
 import OrderInvoiceDownload from '../../components/OrderInvoiceDownload.vue'
 import EmptyState from '../../components/EmptyState.vue'
 import BreadcrumbNav from '../../components/BreadcrumbNav.vue'

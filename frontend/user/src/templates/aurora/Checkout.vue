@@ -94,117 +94,7 @@
           </section>
 
           <!-- Invoice -->
-          <section v-if="invoiceEnabled" class="au-card p-5 space-y-3.5">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <label class="inline-flex items-center gap-2.5 cursor-pointer text-sm font-bold text-foreground">
-                <Checkbox :model-value="invoiceRequested" @update:model-value="invoiceRequested = Boolean($event)" />
-                <span>{{ t('invoice.checkoutToggle') }}</span>
-                <span class="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
-                  +{{ invoiceRatePercent }}%
-                </span>
-              </label>
-              <RouterLink to="/invoice" class="text-xs font-medium text-primary hover:underline">
-                {{ t('invoice.viewPolicyAndCalc') }} →
-              </RouterLink>
-            </div>
-            <p class="text-xs text-muted-foreground">{{ t('invoice.checkoutHint', { rate: invoiceRatePercent }) }}</p>
-            <div v-if="invoiceRequested" class="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2">
-              <div class="sm:col-span-2">
-                <label class="mb-1.5 block text-xs font-medium text-muted-foreground">{{ t('invoice.fields.type') }} *</label>
-                <div class="grid grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    class="flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left text-xs font-semibold transition-colors"
-                    :class="invoiceType === 'normal' ? 'border-primary bg-primary/10 text-primary' : 'border-border bg-background text-foreground hover:border-primary/40'"
-                    @click="invoiceType = 'normal'"
-                  >
-                    <span class="truncate">{{ t('invoice.types.normal') }}</span>
-                    <span class="shrink-0 font-mono text-[11px]">+{{ invoiceNormalRatePercent }}%</span>
-                  </button>
-                  <button
-                    type="button"
-                    class="flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left text-xs font-semibold transition-colors"
-                    :class="invoiceType === 'special' ? 'border-primary bg-primary/10 text-primary' : 'border-border bg-background text-foreground hover:border-primary/40'"
-                    @click="invoiceType = 'special'"
-                  >
-                    <span class="truncate">{{ t('invoice.types.special') }}</span>
-                    <span class="shrink-0 font-mono text-[11px]">+{{ invoiceSpecialRatePercent }}%</span>
-                  </button>
-                </div>
-              </div>
-              <div class="relative">
-                <label class="mb-1 block text-xs font-medium text-muted-foreground">{{ t('invoice.fields.title') }} *</label>
-                <Input
-                  v-model="invoiceTitle"
-                  autocomplete="off"
-                  :placeholder="t('invoice.fields.titlePlaceholder')"
-                  @input="handleInvoiceTitleInput"
-                  @focus="handleInvoiceTitleFocus"
-                  @blur="handleInvoiceTitleBlur"
-                  @keydown="handleInvoiceTitleKeydown"
-                />
-                <div
-                  v-if="invoiceTitleDropdownOpen && (invoiceTitleSuggestions.length > 0 || invoiceTitleSearching)"
-                  class="absolute left-0 right-0 top-full z-30 mt-1 max-h-60 overflow-y-auto rounded-xl border border-border bg-popover p-1 shadow-lg"
-                >
-                  <div v-if="invoiceTitleSearching && invoiceTitleSuggestions.length === 0" class="px-3 py-2 text-xs text-muted-foreground">
-                    {{ t('invoice.fields.searchingTitles') }}
-                  </div>
-                  <button
-                    v-for="(item, idx) in invoiceTitleSuggestions"
-                    :key="`${item.title}-${item.tax_no}-${idx}`"
-                    type="button"
-                    class="flex w-full flex-col gap-0.5 rounded-lg px-3 py-2 text-left transition-colors"
-                    :class="idx === invoiceTitleActiveIndex ? 'bg-accent text-accent-foreground' : 'hover:bg-accent/60'"
-                    @mousedown.prevent="selectInvoiceTitleSuggestion(item)"
-                  >
-                    <div class="flex items-center justify-between gap-2">
-                      <span class="truncate text-xs font-semibold text-foreground">{{ item.title }}</span>
-                      <span class="shrink-0 rounded bg-secondary px-1.5 py-0.5 text-[10px] text-muted-foreground">
-                        {{ item.source === 'external' ? t('invoice.fields.sourceExternal') : t('invoice.fields.sourceHistory') }}
-                      </span>
-                    </div>
-                    <span v-if="item.tax_no" class="font-mono text-[11px] text-muted-foreground">{{ item.tax_no }}</span>
-                  </button>
-                </div>
-              </div>
-              <div>
-                <label class="mb-1 block text-xs font-medium text-muted-foreground">
-                  {{ t('invoice.fields.taxNo') }}<span v-if="invoiceType === 'special'"> *</span>
-                </label>
-                <Input
-                  v-model="invoiceTaxNo"
-                  :placeholder="invoiceType === 'special' ? t('invoice.fields.taxNoRequiredPlaceholder') : t('invoice.fields.taxNoPlaceholder')"
-                />
-              </div>
-              <div>
-                <div class="mb-1 flex items-center justify-between gap-2">
-                  <label class="text-xs font-medium text-muted-foreground">{{ t('invoice.fields.email') }} *</label>
-                  <label
-                    v-if="canSyncInvoiceEmail"
-                    class="inline-flex items-center gap-1.5 cursor-pointer select-none text-[11px] font-medium text-primary"
-                  >
-                    <Checkbox
-                      :model-value="invoiceSyncEmail"
-                      @update:model-value="invoiceSyncEmail = Boolean($event)"
-                    />
-                    <span>{{ userAuthStore.isAuthenticated ? t('invoice.fields.syncAccountEmail') : t('invoice.fields.syncGuestEmail') }}</span>
-                  </label>
-                </div>
-                <Input
-                  v-model="invoiceEmail"
-                  type="email"
-                  :disabled="canSyncInvoiceEmail && invoiceSyncEmail"
-                  :placeholder="invoiceSyncEmail && !userAuthStore.isAuthenticated ? t('invoice.fields.syncGuestEmailPlaceholder') : t('invoice.fields.emailPlaceholder')"
-                />
-              </div>
-              <div>
-                <label class="mb-1 block text-xs font-medium text-muted-foreground">{{ t('invoice.fields.remark') }}</label>
-                <Input v-model="invoiceRemark" :placeholder="t('invoice.fields.remarkPlaceholder')" />
-              </div>
-            </div>
-          </section>
-
+          <InvoiceForm v-if="invoiceEnabled" :form="invoiceForm" :rate="invoiceRatePercent" class="au-card p-5" />
           <p v-else-if="showInvoiceSplitHint" class="au-card px-5 py-4 text-sm leading-relaxed text-muted-foreground">
             {{ t('invoice.splitOrderHint') }}
           </p>
@@ -393,6 +283,7 @@
 </template>
 
 <script setup lang="ts">
+import InvoiceForm from '@/components/checkout/InvoiceForm.vue'
 import GroupCheckout from '@/components/groupBuy/GroupCheckout.vue'
 import GroupOfferHint from '@/components/groupBuy/GroupOfferHint.vue'
 import { useI18n } from 'vue-i18n'
@@ -413,15 +304,12 @@ const { t } = useI18n()
 
 const {
   userAuthStore, getLocalizedText, formatPrice, getImageUrl,
+  invoiceForm, invoiceEnabled, showInvoiceSplitHint, invoiceRequested, invoiceRatePercent, previewInvoiceFee,
   cartItems, totalItems, cartItemKey, checkoutItemImage, itemSkuDisplay,
   itemStockExceeded, itemStockHint,
   checkoutItemCurrency, checkoutItemPriceParts, checkoutItemOriginalPriceParts, checkoutItemHasPriceDiscount,
   manualFormProducts, manualFormData, submitAttempted, getManualFieldLabel, getManualFieldPlaceholder, manualFieldError,
   couponCode, availablePersonalCoupons, selectPersonalCoupon, isResellerTenant,
-  invoiceEnabled, showInvoiceSplitHint, invoiceRequested, invoiceType, invoiceNormalRatePercent, invoiceSpecialRatePercent, invoiceTitle, invoiceTaxNo,
-  invoiceTitleSuggestions, invoiceTitleSearching, invoiceTitleDropdownOpen, invoiceTitleActiveIndex,
-  handleInvoiceTitleInput, handleInvoiceTitleFocus, handleInvoiceTitleBlur, handleInvoiceTitleKeydown, selectInvoiceTitleSuggestion,
-  invoiceEmail, invoiceSyncEmail, canSyncInvoiceEmail, invoiceRemark, invoiceRatePercent, previewInvoiceFee,
   checkoutMode, checkoutLoginTo, canGuestCheckout, isGuestCheckout, guestEmail, guestPassword,
   guestCaptchaEnabled, captchaProvider, guestCaptchaPayload, guestTurnstileToken, guestTurnstileSiteKey,
   guestImageCaptchaRef, guestTurnstileRef, handleGuestCaptchaConfigStale,

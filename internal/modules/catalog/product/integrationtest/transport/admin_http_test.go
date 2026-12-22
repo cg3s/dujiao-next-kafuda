@@ -40,6 +40,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
 	"github.com/shopspring/decimal"
+	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 )
 
@@ -548,6 +549,63 @@ func TestAdminProductListFiltersByActiveState(t *testing.T) {
 	if len(got) != 0 {
 		t.Fatalf("is_active=0 + non-matching search should be empty, got %+v", got)
 	}
+}
+
+func TestProductInvoiceReissuePaymentChannels(t *testing.T) {
+	h, db := setupAdminProductHandlerTest(t)
+	category := categorydomain.Category{Slug: "invoice-reissue", NameJSON: jsonmap.JSON{"zh-CN": "补开"}}
+	require.NoError(t, db.Create(&category).Error)
+	channels := []paymentdomain.PaymentChannel{
+		{Name: "normal", ProviderType: "official", ChannelType: "alipay", InteractionMode: "qr"},
+		{Name: "reissue", ProviderType: "official", ChannelType: "wechat", InteractionMode: "qr", PaymentTypes: []string{constants.PaymentTypeOrder}},
+		{Name: "recharge", ProviderType: "official", ChannelType: "wechat", InteractionMode: "qr", PaymentTypes: []string{constants.PaymentTypeWallet}},
+		{Name: "hosted", ProviderType: constants.PaymentProviderQuefa, ChannelType: "wechat", InteractionMode: "qr"},
+		{Name: "wallet", ProviderType: constants.PaymentProviderWallet, ChannelType: "wallet", InteractionMode: "balance"},
+	}
+	require.NoError(t, db.Create(&channels).Error)
+	router := gin.New()
+	producthttp.RegisterAdminRoutes(router.Group("/admin"), h)
+	request := func(method, path, fields string, valid bool) productdomain.Product {
+		t.Helper()
+		body := fmt.Sprintf(`{"category_id":%d,"slug":"supplement","title":{"zh-CN":"商品"},"price_amount":10,"purchase_type":"guest","fulfillment_type":"manual","payment_channel_ids":[%d]%s}`, category.ID, channels[0].ID, fields)
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		var result struct {
+			StatusCode int                   `json:"status_code"`
+			Data       productdomain.Product `json:"data"`
+		}
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &result))
+		if valid {
+			require.Zero(t, result.StatusCode, w.Body.String())
+			require.NotZero(t, result.Data.ID)
+		} else {
+			require.NotZero(t, result.StatusCode, w.Body.String())
+		}
+		return result.Data
+	}
+	product := request(http.MethodPost, "/admin/products", "", true)
+	require.False(t, product.AllowsInvoiceReissue())
+	path := fmt.Sprintf("/admin/products/%d", product.ID)
+	custom := func(id uint) string {
+		return fmt.Sprintf(`,"invoice_reissue_enabled":true,"invoice_reissue_payment_channel_ids":[%d]`, id)
+	}
+	request(http.MethodPut, path, custom(channels[1].ID), true)
+	// 保存旧版表单时保留独立渠道，禁用的渠道不可静默回退到其他渠道。
+	product = request(http.MethodPut, path, "", true)
+	require.True(t, product.AllowsInvoiceReissue())
+	require.Equal(t, []uint{channels[0].ID}, productdomain.DecodePaymentChannelIDs(product.PaymentChannelIDs))
+	require.Equal(t, []uint{channels[1].ID}, product.InvoiceReissueChannels())
+	for _, id := range []uint{channels[2].ID, channels[3].ID, channels[4].ID, 0, 99999} {
+		request(http.MethodPut, path, custom(id), false)
+	}
+	product = request(http.MethodGet, path, "", true)
+	require.Equal(t, []uint{channels[1].ID}, product.InvoiceReissueChannels())
+	product = request(http.MethodPut, path, `,"invoice_reissue_payment_channel_ids":[]`, true)
+	require.Equal(t, []uint{channels[0].ID}, product.InvoiceReissueChannels())
+	product = request(http.MethodPut, path, `,"invoice_enabled":false,"invoice_reissue_enabled":true`, true)
+	require.False(t, product.InvoiceReissueEnabled)
 }
 
 func TestProductInvoiceSwitchRoundTrip(t *testing.T) {

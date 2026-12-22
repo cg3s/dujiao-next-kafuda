@@ -7,6 +7,7 @@ var (
 	ErrNotFound                     = errors.New("not found")
 	ErrSlugExists                   = errors.New("slug exists")
 	ErrProductCategoryInvalid       = errors.New("product category invalid")
+	ErrReissueChannelInvalid        = errors.New("invalid invoice reissue payment channel")
 	ErrProductPriceInvalid          = errors.New("product price invalid")
 	ErrProductPurchaseInvalid       = errors.New("product purchase invalid")
 	ErrProductPurchaseLimitInvalid  = errors.New("product purchase limit invalid")

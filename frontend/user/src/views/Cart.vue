@@ -12,16 +12,18 @@
         <CheckoutSteps v-if="!viewing" plain current-step="cart" class="w-full sm:w-[26rem]" />
       </div>
 
+      <InvoiceCartItems />
+
       <!-- Empty State -->
       <EmptyState
-        v-if="cartItems.length === 0"
+        v-if="cartItems.length === 0 && !invoiceCart.drafts.length"
         icon="cart"
         :title="t('cart.empty')"
         :action-label="t('cart.emptyAction')"
         action-to="/products"
       />
 
-      <div v-else class="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:gap-6">
+      <div v-else-if="cartItems.length" class="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:gap-6">
         <div class="flex flex-col gap-3 lg:col-span-8">
           <article
             v-for="item in cartItems"
@@ -139,6 +141,8 @@
 </template>
 
 <script setup lang="ts">
+import InvoiceCartItems from '@/components/checkout/InvoiceCartItems.vue'
+import { useInvoiceCart } from '@/stores/invoiceCart'
 import { useI18n } from 'vue-i18n'
 import { Clock, Minus, Plus, Trash2, Zap } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
@@ -147,6 +151,7 @@ import SmartImage from '../components/SmartImage.vue'
 import CheckoutSteps from '../components/checkout/CheckoutSteps.vue'
 import { useCart } from '../composables/useCart'
 
+const invoiceCart = useInvoiceCart()
 const { t } = useI18n()
 
 const {

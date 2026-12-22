@@ -81,6 +81,7 @@ func AutoMigrate() error {
 		&auditlogdomain.AdminLoginLog{},
 		&emailverificationdomain.Code{},
 		&orderdomain.Order{},
+		&orderdomain.InvoiceReissue{},
 		&orderdomain.OrderItem{},
 		&orderdomain.OrderRefundRecord{},
 		&orderdomain.SelfRefund{},

@@ -50,6 +50,9 @@ export interface OrderDisplayData {
   online_paid_amount?: string
   refunded_amount?: string
   invoice_requested?: boolean
+  invoice_reissue_no?: string
+  invoice_reissue_fee_amount?: string
+  invoice_reissue_fee_rate_percent?: string
   chatgpt_billing_enabled?: boolean
   invoice_fee_rate_percent?: string
   invoice_fee_amount?: string

@@ -55,6 +55,9 @@ type Product struct {
 
 	ChatGPTBilling *bool `gorm:"column:chatgpt_billing_enabled;not null;default:true" json:"chatgpt_billing_enabled"`
 
+	InvoiceReissueEnabled           bool   `gorm:"not null;default:false" json:"invoice_reissue_enabled"`
+	InvoiceReissuePaymentChannelIDs string `gorm:"type:text" json:"invoice_reissue_payment_channel_ids"`
+
 	DeliveryUIModule string `gorm:"column:delivery_ui_module;type:varchar(48);not null;default:''" json:"delivery_ui_module"` // 空值跟随下单时的默认交付界面
 
 	// 关联
@@ -70,4 +73,16 @@ func (Product) TableName() string {
 // AllowsInvoice 只判断商品限制，未指定时沿用站点开票规则。
 func (p *Product) AllowsInvoice() bool {
 	return p != nil && (p.InvoiceEnabled == nil || *p.InvoiceEnabled)
+}
+
+func (p *Product) AllowsInvoiceReissue() bool {
+	return p.AllowsInvoice() && p.InvoiceReissueEnabled
+}
+
+// InvoiceReissueChannels 仅在未指定补开渠道时沿用商品支付方式。
+func (p *Product) InvoiceReissueChannels() []uint {
+	if p.InvoiceReissuePaymentChannelIDs == "" {
+		return DecodePaymentChannelIDs(p.PaymentChannelIDs)
+	}
+	return DecodePaymentChannelIDs(p.InvoiceReissuePaymentChannelIDs)
 }

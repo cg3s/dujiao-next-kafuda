@@ -248,6 +248,9 @@ type CreateProductRequest struct {
 	PaymentChannelIDs   []uint                       `json:"payment_channel_ids"`
 	InvoiceEnabled      *bool                        `json:"invoice_enabled"`
 	ChatGPTBilling      *bool                        `json:"chatgpt_billing_enabled"`
+
+	InvoiceReissueEnabled           *bool  `json:"invoice_reissue_enabled"`
+	InvoiceReissuePaymentChannelIDs []uint `json:"invoice_reissue_payment_channel_ids"`
 	// AffiliateRatePercent 为商品级返利比例：未携带表示保留现有比例，null 表示继承全站，0 表示不参与返利。
 	AffiliateRatePercent json.RawMessage `json:"affiliate_rate_percent"`
 	// IsAffiliateEnabled 是已废弃的旧开关，仅在未携带 affiliate_rate_percent 时生效：
@@ -408,6 +411,9 @@ func toCreateProductInput(req *CreateProductRequest) (productwrite.CreateProduct
 		AffiliateRatePercentSet: rate.set,
 		IsActive:                req.IsActive,
 		SortOrder:               req.SortOrder,
+
+		InvoiceReissueEnabled:           req.InvoiceReissueEnabled,
+		InvoiceReissuePaymentChannelIDs: req.InvoiceReissuePaymentChannelIDs,
 	}, nil
 }
 
@@ -427,6 +433,10 @@ func (h *AdminProductHandler) CreateProduct(c *gin.Context) {
 
 	product, err := h.writer.Create(input)
 	if err != nil {
+		if errors.Is(err, productcontract.ErrReissueChannelInvalid) {
+			ginutil.RespondError(c, response.CodeBadRequest, "error.payment_channel_invalid", nil)
+			return
+		}
 		if errors.Is(err, productcontract.ErrOrbitCardSalesLocked) {
 			ginutil.RespondError(c, response.CodeBadRequest, "error.orbitcard_sales_locked", nil)
 			return
@@ -512,6 +522,10 @@ func (h *AdminProductHandler) UpdateProduct(c *gin.Context) {
 
 	product, err := h.writer.Update(id, input)
 	if err != nil {
+		if errors.Is(err, productcontract.ErrReissueChannelInvalid) {
+			ginutil.RespondError(c, response.CodeBadRequest, "error.payment_channel_invalid", nil)
+			return
+		}
 		if errors.Is(err, productcontract.ErrOrbitCardSalesLocked) {
 			ginutil.RespondError(c, response.CodeBadRequest, "error.orbitcard_sales_locked", nil)
 			return

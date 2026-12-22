@@ -13,14 +13,16 @@
 
     <VaultCheckoutSteps v-if="!viewing" current="cart" />
 
+    <InvoiceCartItems />
+
     <!-- 空购物车 -->
-    <div v-if="cartItems.length === 0" class="my-8 flex flex-col items-center gap-3 rounded-xl border border-dashed py-16 text-center text-muted-foreground">
+    <div v-if="cartItems.length === 0 && !invoiceCart.drafts.length" class="my-8 flex flex-col items-center gap-3 rounded-xl border border-dashed py-16 text-center text-muted-foreground">
       <ShoppingCart class="h-10 w-10 opacity-60" />
       <p>{{ t('cart.empty') }}</p>
       <Button as-child class="mt-2 rounded-full" size="sm"><RouterLink to="/products">{{ t('cart.emptyAction') }}</RouterLink></Button>
     </div>
 
-    <div v-else class="grid items-start gap-7 lg:grid-cols-[minmax(0,1fr)_340px]">
+    <div v-else-if="cartItems.length" class="grid items-start gap-7 lg:grid-cols-[minmax(0,1fr)_340px]">
       <!-- 商品列表 -->
       <div class="grid min-w-0 gap-4">
         <article v-for="item in cartItems" :key="cartItemKey(item)" class="flex min-w-0 gap-4 rounded-xl border bg-card p-4">
@@ -97,6 +99,8 @@
 </template>
 
 <script setup lang="ts">
+import InvoiceCartItems from '@/components/checkout/InvoiceCartItems.vue'
+import { useInvoiceCart } from '@/stores/invoiceCart'
 import { useI18n } from 'vue-i18n'
 import { ArrowRight, ChevronRight, Minus, Package, Plus, ShoppingCart, Trash2 } from 'lucide-vue-next'
 import { Badge } from '@/components/ui/badge'
@@ -104,6 +108,7 @@ import { Button } from '@/components/ui/button'
 import VaultCheckoutSteps from './components/VaultCheckoutSteps.vue'
 import { useCart } from '../../composables/useCart'
 
+const invoiceCart = useInvoiceCart()
 const { t } = useI18n()
 
 const {

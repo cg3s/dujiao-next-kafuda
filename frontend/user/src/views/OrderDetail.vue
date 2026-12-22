@@ -63,7 +63,7 @@
         <GroupOrderCard v-if="paymentSucceeded" :order="order" />
         <OrderDetailOverview :key="order.order_no" :order="order" :downloading="fulfillmentDownloading"
           :invoice-downloading="invoiceDownloading" :admin-assist="adminAssist"
-          @download="handleDownloadFulfillment" @download-invoice="handleDownloadInvoice">
+          @download="handleDownloadFulfillment" @download-invoice="handleDownloadInvoice" @refresh-invoice="debouncedLoadOrder()">
           <template #actions>
             <OrderPaymentNotice v-if="paymentWindow" :payment="paymentWindow" />
             <Button v-if="standardPaymentActions" as-child size="sm" class="rounded-full bg-foreground font-semibold text-background hover:bg-foreground/85">

@@ -584,6 +584,9 @@ func (s *PaymentService) loadExpectedOrderClientIP(payment *paymentdomain.Paymen
 	if payment == nil {
 		return "", ErrPaymentNotFound
 	}
+	if payment.InvoiceReissueNo != "" {
+		return strings.TrimSpace(payment.InvoiceReissueIP), nil
+	}
 	if payment.OrderID > 0 {
 		if s.orderRepo == nil {
 			return "", orderapp.ErrOrderFetchFailed

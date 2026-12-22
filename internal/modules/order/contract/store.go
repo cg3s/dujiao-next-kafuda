@@ -23,6 +23,9 @@ import (
 // Store 是订单应用层所需的完整持久化端口。
 // 事务通过 WithinTransaction 暴露模块端口，不向应用层泄漏 ORM 连接。
 type Store interface {
+	InvoiceReissueByNo(requestNo string) (*orderdomain.InvoiceReissue, error)
+	ActiveInvoiceReissue(orderID uint) (*orderdomain.InvoiceReissue, error)
+	SaveInvoiceReissue(request *orderdomain.InvoiceReissue) error
 	ClaimGuestOrder(orderNo, email, password, targetEmail string, userID uint, scope TenantScope) error
 	ClaimVerifiedGuestOrders(email string, userID uint, scope TenantScope) (int, error)
 	Create(order *orderdomain.Order, items []orderdomain.OrderItem) error
@@ -79,6 +82,13 @@ type Store interface {
 	ListRefundRecordsAdmin(filter RefundRecordListFilter) ([]orderdomain.OrderRefundRecord, int64, error)
 
 	WithinTransaction(fn func(Transaction) error) error
+}
+
+// InvoiceReissuePayments runs inside the payment transaction, after the
+// gateway has validated the payment reference, amount and currency.
+type InvoiceReissuePayments interface {
+	Bind(tx Transaction, requestNo string, paymentID, channelID uint, amount money.Amount, currency string, expiresAt time.Time) error
+	Settle(tx Transaction, requestNo string, paymentID uint, status string, paidAt time.Time) (bool, error)
 }
 
 // ResellerOrderStore 是创建订单时写入分销快照所需的最小端口。

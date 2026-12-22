@@ -116,6 +116,7 @@ func registerStorefrontRoutes(
 	guestWrite.Use(middleware.RateLimitMiddleware(redisClient, guestWriteRule, middleware.KeyByIP))
 	{
 		ordertransport.RegisterGuestCreateRoute(guestWrite, orderCreateHandler)
+		ordertransport.RegisterInvoiceReissueRoutes(guestRead, guestWrite, c.InvoiceReissues, true)
 		ordertransport.RegisterGuestCreateAndPayRoute(guestWrite, orderCreateHandler)
 		guestDirectLimit := middleware.RateLimitRule{Prefix: loginRule.Prefix + ":direct:guest", WindowSeconds: 60, MaxRequests: 12}
 		ordertransport.RegisterGuestDirectAuthorizationRoute(guestWrite, guestOrderHandler,
@@ -204,6 +205,12 @@ func registerStorefrontRoutes(
 		userauthtransport.RegisterUser2FARoutes(user, user2FAHandler)
 		carttransport.RegisterUserRoutes(user, userCartHandler)
 		ordertransport.RegisterUserCreateRoute(user, orderCreateHandler)
+		reissueRead := middleware.RateLimitRule{Prefix: loginRule.Prefix + ":invoice-reissue:read", WindowSeconds: 60, MaxRequests: 40, MessageKey: "error.rate_limited"}
+		reissueWrite := middleware.RateLimitRule{Prefix: loginRule.Prefix + ":invoice-reissue:write", WindowSeconds: 60, MaxRequests: 8, MessageKey: "error.rate_limited"}
+		ordertransport.RegisterInvoiceReissueRoutes(
+			user.Group("", middleware.RateLimitMiddleware(redisClient, reissueRead, middleware.KeyByUserID)),
+			user.Group("", middleware.RateLimitMiddleware(redisClient, reissueWrite, middleware.KeyByUserID)),
+			c.InvoiceReissues, false)
 		ordertransport.RegisterUserCreateAndPayRoute(user, orderCreateHandler)
 		ordertransport.RegisterUserPreviewRoute(user, orderPreviewHandler)
 		ordertransport.RegisterUserPaymentChannelsRoute(user, userOrderHandler)

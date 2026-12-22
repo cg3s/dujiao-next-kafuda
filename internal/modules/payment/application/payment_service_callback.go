@@ -75,6 +75,9 @@ func (s *PaymentService) HandleCallback(input PaymentCallbackInput) (*paymentdom
 		log.Warnw("payment_callback_payment_not_found")
 		return nil, ErrPaymentNotFound
 	}
+	if payment.InvoiceReissueNo != "" {
+		return s.handleInvoiceReissueCallback(payment, status, input)
+	}
 	if payment.OrderID == 0 {
 		log.Infow("payment_callback_wallet_recharge_flow")
 		return s.handleWalletRechargeCallback(payment, status, input)

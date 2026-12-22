@@ -24,6 +24,7 @@ import (
 	localfilestore "github.com/dujiao-next/internal/modules/content/infrastructure/filestore/local"
 	contentgormstore "github.com/dujiao-next/internal/modules/content/infrastructure/gormstore"
 	dashboardapp "github.com/dujiao-next/internal/modules/dashboard/application"
+	reissue "github.com/dujiao-next/internal/modules/order/application/reissue"
 	shopbot "github.com/dujiao-next/internal/modules/shopbot/application"
 	shopbotapi "github.com/dujiao-next/internal/modules/shopbot/infrastructure/botapi"
 	shopbotstore "github.com/dujiao-next/internal/modules/shopbot/infrastructure/gormstore"
@@ -186,6 +187,8 @@ func (c *Container) initIntegrationServices() {
 	c.GroupBuy = groupbuywiring.New(gormdb.DB, c.Config.App.SecretKey, c.WalletService, c.AuthzService)
 	c.OrderService.SetGroupBuy(c.GroupBuy.Store)
 	c.PaymentService.SetGroupBuy(c.GroupBuy.Store)
+	c.InvoiceReissues = reissue.New(c.OrderService, c.OrderStore, c.ProductRepo, c.PaymentService)
+	c.PaymentService.SetInvoiceReissuePayments(c.InvoiceReissues)
 	c.AffiliateService.GroupBuyDecision = c.GroupBuy.Store.BlocksCommission
 	c.ProcurementOrderService = procurementapp.NewService(procurementapp.Options{
 		Repository:         c.ProcurementOrderRepo,

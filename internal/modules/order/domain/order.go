@@ -99,6 +99,10 @@ func (o Order) HasQuefaHosted() bool {
 
 // Order 订单表
 type Order struct {
+	InvoiceReissueNo             string       `gorm:"size:48;not null;default:''" json:"invoice_reissue_no,omitempty"`
+	InvoiceReissueFeeAmount      money.Amount `gorm:"type:decimal(20,2);not null;default:0" json:"invoice_reissue_fee_amount"`
+	InvoiceReissueFeeRatePercent money.Amount `gorm:"type:decimal(10,2);not null;default:0" json:"invoice_reissue_fee_rate_percent"`
+
 	GuestClaimedAt           *time.Time   `json:"-"` // 认领时间，原游客订单不追溯会员权益
 	GroupBuy                 bool         `gorm:"not null;default:false" json:"-"`
 	ChatGPTBilling           bool         `gorm:"-" json:"-"`                                                                       // 仅在买家查单时读取当前商品设置。
@@ -246,3 +250,35 @@ func MaskInvoiceInfo(raw jsonmap.JSON) jsonmap.JSON {
 	}
 	return out
 }
+
+const (
+	ReissuePending   = "pending_payment"
+	ReissueSubmitted = "submitted"
+	ReissueReview    = "review"
+	ReissueFailed    = "failed"
+	ReissueExpired   = "expired"
+)
+
+// InvoiceReissue is a separate collection for an existing sale. It must never
+// contribute to the original order's payable amount, stock or rewards.
+type InvoiceReissue struct {
+	ID          uint   `gorm:"primaryKey"`
+	RequestNo   string `gorm:"size:48;uniqueIndex;not null"`
+	OrderID     uint   `gorm:"not null;index:idx_invoice_reissue_order"`
+	UserID      uint
+	Status      string       `gorm:"size:24;not null;index:idx_invoice_reissue_order"`
+	InvoiceType string       `gorm:"size:16;not null"`
+	Info        jsonmap.JSON `gorm:"type:text" json:"-"`
+	Currency    string       `gorm:"size:16;not null"`
+	NetAmount   money.Amount `gorm:"type:decimal(20,2);not null"`
+	RatePercent money.Amount `gorm:"type:decimal(10,2);not null"`
+	FeeAmount   money.Amount `gorm:"type:decimal(20,2);not null"`
+	ChannelID   uint
+	PaymentID   uint
+	ExpiresAt   time.Time
+	PaidAt      *time.Time
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+func (InvoiceReissue) TableName() string { return "order_invoice_reissues" }

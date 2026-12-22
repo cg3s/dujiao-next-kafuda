@@ -165,19 +165,7 @@
     </div>
   </section>
 
-  <section v-if="order.invoice_requested" class="theme-float flex flex-wrap items-center justify-between gap-3 rounded-[22px] bg-card p-5 md:p-6">
-    <div class="min-w-0 space-y-1 text-sm">
-      <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <Badge variant="neutral" size="sm">{{ t(`invoice.types.${order.invoice_info?.invoice_type === 'special' ? 'special' : 'normal'}`) }}</Badge>
-        <span>{{ t('invoice.surchargeLabel', { rate: order.invoice_fee_rate_percent || 0 }) }}</span>
-        <span class="font-semibold tabular-nums">{{ formatMoney(order.invoice_fee_amount, order.currency) }}</span>
-        <Badge variant="neutral" size="sm">{{ t(`invoice.status.${order.invoice_status || 'pending'}`) }}</Badge>
-      </div>
-      <div v-if="order.invoice_info?.title" class="break-words text-xs text-muted-foreground">
-        {{ order.invoice_info.title }} <span v-if="order.invoice_info.email">({{ order.invoice_info.email }})</span>
-      </div>
-    </div>
-  </section>
+  <OrderInvoicePanel :order="order" :admin-assist="adminAssist" :guest="guest" @refresh="emit('refreshInvoice')" />
 </template>
 
 <script setup lang="ts">
@@ -187,6 +175,7 @@ import { useI18n } from 'vue-i18n'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import ResellerCopyButton from './reseller-console/ResellerCopyButton.vue'
+import OrderInvoicePanel from './OrderInvoicePanel.vue'
 import OrderInvoiceDownload from './OrderInvoiceDownload.vue'
 import OrderItemTitle from './OrderItemTitle.vue'
 import SmartImage from './SmartImage.vue'
@@ -198,10 +187,12 @@ const props = defineProps<{
   downloading: boolean
   invoiceDownloading: boolean
   adminAssist?: boolean
+  guest?: boolean
 }>()
 const emit = defineEmits<{
   download: [orderNo: string]
   downloadInvoice: []
+  refreshInvoice: []
 }>()
 const { t, locale } = useI18n()
 const {

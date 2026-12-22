@@ -246,6 +246,7 @@ func (r *Store) ListAdmin(filter paymentcontract.ListFilter) ([]paymentdomain.Pa
 		query = query.Select(
 			"payments.id",
 			"payments.order_id",
+			"payments.invoice_reissue_no",
 			"payments.channel_id",
 			"payments.provider_type",
 			"payments.channel_type",

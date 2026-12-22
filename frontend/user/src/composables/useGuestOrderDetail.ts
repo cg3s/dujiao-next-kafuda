@@ -267,6 +267,7 @@ export function useGuestOrderDetail() {
     viewState,
     paymentWindow,
     standardPaymentActions,
+    debouncedLoadOrder,
     handleAuthSubmit,
     clearAuth,
     fulfillmentDownloading,

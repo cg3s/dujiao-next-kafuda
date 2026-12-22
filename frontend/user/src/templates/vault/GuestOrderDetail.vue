@@ -59,6 +59,7 @@
         <OrderRefundAction :guest-auth="auth" :key="'refund-' + order.order_no" :order="order" />
       </div>
 
+      <OrderInvoicePanel :order="order" guest class="mb-[18px]" @refresh="debouncedLoadOrder()" />
       <component :is="deliveryPanel"
         v-if="rechargePanel"
         :key="rechargePanel.mode + '-' + rechargePanel.orderNo"
@@ -94,6 +95,7 @@ import { useI18n } from 'vue-i18n'
 import { AlertCircle } from 'lucide-vue-next'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import OrderInvoicePanel from '@/components/OrderInvoicePanel.vue'
 import OrderInvoiceDownload from '../../components/OrderInvoiceDownload.vue'
 import { Input } from '@/components/ui/input'
 import VaultOrderBody from './components/VaultOrderBody.vue'
@@ -104,7 +106,7 @@ const ticketAction = useTemplateRef<InstanceType<typeof OrderTicketAction>>('tic
 
 const {
   paymentWindow, standardPaymentActions,
-  invoiceDownloading, handleDownloadInvoice,
+  invoiceDownloading, handleDownloadInvoice, debouncedLoadOrder,
   order, rechargePanel, deliveryPanel, panelTier, chatGPTBilling,
   authError, auth, viewState, handleAuthSubmit, clearAuth,
   fulfillmentDownloading, handleDownloadFulfillment,

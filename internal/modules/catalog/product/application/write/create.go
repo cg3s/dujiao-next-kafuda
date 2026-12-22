@@ -157,7 +157,11 @@ func (s *WriteService) Create(input CreateProductInput) (*productdomain.Product,
 		stockDisplayMode = constants.ProductStockDisplayHidden
 		manualStockTotal = 0
 	}
-	paymentChannelIDs, err := s.filterAvailablePaymentChannelIDs(input.PaymentChannelIDs)
+	paymentChannelIDs, err := s.filterAvailablePaymentChannelIDs(input.PaymentChannelIDs, false)
+	if err != nil {
+		return nil, err
+	}
+	reissueChannels, err := s.filterAvailablePaymentChannelIDs(input.InvoiceReissuePaymentChannelIDs, true)
 	if err != nil {
 		return nil, err
 	}
@@ -193,6 +197,8 @@ func (s *WriteService) Create(input CreateProductInput) (*productdomain.Product,
 		IsActive:             isActive && (!isPlanDirect || priceAmount.IsPositive()),
 		SortOrder:            input.SortOrder,
 	}
+	product.InvoiceReissueEnabled = product.AllowsInvoice() && input.InvoiceReissueEnabled != nil && *input.InvoiceReissueEnabled
+	product.InvoiceReissuePaymentChannelIDs = productdomain.EncodePaymentChannelIDs(reissueChannels)
 	if isDirect {
 		product.KafudaPricing = input.KafudaPricing
 	}

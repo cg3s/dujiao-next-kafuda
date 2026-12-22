@@ -638,7 +638,7 @@ func normalizeGuestEmail(raw string) (string, error) {
 	return normalized, nil
 }
 
-func (s *OrderService) resolveExpireMinutes() int {
+func (s *OrderService) PaymentExpireMinutes() int {
 	return ResolvePaymentExpireMinutes(s.settingService, s.expireMinutes)
 }
 

@@ -15,6 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import TableSkeleton from '@/components/TableSkeleton.vue'
 import ListPagination from '@/components/ListPagination.vue'
 import { useListRefresh, type ListFetchOptions } from '@/composables/useListRefresh'
+import { pendingInvoiceQuery, useInvoiceUpdates } from '@/composables/usePendingInvoices'
 import { copyText } from '@/utils/clipboard'
 import {
   orderStatusClass,
@@ -42,7 +43,7 @@ const pagination = ref({
   total: 0,
   total_page: 1,
 })
-const filters = reactive({
+const initialFilters = {
   orderNo: '',
   guestEmail: '',
   createdFrom: '',
@@ -56,7 +57,8 @@ const filters = reactive({
   sortBy: '',
   sortOrder: '',
   directReview: false,
-})
+}
+const filters = reactive({ ...initialFilters })
 
 const handleCopyOrderNo = async (orderNo: string) => {
   try { await copyText(orderNo) } catch {}
@@ -138,7 +140,9 @@ const fetchOrders = async (page = 1, options: ListFetchOptions = {}): Promise<vo
       page,
       page_size: pagination.value.page_size,
       status: normalizeFilterValue(filters.status) || undefined,
-      invoice_status: normalizeFilterValue(filters.invoiceStatus) || undefined,
+      ...(filters.invoiceStatus === 'actionable'
+        ? pendingInvoiceQuery
+        : { invoice_status: normalizeFilterValue(filters.invoiceStatus) || undefined }),
       direct_review: filters.directReview ? 'true' : undefined,
       user_id: filters.userId || undefined,
       user_keyword: filters.userKeyword || undefined,
@@ -274,11 +278,20 @@ const statusLabel = (status: string) => orderStatusLabel(t, status)
 
 const statusClass = (status: string) => orderStatusClass(status)
 
-onMounted(() => {
-  const initialUserId = toQueryText(route.query.user_id)
-  filters.userId = initialUserId
+function applyRouteFilters() {
+  const invoice = toQueryText(route.query.invoice_status)
+  if (invoice === 'pending' && route.query.invoice_actionable === '1') {
+    Object.assign(filters, initialFilters, { invoiceStatus: 'actionable' })
+  } else {
+    filters.invoiceStatus = invoice === 'pending' || invoice === 'issued' ? invoice : ''
+  }
+  filters.userId = toQueryText(route.query.user_id)
+  fetchOrders(1)
+}
+useInvoiceUpdates().on(event => { if (event === 'open') applyRouteFilters() })
 
-  fetchOrders()
+onMounted(() => {
+  applyRouteFilters()
 
   const orderId = Number(route.query.order_id)
   if (Number.isFinite(orderId) && orderId > 0) {
@@ -297,11 +310,8 @@ watch(
 )
 
 watch(
-  () => route.query.user_id,
-  (value) => {
-    filters.userId = toQueryText(value)
-    fetchOrders(1)
-  }
+  [() => route.query.user_id, () => route.query.invoice_status, () => route.query.invoice_actionable],
+  applyRouteFilters
 )
 </script>
 
@@ -387,6 +397,7 @@ watch(
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="__all__">{{ t('admin.orders.filterInvoiceAll') }}</SelectItem>
+              <SelectItem value="actionable">{{ t('admin.orders.invoice.actionable') }}</SelectItem>
               <SelectItem value="pending">{{ t('admin.orders.filterInvoicePending') }}</SelectItem>
               <SelectItem value="issued">{{ t('admin.orders.invoice.status.issued') }}</SelectItem>
             </SelectContent>
@@ -491,6 +502,9 @@ watch(
                 {{ !order.invoice_status || order.invoice_status === 'pending'
                   ? t('admin.orders.filterInvoicePending')
                   : t(`admin.orders.invoice.status.${order.invoice_status}`) }}
+              </div>
+              <div v-if="order.invoice_reissue_no" class="mt-1 text-xs font-medium text-blue-700 dark:text-blue-300">
+                {{ t('admin.orders.invoice.reissue') }} · {{ formatMoney(order.invoice_reissue_fee_amount, order.currency) }}
               </div>
             </TableCell>
             <TableCell data-order-source class="hidden px-4 py-3 text-xs xl:table-cell">

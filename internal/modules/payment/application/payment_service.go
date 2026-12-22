@@ -49,6 +49,7 @@ var (
 
 // PaymentService 支付服务
 type PaymentService struct {
+	invoiceReissues         ordercontract.InvoiceReissuePayments
 	groupBuy                groupbuy.Checkout
 	orderRepo               ordercontract.Store
 	productRepo             productcontract.Repository

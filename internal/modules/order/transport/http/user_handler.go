@@ -19,6 +19,7 @@ import (
 	"github.com/dujiao-next/internal/logger"
 	groupbuy "github.com/dujiao-next/internal/modules/groupbuy/contract"
 	orderapp "github.com/dujiao-next/internal/modules/order/application"
+	"github.com/dujiao-next/internal/modules/order/application/reissue"
 	orderpresenter "github.com/dujiao-next/internal/modules/order/transport/presenter"
 	quefacontract "github.com/dujiao-next/internal/modules/quefa/contract"
 	reseller "github.com/dujiao-next/internal/modules/reseller/contract"
@@ -1007,4 +1008,95 @@ func collectFulfillmentPayload(order *orderdomain.Order) string {
 		}
 	}
 	return strings.Join(parts, "\n")
+}
+
+func RegisterInvoiceReissueRoutes(read, write gin.IRoutes, service *reissue.Service, guest bool) {
+	const path = "/orders/:order_no/invoice-reissue"
+	read.POST(path+"/preview", invoiceReissueHandler(service, guest, "preview"))
+	read.POST(path+"/status", invoiceReissueHandler(service, guest, "status"))
+	write.POST(path, invoiceReissueHandler(service, guest, "submit"))
+}
+
+func invoiceReissueHandler(service *reissue.Service, guest bool, action string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.Header("Cache-Control", "private, no-store")
+		tenant := tenantFromRequest(c)
+		if c.GetBool("storefront_session") || !tenant.IsMain || tenant.ResellerID != nil || tenant.Unavailable {
+			ginutil.RespondError(c, response.CodeForbidden, "error.forbidden", nil)
+			return
+		}
+		b := reissue.InvoiceBuyer{OrderNo: strings.TrimSpace(c.Param("order_no")), IP: c.ClientIP(), Scheme: ginutil.RequestScheme(c)}
+		var ok bool
+		if guest {
+			b.Email, b.Password, ok = ginutil.GetGuestCredentials(c)
+			if !ok {
+				ginutil.RespondError(c, response.CodeNotFound, "error.guest_order_not_found", nil)
+				return
+			}
+		} else {
+			b.UserID, ok = ginutil.GetUserID(c)
+			if !ok {
+				return
+			}
+		}
+		decoder := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, 8192))
+		decoder.DisallowUnknownFields()
+		bind := func(target any) bool {
+			return service != nil && b.OrderNo != "" && len(b.OrderNo) <= 64 && c.ContentType() == gin.MIMEJSON && decoder.Decode(target) == nil && decoder.Decode(new(any)) == io.EOF
+		}
+		var v reissue.ReissueView
+		var err error
+		ctx := c.Request.Context()
+		switch action {
+		case "preview":
+			var input struct {
+				Kind string `json:"invoice_type"`
+			}
+			if !bind(&input) {
+				ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", nil)
+				return
+			}
+			v, err = service.Preview(ctx, b, input.Kind)
+		case "status":
+			var input struct {
+				No string `json:"request_no"`
+			}
+			if !bind(&input) || input.No == "" || len(input.No) > 48 {
+				ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", nil)
+				return
+			}
+			v, err = service.Status(ctx, b, input.No)
+		case "submit":
+			var input reissue.ReissueSubmission
+			if !bind(&input) {
+				ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", nil)
+				return
+			}
+			v, err = service.Submit(ctx, b, input)
+		}
+		switch {
+		case err == nil:
+			response.Success(c, v)
+		case errors.Is(err, orderapp.ErrOrderNotFound):
+			key := "error.order_not_found"
+			if guest {
+				key = "error.guest_order_not_found"
+			}
+			ginutil.RespondError(c, response.CodeNotFound, key, nil)
+		case errors.Is(err, reissue.ErrReissueChanged):
+			ginutil.RespondError(c, response.CodeBadRequest, "error.invoice_reissue_changed", nil)
+		case errors.Is(err, reissue.ErrReissueUnavailable):
+			ginutil.RespondError(c, response.CodeBadRequest, "error.invoice_reissue_unavailable", nil)
+		case errors.Is(err, orderapp.ErrInvoiceInfoInvalid):
+			ginutil.RespondError(c, response.CodeBadRequest, "error.invoice_info_invalid", nil)
+		case errors.Is(err, orderapp.ErrInvoiceDisabled):
+			ginutil.RespondError(c, response.CodeBadRequest, "error.invoice_disabled", nil)
+		case errors.Is(err, orderapp.ErrInvoiceMinAmountNotMet):
+			ginutil.RespondError(c, response.CodeBadRequest, "error.invoice_min_amount_not_met", nil)
+		case errors.Is(err, reissue.ErrReissuePayment):
+			ginutil.RespondError(c, response.CodeBadRequest, "error.invoice_reissue_payment", nil)
+		default:
+			ginutil.RespondError(c, response.CodeInternal, "error.order_update_failed", nil)
+		}
+	}
 }

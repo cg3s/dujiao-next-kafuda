@@ -618,6 +618,29 @@ it.each([
   await vi.waitFor(() => expect(onRefresh).toHaveBeenCalledOnce())
 })
 
+it('presents the reissue payment separately without showing the original zero surcharge', async () => {
+  const order: AdminOrder = {
+    ...orderFixture(104, 'completed'),
+    direct_recharge: undefined,
+    invoice_requested: true,
+    invoice_status: 'pending',
+    invoice_fee_amount: '0.00',
+    invoice_reissue_no: 'IR-TEST-104',
+    invoice_reissue_fee_amount: '0.60',
+    invoice_reissue_fee_rate_percent: '6.00',
+    invoice_info: { title: 'Acme', email: 'finance@example.test' },
+  }
+  api.getOrder.mockResolvedValueOnce(response(order))
+  const { context } = mountDialog()
+  context.order = order
+  context.open = true
+  await vi.waitFor(() => expect(host.textContent).toContain('IR-TEST-104'))
+  expect(host.textContent).toContain('0.60 USD (6.00%)')
+  expect(host.textContent).toContain('admin.orders.invoice.reissue')
+  expect(host.textContent).not.toContain('admin.orders.invoice.surcharge')
+  expect(host.querySelector('[data-testid="invoice-upload-btn"]')).not.toBeNull()
+})
+
 it('uploads invoice file, updates order state, shows email failure warning, and supports resend', async () => {
   const baseOrder: AdminOrder = {
     ...orderFixture(105, 'paid', 'waiting_session', false),

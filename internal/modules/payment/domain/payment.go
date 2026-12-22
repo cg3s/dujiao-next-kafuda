@@ -69,6 +69,8 @@ func ExtractPayerIPCheck(payload jsonmap.JSON) *PayerIPCheckSummary {
 type Payment struct {
 	ID                    uint                 `gorm:"primarykey" json:"id"`                                             // 主键
 	OrderID               uint                 `gorm:"index;not null" json:"order_id"`                                   // 订单ID
+	InvoiceReissueNo      string               `gorm:"size:64" json:"invoice_reissue_no,omitempty"`                      // 独立补开申请号，不能并入原订单收款
+	InvoiceReissueIP      string               `gorm:"size:64" json:"-"`                                                 // 补开支付发起 IP
 	ChannelID             uint                 `gorm:"index;not null" json:"channel_id"`                                 // 支付渠道ID
 	ProviderType          string               `gorm:"not null" json:"provider_type"`                                    // 提供方类型（official/epay）
 	ChannelType           string               `gorm:"not null" json:"channel_type"`                                     // 渠道类型（wechat/alipay/qqpay/paypal）

@@ -9,7 +9,8 @@ const hasPermission = vi.hoisted(() => vi.fn((_key: string) => false))
 vi.mock('@/api/admin', () => ({ adminAPI: { getOrders } }))
 vi.mock('@/api/client', () => ({ api }))
 vi.mock('@/stores/auth', () => ({ useAdminAuthStore: () => ({ hasPermission }) }))
-vi.mock('vue-router', () => ({ useRoute: () => ({ query: {} }) }))
+const route = vi.hoisted(() => ({ query: {} as Record<string, string> }))
+vi.mock('vue-router', () => ({ useRoute: () => route }))
 vi.mock('@/utils/notify', () => ({ notifySuccess: vi.fn() }))
 vi.mock('./components/OrderDetailDialog.vue', () => ({ default: { render: () => null } }))
 vi.mock('./components/OrderFulfillmentModal.vue', () => ({ default: { render: () => null } }))
@@ -155,6 +156,29 @@ it('shows a text-only order source and keeps exact domain searches across pages'
     vi.useRealTimers()
     app.unmount()
     host.remove()
+  }
+})
+
+it('opens the paid pending invoice queue and labels the separate reissue fee', async () => {
+  route.query = { invoice_status: 'pending', invoice_actionable: '1' }
+  getOrders.mockResolvedValueOnce({ data: { data: [{
+    id: 23, order_no: 'ORDER-23', status: 'completed', invoice_requested: true, total_amount: '662.00',
+    invoice_reissue_no: 'IR-23', invoice_reissue_fee_amount: '39.72', currency: 'CNY', invoice_status: 'pending',
+  }] } })
+  const host = document.createElement('div')
+  document.body.append(host)
+  const app = createApp(Orders).use(i18n)
+  try {
+    app.mount(host)
+    await flush()
+    expect(getOrders.mock.lastCall?.[0]).toMatchObject({ invoice_status: 'pending', invoice_actionable: '1', page: 1 })
+    expect(host.textContent).toContain('已支付待开票')
+    expect(host.textContent).toContain('订单补开 · 39.72 CNY')
+    expect(host.textContent).toContain('662.00 CNY')
+  } finally {
+    app.unmount()
+    host.remove()
+    route.query = {}
   }
 })
 

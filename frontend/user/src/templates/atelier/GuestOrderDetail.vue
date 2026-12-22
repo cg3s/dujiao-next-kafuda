@@ -78,6 +78,7 @@
           </div>
         </section>
 
+        <OrderInvoicePanel :order="order" guest class="mb-[18px]" @refresh="debouncedLoadOrder()" />
         <component :is="deliveryPanel"
           v-if="rechargePanel"
           :key="rechargePanel.mode + '-' + rechargePanel.orderNo"
@@ -139,6 +140,7 @@ import { ChevronLeft } from 'lucide-vue-next'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import OrderInvoicePanel from '@/components/OrderInvoicePanel.vue'
 import OrderInvoiceDownload from '../../components/OrderInvoiceDownload.vue'
 import { Input } from '@/components/ui/input'
 import AtelierOrderBody from './components/AtelierOrderBody.vue'
@@ -150,7 +152,7 @@ const ticketAction = useTemplateRef<InstanceType<typeof OrderTicketAction>>('tic
 
 const {
   paymentWindow, standardPaymentActions,
-  invoiceDownloading, handleDownloadInvoice,
+  invoiceDownloading, handleDownloadInvoice, debouncedLoadOrder,
   rechargePanel, deliveryPanel, panelTier, chatGPTBilling,
   order, authError, auth, viewState, handleAuthSubmit, clearAuth,
   fulfillmentDownloading, handleDownloadFulfillment,
