@@ -20,7 +20,7 @@
         class="inline-flex min-h-11 items-center justify-center gap-2 rounded-full font-semibold"
         :class="canOpen && !readOnly ? 'bg-indigo-600 px-5 text-white hover:bg-indigo-700 max-sm:w-full' : 'text-[13px] hover:underline'"
         @click="expanded = !expanded">
-        {{ t(canOpen && !readOnly ? 'groupBuy.invite' : 'groupBuy.rules') }}
+        {{ ctaLabel }}
         <ChevronDown class="size-4 motion-safe:transition-transform" :class="{ 'rotate-180': expanded }" aria-hidden="true" />
       </button>
     </div>
@@ -43,7 +43,7 @@ import { useI18n } from 'vue-i18n'
 import { type Eligibility, groupBuyAPI } from '@/api/groupBuy'
 import { useAppStore } from '@/stores/app'
 import { useUserAuthStore } from '@/stores/userAuth'
-import { groupKey } from '@/utils/groupBuy'
+import { groupKey, maxReward, rewardTiers } from '@/utils/groupBuy'
 import { isMemberView } from '@/utils/memberView'
 import { useGroupEvents } from '@/composables/useGroupEvents'
 import { useGroupTime } from '@/composables/useGroupTime'
@@ -68,6 +68,15 @@ const { now, deadline } = useGroupTime()
 const awaitingDelivery = computed(() => ['paid', 'fulfilling'].includes(props.order.status))
 const canOpen = computed(() => result.value?.eligible && ['completed', 'delivered'].includes(props.order.status)
   && (!result.value.expires_at || Date.parse(result.value.expires_at) > now.value))
+const ctaLabel = computed(() => {
+  if (!canOpen.value || readOnly) return t('groupBuy.rules')
+  const offer = result.value?.offer
+  if (!offer) return t('groupBuy.invite')
+  const amount = maxReward(offer, 'leader')
+  return rewardTiers(offer).length > 1
+    ? t('groupBuy.beLeaderUpTo', { amount })
+    : t('groupBuy.beLeader', { amount })
+})
 const inviteVisible = useElementVisibility(useTemplateRef<HTMLButtonElement>('invite'))
 const visibility = useDocumentVisibility()
 const record = useGroupEvents()
