@@ -165,7 +165,10 @@
         </span>
       </div>
 
-      <div class="mt-auto space-y-2">
+      <div
+        class="mt-auto space-y-2"
+        :class="hasBottomSelfCheck ? '' : 'border-t border-border/60 pt-5 sm:pt-7'"
+      >
         <RouterLink
           v-if="promotion"
           :to="promotion.to"
@@ -431,6 +434,13 @@ const totalOriginalDisplay = computed(() => {
 })
 
 const showAddToCart = computed(() => !props.requiresLogin)
+
+const hasBottomSelfCheck = computed(() =>
+  (props.isHostedRecharge || props.isDirect) &&
+  props.directSkuSpecs.length > 0 &&
+  (props.product?.self_check_config?.enabled ?? true) &&
+  props.product?.self_check_config?.entry_position === 'bottom_actions',
+)
 
 const wholesaleHints = computed(() => props.wholesaleHints || [])
 

@@ -243,7 +243,7 @@ const choiceGroups = computed(() => [
       </fieldset>
     </template>
 
-    <div v-if="canShowSelfCheck && selfCheckSettings.entryPosition === 'bottom_actions'" class="mt-auto pt-0.5">
+    <div v-if="canShowSelfCheck && selfCheckSettings.entryPosition === 'bottom_actions'" class="mt-auto border-t border-border/60 pt-5 sm:pt-7">
       <button
         type="button"
         class="group flex w-full items-center justify-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-700 transition-colors hover:border-emerald-500 hover:bg-emerald-500/15 dark:text-emerald-300"

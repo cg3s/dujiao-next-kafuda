@@ -72,8 +72,7 @@
       <!-- Initial Loading Skeleton (prevents silver-card / login-CTA hydration flash) -->
       <div
         v-if="showStageSkeleton"
-        class="order-4 grid grid-cols-1"
-        :class="isHomeRoute ? 'sp-home-showcase' : 'items-center gap-8 lg:grid-cols-[minmax(0,1fr)_430px] lg:gap-16 xl:gap-24'"
+        class="sp-home-showcase order-4 grid grid-cols-1"
         aria-hidden="true"
       >
         <div class="flex flex-col items-center justify-center py-4 lg:py-8">
@@ -104,10 +103,7 @@
       />
 
       <div v-else class="order-4 space-y-12">
-        <div
-          class="grid grid-cols-1"
-          :class="isHomeRoute ? 'sp-home-showcase' : 'items-center gap-3 sm:gap-6 lg:grid-cols-[minmax(0,1fr)_430px] lg:gap-16 xl:gap-24'"
-        >
+        <div class="sp-home-showcase grid grid-cols-1">
           <SpotlightStage
             :stage-key="activeStageKey"
             :product-title="activeTitle"
