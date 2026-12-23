@@ -2,7 +2,21 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { createServer } from 'vite'
-import { maxTags, reviewDraft, reviewGroups, reviewTags, reviewTextError, selectRating, tagsForRating, toggleTag } from '../src/utils/reviews.ts'
+import {
+  AI_WEIGHT_MIN_CHARS,
+  maxTags,
+  resolveReviewPointsIncentive,
+  reviewDraft,
+  reviewGroups,
+  reviewQualifiesForAiWeight,
+  reviewQualifiesForPoints,
+  reviewRemainingAiChars,
+  reviewTags,
+  reviewTextError,
+  selectRating,
+  tagsForRating,
+  toggleTag,
+} from '../src/utils/reviews.ts'
 
 const item = { product_id: 41, title: { 'zh-CN': '测试商品' }, sku_label: 'Plus', can_review: true }
 
@@ -35,6 +49,44 @@ test('comments may be empty, respect configurable Unicode length and block commo
     '{"accessToken":"example"}', '验证码 123456', '<script>']) {
     assert.equal(reviewTextError(text, 200), 'sensitive')
   }
+})
+
+test('review points incentive and AI weighting helpers enforce publication and character thresholds', () => {
+  assert.equal(resolveReviewPointsIncentive(undefined, 'zh-CN'), null)
+  assert.equal(resolveReviewPointsIncentive({
+    enabled: true,
+    registration_enabled: false,
+    registration_points: 0,
+    earning_rules: { review: { enabled: false, unit: 1, points: 50 } },
+    campaigns: [],
+  }, 'zh-CN'), null)
+
+  const incentive = resolveReviewPointsIncentive({
+    enabled: true,
+    registration_enabled: false,
+    registration_points: 0,
+    balance: 80,
+    earning_rules: { review: { enabled: true, unit: 1, points: 50 } },
+    campaigns: [
+      { id: 1, name: { 'zh-CN': '已售罄卡' }, starts_at: '', ends_at: '', enabled: true, status: 'active', cost: 50, per_user_limit: 1, claimed: 0, remaining_stock: 0, total_stock: 10, version: 1 },
+      { id: 2, name: { 'zh-CN': '¥10 余额卡' }, starts_at: '', ends_at: '', enabled: true, status: 'active', cost: 200, per_user_limit: 1, claimed: 0, remaining_stock: 5, total_stock: 10, version: 1 },
+      { id: 3, name: { 'zh-CN': '¥5 余额卡' }, starts_at: '', ends_at: '', enabled: true, status: 'active', cost: 100, per_user_limit: 1, claimed: 0, remaining_stock: 3, total_stock: 10, version: 1 },
+    ],
+  }, 'zh-CN')
+  assert.deepEqual(incentive, { points: 50, balance: 80, targetGift: { name: '¥5 余额卡', cost: 100 } })
+
+  assert.equal(reviewQualifiesForPoints({ rating: 5, tags: [], content: '   ' }), false)
+  assert.equal(reviewQualifiesForPoints({ rating: 5, tags: ['fast'], content: '' }), true)
+  assert.equal(reviewQualifiesForPoints({ rating: 5, tags: [], content: '秒到账' }), true)
+  assert.equal(reviewQualifiesForPoints({ rating: 0, tags: ['fast'], content: '秒到账' }), false)
+
+  const shortText = '到账很快体验很棒'
+  assert.equal(reviewQualifiesForAiWeight({ rating: 5, content: shortText }), false)
+  assert.equal(reviewRemainingAiChars(shortText), AI_WEIGHT_MIN_CHARS - 8)
+  const detailedText = '自动直充速度非常快，官方账单报销也很方便！'
+  assert.equal(reviewQualifiesForAiWeight({ rating: 5, content: detailedText }), true)
+  assert.equal(reviewRemainingAiChars(detailedText), 0)
+  assert.equal(reviewQualifiesForAiWeight({ rating: 0, content: detailedText }), false)
 })
 
 test('review translations cover ratings, statuses, tags, product groups and the lottery source', () => {
