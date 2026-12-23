@@ -158,6 +158,27 @@ export function resolveActiveGroupDeal(matchingOffers: Offer[], joinOnly?: Offer
   return null
 }
 
+// Product-page join reminders must only reflect open public group invitations
+// for the currently selected SKU, using the joining member's reward.
+export function resolvePublicGroupJoinBanner(groups: Group[], total?: number): ActiveGroupDeal | null {
+  if (!groups.length) return null
+  let best = groups[0]!
+  let maxSaving = maxReward(best.offer, 'member')
+  for (const group of groups.slice(1)) {
+    const candidate = maxReward(group.offer, 'member')
+    if (Number(candidate) > Number(maxSaving)) {
+      best = group
+      maxSaving = candidate
+    }
+  }
+  const reported = Number(total) || 0
+  return {
+    count: Math.max(groups.length, reported),
+    campaignId: best.offer.campaign_id,
+    maxSaving,
+  }
+}
+
 export function timeLeft(deadline: string, now: number) {
   const seconds = Math.max(Math.floor((Date.parse(deadline) - now) / 1000), 0)
   if (!Number.isFinite(seconds)) return '—'

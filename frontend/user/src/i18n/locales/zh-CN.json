@@ -160,7 +160,7 @@
     "variantCount": "{label} 等 {count} 个规格",
     "openTeams": "当前规格有团可加入",
     "joinOnlyHint": "暂不能开新团。",
-    "activeDealsCount": "当前有 {count} 个拼团活动可加入",
+    "activeDealsCount": "当前有 {count} 个公开拼团可加入",
     "joinSaveMax": "参团下单立省 · 最多省 {amount}",
     "joinAction": "去参团",
     "rewardTitle": "当团长拿高额返现 · {count} 人即可成团",

@@ -160,7 +160,7 @@
     "variantCount": "{count} options including {label}",
     "openTeams": "Open teams for this option",
     "joinOnlyHint": "New teams are unavailable.",
-    "activeDealsCount": "1 team deal available | {count} team deals available",
+    "activeDealsCount": "1 open team ready to join | {count} open teams ready to join",
     "joinSaveMax": "Join a team & save up to {amount}",
     "joinAction": "Join",
     "rewardTitle": "Be a Host, Earn Big · Team of {count}",

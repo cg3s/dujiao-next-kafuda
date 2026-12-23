@@ -156,12 +156,16 @@ test('storefront purchase flows use the correct product selection and browser se
     assert.equal(hint.offer.value, undefined)
     await tick()
     assert.equal(hint.joinOnly.value?.campaign_id, 15)
-    assert.deepEqual(lookup.mock.calls[0].arguments[0], { product_id: 8, sku_id: 301, page: 1, page_size: 1 })
+    assert.equal(hint.publicGroups.value.length, 1)
+    assert.equal(hint.publicTotal.value, 1)
+    assert.deepEqual(lookup.mock.calls[0].arguments[0], { product_id: 8, sku_id: 301, page: 1, page_size: 20 })
     props.skuId = 302
     await tick()
     assert.deepEqual(hint.matchingOffers.value, [deal])
     assert.deepEqual(hint.offer.value, deal)
     assert.equal(hint.joinOnly.value, undefined)
+    assert.deepEqual(hint.publicGroups.value, [])
+    assert.equal(hint.publicTotal.value, 0)
     assert.deepEqual(requests, [[8, undefined]])
 
     props.skuId = 303
@@ -172,7 +176,7 @@ test('storefront purchase flows use the correct product selection and browser se
     await tick()
     assert.deepEqual(requests.at(-1), [8, 303])
     assert.equal(hint.offer.value, undefined)
-    assert.equal(lookup.mock.callCount(), 2)
+    assert.equal(lookup.mock.callCount(), 3)
     useAppStore().config = { tenant: { mode: 'reseller' } }
     await tick()
     assert.deepEqual(hint.offers.value, [])
