@@ -341,3 +341,20 @@ test('validateHostedSessionJson enforces valid non-empty JSON objects and extrac
     },
   )
 })
+
+test('HostedRechargeSkuPicker exposes the bottom-sheet self-check guide across all three locales', () => {
+  const pickerSource = readFileSync(new URL('../src/components/HostedRechargeSkuPicker.vue', import.meta.url), 'utf8')
+  const sheetSource = readFileSync(new URL('../src/components/RechargeSelfCheckSheet.vue', import.meta.url), 'utf8')
+  assert.match(pickerSource, /RechargeSelfCheckSheet/)
+  assert.match(pickerSource, /hostedRecharge\.selfCheck\.trigger/)
+  assert.match(sheetSource, /role="dialog"/)
+  assert.match(sheetSource, /aria-modal="true"/)
+  assert.match(sheetSource, /items-end/)
+  assert.match(sheetSource, /translateY\(100%\)/)
+  for (const locale of ['zh-CN', 'zh-TW', 'en-US']) {
+    const json = JSON.parse(readFileSync(new URL(`../src/i18n/locales/${locale}.json`, import.meta.url), 'utf8'))
+    assert.ok(json.hostedRecharge.selfCheck?.trigger, locale)
+    assert.ok(json.hostedRecharge.selfCheck?.applyBtn, locale)
+    assert.ok(json.hostedRecharge.selfCheck?.contactCsBtn, locale)
+  }
+})

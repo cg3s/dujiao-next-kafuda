@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Check } from 'lucide-vue-next'
+import { ArrowRight, Check, Compass, X } from 'lucide-vue-next'
 import { Badge } from '@/components/ui/badge'
 import { formatDirectCreditPlanLabel, type DirectSkuSpecOption, type HostedSkuChoice } from '@/utils/directPurchase'
+import RechargeSelfCheckSheet from './RechargeSelfCheckSheet.vue'
 
 const props = defineProps<{
   plans: DirectSkuSpecOption[]
@@ -19,6 +20,17 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const selfCheckOpen = ref(false)
+const appliedSummary = ref('')
+
+watch(() => props.plans, () => {
+  appliedSummary.value = ''
+})
+
+function handleSelfCheckApplied(summary: string) {
+  appliedSummary.value = summary
+}
+
 const planGroups = computed(() => {
   const subscriptions: DirectSkuSpecOption[] = []
   const credits: DirectSkuSpecOption[] = []
@@ -45,7 +57,29 @@ const choiceGroups = computed(() => [
 <template>
   <div class="space-y-4">
     <div class="space-y-2.5">
-      <h2 class="text-sm font-semibold">{{ t('hostedRecharge.planTitle') }}</h2>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-sm font-semibold">{{ t('hostedRecharge.planTitle') }}</h2>
+        <button
+          v-if="plans.length > 0"
+          type="button"
+          class="group inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 text-xs font-semibold text-emerald-700 transition-colors hover:border-emerald-500 hover:bg-emerald-500/15 dark:text-emerald-300"
+          @click="selfCheckOpen = true"
+        >
+          <Compass class="size-3.5 shrink-0" aria-hidden="true" />
+          <span>{{ t('hostedRecharge.selfCheck.trigger') }}</span>
+          <ArrowRight class="size-3 shrink-0 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+        </button>
+      </div>
+      <div
+        v-if="appliedSummary"
+        role="status"
+        class="flex items-center justify-between gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-800 dark:text-emerald-200"
+      >
+        <span class="truncate">{{ t('hostedRecharge.selfCheck.appliedTip', { label: appliedSummary }) }}</span>
+        <button type="button" class="shrink-0 opacity-70 hover:opacity-100" :aria-label="t('hostedRecharge.selfCheck.close')" @click="appliedSummary = ''">
+          <X class="size-3.5" aria-hidden="true" />
+        </button>
+      </div>
       <fieldset v-for="group in planGroups" :key="group.key" class="min-w-0">
         <legend v-if="planGroups.length > 1 || group.key === 'credits'" class="mb-1.5 text-xs font-medium text-muted-foreground">
           {{ t(`hostedRecharge.${group.key}`) }}
@@ -109,5 +143,16 @@ const choiceGroups = computed(() => [
         </div>
       </fieldset>
     </template>
+
+    <RechargeSelfCheckSheet
+      :open="selfCheckOpen"
+      :plans="plans"
+      :active-plan="activePlan"
+      :regions="regions"
+      @close="selfCheckOpen = false"
+      @select-plan="emit('selectPlan', $event)"
+      @select-sku="emit('selectSku', $event)"
+      @applied="handleSelfCheckApplied"
+    />
   </div>
 </template>
