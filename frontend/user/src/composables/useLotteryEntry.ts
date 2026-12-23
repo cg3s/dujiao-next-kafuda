@@ -5,6 +5,7 @@ interface EntryContext {
   orderNo: Ref<string>
   chances: Readonly<Ref<number | null>>
   orderChances: Readonly<Ref<number>>
+  resolved: Readonly<Ref<boolean>>
   refresh: () => Promise<void>
 }
 
@@ -13,9 +14,10 @@ export const useLotteryEntry = () => inject(entryKey, null)
 
 // One lookup supplies the header, mobile menu and the current order. No prize
 // records or user-specific counters survive a change of account or layout.
-export function provideLotteryEntry(token: () => string, getEntry: typeof lotteryAPI.getEntry, enabled: () => boolean = () => true) {
+export function provideLotteryEntryContext(token: () => string, getEntry: typeof lotteryAPI.getEntry, enabled: () => boolean = () => true): EntryContext {
   const orderNo = ref('')
   const entry = ref<LotteryEntry | null>(null)
+  const resolved = ref(false)
   let request = 0
   let timer: ReturnType<typeof setTimeout> | undefined
   let disposed = false
@@ -27,6 +29,7 @@ export function provideLotteryEntry(token: () => string, getEntry: typeof lotter
     clearTimeout(timer)
     if (!enabled()) {
       entry.value = null
+      resolved.value = true
       return
     }
     let next: LotteryEntry | null = null
@@ -39,6 +42,7 @@ export function provideLotteryEntry(token: () => string, getEntry: typeof lotter
     const expires = next?.ends_at ? Date.parse(next.ends_at) : Infinity
     const lifetime = expires - Date.now()
     entry.value = next?.show_entry === true && lifetime > 0 ? next : null
+    resolved.value = true
     const delay = entry.value ? Math.min(lifetime, 60_000) : 60_000
     timer = setTimeout(() => {
       if (Date.now() >= expires) entry.value = null
@@ -51,6 +55,7 @@ export function provideLotteryEntry(token: () => string, getEntry: typeof lotter
   }
   watch([token, enabled], () => {
     entry.value = null
+    resolved.value = false
     void refresh()
   }, { flush: 'sync' })
   watch(orderNo, () => {
@@ -70,6 +75,11 @@ export function provideLotteryEntry(token: () => string, getEntry: typeof lotter
   const orderChances = computed(() => token() && orderNo.value && entry.value
     ? Math.min(entry.value.order_chances, entry.value.remaining_chances) : 0)
   const chances = computed(() => entry.value ? (token() ? entry.value.remaining_chances : 0) : null)
-  provide(entryKey, { orderNo, chances, orderChances, refresh })
-  return chances
+  const context: EntryContext = { orderNo, chances, orderChances, resolved, refresh }
+  provide(entryKey, context)
+  return context
+}
+
+export function provideLotteryEntry(token: () => string, getEntry: typeof lotteryAPI.getEntry, enabled: () => boolean = () => true) {
+  return provideLotteryEntryContext(token, getEntry, enabled).chances
 }

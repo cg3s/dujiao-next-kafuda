@@ -1,12 +1,37 @@
+<script lang="ts">
+interface ActivityBarCache {
+  key: string
+  showTeam?: boolean
+  pointsEnabled?: boolean
+  pointsCheckin?: boolean
+}
+
+// Cache only lightweight activity-bar booleans across Home remounts for the
+// same session so returning to Home renders all cards together with zero flash.
+let activityBarCache: ActivityBarCache | null = null
+
+function readActivityCache(key: string): ActivityBarCache | null {
+  return activityBarCache && activityBarCache.key === key ? activityBarCache : null
+}
+
+function writeActivityCache(key: string, patch: Partial<Omit<ActivityBarCache, 'key'>>) {
+  activityBarCache = {
+    ...(activityBarCache && activityBarCache.key === key ? activityBarCache : { key }),
+    ...patch,
+  }
+}
+</script>
+
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { groupBuyAPI } from '@/api/groupBuy'
 import { lotteryAPI } from '@/api/lottery'
 import { useHomeActivitiesVisible } from '@/composables/useHomeActivitiesVisible'
-import { provideLotteryEntry, useLotteryEntry } from '@/composables/useLotteryEntry'
+import { provideLotteryEntryContext, useLotteryEntry } from '@/composables/useLotteryEntry'
 import { usePointsSummary } from '@/composables/usePointsSummary'
 import type { RebateBarFeed } from '@/composables/useRebateBar'
+import { useAppStore } from '@/stores/app'
 import { useUserAuthStore } from '@/stores/userAuth'
 import SpotlightRebateDock from '@/templates/spotlight/components/SpotlightRebateDock.vue'
 import { plazaPath } from '@/utils/groupBuyLink'
@@ -16,13 +41,53 @@ import HomeActivityCard from './HomeActivityCard.vue'
 
 const props = defineProps<{ rebateFeed?: RebateBarFeed | null }>()
 const { t, locale } = useI18n()
+const app = useAppStore()
 const auth = useUserAuthStore()
 const active = useHomeActivitiesVisible()
-const showTeam = ref(false)
-const chances = useLotteryEntry()?.chances ?? provideLotteryEntry(() => auth.token, lotteryAPI.getEntry, () => active.value)
-const { summary } = usePointsSummary(() => active.value)
-const pointsHint = computed(() => earningRules(summary.value).some(rule => rule.kind === 'checkin')
-  ? t('home.activities.checkin') : t('home.activities.points'))
+const sessionKey = computed(() => `${auth.token || ''}|${app.isResellerTenant ? '1' : '0'}`)
+const initialCache = readActivityCache(sessionKey.value)
+
+const showTeam = ref(initialCache?.showTeam ?? false)
+const teamResolved = ref(initialCache?.showTeam !== undefined)
+const cachedPoints = ref<{ enabled: boolean; checkin: boolean } | null>(
+  initialCache?.pointsEnabled !== undefined
+    ? { enabled: initialCache.pointsEnabled, checkin: !!initialCache.pointsCheckin }
+    : null,
+)
+const lottery = useLotteryEntry() ?? provideLotteryEntryContext(() => auth.token, lotteryAPI.getEntry, () => active.value)
+const chances = lottery.chances
+const { summary, resolved: pointsResolved } = usePointsSummary(() => active.value)
+
+const pointsEnabled = computed(() => (summary.value ? summary.value.enabled : (cachedPoints.value?.enabled ?? false)))
+const pointsCheckin = computed(() => (
+  summary.value
+    ? earningRules(summary.value).some(rule => rule.kind === 'checkin')
+    : (cachedPoints.value?.checkin ?? false)
+))
+const pointsHint = computed(() => (pointsCheckin.value ? t('home.activities.checkin') : t('home.activities.points')))
+
+watch(sessionKey, (key) => {
+  const cached = readActivityCache(key)
+  if (cached) {
+    showTeam.value = cached.showTeam ?? false
+    teamResolved.value = cached.showTeam !== undefined
+    cachedPoints.value = cached.pointsEnabled !== undefined
+      ? { enabled: cached.pointsEnabled, checkin: !!cached.pointsCheckin }
+      : null
+  } else {
+    showTeam.value = false
+    teamResolved.value = false
+    cachedPoints.value = null
+  }
+})
+
+watch(summary, (data) => {
+  if (!data) return
+  const checkin = earningRules(data).some(rule => rule.kind === 'checkin')
+  cachedPoints.value = { enabled: data.enabled, checkin }
+  writeActivityCache(sessionKey.value, { pointsEnabled: data.enabled, pointsCheckin: checkin })
+})
+
 const rebate = computed(() => {
   const feed = props.rebateFeed
   if (!feed || feed.settings.spotlight?.mode !== 'activity') return null
@@ -37,29 +102,47 @@ const rebate = computed(() => {
     path: rebateInvitation(feed.settings).path,
   }
 })
-const count = computed(() => [showTeam.value, chances.value !== null, summary.value?.enabled, rebate.value].filter(Boolean).length)
+const count = computed(() => [showTeam.value, chances.value !== null, pointsEnabled.value, rebate.value].filter(Boolean).length)
+const ready = computed(() => teamResolved.value && (pointsResolved.value || cachedPoints.value !== null) && lottery.resolved.value)
 
 // A team can still have seats after the last new group's budget was reserved.
-watch(active, async (enabled, _, cleanup) => {
-  showTeam.value = false
-  if (!enabled) return
+watch([active, sessionKey], async ([enabled, key], _, cleanup) => {
+  if (!enabled) {
+    showTeam.value = false
+    teamResolved.value = true
+    return
+  }
+  const hasCached = readActivityCache(key)?.showTeam !== undefined
+  if (!hasCached) {
+    showTeam.value = false
+    teamResolved.value = false
+  }
   let current = true
   cleanup(() => { current = false })
+  let nextShow = false
   try {
     const offers = await groupBuyAPI.offers()
-    if (!current || !offers.enabled) return
-    if (offers.items?.length) {
-      showTeam.value = true
-    } else if (offers.public_enabled) {
-      const groups = await groupBuyAPI.find({ page: 1, page_size: 1 })
-      if (current) showTeam.value = !!groups.items?.length
+    if (!current) return
+    if (offers.enabled) {
+      if (offers.items?.length) {
+        nextShow = true
+      } else if (offers.public_enabled) {
+        const groups = await groupBuyAPI.find({ page: 1, page_size: 1 })
+        if (!current) return
+        nextShow = !!groups.items?.length
+      }
     }
+    showTeam.value = nextShow
+    writeActivityCache(key, { showTeam: nextShow })
   } catch { /* Other activities and checkout stay available. */ }
-}, { immediate: true })
+  finally {
+    if (current) teamResolved.value = true
+  }
+}, { immediate: true, flush: 'sync' })
 </script>
 
 <template>
-  <div v-if="active && count" class="activity-row">
+  <div v-if="active && ready && count" class="activity-row">
     <nav class="activity-grid" :data-count="count" :lang="locale" :aria-label="t('home.activities.label')">
       <RouterLink v-if="showTeam" :to="plazaPath">
         <HomeActivityCard kind="team" :title="t('groupBuy.plaza')">{{ t('groupBuy.plazaTeaser') }}</HomeActivityCard>
@@ -69,7 +152,7 @@ watch(active, async (enabled, _, cleanup) => {
           {{ chances > 0 ? t('lottery.ticket.remaining', { count: chances }) : t('home.activities.lottery') }}
         </HomeActivityCard>
       </RouterLink>
-      <RouterLink v-if="summary?.enabled" :to="auth.isAuthenticated ? '/me/points' : '/promotions/points'">
+      <RouterLink v-if="pointsEnabled" :to="auth.isAuthenticated ? '/me/points' : '/promotions/points'">
         <HomeActivityCard kind="points" :title="t('points.title')">{{ pointsHint }}</HomeActivityCard>
       </RouterLink>
       <SpotlightRebateDock v-if="rebate?.feed.items.length" :feed="rebate.feed" :side="false">

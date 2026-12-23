@@ -45,6 +45,7 @@ test('the activity card shares the header entry and hidden pages discard pending
     return new Promise(done => { resolve = done })
   })
   assert.equal(context.chances, count)
+  assert.equal(context.resolved.value, false)
   assert.equal(calls, 1)
   enabled.value = false
   resolve(active)
@@ -52,10 +53,13 @@ test('the activity card shares the header entry and hidden pages discard pending
   doc.dispatchEvent(new Event('visibilitychange'))
   assert.equal(calls, 1)
   assert.equal(context.chances.value, null)
+  assert.equal(context.resolved.value, true)
   enabled.value = true
+  assert.equal(context.resolved.value, false)
   resolve(active)
   await Promise.resolve()
   assert.equal(context.chances.value, 4)
+  assert.equal(context.resolved.value, true)
   assert.equal(calls, 2)
 })
 

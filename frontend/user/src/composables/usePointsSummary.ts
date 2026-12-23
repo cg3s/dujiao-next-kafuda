@@ -18,6 +18,7 @@ export function usePointsSummary(active: () => boolean) {
   const miniApp = useTelegramMiniAppStore()
   const summary = shallowRef<PointsSummary>()
   const failed = ref(false)
+  const resolved = ref(false)
   const visible = computed(() => pointsVisible(summary.value))
   const methods = computed(() => {
     const googleAvailable = !(miniApp.isMiniApp && miniApp.isReady) && !isTelegramUrlEnvironment()
@@ -30,7 +31,11 @@ export function usePointsSummary(active: () => boolean) {
   const allowed = computed(() => active() && !app.isResellerTenant && (!isMemberView() || auth.isAuthenticated))
   async function refresh() {
     const id = ++sequence
-    if (!allowed.value || disposed) return
+    if (disposed) return
+    if (!allowed.value) {
+      resolved.value = true
+      return
+    }
     const token = auth.token
     const valid = () => id === sequence && !disposed && token === auth.token && (currentUserToken() || '') === token
     failed.value = false
@@ -39,13 +44,16 @@ export function usePointsSummary(active: () => boolean) {
       if (valid()) summary.value = data
     } catch {
       if (valid()) failed.value = true
+    } finally {
+      if (valid()) resolved.value = true
     }
   }
   watch([allowed, () => auth.token], () => {
     summary.value = undefined
     failed.value = false
+    resolved.value = !allowed.value
     void refresh()
   }, { immediate: true, flush: 'sync' })
   onScopeDispose(() => { disposed = true })
-  return { summary, visible, methods, bonus, failed, refresh }
+  return { summary, visible, methods, bonus, failed, resolved, refresh }
 }
