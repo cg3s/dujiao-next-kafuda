@@ -76,7 +76,8 @@ test('storefront translations omit the provider name and still disclose the toke
 test('shared recharge form keeps direct input formats and limits the encoded request without truncation', () => {
   const source = readFileSync(new URL('../src/components/HostedRechargePanel.vue', import.meta.url), 'utf8')
   assert.doesNotMatch(source, /:maxlength="16000"/)
-  assert.match(source, /directPurchase\.authorization\.sessionHint/)
+  assert.match(source, /hostedRecharge\.submit\.howToTitle/)
+  assert.doesNotMatch(source, /directPurchase\.authorization\.sessionHint/)
   assert.equal(validateDirectSession('  ').valid, false)
   assert.equal(validateDirectSession('plain-example').status, 'plain')
   assert.equal(validateDirectSession('{"user":{"email":"buyer@example.com"}}').email, 'buyer@example.com')

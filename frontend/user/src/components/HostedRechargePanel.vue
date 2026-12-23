@@ -125,11 +125,7 @@
         </p>
       </div>
 
-      <div v-if="mode === 'direct'" class="rounded-lg border border-border/80 bg-background/80 p-3 text-xs text-muted-foreground space-y-1.5 leading-relaxed">
-        <div class="font-semibold text-foreground">{{ t('directPurchase.authorization.description') }}</div>
-        <p>{{ t('directPurchase.authorization.sessionHint') }}</p>
-      </div>
-      <div v-else class="rounded-lg border border-border/80 bg-background/80 p-3 text-xs text-muted-foreground space-y-1.5 leading-relaxed">
+      <div class="rounded-lg border border-border/80 bg-background/80 p-3 text-xs text-muted-foreground space-y-1.5 leading-relaxed">
         <div class="font-semibold text-foreground">{{ t('hostedRecharge.submit.howToTitle') }}</div>
         <p>
           {{ t('hostedRecharge.submit.howToStep1Prefix') }}
@@ -163,7 +159,7 @@
       <form class="space-y-3" @submit.prevent="handleSubmitCredentials">
         <div class="flex items-center justify-between gap-2">
           <label for="hosted-recharge-session" class="text-xs font-semibold text-foreground">
-            {{ t(mode === 'direct' ? 'directPurchase.authorization.sessionLabel' : 'hostedRecharge.submit.sessionLabel') }}
+            {{ t('hostedRecharge.submit.sessionLabel') }}
           </label>
           <Button
             type="button"
@@ -190,7 +186,7 @@
           required
           :aria-invalid="hasSessionInput && !sessionValidation.valid"
           :disabled="submitting"
-          :placeholder="t(mode === 'direct' ? 'directPurchase.authorization.sessionPlaceholder' : 'hostedRecharge.submit.sessionPlaceholder')"
+          :placeholder="t('hostedRecharge.submit.sessionPlaceholder')"
           class="resize-y font-mono text-xs transition-colors"
           :class="[
             { 'session-masked': !showSession },
@@ -245,7 +241,7 @@
         </label>
 
         <p class="text-xs text-muted-foreground leading-relaxed">
-          {{ t(mode === 'direct' ? 'directPurchase.authorization.privacy' : 'hostedRecharge.submit.privacy') }}
+          {{ t('hostedRecharge.submit.privacy') }}
         </p>
 
         <div class="flex flex-wrap items-center gap-3 pt-1">

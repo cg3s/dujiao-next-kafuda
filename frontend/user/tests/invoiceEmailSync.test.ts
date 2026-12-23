@@ -90,7 +90,7 @@ test('checkout invoice details and order invoice downloads', { timeout: 90_000 }
       assert.match(form, /填写并确认账号/)
       assert.match(form, /<textarea/)
       assert.match(form, /type="checkbox"/)
-      assert.match(form, direct ? /sessionToken/ : /完整 Session JSON/)
+      assert.match(form, /完整 Session JSON/)
       unavailable.value = true
       assert.doesNotMatch(await render(waiting), /<textarea/)
       unavailable.value = false
@@ -136,7 +136,7 @@ test('checkout invoice details and order invoice downloads', { timeout: 90_000 }
     for (const mode of ['hosted', 'direct']) {
       const form = await render(mode, 'waiting_submit')
       assert.match(form, /<fieldset[^>]*inert[^>]*disabled/)
-      assert.match(form, mode === 'direct' ? /sessionToken/ : /完整 Session JSON/)
+      assert.match(form, /完整 Session JSON/)
       assert.doesNotMatch(await render(mode, 'recharging'), /<textarea/)
       assert.match(await render(mode, 'succeeded', '../unknown'), /success-banner/)
     }
