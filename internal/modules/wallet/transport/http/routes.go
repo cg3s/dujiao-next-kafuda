@@ -9,6 +9,7 @@ func RegisterUserRoutes(user gin.IRoutes, handler *UserHandler) {
 	}
 	user.GET("/wallet", handler.GetWallet)
 	user.GET("/wallet/transactions", handler.GetTransactions)
+	user.GET("/wallet/payment-channels", handler.GetPaymentChannels)
 	user.POST("/wallet/payment-channels", handler.GetPaymentChannels)
 	user.POST("/wallet/recharge", handler.Recharge)
 	user.GET("/wallet/recharges", handler.ListRecharges)

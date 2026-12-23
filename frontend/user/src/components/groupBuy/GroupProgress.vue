@@ -93,11 +93,11 @@ const title = computed(() => getLocalizedText(props.group.offer.names) || props.
 const joinable = computed(() => canJoin(props.group, now.value))
 const reward = computed(() => ['expired', 'void'].includes(props.group.status) ? '0.00'
   : props.group.reward ?? (props.group.role === 'leader' ? props.group.offer.leader_reward : props.group.offer.member_reward))
-const shareUrl = computed(() => !isMemberView() && props.group.role === 'leader' && joinable.value && props.group.share_token
+const shareUrl = computed(() => props.group.role === 'leader' && joinable.value && props.group.share_token
   ? teamLink(props.group.share_token) : '')
 const record = useGroupEvents()
 function trackShare(action: 'copy' | 'poster') {
-  if (props.adminAssist) return
+  if (props.adminAssist || isMemberView()) return
   if (props.group.id && shareUrl.value) record({ group_id: props.group.id, action })
 }
 const copied = ref(false)
@@ -110,6 +110,10 @@ watch([shareUrl, locale], () => { copied.value = false; manual.value = false; po
 async function refresh(changeVisibility = false) {
   if (props.adminAssist) {
     toast.info(t('orderDetail.adminAssistReadOnly'))
+    return
+  }
+  if (changeVisibility && isMemberView()) {
+    toast.info(t('memberView.readOnlyAction'))
     return
   }
   if (busy.value) return

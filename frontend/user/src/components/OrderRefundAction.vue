@@ -48,7 +48,7 @@ async function refresh() {
     toast.info(t('orderDetail.adminAssistReadOnly'))
     return
   }
-  if (isMemberView() || busy.value) return
+  if (busy.value) return
   busy.value = true
   error.value = false
   try {
@@ -76,6 +76,10 @@ async function submit() {
   if (!valid.value || busy.value || preview.value?.number) return
   if (props.adminAssist) {
     toast.info(t('orderDetail.adminAssistReadOnly'))
+    return
+  }
+  if (isMemberView()) {
+    toast.info(t('memberView.readOnlyAction'))
     return
   }
   busy.value = true

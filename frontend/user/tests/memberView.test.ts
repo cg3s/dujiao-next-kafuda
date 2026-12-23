@@ -130,10 +130,14 @@ test('storefront sessions use only the selected member and never mutate ordinary
   await assert.rejects(api.get('/admin/users'), { status: 403 })
   await assert.rejects(userApi.get('/orders/1/download', { blob: true }), { status: 403 })
   assert.equal(calls.length, count)
-  for (const route of ['personal-center', 'personal-center-orders', 'order-detail', 'personal-center-group-buys', 'group-plaza', 'cart', 'personal-center-points', 'points-preview']) {
+  for (const route of [
+    'personal-center', 'personal-center-orders', 'order-detail', 'personal-center-group-buys', 'group-plaza', 'cart',
+    'personal-center-points', 'points-preview', 'personal-center-security', 'personal-center-gift-cards',
+    'personal-center-api', 'personal-center-reseller', 'virtual-cards',
+  ]) {
     assert.equal(view.memberViewRouteAllowed(route), true)
   }
-  for (const route of ['checkout', 'user-login', 'admin-user-view', 'personal-center-security', 'payment', 'virtual-cards']) {
+  for (const route of ['checkout', 'user-login', 'admin-user-view', 'payment']) {
     assert.equal(view.memberViewRouteAllowed(route), false)
   }
   assert.equal(local.snapshot(), ordinary)

@@ -21,7 +21,6 @@
           <Label class="mb-2 block">{{ t('personalCenter.profile.nicknameLabel') }}</Label>
           <Input
             v-model="profileForm.nickname"
-            :readonly="readOnly"
             :placeholder="t('personalCenter.profile.nicknamePlaceholder')"
             maxlength="32"
             class="h-11"
@@ -30,7 +29,7 @@
 
         <div>
           <Label class="mb-2 block">{{ t('personalCenter.profile.localeLabel') }}</Label>
-          <Select v-model="profileForm.locale" :disabled="readOnly">
+          <Select v-model="profileForm.locale">
             <SelectTrigger class="h-11 w-full">
               <SelectValue />
             </SelectTrigger>
@@ -45,7 +44,7 @@
 
       <div class="flex flex-col gap-3 border-t pt-5 sm:flex-row sm:items-center sm:justify-between">
         <p class="text-xs text-muted-foreground">{{ t('personalCenter.profile.subtitle') }}</p>
-        <Button type="submit" :disabled="readOnly || userProfileStore.savingProfile" class="h-11 font-bold">
+        <Button type="submit" :disabled="userProfileStore.savingProfile" class="h-11 font-bold">
           {{ userProfileStore.savingProfile ? t('personalCenter.profile.saving') : t('personalCenter.profile.save') }}
         </Button>
       </div>
@@ -55,6 +54,7 @@
 
 <script setup lang="ts">
 import { isMemberView } from '../../utils/memberView'
+import { toast } from '../../composables/useToast'
 import { reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UserCircle } from 'lucide-vue-next'
@@ -80,6 +80,10 @@ const profileForm = reactive({
 const profileAlert = ref<PageAlert | null>(null)
 
 const handleSaveProfile = async () => {
+  if (readOnly) {
+    toast.info(t('memberView.readOnlyAction'))
+    return
+  }
   profileAlert.value = null
   const payload = {
     nickname: profileForm.nickname.trim(),

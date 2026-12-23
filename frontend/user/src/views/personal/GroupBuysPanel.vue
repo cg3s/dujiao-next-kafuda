@@ -20,7 +20,7 @@
       </div>
       <div v-if="preferences" class="flex flex-wrap gap-x-4 text-sm">
         <label v-for="field in fields" :key="field" class="flex min-h-11 cursor-pointer items-center gap-2">
-          <input type="checkbox" class="size-4 accent-indigo-600" :disabled="saving || readOnly" :checked="preferences[field]" @change="toggle(field)" />
+          <input type="checkbox" class="size-4 accent-indigo-600" :disabled="saving" :checked="preferences[field]" @change="toggle(field, $event)" />
           {{ t('groupBuy.' + field) }}
         </label>
       </div>
@@ -33,7 +33,7 @@
     <div v-if="loading" role="status" class="h-40 rounded-2xl bg-secondary motion-safe:animate-pulse"><span class="sr-only">{{ t('common.loading') }}</span></div>
     <div v-else-if="error || !items.length" class="py-12 text-center text-sm text-muted-foreground">
       <p>{{ t(error ? 'groupBuy.failed' : 'groupBuy.empty') }}</p>
-      <RouterLink v-if="!error && !role && !status && !readOnly" to="/me/orders"
+      <RouterLink v-if="!error && !role && !status" to="/me/orders"
         class="mt-2 inline-flex min-h-11 items-center gap-1 font-semibold text-indigo-700 hover:underline dark:text-indigo-300">
         {{ t('groupBuy.checkOrders') }}<ArrowRight class="size-4" aria-hidden="true" />
       </RouterLink>
@@ -54,6 +54,7 @@ import { ArrowRight, RefreshCw } from 'lucide-vue-next'
 import { groupBuyAPI, type Preferences } from '@/api/groupBuy'
 import { groupStatuses, type Group } from '@/utils/groupBuy'
 import { isMemberView } from '@/utils/memberView'
+import { toast } from '@/composables/useToast'
 import GroupProgress from '@/components/groupBuy/GroupProgress.vue'
 import { useUserAuthStore } from '@/stores/userAuth'
 
@@ -88,9 +89,14 @@ async function load() {
   finally { if (request === seq) loading.value = false }
 }
 
-async function toggle(field: keyof Preferences) {
+async function toggle(field: keyof Preferences, event: Event) {
   const current = preferences.value
-  if (readOnly || !current || saving.value) return
+  if (readOnly) {
+    ;(event.target as HTMLInputElement).checked = Boolean(current?.[field])
+    toast.info(t('memberView.readOnlyAction'))
+    return
+  }
+  if (!current || saving.value) return
   saveError.value = false
   saving.value = true
   preferences.value = { ...current, [field]: !current[field] }

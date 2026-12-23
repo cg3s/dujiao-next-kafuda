@@ -75,7 +75,27 @@ func TestStorefrontSession(t *testing.T) {
 		c.JSON(200, gin.H{"member": c.GetUint("user_id"), "view": c.GetBool("storefront_session")})
 	}
 	member.GET("/orders/:order_no", check)
+	member.GET("/orders/:order_no/self-refund", check)
+	member.POST("/orders/:order_no/self-refund", check)
 	member.GET("/group-buys/eligibility", check)
+	member.GET("/me/login-logs", check)
+	member.GET("/me/2fa/status", check)
+	member.POST("/me/2fa/setup", check)
+	member.GET("/me/telegram", check)
+	member.GET("/me/telegram/oidc/start", check)
+	member.GET("/me/google", check)
+	member.GET("/api-credential", check)
+	member.POST("/api-credential/regenerate", check)
+	member.GET("/affiliate/withdraws", check)
+	member.POST("/affiliate/withdraws", check)
+	member.GET("/wallet/payment-channels", check)
+	member.POST("/wallet/recharge", check)
+	member.GET("/tickets/:ticket_no", check)
+	member.GET("/tickets/:ticket_no/messages", check)
+	member.POST("/tickets/:ticket_no/read", check)
+	member.GET("/ticket-sources", check)
+	member.GET("/vcards", check)
+	member.POST("/vcards/apply", check)
 	member.GET("/points", check)
 	member.GET("/points/ledger", check)
 	member.GET("/points/redemptions", check)
@@ -136,7 +156,13 @@ func TestStorefrontSession(t *testing.T) {
 	require.Contains(t, profile.Body.String(), "member@example.test")
 	require.NotContains(t, profile.Body.String(), "hidden-credential")
 	require.Contains(t, profile.Header().Get("Cache-Control"), "no-store")
-	for _, path := range []string{"/group-buys/eligibility", "/orders/abc", "/points", "/points/ledger?user_id=7", "/points/redemptions"} {
+	for _, path := range []string{
+		"/group-buys/eligibility", "/orders/abc", "/orders/abc/self-refund",
+		"/me/login-logs", "/me/2fa/status", "/me/telegram", "/me/google",
+		"/api-credential", "/affiliate/withdraws", "/wallet/payment-channels?amount=10",
+		"/tickets/TK1", "/tickets/TK1/messages", "/ticket-sources", "/vcards",
+		"/points", "/points/ledger?user_id=7", "/points/redemptions",
+	} {
 		require.JSONEq(t, `{"member":23,"view":true}`, request("GET", path, token).Body.String())
 	}
 	for _, path := range []string{"/points/checkin", "/points/campaigns/1/redeem", "/points/redemptions/1/reveal"} {
@@ -144,7 +170,15 @@ func TestStorefrontSession(t *testing.T) {
 	}
 	require.Equal(t, 403, request("GET", "/points/redemptions/1/reveal", token).Code)
 	require.Equal(t, 403, request("GET", "/points?tenant=reseller", token).Code)
-	for _, pair := range [][2]string{{"POST", "/orders"}, {"PUT", "/me"}, {"DELETE", "/cart"}, {"GET", "/orders/abc/fulfillment/download"}, {"GET", "/future-private-route"}, {"GET", "/me?tenant=reseller"}} {
+	for _, pair := range [][2]string{
+		{"POST", "/orders"}, {"POST", "/orders/abc/self-refund"},
+		{"PUT", "/me"}, {"DELETE", "/cart"},
+		{"POST", "/me/2fa/setup"}, {"GET", "/me/telegram/oidc/start"},
+		{"POST", "/api-credential/regenerate"}, {"POST", "/affiliate/withdraws"},
+		{"POST", "/wallet/recharge"}, {"POST", "/tickets/TK1/read"},
+		{"POST", "/vcards/apply"},
+		{"GET", "/orders/abc/fulfillment/download"}, {"GET", "/future-private-route"}, {"GET", "/me?tenant=reseller"},
+	} {
 		require.Equal(t, 403, request(pair[0], pair[1], token).Code, pair)
 	}
 	require.JSONEq(t, `{"member":23,"view":false}`, request("POST", "/orders", userToken).Body.String())

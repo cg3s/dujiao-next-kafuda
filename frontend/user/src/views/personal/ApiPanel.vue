@@ -188,6 +188,8 @@
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { apiCredentialAPI } from '../../api'
+import { toast } from '../../composables/useToast'
+import { isMemberView, preferenceStorage } from '../../utils/memberView'
 import { pageAlertVariant, pageAlertToneClass, type PageAlert } from '../../utils/alerts'
 import { AlertTriangle, XCircle, Info, Check, Key } from 'lucide-vue-next'
 import PanelHeading from '../../components/shared/PanelHeading.vue'
@@ -242,7 +244,7 @@ const loadCredential = async () => {
       }
       credential.value = data
       // 检查用户是否已生成过密钥
-      hasViewedSecret.value = localStorage.getItem(secretViewedKey) === String(data.id)
+      hasViewedSecret.value = preferenceStorage().getItem(secretViewedKey) === String(data.id)
     }
   } catch (err: any) {
     // 404 or no credential is normal
@@ -253,6 +255,10 @@ const loadCredential = async () => {
 }
 
 const handleApply = async () => {
+  if (isMemberView()) {
+    toast.info(t('memberView.readOnlyAction'))
+    return
+  }
   submitting.value = true
   panelAlert.value = null
   try {
@@ -273,6 +279,10 @@ const handleApply = async () => {
 }
 
 const handleFirstGenerate = async () => {
+  if (isMemberView()) {
+    toast.info(t('memberView.readOnlyAction'))
+    return
+  }
   submitting.value = true
   panelAlert.value = null
   try {
@@ -306,6 +316,11 @@ const handleRegenerate = () => {
 }
 
 const confirmRegenerate = async () => {
+  if (isMemberView()) {
+    showConfirm.value = false
+    toast.info(t('memberView.readOnlyAction'))
+    return
+  }
   submitting.value = true
   panelAlert.value = null
   try {
@@ -337,6 +352,10 @@ const confirmRegenerate = async () => {
 
 const handleToggleStatus = async () => {
   if (!credential.value) return
+  if (isMemberView()) {
+    toast.info(t('memberView.readOnlyAction'))
+    return
+  }
   submitting.value = true
   panelAlert.value = null
   const newStatus = !credential.value.is_active

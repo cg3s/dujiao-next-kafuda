@@ -181,6 +181,8 @@ import { useI18n } from 'vue-i18n'
 import QRCode from 'qrcode'
 import { userTotpAPI } from '../../api/auth'
 import { useUserAuthStore } from '../../stores/userAuth'
+import { toast } from '../../composables/useToast'
+import { isMemberView } from '../../utils/memberView'
 import { pageAlertVariant, pageAlertToneClass, type PageAlert } from '../../utils/alerts'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -235,6 +237,10 @@ const refreshStatus = async () => {
 }
 
 const startSetup = async () => {
+  if (isMemberView()) {
+    toast.info(t('memberView.readOnlyAction'))
+    return
+  }
   alert.value = null
   loading.value = true
   try {
@@ -257,6 +263,10 @@ const cancelSetup = () => {
 }
 
 const submitEnable = async () => {
+  if (isMemberView()) {
+    toast.info(t('memberView.readOnlyAction'))
+    return
+  }
   alert.value = null
   const code = enableCode.value.trim()
   if (code === '') {
@@ -307,6 +317,10 @@ const resetMode = () => {
 }
 
 const submitDisable = async () => {
+  if (isMemberView()) {
+    toast.info(t('memberView.readOnlyAction'))
+    return
+  }
   alert.value = null
   const payload: { code?: string; recovery_code?: string } = {}
   if (disableMode.value === 'code') {
@@ -338,6 +352,10 @@ const submitDisable = async () => {
 }
 
 const submitRegenerate = async () => {
+  if (isMemberView()) {
+    toast.info(t('memberView.readOnlyAction'))
+    return
+  }
   alert.value = null
   const code = regenerateCode.value.trim()
   if (code === '') {

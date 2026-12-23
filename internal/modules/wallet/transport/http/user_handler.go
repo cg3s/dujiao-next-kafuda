@@ -3,6 +3,7 @@ package wallethttp
 import (
 	"context"
 	"errors"
+	"net/http"
 	"strings"
 
 	paymentdomain "github.com/dujiao-next/internal/modules/payment/domain"
@@ -121,12 +122,22 @@ func (h *UserHandler) GetPaymentChannels(c *gin.Context) {
 	if !ok {
 		return
 	}
-	var req walletPaymentChannelsRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		ginutil.RespondBindError(c, err)
-		return
+	var rawAmount string
+	if c.Request.Method == http.MethodGet {
+		rawAmount = strings.TrimSpace(c.Query("amount"))
+		if rawAmount == "" {
+			ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", nil)
+			return
+		}
+	} else {
+		var req walletPaymentChannelsRequest
+		if err := c.ShouldBindJSON(&req); err != nil {
+			ginutil.RespondBindError(c, err)
+			return
+		}
+		rawAmount = strings.TrimSpace(req.Amount)
 	}
-	amount, err := decimal.NewFromString(strings.TrimSpace(req.Amount))
+	amount, err := decimal.NewFromString(rawAmount)
 	if err != nil {
 		ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", err)
 		return

@@ -35,9 +35,9 @@ export function useGuestOrderClaim(props: GuestClaimProps) {
   const number = computed(() => props.order?.order_no ?? manualOrderNo.value.trim())
   const email = computed(() => (props.guestAuth?.email ?? manualEmail.value).trim().toLowerCase())
   const password = computed(() => (props.guestAuth?.order_password ?? manualPassword.value).trim())
-  const visible = computed(() => !isMemberView() && (props.order
+  const visible = computed(() => props.order
     ? canClaimGuestOrder(props.order.status, props.order.paid_at) && validGuestOrderNo(number.value) && !!props.guestAuth
-    : auth.isAuthenticated))
+    : auth.isAuthenticated)
   const mode = computed(() => guestOrderClaimMode(auth.user, email.value))
   const returnQuery = computed(() => ({ redirect: '/guest/orders/' + number.value }))
   const emailValid = computed(() => !!email.value && !emailError(email.value))
@@ -74,6 +74,10 @@ export function useGuestOrderClaim(props: GuestClaimProps) {
 
   async function request(action: 'code' | 'claim') {
     if (busy.value || !open.value || !(action === 'code' ? canSend.value : canSubmit.value)) return
+    if (isMemberView()) {
+      toast.info(t('memberView.readOnlyAction'))
+      return
+    }
     const token = auth.token
     if (token !== currentUserToken()) {
       error.value = t('guestClaim.sessionChanged')

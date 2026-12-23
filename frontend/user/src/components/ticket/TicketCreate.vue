@@ -5,6 +5,7 @@ import { ChevronDown, Send, ShieldCheck } from 'lucide-vue-next'
 import { Button } from '../ui/button'
 import { useOrderDisplayHelpers } from '../../composables/useOrderDisplayHelpers'
 import { toast } from '../../composables/useToast'
+import { isMemberView } from '../../utils/memberView'
 import { ticketAPI, type TicketScope, type TicketSource } from '../../api/ticket'
 import { orderRechargeRegion, type OrderDisplayData, type OrderDisplayItem } from '../../utils/orderPresentation'
 import { isSingleItemDirectType } from '../../utils/directPurchase'
@@ -67,6 +68,10 @@ async function create() {
   }
   if (props.adminAssist) {
     toast.info(t('orderDetail.adminAssistReadOnly'))
+    return
+  }
+  if (isMemberView()) {
+    toast.info(t('memberView.readOnlyAction'))
     return
   }
   sending.value = true

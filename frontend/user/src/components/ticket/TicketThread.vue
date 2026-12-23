@@ -9,6 +9,8 @@ import { ApiRequestError } from '../../api/client'
 import { ticketAPI, type Ticket, type TicketDetail, type TicketScope } from '../../api/ticket'
 import { useTicketStore } from '../../stores/ticket'
 import { useTicketPolling } from '../../composables/useTicketList'
+import { toast } from '../../composables/useToast'
+import { isMemberView } from '../../utils/memberView'
 import { ticketReplyDraft, ticketRequestKey, ticketTextError, ticketTone } from '../../utils/ticket'
 import { orderStatusLabel } from '../../utils/status'
 import TicketHours from './TicketHours.vue'
@@ -51,6 +53,7 @@ function progress(stage: string) {
 }
 
 async function markRead() {
+  if (isMemberView()) return
   const current = ticket.value
   if (!current?.unread || current.last_seq <= lastRead || disposed || document.hidden) return
   lastRead = current.last_seq
@@ -126,6 +129,10 @@ async function submit(close = false) {
   const invalid = !close && ticketTextError(body, false)
   if (invalid) {
     actionError.value = t('tickets.' + invalid)
+    return
+  }
+  if (isMemberView()) {
+    toast.info(t('memberView.readOnlyAction'))
     return
   }
   sending.value = true

@@ -113,9 +113,10 @@ export async function initMemberView(base: string) {
 // The server separately enforces its own method and endpoint allowlist.
 const memberRoutes = new Set([
     'home', 'products', 'category-products', 'product-detail', 'promotions', 'group-buy', 'group-plaza', 'lottery', 'cart',
-    'personal-center', 'personal-center-enterprise', 'personal-center-profile', 'personal-center-group-buys',
-    'personal-center-orders', 'personal-center-wallet', 'personal-center-affiliate', 'personal-center-tickets',
-    'personal-center-points', 'points-preview',
+    'personal-center', 'personal-center-enterprise', 'personal-center-profile', 'personal-center-security',
+    'personal-center-group-buys', 'personal-center-orders', 'personal-center-wallet', 'personal-center-affiliate',
+    'personal-center-tickets', 'personal-center-points', 'personal-center-gift-cards', 'personal-center-api',
+    'personal-center-reseller', 'virtual-cards', 'points-preview',
     'order-detail', 'blog', 'blog-detail', 'notice', 'tutorial-detail', 'invoice', 'about', 'terms', 'privacy',
 ])
 export const memberViewRouteAllowed = (name: unknown) => typeof name === 'string' && memberRoutes.has(name)

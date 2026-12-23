@@ -37,7 +37,7 @@ const balance = computed(() => summary.value?.balance ?? 0)
 const offers = computed(() => {
   const data = summary.value
   if (!data?.enabled) return []
-  return data.campaigns.map(campaign => campaignOffer(campaign, data, !!props.preview, readOnly))
+  return data.campaigns.map(campaign => campaignOffer(campaign, data, !!props.preview))
 })
 const modal = shallowRef<'rules' | { card: PointsCard } | { campaign: PointsCampaign; balance: number }>()
 const locked = ref(false)
@@ -68,7 +68,11 @@ function close() {
 }
 
 async function checkInToday() {
-  if (readOnly || checking.value || !checkin.value || summary.value?.checked_in) return
+  if (checking.value || !checkin.value || summary.value?.checked_in) return
+  if (readOnly) {
+    toast.info(t('memberView.readOnlyAction'))
+    return
+  }
   const token = auth.token
   const current = () => !!panel.value && auth.token === token && currentUserToken() === token
   checking.value = true
@@ -156,18 +160,16 @@ onScopeDispose(() => document.removeEventListener('visibilitychange', resume))
               {{ t(bonus ? 'auth.register.create' : 'auth.login.submit') }}<ArrowRight class="size-4" />
             </RouterLink>
           </template>
-          <button v-else-if="checkin" type="button" :disabled="readOnly || checking || summary.checked_in" :aria-busy="checking"
-            :title="readOnly ? t('memberView.readOnlyAction') : undefined"
+          <button v-else-if="checkin" type="button" :disabled="checking || summary.checked_in" :aria-busy="checking"
             class="inline-flex min-h-11 max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-0.5 rounded-full px-4 py-2 text-sm font-bold disabled:cursor-not-allowed"
-            :class="summary.checked_in || readOnly ? 'bg-white/12 text-[#e4e9ff]' : 'bg-white text-[#253889] shadow-md enabled:hover:bg-[#edf1ff]'"
+            :class="summary.checked_in ? 'bg-white/12 text-[#e4e9ff]' : 'bg-white text-[#253889] shadow-md enabled:hover:bg-[#edf1ff]'"
             @click="checkInToday">
             <CalendarCheck class="size-4 shrink-0" aria-hidden="true" />
             {{ t(summary.checked_in ? 'points.checked' : checking ? 'common.loading' : 'points.signInToday') }}
-            <span v-if="!summary.checked_in && !checking" class="tabular-nums" :class="{ 'text-[#3957d5]': !readOnly }">+{{ checkin.points.toLocaleString(locale) }}</span>
+            <span v-if="!summary.checked_in && !checking" class="tabular-nums text-[#3957d5]">+{{ checkin.points.toLocaleString(locale) }}</span>
           </button>
           <div v-else class="flex items-start gap-1.5 text-xs leading-relaxed text-[#e4e9ff] @lg:text-sm">
             <span v-if="!summary.enabled">{{ t('points.disabled') }}</span>
-            <span v-else-if="readOnly && !summary.verified">{{ t('points.verify') }}</span>
             <RouterLink v-else-if="!summary.verified" to="/me/security" class="underline underline-offset-4">{{ t('points.verify') }}</RouterLink>
             <template v-else-if="summary.registration_awarded">
               <CircleCheck class="mt-0.5 size-4 shrink-0 text-[#88edcd]" aria-hidden="true" />{{ t('points.awarded') }}
@@ -229,9 +231,8 @@ onScopeDispose(() => document.removeEventListener('visibilitychange', resume))
                 <template #n><strong class="text-2xl tracking-tight tabular-nums @sm:text-[28px]">{{ offer.campaign.cost.toLocaleString(locale) }}</strong></template>
               </i18n-t>
               <button type="button" class="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-[#3957d5] px-4 text-sm font-bold text-white transition-colors enabled:hover:bg-[#2847bc] disabled:bg-secondary disabled:text-ink-secondary @sm:px-5"
-                :title="readOnly && !offer.canAct ? t('memberView.readOnlyAction') : undefined"
                 :aria-describedby="'points-offer-' + offer.campaign.id" :disabled="failed || !offer.canAct" @click="act(offer)">
-                {{ t(readOnly && offer.action === 'viewAll' ? 'points.cards' : 'points.' + offer.action) }}
+                {{ t('points.' + offer.action) }}
                 <ArrowRight v-if="offer.canAct && !failed" class="size-4" aria-hidden="true" />
               </button>
             </footer>
@@ -240,13 +241,13 @@ onScopeDispose(() => document.removeEventListener('visibilitychange', resume))
         <div v-else class="grid justify-items-center gap-3 rounded-[18px] border bg-card py-8 text-sm">
           <Gift aria-hidden="true" class="size-8 text-[#657ee0]" />{{ t(summary.enabled ? 'points.empty' : 'points.disabled') }}
         </div>
-        <p v-if="offers.length && !readOnly" class="mt-4 flex items-start gap-2 text-xs leading-relaxed text-ink-secondary @lg:text-sm">
+        <p v-if="offers.length" class="mt-4 flex items-start gap-2 text-xs leading-relaxed text-ink-secondary @lg:text-sm">
           <ShieldCheck class="mt-0.5 size-4 shrink-0" aria-hidden="true" />{{ t('points.keep') }}
         </p>
       </template>
-      <PointsHistory v-else :key="tab === 'ledger' && summary.checked_in ? 'checked-ledger' : tab" :tab="tab" :shop-available="summary.enabled" @show="modal = { card: $event }" @shop="selectTab('shop')" />
+      <PointsHistory v-else :key="tab === 'ledger' && summary.checked_in ? 'checked-ledger' : tab" :tab="tab" :shop-available="summary.enabled" @show="readOnly ? toast.info(t('memberView.readOnlyAction')) : (modal = { card: $event })" @shop="selectTab('shop')" />
 
-      <DialogRoot :open="!!modal && (!readOnly || modal === 'rules')" @update:open="!$event && close()">
+      <DialogRoot :open="!!modal" @update:open="!$event && close()">
         <DialogPortal>
           <DialogOverlay class="fixed inset-0 z-[10002] bg-black/40 backdrop-blur-sm" />
           <DialogContent class="fixed top-1/2 left-1/2 z-[10003] max-h-[90dvh] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 rounded-3xl border bg-card text-card-foreground shadow-xl"

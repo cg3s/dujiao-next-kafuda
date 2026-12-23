@@ -2,6 +2,8 @@
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { userApi } from '../../api/client'
+import { toast } from '../../composables/useToast'
+import { isMemberView } from '../../utils/memberView'
 import { transferQuote, type CardState, type VirtualCard } from '../../utils/vcard'
 
 const props = defineProps<{state:CardState; card:VirtualCard; disabled:boolean}>()
@@ -63,6 +65,10 @@ function choose(k:string) {
 }
 async function submit(){
   if (busy.value || props.disabled || invalid.value || !options.value.includes(action.value)) return
+  if (isMemberView()) {
+    toast.info(t('memberView.readOnlyAction'))
+    return
+  }
   busy.value=true
   try{
     await userApi.post('/vcards/'+props.card.id+'/simulate',{

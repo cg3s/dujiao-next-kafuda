@@ -111,6 +111,8 @@ import { useAppStore } from '../../stores/app'
 import { useTelegramMiniAppStore } from '../../stores/telegramMiniApp'
 import { useUserProfileStore } from '../../stores/userProfile'
 import { useUserAuthStore } from '../../stores/userAuth'
+import { toast } from '../../composables/useToast'
+import { isMemberView } from '../../utils/memberView'
 import { buildTelegramMiniAppEntryLink, isTelegramUrlEnvironment, openTelegramCompatibleLink } from '../../utils/telegramMiniApp'
 import { canUnbindExternalIdentity } from '../../utils/externalIdentity'
 import { detectGoogleIdentityUXMode } from '../../utils/googleIdentity'
@@ -166,7 +168,8 @@ const googleClientID = computed(() => String(googleConfig.value?.client_id || ''
 const googleEnabled = computed(() => !!googleConfig.value?.enabled && googleClientID.value !== '')
 const googleButtonLocale = computed(() => String(appStore.locale || '').trim())
 const googleBound = computed(() => !!userProfileStore.googleBinding?.bound)
-const googleIdentityUXMode = detectGoogleIdentityUXMode()
+const readOnly = isMemberView()
+const googleIdentityUXMode = readOnly ? 'popup' : detectGoogleIdentityUXMode()
 const googleRedirectLoginURI = googleIdentityUXMode === 'redirect'
   ? tryBuildGoogleRedirectCredentialCallbackURL()
   : ''
@@ -238,6 +241,10 @@ const startCooldown = (kind: 'old' | 'new') => {
 }
 
 const handleSendOldCode = async () => {
+  if (readOnly) {
+    toast.info(t('memberView.readOnlyAction'))
+    return
+  }
   securityAlert.value = null
   if (!requiresOldEmailCode.value) {
     securityAlert.value = {
@@ -262,6 +269,10 @@ const handleSendOldCode = async () => {
 }
 
 const handleSendNewCode = async () => {
+  if (readOnly) {
+    toast.info(t('memberView.readOnlyAction'))
+    return
+  }
   securityAlert.value = null
   const newEmail = securityForm.newEmail.trim()
   if (!newEmail) {
@@ -287,6 +298,10 @@ const handleSendNewCode = async () => {
 }
 
 const handleChangeEmail = async () => {
+  if (readOnly) {
+    toast.info(t('memberView.readOnlyAction'))
+    return
+  }
   securityAlert.value = null
   const requiresOldCode = requiresOldEmailCode.value
   const oldCode = securityForm.oldCode.trim()
@@ -328,6 +343,10 @@ const handleChangeEmail = async () => {
 }
 
 const handleChangePassword = async () => {
+  if (readOnly) {
+    toast.info(t('memberView.readOnlyAction'))
+    return
+  }
   securityAlert.value = null
   const oldPassword = passwordForm.oldPassword.trim()
   const newPassword = passwordForm.newPassword.trim()
@@ -454,6 +473,10 @@ const finishExternalIdentityMutation = async (successMessage: string) => {
 }
 
 const handleTelegramBind = async (raw: any) => {
+  if (readOnly) {
+    toast.info(t('memberView.readOnlyAction'))
+    return
+  }
   securityAlert.value = null
   const payload = buildTelegramPayload(raw)
   if (!payload) {
@@ -476,6 +499,10 @@ const handleTelegramBind = async (raw: any) => {
 }
 
 const handleTelegramMiniAppBind = async () => {
+  if (readOnly) {
+    toast.info(t('memberView.readOnlyAction'))
+    return
+  }
   securityAlert.value = null
   if (miniAppInitData.value === '') {
     securityAlert.value = {
@@ -498,6 +525,10 @@ const handleTelegramMiniAppBind = async () => {
 }
 
 const startTelegramOidcBind = async () => {
+  if (readOnly) {
+    toast.info(t('memberView.readOnlyAction'))
+    return
+  }
   securityAlert.value = null
   try {
     sessionStorage.setItem('tg_oidc_intent', 'bind')
@@ -520,6 +551,10 @@ const startTelegramOidcBind = async () => {
 }
 
 const handleUnbindTelegram = async () => {
+  if (readOnly) {
+    toast.info(t('memberView.readOnlyAction'))
+    return
+  }
   securityAlert.value = null
   if (!canUnbindTelegram.value) {
     securityAlert.value = {
@@ -542,6 +577,10 @@ const handleUnbindTelegram = async () => {
 }
 
 const handleGoogleBind = async (credential: string) => {
+  if (readOnly) {
+    toast.info(t('memberView.readOnlyAction'))
+    return
+  }
   if (userProfileStore.bindingGoogle) return
   securityAlert.value = null
   const normalizedCredential = String(credential || '').trim()
@@ -572,6 +611,10 @@ const handleGoogleScriptError = () => {
 }
 
 const prepareGoogleRedirectBind = async () => {
+  if (readOnly) {
+    toast.info(t('memberView.readOnlyAction'))
+    throw new Error(t('memberView.readOnlyAction'))
+  }
   const response = await userProfileAPI.googleRedirectBindIntent()
   const preparedIntent = createGoogleRedirectPreparedIntent(response.data.data)
   if (!preparedIntent) {
@@ -587,6 +630,10 @@ const prepareGoogleRedirectBind = async () => {
 }
 
 const handleUnbindGoogle = async () => {
+  if (readOnly) {
+    toast.info(t('memberView.readOnlyAction'))
+    return
+  }
   securityAlert.value = null
   if (!canUnbindGoogle.value) {
     securityAlert.value = {

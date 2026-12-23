@@ -13,7 +13,6 @@ import type { TicketPage, TicketScope } from '../../api/ticket'
 import type { OrderDisplayData } from '../../utils/orderPresentation'
 import { hasContactChannels } from '../../utils/siteContact'
 import { orderTicketLabels } from '../../utils/ticket'
-import { isMemberView } from '../../utils/memberView'
 import TicketDialog from './TicketDialog.vue'
 import TicketList from './TicketList.vue'
 
@@ -33,8 +32,7 @@ const ticketNo = ref('')
 const related = ref('')
 const { data: fetchedData, page, error, loading, refresh } = useTicketList(scope, () => !props.adminAssist && active.value, () => screen.value === 'list')
 const data = computed(() => props.adminAssist ? props.assistData : fetchedData.value)
-const readOnly = isMemberView()
-const canCreate = computed(() => !readOnly && data.value?.can_create && !!data.value.categories?.length)
+const canCreate = computed(() => data.value?.can_create && !!data.value.categories?.length)
 const labels = computed(() => orderTicketLabels(props.order))
 const title = computed(() => t(screen.value === 'thread' ? 'tickets.thread' : screen.value === 'list' ? 'tickets.history' : labels.value.action))
 
@@ -62,7 +60,7 @@ function open(no: string) {
 function start() {
   if (!data.value?.total) {
     if (canCreate.value) create()
-  } else if (!readOnly && !props.adminAssist && data.value.total === 1 && data.value.items[0]) open(data.value.items[0].ticket_no)
+  } else if (!props.adminAssist && data.value.total === 1 && data.value.items[0]) open(data.value.items[0].ticket_no)
   else screen.value = 'list'
 }
 

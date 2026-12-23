@@ -4,7 +4,6 @@ import { ticketAPI, type TicketPage } from '../api/ticket'
 import { availableBusinesses, ticketEnabled, type BusinessOptions, type TicketBusiness } from '../utils/ticket'
 import { useAppStore } from './app'
 import { useUserAuthStore } from './userAuth'
-import { isMemberView } from '../utils/memberView'
 
 // Only keep counts and permissions in memory, never messages or business records.
 export const useTicketStore = defineStore('tickets', () => {
@@ -18,7 +17,7 @@ export const useTicketStore = defineStore('tickets', () => {
   const policy = computed(() => app.config?.tickets)
   const enabled = computed<BusinessOptions>(() =>
     options.value ?? (policy.value?.gray ? {} : policy.value?.businesses ?? { order: true }))
-  const canStart = (business: TicketBusiness) => member.value && !isMemberView() &&
+  const canStart = (business: TicketBusiness) => member.value &&
     policy.value?.mode === 'open' && !!policy.value?.member_enabled && !!enabled.value[business]
   const visible = computed(() => member.value && (hasHistory.value ||
     (policy.value?.member_enabled && availableBusinesses(enabled.value).length > 0)))

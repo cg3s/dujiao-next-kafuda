@@ -5,6 +5,8 @@ import { ArrowLeft, CreditCard, RefreshCw, ShieldCheck } from 'lucide-vue-next'
 import { userApi } from '../api/client'
 import CardActions from './personal/CardActions.vue'
 import { useAppStore } from '../stores/app'
+import { toast } from '../composables/useToast'
+import { isMemberView } from '../utils/memberView'
 import { canIssue, issueTotal, type CardState } from '../utils/vcard'
 
 const { t } = useI18n()
@@ -51,6 +53,10 @@ async function refresh() {
 async function run(action: string) {
   const s = state.value
   if (!s || busy.value || confirm.value !== action) return
+  if (isMemberView()) {
+    toast.info(t('memberView.readOnlyAction'))
+    return
+  }
   busy.value = true
   const opening = action === 'open'
   const body = opening ? { version: s.version, account_version: s.account.version,

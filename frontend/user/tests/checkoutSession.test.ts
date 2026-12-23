@@ -650,7 +650,7 @@ test('storefront purchase flows use the correct product selection and browser se
     assert.ok(detail.includes(i18n.global.t('guestClaim.link')))
     scenario.after(() => { memberViewState.value = 'off' })
     memberViewState.value = 'active'
-    assert.ok(!(await render(OrdersPanel)).includes(title))
+    assert.ok((await render(OrdersPanel)).includes(title))
   })
 
   await t.test('order inquiries and after-sales open dialogs while only the details buttons link to orders', async scenario => {
@@ -681,8 +681,8 @@ test('storefront purchase flows use the correct product selection and browser se
     scenario.after(() => { memberViewState.value = 'off' })
     memberViewState.value = 'active'
     const readOnly = await render()
-    assert.ok(!readOnly.includes(i18n.global.t('tickets.orderInquiry')))
-    assert.ok(!readOnly.includes(i18n.global.t('tickets.create')))
+    assert.ok(readOnly.includes(i18n.global.t('tickets.orderInquiry')))
+    assert.ok(readOnly.includes(i18n.global.t('tickets.create')))
   })
 
   await t.test('guest binding verifies the original mailbox, clears stale codes and rejects account changes', async scenario => {

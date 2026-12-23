@@ -6,7 +6,8 @@ import { DialogDescription, DialogTitle } from 'reka-ui'
 import { ApiRequestError } from '@/api/client'
 import { pointsAPI, type PointsCampaign, type RedemptionRequest, type RedemptionResult } from '@/api/points'
 import { useUserAuthStore } from '@/stores/userAuth'
-import { currentUserToken } from '@/utils/memberView'
+import { toast } from '@/composables/useToast'
+import { currentUserToken, isMemberView } from '@/utils/memberView'
 import { pointsName, pointsRequestId, redemptionLimit } from '@/utils/points'
 import PointsCardSecret from './PointsCardSecret.vue'
 
@@ -28,6 +29,10 @@ onScopeDispose(() => { disposed = true })
 // Keep the same id, quantity and version if the server may have committed the request.
 async function submit() {
   if (busy.value || result.value || error.value || !valid.value) return
+  if (isMemberView()) {
+    toast.info(t('memberView.readOnlyAction'))
+    return
+  }
   const token = auth.token
   if (!token || token !== currentUserToken()) return
   pending.value ??= { quantity: quantity.value, request_id: pointsRequestId(), version: props.campaign.version }

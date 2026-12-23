@@ -93,6 +93,8 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { giftCardAPI, type CaptchaPayload, type GiftCardRedeemResult } from '../../api'
 import { useAppStore } from '../../stores/app'
+import { toast } from '../../composables/useToast'
+import { isMemberView } from '../../utils/memberView'
 import { pageAlertVariant, pageAlertToneClass, type PageAlert } from '../../utils/alerts'
 import ImageCaptcha from '../../components/captcha/ImageCaptcha.vue'
 import TurnstileCaptcha from '../../components/captcha/TurnstileCaptcha.vue'
@@ -188,6 +190,10 @@ const ensureCaptchaPassed = () => {
 }
 
 const submitRedeem = async () => {
+  if (isMemberView()) {
+    toast.info(t('memberView.readOnlyAction'))
+    return
+  }
   panelAlert.value = null
   const code = String(redeemForm.code || '').trim().toUpperCase()
   if (!code) {

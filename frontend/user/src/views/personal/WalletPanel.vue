@@ -9,7 +9,6 @@
     />
 
     <WalletRechargeForm
-      v-if="!readOnly"
       :amount="rechargeForm.amount"
       :channel-id="rechargeForm.channelId"
       :remark="rechargeForm.remark"
@@ -40,6 +39,7 @@
 
 <script setup lang="ts">
 import { isMemberView } from '../../utils/memberView'
+import { toast } from '../../composables/useToast'
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -298,6 +298,10 @@ const loadTransactions = async (page = 1) => {
 }
 
 const handleRecharge = async () => {
+  if (readOnly) {
+    toast.info(t('memberView.readOnlyAction'))
+    return
+  }
   walletAlert.value = null
   const amount = rechargeForm.amount.trim()
   const amountCents = amountToCents(amount)
@@ -395,7 +399,7 @@ const initialize = async () => {
 }
 
 watch(() => rechargeForm.amount, () => {
-  if (!readOnly) scheduleLoadPaymentChannels()
+  scheduleLoadPaymentChannels()
 }, { immediate: true })
 
 watch(

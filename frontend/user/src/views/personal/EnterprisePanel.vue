@@ -77,7 +77,6 @@
             <div class="flex items-center gap-2">
               <Button
                 v-if="!confirmingUnbind"
-                :disabled="isMemberView()"
                 variant="outline"
                 size="sm"
                 @click="confirmingUnbind = true"
@@ -217,7 +216,7 @@
         </div>
 
         <!-- 2-Step Corporate Email OTP Form -->
-        <form class="space-y-4" :inert="isMemberView()" @submit.prevent="handleConfirm">
+        <form class="space-y-4" @submit.prevent="handleConfirm">
           <div>
             <Label class="mb-2 block">{{ t('personalCenter.enterprise.workEmailLabel') }}</Label>
             <div class="flex flex-col gap-2 sm:flex-row">
@@ -365,6 +364,7 @@
 
 <script setup lang="ts">
 import { isMemberView } from '../../utils/memberView'
+import { toast } from '../../composables/useToast'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { BadgeCheck, Building2, CheckCircle2, Copy, Lock, Mail, ShieldCheck, Tag, Ticket } from 'lucide-vue-next'
@@ -487,6 +487,10 @@ const startCountdown = (seconds: number) => {
 }
 
 const handleSendCode = async () => {
+  if (isMemberView()) {
+    toast.info(t('memberView.readOnlyAction'))
+    return
+  }
   alertMsg.value = null
   const email = workEmail.value.trim()
   if (!email) return
@@ -510,6 +514,10 @@ const handleSendCode = async () => {
 }
 
 const handleConfirm = async () => {
+  if (isMemberView()) {
+    toast.info(t('memberView.readOnlyAction'))
+    return
+  }
   alertMsg.value = null
   const email = workEmail.value.trim()
   const code = otpCode.value.trim()
@@ -537,6 +545,10 @@ const handleConfirm = async () => {
 }
 
 const handleUnbind = async () => {
+  if (isMemberView()) {
+    toast.info(t('memberView.readOnlyAction'))
+    return
+  }
   alertMsg.value = null
   unbinding.value = true
   try {

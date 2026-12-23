@@ -1,11 +1,15 @@
 import { userApi } from './client'
+import { isMemberView } from '../utils/memberView'
 import type {
     WalletRechargePayload,
     CaptchaPayload,
 } from './types'
 
 export const walletAPI = {
-    getPaymentChannels: (amount: string) => userApi.post('/wallet/payment-channels', { amount }),
+    getPaymentChannels: (amount: string) =>
+        isMemberView()
+            ? userApi.get('/wallet/payment-channels', { params: { amount } })
+            : userApi.post('/wallet/payment-channels', { amount }),
     account: () => userApi.get('/wallet'),
     transactions: (params?: any) => userApi.get('/wallet/transactions', { params }),
     recharge: (data: WalletRechargePayload) => userApi.post('/wallet/recharge', data),

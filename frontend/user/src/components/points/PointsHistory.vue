@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { Gift } from 'lucide-vue-next'
 import { pointsAPI, type PointsCard, type PointsEntry } from '@/api/points'
 import { useUserAuthStore } from '@/stores/userAuth'
-import { currentUserToken, isMemberView } from '@/utils/memberView'
+import { currentUserToken } from '@/utils/memberView'
 import { pointsName } from '@/utils/points'
 import PaginationNav from '../PaginationNav.vue'
 import PointsSourceIcon from './PointsSourceIcon.vue'
@@ -75,7 +75,7 @@ watch([() => auth.token, page, reload], async ([token, current], _, cleanup) => 
             <span v-if="'cost' in row"> · {{ t('points.cardNumber', { id: row.id }) }} · {{ t('points.price', { n: row.cost }) }}</span>
           </p>
         </div>
-        <button v-if="'cost' in row && !isMemberView()" type="button" class="min-h-11 rounded-full border px-3 text-xs font-semibold hover:bg-secondary sm:px-4 sm:text-sm"
+        <button v-if="'cost' in row" type="button" class="min-h-11 rounded-full border px-3 text-xs font-semibold hover:bg-secondary sm:px-4 sm:text-sm"
           @click="emit('show', row)">{{ t('points.viewCode') }}</button>
         <div v-else-if="'amount' in row" class="text-right tabular-nums">
           <strong :class="row.amount > 0 ? 'text-success' : row.kind === 'adjustment' ? 'text-destructive' : ''">{{ row.amount > 0 ? '+' : '' }}{{ row.amount }}</strong>
