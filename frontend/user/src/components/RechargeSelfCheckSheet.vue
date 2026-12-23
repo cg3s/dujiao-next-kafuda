@@ -24,15 +24,41 @@ type Screen =
   | 'res_codex_no'
 
 type PickerMode = 'cheap' | 'locked' | 'upgrade_new' | 'codex'
+export type SelfCheckPosition = 'bottom' | 'center' | 'right' | 'left'
 
 const ServiceRequestDialog = defineAsyncComponent(() => import('./ticket/ServiceRequestDialog.vue'))
 
 const props = defineProps<{
   open: boolean
+  position?: SelfCheckPosition
   plans: DirectSkuSpecOption[]
   activePlan: string
   regions: HostedSkuChoice[]
 }>()
+
+const normalizedPosition = computed<SelfCheckPosition>(() =>
+  props.position === 'center' || props.position === 'right' || props.position === 'left'
+    ? props.position
+    : 'bottom',
+)
+
+const overlayPositionClass = computed(() => {
+  switch (normalizedPosition.value) {
+    case 'center': return 'items-center justify-center p-4'
+    case 'right': return 'items-stretch justify-end'
+    case 'left': return 'items-stretch justify-start'
+    default: return 'items-end justify-center'
+  }
+})
+
+const panelPositionClass = computed(() => {
+  switch (normalizedPosition.value) {
+    case 'center': return 'max-h-[85dvh] w-full max-w-[480px] rounded-[24px] border'
+    case 'right': return 'h-full w-full max-w-[440px] rounded-l-[24px] border-l'
+    case 'left': return 'h-full w-full max-w-[440px] rounded-r-[24px] border-r'
+    default: return 'max-h-[85dvh] w-full max-w-[480px] rounded-t-[26px] border border-b-0'
+  }
+})
 
 const emit = defineEmits<{
   close: []
@@ -257,19 +283,23 @@ function handleTicketOpen(no: string) {
     <Transition name="self-check-sheet">
       <div
         v-if="open"
-        class="self-check-overlay fixed inset-0 z-50 flex items-end justify-center"
+        class="self-check-overlay fixed inset-0 z-50 flex"
+        :class="[overlayPositionClass, `self-check-pos-${normalizedPosition}`]"
         role="dialog"
         aria-modal="true"
         :aria-labelledby="titleId"
       >
         <div class="self-check-backdrop fixed inset-0 bg-black/45 backdrop-blur-[2px]" @click="dismiss" />
 
-        <div class="self-check-panel relative z-10 flex max-h-[85dvh] w-full max-w-[480px] flex-col overflow-hidden rounded-t-[26px] border border-b-0 border-border bg-card text-foreground shadow-2xl">
-          <div class="flex justify-center pt-2.5 pb-1" aria-hidden="true">
+        <div
+          class="self-check-panel relative z-10 flex flex-col overflow-hidden border-border bg-card text-foreground shadow-2xl"
+          :class="panelPositionClass"
+        >
+          <div v-if="normalizedPosition === 'bottom'" class="flex justify-center pt-2.5 pb-1" aria-hidden="true">
             <span class="h-1 w-10 rounded-full bg-border" />
           </div>
 
-          <div class="flex items-center justify-between gap-2 px-5 pb-3 pt-1">
+          <div class="flex items-center justify-between gap-2 px-5 pb-3" :class="normalizedPosition === 'bottom' ? 'pt-1' : 'pt-4'">
             <div class="flex items-center gap-2">
               <button
                 v-if="history.length > 1"
@@ -733,10 +763,28 @@ function handleTicketOpen(no: string) {
   opacity: 0;
 }
 
-.self-check-sheet-enter-from .self-check-panel,
-.self-check-sheet-leave-to .self-check-panel {
+.self-check-sheet-enter-from.self-check-pos-bottom .self-check-panel,
+.self-check-sheet-leave-to.self-check-pos-bottom .self-check-panel {
   transform: translateY(100%);
   opacity: 0.7;
+}
+
+.self-check-sheet-enter-from.self-check-pos-center .self-check-panel,
+.self-check-sheet-leave-to.self-check-pos-center .self-check-panel {
+  transform: scale(0.95) translateY(8px);
+  opacity: 0;
+}
+
+.self-check-sheet-enter-from.self-check-pos-right .self-check-panel,
+.self-check-sheet-leave-to.self-check-pos-right .self-check-panel {
+  transform: translateX(100%);
+  opacity: 0.8;
+}
+
+.self-check-sheet-enter-from.self-check-pos-left .self-check-panel,
+.self-check-sheet-leave-to.self-check-pos-left .self-check-panel {
+  transform: translateX(-100%);
+  opacity: 0.8;
 }
 
 @media (prefers-reduced-motion: reduce) {

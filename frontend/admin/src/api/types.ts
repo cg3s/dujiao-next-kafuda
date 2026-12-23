@@ -89,6 +89,12 @@ export interface AdminProduct {
   invoice_reissue_enabled?: boolean
   invoice_reissue_payment_channel_ids?: string | number[]
   chatgpt_billing_enabled?: boolean
+  self_check_config?: {
+    enabled: boolean
+    position: 'bottom' | 'center' | 'right' | 'left'
+    trigger_mode: 'manual' | 'auto_once'
+    entry_position: 'plan_header' | 'bottom_actions'
+  }
   delivery_ui_module?: string
   // 返利比例（%）：缺省/null 继承全站比例，0 表示该商品不参与返利
   affiliate_rate_percent?: string | number | null

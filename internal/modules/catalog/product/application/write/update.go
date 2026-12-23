@@ -308,6 +308,10 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 		if input.ChatGPTBilling != nil {
 			product.ChatGPTBilling = input.ChatGPTBilling
 		}
+		product.SelfCheckConfig = current.SelfCheckConfig
+		if input.SelfCheckConfig != nil {
+			product.SelfCheckConfig = productdomain.NormalizeSelfCheckConfig(input.SelfCheckConfig)
+		}
 		product.KafudaPricing = nil
 		if isDirect {
 			product.KafudaPricing = input.KafudaPricing

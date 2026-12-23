@@ -313,6 +313,10 @@ const form = reactive({
   invoice_reissue_custom: false,
   invoice_reissue_payment_channel_ids: [] as number[],
   chatgpt_billing_enabled: true,
+  self_check_enabled: true,
+  self_check_position: 'bottom' as 'bottom' | 'center' | 'right' | 'left',
+  self_check_trigger_mode: 'manual' as 'manual' | 'auto_once',
+  self_check_entry_position: 'plan_header' as 'plan_header' | 'bottom_actions',
   delivery_ui_module: '',
   affiliate_mode: 'disabled' as AffiliateMode,
   affiliate_rate_percent: '' as number | '',
@@ -824,6 +828,10 @@ const resetForm = () => {
     invoice_reissue_custom: false,
     invoice_reissue_payment_channel_ids: [],
     chatgpt_billing_enabled: true,
+    self_check_enabled: true,
+    self_check_position: 'bottom',
+    self_check_trigger_mode: 'manual',
+    self_check_entry_position: 'plan_header',
     delivery_ui_module: '',
     affiliate_mode: 'disabled',
     affiliate_rate_percent: '',
@@ -891,6 +899,12 @@ const populateForm = (product: AdminProduct) => {
     invoice_reissue_custom: reissueChannelIDs.length > 0,
     invoice_reissue_payment_channel_ids: reissueChannelIDs,
     chatgpt_billing_enabled: product.chatgpt_billing_enabled ?? true,
+    self_check_enabled: product.self_check_config?.enabled ?? true,
+    self_check_position: (['bottom', 'center', 'right', 'left'].includes(product.self_check_config?.position || '')
+      ? product.self_check_config!.position
+      : 'bottom') as 'bottom' | 'center' | 'right' | 'left',
+    self_check_trigger_mode: (product.self_check_config?.trigger_mode === 'auto_once' ? 'auto_once' : 'manual') as 'manual' | 'auto_once',
+    self_check_entry_position: (product.self_check_config?.entry_position === 'bottom_actions' ? 'bottom_actions' : 'plan_header') as 'plan_header' | 'bottom_actions',
     delivery_ui_module: gptDeliveryModules.find(module => module.id === product.delivery_ui_module)?.id ?? '',
     affiliate_mode: resolveAffiliateMode(product.affiliate_rate_percent),
     affiliate_rate_percent: resolveAffiliateMode(product.affiliate_rate_percent) === 'custom' ? parseOptionalRate(product.affiliate_rate_percent) : '',
@@ -1449,6 +1463,14 @@ const handleSubmit = async () => {
       invoice_reissue_enabled: reissueEnabled,
       invoice_reissue_payment_channel_ids: reissueEnabled ? reissueIDs : undefined,
       chatgpt_billing_enabled: isDirect.value || isQuefa.value ? form.chatgpt_billing_enabled : undefined,
+      self_check_config: isDirect.value || isQuefa.value
+        ? {
+            enabled: form.self_check_enabled,
+            position: form.self_check_position,
+            trigger_mode: form.self_check_trigger_mode,
+            entry_position: form.self_check_entry_position,
+          }
+        : undefined,
       delivery_ui_module: isDirect.value || isQuefa.value ? form.delivery_ui_module : undefined,
       affiliate_rate_percent: resolveAffiliateRateForSubmit(),
       is_active: isOrbitCard.value ? false : editingDirect && form.is_active === originalDirectProductActive ? undefined : form.is_active,
@@ -2171,6 +2193,61 @@ watch(
               </p>
             </div>
             <Switch id="chatgpt_billing_enabled" v-model="form.chatgpt_billing_enabled" aria-describedby="chatgpt_billing_tip" class="mt-0.5" />
+          </div>
+
+          <div v-if="isDirect || isQuefa" class="col-span-1 md:col-span-2 rounded-xl border border-border bg-muted/20 p-4 space-y-3">
+            <div class="flex items-start justify-between gap-4">
+              <div>
+                <Label for="self_check_enabled">{{ t('admin.products.form.selfCheckEnabled') }}</Label>
+                <p id="self_check_tip" class="mt-1 text-xs leading-relaxed text-muted-foreground">
+                  {{ t('admin.products.form.selfCheckTip') }}
+                </p>
+              </div>
+              <Switch id="self_check_enabled" v-model="form.self_check_enabled" aria-describedby="self_check_tip" class="mt-0.5" />
+            </div>
+
+            <div v-if="form.self_check_enabled" class="grid grid-cols-1 gap-3 border-t border-border/60 pt-3 sm:grid-cols-3">
+              <div>
+                <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.products.form.selfCheckPosition') }}</label>
+                <Select v-model="form.self_check_position">
+                  <SelectTrigger id="self_check_position" class="h-9 w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="bottom">{{ t('admin.products.form.selfCheckPositionBottom') }}</SelectItem>
+                    <SelectItem value="center">{{ t('admin.products.form.selfCheckPositionCenter') }}</SelectItem>
+                    <SelectItem value="right">{{ t('admin.products.form.selfCheckPositionRight') }}</SelectItem>
+                    <SelectItem value="left">{{ t('admin.products.form.selfCheckPositionLeft') }}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div>
+                <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.products.form.selfCheckTriggerMode') }}</label>
+                <Select v-model="form.self_check_trigger_mode">
+                  <SelectTrigger id="self_check_trigger_mode" class="h-9 w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="manual">{{ t('admin.products.form.selfCheckTriggerManual') }}</SelectItem>
+                    <SelectItem value="auto_once">{{ t('admin.products.form.selfCheckTriggerAutoOnce') }}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div>
+                <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.products.form.selfCheckEntryPosition') }}</label>
+                <Select v-model="form.self_check_entry_position">
+                  <SelectTrigger id="self_check_entry_position" class="h-9 w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="plan_header">{{ t('admin.products.form.selfCheckEntryPlanHeader') }}</SelectItem>
+                    <SelectItem value="bottom_actions">{{ t('admin.products.form.selfCheckEntryBottomActions') }}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
           </div>
 
           <div class="col-span-1">

@@ -35,6 +35,8 @@
         :regions="hostedRegionOptions"
         :channels="hostedChannelOptions"
         :compact-single-option="true"
+        :self-check="product.self_check_config"
+        :product-key="product.slug || product.id"
         @select-plan="emit('selectPlan', $event)"
         @select-sku="emit('selectSku', $event)"
       />

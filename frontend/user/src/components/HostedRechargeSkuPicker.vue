@@ -1,10 +1,18 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowRight, Check, Compass, X } from 'lucide-vue-next'
 import { Badge } from '@/components/ui/badge'
 import { formatDirectCreditPlanLabel, type DirectSkuSpecOption, type HostedSkuChoice } from '@/utils/directPurchase'
-import RechargeSelfCheckSheet from './RechargeSelfCheckSheet.vue'
+import { isMemberView } from '@/utils/memberView'
+import RechargeSelfCheckSheet, { type SelfCheckPosition } from './RechargeSelfCheckSheet.vue'
+
+export interface ProductSelfCheckConfig {
+  enabled?: boolean
+  position?: SelfCheckPosition
+  trigger_mode?: 'manual' | 'auto_once'
+  entry_position?: 'plan_header' | 'bottom_actions'
+}
 
 const props = defineProps<{
   plans: DirectSkuSpecOption[]
@@ -12,6 +20,8 @@ const props = defineProps<{
   regions: HostedSkuChoice[]
   channels: HostedSkuChoice[]
   compactSingleOption?: boolean
+  selfCheck?: ProductSelfCheckConfig | null
+  productKey?: string | number
 }>()
 
 const emit = defineEmits<{
@@ -22,6 +32,42 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const selfCheckOpen = ref(false)
 const appliedSummary = ref('')
+
+const selfCheckSettings = computed(() => {
+  const raw = props.selfCheck
+  const position: SelfCheckPosition = raw?.position === 'center' || raw?.position === 'right' || raw?.position === 'left'
+    ? raw.position
+    : 'bottom'
+  return {
+    enabled: raw?.enabled ?? true,
+    position,
+    triggerMode: raw?.trigger_mode === 'auto_once' ? 'auto_once' as const : 'manual' as const,
+    entryPosition: raw?.entry_position === 'bottom_actions' ? 'bottom_actions' as const : 'plan_header' as const,
+  }
+})
+
+const canShowSelfCheck = computed(() => selfCheckSettings.value.enabled && props.plans.length > 0)
+
+function maybeAutoOpenSelfCheck() {
+  if (typeof window === 'undefined' || isMemberView()) return
+  if (!canShowSelfCheck.value || selfCheckSettings.value.triggerMode !== 'auto_once') return
+  if (selfCheckOpen.value || document.querySelector('[aria-modal="true"]')) return
+  const key = `dj_self_check_seen:${props.productKey ?? 'default'}`
+  try {
+    if (window.localStorage.getItem(key) === '1') return
+    window.localStorage.setItem(key, '1')
+  } catch {
+    return
+  }
+  selfCheckOpen.value = true
+}
+
+onMounted(maybeAutoOpenSelfCheck)
+
+watch(
+  [() => props.productKey, () => props.plans.length, () => selfCheckSettings.value.enabled, () => selfCheckSettings.value.triggerMode],
+  () => { maybeAutoOpenSelfCheck() },
+)
 
 watch(() => props.plans, () => {
   appliedSummary.value = ''
@@ -60,7 +106,7 @@ const choiceGroups = computed(() => [
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h2 class="text-sm font-semibold">{{ t('hostedRecharge.planTitle') }}</h2>
         <button
-          v-if="plans.length > 0"
+          v-if="canShowSelfCheck && selfCheckSettings.entryPosition === 'plan_header'"
           type="button"
           class="group inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 text-xs font-semibold text-emerald-700 transition-colors hover:border-emerald-500 hover:bg-emerald-500/15 dark:text-emerald-300"
           @click="selfCheckOpen = true"
@@ -144,8 +190,22 @@ const choiceGroups = computed(() => [
       </fieldset>
     </template>
 
+    <div v-if="canShowSelfCheck && selfCheckSettings.entryPosition === 'bottom_actions'" class="pt-0.5">
+      <button
+        type="button"
+        class="group flex w-full items-center justify-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-700 transition-colors hover:border-emerald-500 hover:bg-emerald-500/15 dark:text-emerald-300"
+        @click="selfCheckOpen = true"
+      >
+        <Compass class="size-3.5 shrink-0" aria-hidden="true" />
+        <span>{{ t('hostedRecharge.selfCheck.trigger') }}</span>
+        <ArrowRight class="size-3 shrink-0 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+      </button>
+    </div>
+
     <RechargeSelfCheckSheet
+      v-if="canShowSelfCheck"
       :open="selfCheckOpen"
+      :position="selfCheckSettings.position"
       :plans="plans"
       :active-plan="activePlan"
       :regions="regions"

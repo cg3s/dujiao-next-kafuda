@@ -150,6 +150,8 @@
               :active-plan="activeSkuSpec"
               :regions="hostedRegionOptions"
               :channels="hostedChannelOptions"
+              :self-check="product.self_check_config"
+              :product-key="product.slug || product.id"
               @select-plan="selectSkuSpec"
               @select-sku="selectedSkuId = $event"
             />

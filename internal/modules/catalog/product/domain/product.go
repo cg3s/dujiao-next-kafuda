@@ -1,6 +1,7 @@
 package productdomain
 
 import (
+	"strings"
 	"time"
 
 	categorydomain "github.com/dujiao-next/internal/modules/catalog/category/domain"
@@ -8,6 +9,44 @@ import (
 	"github.com/dujiao-next/internal/shared/jsonslice"
 	"github.com/dujiao-next/internal/shared/money"
 )
+
+// SelfCheckConfig 控制直充商品详情页的「选规格自检」开关与弹窗交互方式。
+type SelfCheckConfig struct {
+	Enabled       bool   `json:"enabled"`
+	Position      string `json:"position"`       // bottom | center | right | left
+	TriggerMode   string `json:"trigger_mode"`   // manual | auto_once
+	EntryPosition string `json:"entry_position"` // plan_header | bottom_actions
+}
+
+func DefaultSelfCheckConfig() SelfCheckConfig {
+	return SelfCheckConfig{
+		Enabled:       true,
+		Position:      "bottom",
+		TriggerMode:   "manual",
+		EntryPosition: "plan_header",
+	}
+}
+
+func NormalizeSelfCheckConfig(in *SelfCheckConfig) *SelfCheckConfig {
+	if in == nil {
+		return nil
+	}
+	out := DefaultSelfCheckConfig()
+	out.Enabled = in.Enabled
+	switch strings.ToLower(strings.TrimSpace(in.Position)) {
+	case "bottom", "center", "right", "left":
+		out.Position = strings.ToLower(strings.TrimSpace(in.Position))
+	}
+	switch strings.ToLower(strings.TrimSpace(in.TriggerMode)) {
+	case "manual", "auto_once":
+		out.TriggerMode = strings.ToLower(strings.TrimSpace(in.TriggerMode))
+	}
+	switch strings.ToLower(strings.TrimSpace(in.EntryPosition)) {
+	case "plan_header", "bottom_actions":
+		out.EntryPosition = strings.ToLower(strings.TrimSpace(in.EntryPosition))
+	}
+	return &out
+}
 
 // Product 商品表
 type Product struct {
@@ -53,7 +92,8 @@ type Product struct {
 	UpdatedAt            time.Time           `json:"updated_at"`                                                          // 更新时间
 	DeletedAt            *time.Time          `gorm:"index" json:"-"`                                                      // 软删除时间
 
-	ChatGPTBilling *bool `gorm:"column:chatgpt_billing_enabled;not null;default:true" json:"chatgpt_billing_enabled"`
+	ChatGPTBilling  *bool            `gorm:"column:chatgpt_billing_enabled;not null;default:true" json:"chatgpt_billing_enabled"`
+	SelfCheckConfig *SelfCheckConfig `gorm:"column:self_check_config;serializer:json;type:json" json:"self_check_config,omitempty"`
 
 	InvoiceReissueEnabled           bool   `gorm:"not null;default:false" json:"invoice_reissue_enabled"`
 	InvoiceReissuePaymentChannelIDs string `gorm:"type:text" json:"invoice_reissue_payment_channel_ids"`
@@ -78,6 +118,14 @@ func (p *Product) AllowsInvoice() bool {
 // AllowsChatGPTBilling 返回商品是否允许展示 ChatGPT 官方账单报销凭证入口（默认开启）。
 func (p *Product) AllowsChatGPTBilling() bool {
 	return p != nil && (p.ChatGPTBilling == nil || *p.ChatGPTBilling)
+}
+
+// EffectiveSelfCheckConfig 返回规范化后的商品选规格自检配置（未显式配置时默认开启底部弹出）。
+func (p *Product) EffectiveSelfCheckConfig() SelfCheckConfig {
+	if p == nil || p.SelfCheckConfig == nil {
+		return DefaultSelfCheckConfig()
+	}
+	return *NormalizeSelfCheckConfig(p.SelfCheckConfig)
 }
 
 func (p *Product) AllowsInvoiceReissue() bool {

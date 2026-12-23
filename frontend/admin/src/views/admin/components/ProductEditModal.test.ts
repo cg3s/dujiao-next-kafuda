@@ -319,6 +319,46 @@ describe('ProductEditModal electronic invoices', () => {
     expect(submitUpdate()).toMatchObject({ chatgpt_billing_enabled: !(saved ?? true), invoice_enabled: false })
   })
 
+  it('hydrates and submits per-product self-check settings for direct products', async () => {
+    const product = productResponse(1, 'PH')
+    Object.assign(product.data.data, {
+      self_check_config: {
+        enabled: true,
+        position: 'right',
+        trigger_mode: 'auto_once',
+        entry_position: 'bottom_actions',
+      },
+    })
+    api.getProduct.mockResolvedValue(product)
+    const context = mountModal()
+    context.productId = 1
+    context.open = true
+    await flushRequests()
+    const toggle = host.querySelector<HTMLButtonElement>('#self_check_enabled')!
+    expect(toggle.getAttribute('aria-checked')).toBe('true')
+    expect(host.querySelector('#self_check_position')).not.toBeNull()
+    expect(submitUpdate()).toMatchObject({
+      self_check_config: {
+        enabled: true,
+        position: 'right',
+        trigger_mode: 'auto_once',
+        entry_position: 'bottom_actions',
+      },
+    })
+    toggle.click()
+    await nextTick()
+    expect(host.querySelector('#self_check_position')).toBeNull()
+    api.updateProduct.mockClear()
+    expect(submitUpdate()).toMatchObject({
+      self_check_config: {
+        enabled: false,
+        position: 'right',
+        trigger_mode: 'auto_once',
+        entry_position: 'bottom_actions',
+      },
+    })
+  })
+
   const invoiceSwitch = () => host.querySelector<HTMLButtonElement>('#invoice_enabled')!
 
   it('defaults reissue off and validates independent order payment methods', async () => {
@@ -403,6 +443,7 @@ describe('ProductEditModal electronic invoices', () => {
     await flushRequests()
     expect(invoiceSwitch().getAttribute('aria-checked')).toBe('true')
     expect(host.querySelector('#chatgpt_billing_enabled')).toBeNull()
+    expect(host.querySelector('#self_check_enabled')).toBeNull()
     expect(host.querySelector('#delivery-ui-module')).toBeNull()
 
     const enter = () => new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })

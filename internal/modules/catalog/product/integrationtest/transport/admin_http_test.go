@@ -663,6 +663,41 @@ func TestProductInvoiceSwitchRoundTrip(t *testing.T) {
 	public := producthttp.NewPublicHandler(staticPublicProductQueries{product: product}, nil, nil, nil, nil, nil, emptyRelatedPostReader{}, nil)
 	producthttp.RegisterPublicRoutes(router, public)
 	check(http.MethodGet, "/products/limited", "", false)
+
+	// Verify self_check_config normalization, update, preservation when omitted, and public exposure.
+	req := httptest.NewRequest(http.MethodPut, path, strings.NewReader(body("limited", `,"self_check_config":{"enabled":true,"position":"right","trigger_mode":"auto_once","entry_position":"bottom_actions"}`)))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code)
+	require.Contains(t, w.Body.String(), `"position":"right"`)
+	require.Contains(t, w.Body.String(), `"trigger_mode":"auto_once"`)
+	require.Contains(t, w.Body.String(), `"entry_position":"bottom_actions"`)
+
+	// Omitting self_check_config preserves saved values.
+	req = httptest.NewRequest(http.MethodPut, path, strings.NewReader(body("limited", "")))
+	req.Header.Set("Content-Type", "application/json")
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code)
+	require.Contains(t, w.Body.String(), `"position":"right"`)
+
+	// Invalid enum values normalize safely to defaults while preserving enabled=false.
+	req = httptest.NewRequest(http.MethodPut, path, strings.NewReader(body("limited", `,"self_check_config":{"enabled":false,"position":"weird","trigger_mode":"invalid","entry_position":"invalid"}`)))
+	req.Header.Set("Content-Type", "application/json")
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code)
+	require.Contains(t, w.Body.String(), `"enabled":false`)
+	require.Contains(t, w.Body.String(), `"position":"bottom"`)
+	require.Contains(t, w.Body.String(), `"trigger_mode":"manual"`)
+	require.Contains(t, w.Body.String(), `"entry_position":"plan_header"`)
+
+	if err := db.First(&product, id).Error; err != nil {
+		t.Fatal(err)
+	}
+	require.False(t, product.EffectiveSelfCheckConfig().Enabled)
+	require.Equal(t, "bottom", product.EffectiveSelfCheckConfig().Position)
 }
 
 // 返利比例字段遵循三态语义：未携带保留原值，显式 null 清除为继承，数值表示覆盖。

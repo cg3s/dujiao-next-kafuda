@@ -342,14 +342,20 @@ test('validateHostedSessionJson enforces valid non-empty JSON objects and extrac
   )
 })
 
-test('HostedRechargeSkuPicker exposes the bottom-sheet self-check guide across all three locales', () => {
+test('HostedRechargeSkuPicker exposes configurable self-check guide across all three locales', () => {
   const pickerSource = readFileSync(new URL('../src/components/HostedRechargeSkuPicker.vue', import.meta.url), 'utf8')
   const sheetSource = readFileSync(new URL('../src/components/RechargeSelfCheckSheet.vue', import.meta.url), 'utf8')
   assert.match(pickerSource, /RechargeSelfCheckSheet/)
   assert.match(pickerSource, /hostedRecharge\.selfCheck\.trigger/)
+  assert.match(pickerSource, /entryPosition === 'plan_header'/)
+  assert.match(pickerSource, /entryPosition === 'bottom_actions'/)
+  assert.match(pickerSource, /triggerMode !== 'auto_once'/)
   assert.match(sheetSource, /role="dialog"/)
   assert.match(sheetSource, /aria-modal="true"/)
-  assert.match(sheetSource, /items-end/)
+  assert.match(sheetSource, /self-check-pos-bottom/)
+  assert.match(sheetSource, /self-check-pos-center/)
+  assert.match(sheetSource, /self-check-pos-right/)
+  assert.match(sheetSource, /self-check-pos-left/)
   assert.match(sheetSource, /translateY\(100%\)/)
   for (const locale of ['zh-CN', 'zh-TW', 'en-US']) {
     const json = JSON.parse(readFileSync(new URL(`../src/i18n/locales/${locale}.json`, import.meta.url), 'utf8'))
