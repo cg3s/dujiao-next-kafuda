@@ -3468,6 +3468,17 @@
       "cost": "Each draw uses one chance"
     },
     "orderReward": "You have {count} draw left from this order | You have {count} draws left from this order",
+    "orderCard": {
+      "badge": "Order Bonus · Unlocked",
+      "headline": "You earned {count} lucky draw from this order — try your luck! | You earned {count} lucky draws from this order — try your luck!",
+      "fallbackDesc": "Win store credit, coupons, and exclusive rewards delivered instantly.",
+      "cta": "Spin to Win",
+      "instantHint": "Instant 9-grid draw · Prizes credited immediately",
+      "totalHint": "{total} total draws available · Instant rewards",
+      "endsInDays": "Ends in {days}d {hours}h",
+      "endsInHours": "Ends in {hours}h",
+      "endsSoon": "Ending soon"
+    },
     "badge": "Order & Win · Lucky 9-Grid",
     "emptyTitle": "No Active Lucky Draw Right Now",
     "emptyDesc": "Stay tuned for our next event, or browse our store while you wait.",

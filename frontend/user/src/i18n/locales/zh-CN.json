@@ -3468,6 +3468,17 @@
       "cost": "每次抽奖消耗 1 次机会"
     },
     "orderReward": "本单赠送的抽奖机会还剩 {count} 次",
+    "orderCard": {
+      "badge": "本单专属福利 · 已到账",
+      "headline": "本单赠送 {count} 次幸运抽奖机会，快试试手气！",
+      "fallbackDesc": "抽商城余额、无门槛优惠券与专属好礼，中奖即时到账。",
+      "cta": "立即去抽奖",
+      "instantHint": "直达九宫格抽奖 · 奖品即时发放",
+      "totalHint": "账户累计 {total} 次可用 · 奖品即时发放",
+      "endsInDays": "距活动结束 {days} 天 {hours} 小时",
+      "endsInHours": "距活动结束 {hours} 小时",
+      "endsSoon": "活动即将结束"
+    },
     "badge": "下单有礼 · 幸运九宫格",
     "emptyTitle": "当前暂无进行中的抽奖活动",
     "emptyDesc": "敬请期待下一期抽奖活动，先去选购心仪商品吧。",

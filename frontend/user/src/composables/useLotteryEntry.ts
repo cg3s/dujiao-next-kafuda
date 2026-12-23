@@ -5,6 +5,7 @@ interface EntryContext {
   orderNo: Ref<string>
   chances: Readonly<Ref<number | null>>
   orderChances: Readonly<Ref<number>>
+  endsAt: Readonly<Ref<string | null>>
   resolved: Readonly<Ref<boolean>>
   refresh: () => Promise<void>
 }
@@ -75,7 +76,8 @@ export function provideLotteryEntryContext(token: () => string, getEntry: typeof
   const orderChances = computed(() => token() && orderNo.value && entry.value
     ? Math.min(entry.value.order_chances, entry.value.remaining_chances) : 0)
   const chances = computed(() => entry.value ? (token() ? entry.value.remaining_chances : 0) : null)
-  const context: EntryContext = { orderNo, chances, orderChances, resolved, refresh }
+  const endsAt = computed(() => entry.value?.ends_at ?? null)
+  const context: EntryContext = { orderNo, chances, orderChances, endsAt, resolved, refresh }
   provide(entryKey, context)
   return context
 }

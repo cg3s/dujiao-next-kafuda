@@ -3468,6 +3468,17 @@
       "cost": "每次抽獎消耗 1 次機會"
     },
     "orderReward": "本筆訂單贈送的抽獎機會還剩 {count} 次",
+    "orderCard": {
+      "badge": "本單專屬福利 · 已到帳",
+      "headline": "本單贈送 {count} 次幸運抽獎機會，快試試手氣！",
+      "fallbackDesc": "抽商城餘額、無門檻優惠券與專屬好禮，中獎即時到帳。",
+      "cta": "立即去抽獎",
+      "instantHint": "直達九宮格抽獎 · 獎品即時發放",
+      "totalHint": "帳戶累計 {total} 次可用 · 獎品即時發放",
+      "endsInDays": "距活動結束 {days} 天 {hours} 小時",
+      "endsInHours": "距活動結束 {hours} 小時",
+      "endsSoon": "活動即將結束"
+    },
     "badge": "下單有禮 · 幸運九宮格",
     "emptyTitle": "目前暫無進行中的抽獎活動",
     "emptyDesc": "敬請期待下一期抽獎活動，先去選購心儀商品吧。",

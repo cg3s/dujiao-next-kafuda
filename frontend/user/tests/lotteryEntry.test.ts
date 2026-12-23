@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test, { type TestContext } from 'node:test'
 import { createRenderer, h, ref } from 'vue'
 import type { LotteryEntry } from '../src/api/lottery.ts'
@@ -108,4 +109,18 @@ test('order rewards use only that order and stale member responses cannot restor
   await Promise.resolve()
   assert.equal(count.value, null)
   assert.equal(context.orderChances.value, 0)
+  assert.equal(context.endsAt.value, null)
+})
+
+test('order lottery reward slot stays above group buy and reviews stays at the bottom', () => {
+  const source = readFileSync(new URL('../src/views/OrderDetail.vue', import.meta.url), 'utf8')
+  const paidReward = source.indexOf('<slot v-if="paymentSucceeded" name="order-reward"')
+  const paidGroup = source.indexOf('<GroupOrderCard v-if="paymentSucceeded"')
+  const normalReward = source.indexOf('<slot v-if="!paymentSucceeded" name="order-reward"')
+  const normalGroup = source.indexOf('<GroupOrderCard v-if="!paymentSucceeded"')
+  const reviews = source.indexOf('<OrderReviews')
+  assert.ok(paidReward > 0 && paidGroup > paidReward)
+  assert.ok(normalReward > 0 && normalGroup > normalReward)
+  assert.ok(reviews > normalGroup)
+  assert.equal(source.indexOf('name="order-reward"', reviews), -1)
 })

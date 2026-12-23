@@ -60,6 +60,7 @@
         >
           {{ t('orderDetail.adminAssistBanner') }}
         </div>
+        <slot v-if="paymentSucceeded" name="order-reward" :order="order" :admin-assist="adminAssist" />
         <GroupOrderCard v-if="paymentSucceeded" :order="order" />
         <OrderDetailOverview :key="order.order_no" :order="order" :downloading="fulfillmentDownloading"
           :invoice-downloading="invoiceDownloading" :admin-assist="adminAssist"
@@ -79,6 +80,7 @@
             <OrderRefundAction :key="'refund-' + order.order_no" :order="order" :admin-assist="adminAssist" :assist-data="order.assist_preview?.self_refund" />
           </template>
           <template #progress>
+            <slot v-if="!paymentSucceeded" name="order-reward" :order="order" :admin-assist="adminAssist" />
             <GroupOrderCard v-if="!paymentSucceeded" :order="order" :admin-assist="adminAssist" :assist-data="order.assist_preview?.group_buy" />
             <component :is="deliveryPanel"
               v-if="rechargePanel"
@@ -93,7 +95,6 @@
         </OrderDetailOverview>
         <OrderReviews :order="order" :admin-assist="adminAssist" :assist-data="order.assist_preview?.reviews"
           :support="ticketAction?.available ? ticketAction.start : undefined" />
-        <slot name="order-reward" :order="order" :admin-assist="adminAssist" />
 
         <div v-if="showRefundRecordsCard" class="theme-float rounded-[22px] bg-card p-5 md:p-6">
           <h2 class="mb-4 text-[17px] font-bold">{{ t('orderDetail.refundRecordsTitle') }}</h2>
