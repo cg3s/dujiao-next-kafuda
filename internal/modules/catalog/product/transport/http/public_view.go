@@ -94,6 +94,7 @@ func (v *publicProductView) toProductResp() productpresenter.Product {
 		InvoiceEnabled:       v.Product.AllowsInvoice(),
 		ChatGPTBilling:       v.Product.AllowsChatGPTBilling(),
 		SelfCheckConfig:      v.Product.EffectiveSelfCheckConfig(),
+		DetailsDisplayMode:   v.Product.EffectiveDetailsDisplayMode(),
 		MinPurchaseQuantity:  v.Product.MinPurchaseQuantity,
 		MaxPurchaseQuantity:  v.Product.MaxPurchaseQuantity,
 		StockDisplayMode:     productDisplay.Mode,

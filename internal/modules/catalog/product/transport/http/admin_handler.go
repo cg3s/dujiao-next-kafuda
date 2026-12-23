@@ -249,6 +249,7 @@ type CreateProductRequest struct {
 	InvoiceEnabled      *bool                          `json:"invoice_enabled"`
 	ChatGPTBilling      *bool                          `json:"chatgpt_billing_enabled"`
 	SelfCheckConfig     *productdomain.SelfCheckConfig `json:"self_check_config"`
+	DetailsDisplayMode  *string                        `json:"details_display_mode"`
 
 	InvoiceReissueEnabled           *bool  `json:"invoice_reissue_enabled"`
 	InvoiceReissuePaymentChannelIDs []uint `json:"invoice_reissue_payment_channel_ids"`
@@ -409,6 +410,7 @@ func toCreateProductInput(req *CreateProductRequest) (productwrite.CreateProduct
 		InvoiceEnabled:          req.InvoiceEnabled,
 		ChatGPTBilling:          req.ChatGPTBilling,
 		SelfCheckConfig:         req.SelfCheckConfig,
+		DetailsDisplayMode:      req.DetailsDisplayMode,
 		AffiliateRatePercent:    rate.amount,
 		AffiliateRatePercentSet: rate.set,
 		IsActive:                req.IsActive,

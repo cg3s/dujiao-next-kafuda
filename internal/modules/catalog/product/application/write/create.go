@@ -166,6 +166,10 @@ func (s *WriteService) Create(input CreateProductInput) (*productdomain.Product,
 		return nil, err
 	}
 
+	detailsDisplayMode := ""
+	if input.DetailsDisplayMode != nil {
+		detailsDisplayMode = productdomain.NormalizeDetailsDisplayMode(*input.DetailsDisplayMode)
+	}
 	product := productdomain.Product{
 		CategoryID:           input.CategoryID,
 		Slug:                 input.Slug,
@@ -194,6 +198,7 @@ func (s *WriteService) Create(input CreateProductInput) (*productdomain.Product,
 		InvoiceEnabled:       input.InvoiceEnabled,
 		ChatGPTBilling:       input.ChatGPTBilling,
 		SelfCheckConfig:      productdomain.NormalizeSelfCheckConfig(input.SelfCheckConfig),
+		DetailsDisplayMode:   detailsDisplayMode,
 		AffiliateRatePercent: input.AffiliateRatePercent,
 		IsActive:             isActive && (!isPlanDirect || priceAmount.IsPositive()),
 		SortOrder:            input.SortOrder,

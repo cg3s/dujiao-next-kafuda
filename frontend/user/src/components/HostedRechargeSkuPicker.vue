@@ -119,7 +119,7 @@ const choiceGroups = computed(() => [
 </script>
 
 <template>
-  <div class="space-y-4">
+  <div class="flex flex-col gap-4">
     <div class="space-y-2.5">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex flex-wrap items-center gap-2.5">
@@ -233,7 +233,7 @@ const choiceGroups = computed(() => [
       </fieldset>
     </template>
 
-    <div v-if="canShowSelfCheck && selfCheckSettings.entryPosition === 'bottom_actions'" class="pt-0.5">
+    <div v-if="canShowSelfCheck && selfCheckSettings.entryPosition === 'bottom_actions'" class="mt-auto pt-0.5">
       <button
         type="button"
         class="group flex w-full items-center justify-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-700 transition-colors hover:border-emerald-500 hover:bg-emerald-500/15 dark:text-emerald-300"

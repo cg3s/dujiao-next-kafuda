@@ -39,7 +39,9 @@ import { earningRules } from '@/utils/points'
 import { rebateAmount, rebateCopy, rebateInvitation } from '@/utils/rebateBar'
 import HomeActivityCard from './HomeActivityCard.vue'
 
-const props = defineProps<{ rebateFeed?: RebateBarFeed | null }>()
+const props = withDefaults(defineProps<{ rebateFeed?: RebateBarFeed | null; variant?: 'cards' | 'pills' }>(), {
+  variant: 'cards',
+})
 const { t, locale } = useI18n()
 const app = useAppStore()
 const auth = useUserAuthStore()
@@ -64,7 +66,18 @@ const pointsCheckin = computed(() => (
     ? earningRules(summary.value).some(rule => rule.kind === 'checkin')
     : (cachedPoints.value?.checkin ?? false)
 ))
-const pointsHint = computed(() => (pointsCheckin.value ? t('home.activities.checkin') : t('home.activities.points')))
+const pointsHint = computed(() => {
+  if (props.variant === 'pills') {
+    return pointsCheckin.value ? t('home.activities.pills.checkin') : t('home.activities.pills.points')
+  }
+  return pointsCheckin.value ? t('home.activities.checkin') : t('home.activities.points')
+})
+const teamHint = computed(() => (
+  props.variant === 'pills' ? t('home.activities.pills.team') : t('groupBuy.plazaTeaser')
+))
+const lotteryHint = computed(() => (
+  props.variant === 'pills' ? t('home.activities.pills.lottery') : t('home.activities.lottery')
+))
 
 watch(sessionKey, (key) => {
   const cached = readActivityCache(key)
@@ -143,21 +156,21 @@ watch([active, sessionKey], async ([enabled, key], _, cleanup) => {
 
 <template>
   <div v-if="active && ready && count" class="activity-row">
-    <nav class="activity-grid" :data-count="count" :lang="locale" :aria-label="t('home.activities.label')">
+    <nav :class="variant === 'pills' ? 'activity-pills' : 'activity-grid'" :data-count="count" :lang="locale" :aria-label="t('home.activities.label')">
       <RouterLink v-if="showTeam" :to="plazaPath">
-        <HomeActivityCard kind="team" :title="t('groupBuy.plaza')">{{ t('groupBuy.plazaTeaser') }}</HomeActivityCard>
+        <HomeActivityCard :variant="variant" kind="team" :title="t('groupBuy.plaza')">{{ teamHint }}</HomeActivityCard>
       </RouterLink>
       <RouterLink v-if="chances !== null" to="/lottery">
-        <HomeActivityCard kind="lottery" :title="t('lottery.navLabel')">
-          {{ chances > 0 ? t('lottery.ticket.remaining', { count: chances }) : t('home.activities.lottery') }}
+        <HomeActivityCard :variant="variant" kind="lottery" :title="t('lottery.navLabel')">
+          {{ chances > 0 ? t('lottery.ticket.remaining', { count: chances }) : lotteryHint }}
         </HomeActivityCard>
       </RouterLink>
       <RouterLink v-if="pointsEnabled" :to="auth.isAuthenticated ? '/me/points' : '/promotions/points'">
-        <HomeActivityCard kind="points" :title="t('points.title')">{{ pointsHint }}</HomeActivityCard>
+        <HomeActivityCard :variant="variant" kind="points" :title="t('points.title')">{{ pointsHint }}</HomeActivityCard>
       </RouterLink>
       <SpotlightRebateDock v-if="rebate?.feed.items.length" :feed="rebate.feed" :side="false">
         <template #trigger="{ entry, index, rotating }">
-          <HomeActivityCard kind="rebate" :title="rebate.title">
+          <HomeActivityCard :variant="variant" kind="rebate" :title="rebate.title">
             <Transition name="earning" mode="out-in" :css="rotating">
               <span v-if="entry" :key="entry.alias + index" class="flex min-w-0 items-baseline gap-1 tabular-nums">
                 <span class="truncate">{{ entry.alias }} <span class="earned">{{ rebate.earned }}</span></span>
@@ -168,7 +181,7 @@ watch([active, sessionKey], async ([enabled, key], _, cleanup) => {
         </template>
       </SpotlightRebateDock>
       <RouterLink v-else-if="rebate" :to="rebate.path">
-        <HomeActivityCard kind="rebate" :title="rebate.title">{{ rebate.share }}</HomeActivityCard>
+        <HomeActivityCard :variant="variant" kind="rebate" :title="rebate.title">{{ rebate.share }}</HomeActivityCard>
       </RouterLink>
     </nav>
   </div>
@@ -178,6 +191,8 @@ watch([active, sessionKey], async ([enabled, key], _, cleanup) => {
 .activity-row { container-type: inline-size; min-width: 0; }
 .activity-grid { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 14px; }
 .activity-grid > a { min-width: 0; border-radius: 16px; }
+.activity-pills { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; }
+.activity-pills > a { min-width: 0; border-radius: 9999px; }
 @container (max-width: 157px) {
   .earned { display: none; }
 }

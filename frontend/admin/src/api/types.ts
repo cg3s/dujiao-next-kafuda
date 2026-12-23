@@ -95,6 +95,7 @@ export interface AdminProduct {
     trigger_mode: 'manual' | 'auto_once'
     entry_position: 'plan_header' | 'bottom_actions'
   }
+  details_display_mode?: '' | 'right' | 'left' | 'bottom' | 'center' | 'expand' | 'inline'
   delivery_ui_module?: string
   // 返利比例（%）：缺省/null 继承全站比例，0 表示该商品不参与返利
   affiliate_rate_percent?: string | number | null

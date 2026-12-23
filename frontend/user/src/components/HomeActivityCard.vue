@@ -2,11 +2,18 @@
 import { ChevronRight, CircleStar, Gift, UsersRound, Wallet } from 'lucide-vue-next'
 
 const icons = { team: UsersRound, lottery: Gift, points: CircleStar, rebate: Wallet }
-defineProps<{ kind: keyof typeof icons; title: string }>()
+withDefaults(defineProps<{ kind: keyof typeof icons; title: string; variant?: 'cards' | 'pills' }>(), {
+  variant: 'cards',
+})
 </script>
 
 <template>
-  <span class="activity-surface" :data-kind="kind">
+  <span v-if="variant === 'pills'" class="activity-pill" :data-kind="kind">
+    <span class="activity-dot" aria-hidden="true" />
+    <strong class="activity-pill-title" :title="title">{{ title }}</strong>
+    <span class="activity-pill-note"><slot /></span>
+  </span>
+  <span v-else class="activity-surface" :data-kind="kind">
     <span class="activity-body">
       <span class="activity-icon">
         <component :is="icons[kind]" aria-hidden="true" :stroke-width="1.8" />
@@ -19,6 +26,62 @@ defineProps<{ kind: keyof typeof icons; title: string }>()
 </template>
 
 <style scoped>
+.activity-pill,
+.activity-surface {
+  color: var(--ui-text-primary);
+  transition: border-color .18s, box-shadow .18s, transform .18s;
+}
+.activity-pill[data-kind="team"],
+.activity-surface[data-kind="team"] { --tint: #5b49ed; --light: #968aff; }
+.activity-pill[data-kind="lottery"],
+.activity-surface[data-kind="lottery"] { --tint: #ed690c; --light: #ffb449; }
+.activity-pill[data-kind="points"],
+.activity-surface[data-kind="points"] { --tint: #0ea5e9; --light: #71baff; }
+.activity-pill[data-kind="rebate"],
+.activity-surface[data-kind="rebate"] { --tint: #079669; --light: #65ce9a; }
+
+.activity-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  border-radius: 9999px;
+  border: 1px solid color-mix(in srgb, var(--ui-border-primary) 92%, transparent);
+  background: color-mix(in srgb, var(--ui-bg-elevated) 92%, transparent);
+  backdrop-filter: blur(10px);
+  padding: 8px 16px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.activity-pill:hover,
+:focus-visible > .activity-pill,
+[aria-expanded="true"] > .activity-pill {
+  border-color: color-mix(in srgb, var(--tint) 65%, var(--ui-bg-elevated));
+  box-shadow: 0 6px 16px -10px color-mix(in srgb, var(--tint) 45%, transparent);
+  transform: translateY(-1px);
+}
+.activity-dot {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  background: var(--tint);
+}
+.activity-pill-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ui-text-primary);
+}
+.activity-pill-note {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--ui-text-secondary);
+}
+
 .activity-surface {
   container-type: inline-size;
   display: grid;
@@ -27,14 +90,8 @@ defineProps<{ kind: keyof typeof icons; title: string }>()
   border: 1px solid color-mix(in srgb, var(--tint) 16%, var(--ui-border-primary));
   background: color-mix(in srgb, var(--ui-bg-elevated) 92%, transparent);
   backdrop-filter: blur(10px);
-  color: var(--ui-text-primary);
   text-align: left;
-  transition: border-color .18s, box-shadow .18s, transform .18s;
 }
-.activity-surface[data-kind="team"] { --tint: #5b49ed; --light: #968aff; }
-.activity-surface[data-kind="lottery"] { --tint: #ed690c; --light: #ffb449; }
-.activity-surface[data-kind="points"] { --tint: #2772e9; --light: #71baff; }
-.activity-surface[data-kind="rebate"] { --tint: #079669; --light: #65ce9a; }
 .activity-surface:hover, :focus-visible > .activity-surface, [aria-expanded="true"] > .activity-surface {
   border-color: color-mix(in srgb, var(--tint) 52%, var(--ui-bg-elevated));
   box-shadow: 0 8px 20px -12px color-mix(in srgb, var(--tint) 38%, transparent);
@@ -93,7 +150,9 @@ defineProps<{ kind: keyof typeof icons; title: string }>()
   .activity-note { font-size: 10.5px; white-space: normal; }
 }
 @media (prefers-reduced-motion: reduce) {
+  .activity-pill,
   .activity-surface { transition: none; }
+  .activity-pill:hover,
   .activity-surface:hover { transform: none; }
 }
 </style>

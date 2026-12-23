@@ -317,6 +317,7 @@ const form = reactive({
   self_check_position: 'bottom' as 'bottom' | 'center' | 'right' | 'left',
   self_check_trigger_mode: 'manual' as 'manual' | 'auto_once',
   self_check_entry_position: 'plan_header' as 'plan_header' | 'bottom_actions',
+  details_display_mode: 'default' as 'default' | 'right' | 'left' | 'bottom' | 'center' | 'expand' | 'inline',
   delivery_ui_module: '',
   affiliate_mode: 'disabled' as AffiliateMode,
   affiliate_rate_percent: '' as number | '',
@@ -832,6 +833,7 @@ const resetForm = () => {
     self_check_position: 'bottom',
     self_check_trigger_mode: 'manual',
     self_check_entry_position: 'plan_header',
+    details_display_mode: 'default',
     delivery_ui_module: '',
     affiliate_mode: 'disabled',
     affiliate_rate_percent: '',
@@ -905,6 +907,9 @@ const populateForm = (product: AdminProduct) => {
       : 'bottom') as 'bottom' | 'center' | 'right' | 'left',
     self_check_trigger_mode: (product.self_check_config?.trigger_mode === 'auto_once' ? 'auto_once' : 'manual') as 'manual' | 'auto_once',
     self_check_entry_position: (product.self_check_config?.entry_position === 'bottom_actions' ? 'bottom_actions' : 'plan_header') as 'plan_header' | 'bottom_actions',
+    details_display_mode: (['right', 'left', 'bottom', 'center', 'expand', 'inline'].includes(product.details_display_mode || '')
+      ? product.details_display_mode!
+      : 'default') as 'default' | 'right' | 'left' | 'bottom' | 'center' | 'expand' | 'inline',
     delivery_ui_module: gptDeliveryModules.find(module => module.id === product.delivery_ui_module)?.id ?? '',
     affiliate_mode: resolveAffiliateMode(product.affiliate_rate_percent),
     affiliate_rate_percent: resolveAffiliateMode(product.affiliate_rate_percent) === 'custom' ? parseOptionalRate(product.affiliate_rate_percent) : '',
@@ -1471,6 +1476,7 @@ const handleSubmit = async () => {
             entry_position: form.self_check_entry_position,
           }
         : undefined,
+      details_display_mode: form.details_display_mode === 'default' ? '' : form.details_display_mode,
       delivery_ui_module: isDirect.value || isQuefa.value ? form.delivery_ui_module : undefined,
       affiliate_rate_percent: resolveAffiliateRateForSubmit(),
       is_active: isOrbitCard.value ? false : editingDirect && form.is_active === originalDirectProductActive ? undefined : form.is_active,
@@ -2244,6 +2250,33 @@ watch(
                   <SelectContent>
                     <SelectItem value="plan_header">{{ t('admin.products.form.selfCheckEntryPlanHeader') }}</SelectItem>
                     <SelectItem value="bottom_actions">{{ t('admin.products.form.selfCheckEntryBottomActions') }}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          </div>
+
+          <div class="col-span-1 md:col-span-2 rounded-xl border border-border bg-muted/20 p-4">
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div class="min-w-0">
+                <Label for="details_display_mode">{{ t('admin.products.form.detailsDisplayMode') }}</Label>
+                <p id="details_display_mode_tip" class="mt-1 text-xs leading-relaxed text-muted-foreground">
+                  {{ t('admin.products.form.detailsDisplayModeTip') }}
+                </p>
+              </div>
+              <div class="w-full shrink-0 sm:w-64">
+                <Select v-model="form.details_display_mode">
+                  <SelectTrigger id="details_display_mode" aria-describedby="details_display_mode_tip" class="h-9 w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="default">{{ t('admin.products.form.detailsModeDefault') }}</SelectItem>
+                    <SelectItem value="right">{{ t('admin.products.form.detailsModeRight') }}</SelectItem>
+                    <SelectItem value="left">{{ t('admin.products.form.detailsModeLeft') }}</SelectItem>
+                    <SelectItem value="bottom">{{ t('admin.products.form.detailsModeBottom') }}</SelectItem>
+                    <SelectItem value="center">{{ t('admin.products.form.detailsModeCenter') }}</SelectItem>
+                    <SelectItem value="expand">{{ t('admin.products.form.detailsModeExpand') }}</SelectItem>
+                    <SelectItem value="inline">{{ t('admin.products.form.detailsModeInline') }}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>

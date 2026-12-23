@@ -926,7 +926,13 @@
       "label": "Promotions and rewards",
       "lottery": "Order for a chance",
       "checkin": "Check in for points",
-      "points": "Earn & redeem points"
+      "points": "Earn & redeem points",
+      "pills": {
+        "team": "Rebate",
+        "lottery": "Win prizes",
+        "checkin": "Check-in",
+        "points": "Redeem"
+      }
     },
     "rebate": {
       "short": "Rewards",

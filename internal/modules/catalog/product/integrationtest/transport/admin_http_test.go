@@ -698,6 +698,31 @@ func TestProductInvoiceSwitchRoundTrip(t *testing.T) {
 	}
 	require.False(t, product.EffectiveSelfCheckConfig().Enabled)
 	require.Equal(t, "bottom", product.EffectiveSelfCheckConfig().Position)
+
+	// Verify details_display_mode normalization, preservation when omitted, and reset to empty.
+	req = httptest.NewRequest(http.MethodPut, path, strings.NewReader(body("limited", `,"details_display_mode":"expand"`)))
+	req.Header.Set("Content-Type", "application/json")
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code)
+	require.Contains(t, w.Body.String(), `"details_display_mode":"expand"`)
+
+	req = httptest.NewRequest(http.MethodPut, path, strings.NewReader(body("limited", "")))
+	req.Header.Set("Content-Type", "application/json")
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code)
+	require.Contains(t, w.Body.String(), `"details_display_mode":"expand"`)
+
+	req = httptest.NewRequest(http.MethodPut, path, strings.NewReader(body("limited", `,"details_display_mode":"invalid"`)))
+	req.Header.Set("Content-Type", "application/json")
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code)
+	if err := db.First(&product, id).Error; err != nil {
+		t.Fatal(err)
+	}
+	require.Equal(t, "", product.EffectiveDetailsDisplayMode())
 }
 
 // 返利比例字段遵循三态语义：未携带保留原值，显式 null 清除为继承，数值表示覆盖。

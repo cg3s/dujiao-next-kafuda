@@ -926,7 +926,13 @@
       "label": "活動入口",
       "lottery": "下單贏抽獎機會",
       "checkin": "簽到領積分，兌換好禮",
-      "points": "賺取積分，兌換好禮"
+      "points": "賺取積分，兌換好禮",
+      "pills": {
+        "team": "返餘額",
+        "lottery": "下單贏禮",
+        "checkin": "簽到兌換",
+        "points": "積分兌換"
+      }
     },
     "rebate": {
       "short": "返利",

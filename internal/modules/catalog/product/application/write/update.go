@@ -312,6 +312,10 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 		if input.SelfCheckConfig != nil {
 			product.SelfCheckConfig = productdomain.NormalizeSelfCheckConfig(input.SelfCheckConfig)
 		}
+		product.DetailsDisplayMode = current.DetailsDisplayMode
+		if input.DetailsDisplayMode != nil {
+			product.DetailsDisplayMode = productdomain.NormalizeDetailsDisplayMode(*input.DetailsDisplayMode)
+		}
 		product.KafudaPricing = nil
 		if isDirect {
 			product.KafudaPricing = input.KafudaPricing

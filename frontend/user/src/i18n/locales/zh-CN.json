@@ -926,7 +926,13 @@
       "label": "活动入口",
       "lottery": "下单赢抽奖机会",
       "checkin": "签到领积分，兑换好礼",
-      "points": "赚取积分，兑换好礼"
+      "points": "赚取积分，兑换好礼",
+      "pills": {
+        "team": "返余额",
+        "lottery": "下单赢礼",
+        "checkin": "签到兑换",
+        "points": "积分兑换"
+      }
     },
     "rebate": {
       "short": "返利",

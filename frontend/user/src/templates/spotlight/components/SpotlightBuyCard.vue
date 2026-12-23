@@ -1,5 +1,5 @@
 <template>
-  <div class="sp-card min-w-0 w-full p-5 sm:p-8" :style="cardAccentStyle">
+  <div class="sp-card flex min-w-0 w-full flex-col p-5 sm:p-8" :style="cardAccentStyle">
     <!-- Loading Skeleton -->
     <div v-if="loading" class="space-y-5 animate-pulse" aria-hidden="true">
       <div class="space-y-2.5">
@@ -13,7 +13,7 @@
       <div class="h-12 w-full rounded-xl bg-secondary" />
     </div>
 
-    <div v-else-if="product" class="space-y-3.5 sm:space-y-4">
+    <div v-else-if="product" class="flex flex-1 flex-col gap-3.5 sm:gap-4">
       <SpotlightProductHeader
         :key="product.slug"
         :product-id="product.id"
@@ -30,6 +30,7 @@
       <!-- Direct / Hosted Recharge Grouped SKU Picker (single region/channel collapses inline) -->
       <HostedRechargeSkuPicker
         v-if="isHostedRecharge || isDirect"
+        class="flex-1"
         :plans="directSkuSpecs"
         :active-plan="activeSkuSpec"
         :regions="hostedRegionOptions"
@@ -164,98 +165,100 @@
         </span>
       </div>
 
-      <RouterLink
-        v-if="promotion"
-        :to="promotion.to"
-        class="group flex items-center gap-3 rounded-[15px] border border-emerald-600/15 bg-[var(--sp-emerald-soft)] px-3 py-2.5 text-emerald-800 transition-colors hover:border-emerald-500/50 dark:text-emerald-300"
-      >
-        <TicketPercent class="size-5 shrink-0 -rotate-12" />
-        <div class="min-w-0 flex-1 border-l border-dashed border-current/25 pl-3">
-          <div class="truncate text-[13px] font-semibold">{{ promotion.name }}</div>
-          <div class="mt-0.5 text-xs leading-relaxed">{{ promotion.hint }}</div>
+      <div class="mt-auto space-y-2.5">
+        <RouterLink
+          v-if="promotion"
+          :to="promotion.to"
+          class="group flex items-center gap-3 rounded-[15px] border border-emerald-600/15 bg-[var(--sp-emerald-soft)] px-3 py-2.5 text-emerald-800 transition-colors hover:border-emerald-500/50 dark:text-emerald-300"
+        >
+          <TicketPercent class="size-5 shrink-0 -rotate-12" />
+          <div class="min-w-0 flex-1 border-l border-dashed border-current/25 pl-3">
+            <div class="truncate text-[13px] font-semibold">{{ promotion.name }}</div>
+            <div class="mt-0.5 text-xs leading-relaxed">{{ promotion.hint }}</div>
+          </div>
+          <span class="flex shrink-0 items-center gap-0.5 text-xs font-medium">
+            {{ promotion.count > 1 ? t('spotlight.promotions.more', { count: promotion.count }) : t('spotlight.promotions.details') }}
+            <ChevronRight class="size-3.5 transition-transform group-hover:translate-x-0.5" />
+          </span>
+        </RouterLink>
+
+        <GroupOfferHint v-if="canPurchase && effectiveQty === 1" :product-id="product.id" :sku-id="selectedSkuId"
+          :variant-label="groupVariantLabel" />
+
+        <!-- Validation / Stock Warning -->
+        <div
+          v-if="purchaseWarning"
+          class="rounded-[12px] border border-destructive/25 bg-destructive/8 px-3.5 py-2.5 text-xs font-medium text-destructive"
+        >
+          {{ purchaseWarning }}
         </div>
-        <span class="flex shrink-0 items-center gap-0.5 text-xs font-medium">
-          {{ promotion.count > 1 ? t('spotlight.promotions.more', { count: promotion.count }) : t('spotlight.promotions.details') }}
-          <ChevronRight class="size-3.5 transition-transform group-hover:translate-x-0.5" />
-        </span>
-      </RouterLink>
 
-      <GroupOfferHint v-if="canPurchase && effectiveQty === 1" :product-id="product.id" :sku-id="selectedSkuId"
-        :variant-label="groupVariantLabel" />
+        <!-- Merged Aero Checkout Dock: Price + Cart + Primary Action -->
+        <div class="rounded-[18px] border border-border/80 bg-secondary/40 p-3.5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="min-w-0 pl-0.5">
+              <div class="flex items-center gap-1.5">
+                <span class="text-[11px] font-medium text-muted-foreground">{{ t('spotlight.card.totalLabel') }}</span>
+                <span
+                  v-if="resolvedPrice.label"
+                  class="rounded-full bg-[var(--sp-card-accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--sp-card-accent)]"
+                >
+                  {{ resolvedPrice.label }}
+                </span>
+              </div>
+              <div class="mt-0.5 flex items-baseline gap-2 font-mono tabular-nums">
+                <span class="text-[24px] font-bold leading-none tracking-[-0.03em] text-foreground">
+                  {{ totalDisplay }}
+                </span>
+                <span v-if="totalOriginalDisplay" class="text-xs text-muted-foreground line-through">
+                  {{ totalOriginalDisplay }}
+                </span>
+              </div>
+            </div>
 
-      <!-- Validation / Stock Warning -->
-      <div
-        v-if="purchaseWarning"
-        class="rounded-[12px] border border-destructive/25 bg-destructive/8 px-3.5 py-2.5 text-xs font-medium text-destructive"
-      >
-        {{ purchaseWarning }}
-      </div>
-
-      <!-- Merged Aero Checkout Dock: Price + Cart + Primary Action -->
-      <div class="rounded-[18px] border border-border/80 bg-secondary/40 p-3.5 space-y-2.5">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <div class="min-w-0 pl-0.5">
-            <div class="flex items-center gap-1.5">
-              <span class="text-[11px] font-medium text-muted-foreground">{{ t('spotlight.card.totalLabel') }}</span>
-              <span
-                v-if="resolvedPrice.label"
-                class="rounded-full bg-[var(--sp-card-accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--sp-card-accent)]"
+            <div class="flex min-w-0 flex-1 items-center justify-end gap-2">
+              <button
+                v-if="showAddToCart"
+                type="button"
+                :disabled="!canPurchase"
+                :title="t('productDetail.addToCart')"
+                :aria-label="t('productDetail.addToCart')"
+                class="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-border bg-card text-foreground transition-colors hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-40"
+                @click="emit('addToCart')"
               >
-                {{ resolvedPrice.label }}
-              </span>
+                <ShoppingBag class="h-4 w-4" aria-hidden="true" />
+              </button>
+
+              <button
+                v-if="requiresLogin"
+                type="button"
+                ref="ctaSentinelRef"
+                class="sp-btn-primary inline-flex h-11 min-w-[140px] flex-1 max-w-[230px] items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-semibold"
+                @click="emit('goLogin')"
+              >
+                <span>{{ t('productDetail.loginToBuy') }}</span>
+                <ArrowRight class="h-4 w-4" />
+              </button>
+
+              <button
+                v-else
+                type="button"
+                :disabled="!canPurchase"
+                ref="ctaSentinelRef"
+                class="sp-btn-primary inline-flex h-11 min-w-[140px] flex-1 max-w-[230px] items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-semibold"
+                @click="emit('buyNow')"
+              >
+                <span class="truncate">{{ canPurchase ? t('spotlight.card.buyNow') : (cannotPurchaseReason || t('products.stockStatus.outOfStock')) }}</span>
+                <ArrowRight v-if="canPurchase" class="h-4 w-4 shrink-0" />
+              </button>
             </div>
-            <div class="mt-0.5 flex items-baseline gap-2 font-mono tabular-nums">
-              <span class="text-[24px] font-bold leading-none tracking-[-0.03em] text-foreground">
-                {{ totalDisplay }}
-              </span>
-              <span v-if="totalOriginalDisplay" class="text-xs text-muted-foreground line-through">
-                {{ totalOriginalDisplay }}
-              </span>
-            </div>
-          </div>
-
-          <div class="flex min-w-0 flex-1 items-center justify-end gap-2">
-            <button
-              v-if="showAddToCart"
-              type="button"
-              :disabled="!canPurchase"
-              :title="t('productDetail.addToCart')"
-              :aria-label="t('productDetail.addToCart')"
-              class="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-border bg-card text-foreground transition-colors hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-40"
-              @click="emit('addToCart')"
-            >
-              <ShoppingBag class="h-4 w-4" aria-hidden="true" />
-            </button>
-
-            <button
-              v-if="requiresLogin"
-              type="button"
-              ref="ctaSentinelRef"
-              class="sp-btn-primary inline-flex h-11 min-w-[140px] flex-1 max-w-[230px] items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-semibold"
-              @click="emit('goLogin')"
-            >
-              <span>{{ t('productDetail.loginToBuy') }}</span>
-              <ArrowRight class="h-4 w-4" />
-            </button>
-
-            <button
-              v-else
-              type="button"
-              :disabled="!canPurchase"
-              ref="ctaSentinelRef"
-              class="sp-btn-primary inline-flex h-11 min-w-[140px] flex-1 max-w-[230px] items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-semibold"
-              @click="emit('buyNow')"
-            >
-              <span class="truncate">{{ canPurchase ? t('spotlight.card.buyNow') : (cannotPurchaseReason || t('products.stockStatus.outOfStock')) }}</span>
-              <ArrowRight v-if="canPurchase" class="h-4 w-4 shrink-0" />
-            </button>
           </div>
         </div>
 
-        <!-- Subtle Bottom Micro-Strip: Promise + Details Drawer Trigger -->
+        <!-- Card Bottom-Right Footer: Promise (left) + Details & Guide Trigger (bottom-right) -->
         <div
           v-if="promiseText || hasDetails"
-          class="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2 text-[11.5px]"
+          class="flex flex-wrap items-center justify-between gap-2 px-0.5 pt-0.5 text-[11.5px]"
         >
           <span v-if="promiseText" class="text-muted-foreground">{{ promiseText }}</span>
           <span v-else />
@@ -263,11 +266,18 @@
           <button
             v-if="hasDetails"
             type="button"
+            :aria-expanded="detailsExpandable ? Boolean(detailsExpanded) : undefined"
             class="inline-flex items-center gap-1 font-semibold text-[var(--sp-card-accent)] transition-opacity hover:opacity-80"
             @click="emit('openDetails')"
           >
             <FileText class="h-3.5 w-3.5" aria-hidden="true" />
             <span>{{ hasTutorial || hasGuides ? t('spotlight.card.viewDetailsAndGuide') : t('spotlight.card.viewDetails') }}</span>
+            <ChevronDown
+              v-if="detailsExpandable"
+              class="h-3.5 w-3.5 transition-transform duration-200"
+              :class="detailsExpanded ? 'rotate-180' : ''"
+              aria-hidden="true"
+            />
           </button>
         </div>
       </div>
@@ -343,6 +353,8 @@ const props = defineProps<{
   hasDetails?: boolean
   hasTutorial?: boolean
   hasGuides?: boolean
+  detailsExpandable?: boolean
+  detailsExpanded?: boolean
 }>()
 
 const emit = defineEmits<{

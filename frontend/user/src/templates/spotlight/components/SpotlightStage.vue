@@ -175,7 +175,7 @@
     <!-- Below Card: Compact Grouped Spec Pagination (No 4x Repeated Title, No 10-Dot Wall) -->
     <div
       v-if="hasMultipleSlides && pagination"
-      class="relative z-10 mt-3 flex flex-col items-center gap-1 sm:mt-6 sm:gap-2"
+      class="relative z-10 mt-5 flex flex-col items-center gap-1.5 sm:mt-9 sm:gap-2.5"
     >
       <div class="inline-flex items-center gap-2 rounded-full border border-border bg-card/90 px-3 py-1 text-xs text-muted-foreground shadow-[var(--sp-shadow-pill)]">
         <button

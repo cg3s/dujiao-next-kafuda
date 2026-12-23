@@ -10,17 +10,25 @@
     >
       <div
         v-if="open"
-        class="fixed inset-0 z-[10002] flex items-end justify-end bg-black/35 backdrop-blur-xs sm:items-stretch"
+        class="fixed inset-0 z-[10002] flex bg-black/35 backdrop-blur-xs"
+        :class="overlayPositionClass"
         @click.self="emit('close')"
       >
         <aside
           role="dialog"
           aria-modal="true"
           :aria-label="productTitle"
-          class="sp-detail-panel flex max-h-[86vh] w-full flex-col overflow-hidden border-t border-border bg-card shadow-2xl max-sm:rounded-b-none! sm:h-full sm:max-h-none sm:w-[min(560px,92vw)] sm:rounded-r-none! sm:border-l sm:border-t-0"
+          :data-position="panelPosition"
+          class="sp-detail-panel flex flex-col overflow-hidden border-border bg-card shadow-2xl"
+          :class="panelPositionClass"
         >
-          <!-- Mobile Grab Handle -->
-          <div class="flex justify-center pt-2.5 sm:hidden" aria-hidden="true">
+          <!-- Mobile / Bottom Grab Handle -->
+          <div
+            v-if="panelPosition === 'bottom' || panelPosition === 'right' || panelPosition === 'left'"
+            class="flex justify-center pt-2.5"
+            :class="panelPosition === 'bottom' ? '' : 'sm:hidden'"
+            aria-hidden="true"
+          >
             <span class="h-1 w-10 rounded-full bg-border" />
           </div>
 
@@ -163,8 +171,11 @@ import { ArrowRight, X } from 'lucide-vue-next'
 import type { SpotlightDetailPanelTab } from '../utils/spotlightShowcase'
 import SpotlightTutorialCard, { type SpotlightTutorialEntry } from './SpotlightTutorialCard.vue'
 
+export type SpotlightDetailDrawerPosition = 'right' | 'left' | 'bottom' | 'center'
+
 const props = defineProps<{
   open: boolean
+  position?: SpotlightDetailDrawerPosition
   activeTab: SpotlightDetailPanelTab
   productTitle: string
   specLabel?: string
@@ -188,6 +199,39 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+
+const panelPosition = computed<SpotlightDetailDrawerPosition>(() => {
+  if (props.position === 'left' || props.position === 'bottom' || props.position === 'center') {
+    return props.position
+  }
+  return 'right'
+})
+
+const overlayPositionClass = computed(() => {
+  switch (panelPosition.value) {
+    case 'left':
+      return 'items-end justify-start sm:items-stretch'
+    case 'bottom':
+      return 'items-end justify-center'
+    case 'center':
+      return 'items-center justify-center p-3 sm:p-6'
+    default:
+      return 'items-end justify-end sm:items-stretch'
+  }
+})
+
+const panelPositionClass = computed(() => {
+  switch (panelPosition.value) {
+    case 'left':
+      return 'max-h-[86vh] w-full rounded-t-[24px] border-t sm:h-full sm:max-h-none sm:w-[min(560px,92vw)] sm:rounded-none sm:border-r sm:border-t-0'
+    case 'bottom':
+      return 'max-h-[86vh] w-full max-w-4xl rounded-t-[26px] border-t sm:border-x'
+    case 'center':
+      return 'max-h-[86vh] w-full max-w-3xl rounded-[26px] border'
+    default:
+      return 'max-h-[86vh] w-full rounded-t-[24px] border-t sm:h-full sm:max-h-none sm:w-[min(560px,92vw)] sm:rounded-none sm:border-l sm:border-t-0'
+  }
+})
 
 const availableTabs = computed(() => {
   const list: Array<{ key: SpotlightDetailPanelTab; label: string; count?: number }> = []

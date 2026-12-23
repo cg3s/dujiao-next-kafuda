@@ -59,7 +59,7 @@
         <HomeRebateBar v-if="rebateBar?.position === 'middle'" :feed="rebateBar" />
       </div>
 
-      <HomeActivityCards v-if="isHomeRoute" :rebate-feed="rebateMode === 'activity' ? rebateFeed : null" :class="activitiesPosition === 'bottom' ? 'order-5 mt-5 lg:mt-6' : 'order-3 mb-3.5 lg:mb-5'" />
+      <HomeActivityCards v-if="isHomeRoute" variant="pills" :rebate-feed="rebateMode === 'activity' ? rebateFeed : null" :class="activitiesPosition === 'bottom' ? 'order-5 mt-5 lg:mt-6' : 'order-3 mb-3.5 lg:mb-5'" />
 
       <div
         v-if="rebateFeed && (rebateMode === 'stage' || rebateMode === 'side')"
@@ -165,6 +165,8 @@
             :has-details="hasAnyDrawerContent"
             :has-tutorial="Boolean(activeTutorialLink)"
             :has-guides="activeRelatedPosts.length > 0"
+            :details-expandable="isExpandDetailsMode"
+            :details-expanded="isExpandDetailsMode && belowCardDetailsOpen"
             @select-sku="selectedSkuId = $event"
             @select-plan="selectSkuSpec"
             @update:quantity="quantity = $event"
@@ -175,6 +177,87 @@
             @open-details="openDetailDrawer()"
           />
         </div>
+
+        <!-- Expandable Below-Card Details Panel (details_display_mode === 'expand') -->
+        <Transition
+          enter-active-class="transition duration-220 ease-out"
+          enter-from-class="opacity-0 -translate-y-2"
+          enter-to-class="opacity-100 translate-y-0"
+          leave-active-class="transition duration-160 ease-in"
+          leave-from-class="opacity-100 translate-y-0"
+          leave-to-class="opacity-0 -translate-y-2"
+        >
+          <section
+            v-if="isExpandDetailsMode && belowCardDetailsOpen && hasAnyDrawerContent"
+            id="sp-expand-details"
+            class="sp-card !mt-4 scroll-mt-24 overflow-hidden"
+          >
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3.5 sm:px-8 sm:py-4">
+              <div
+                v-if="availablePanelTabs.length > 1"
+                class="sp-pill-rail inline-flex max-w-full items-center gap-1 overflow-x-auto sp-scrollbar-hide"
+                role="tablist"
+              >
+                <button
+                  v-for="tab in availablePanelTabs"
+                  :key="tab.key"
+                  type="button"
+                  role="tab"
+                  :aria-selected="resolvedBelowCardTab === tab.key"
+                  class="sp-pill-item inline-flex h-8 shrink-0 items-center gap-1.5 px-3.5 text-xs font-medium"
+                  :class="{ 'is-active font-semibold': resolvedBelowCardTab === tab.key }"
+                  @click="belowCardDetailsTab = tab.key"
+                >
+                  <span>{{ tab.label }}</span>
+                  <span v-if="tab.count" class="font-mono text-[11px] opacity-65">{{ tab.count }}</span>
+                </button>
+              </div>
+              <h2 v-else class="text-sm font-semibold tracking-[-0.015em] text-foreground">
+                {{ availablePanelTabs[0]?.label || t('productDetail.details') }}
+              </h2>
+
+              <button
+                type="button"
+                class="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-secondary text-foreground transition-colors hover:bg-secondary/80"
+                :aria-label="t('common.close')"
+                @click="belowCardDetailsOpen = false"
+              >
+                <X class="h-4 w-4" />
+              </button>
+            </div>
+
+            <div class="px-5 py-5 sm:px-8 sm:py-6">
+              <template v-if="resolvedBelowCardTab === 'details'">
+                <div v-if="sanitizedContent" class="prose prose-sm max-w-none dark:prose-invert" v-html="sanitizedContent" />
+                <p v-else class="whitespace-pre-line text-sm leading-relaxed text-muted-foreground">{{ activeDescription }}</p>
+              </template>
+              <SpotlightTutorialCard v-else-if="resolvedBelowCardTab === 'tutorial' && activeTutorialLink" :entry="activeTutorialLink" />
+              <div v-else-if="resolvedBelowCardTab === 'guides'" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <RouterLink
+                  v-for="post in activeRelatedPosts"
+                  :key="post.id"
+                  :to="`/blog/${post.slug}`"
+                  class="sp-card-subtle flex flex-col justify-between p-5 transition-transform duration-200 hover:-translate-y-0.5"
+                >
+                  <div>
+                    <div class="font-mono text-[11px] text-muted-foreground">
+                      {{ formatRelatedPostDate(post.published_at) }}
+                    </div>
+                    <h3 class="mt-2 line-clamp-2 text-sm font-semibold text-foreground">
+                      {{ getLocalizedText(post.title) }}
+                    </h3>
+                    <p v-if="getLocalizedText(post.summary)" class="mt-1.5 line-clamp-2 text-xs text-muted-foreground">
+                      {{ getLocalizedText(post.summary) }}
+                    </p>
+                  </div>
+                  <span class="mt-3 text-xs font-medium text-foreground">
+                    {{ t('blog.readMore') }} →
+                  </span>
+                </RouterLink>
+              </div>
+            </div>
+          </section>
+        </Transition>
 
         <HomeRebateBar v-if="rebateBar?.position === 'below'" :feed="rebateBar" />
 
@@ -227,6 +310,7 @@
     <!-- Progressive-Disclosure On-Demand Product Notes, Tutorial & Guides Drawer -->
     <SpotlightDetailDrawer
       :open="detailDrawerOpen"
+      :position="drawerPosition"
       :active-tab="detailDrawerTab || 'details'"
       :product-title="activeTitle"
       :spec-label="activeSkuSlide.dotLabel"
@@ -276,7 +360,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useHead } from '@unhead/vue'
 import DOMPurify from 'dompurify'
-import { LayoutGrid, PackageOpen } from 'lucide-vue-next'
+import { LayoutGrid, PackageOpen, X } from 'lucide-vue-next'
 import { useAppStore } from '../../stores/app'
 import { useProductDetail } from '../../composables/useProductDetail'
 import { useAnnouncement, type HomeAnnouncement } from '../../composables/useAnnouncement'
@@ -297,7 +381,7 @@ import { useRebateBar } from '../../composables/useRebateBar'
 import SpotlightRebateDock from './components/SpotlightRebateDock.vue'
 import SpotlightStage from './components/SpotlightStage.vue'
 import SpotlightBuyCard from './components/SpotlightBuyCard.vue'
-import SpotlightDetailDrawer from './components/SpotlightDetailDrawer.vue'
+import SpotlightDetailDrawer, { type SpotlightDetailDrawerPosition } from './components/SpotlightDetailDrawer.vue'
 import SpotlightTutorialCard, { type SpotlightTutorialEntry } from './components/SpotlightTutorialCard.vue'
 import SpotlightMobileBuyBar from './components/SpotlightMobileBuyBar.vue'
 import SpotlightProducts from './Products.vue'
@@ -708,10 +792,35 @@ const hasAnyDrawerContent = computed(() =>
   hasExpandableNotes.value || Boolean(activeTutorialLink.value) || activeRelatedPosts.value.length > 0,
 )
 
-const hasInlineDetailsFallback = computed(() =>
-  spotlightConfig.value.details_display_mode === 'inline' &&
-  isProductDetailRoute.value && hasAnyDrawerContent.value,
+type SpotlightDetailsMode = 'right' | 'left' | 'bottom' | 'center' | 'expand' | 'inline'
+
+const effectiveDetailsMode = computed<SpotlightDetailsMode>(() => {
+  const raw = String(activeProduct.value?.details_display_mode || '').trim().toLowerCase()
+  if (raw === 'right' || raw === 'left' || raw === 'bottom' || raw === 'center' || raw === 'expand' || raw === 'inline') {
+    return raw
+  }
+  return spotlightConfig.value.details_display_mode === 'inline' ? 'inline' : 'right'
+})
+
+const isExpandDetailsMode = computed(() => effectiveDetailsMode.value === 'expand')
+const isDrawerDetailsMode = computed(() =>
+  effectiveDetailsMode.value === 'right' ||
+  effectiveDetailsMode.value === 'left' ||
+  effectiveDetailsMode.value === 'bottom' ||
+  effectiveDetailsMode.value === 'center',
 )
+const drawerPosition = computed<SpotlightDetailDrawerPosition>(() =>
+  isDrawerDetailsMode.value ? (effectiveDetailsMode.value as SpotlightDetailDrawerPosition) : 'right',
+)
+
+const hasInlineDetailsFallback = computed(() =>
+  effectiveDetailsMode.value === 'inline' &&
+  hasAnyDrawerContent.value &&
+  (Boolean(activeProduct.value?.details_display_mode) || isProductDetailRoute.value),
+)
+
+const belowCardDetailsOpen = ref(false)
+const belowCardDetailsTab = ref<SpotlightDetailPanelTab>('details')
 
 const buyCardPromiseText = computed(() => getLocalizedText(spotlightConfig.value.buy_card_promise))
 
@@ -722,9 +831,31 @@ const availablePanels = computed(() => {
   if (activeRelatedPosts.value.length > 0) tabs.push('guides')
   return tabs
 })
+
+const availablePanelTabs = computed(() => {
+  const list: Array<{ key: SpotlightDetailPanelTab; label: string; count?: number }> = []
+  if (hasExpandableNotes.value) list.push({ key: 'details', label: t('spotlight.drawer.tabDetails') })
+  if (activeTutorialLink.value) list.push({ key: 'tutorial', label: t('spotlight.drawer.tabTutorial') })
+  if (activeRelatedPosts.value.length > 0) {
+    list.push({ key: 'guides', label: t('spotlight.drawer.tabGuides'), count: activeRelatedPosts.value.length })
+  }
+  return list
+})
+
+const resolvedBelowCardTab = computed<SpotlightDetailPanelTab>(() =>
+  availablePanels.value.includes(belowCardDetailsTab.value)
+    ? belowCardDetailsTab.value
+    : (availablePanels.value[0] || 'details'),
+)
+
+watch(selectedSlug, () => {
+  belowCardDetailsOpen.value = false
+})
+
 const requestedPanel = computed(() => parseSpotlightPanelParam(route.query.panel))
 const detailDrawerTab = computed(() => resolveSpotlightPanel(requestedPanel.value, availablePanels.value))
 const detailDrawerOpen = computed(() =>
+  isDrawerDetailsMode.value &&
   !!requestedPanel.value && !!detailDrawerTab.value &&
   (!detailLoading.value || requestedPanel.value === detailDrawerTab.value),
 )
@@ -744,7 +875,19 @@ const syncPanelQuery = (tab: SpotlightDetailPanelTab | null) => {
 
 const openDetailDrawer = () => {
   if (hasInlineDetailsFallback.value) {
-    document.getElementById('sp-details')?.scrollIntoView({ block: 'start' })
+    document.getElementById('sp-details')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    return
+  }
+  if (isExpandDetailsMode.value) {
+    belowCardDetailsOpen.value = !belowCardDetailsOpen.value
+    if (belowCardDetailsOpen.value) {
+      if (!availablePanels.value.includes(belowCardDetailsTab.value)) {
+        belowCardDetailsTab.value = availablePanels.value[0] || 'details'
+      }
+      void nextTick(() => {
+        document.getElementById('sp-expand-details')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+      })
+    }
     return
   }
   syncPanelQuery(availablePanels.value[0] ?? null)

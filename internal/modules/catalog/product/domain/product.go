@@ -48,6 +48,16 @@ func NormalizeSelfCheckConfig(in *SelfCheckConfig) *SelfCheckConfig {
 	return &out
 }
 
+// NormalizeDetailsDisplayMode 规范化商品说明与教程展示方式；空值表示跟随站点默认。
+func NormalizeDetailsDisplayMode(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "right", "left", "bottom", "center", "expand", "inline":
+		return strings.ToLower(strings.TrimSpace(raw))
+	default:
+		return ""
+	}
+}
+
 // Product 商品表
 type Product struct {
 	QuefaPricing         *DirectPricing      `gorm:"serializer:json;type:json" json:"quefa_pricing,omitempty"`
@@ -92,8 +102,9 @@ type Product struct {
 	UpdatedAt            time.Time           `json:"updated_at"`                                                          // 更新时间
 	DeletedAt            *time.Time          `gorm:"index" json:"-"`                                                      // 软删除时间
 
-	ChatGPTBilling  *bool            `gorm:"column:chatgpt_billing_enabled;not null;default:true" json:"chatgpt_billing_enabled"`
-	SelfCheckConfig *SelfCheckConfig `gorm:"column:self_check_config;serializer:json;type:json" json:"self_check_config,omitempty"`
+	ChatGPTBilling     *bool            `gorm:"column:chatgpt_billing_enabled;not null;default:true" json:"chatgpt_billing_enabled"`
+	SelfCheckConfig    *SelfCheckConfig `gorm:"column:self_check_config;serializer:json;type:json" json:"self_check_config,omitempty"`
+	DetailsDisplayMode string           `gorm:"column:details_display_mode;type:varchar(20);not null;default:''" json:"details_display_mode,omitempty"`
 
 	InvoiceReissueEnabled           bool   `gorm:"not null;default:false" json:"invoice_reissue_enabled"`
 	InvoiceReissuePaymentChannelIDs string `gorm:"type:text" json:"invoice_reissue_payment_channel_ids"`
@@ -126,6 +137,14 @@ func (p *Product) EffectiveSelfCheckConfig() SelfCheckConfig {
 		return DefaultSelfCheckConfig()
 	}
 	return *NormalizeSelfCheckConfig(p.SelfCheckConfig)
+}
+
+// EffectiveDetailsDisplayMode 返回规范化后的商品说明展示方式，空值表示跟随站点默认。
+func (p *Product) EffectiveDetailsDisplayMode() string {
+	if p == nil {
+		return ""
+	}
+	return NormalizeDetailsDisplayMode(p.DetailsDisplayMode)
 }
 
 func (p *Product) AllowsInvoiceReissue() bool {

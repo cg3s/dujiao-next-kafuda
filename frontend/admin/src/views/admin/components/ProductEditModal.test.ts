@@ -356,6 +356,23 @@ describe('ProductEditModal electronic invoices', () => {
         trigger_mode: 'auto_once',
         entry_position: 'bottom_actions',
       },
+      details_display_mode: '',
+    })
+  })
+
+  it('hydrates and submits per-product details display mode', async () => {
+    const product = productResponse(1, 'PH')
+    Object.assign(product.data.data, {
+      details_display_mode: 'expand',
+    })
+    api.getProduct.mockResolvedValue(product)
+    const context = mountModal()
+    context.productId = 1
+    context.open = true
+    await flushRequests()
+    expect(host.querySelector('#details_display_mode')).not.toBeNull()
+    expect(submitUpdate()).toMatchObject({
+      details_display_mode: 'expand',
     })
   })
 

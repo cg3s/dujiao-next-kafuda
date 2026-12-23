@@ -275,7 +275,7 @@ body.spotlight-tokens {
 .sp-home-showcase > .sp-card {
   border: 0;
   box-shadow: none;
-  padding: 28px 30px;
+  padding: 26px 28px 26px 22px;
   container: order-card / inline-size;
 }
 
@@ -372,7 +372,7 @@ body.spotlight-tokens {
 
 @media (min-width: 1024px) {
   .sp-home-showcase, .sp-rebate-slot.over-stage {
-    grid-template-columns: minmax(0, 1fr) clamp(442px, 38vw, 470px);
+    grid-template-columns: minmax(0, 1fr) clamp(490px, 46vw, 556px);
   }
   /* Share the gallery column without shifting the buy card or clipping the popover. */
   .sp-rebate-slot.over-stage {
@@ -380,17 +380,17 @@ body.spotlight-tokens {
     z-index: 1;
     height: 0;
     margin: 0;
-    top: clamp(20px, 5vh, 48px);
+    top: 22px;
   }
   .sp-rebate-slot.over-stage + div .sp-stage-visual {
-    padding-block: 112px 96px;
+    padding-block: 96px 56px;
   }
   .sp-home-showcase .sp-stage-visual {
     border-radius: 27px 0 0 27px;
-    padding: 48px 0 32px;
+    padding: 52px 0 40px;
     container: pass-stage / inline-size;
   }
-  .sp-home-showcase .sp-pass-card { width: min(464px, 77cqw); }
+  .sp-home-showcase .sp-pass-card { width: min(420px, 74cqw); }
 }
 
 @media (max-width: 699px) {
@@ -738,16 +738,26 @@ body.spotlight-tokens:has(.sp-menu[data-state="open"]) :is(#tidio-chat, #tidio-c
 }
 
 .sp-detail-panel {
-  transition: transform .2s ease;
+  transition: transform .22s cubic-bezier(0.22, 1, 0.36, 1), opacity .18s ease;
 }
 
 .opacity-0 > .sp-detail-panel {
   transform: translateY(100%);
 }
 
+.opacity-0 > .sp-detail-panel[data-position="center"] {
+  transform: scale(0.96) translateY(8px);
+}
+
 @media (min-width: 640px) {
-  .opacity-0 > .sp-detail-panel {
+  .opacity-0 > .sp-detail-panel[data-position="right"] {
     transform: translateX(100%);
+  }
+  .opacity-0 > .sp-detail-panel[data-position="left"] {
+    transform: translateX(-100%);
+  }
+  .opacity-0 > .sp-detail-panel[data-position="bottom"] {
+    transform: translateY(100%);
   }
 }
 
