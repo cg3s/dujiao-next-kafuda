@@ -80,7 +80,8 @@
 
 ## Git 提交
 
-- 只在人类要求时 commit，**不要自行 push**。
+- 当代码改动已完成所有对应范围的「交付前验证」且清理完构建产物后，**直接自动执行 `git commit`、递增 patch semver tag（如 `v0.4.3` → `v0.4.4`，若用户指定了目标版本号则按指定版本）并 `git push` 当前分支与新 tag**，无需再次向人类确认。
+- 仅当验证未通过、存在无关未追踪敏感文件，或当前任务为纯调研/只读问答时，不要自动提交与推送。
 - commit message 只写一行 subject，祈使语气，带前缀：`feat:` / `fix:` / `refactor:` / `chore:` / `docs:` / `test:`，中英文均可。例：`fix: 修复商品无法关闭 SKU 规格配置`。
 - **不要**在 commit message 中添加 `Co-Authored-By: <AI>`、`Generated with ...` 等任何 AI 署名行。
 - 一个 commit / PR 只做一件事；PR 描述写清改动范围、验证结果和已知风险，涉及界面改动附截图。
