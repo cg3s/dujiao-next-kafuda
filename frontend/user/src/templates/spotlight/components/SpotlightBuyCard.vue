@@ -165,7 +165,7 @@
         </span>
       </div>
 
-      <div class="mt-auto space-y-2.5">
+      <div class="mt-auto space-y-2">
         <RouterLink
           v-if="promotion"
           :to="promotion.to"
@@ -258,7 +258,7 @@
         <!-- Card Bottom-Right Footer: Promise (left) + Details & Guide Trigger (bottom-right) -->
         <div
           v-if="promiseText || hasDetails"
-          class="flex flex-wrap items-center justify-between gap-2 px-0.5 pt-0.5 text-[11.5px]"
+          class="flex flex-wrap items-center justify-between gap-2 px-1 pt-0 text-[11.5px]"
         >
           <span v-if="promiseText" class="text-muted-foreground">{{ promiseText }}</span>
           <span v-else />

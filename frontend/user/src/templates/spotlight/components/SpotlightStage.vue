@@ -27,17 +27,19 @@
       <path fill="currentColor" d="M114 133q1 10 10 11-9 1-10 11-1-10-10-11 9-1 10-11Zm413 343q1 8 8 9-7 1-8 9-1-8-8-9 7-1 8-9Z" />
     </svg>
 
-    <!-- Card Deck Area with Subtle Prev/Next Controls -->
-    <div class="relative z-10 flex items-center justify-center">
-      <button
-        v-if="hasMultipleSlides"
-        type="button"
-        class="mr-3 hidden h-9 w-9 shrink-0 place-items-center rounded-full border border-border bg-card/85 text-muted-foreground shadow-[var(--sp-shadow-pill)] backdrop-blur-md transition-all hover:border-hairline-strong hover:text-foreground focus-visible:opacity-100 sm:grid sm:opacity-0 sm:group-hover/stage:opacity-100"
-        :aria-label="t('spotlight.stage.prevSpec')"
-        @click="emit('prev')"
-      >
-        <ChevronLeft class="h-4 w-4" />
-      </button>
+    <!-- Centered Card Deck + Pagination -->
+    <div class="relative z-10 my-auto flex w-full flex-col items-center">
+      <!-- Card Deck Area with Subtle Prev/Next Controls -->
+      <div class="relative z-10 flex items-center justify-center">
+        <button
+          v-if="hasMultipleSlides"
+          type="button"
+          class="mr-2 hidden h-8 w-8 shrink-0 place-items-center rounded-full border border-border bg-card/85 text-muted-foreground shadow-[var(--sp-shadow-pill)] backdrop-blur-md transition-all hover:border-hairline-strong hover:text-foreground focus-visible:opacity-100 sm:grid sm:opacity-0 sm:group-hover/stage:opacity-100"
+          :aria-label="t('spotlight.stage.prevSpec')"
+          @click="emit('prev')"
+        >
+          <ChevronLeft class="h-4 w-4" />
+        </button>
 
       <!-- Bank-Card Ratio (1.586:1) Brushed Metallic SKU Card -->
       <Transition name="sp-stage-fade">
@@ -164,7 +166,7 @@
       <button
         v-if="hasMultipleSlides"
         type="button"
-        class="ml-3 hidden h-9 w-9 shrink-0 place-items-center rounded-full border border-border bg-card/85 text-muted-foreground shadow-[var(--sp-shadow-pill)] backdrop-blur-md transition-all hover:border-hairline-strong hover:text-foreground focus-visible:opacity-100 sm:grid sm:opacity-0 sm:group-hover/stage:opacity-100"
+        class="ml-2 hidden h-8 w-8 shrink-0 place-items-center rounded-full border border-border bg-card/85 text-muted-foreground shadow-[var(--sp-shadow-pill)] backdrop-blur-md transition-all hover:border-hairline-strong hover:text-foreground focus-visible:opacity-100 sm:grid sm:opacity-0 sm:group-hover/stage:opacity-100"
         :aria-label="t('spotlight.stage.nextSpec')"
         @click="emit('next')"
       >
@@ -175,7 +177,7 @@
     <!-- Below Card: Compact Grouped Spec Pagination (No 4x Repeated Title, No 10-Dot Wall) -->
     <div
       v-if="hasMultipleSlides && pagination"
-      class="relative z-10 mt-5 flex flex-col items-center gap-1.5 sm:mt-9 sm:gap-2.5"
+      class="relative z-10 mt-5 flex flex-col items-center gap-1.5 sm:mt-8 sm:gap-2"
     >
       <div class="inline-flex items-center gap-2 rounded-full border border-border bg-card/90 px-3 py-1 text-xs text-muted-foreground shadow-[var(--sp-shadow-pill)]">
         <button
@@ -231,13 +233,54 @@
         </button>
       </div>
     </div>
+    </div>
+
+    <!-- Stage Bottom Trust Tags (Moved from right panel header for cleaner 5:7 balance) -->
+    <div
+      v-if="tags && tags.length"
+      class="relative z-10 mt-4 flex w-full flex-col items-center gap-2 px-4 sm:mt-5"
+      @keydown.esc="expandedTag = ''"
+    >
+      <div class="flex flex-wrap items-center justify-center gap-1.5">
+        <component
+          :is="tag.description ? 'button' : 'span'"
+          v-for="tag in tags"
+          :key="tag.name"
+          :type="tag.description ? 'button' : undefined"
+          class="inline-flex min-h-[26px] items-center gap-1 rounded-full border px-2.5 py-1 text-[11.5px] font-semibold leading-tight backdrop-blur-xs transition-all"
+          :class="stageTagClass(tag.style)"
+          :aria-expanded="tag.description ? expandedTag === tag.name : undefined"
+          @click="tag.description && (expandedTag = expandedTag === tag.name ? '' : tag.name)"
+        >
+          <Tag v-if="tag.style === 'restriction'" class="size-3 shrink-0" aria-hidden="true" :stroke-width="2.5" />
+          <Zap v-else-if="tag.style === 'benefit'" class="size-3 shrink-0" fill="currentColor" aria-hidden="true" />
+          <span>{{ tag.label }}</span>
+          <ChevronDown
+            v-if="tag.description"
+            class="size-3 shrink-0 transition-transform duration-150"
+            :class="expandedTag === tag.name ? 'rotate-180' : ''"
+            aria-hidden="true"
+            :stroke-width="2.8"
+          />
+        </component>
+      </div>
+      <div
+        v-if="activeStageTag"
+        class="flex max-w-sm items-start gap-1.5 rounded-xl border px-3 py-2 text-left text-xs leading-5 shadow-xs"
+        :class="stageTagNoteClass(activeStageTag.style)"
+      >
+        <Info class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+        <span>{{ activeStageTag.description }}</span>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ChevronLeft, ChevronRight } from 'lucide-vue-next'
+import { ChevronDown, ChevronLeft, ChevronRight, Info, Tag, Zap } from 'lucide-vue-next'
+import type { SpotlightProductTag } from '../utils/spotlightProductTags'
 import {
   detectImageIconProfile,
   getCachedIconProfile,
@@ -263,6 +306,7 @@ const props = defineProps<{
   accent: SpotlightAccentTheme
   totalSlides: number
   pagination?: SpotlightStagePagination | null
+  tags?: SpotlightProductTag[]
 }>()
 
 const emit = defineEmits<{
@@ -272,6 +316,31 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const expandedTag = ref('')
+const activeStageTag = computed(() =>
+  (props.tags || []).find((tag) => tag.name === expandedTag.value && tag.description),
+)
+
+watch(() => props.stageKey, () => {
+  expandedTag.value = ''
+})
+
+function stageTagClass(style: SpotlightProductTag['style']) {
+  if (style === 'benefit') {
+    return 'border-emerald-500/25 bg-card/85 text-emerald-700 hover:border-emerald-500/50 dark:bg-emerald-950/60 dark:text-emerald-300'
+  }
+  if (style === 'restriction') {
+    return 'border-rose-500/25 bg-card/85 text-rose-700 hover:border-rose-500/50 dark:bg-rose-950/60 dark:text-rose-300'
+  }
+  return 'border-border/85 bg-card/85 text-muted-foreground hover:border-hairline-strong dark:bg-card/80'
+}
+
+function stageTagNoteClass(style: SpotlightProductTag['style']) {
+  if (style === 'restriction') {
+    return 'border-amber-300/70 bg-amber-50/95 text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/90 dark:text-amber-200'
+  }
+  return 'border-border bg-card/95 text-foreground'
+}
 const failedLogos = reactive(new Set<string>())
 const detectedProfile = ref<IconColorProfile | null>(null)
 const logoImgRef = ref<HTMLImageElement | null>(null)

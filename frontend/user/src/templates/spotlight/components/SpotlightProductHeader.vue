@@ -46,7 +46,7 @@ async function copyLink() {
 
 <template>
   <div @keydown.esc="expanded = ''">
-    <div v-if="tags.length || showAffiliate" class="product-flags mb-2.5 flex flex-wrap items-center gap-1.5 sm:mb-3 sm:gap-2">
+    <div v-if="tags.length" class="product-flags mb-2.5 flex flex-wrap items-center gap-1.5 sm:mb-3 sm:gap-2">
       <component
         :is="tag.description ? 'button' : 'span'"
         v-for="tag in tags"
@@ -87,11 +87,11 @@ async function copyLink() {
       <span class="sr-only" role="status">{{ copied ? t('spotlight.productHeader.copied') : '' }}</span>
     </div>
 
-    <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-      <h1 :title="title" class="truncate text-[26px] font-semibold leading-[1.12] tracking-[-0.035em] text-foreground sm:text-[34px]">
+    <div class="product-flags flex flex-wrap items-center gap-x-3 gap-y-1.5">
+      <h1 :title="title" class="truncate text-[26px] font-semibold leading-[1.12] tracking-[-0.035em] text-foreground sm:text-[32px]">
         {{ title }}
       </h1>
-      <span v-if="fulfillmentLabel" class="mt-1 inline-flex items-center gap-1.5 rounded-full bg-[var(--sp-bg-subtle)] px-2 py-1 text-xs font-medium leading-tight text-[var(--sp-ink-2)]">
+      <span v-if="fulfillmentLabel" class="mt-0.5 inline-flex items-center gap-1.5 rounded-full bg-[var(--sp-bg-subtle)] px-2 py-1 text-xs font-medium leading-tight text-[var(--sp-ink-2)]">
         <span class="size-1.5 rounded-full bg-[var(--sp-emerald)]" />
         {{ fulfillmentLabel }}
       </span>
@@ -102,6 +102,28 @@ async function copyLink() {
       >
         {{ stockLabel }}
       </span>
+      <button
+        v-if="!tags.length && showAffiliate"
+        type="button"
+        class="affiliate ml-auto"
+        :class="{ copied }"
+        :aria-label="copied ? t('spotlight.productHeader.copied') : shareLabel"
+        :aria-busy="copying"
+        @click="copyLink"
+      >
+        <template v-if="copied">
+          <Check aria-hidden="true" :stroke-width="3" />
+          {{ t('spotlight.productHeader.copied') }}
+        </template>
+        <template v-else>
+          <Link2 aria-hidden="true" />
+          <span class="commission">{{ t('spotlight.productHeader.commission') }}</span>
+          <span class="commission-short">{{ t('spotlight.productHeader.commissionShort') }}</span>
+          <span class="tabular-nums">{{ affiliateRate }}%</span>
+          <span class="copy-hint" aria-hidden="true">{{ t('spotlight.productHeader.copyHint') }}</span>
+        </template>
+      </button>
+      <span v-if="!tags.length" class="sr-only" role="status">{{ copied ? t('spotlight.productHeader.copied') : '' }}</span>
     </div>
     <ProductReviews :product-id="productId" :title="title" />
     <p v-if="subtitle" :title="subtitle" class="mt-1.5 truncate text-[14px] leading-relaxed text-[var(--sp-ink-2)]">

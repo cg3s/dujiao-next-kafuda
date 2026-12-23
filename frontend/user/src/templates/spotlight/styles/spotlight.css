@@ -275,7 +275,7 @@ body.spotlight-tokens {
 .sp-home-showcase > .sp-card {
   border: 0;
   box-shadow: none;
-  padding: 26px 28px 26px 22px;
+  padding: 24px 26px 14px 22px;
   container: order-card / inline-size;
 }
 
@@ -372,7 +372,7 @@ body.spotlight-tokens {
 
 @media (min-width: 1024px) {
   .sp-home-showcase, .sp-rebate-slot.over-stage {
-    grid-template-columns: minmax(0, 1fr) clamp(490px, 46vw, 556px);
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
   }
   /* Share the gallery column without shifting the buy card or clipping the popover. */
   .sp-rebate-slot.over-stage {
@@ -380,17 +380,17 @@ body.spotlight-tokens {
     z-index: 1;
     height: 0;
     margin: 0;
-    top: 22px;
+    top: 20px;
   }
   .sp-rebate-slot.over-stage + div .sp-stage-visual {
-    padding-block: 96px 56px;
+    padding-block: 76px 20px;
   }
   .sp-home-showcase .sp-stage-visual {
     border-radius: 27px 0 0 27px;
-    padding: 52px 0 40px;
+    padding: 36px 0 20px;
     container: pass-stage / inline-size;
   }
-  .sp-home-showcase .sp-pass-card { width: min(420px, 74cqw); }
+  .sp-home-showcase .sp-pass-card { width: min(332px, 72cqw); }
 }
 
 @media (max-width: 699px) {
