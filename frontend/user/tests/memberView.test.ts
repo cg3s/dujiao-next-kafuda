@@ -132,7 +132,7 @@ test('storefront sessions use only the selected member and never mutate ordinary
   assert.equal(calls.length, count)
   for (const route of [
     'personal-center', 'personal-center-orders', 'order-detail', 'personal-center-group-buys', 'group-plaza', 'cart',
-    'personal-center-points', 'points-preview', 'personal-center-security', 'personal-center-gift-cards',
+    'personal-center-coupons', 'personal-center-points', 'points-preview', 'personal-center-security', 'personal-center-gift-cards',
     'personal-center-api', 'personal-center-reseller', 'virtual-cards',
   ]) {
     assert.equal(view.memberViewRouteAllowed(route), true)

@@ -1,7 +1,7 @@
 import { computed, onMounted, provide, ref, watch, type Component } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { Zap, Store, CreditCard, Building2, LayoutDashboard, ShoppingBag, Wallet, Gift, ShieldCheck, UserCircle, Megaphone, KeyRound, MessagesSquare, UsersRound } from 'lucide-vue-next'
+import { Zap, Store, CreditCard, Building2, LayoutDashboard, ShoppingBag, Wallet, Gift, ShieldCheck, UserCircle, Megaphone, KeyRound, MessagesSquare, UsersRound, Ticket } from 'lucide-vue-next'
 import { useTicketStore } from '../stores/ticket'
 import { orderStatusLabel, orderStatusVariant } from '../utils/status'
 import type { PageAlert } from '../utils/alerts'
@@ -15,7 +15,7 @@ import { pointsKey, usePointsSummary } from './usePointsSummary'
 import { formatSkuSpecValues } from '../utils/sku'
 import { filterVisiblePersonalSections } from '../utils/tenantFeature'
 
-export type PersonalSection = 'overview' | 'vcards' | 'enterprise' | 'profile' | 'security' | 'orders' | 'groupBuys' | 'points' | 'tickets' | 'wallet' | 'giftCard' | 'affiliate' | 'reseller' | 'api'
+export type PersonalSection = 'overview' | 'vcards' | 'enterprise' | 'coupons' | 'profile' | 'security' | 'orders' | 'groupBuys' | 'points' | 'tickets' | 'wallet' | 'giftCard' | 'affiliate' | 'reseller' | 'api'
 
 export interface PersonalSectionItem {
   key: PersonalSection
@@ -46,6 +46,7 @@ export function usePersonalCenter(sectionGetter: () => PersonalSection) {
     { key: 'orders', group: 'services', label: 'personalCenter.tabs.orders', icon: ShoppingBag },
     { key: 'groupBuys', group: 'services', label: 'groupBuy.mine', icon: UsersRound },
     { key: 'wallet', group: 'services', label: 'personalCenter.tabs.wallet', icon: Wallet },
+    { key: 'coupons', group: 'services', label: 'personalCenter.tabs.coupons', icon: Ticket },
     { key: 'points', group: 'services', label: 'points.title', icon: Zap },
     { key: 'vcards', group: 'services', label: 'vcard.title', icon: CreditCard },
     { key: 'tickets', group: 'services', label: 'tickets.title', icon: MessagesSquare },
@@ -61,6 +62,7 @@ export function usePersonalCenter(sectionGetter: () => PersonalSection) {
   const sectionRouteMap: Record<PersonalSection, string> = {
     overview: '/me',
     enterprise: '/me/enterprise',
+    coupons: '/me/coupons',
     profile: '/me/profile',
     security: '/me/security',
     orders: '/me/orders',
@@ -214,6 +216,7 @@ export function usePersonalCenter(sectionGetter: () => PersonalSection) {
       userProfileStore.loadMemberLevels(true),
       userProfileStore.loadMyProductPrices(true),
       userProfileStore.loadEnterpriseStatus(true),
+      userProfileStore.loadAvailableCouponsCount(),
     ])
     if (!profileOk) {
       globalAlert.value = {

@@ -20,8 +20,11 @@
         <span class="font-bold tabular-nums">
           {{ coupon.type === 'percent' ? `-${coupon.value}%` : `-${formatPrice(coupon.value, currency)}` }}
         </span>
+        <span class="rounded bg-secondary px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">
+          {{ t(couponSourceShortKey(coupon.source_type)) }}
+        </span>
         <span class="max-w-[140px] truncate text-muted-foreground">
-          {{ resolveRuleName(coupon.rule_name) || coupon.code }}
+          {{ resolveCouponTitle(coupon, String(locale), t) }}
         </span>
       </button>
     </div>
@@ -33,6 +36,7 @@ import { useI18n } from 'vue-i18n'
 import { Ticket } from 'lucide-vue-next'
 import type { UserPersonalCouponData } from '../../api'
 import { useLocalized } from '../../composables/useProduct'
+import { couponSourceShortKey, resolveCouponTitle } from '../../utils/personalCoupon'
 
 const props = defineProps<{
   coupons: UserPersonalCouponData[]
@@ -49,10 +53,4 @@ const { formatPrice } = useLocalized()
 
 const isSelected = (code: string) =>
   props.selectedCode.trim().toUpperCase() === code.trim().toUpperCase()
-
-const resolveRuleName = (map?: Record<string, string> | null) => {
-  if (!map) return ''
-  const loc = String(locale.value || 'zh-CN')
-  return map[loc] || map['zh-CN'] || map['en-US'] || map['zh-TW'] || Object.values(map)[0] || ''
-}
 </script>

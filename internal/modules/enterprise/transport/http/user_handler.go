@@ -115,7 +115,8 @@ func (h *UserHandler) ListMyCoupons(c *gin.Context) {
 	}
 	page, pageSize := ginutil.ParsePaginationWithKeys(c, "page", "page_size", 50)
 	status := strings.TrimSpace(c.Query("status"))
-	items, total, err := h.coupons.ListMyPersonalCoupons(userID, status, page, pageSize)
+	sourceType := strings.TrimSpace(c.Query("source_type"))
+	items, total, err := h.coupons.ListMyPersonalCouponsBySource(userID, status, sourceType, page, pageSize)
 	if err != nil {
 		ginutil.RespondError(c, response.CodeInternal, "error.coupon_fetch_failed", err)
 		return

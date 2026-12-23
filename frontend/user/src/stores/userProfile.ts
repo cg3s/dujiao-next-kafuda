@@ -220,8 +220,9 @@ export const useUserProfileStore = defineStore('user-profile', () => {
 
     const myCoupons = ref<UserPersonalCouponData[]>([])
     const loadingMyCoupons = ref(false)
+    const availableCouponsCount = ref(0)
 
-    const loadMyCoupons = async (status = '') => {
+    const loadMyCoupons = async (status = '', sourceType = '') => {
         const userId = Number(userAuthStore.user?.id || 0)
         if (!userAuthStore.isAuthenticated || userId <= 0 || useAppStore().isResellerTenant) {
             myCoupons.value = []
@@ -229,12 +230,36 @@ export const useUserProfileStore = defineStore('user-profile', () => {
         }
         loadingMyCoupons.value = true
         try {
-            const response = await enterpriseAPI.myCoupons({ status: status || undefined, page: 1, page_size: 50 })
+            const response = await enterpriseAPI.myCoupons({
+                status: status || undefined,
+                source_type: sourceType || undefined,
+                page: 1,
+                page_size: 50,
+            })
             myCoupons.value = Array.isArray(response.data?.data) ? response.data.data : []
+            if (status === 'available' && !sourceType) {
+                const total = Number(response.data?.pagination?.total)
+                availableCouponsCount.value = Number.isFinite(total) ? total : myCoupons.value.length
+            }
         } catch {
             myCoupons.value = []
         } finally {
             loadingMyCoupons.value = false
+        }
+    }
+
+    const loadAvailableCouponsCount = async () => {
+        const userId = Number(userAuthStore.user?.id || 0)
+        if (!userAuthStore.isAuthenticated || userId <= 0 || useAppStore().isResellerTenant) {
+            availableCouponsCount.value = 0
+            return
+        }
+        try {
+            const response = await enterpriseAPI.myCoupons({ status: 'available', page: 1, page_size: 1 })
+            const total = Number(response.data?.pagination?.total)
+            availableCouponsCount.value = Number.isFinite(total) ? total : 0
+        } catch {
+            availableCouponsCount.value = 0
         }
     }
 
@@ -546,7 +571,9 @@ export const useUserProfileStore = defineStore('user-profile', () => {
         loadEnterpriseStatus,
         myCoupons,
         loadingMyCoupons,
+        availableCouponsCount,
         loadMyCoupons,
+        loadAvailableCouponsCount,
         loadRecentLoginLogs,
         loadTelegramBinding,
         bindTelegram,

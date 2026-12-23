@@ -244,6 +244,7 @@ type UserPersonalCoupon struct {
 	ScopeRefIDs            string       `json:"scope_ref_ids"`
 	ScopeSKUIDs            string       `json:"scope_sku_ids"`
 	SourceType             string       `json:"source_type"`
+	SourceRef              string       `json:"source_ref,omitempty"`
 	SourceEnterpriseID     uint         `json:"source_enterprise_id"`
 	EnterpriseName         jsonmap.JSON `json:"enterprise_name,omitempty"`
 	RuleName               jsonmap.JSON `json:"rule_name,omitempty"`
@@ -259,7 +260,7 @@ type UserPersonalCoupon struct {
 // CouponPort abstracts personal coupon creation and user coupon listing.
 type CouponPort interface {
 	MintPersonalCoupon(input MintCouponInput) (uint, error)
-	ListPersonalCoupons(userID uint, status string, page, pageSize int) ([]UserPersonalCoupon, int64, error)
+	ListPersonalCoupons(userID uint, status, sourceType string, page, pageSize int) ([]UserPersonalCoupon, int64, error)
 	CountRedeemedByCouponIDs(couponIDs []uint) (int64, error)
 }
 

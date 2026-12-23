@@ -517,10 +517,15 @@ func (s *CouponGrantService) grantRuleAcrossEnterprise(rule *enterprisedomain.En
 
 // ListMyPersonalCoupons lists personal coupons owned strictly by userID.
 func (s *CouponGrantService) ListMyPersonalCoupons(userID uint, status string, page, pageSize int) ([]enterprisecontract.UserPersonalCoupon, int64, error) {
+	return s.ListMyPersonalCouponsBySource(userID, status, "", page, pageSize)
+}
+
+// ListMyPersonalCouponsBySource lists personal coupons owned strictly by userID with optional source_type filtering.
+func (s *CouponGrantService) ListMyPersonalCouponsBySource(userID uint, status, sourceType string, page, pageSize int) ([]enterprisecontract.UserPersonalCoupon, int64, error) {
 	if s.coupons == nil || userID == 0 {
 		return []enterprisecontract.UserPersonalCoupon{}, 0, nil
 	}
-	items, total, err := s.coupons.ListPersonalCoupons(userID, status, page, pageSize)
+	items, total, err := s.coupons.ListPersonalCoupons(userID, status, sourceType, page, pageSize)
 	if err != nil {
 		return nil, 0, err
 	}

@@ -271,8 +271,8 @@
       </template>
     </div>
 
-    <!-- My Personal Coupons Card (Enterprise Monthly Grants) -->
-    <div class="rounded-2xl border bg-card p-6 md:p-7 shadow-sm">
+    <!-- My Personal Coupons Card (Enterprise Monthly Grants only when verified) -->
+    <div v-if="isVerified" class="rounded-2xl border bg-card p-6 md:p-7 shadow-sm">
       <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 class="flex items-center gap-2 text-base font-bold text-foreground">
@@ -283,7 +283,7 @@
             {{ t('personalCenter.enterprise.myCoupons.subtitle') }}
           </p>
         </div>
-        <div class="flex flex-wrap gap-1.5">
+        <div class="flex flex-wrap items-center gap-1.5">
           <Button
             v-for="tab in couponStatusTabs"
             :key="tab.value"
@@ -293,6 +293,9 @@
             @click="switchCouponFilter(tab.value)"
           >
             {{ tab.label }}
+          </Button>
+          <Button as-child size="sm" variant="ghost" class="h-8 rounded-full px-3 text-xs text-primary">
+            <router-link to="/me/coupons">{{ t('personalCenter.enterprise.myCoupons.viewAllCoupons') }}</router-link>
           </Button>
         </div>
       </div>
@@ -359,6 +362,26 @@
         </div>
       </div>
     </div>
+
+    <!-- Unverified hint if user holds other personal coupons (e.g. lottery rewards) -->
+    <div
+      v-else-if="!loading && userProfileStore.availableCouponsCount > 0"
+      class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-card p-5 shadow-sm"
+    >
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+          <Ticket class="h-5 w-5" />
+        </div>
+        <div class="min-w-0">
+          <p class="text-sm font-semibold text-foreground">
+            {{ t('personalCenter.enterprise.otherCouponsHint', { count: userProfileStore.availableCouponsCount }) }}
+          </p>
+        </div>
+      </div>
+      <Button as-child size="sm" variant="outline" class="rounded-full shrink-0">
+        <router-link to="/me/coupons">{{ t('personalCenter.enterprise.goToMyCoupons') }}</router-link>
+      </Button>
+    </div>
   </div>
 </template>
 
@@ -372,6 +395,7 @@ import { enterpriseAPI, type EnterpriseExclusivePriceData } from '../../api'
 import { useUserProfileStore } from '../../stores/userProfile'
 import { useLocalized } from '../../composables/useProduct'
 import { formatSkuSpecValues } from '../../utils/sku'
+import { COUPON_SOURCE_ENTERPRISE_MONTHLY } from '../../utils/personalCoupon'
 import { getImageUrl } from '../../utils/image'
 import { pageAlertToneClass, pageAlertVariant, type PageAlert } from '../../utils/alerts'
 import PanelHeading from '../../components/shared/PanelHeading.vue'
@@ -528,7 +552,8 @@ const handleConfirm = async () => {
     otpCode.value = ''
     await Promise.all([
       userProfileStore.loadEnterpriseStatus(true),
-      userProfileStore.loadMyCoupons(couponStatusFilter.value),
+      userProfileStore.loadMyCoupons(couponStatusFilter.value, COUPON_SOURCE_ENTERPRISE_MONTHLY),
+      userProfileStore.loadAvailableCouponsCount(),
     ])
     alertMsg.value = {
       level: 'success',
@@ -571,7 +596,7 @@ const handleUnbind = async () => {
 
 const switchCouponFilter = async (val: 'available' | 'used' | 'expired' | '') => {
   couponStatusFilter.value = val
-  await userProfileStore.loadMyCoupons(val)
+  await userProfileStore.loadMyCoupons(val, COUPON_SOURCE_ENTERPRISE_MONTHLY)
 }
 
 const copyCouponCode = async (code: string) => {
@@ -589,8 +614,11 @@ const copyCouponCode = async (code: string) => {
 onMounted(async () => {
   await Promise.all([
     userProfileStore.loadEnterpriseStatus(true),
-    userProfileStore.loadMyCoupons(couponStatusFilter.value),
+    userProfileStore.loadAvailableCouponsCount(),
   ])
+  if (isVerified.value) {
+    await userProfileStore.loadMyCoupons(couponStatusFilter.value, COUPON_SOURCE_ENTERPRISE_MONTHLY)
+  }
 })
 
 onBeforeUnmount(() => {

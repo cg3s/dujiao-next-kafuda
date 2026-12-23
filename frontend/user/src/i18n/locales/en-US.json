@@ -1297,6 +1297,7 @@
       "security": "Security",
       "orders": "My Orders",
       "wallet": "My Wallet",
+      "coupons": "My Coupons",
       "affiliate": "Referral rewards",
       "reseller": "Reseller Center",
       "giftCard": "Gift Card",
@@ -1373,6 +1374,7 @@
         "copy": "Copy Code",
         "copied": "Copied",
         "useNow": "Shop Now",
+        "viewAllCoupons": "View All Coupons",
         "status": {
           "available": "Available",
           "used": "Used",
@@ -1380,6 +1382,36 @@
           "not_started": "Upcoming",
           "all": "All"
         }
+      },
+      "otherCouponsHint": "You have {count} available personal coupon(s) (e.g. lucky draw rewards) saved in My Coupons.",
+      "goToMyCoupons": "View My Coupons"
+    },
+    "coupons": {
+      "title": "My Coupons",
+      "subtitle": "Manage all your personal coupons from lucky draws, monthly enterprise perks, and platform grants — apply them with one click at checkout",
+      "availableCount": "{count} Available",
+      "filterStatusLabel": "Filter coupons by status",
+      "filterSourceLabel": "Filter coupons by source",
+      "empty": "No coupons found for the selected filter",
+      "sources": {
+        "all": "All Sources",
+        "lottery_reward": "Lucky Draw",
+        "enterprise_monthly": "Enterprise Monthly",
+        "other": "Platform Grant"
+      },
+      "shortSources": {
+        "lottery_reward": "Draw",
+        "enterprise_monthly": "Enterprise",
+        "other": "Personal"
+      },
+      "defaultTitle": {
+        "lottery_reward": "Lucky Draw Coupon",
+        "enterprise_monthly": "Monthly Enterprise Coupon",
+        "other": "Personal Coupon"
+      },
+      "provenance": {
+        "lotteryRef": "From Lucky Draw · {ref}",
+        "enterpriseName": "From Enterprise Perks · {name}"
       }
     },
     "exclusivePrice": {
@@ -3484,9 +3516,10 @@
       "thanksTitle": "So Close!",
       "thanksDesc": "Better luck on your next spin!",
       "walletCredited": "+{amount} {currency} has been credited to your wallet.",
-      "couponIssued": "Your personal coupon code (single-use at checkout):",
+      "couponIssued": "Saved to Personal Center → My Coupons — select it directly at checkout:",
       "cdkIssued": "Your CDK code (saved permanently in your history):",
       "viewWallet": "View Wallet",
+      "viewCoupons": "View My Coupons",
       "useNow": "Shop Now",
       "spinAgain": "Spin Again",
       "close": "Got It"

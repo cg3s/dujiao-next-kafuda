@@ -35,6 +35,7 @@ import (
 	userstore "github.com/dujiao-next/internal/modules/identity/user/infrastructure/gormstore"
 	userauthapp "github.com/dujiao-next/internal/modules/identity/userauth/application"
 	userauthgormstore "github.com/dujiao-next/internal/modules/identity/userauth/infrastructure/gormstore"
+	lotterydomain "github.com/dujiao-next/internal/modules/lottery/domain"
 	settingsapp "github.com/dujiao-next/internal/modules/settings/application"
 	settingsstore "github.com/dujiao-next/internal/modules/settings/infrastructure/gormstore"
 	"github.com/dujiao-next/internal/shared/jsonmap"
@@ -640,5 +641,95 @@ func TestEnterpriseAutoVerifyOnVerifiedRegisterAndEmailChange(t *testing.T) {
 	unverifiedUsers, unverifiedTotal, err := env.userStore.List(usercontract.ListFilter{Page: 1, PageSize: 20, EnterpriseFilter: "unverified"})
 	if err != nil || unverifiedTotal != 2 || len(unverifiedUsers) != 2 {
 		t.Fatalf("expected 2 unverified users, got total=%d len=%d err=%v", unverifiedTotal, len(unverifiedUsers), err)
+	}
+}
+
+func TestPersonalCouponsFilterBySourceAndEnrichLotteryPrize(t *testing.T) {
+	env := setupEnterpriseTestEnv(t)
+	if err := env.db.AutoMigrate(&lotterydomain.Record{}); err != nil {
+		t.Fatalf("migrate lottery_records: %v", err)
+	}
+
+	now := time.Now()
+	endsAt := now.Add(30 * 24 * time.Hour)
+	entCoupon := &coupondomain.Coupon{
+		Code:        "ENT-TEST-001",
+		Type:        constants.CouponTypeFixed,
+		Value:       money.FromDecimal(decimal.NewFromInt(15)),
+		ScopeType:   constants.ScopeTypeAll,
+		OwnerUserID: env.userA.ID,
+		SourceType:  enterprisedomain.CouponSourceEnterpriseMonthly,
+		StartsAt:    &now,
+		EndsAt:      &endsAt,
+		UsageLimit:  1,
+		IsActive:    true,
+	}
+	lotteryCoupon := &coupondomain.Coupon{
+		Code:        "LOT-TEST-001",
+		Type:        constants.CouponTypeFixed,
+		Value:       money.FromDecimal(decimal.NewFromInt(5)),
+		ScopeType:   constants.ScopeTypeAll,
+		OwnerUserID: env.userA.ID,
+		SourceType:  constants.CouponSourceLotteryReward,
+		StartsAt:    &now,
+		EndsAt:      &endsAt,
+		UsageLimit:  1,
+		IsActive:    true,
+	}
+	manualCoupon := &coupondomain.Coupon{
+		Code:        "MAN-TEST-001",
+		Type:        constants.CouponTypeFixed,
+		Value:       money.FromDecimal(decimal.NewFromInt(8)),
+		ScopeType:   constants.ScopeTypeAll,
+		OwnerUserID: env.userA.ID,
+		SourceType:  "",
+		StartsAt:    &now,
+		EndsAt:      &endsAt,
+		UsageLimit:  1,
+		IsActive:    true,
+	}
+	for _, c := range []*coupondomain.Coupon{entCoupon, lotteryCoupon, manualCoupon} {
+		if err := env.db.Create(c).Error; err != nil {
+			t.Fatalf("create coupon %s: %v", c.Code, err)
+		}
+	}
+	rec := &lotterydomain.Record{
+		RecordNo:      "LTR20261223032854TEST",
+		CampaignID:    1,
+		UserID:        env.userA.ID,
+		GrantID:       1,
+		PrizeID:       1,
+		SlotIndex:     0,
+		PrizeNameJSON: jsonmap.JSON{"zh-CN": "5 元无门槛券", "en-US": "¥5 Off Coupon"},
+		PrizeType:     lotterydomain.PrizeTypeCoupon,
+		RewardCode:    lotteryCoupon.Code,
+		CouponID:      &lotteryCoupon.ID,
+		Status:        lotterydomain.RecordStatusIssued,
+	}
+	if err := env.db.Create(rec).Error; err != nil {
+		t.Fatalf("create lottery record: %v", err)
+	}
+
+	all, allTotal, err := env.mod.Coupons.ListMyPersonalCouponsBySource(env.userA.ID, "available", "", 1, 20)
+	if err != nil || allTotal != 3 || len(all) != 3 {
+		t.Fatalf("expected 3 coupons total, got total=%d len=%d err=%v", allTotal, len(all), err)
+	}
+
+	entOnly, entTotal, err := env.mod.Coupons.ListMyPersonalCouponsBySource(env.userA.ID, "available", enterprisedomain.CouponSourceEnterpriseMonthly, 1, 20)
+	if err != nil || entTotal != 1 || len(entOnly) != 1 || entOnly[0].Code != entCoupon.Code {
+		t.Fatalf("expected only enterprise coupon, got total=%d items=%+v err=%v", entTotal, entOnly, err)
+	}
+
+	lotteryOnly, lotTotal, err := env.mod.Coupons.ListMyPersonalCouponsBySource(env.userA.ID, "available", constants.CouponSourceLotteryReward, 1, 20)
+	if err != nil || lotTotal != 1 || len(lotteryOnly) != 1 {
+		t.Fatalf("expected only lottery coupon, got total=%d items=%+v err=%v", lotTotal, lotteryOnly, err)
+	}
+	if lotteryOnly[0].RuleName["zh-CN"] != "5 元无门槛券" || lotteryOnly[0].SourceRef != rec.RecordNo {
+		t.Fatalf("expected lottery prize name and record_no enriched, got rule=%+v ref=%q", lotteryOnly[0].RuleName, lotteryOnly[0].SourceRef)
+	}
+
+	otherOnly, otherTotal, err := env.mod.Coupons.ListMyPersonalCouponsBySource(env.userA.ID, "available", "other", 1, 20)
+	if err != nil || otherTotal != 1 || len(otherOnly) != 1 || otherOnly[0].Code != manualCoupon.Code {
+		t.Fatalf("expected only manual/other coupon, got total=%d items=%+v err=%v", otherTotal, otherOnly, err)
 	}
 }

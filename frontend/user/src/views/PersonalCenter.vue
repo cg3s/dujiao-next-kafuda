@@ -38,6 +38,7 @@
             :items="visibleSectionItems"
             :current="currentSection"
             :unread="tickets.unread"
+            :available-coupons="userProfileStore.availableCouponsCount"
             @select="switchSection"
           />
         </aside>
@@ -261,6 +262,7 @@
           </template>
 
           <EnterprisePanel v-else-if="currentSection === 'enterprise'" />
+          <CouponsPanel v-else-if="currentSection === 'coupons'" />
           <ProfilePanel v-else-if="currentSection === 'profile'" />
           <SecurityPanel v-else-if="currentSection === 'security'" />
           <OrdersPanel v-else-if="currentSection === 'orders'" />
@@ -295,6 +297,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import EnterprisePanel from './personal/EnterprisePanel.vue'
+import CouponsPanel from './personal/CouponsPanel.vue'
 import ProfilePanel from './personal/ProfilePanel.vue'
 import SecurityPanel from './personal/SecurityPanel.vue'
 import GroupBuysPanel from '@/views/personal/GroupBuysPanel.vue'

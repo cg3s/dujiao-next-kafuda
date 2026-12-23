@@ -42,6 +42,6 @@ export const enterpriseAPI = {
     confirmVerify: (workEmail: string, code: string) =>
         userApi.post('/enterprise/verify/confirm', { work_email: workEmail, code }),
     unbind: () => userApi.post('/enterprise/unbind', {}),
-    myCoupons: (params?: { status?: string; page?: number; page_size?: number }) =>
+    myCoupons: (params?: { status?: string; source_type?: string; page?: number; page_size?: number }) =>
         userApi.get('/coupons/mine', { params }),
 }

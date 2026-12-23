@@ -594,6 +594,7 @@ export interface UserPersonalCouponData {
     scope_ref_ids?: string
     scope_sku_ids?: string
     source_type?: string
+    source_ref?: string
     source_enterprise_id?: number
     enterprise_name?: Record<string, string>
     rule_name?: Record<string, string>

@@ -8,6 +8,7 @@ import (
 
 	"gorm.io/gorm"
 
+	"github.com/dujiao-next/internal/constants"
 	"github.com/dujiao-next/internal/crypto"
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
 	productgormstore "github.com/dujiao-next/internal/modules/catalog/product/store/gormstore"
@@ -21,6 +22,7 @@ import (
 	emailverificationcontract "github.com/dujiao-next/internal/modules/identity/emailverification/contract"
 	emailverificationdomain "github.com/dujiao-next/internal/modules/identity/emailverification/domain"
 	usercontract "github.com/dujiao-next/internal/modules/identity/user/contract"
+	lotterydomain "github.com/dujiao-next/internal/modules/lottery/domain"
 	notificationsmtp "github.com/dujiao-next/internal/modules/notification/infrastructure/smtp"
 	settingsapp "github.com/dujiao-next/internal/modules/settings/application"
 	"github.com/dujiao-next/internal/shared/mailbrand"
@@ -55,7 +57,7 @@ type Dependencies struct {
 func New(deps Dependencies) *Module {
 	store := enterprisegormstore.New(deps.DB)
 	settingPort := settingAdapter{svc: deps.SettingService}
-	couponPort := couponAdapter{store: deps.CouponStore}
+	couponPort := couponAdapter{db: deps.DB, store: deps.CouponStore}
 	productPort := productAdapter{db: deps.DB, products: deps.ProductStore, skus: deps.ProductSKUStore}
 	verifyCodePort := verifyCodeAdapter{db: deps.DB, store: deps.VerifyCodeStore}
 	userLocalePort := userLocaleAdapter{store: deps.UserStore}
@@ -248,6 +250,7 @@ func (a userLocaleAdapter) GetUserLocale(userID uint) (string, bool, error) {
 }
 
 type couponAdapter struct {
+	db    *gorm.DB
 	store *coupongormstore.Store
 }
 
@@ -284,16 +287,17 @@ func (a couponAdapter) MintPersonalCoupon(in enterprisecontract.MintCouponInput)
 	return model.ID, nil
 }
 
-func (a couponAdapter) ListPersonalCoupons(userID uint, status string, page, pageSize int) ([]enterprisecontract.UserPersonalCoupon, int64, error) {
+func (a couponAdapter) ListPersonalCoupons(userID uint, status, sourceType string, page, pageSize int) ([]enterprisecontract.UserPersonalCoupon, int64, error) {
 	if a.store == nil {
 		return []enterprisecontract.UserPersonalCoupon{}, 0, nil
 	}
-	rows, total, err := a.store.ListByOwnerUserID(userID, status, page, pageSize)
+	rows, total, err := a.store.ListByOwnerUserIDWithSource(userID, status, sourceType, page, pageSize)
 	if err != nil {
 		return nil, 0, err
 	}
 	now := time.Now()
 	out := make([]enterprisecontract.UserPersonalCoupon, 0, len(rows))
+	var lotteryCouponIDs []uint
 	for _, c := range rows {
 		st := "available"
 		if c.UsageLimit > 0 && c.UsedCount >= c.UsageLimit {
@@ -302,6 +306,9 @@ func (a couponAdapter) ListPersonalCoupons(userID uint, status string, page, pag
 			st = "expired"
 		} else if c.StartsAt != nil && now.Before(*c.StartsAt) {
 			st = "not_started"
+		}
+		if c.SourceType == constants.CouponSourceLotteryReward {
+			lotteryCouponIDs = append(lotteryCouponIDs, c.ID)
 		}
 		out = append(out, enterprisecontract.UserPersonalCoupon{
 			ID:                     c.ID,
@@ -325,6 +332,29 @@ func (a couponAdapter) ListPersonalCoupons(userID uint, status string, page, pag
 			Status:                 st,
 			CreatedAt:              c.CreatedAt,
 		})
+	}
+	if len(lotteryCouponIDs) > 0 && a.db != nil && a.db.Migrator().HasTable(&lotterydomain.Record{}) {
+		var records []lotterydomain.Record
+		if err := a.db.Select("coupon_id", "record_no", "prize_name_json").
+			Where("user_id = ? AND coupon_id IN ?", userID, lotteryCouponIDs).
+			Find(&records).Error; err == nil && len(records) > 0 {
+			byCoupon := make(map[uint]lotterydomain.Record, len(records))
+			for _, rec := range records {
+				if rec.CouponID != nil && *rec.CouponID > 0 {
+					byCoupon[*rec.CouponID] = rec
+				}
+			}
+			for i := range out {
+				if rec, ok := byCoupon[out[i].ID]; ok {
+					if len(out[i].RuleName) == 0 && len(rec.PrizeNameJSON) > 0 {
+						out[i].RuleName = rec.PrizeNameJSON
+					}
+					if out[i].SourceRef == "" && rec.RecordNo != "" {
+						out[i].SourceRef = rec.RecordNo
+					}
+				}
+			}
+		}
 	}
 	return out, total, nil
 }

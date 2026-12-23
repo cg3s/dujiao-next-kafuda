@@ -760,6 +760,13 @@ onBeforeUnmount(() => {
           </RouterLink>
           <RouterLink
             v-if="resultModal.prize_type === 'coupon'"
+            to="/me/coupons"
+            class="inline-flex h-10 items-center rounded-full border border-border px-5 text-xs font-semibold text-foreground hover:bg-muted"
+          >
+            {{ t('lottery.result.viewCoupons') }}
+          </RouterLink>
+          <RouterLink
+            v-if="resultModal.prize_type === 'coupon'"
             to="/products"
             class="inline-flex h-10 items-center rounded-full border border-border px-5 text-xs font-semibold text-foreground hover:bg-muted"
           >

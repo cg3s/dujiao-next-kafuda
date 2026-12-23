@@ -271,6 +271,13 @@ const router = createRouter({
             meta: { requiresUserAuth: true }
         },
         {
+            path: '/me/coupons',
+            name: 'personal-center-coupons',
+            component: templateView('PersonalCenter', () => import('../views/PersonalCenter.vue')),
+            props: { section: 'coupons' },
+            meta: { requiresUserAuth: true }
+        },
+        {
             path: '/me/profile',
             name: 'personal-center-profile',
             component: templateView('PersonalCenter', () => import('../views/PersonalCenter.vue')),
@@ -487,7 +494,7 @@ router.beforeEach(async (to, _from, next) => {
 
     const smsRedirect = syncSmsRoute(to, appStore.smsVerifyPath)
     if (smsRedirect) return next(smsRedirect)
-    if (appStore.isResellerTenant && (to.name === 'group-plaza' || to.name === 'group-buy' || to.name === 'personal-center-group-buys')) {
+    if (appStore.isResellerTenant && (to.name === 'group-plaza' || to.name === 'group-buy' || to.name === 'personal-center-group-buys' || to.name === 'personal-center-coupons')) {
         return next('/products')
     }
     if (to.name === 'points-preview' || to.name === 'personal-center-points') {

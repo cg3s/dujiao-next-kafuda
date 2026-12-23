@@ -1080,6 +1080,7 @@
       "security": "安全中心",
       "orders": "我的订单",
       "wallet": "我的钱包",
+      "coupons": "我的优惠券",
       "affiliate": "邀请返利",
       "reseller": "分销中心",
       "giftCard": "礼品卡兑换",
@@ -1156,6 +1157,7 @@
         "copy": "复制券码",
         "copied": "已复制",
         "useNow": "去选购",
+        "viewAllCoupons": "查看全部优惠券",
         "status": {
           "available": "可使用",
           "used": "已使用",
@@ -1163,6 +1165,36 @@
           "not_started": "未生效",
           "all": "全部"
         }
+      },
+      "otherCouponsHint": "您当前有 {count} 张可用个人优惠券（如抽奖奖励等），已统一存放在「我的优惠券」",
+      "goToMyCoupons": "查看我的优惠券"
+    },
+    "coupons": {
+      "title": "我的优惠券",
+      "subtitle": "统一查看抽奖奖励、企业月度专享与平台发放的个人专属券，下单结算页可直接一键勾选使用",
+      "availableCount": "{count} 张可用",
+      "filterStatusLabel": "按状态筛选优惠券",
+      "filterSourceLabel": "按来源筛选优惠券",
+      "empty": "暂无符合条件的优惠券",
+      "sources": {
+        "all": "全部来源",
+        "lottery_reward": "幸运抽奖",
+        "enterprise_monthly": "企业月度专享",
+        "other": "平台发放"
+      },
+      "shortSources": {
+        "lottery_reward": "抽奖",
+        "enterprise_monthly": "企业",
+        "other": "专属"
+      },
+      "defaultTitle": {
+        "lottery_reward": "抽奖专属优惠券",
+        "enterprise_monthly": "企业月度专属券",
+        "other": "个人专属优惠券"
+      },
+      "provenance": {
+        "lotteryRef": "来自九宫格抽奖 · {ref}",
+        "enterpriseName": "来自企业认证 · {name}"
       }
     },
     "exclusivePrice": {
@@ -3484,9 +3516,10 @@
       "thanksTitle": "差一点就中啦",
       "thanksDesc": "别灰心，好运就在下一抽！",
       "walletCredited": "+{amount} {currency} 已自动入账您的钱包余额",
-      "couponIssued": "您的专属优惠券码（仅限本人下单使用）：",
+      "couponIssued": "已存入「个人中心 → 我的优惠券」，下单结算可直接勾选使用：",
       "cdkIssued": "您的专属 CDK 兑换码（已永久保存在中奖记录中）：",
       "viewWallet": "查看钱包",
+      "viewCoupons": "查看我的优惠券",
       "useNow": "去购物使用",
       "spinAgain": "再抽一次",
       "close": "知道了"

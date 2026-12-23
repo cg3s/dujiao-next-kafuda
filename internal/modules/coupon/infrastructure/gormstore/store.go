@@ -165,12 +165,24 @@ func (r *Store) DecrementUsedCount(id uint, delta int) error {
 
 // ListByOwnerUserID 分页查询归属某个登录用户的个人专属优惠券（支持 available/used/expired 过滤）。
 func (r *Store) ListByOwnerUserID(userID uint, status string, page, pageSize int) ([]coupondomain.Coupon, int64, error) {
+	return r.ListByOwnerUserIDWithSource(userID, status, "", page, pageSize)
+}
+
+// ListByOwnerUserIDWithSource 分页查询归属某个登录用户的个人专属优惠券（支持状态与来源过滤）。
+func (r *Store) ListByOwnerUserIDWithSource(userID uint, status, sourceType string, page, pageSize int) ([]coupondomain.Coupon, int64, error) {
 	if userID == 0 {
 		return []coupondomain.Coupon{}, 0, nil
 	}
 	now := time.Now()
 	query := r.db.Model(&coupondomain.Coupon{}).
 		Where("deleted_at IS NULL AND owner_user_id = ?", userID)
+	switch sourceType {
+	case "", "all":
+	case "other", "manual":
+		query = query.Where("source_type NOT IN ?", []string{"enterprise_monthly", "lottery_reward"})
+	default:
+		query = query.Where("source_type = ?", sourceType)
+	}
 	switch status {
 	case "available":
 		query = query.Where("is_active = ?", true).

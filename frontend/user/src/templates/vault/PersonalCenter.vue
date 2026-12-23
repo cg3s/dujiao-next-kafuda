@@ -28,6 +28,7 @@
           :items="visibleSectionItems"
           :current="currentSection"
           :unread="tickets.unread"
+          :available-coupons="userProfileStore.availableCouponsCount"
           @select="switchSection"
         />
       </aside>
@@ -198,6 +199,7 @@
         <!-- 其余面板：复用现有组件（shadcn 风，嵌于 vault 作用域内） -->
         <div v-else class="min-w-0">
           <EnterprisePanel v-if="currentSection === 'enterprise'" />
+          <CouponsPanel v-else-if="currentSection === 'coupons'" />
           <ProfilePanel v-else-if="currentSection === 'profile'" />
           <SecurityPanel v-else-if="currentSection === 'security'" />
           <OrdersPanel v-else-if="currentSection === 'orders'" />
@@ -227,6 +229,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { getImageUrl } from '../../utils/image'
 import EnterprisePanel from '../../views/personal/EnterprisePanel.vue'
+import CouponsPanel from '../../views/personal/CouponsPanel.vue'
 import ProfilePanel from '../../views/personal/ProfilePanel.vue'
 import SecurityPanel from '../../views/personal/SecurityPanel.vue'
 import GroupBuysPanel from '@/views/personal/GroupBuysPanel.vue'

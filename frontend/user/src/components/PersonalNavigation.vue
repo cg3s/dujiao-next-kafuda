@@ -8,6 +8,7 @@ const props = defineProps<{
   items: PersonalSectionItem[]
   current: PersonalSection
   unread: number
+  availableCoupons?: number
 }>()
 const emit = defineEmits<{ select: [section: PersonalSection] }>()
 const { t } = useI18n()
@@ -54,8 +55,12 @@ const groups = computed(() => {
           class="unread absolute top-2 right-2 min-w-5 rounded-full bg-blue-600 px-1.5 text-center text-[11px] leading-5 font-semibold text-white lg:static lg:ml-auto">
           {{ unread }}
         </span>
+        <span v-else-if="item.key === 'coupons' && availableCoupons"
+          class="unread absolute top-2 right-2 min-w-5 rounded-full bg-amber-500 px-1.5 text-center text-[11px] leading-5 font-semibold text-white lg:static lg:ml-auto">
+          {{ availableCoupons }}
+        </span>
         <ChevronRight v-if="current === item.key" aria-hidden="true" class="hidden size-4 shrink-0 lg:block"
-          :class="item.key === 'tickets' && unread ? '-ml-1' : 'ml-auto'" />
+          :class="(item.key === 'tickets' && unread) || (item.key === 'coupons' && availableCoupons) ? '-ml-1' : 'ml-auto'" />
       </button>
     </div>
   </nav>
@@ -102,6 +107,7 @@ const groups = computed(() => {
   .entry:has(.unread)::before { display: none; }
   [data-section="orders"] { --tint: #405dce; }
   [data-section="wallet"] { --tint: #10866d; }
+  [data-section="coupons"] { --tint: #d97706; }
   [data-section="points"] { --tint: #ca7804; }
   [data-section="groupBuys"] { --tint: #b45309; }
   [data-section="vcards"] { --tint: #0e7490; }

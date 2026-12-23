@@ -1297,6 +1297,7 @@
       "security": "安全中心",
       "orders": "我的訂單",
       "wallet": "我的錢包",
+      "coupons": "我的優惠券",
       "affiliate": "邀請返利",
       "reseller": "分銷中心",
       "giftCard": "禮品卡兌換",
@@ -1373,6 +1374,7 @@
         "copy": "複製券碼",
         "copied": "已複製",
         "useNow": "去選購",
+        "viewAllCoupons": "查看全部優惠券",
         "status": {
           "available": "可使用",
           "used": "已使用",
@@ -1380,6 +1382,36 @@
           "not_started": "未生效",
           "all": "全部"
         }
+      },
+      "otherCouponsHint": "您目前有 {count} 張可用個人優惠券（如抽獎獎勵等），已統一存放在「我的優惠券」",
+      "goToMyCoupons": "查看我的優惠券"
+    },
+    "coupons": {
+      "title": "我的優惠券",
+      "subtitle": "統一查看抽獎獎勵、企業月度專享與平台發放的個人專屬券，下單結算頁可直接一鍵勾選使用",
+      "availableCount": "{count} 張可用",
+      "filterStatusLabel": "依狀態篩選優惠券",
+      "filterSourceLabel": "依來源篩選優惠券",
+      "empty": "暫無符合條件的優惠券",
+      "sources": {
+        "all": "全部來源",
+        "lottery_reward": "幸運抽獎",
+        "enterprise_monthly": "企業月度專享",
+        "other": "平台發放"
+      },
+      "shortSources": {
+        "lottery_reward": "抽獎",
+        "enterprise_monthly": "企業",
+        "other": "專屬"
+      },
+      "defaultTitle": {
+        "lottery_reward": "抽獎專屬優惠券",
+        "enterprise_monthly": "企業月度專屬券",
+        "other": "個人專屬優惠券"
+      },
+      "provenance": {
+        "lotteryRef": "來自九宮格抽獎 · {ref}",
+        "enterpriseName": "來自企業認證 · {name}"
       }
     },
     "exclusivePrice": {
@@ -3484,9 +3516,10 @@
       "thanksTitle": "差一點就中啦",
       "thanksDesc": "別灰心，好運就在下一抽！",
       "walletCredited": "+{amount} {currency} 已自動入帳您的錢包餘額",
-      "couponIssued": "您的專屬優惠券碼（僅限本人下單使用）：",
+      "couponIssued": "已存入「個人中心 → 我的優惠券」，下單結算可直接勾選使用：",
       "cdkIssued": "您的專屬 CDK 兌換碼（已永久保存在中獎紀錄中）：",
       "viewWallet": "查看錢包",
+      "viewCoupons": "查看我的優惠券",
       "useNow": "去購物使用",
       "spinAgain": "再抽一次",
       "close": "知道了"
