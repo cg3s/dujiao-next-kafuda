@@ -191,7 +191,10 @@ watch([active, sessionKey], async ([enabled, key], _, cleanup) => {
 .activity-row { container-type: inline-size; min-width: 0; }
 .activity-grid { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 14px; }
 .activity-grid > a { min-width: 0; border-radius: 16px; }
-.activity-pills { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; }
+.activity-pills { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
+@media (min-width: 640px) {
+  .activity-pills { gap: 10px; }
+}
 .activity-pills > a { min-width: 0; border-radius: 9999px; }
 @container (max-width: 157px) {
   .earned { display: none; }

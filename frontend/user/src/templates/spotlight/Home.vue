@@ -4,12 +4,12 @@
 
   <div
     v-else
-    class="flex flex-1 flex-col pt-3 lg:pt-5"
+    class="flex flex-1 flex-col pt-2 lg:pt-5"
     :class="hasInlineDetailsFallback ? 'pb-16' : 'pb-20 lg:pb-8'"
   >
     <div class="sp-stage-container flex flex-1 flex-col">
       <!-- Mobile Compact Single-Row Scrollable Product Capsule Bar (40px tall) -->
-      <div v-if="!catalogLoading && (mobileCapsuleItems.length > 1 || showAllProductsLink)" class="order-1 mb-2 lg:hidden">
+      <div v-if="!catalogLoading && (mobileCapsuleItems.length > 1 || showAllProductsLink)" class="order-1 mb-3 lg:hidden">
         <div
           ref="mobileRail"
           class="sp-pill-rail flex items-center gap-1 overflow-x-auto sp-scrollbar-hide"

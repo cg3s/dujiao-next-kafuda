@@ -122,13 +122,23 @@ const choiceGroups = computed(() => [
   <div class="flex flex-col gap-4">
     <div class="space-y-2.5">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="flex flex-wrap items-center gap-2.5">
+        <div class="flex w-full flex-wrap items-center justify-between gap-2 sm:w-auto sm:justify-start sm:gap-2.5">
           <h2 class="text-sm font-semibold">{{ t('hostedRecharge.planTitle') }}</h2>
+          <button
+            v-if="canShowSelfCheck && selfCheckSettings.entryPosition === 'plan_header'"
+            type="button"
+            class="group inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 text-xs font-semibold text-emerald-700 transition-colors hover:border-emerald-500 hover:bg-emerald-500/15 dark:text-emerald-300 sm:hidden"
+            @click="selfCheckOpen = true"
+          >
+            <Compass class="size-3.5 shrink-0" aria-hidden="true" />
+            <span>{{ t('hostedRecharge.selfCheck.trigger') }}</span>
+            <ArrowRight class="size-3 shrink-0 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+          </button>
           <div
             v-if="tabbedGroups && planGroups.length > 1"
             role="tablist"
             :aria-label="t('hostedRecharge.planTitle')"
-            class="inline-flex rounded-xl bg-secondary/80 p-0.5 text-xs font-semibold"
+            class="grid w-full grid-cols-2 rounded-xl bg-secondary/80 p-0.5 text-xs font-semibold sm:inline-flex sm:w-auto"
           >
             <button
               v-for="group in planGroups"
@@ -136,7 +146,7 @@ const choiceGroups = computed(() => [
               type="button"
               role="tab"
               :aria-selected="group.key === activePlanGroupKey"
-              class="rounded-[9px] px-2.5 py-1 transition-all"
+              class="rounded-[9px] px-2.5 py-1.5 text-center transition-all sm:py-1"
               :class="group.key === activePlanGroupKey
                 ? 'bg-card text-foreground shadow-xs'
                 : 'text-muted-foreground hover:text-foreground'"
@@ -149,7 +159,7 @@ const choiceGroups = computed(() => [
         <button
           v-if="canShowSelfCheck && selfCheckSettings.entryPosition === 'plan_header'"
           type="button"
-          class="group inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 text-xs font-semibold text-emerald-700 transition-colors hover:border-emerald-500 hover:bg-emerald-500/15 dark:text-emerald-300"
+          class="group hidden items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 text-xs font-semibold text-emerald-700 transition-colors hover:border-emerald-500 hover:bg-emerald-500/15 dark:text-emerald-300 sm:inline-flex"
           @click="selfCheckOpen = true"
         >
           <Compass class="size-3.5 shrink-0" aria-hidden="true" />
@@ -214,7 +224,7 @@ const choiceGroups = computed(() => [
             v-for="option in group.options"
             :key="option.id"
             type="button"
-            class="flex min-h-[56px] min-w-0 flex-col items-start justify-between gap-1 rounded-xl border px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
+            class="flex min-h-[54px] min-w-0 flex-col items-start justify-between gap-1 rounded-xl border px-2 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-[56px] sm:px-3"
             :class="option.selected ? 'border-primary bg-primary/8 ring-1 ring-primary/15' : 'border-border bg-card enabled:hover:border-primary/60'"
             :aria-pressed="option.selected"
             :disabled="!option.available"
@@ -225,7 +235,7 @@ const choiceGroups = computed(() => [
               <Badge v-if="option.lowest" variant="success" size="xs">{{ t('directPurchase.lowestPriceTag') }}</Badge>
               <Check v-else-if="option.selected" class="size-3.5 shrink-0 text-primary" aria-hidden="true" />
             </span>
-            <span class="font-mono text-xs font-semibold tabular-nums text-muted-foreground">
+            <span class="w-full truncate font-mono text-[11px] font-semibold tabular-nums text-muted-foreground sm:text-xs">
               {{ option.available ? option.price : t('directPurchase.unavailable') }}
             </span>
           </button>

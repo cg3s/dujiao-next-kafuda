@@ -305,6 +305,15 @@ watch(visible, (inView) => {
 .rebate-amount { flex-shrink: 0; color: var(--amount); font-size: 1.14em; max-width: 11ch; }
 .rebate-line time { font-size: 12px; }
 .rebate-line time::before { content: "·"; margin-right: 6px; }
+@media (max-width: 1023px) {
+  .sp-rebate-trigger:not(.is-side) {
+    min-height: 36px;
+    padding: 0 10px 0 8px;
+    background: color-mix(in srgb, var(--sp-bg-surface) 96%, var(--sp-emerald));
+    border: 1px solid var(--sp-line);
+    box-shadow: var(--sp-shadow-pill);
+  }
+}
 @media (min-width: 1024px) {
   .sp-rebate-trigger {
     padding: 0 12px 0 10px;

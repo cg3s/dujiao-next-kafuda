@@ -177,7 +177,7 @@
     <!-- Below Card: Compact Grouped Spec Pagination (No 4x Repeated Title, No 10-Dot Wall) -->
     <div
       v-if="hasMultipleSlides && pagination"
-      class="relative z-10 mt-5 flex flex-col items-center gap-1.5 sm:mt-8 sm:gap-2"
+      class="relative z-10 mt-3.5 flex flex-col items-center gap-1 sm:mt-8 sm:gap-2"
     >
       <div class="inline-flex items-center gap-2 rounded-full border border-border bg-card/90 px-3 py-1 text-xs text-muted-foreground shadow-[var(--sp-shadow-pill)]">
         <button
@@ -238,7 +238,7 @@
     <!-- Stage Bottom Trust Tags (Moved from right panel header for cleaner 5:7 balance) -->
     <div
       v-if="tags && tags.length"
-      class="relative z-10 mt-4 flex w-full flex-col items-center gap-2 px-4 sm:mt-5"
+      class="relative z-10 mt-3 flex w-full flex-col items-center gap-2 px-3 sm:mt-5 sm:px-4"
       @keydown.esc="expandedTag = ''"
     >
       <div class="flex flex-wrap items-center justify-center gap-1.5">

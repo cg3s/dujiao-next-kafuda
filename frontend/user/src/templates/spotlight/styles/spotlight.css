@@ -161,8 +161,14 @@ body.spotlight-tokens {
 }
 
 .sp-container {
-  width: min(1200px, calc(100% - 32px));
+  width: min(1200px, calc(100% - 24px));
   margin-inline: auto;
+}
+
+@media (min-width: 640px) {
+  .sp-container {
+    width: min(1200px, calc(100% - 32px));
+  }
 }
 
 @media (min-width: 768px) {
@@ -172,8 +178,14 @@ body.spotlight-tokens {
 }
 
 .sp-stage-container {
-  width: min(1120px, calc(100% - 32px));
+  width: min(1120px, calc(100% - 24px));
   margin-inline: auto;
+}
+
+@media (min-width: 640px) {
+  .sp-stage-container {
+    width: min(1120px, calc(100% - 32px));
+  }
 }
 
 /* Banners and inline rewards keep separate surfaces in the configured order. */
@@ -252,7 +264,7 @@ body.spotlight-tokens {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   justify-items: center;
-  margin-block: -4px 0;
+  margin-block: 0 10px;
 }
 
 @media (max-width: 1023px) {
@@ -285,7 +297,7 @@ body.spotlight-tokens {
   isolation: isolate;
   overflow: hidden;
   border-radius: 27px 27px 0 0;
-  padding: 36px 0 20px;
+  padding: 20px 0 14px;
   background:
     radial-gradient(ellipse 85% 72% at 18% 2%, color-mix(in srgb, var(--stage-color) 13%, transparent), transparent),
     radial-gradient(ellipse 80% 80% at 100% 98%, var(--sp-accent-soft), transparent),
@@ -312,7 +324,7 @@ body.spotlight-tokens {
 }
 
 .sp-home-showcase .sp-pass-card {
-  width: min(336px, 78vw);
+  width: min(296px, 78vw);
 }
 
 /* Balance short fixed sets without stretching arbitrary merchant-defined labels. */
@@ -346,7 +358,7 @@ body.spotlight-tokens {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-@container order-card (min-width: 340px) {
+@container order-card (min-width: 280px) {
   .sp-home-showcase .recharge-choice-grid[data-count="3"] {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -365,7 +377,8 @@ body.spotlight-tokens {
 }
 
 @media (min-width: 640px) and (max-width: 1023px) {
-  .sp-home-showcase .sp-pass-card { width: 404px; }
+  .sp-home-showcase .sp-stage-visual { padding: 32px 0 20px; }
+  .sp-home-showcase .sp-pass-card { width: 380px; }
   .sp-home-showcase .sp-stage-orbits { max-width: 580px; }
   .sp-home-notices .sf-pill-subtitle { font-size: 12px; }
 }
@@ -404,7 +417,7 @@ body.spotlight-tokens {
   .sp-home-notices .rebate-bar[data-layout="strip"] { padding: 6px 14px 12px; gap: 4px; }
   .sp-home-notices .rebate-bar[data-layout="strip"] .record { padding-left: 0; }
   .sp-home-notices .rebate-bar[data-layout="strip"] .earning strong { font-size: 16px; }
-  .sp-home-showcase > .sp-card { padding: 20px 16px; }
+  .sp-home-showcase > .sp-card { padding: 18px 14px 14px; }
   .sp-home-showcase .sp-stage-orbits { width: 128%; top: 44%; }
 }
 

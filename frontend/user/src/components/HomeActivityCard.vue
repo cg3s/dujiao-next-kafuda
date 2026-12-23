@@ -81,6 +81,22 @@ withDefaults(defineProps<{ kind: keyof typeof icons; title: string; variant?: 'c
   font-weight: 400;
   color: var(--ui-text-secondary);
 }
+@media (max-width: 639px) {
+  .activity-pill {
+    gap: 6px;
+    padding: 6px 12px;
+  }
+  .activity-dot {
+    width: 7px;
+    height: 7px;
+  }
+  .activity-pill-title {
+    font-size: 12.5px;
+  }
+  .activity-pill-note {
+    font-size: 11.5px;
+  }
+}
 
 .activity-surface {
   container-type: inline-size;

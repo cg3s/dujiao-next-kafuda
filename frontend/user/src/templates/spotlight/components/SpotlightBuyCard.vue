@@ -194,9 +194,9 @@
         </div>
 
         <!-- Merged Aero Checkout Dock: Price + Cart + Primary Action -->
-        <div class="rounded-[18px] border border-border/80 bg-secondary/40 p-3.5">
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <div class="min-w-0 pl-0.5">
+        <div class="rounded-[18px] border border-border/80 bg-secondary/40 p-3 sm:p-3.5">
+          <div class="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+            <div class="flex min-w-0 items-baseline justify-between gap-2 px-0.5 sm:block">
               <div class="flex items-center gap-1.5">
                 <span class="text-[11px] font-medium text-muted-foreground">{{ t('spotlight.card.totalLabel') }}</span>
                 <span
@@ -206,8 +206,8 @@
                   {{ resolvedPrice.label }}
                 </span>
               </div>
-              <div class="mt-0.5 flex items-baseline gap-2 font-mono tabular-nums">
-                <span class="text-[24px] font-bold leading-none tracking-[-0.03em] text-foreground">
+              <div class="flex items-baseline gap-2 font-mono tabular-nums sm:mt-0.5">
+                <span class="text-[22px] font-bold leading-none tracking-[-0.03em] text-foreground sm:text-[24px]">
                   {{ totalDisplay }}
                 </span>
                 <span v-if="totalOriginalDisplay" class="text-xs text-muted-foreground line-through">
@@ -216,7 +216,7 @@
               </div>
             </div>
 
-            <div class="flex min-w-0 flex-1 items-center justify-end gap-2">
+            <div class="flex w-full min-w-0 items-center justify-end gap-2 sm:w-auto sm:flex-1">
               <button
                 v-if="showAddToCart"
                 type="button"
@@ -233,7 +233,7 @@
                 v-if="requiresLogin"
                 type="button"
                 ref="ctaSentinelRef"
-                class="sp-btn-primary inline-flex h-11 min-w-[140px] flex-1 max-w-[230px] items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-semibold"
+                class="sp-btn-primary inline-flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-semibold sm:min-w-[140px] sm:max-w-[230px]"
                 @click="emit('goLogin')"
               >
                 <span>{{ t('productDetail.loginToBuy') }}</span>
@@ -245,7 +245,7 @@
                 type="button"
                 :disabled="!canPurchase"
                 ref="ctaSentinelRef"
-                class="sp-btn-primary inline-flex h-11 min-w-[140px] flex-1 max-w-[230px] items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-semibold"
+                class="sp-btn-primary inline-flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-semibold sm:min-w-[140px] sm:max-w-[230px]"
                 @click="emit('buyNow')"
               >
                 <span class="truncate">{{ canPurchase ? t('spotlight.card.buyNow') : (cannotPurchaseReason || t('products.stockStatus.outOfStock')) }}</span>
