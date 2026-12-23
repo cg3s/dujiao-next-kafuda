@@ -40,10 +40,12 @@ export interface RebatePage {
   total: number
 }
 
-// Product details and catalogs can reuse Home.vue. Only the actual home route
-// uses its internal slots. All other routes belong to the surrounding layout.
-export function rebateRoute(name: unknown, configured: unknown, shell: boolean) {
+// Product details and catalogs can reuse Home.vue. Spotlight shares the exact
+// Home showcase stage on both `/` and `/products/:slug`, so Spotlight's Home
+// owns both routes while non-Spotlight layouts keep their shell ownership.
+export function rebateRoute(name: unknown, configured: unknown, shell: boolean, spotlight = false) {
   if (typeof name !== 'string' || !name) return ''
+  if (spotlight && name === 'product-detail') return shell ? '' : 'home'
   if (!shell) return name === 'home' ? name : ''
   if (name === 'home') return ''
   return Array.isArray(configured) && configured.includes(name) ? name : ''

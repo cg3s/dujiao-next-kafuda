@@ -162,9 +162,9 @@ test('all 5 storefront templates mount dynamic top/bottom StorefrontBanner slots
   const atelierHome = readFileSync(resolve(__dirname, '../src/templates/atelier/Home.vue'), 'utf8')
   const vaultHome = readFileSync(resolve(__dirname, '../src/templates/vault/Home.vue'), 'utf8')
 
-  const topIdx = spotlightHome.indexOf('<StorefrontBanner v-if="isHomeRoute" position="home_hero"')
+  const topIdx = spotlightHome.indexOf('<StorefrontBanner v-if="isShowcaseRoute" position="home_hero"')
   const buyCardIdx = spotlightHome.indexOf('<SpotlightBuyCard')
-  const bottomIdx = spotlightHome.indexOf('<StorefrontBanner v-if="isHomeRoute" position="home_bottom"')
+  const bottomIdx = spotlightHome.indexOf('<StorefrontBanner v-if="isShowcaseRoute" position="home_bottom"')
   assert.ok(topIdx > 0 && buyCardIdx > topIdx && bottomIdx > buyCardIdx, 'Spotlight Home should mount top and bottom slots around purchase stage')
 
   assert.ok(spotlightLayout.includes('scope="global_only"'))

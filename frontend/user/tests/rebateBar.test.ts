@@ -44,6 +44,8 @@ test('each configured route has one feed owner even when product pages reuse Hom
   }
   assert.equal(rebateRoute('home', undefined, false), 'home')
   assert.equal(rebateRoute('products', undefined, true), '')
+  assert.equal(rebateRoute('product-detail', configured, false, true), 'home')
+  assert.equal(rebateRoute('product-detail', configured, true, true), '')
 })
 
 test('the public bar hides empty, disabled, or unusable responses', () => {
@@ -272,7 +274,7 @@ test('each home template shares one feed across inline slots and activity cards,
     const home = read(folder + '/Home.vue')
     assert.equal(home.match(/useRebateBar\(/g)?.length, 1)
     assert.equal(home.match(/<HomeActivityCards\b/g)?.length, 1)
-    assert.match(home, /<HomeActivityCards v-if="(?:isHomeRoute|route\.name === 'home')"/)
+    assert.match(home, /<HomeActivityCards v-if="(?:isHomeRoute|isShowcaseRoute|route\.name === 'home')"/)
     assert.match(home, /:rebate-feed="[^"]+ === 'activity' \? rebate(?:Bar|Feed) : null"/)
     assert.ok(!home.includes('GroupPlazaEntry'))
     if (folder === 'templates/spotlight') {

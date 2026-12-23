@@ -287,7 +287,7 @@ const menuOpen = ref(false)
 const homeActivities = useHomeActivitiesVisible()
 const lotteryChances = provideLotteryEntry(() => userAuthStore.token, lotteryAPI.getEntry)
 const { chatAvailable, openChat } = useSpotlightChat(menuOpen)
-const showGlobalBanner = computed(() => isStorefrontGlobalBannerRoute(route.name, route.path))
+const showGlobalBanner = computed(() => route.name !== 'product-detail' && isStorefrontGlobalBannerRoute(route.name, route.path))
 const exploreOpen = ref(false)
 
 const headerShowcase = reactive<SpotlightHeaderShowcaseState>({

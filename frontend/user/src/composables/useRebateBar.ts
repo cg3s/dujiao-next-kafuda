@@ -11,7 +11,7 @@ export function useRebateBar(options?: { spotlight?: boolean; shell?: boolean })
   const app = useAppStore()
   const activeRoute = computed(() => {
     if (!app.config || !isAffiliateAvailableOnSite(app.isResellerTenant) || route.meta.resellerConsole) return ''
-    return rebateRoute(route.name, app.config.rebate_bar_routes, !!options?.shell)
+    return rebateRoute(route.name, app.config.rebate_bar_routes, !!options?.shell, !!options?.spotlight)
   })
   const visibility = useDocumentVisibility()
   const result = shallowRef<RebatePage | null>(null)

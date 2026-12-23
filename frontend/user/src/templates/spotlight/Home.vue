@@ -55,11 +55,11 @@
 
       <div class="sp-home-notices order-2">
         <HomeRebateBar v-if="rebateBar?.position === 'above'" :feed="rebateBar" />
-        <StorefrontBanner v-if="isHomeRoute" position="home_hero" default-style="slim" />
+        <StorefrontBanner v-if="isShowcaseRoute" position="home_hero" default-style="slim" />
         <HomeRebateBar v-if="rebateBar?.position === 'middle'" :feed="rebateBar" />
       </div>
 
-      <HomeActivityCards v-if="isHomeRoute" variant="pills" :rebate-feed="rebateMode === 'activity' ? rebateFeed : null" :class="activitiesPosition === 'bottom' ? 'order-5 mt-5 lg:mt-6' : 'order-3 mb-3.5 lg:mb-5'" />
+      <HomeActivityCards v-if="isShowcaseRoute" variant="pills" :rebate-feed="rebateMode === 'activity' ? rebateFeed : null" :class="activitiesPosition === 'bottom' ? 'order-5 mt-5 lg:mt-6' : 'order-3 mb-3.5 lg:mb-5'" />
 
       <div
         v-if="rebateFeed && (rebateMode === 'stage' || rebateMode === 'side')"
@@ -301,7 +301,7 @@
       </div>
 
       <!-- System Banner Bottom Slot (renders only when admin configures active home_bottom banners) -->
-      <StorefrontBanner v-if="isHomeRoute" position="home_bottom" default-style="slim" class="order-6 mt-6 lg:mt-10" />
+      <StorefrontBanner v-if="isShowcaseRoute" position="home_bottom" default-style="slim" class="order-6 mt-6 lg:mt-10" />
     </div>
 
     <!-- Progressive-Disclosure On-Demand Product Notes, Tutorial & Guides Drawer -->
@@ -426,6 +426,7 @@ const isCatalogRoute = computed(() =>
 const isHomeRoute = computed(() => route.name === 'home')
 const rebateFeed = useRebateBar({ spotlight: true })
 const isProductDetailRoute = computed(() => route.name === 'product-detail')
+const isShowcaseRoute = computed(() => isHomeRoute.value || isProductDetailRoute.value)
 
 const spotlightConfig = computed<Record<string, any>>(
   () => (appStore.config?.spotlight_config as Record<string, any> | undefined) || {},
@@ -811,9 +812,7 @@ const drawerPosition = computed<SpotlightDetailDrawerPosition>(() =>
 )
 
 const hasInlineDetailsFallback = computed(() =>
-  effectiveDetailsMode.value === 'inline' &&
-  hasAnyDrawerContent.value &&
-  (Boolean(activeProduct.value?.details_display_mode) || isProductDetailRoute.value),
+  effectiveDetailsMode.value === 'inline' && hasAnyDrawerContent.value,
 )
 
 const belowCardDetailsOpen = ref(false)
