@@ -1165,9 +1165,7 @@
           "not_started": "未生效",
           "all": "全部"
         }
-      },
-      "otherCouponsHint": "您当前有 {count} 张可用个人优惠券（如抽奖奖励等），已统一存放在「我的优惠券」",
-      "goToMyCoupons": "查看我的优惠券"
+      }
     },
     "coupons": {
       "title": "我的优惠券",

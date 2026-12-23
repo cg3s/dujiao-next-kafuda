@@ -1382,9 +1382,7 @@
           "not_started": "未生效",
           "all": "全部"
         }
-      },
-      "otherCouponsHint": "您目前有 {count} 張可用個人優惠券（如抽獎獎勵等），已統一存放在「我的優惠券」",
-      "goToMyCoupons": "查看我的優惠券"
+      }
     },
     "coupons": {
       "title": "我的優惠券",

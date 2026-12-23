@@ -1382,9 +1382,7 @@
           "not_started": "Upcoming",
           "all": "All"
         }
-      },
-      "otherCouponsHint": "You have {count} available personal coupon(s) (e.g. lucky draw rewards) saved in My Coupons.",
-      "goToMyCoupons": "View My Coupons"
+      }
     },
     "coupons": {
       "title": "My Coupons",

@@ -362,26 +362,6 @@
         </div>
       </div>
     </div>
-
-    <!-- Unverified hint if user holds other personal coupons (e.g. lottery rewards) -->
-    <div
-      v-else-if="!loading && userProfileStore.availableCouponsCount > 0"
-      class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-card p-5 shadow-sm"
-    >
-      <div class="flex items-center gap-3 min-w-0">
-        <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-          <Ticket class="h-5 w-5" />
-        </div>
-        <div class="min-w-0">
-          <p class="text-sm font-semibold text-foreground">
-            {{ t('personalCenter.enterprise.otherCouponsHint', { count: userProfileStore.availableCouponsCount }) }}
-          </p>
-        </div>
-      </div>
-      <Button as-child size="sm" variant="outline" class="rounded-full shrink-0">
-        <router-link to="/me/coupons">{{ t('personalCenter.enterprise.goToMyCoupons') }}</router-link>
-      </Button>
-    </div>
   </div>
 </template>
 
@@ -612,10 +592,7 @@ const copyCouponCode = async (code: string) => {
 }
 
 onMounted(async () => {
-  await Promise.all([
-    userProfileStore.loadEnterpriseStatus(true),
-    userProfileStore.loadAvailableCouponsCount(),
-  ])
+  await userProfileStore.loadEnterpriseStatus(true)
   if (isVerified.value) {
     await userProfileStore.loadMyCoupons(couponStatusFilter.value, COUPON_SOURCE_ENTERPRISE_MONTHLY)
   }
