@@ -23,6 +23,20 @@ type RecordListFilter struct {
 	PageSize   int
 }
 
+type PublicWinnerListFilter struct {
+	CampaignID uint
+	PrizeType  string
+	PrizeIDs   []uint
+	Page       int
+	PageSize   int
+}
+
+type PublicWinnerSummary struct {
+	TotalCount     int64            `json:"total_count"`
+	HighlightCount int64            `json:"highlight_count"`
+	ByPrizeType    map[string]int64 `json:"by_prize_type"`
+}
+
 type CodeListFilter struct {
 	PrizeID  uint
 	Status   string
@@ -65,6 +79,8 @@ type Store interface {
 
 	ListRecords(filter RecordListFilter) ([]lotterydomain.Record, int64, error)
 	ListRecentBroadcastRecords(campaignID uint, limit int) ([]lotterydomain.Record, error)
+	ListBroadcastRecords(filter PublicWinnerListFilter) ([]lotterydomain.Record, int64, error)
+	GetBroadcastSummary(campaignID uint, highlightPrizeIDs []uint) (PublicWinnerSummary, error)
 }
 
 // WalletRewardInput describes an atomic wallet credit performed inside a draw transaction.

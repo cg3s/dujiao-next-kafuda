@@ -460,13 +460,46 @@ func TestLotteryOrderGrantRefundAndAllRewardTypes(t *testing.T) {
 		t.Fatalf("expected ErrCodeClaimed on deleting claimed code, got %v", err)
 	}
 
-	// 7. Public view masks winner email in ticker.
+	// 7. Public view masks winner email and returns summary + highlight metadata.
 	pub, err := svc.GetActivePublicCampaign()
 	if err != nil || pub == nil || len(pub.RecentWinners) == 0 {
 		t.Fatalf("expected public campaign with winners, got %+v err=%v", pub, err)
 	}
 	if pub.RecentWinners[0].MaskedUser != "al***@example.com" {
 		t.Fatalf("expected masked winner email al***@example.com, got %q", pub.RecentWinners[0].MaskedUser)
+	}
+	if pub.WinnerSummary.TotalCount != 3 || pub.WinnerSummary.HighlightCount != 1 {
+		t.Fatalf("expected total=3 highlight=1 in winner summary, got %+v", pub.WinnerSummary)
+	}
+	if pub.WinnerSummary.ByPrizeType[lotterydomain.PrizeTypeWalletBalance] != 1 ||
+		pub.WinnerSummary.ByPrizeType[lotterydomain.PrizeTypeCoupon] != 1 ||
+		pub.WinnerSummary.ByPrizeType[lotterydomain.PrizeTypeCDK] != 1 {
+		t.Fatalf("unexpected prize type breakdown: %+v", pub.WinnerSummary.ByPrizeType)
+	}
+
+	// 8. Public paginated winners list supports pagination, highlight filter, and prize_type filter.
+	page1, total, err := svc.ListPublicWinners(campaign.ID, "", false, 1, 2)
+	if err != nil || total != 3 || len(page1) != 2 {
+		t.Fatalf("expected page1 len=2 total=3, got len=%d total=%d err=%v", len(page1), total, err)
+	}
+	page2, total2, err := svc.ListPublicWinners(campaign.ID, "", false, 2, 2)
+	if err != nil || total2 != 3 || len(page2) != 1 {
+		t.Fatalf("expected page2 len=1 total=3, got len=%d total=%d err=%v", len(page2), total2, err)
+	}
+	if !page2[0].IsHighlight {
+		t.Fatalf("expected earliest wallet_balance win to carry IsHighlight=true, got %+v", page2[0])
+	}
+	highlights, hiTotal, err := svc.ListPublicWinners(campaign.ID, "", true, 1, 10)
+	if err != nil || hiTotal != 1 || len(highlights) != 1 || highlights[0].PrizeType != lotterydomain.PrizeTypeWalletBalance {
+		t.Fatalf("expected 1 highlight wallet win, got total=%d items=%+v err=%v", hiTotal, highlights, err)
+	}
+	coupons, couponTotal, err := svc.ListPublicWinners(campaign.ID, lotterydomain.PrizeTypeCoupon, false, 1, 10)
+	if err != nil || couponTotal != 1 || len(coupons) != 1 || coupons[0].CouponType != constants.CouponTypeFixed {
+		t.Fatalf("expected 1 fixed coupon win, got total=%d items=%+v err=%v", couponTotal, coupons, err)
+	}
+	thanksList, thanksTotal, err := svc.ListPublicWinners(campaign.ID, lotterydomain.PrizeTypeThanks, false, 1, 10)
+	if err != nil || thanksTotal != 0 || len(thanksList) != 0 {
+		t.Fatalf("expected thanks filter to return empty public list, got total=%d len=%d err=%v", thanksTotal, len(thanksList), err)
 	}
 }
 

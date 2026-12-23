@@ -746,4 +746,67 @@ func (s *Store) ListRecentBroadcastRecords(campaignID uint, limit int) ([]lotter
 	return rows, err
 }
 
+func (s *Store) ListBroadcastRecords(filter lotterycontract.PublicWinnerListFilter) ([]lotterydomain.Record, int64, error) {
+	query := s.db.Model(&lotterydomain.Record{}).
+		Where("campaign_id = ? AND is_broadcast = ? AND prize_type <> ?", filter.CampaignID, true, lotterydomain.PrizeTypeThanks)
+	if pt := strings.TrimSpace(filter.PrizeType); pt != "" {
+		query = query.Where("prize_type = ?", pt)
+	}
+	if len(filter.PrizeIDs) > 0 {
+		query = query.Where("prize_id IN ?", filter.PrizeIDs)
+	}
+	var total int64
+	if err := query.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	page := filter.Page
+	if page < 1 {
+		page = 1
+	}
+	pageSize := filter.PageSize
+	if pageSize < 1 {
+		pageSize = 20
+	}
+	if pageSize > 100 {
+		pageSize = 100
+	}
+	var rows []lotterydomain.Record
+	if err := query.Order("id DESC").Offset((page - 1) * pageSize).Limit(pageSize).Find(&rows).Error; err != nil {
+		return nil, 0, err
+	}
+	return rows, total, nil
+}
+
+func (s *Store) GetBroadcastSummary(campaignID uint, highlightPrizeIDs []uint) (lotterycontract.PublicWinnerSummary, error) {
+	summary := lotterycontract.PublicWinnerSummary{
+		ByPrizeType: map[string]int64{},
+	}
+	type typeCountRow struct {
+		PrizeType string
+		Cnt       int64
+	}
+	var rows []typeCountRow
+	if err := s.db.Model(&lotterydomain.Record{}).
+		Select("prize_type, COUNT(*) AS cnt").
+		Where("campaign_id = ? AND is_broadcast = ? AND prize_type <> ?", campaignID, true, lotterydomain.PrizeTypeThanks).
+		Group("prize_type").
+		Scan(&rows).Error; err != nil {
+		return summary, err
+	}
+	for _, r := range rows {
+		summary.ByPrizeType[r.PrizeType] = r.Cnt
+		summary.TotalCount += r.Cnt
+	}
+	if len(highlightPrizeIDs) > 0 {
+		var hiCount int64
+		if err := s.db.Model(&lotterydomain.Record{}).
+			Where("campaign_id = ? AND is_broadcast = ? AND prize_type <> ? AND prize_id IN ?", campaignID, true, lotterydomain.PrizeTypeThanks, highlightPrizeIDs).
+			Count(&hiCount).Error; err != nil {
+			return summary, err
+		}
+		summary.HighlightCount = hiCount
+	}
+	return summary, nil
+}
+
 var _ lotterycontract.Store = (*Store)(nil)

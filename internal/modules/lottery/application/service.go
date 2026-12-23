@@ -109,34 +109,38 @@ type PublicPrizeView struct {
 type WinnerTickerItem struct {
 	RecordNo       string       `json:"record_no"`
 	MaskedUser     string       `json:"masked_user"`
+	PrizeID        uint         `json:"prize_id"`
 	PrizeName      jsonmap.JSON `json:"prize_name"`
 	PrizeType      string       `json:"prize_type"`
 	RewardAmount   money.Amount `json:"reward_amount"`
 	RewardCurrency string       `json:"reward_currency"`
+	CouponType     string       `json:"coupon_type,omitempty"`
+	IsHighlight    bool         `json:"is_highlight"`
 	CreatedAt      time.Time    `json:"created_at"`
 }
 
 type PublicCampaignView struct {
-	ID                 uint               `json:"id"`
-	Slug               string             `json:"slug"`
-	Title              jsonmap.JSON       `json:"title"`
-	Subtitle           jsonmap.JSON       `json:"subtitle"`
-	Rules              jsonmap.JSON       `json:"rules"`
-	BannerURL          string             `json:"banner_url"`
-	Status             string             `json:"status"`
-	StartsAt           *time.Time         `json:"starts_at"`
-	EndsAt             *time.Time         `json:"ends_at"`
-	MinOrderAmount     money.Amount       `json:"min_order_amount"`
-	ChancesPerOrder    int                `json:"chances_per_order"`
-	OrderStepAmount    money.Amount       `json:"order_step_amount"`
-	MaxChancesPerOrder int                `json:"max_chances_per_order"`
-	DailyDrawLimit     int                `json:"daily_draw_limit"`
-	TotalDrawLimit     int                `json:"total_draw_limit"`
-	GuaranteeAfter     int                `json:"guarantee_after"`
-	ShowEntry          bool               `json:"show_entry"`
-	Currency           string             `json:"currency"`
-	Prizes             []PublicPrizeView  `json:"prizes"`
-	RecentWinners      []WinnerTickerItem `json:"recent_winners"`
+	ID                 uint                                `json:"id"`
+	Slug               string                              `json:"slug"`
+	Title              jsonmap.JSON                        `json:"title"`
+	Subtitle           jsonmap.JSON                        `json:"subtitle"`
+	Rules              jsonmap.JSON                        `json:"rules"`
+	BannerURL          string                              `json:"banner_url"`
+	Status             string                              `json:"status"`
+	StartsAt           *time.Time                          `json:"starts_at"`
+	EndsAt             *time.Time                          `json:"ends_at"`
+	MinOrderAmount     money.Amount                        `json:"min_order_amount"`
+	ChancesPerOrder    int                                 `json:"chances_per_order"`
+	OrderStepAmount    money.Amount                        `json:"order_step_amount"`
+	MaxChancesPerOrder int                                 `json:"max_chances_per_order"`
+	DailyDrawLimit     int                                 `json:"daily_draw_limit"`
+	TotalDrawLimit     int                                 `json:"total_draw_limit"`
+	GuaranteeAfter     int                                 `json:"guarantee_after"`
+	ShowEntry          bool                                `json:"show_entry"`
+	Currency           string                              `json:"currency"`
+	Prizes             []PublicPrizeView                   `json:"prizes"`
+	RecentWinners      []WinnerTickerItem                  `json:"recent_winners"`
+	WinnerSummary      lotterycontract.PublicWinnerSummary `json:"winner_summary"`
 }
 
 type UserCampaignView struct {
@@ -987,10 +991,107 @@ func (s *Service) ListRecordsAdmin(filter lotterycontract.RecordListFilter) ([]A
 	return out, total, nil
 }
 
+func (s *Service) ListPublicWinners(campaignID uint, prizeType string, highlightOnly bool, page, pageSize int) ([]WinnerTickerItem, int64, error) {
+	var campaign *lotterydomain.Campaign
+	var err error
+	if campaignID > 0 {
+		campaign, err = s.store.GetCampaignByID(campaignID)
+		if err != nil {
+			return nil, 0, err
+		}
+		if campaign == nil || campaign.Status == lotterydomain.CampaignStatusDraft {
+			return nil, 0, lotterycontract.ErrCampaignNotFound
+		}
+	} else {
+		list, lErr := s.store.ListActiveCampaigns(time.Now().UTC())
+		if lErr != nil {
+			return nil, 0, lErr
+		}
+		if len(list) == 0 {
+			return []WinnerTickerItem{}, 0, nil
+		}
+		campaign = &list[0]
+	}
+
+	normalizedType := strings.TrimSpace(prizeType)
+	if normalizedType != "" &&
+		normalizedType != lotterydomain.PrizeTypeWalletBalance &&
+		normalizedType != lotterydomain.PrizeTypeCoupon &&
+		normalizedType != lotterydomain.PrizeTypeCDK {
+		return []WinnerTickerItem{}, 0, nil
+	}
+
+	prizeByID := make(map[uint]lotterydomain.Prize, len(campaign.Prizes))
+	highlightPrizeIDs := make([]uint, 0)
+	for _, p := range campaign.Prizes {
+		prizeByID[p.ID] = p
+		if p.IsHighlight {
+			highlightPrizeIDs = append(highlightPrizeIDs, p.ID)
+		}
+	}
+
+	var filterPrizeIDs []uint
+	if highlightOnly {
+		if len(highlightPrizeIDs) == 0 {
+			return []WinnerTickerItem{}, 0, nil
+		}
+		filterPrizeIDs = highlightPrizeIDs
+	}
+
+	if page < 1 {
+		page = 1
+	}
+	if pageSize < 1 {
+		pageSize = 20
+	}
+	if pageSize > 50 {
+		pageSize = 50
+	}
+
+	rows, total, err := s.store.ListBroadcastRecords(lotterycontract.PublicWinnerListFilter{
+		CampaignID: campaign.ID,
+		PrizeType:  normalizedType,
+		PrizeIDs:   filterPrizeIDs,
+		Page:       page,
+		PageSize:   pageSize,
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	return s.toWinnerTickerItems(rows, prizeByID), total, nil
+}
+
+func (s *Service) toWinnerTickerItems(rows []lotterydomain.Record, prizeByID map[uint]lotterydomain.Prize) []WinnerTickerItem {
+	emails := s.lookupEmails(rows)
+	winners := make([]WinnerTickerItem, 0, len(rows))
+	for _, r := range rows {
+		prize := prizeByID[r.PrizeID]
+		winners = append(winners, WinnerTickerItem{
+			RecordNo:       r.RecordNo,
+			MaskedUser:     MaskEmail(emails[r.UserID], r.UserID),
+			PrizeID:        r.PrizeID,
+			PrizeName:      r.PrizeNameJSON,
+			PrizeType:      r.PrizeType,
+			RewardAmount:   r.RewardAmount,
+			RewardCurrency: r.RewardCurrency,
+			CouponType:     prize.CouponType,
+			IsHighlight:    prize.IsHighlight,
+			CreatedAt:      r.CreatedAt,
+		})
+	}
+	return winners
+}
+
 func (s *Service) buildPublicView(campaign *lotterydomain.Campaign) (*PublicCampaignView, error) {
 	s.populatePrizeCodeCounts(campaign.Prizes)
 	prizes := make([]PublicPrizeView, 0, len(campaign.Prizes))
+	prizeByID := make(map[uint]lotterydomain.Prize, len(campaign.Prizes))
+	highlightPrizeIDs := make([]uint, 0)
 	for _, p := range campaign.Prizes {
+		prizeByID[p.ID] = p
+		if p.IsHighlight {
+			highlightPrizeIDs = append(highlightPrizeIDs, p.ID)
+		}
 		inStock := isPrizeInStock(p, p.AvailableCodeCount)
 		prizes = append(prizes, PublicPrizeView{
 			ID:              p.ID,
@@ -1011,19 +1112,11 @@ func (s *Service) buildPublicView(campaign *lotterydomain.Campaign) (*PublicCamp
 	if err != nil {
 		return nil, err
 	}
-	emails := s.lookupEmails(broadcasts)
-	winners := make([]WinnerTickerItem, 0, len(broadcasts))
-	for _, r := range broadcasts {
-		winners = append(winners, WinnerTickerItem{
-			RecordNo:       r.RecordNo,
-			MaskedUser:     MaskEmail(emails[r.UserID], r.UserID),
-			PrizeName:      r.PrizeNameJSON,
-			PrizeType:      r.PrizeType,
-			RewardAmount:   r.RewardAmount,
-			RewardCurrency: r.RewardCurrency,
-			CreatedAt:      r.CreatedAt,
-		})
+	summary, err := s.store.GetBroadcastSummary(campaign.ID, highlightPrizeIDs)
+	if err != nil {
+		return nil, err
 	}
+	winners := s.toWinnerTickerItems(broadcasts, prizeByID)
 	return &PublicCampaignView{
 		ID:                 campaign.ID,
 		Slug:               campaign.Slug,
@@ -1045,6 +1138,7 @@ func (s *Service) buildPublicView(campaign *lotterydomain.Campaign) (*PublicCamp
 		Currency:           s.defaultCurrency(),
 		Prizes:             prizes,
 		RecentWinners:      winners,
+		WinnerSummary:      summary,
 	}, nil
 }
 

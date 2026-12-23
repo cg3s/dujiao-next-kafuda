@@ -93,6 +93,22 @@ func (h *Handler) PublicGetActiveCampaign(c *gin.Context) {
 	response.Success(c, view)
 }
 
+// PublicListWinners returns paginated masked winning records for a public lottery campaign.
+func (h *Handler) PublicListWinners(c *gin.Context) {
+	page, pageSize := ginutil.ParsePagination(c)
+	campaignID, _ := ginutil.ParseQueryUint(c.Query("campaign_id"), false)
+	prizeType := strings.TrimSpace(c.Query("prize_type"))
+	highlightRaw := strings.TrimSpace(c.Query("highlight_only"))
+	highlightOnly := strings.EqualFold(highlightRaw, "true") || highlightRaw == "1"
+
+	items, total, err := h.service.ListPublicWinners(campaignID, prizeType, highlightOnly, page, pageSize)
+	if err != nil {
+		respondLotteryError(c, err)
+		return
+	}
+	response.SuccessWithPage(c, items, response.BuildPagination(page, pageSize, total))
+}
+
 // UserGetCampaign returns the campaign detail along with the signed-in user's chances and recent draws.
 func (h *Handler) UserGetCampaign(c *gin.Context) {
 	userID, ok := ginutil.GetUserID(c)

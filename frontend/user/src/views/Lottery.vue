@@ -9,7 +9,9 @@ import { useRouter } from 'vue-router'
 import { useMediaQuery } from '@vueuse/core'
 import {
   Check,
+  ChevronDown,
   ChevronLeft,
+  ChevronUp,
   Copy,
   Gift,
   KeyRound,
@@ -30,6 +32,7 @@ import type {
   LotteryPublicCampaign,
   LotteryRecordItem,
   LotteryUserCampaign,
+  LotteryWinnerTickerItem,
 } from '../api/lottery'
 import { useAppStore } from '../stores/app'
 import { useUserAuthStore } from '../stores/userAuth'
@@ -61,7 +64,22 @@ const todayDraws = ref(0)
 const totalDraws = ref(0)
 const myRecords = ref<LotteryRecordItem[]>([])
 const myGrants = ref<LotteryGrantItem[]>([])
-const activeHistoryTab = ref<'records' | 'grants'>('records')
+const activeHistoryTab = ref<'winners' | 'records' | 'grants'>('winners')
+const rulesExpanded = ref(false)
+const winnersSection = ref<HTMLElement | null>(null)
+
+const sideWinnerMode = ref<'all' | 'highlight'>('all')
+const sideHighlightWinners = ref<LotteryWinnerTickerItem[]>([])
+const sideHighlightLoaded = ref(false)
+const sideHighlightLoading = ref(false)
+
+type WinnerFilterKey = 'all' | 'highlight' | 'wallet_balance' | 'cdk' | 'coupon'
+const winnerFilter = ref<WinnerFilterKey>('all')
+const publicWinners = ref<LotteryWinnerTickerItem[]>([])
+const publicWinnersTotal = ref(0)
+const publicWinnersPage = ref(1)
+const publicWinnersLoading = ref(false)
+const PUBLIC_WINNERS_PAGE_SIZE = 20
 
 const spinning = ref(false)
 const activeSlot = ref<number>(-1)
@@ -70,8 +88,7 @@ const resultModal = ref<LotteryRecordItem | null>(null)
 const copiedCode = ref('')
 
 let spinTimer: number | null = null
-let tickerTimer: number | null = null
-const tickerIndex = ref(0)
+let winnerRequestSeq = 0
 
 const localized = (map?: Record<string, string> | null) => {
   if (!map) return ''
@@ -103,33 +120,181 @@ const prizeBySlot = computed(() => {
   return map
 })
 
-const currentTicker = computed(() => {
-  const list = campaign.value?.recent_winners ?? []
-  if (list.length === 0) return null
-  return list[tickerIndex.value % list.length]
+const winnerSummary = computed(() => {
+  const s = campaign.value?.winner_summary
+  const recent = campaign.value?.recent_winners ?? []
+  return {
+    total_count: s ? Number(s.total_count || 0) : recent.length,
+    highlight_count: s ? Number(s.highlight_count || 0) : recent.filter(item => item.is_highlight).length,
+    by_prize_type: s?.by_prize_type ?? {},
+  }
 })
+
+const sideWinnerItems = computed(() => {
+  if (sideWinnerMode.value === 'highlight') {
+    return sideHighlightWinners.value
+  }
+  return campaign.value?.recent_winners ?? []
+})
+
+const winnerFilterOptions = computed(() => {
+  const summary = winnerSummary.value
+  const byType = summary.by_prize_type
+  const prizeTypes = new Set((campaign.value?.prizes ?? []).map(p => p.prize_type))
+  const hasHighlightPrize = (campaign.value?.prizes ?? []).some(p => p.is_highlight)
+
+  const options: Array<{ key: WinnerFilterKey; label: string; count: number }> = [
+    { key: 'all', label: t('lottery.winnersFilterAll'), count: summary.total_count },
+  ]
+  if (hasHighlightPrize || summary.highlight_count > 0) {
+    options.push({ key: 'highlight', label: t('lottery.winnersFilterGrandShort'), count: summary.highlight_count })
+  }
+  if (prizeTypes.has('wallet_balance') || Number(byType.wallet_balance || 0) > 0) {
+    options.push({ key: 'wallet_balance', label: t('lottery.winnersFilterWallet'), count: Number(byType.wallet_balance || 0) })
+  }
+  if (prizeTypes.has('cdk') || Number(byType.cdk || 0) > 0) {
+    options.push({ key: 'cdk', label: t('lottery.winnersFilterCdk'), count: Number(byType.cdk || 0) })
+  }
+  if (prizeTypes.has('coupon') || Number(byType.coupon || 0) > 0) {
+    options.push({ key: 'coupon', label: t('lottery.winnersFilterCoupon'), count: Number(byType.coupon || 0) })
+  }
+  return options
+})
+
+const hasMorePublicWinners = computed(() => publicWinners.value.length < publicWinnersTotal.value)
 
 const clearTimers = () => {
   if (spinTimer !== null) {
     window.clearTimeout(spinTimer)
     spinTimer = null
   }
-  if (tickerTimer !== null) {
-    window.clearInterval(tickerTimer)
-    tickerTimer = null
+}
+
+const seedWinnersFromCampaign = (data: LotteryPublicCampaign | null) => {
+  sideWinnerMode.value = 'all'
+  sideHighlightWinners.value = []
+  sideHighlightLoaded.value = false
+  winnerFilter.value = 'all'
+  const recent = Array.isArray(data?.recent_winners) ? data.recent_winners : []
+  publicWinners.value = [...recent]
+  publicWinnersTotal.value = data?.winner_summary ? Number(data.winner_summary.total_count || 0) : recent.length
+  publicWinnersPage.value = 1
+}
+
+const loadSideHighlightWinners = async () => {
+  if (!campaign.value) return
+  sideHighlightLoading.value = true
+  try {
+    const res = await lotteryAPI.listPublicWinners({
+      campaign_id: campaign.value.id,
+      highlight_only: true,
+      page: 1,
+      page_size: PUBLIC_WINNERS_PAGE_SIZE,
+    })
+    sideHighlightWinners.value = Array.isArray(res.data?.data) ? res.data.data : []
+    sideHighlightLoaded.value = true
+  } catch {
+    sideHighlightWinners.value = []
+  } finally {
+    sideHighlightLoading.value = false
   }
 }
 
-const startTicker = () => {
-  if (tickerTimer !== null) {
-    window.clearInterval(tickerTimer)
-    tickerTimer = null
+const setSideWinnerMode = (mode: 'all' | 'highlight') => {
+  sideWinnerMode.value = mode
+  if (mode === 'highlight' && !sideHighlightLoaded.value && !sideHighlightLoading.value) {
+    void loadSideHighlightWinners()
   }
-  const list = campaign.value?.recent_winners ?? []
-  if (list.length <= 1) return
-  tickerTimer = window.setInterval(() => {
-    tickerIndex.value = (tickerIndex.value + 1) % list.length
-  }, 3500)
+}
+
+const loadPublicWinners = async (reset = true) => {
+  if (!campaign.value) return
+  const reqId = ++winnerRequestSeq
+  const nextPage = reset ? 1 : publicWinnersPage.value + 1
+  publicWinnersLoading.value = true
+  try {
+    const filter = winnerFilter.value
+    const res = await lotteryAPI.listPublicWinners({
+      campaign_id: campaign.value.id,
+      highlight_only: filter === 'highlight' ? true : undefined,
+      prize_type: filter === 'wallet_balance' || filter === 'cdk' || filter === 'coupon' ? filter : undefined,
+      page: nextPage,
+      page_size: PUBLIC_WINNERS_PAGE_SIZE,
+    })
+    if (reqId !== winnerRequestSeq) return
+    const rows = Array.isArray(res.data?.data) ? (res.data.data as LotteryWinnerTickerItem[]) : []
+    const total = Number(res.data?.pagination?.total ?? rows.length)
+    if (reset) {
+      publicWinners.value = rows
+    } else {
+      const seen = new Set(publicWinners.value.map(item => item.record_no))
+      const appended = rows.filter(item => !seen.has(item.record_no))
+      publicWinners.value = [...publicWinners.value, ...appended]
+    }
+    publicWinnersTotal.value = total
+    publicWinnersPage.value = nextPage
+  } catch {
+    if (reset && reqId === winnerRequestSeq) {
+      publicWinners.value = []
+      publicWinnersTotal.value = 0
+    }
+  } finally {
+    if (reqId === winnerRequestSeq) {
+      publicWinnersLoading.value = false
+    }
+  }
+}
+
+const selectWinnerFilter = (filter: WinnerFilterKey) => {
+  if (winnerFilter.value === filter && publicWinners.value.length > 0) return
+  winnerFilter.value = filter
+  if (filter === 'all' && campaign.value) {
+    const recent = Array.isArray(campaign.value.recent_winners) ? campaign.value.recent_winners : []
+    publicWinners.value = [...recent]
+    publicWinnersTotal.value = campaign.value.winner_summary
+      ? Number(campaign.value.winner_summary.total_count || 0)
+      : recent.length
+    publicWinnersPage.value = 1
+    if (recent.length === 0 && publicWinnersTotal.value > 0) {
+      void loadPublicWinners(true)
+    }
+    return
+  }
+  void loadPublicWinners(true)
+}
+
+const scrollToWinnersWall = () => {
+  activeHistoryTab.value = 'winners'
+  winnersSection.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
+const refreshPublicWinnersAfterDraw = async () => {
+  if (!campaign.value) return
+  try {
+    const res = await lotteryAPI.getActive()
+    const fresh = res.data?.data as LotteryPublicCampaign | null
+    if (fresh && campaign.value && fresh.id === campaign.value.id) {
+      campaign.value = {
+        ...campaign.value,
+        recent_winners: fresh.recent_winners,
+        winner_summary: fresh.winner_summary,
+      }
+      sideHighlightLoaded.value = false
+      if (sideWinnerMode.value === 'highlight') {
+        void loadSideHighlightWinners()
+      }
+      if (winnerFilter.value === 'all' && publicWinnersPage.value === 1) {
+        publicWinners.value = Array.isArray(fresh.recent_winners) ? [...fresh.recent_winners] : []
+        publicWinnersTotal.value = fresh.winner_summary
+          ? Number(fresh.winner_summary.total_count || 0)
+          : publicWinners.value.length
+      } else {
+        void loadPublicWinners(true)
+      }
+    }
+  } catch {
+    // ignore background refresh failures
+  }
 }
 
 const loadCampaign = async () => {
@@ -148,7 +313,7 @@ const loadCampaign = async () => {
           myRecords.value = Array.isArray(data.my_recent_records) ? data.my_recent_records : []
           void loadUserGrants(data.id)
         }
-        startTicker()
+        seedWinnersFromCampaign(data)
         return
       } catch {
         // Fallback to public view if campaign not found or auth expired
@@ -162,7 +327,10 @@ const loadCampaign = async () => {
     totalDraws.value = 0
     myRecords.value = []
     myGrants.value = []
-    startTicker()
+    if (activeHistoryTab.value !== 'winners') {
+      activeHistoryTab.value = 'winners'
+    }
+    seedWinnersFromCampaign(data)
   } catch (err: any) {
     errorBanner.value = err?.message || ''
     campaign.value = null
@@ -249,6 +417,9 @@ const handleCenterAction = async () => {
     if (draw.record) {
       myRecords.value = [draw.record, ...myRecords.value.filter(r => r.id !== draw.record.id)].slice(0, 20)
       resultModal.value = draw.record
+      if (draw.record.prize_type !== 'thanks') {
+        void refreshPublicWinnersAfterDraw()
+      }
     }
     void loadUserGrants(campaign.value.id)
   } catch (err: any) {
@@ -277,6 +448,29 @@ const formatTime = (iso?: string | null) => {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return ''
   return d.toLocaleString()
+}
+
+const formatRelativeTime = (iso?: string | null) => {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  const diffSec = Math.max(0, Math.floor((Date.now() - d.getTime()) / 1000))
+  if (diffSec < 60) return t('lottery.timeJustNow')
+  if (diffSec < 3600) return t('lottery.timeMinutesAgo', { count: Math.floor(diffSec / 60) })
+  if (diffSec < 86400) return t('lottery.timeHoursAgo', { count: Math.floor(diffSec / 3600) })
+  if (diffSec < 86400 * 30) return t('lottery.timeDaysAgo', { count: Math.floor(diffSec / 86400) })
+  return d.toLocaleDateString()
+}
+
+const winnerValueText = (item: LotteryWinnerTickerItem) => {
+  const cur = item.reward_currency || campaign.value?.currency || 'CNY'
+  if (item.prize_type === 'wallet_balance') return `+${item.reward_amount} ${cur}`
+  if (item.prize_type === 'coupon') {
+    return item.coupon_type === 'percent'
+      ? `${item.reward_amount}% OFF`
+      : `-${item.reward_amount} ${cur}`
+  }
+  return t(`lottery.prizeTypes.${item.prize_type}`)
 }
 
 const prizeIconComponent = (type: string) => {
@@ -418,16 +612,6 @@ onBeforeUnmount(() => {
             </template>
           </div>
         </div>
-
-        <!-- Winner Ticker -->
-        <div class="relative mt-5 flex items-center gap-2.5 rounded-xl border border-border/80 bg-muted/50 px-4 py-2.5 text-xs">
-          <Trophy class="h-4 w-4 shrink-0 text-amber-500" />
-          <span class="shrink-0 font-semibold text-foreground">{{ t('lottery.tickerTitle') }}:</span>
-          <span v-if="currentTicker" class="truncate text-muted-foreground">
-            {{ t('lottery.tickerItem', { user: currentTicker.masked_user, prize: localized(currentTicker.prize_name) }) }}
-          </span>
-          <span v-else class="truncate text-muted-foreground">{{ t('lottery.tickerEmpty') }}</span>
-        </div>
       </section>
 
       <!-- Error Alert -->
@@ -442,11 +626,11 @@ onBeforeUnmount(() => {
         </button>
       </div>
 
-      <!-- Main 9-Grid Board + Rules Sidebar -->
-      <div class="grid gap-6 lg:grid-cols-12">
+      <!-- Main 9-Grid Board + Sidebar -->
+      <div class="grid gap-6 lg:grid-cols-12 items-stretch">
         <!-- 9-Grid Lucky Draw Board -->
-        <div class="lg:col-span-7">
-          <div :class="mobileSpotlight ? 'sp-lucky-board' : 'rounded-3xl border-2 border-primary/25 bg-gradient-to-br from-primary/10 via-card to-amber-500/10 p-3.5 sm:p-5 shadow-md'">
+        <div class="lg:col-span-7 flex flex-col">
+          <div :class="mobileSpotlight ? 'sp-lucky-board' : 'flex-1 flex flex-col justify-center rounded-3xl border-2 border-primary/25 bg-gradient-to-br from-primary/10 via-card to-amber-500/10 p-3.5 sm:p-5 shadow-md'">
             <div class="grid grid-cols-3 gap-2.5 sm:gap-3.5">
               <template v-for="(slotIndex, cellIdx) in lotteryGrid" :key="cellIdx">
                 <!-- Center Spin Trigger -->
@@ -535,17 +719,13 @@ onBeforeUnmount(() => {
             <p v-if="userAuthStore.isAuthenticated && campaign.daily_draw_limit > 0">
               {{ t('lottery.todayProgress', { used: todayDraws, limit: campaign.daily_draw_limit }) }}
             </p>
-            <div v-if="currentTicker" class="flex items-center justify-center gap-2 rounded-xl bg-card p-2.5">
-              <Trophy class="size-4 shrink-0 text-amber-500" aria-hidden="true" />
-              <span class="truncate">{{ t('lottery.tickerItem', { user: currentTicker.masked_user, prize: localized(currentTicker.prize_name) }) }}</span>
-            </div>
           </div>
         </div>
 
-        <!-- Rules & Earn Chances Card -->
+        <!-- Rules, Earn Chances & Minimalist Winner Board -->
         <component
           :is="mobileSpotlight ? 'dialog' : 'div'" ref="rulesDialog"
-          :class="mobileSpotlight ? 'sp-lucky-rules' : 'space-y-4 lg:col-span-5'"
+          :class="mobileSpotlight ? 'sp-lucky-rules' : 'flex flex-col gap-4 lg:col-span-5'"
           :aria-label="mobileSpotlight ? t('lottery.rulesTitle') : undefined"
         >
           <div v-if="mobileSpotlight" class="flex items-center justify-between pl-5">
@@ -554,12 +734,24 @@ onBeforeUnmount(() => {
               <X class="size-5" />
             </button>
           </div>
-          <div class="rounded-2xl border border-border bg-card p-5 space-y-3">
-            <h2 class="flex items-center gap-2 text-sm font-bold text-foreground">
-              <Gift class="h-4 w-4 text-primary" />
-              {{ t('lottery.orderRuleCardTitle') }}
-            </h2>
-            <p class="text-sm leading-relaxed text-muted-foreground">
+          <div class="rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <h2 class="flex items-center gap-2 text-sm font-bold text-foreground">
+                <Gift class="h-4 w-4 text-primary" />
+                {{ t('lottery.orderRuleCardTitle') }}
+              </h2>
+              <button
+                v-if="!mobileSpotlight && localized(campaign.rules)"
+                type="button"
+                class="inline-flex items-center gap-0.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+                @click="rulesExpanded = !rulesExpanded"
+              >
+                <span>{{ rulesExpanded ? t('lottery.rulesToggleCollapse') : t('lottery.rulesToggleExpand') }}</span>
+                <ChevronUp v-if="rulesExpanded" class="h-3.5 w-3.5" />
+                <ChevronDown v-else class="h-3.5 w-3.5" />
+              </button>
+            </div>
+            <p class="text-xs leading-relaxed text-muted-foreground sm:text-sm">
               <template v-if="Number(campaign.order_step_amount) > 0">
                 {{
                   t('lottery.orderRuleStep', {
@@ -582,52 +774,275 @@ onBeforeUnmount(() => {
             </p>
             <div
               v-if="campaign.guarantee_after > 0"
-              class="rounded-xl border border-amber-400/30 bg-amber-500/10 px-3.5 py-2 text-xs font-medium text-amber-700 dark:text-amber-300"
+              class="rounded-xl border border-border/80 bg-muted/50 px-3.5 py-2 text-xs font-medium text-foreground/85"
             >
               {{ t('lottery.guaranteeTip', { count: campaign.guarantee_after }) }}
             </div>
+            <div
+              v-if="!mobileSpotlight && rulesExpanded && localized(campaign.rules)"
+              class="whitespace-pre-line border-t border-border/70 pt-2.5 text-xs leading-relaxed text-muted-foreground"
+            >
+              {{ localized(campaign.rules) }}
+            </div>
             <RouterLink
               to="/products"
-              class="inline-flex h-9 w-full items-center justify-center gap-2 rounded-xl border border-primary/30 bg-primary/5 text-xs font-semibold text-primary transition-colors hover:bg-primary/10"
+              class="inline-flex h-9 w-full items-center justify-center gap-2 rounded-xl border border-border bg-background text-xs font-semibold text-foreground transition-colors hover:bg-muted"
             >
               <ShoppingBag class="h-3.5 w-3.5" />
               {{ t('lottery.goShopping') }}
             </RouterLink>
           </div>
 
-          <div v-if="localized(campaign.rules)" class="rounded-2xl border border-border bg-card p-5 space-y-2.5">
-            <h2 v-if="!mobileSpotlight" class="text-sm font-bold text-foreground">{{ t('lottery.rulesTitle') }}</h2>
+          <div v-if="mobileSpotlight && localized(campaign.rules)" class="rounded-2xl border border-border bg-card p-5 space-y-2.5">
             <div class="whitespace-pre-line text-xs leading-relaxed text-muted-foreground">
               {{ localized(campaign.rules) }}
+            </div>
+          </div>
+
+          <!-- Minimalist Public Winner Feed Card (Desktop / Standard Layout) -->
+          <div
+            v-if="!mobileSpotlight"
+            class="flex flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card min-h-[300px]"
+          >
+            <div class="flex items-center justify-between gap-2 border-b border-border/70 px-5 py-3.5">
+              <div class="flex items-baseline gap-2">
+                <h2 class="text-sm font-bold text-foreground">{{ t('lottery.winnersBoardTitle') }}</h2>
+                <span class="text-xs text-muted-foreground tabular-nums">
+                  {{ t('lottery.winnersCount', { count: winnerSummary.total_count }) }}
+                </span>
+              </div>
+              <div class="flex items-center gap-3 text-xs">
+                <button
+                  type="button"
+                  class="transition-colors"
+                  :class="sideWinnerMode === 'all' ? 'font-semibold text-foreground' : 'font-medium text-muted-foreground hover:text-foreground'"
+                  @click="setSideWinnerMode('all')"
+                >
+                  {{ t('lottery.winnersFilterAll') }}
+                </button>
+                <button
+                  type="button"
+                  class="transition-colors"
+                  :class="sideWinnerMode === 'highlight' ? 'font-semibold text-amber-700 dark:text-amber-400' : 'font-medium text-muted-foreground hover:text-foreground'"
+                  @click="setSideWinnerMode('highlight')"
+                >
+                  {{ t('lottery.winnersFilterHighlight') }}
+                </button>
+              </div>
+            </div>
+
+            <div class="flex-1 overflow-y-auto divide-y divide-border/60 max-h-[290px]">
+              <div v-if="sideHighlightLoading" class="py-12 text-center text-xs text-muted-foreground">
+                {{ t('lottery.winnersLoading') }}
+              </div>
+              <div v-else-if="sideWinnerItems.length === 0" class="px-5 py-12 text-center text-xs text-muted-foreground">
+                {{ sideWinnerMode === 'highlight' ? t('lottery.winnersEmptyFilter') : t('lottery.tickerEmpty') }}
+              </div>
+              <div
+                v-for="item in sideWinnerItems"
+                v-else
+                :key="item.record_no"
+                class="relative flex items-center justify-between gap-3 px-5 py-3"
+                :class="item.is_highlight ? 'bg-amber-50/50 dark:bg-amber-950/20' : ''"
+              >
+                <span
+                  v-if="item.is_highlight"
+                  class="absolute bottom-2 left-0 top-2 w-[2.5px] rounded-r bg-amber-700 dark:bg-amber-400"
+                />
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5">
+                    <span
+                      class="truncate text-[13px]"
+                      :class="item.is_highlight ? 'font-bold text-foreground' : 'font-medium text-foreground/90'"
+                    >
+                      {{ localized(item.prize_name) }}
+                    </span>
+                    <span
+                      v-if="item.is_highlight"
+                      class="shrink-0 rounded border border-amber-300/80 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-amber-800 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-300"
+                    >
+                      {{ t('lottery.grandBadge') }}
+                    </span>
+                  </div>
+                  <div class="mt-0.5 truncate text-[11px] text-muted-foreground">
+                    {{ item.masked_user }}
+                  </div>
+                </div>
+                <div class="shrink-0 text-right">
+                  <div
+                    class="text-xs font-semibold tabular-nums"
+                    :class="item.is_highlight ? 'text-amber-800 dark:text-amber-300' : 'text-foreground/80'"
+                  >
+                    {{ winnerValueText(item) }}
+                  </div>
+                  <div class="mt-0.5 text-[11px] text-muted-foreground">
+                    {{ formatRelativeTime(item.created_at) }}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between border-t border-border/70 px-5 py-3 text-xs">
+              <span class="text-muted-foreground">{{ t('lottery.winnersScrollHint') }}</span>
+              <button
+                type="button"
+                class="font-medium text-foreground transition-colors hover:text-primary"
+                @click="scrollToWinnersWall"
+              >
+                {{ t('lottery.winnersViewAll') }} ↓
+              </button>
             </div>
           </div>
         </component>
       </div>
 
-      <!-- Personal History Tabs (Authenticated) -->
-      <section v-if="userAuthStore.isAuthenticated" :class="mobileSpotlight ? 'sp-lucky-history space-y-3' : 'rounded-2xl border border-border bg-card p-5 sm:p-6 space-y-4'">
-        <div class="flex flex-wrap items-center gap-2 border-b border-border pb-3">
-          <button
-            type="button"
-            class="rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors"
-            :class="activeHistoryTab === 'records' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted'"
-            @click="activeHistoryTab = 'records'"
-          >
-            {{ t('lottery.tabRecords') }} ({{ myRecords.length }})
-          </button>
-          <button
-            type="button"
-            class="rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors"
-            :class="activeHistoryTab === 'grants' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted'"
-            @click="activeHistoryTab = 'grants'"
-          >
-            {{ t('lottery.tabGrants') }} ({{ myGrants.length }})
-          </button>
-          <TicketServiceAction business="lottery" />
+      <!-- Bottom Unified Records Section (Public Winners Wall + Personal History) -->
+      <section
+        ref="winnersSection"
+        :class="mobileSpotlight ? 'sp-lucky-history space-y-3' : 'rounded-3xl border border-border bg-card p-5 sm:p-6 space-y-5'"
+      >
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3.5">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              class="rounded-full px-4 py-1.5 text-xs font-semibold transition-colors"
+              :class="activeHistoryTab === 'winners' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
+              @click="activeHistoryTab = 'winners'"
+            >
+              {{ t('lottery.winnersTabAll') }} ({{ winnerSummary.total_count }})
+            </button>
+            <button
+              v-if="userAuthStore.isAuthenticated"
+              type="button"
+              class="rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors"
+              :class="activeHistoryTab === 'records' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
+              @click="activeHistoryTab = 'records'"
+            >
+              {{ t('lottery.tabRecords') }} ({{ myRecords.length }})
+            </button>
+            <button
+              v-if="userAuthStore.isAuthenticated"
+              type="button"
+              class="rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors"
+              :class="activeHistoryTab === 'grants' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
+              @click="activeHistoryTab = 'grants'"
+            >
+              {{ t('lottery.tabGrants') }} ({{ myGrants.length }})
+            </button>
+          </div>
+          <TicketServiceAction v-if="userAuthStore.isAuthenticated" business="lottery" />
+        </div>
+
+        <!-- All Public Winners Ledger (Browsable & Filterable) -->
+        <div v-if="activeHistoryTab === 'winners'" class="space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-1.5 text-xs">
+              <button
+                v-for="opt in winnerFilterOptions"
+                :key="opt.key"
+                type="button"
+                class="rounded-full px-3 py-1 transition-colors"
+                :class="
+                  winnerFilter === opt.key
+                    ? 'bg-foreground text-background font-medium'
+                    : 'bg-muted text-muted-foreground hover:text-foreground'
+                "
+                @click="selectWinnerFilter(opt.key)"
+              >
+                {{ opt.label }}
+                <span class="ml-0.5 opacity-65 tabular-nums">{{ opt.count }}</span>
+              </button>
+            </div>
+            <div v-if="winnerSummary.highlight_count > 0" class="text-xs text-muted-foreground">
+              {{ t('lottery.winnersGrandTotal', { count: winnerSummary.highlight_count }) }}
+            </div>
+          </div>
+
+          <div class="overflow-hidden rounded-2xl border border-border">
+            <div class="hidden sm:grid grid-cols-12 gap-3 border-b border-border bg-muted/35 px-4 py-2.5 text-[11px] font-medium text-muted-foreground">
+              <div class="col-span-5">{{ t('lottery.winnersColPrize') }}</div>
+              <div class="col-span-2">{{ t('lottery.winnersColValue') }}</div>
+              <div class="col-span-3">{{ t('lottery.winnersColUser') }}</div>
+              <div class="col-span-2 text-right">{{ t('lottery.winnersColTime') }}</div>
+            </div>
+
+            <div v-if="publicWinnersLoading && publicWinners.length === 0" class="py-10 text-center text-xs text-muted-foreground">
+              {{ t('lottery.winnersLoading') }}
+            </div>
+            <div v-else-if="publicWinners.length === 0" class="py-10 text-center text-xs text-muted-foreground">
+              {{ winnerFilter === 'all' ? t('lottery.tickerEmpty') : t('lottery.winnersEmptyFilter') }}
+            </div>
+            <div v-else class="divide-y divide-border/60 bg-card">
+              <div
+                v-for="item in publicWinners"
+                :key="item.record_no"
+                class="relative flex items-center justify-between gap-3 px-4 py-3 text-xs transition-colors sm:grid sm:grid-cols-12"
+                :class="item.is_highlight ? 'bg-amber-50/45 dark:bg-amber-950/20' : 'hover:bg-muted/30'"
+              >
+                <span
+                  v-if="item.is_highlight"
+                  class="absolute bottom-2 left-0 top-2 w-[2.5px] rounded-r bg-amber-700 dark:bg-amber-400"
+                />
+                <div class="min-w-0 sm:col-span-5">
+                  <div class="flex items-center gap-2 min-w-0">
+                    <span
+                      class="truncate"
+                      :class="item.is_highlight ? 'font-bold text-foreground' : 'font-medium text-foreground/90'"
+                    >
+                      {{ localized(item.prize_name) }}
+                    </span>
+                    <span
+                      v-if="item.is_highlight"
+                      class="shrink-0 rounded border border-amber-300/80 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-amber-800 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-300"
+                    >
+                      {{ t('lottery.grandBadge') }}
+                    </span>
+                  </div>
+                  <div class="mt-0.5 truncate text-[11px] text-muted-foreground sm:hidden">
+                    {{ item.masked_user }} · {{ formatRelativeTime(item.created_at) }}
+                  </div>
+                </div>
+                <div
+                  class="shrink-0 font-semibold tabular-nums sm:col-span-2"
+                  :class="item.is_highlight ? 'text-amber-800 dark:text-amber-300' : 'text-foreground/80'"
+                >
+                  {{ winnerValueText(item) }}
+                </div>
+                <div class="hidden truncate text-muted-foreground sm:col-span-3 sm:block">
+                  {{ item.masked_user }}
+                </div>
+                <div
+                  class="hidden text-right text-muted-foreground tabular-nums sm:col-span-2 sm:block"
+                  :title="formatTime(item.created_at)"
+                >
+                  {{ formatRelativeTime(item.created_at) }}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div v-if="publicWinners.length > 0" class="flex justify-center pt-1">
+            <button
+              v-if="hasMorePublicWinners"
+              type="button"
+              :disabled="publicWinnersLoading"
+              class="rounded-full border border-border bg-background px-5 py-2 text-xs font-medium text-foreground transition-colors hover:border-foreground/50 disabled:opacity-60"
+              @click="loadPublicWinners(false)"
+            >
+              {{
+                publicWinnersLoading
+                  ? t('lottery.winnersLoading')
+                  : t('lottery.winnersLoadMore', { loaded: publicWinners.length, total: publicWinnersTotal })
+              }}
+            </button>
+            <span v-else class="text-xs text-muted-foreground">
+              {{ t('lottery.winnersAllLoaded') }}
+            </span>
+          </div>
         </div>
 
         <!-- My Records -->
-        <div v-if="activeHistoryTab === 'records'" class="space-y-2.5">
+        <div v-else-if="activeHistoryTab === 'records'" class="space-y-2.5">
           <p v-if="myRecords.length === 0" class="py-8 text-center text-xs text-muted-foreground">
             {{ t('lottery.recordsEmpty') }}
           </p>

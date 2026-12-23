@@ -26,11 +26,20 @@ export interface LotteryPrizePublic {
 export interface LotteryWinnerTickerItem {
   record_no: string
   masked_user: string
+  prize_id?: number
   prize_name: Record<string, string>
   prize_type: string
   reward_amount: string
   reward_currency: string
+  coupon_type?: 'fixed' | 'percent' | string
+  is_highlight?: boolean
   created_at: string
+}
+
+export interface LotteryWinnerSummary {
+  total_count: number
+  highlight_count: number
+  by_prize_type?: Record<string, number>
 }
 
 export interface LotteryRecordItem {
@@ -85,6 +94,7 @@ export interface LotteryPublicCampaign {
   currency: string
   prizes: LotteryPrizePublic[]
   recent_winners: LotteryWinnerTickerItem[]
+  winner_summary?: LotteryWinnerSummary
 }
 
 export interface LotteryUserCampaign extends LotteryPublicCampaign {
@@ -116,6 +126,13 @@ export const lotteryAPI = {
     return response.data?.data ?? null
   },
   getActive: () => api.get('/public/lottery/active'),
+  listPublicWinners: (params?: {
+    campaign_id?: number
+    prize_type?: string
+    highlight_only?: boolean
+    page?: number
+    page_size?: number
+  }) => api.get('/public/lottery/winners', { params }),
   getUserCampaign: (id: number | 'active' = 'active') => userApi.get(`/lottery/campaigns/${id}`),
   draw: (campaignId: number, idempotencyKey: string) =>
     userApi.post(`/lottery/campaigns/${campaignId}/draw`, {}, {

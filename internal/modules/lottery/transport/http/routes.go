@@ -9,6 +9,7 @@ func RegisterPublicRoutes(public gin.IRoutes, handler *Handler) {
 	}
 	public.GET("/lottery/active", handler.PublicGetActiveCampaign)
 	public.GET("/lottery/entry", handler.PublicEntry)
+	public.GET("/lottery/winners", handler.PublicListWinners)
 }
 
 // RegisterUserRoutes registers authenticated user lottery endpoints.
