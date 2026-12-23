@@ -329,21 +329,32 @@ body.spotlight-tokens {
 .sp-home-showcase .recharge-options button {
   --ui-radius-sm: 11px;
   min-width: 0;
-  padding-inline: 5px;
+  padding-inline: 8px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   overflow-wrap: anywhere;
 }
 
 .sp-home-showcase .recharge-options button[aria-pressed="true"] {
-  background: var(--sp-card-accent-soft);
-  color: var(--sp-ink);
-  font-weight: 650;
-  border-color: var(--sp-card-accent);
-  box-shadow: inset 0 0 0 .5px var(--sp-card-accent);
+  background: var(--sp-ink);
+  color: var(--sp-bg-surface);
+  font-weight: 700;
+  border-color: var(--sp-ink);
+  box-shadow: 0 2px 8px -2px rgba(15, 23, 42, 0.25);
+}
+
+.sp-home-showcase .recharge-choice-grid[data-count="3"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@container order-card (min-width: 340px) {
+  .sp-home-showcase .recharge-choice-grid[data-count="3"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 @container order-card (min-width: 380px) {
   .sp-home-showcase .recharge-options[data-group="credits"][data-count="6"] {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 

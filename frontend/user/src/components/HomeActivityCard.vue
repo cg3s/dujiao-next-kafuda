@@ -23,22 +23,22 @@ defineProps<{ kind: keyof typeof icons; title: string }>()
   container-type: inline-size;
   display: grid;
   height: 100%;
-  border-radius: 16px;
-  border: 1px solid color-mix(in srgb, var(--tint) 17%, var(--ui-bg-elevated));
-  background: linear-gradient(110deg,
-    color-mix(in srgb, var(--tint) 7%, var(--ui-bg-elevated)),
-    color-mix(in srgb, var(--tint) 4%, var(--ui-bg-elevated)));
+  border-radius: 18px;
+  border: 1px solid color-mix(in srgb, var(--tint) 16%, var(--ui-border-primary));
+  background: color-mix(in srgb, var(--ui-bg-elevated) 92%, transparent);
+  backdrop-filter: blur(10px);
   color: var(--ui-text-primary);
   text-align: left;
-  transition: border-color .18s, box-shadow .18s;
+  transition: border-color .18s, box-shadow .18s, transform .18s;
 }
 .activity-surface[data-kind="team"] { --tint: #5b49ed; --light: #968aff; }
 .activity-surface[data-kind="lottery"] { --tint: #ed690c; --light: #ffb449; }
 .activity-surface[data-kind="points"] { --tint: #2772e9; --light: #71baff; }
 .activity-surface[data-kind="rebate"] { --tint: #079669; --light: #65ce9a; }
 .activity-surface:hover, :focus-visible > .activity-surface, [aria-expanded="true"] > .activity-surface {
-  border-color: color-mix(in srgb, var(--tint) 48%, var(--ui-bg-elevated));
-  box-shadow: 0 4px 14px color-mix(in srgb, var(--tint) 10%, transparent);
+  border-color: color-mix(in srgb, var(--tint) 52%, var(--ui-bg-elevated));
+  box-shadow: 0 8px 20px -12px color-mix(in srgb, var(--tint) 38%, transparent);
+  transform: translateY(-1px);
 }
 .activity-body {
   display: grid;
@@ -46,43 +46,43 @@ defineProps<{ kind: keyof typeof icons; title: string }>()
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-content: center;
   align-items: center;
-  gap: 3px 10px;
-  min-height: 76px;
-  padding: 12px 14px;
+  gap: 2px 10px;
+  min-height: 60px;
+  padding: 10px 14px;
 }
 .activity-icon {
   grid-area: icon;
   display: grid;
   place-items: center;
-  width: 42px;
+  width: 34px;
   aspect-ratio: 1;
-  border-radius: 13px;
+  border-radius: 11px;
   background: linear-gradient(145deg, var(--light), var(--tint) 90%);
-  box-shadow: inset 0 1px 1px #fff5, 0 3px 7px color-mix(in srgb, var(--tint) 15%, transparent);
+  box-shadow: inset 0 1px 1px #fff5, 0 3px 8px -2px color-mix(in srgb, var(--tint) 30%, transparent);
   color: white;
 }
-.activity-icon svg { width: 58%; height: 58%; }
-.activity-title { grid-area: title; font-size: 16px; line-height: 1.35; font-weight: 650; }
-.activity-note { grid-area: note; color: var(--ui-text-secondary); font-size: 13px; line-height: 1.45; }
+.activity-icon svg { width: 56%; height: 56%; }
+.activity-title { grid-area: title; font-size: 14.5px; line-height: 1.3; font-weight: 650; }
+.activity-note { grid-area: note; color: var(--ui-text-secondary); font-size: 12px; line-height: 1.4; }
 .activity-title, .activity-note { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.activity-arrow { grid-area: arrow; width: 18px; color: var(--ui-text-secondary); }
+.activity-arrow { grid-area: arrow; width: 16px; color: var(--ui-text-secondary); }
 @container (max-width: 258px) {
-  .activity-body { padding: 10px; column-gap: 8px; }
-  .activity-icon { width: 36px; border-radius: 11px; }
-  .activity-note { font-size: 12px; }
-  .activity-title { font-size: 15px; }
-  .activity-arrow { width: 15px; }
+  .activity-body { padding: 9px 10px; column-gap: 8px; }
+  .activity-icon { width: 32px; border-radius: 10px; }
+  .activity-note { font-size: 11.5px; }
+  .activity-title { font-size: 14px; }
+  .activity-arrow { width: 14px; }
 }
 @container (max-width: 245px) {
   .activity-body {
     grid-template-areas: "icon title arrow" "note note note";
-    gap: 6px 7px;
-    min-height: 72px;
+    gap: 5px 7px;
+    min-height: 60px;
   }
-  .activity-icon { width: 28px; border-radius: 9px; }
-  .activity-title { font-size: 14px; }
-  .activity-title:lang(en) { font-size: 13px; white-space: normal; line-height: 1.18; overflow-wrap: anywhere; }
-  .activity-note { font-size: 11.5px; }
+  .activity-icon { width: 26px; border-radius: 8px; }
+  .activity-title { font-size: 13.5px; }
+  .activity-title:lang(en) { font-size: 12.5px; white-space: normal; line-height: 1.18; overflow-wrap: anywhere; }
+  .activity-note { font-size: 11px; }
 }
 @container (max-width: 180px) {
   .activity-arrow:lang(en) { display: none; }
@@ -90,6 +90,10 @@ defineProps<{ kind: keyof typeof icons; title: string }>()
 @container (max-width: 157px) {
   .activity-body { padding-inline: 7px; column-gap: 5px; }
   .activity-arrow { display: none; }
-  .activity-note { font-size: 11px; white-space: normal; }
+  .activity-note { font-size: 10.5px; white-space: normal; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .activity-surface { transition: none; }
+  .activity-surface:hover { transform: none; }
 }
 </style>

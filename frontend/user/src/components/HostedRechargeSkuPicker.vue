@@ -20,6 +20,7 @@ const props = defineProps<{
   regions: HostedSkuChoice[]
   channels: HostedSkuChoice[]
   compactSingleOption?: boolean
+  tabbedGroups?: boolean
   selfCheck?: ProductSelfCheckConfig | null
   productKey?: string | number
 }>()
@@ -94,6 +95,23 @@ const planGroups = computed(() => {
   ].filter(group => group.plans.length > 0)
 })
 
+const activePlanGroupKey = computed(() => {
+  const found = planGroups.value.find(group => group.plans.some(plan => plan.value === props.activePlan))
+  return found?.key ?? planGroups.value[0]?.key ?? 'subscriptions'
+})
+
+const visiblePlanGroups = computed(() => {
+  if (!props.tabbedGroups || planGroups.value.length <= 1) return planGroups.value
+  return planGroups.value.filter(group => group.key === activePlanGroupKey.value)
+})
+
+function switchPlanGroup(groupKey: string) {
+  const target = planGroups.value.find(group => group.key === groupKey)
+  if (!target?.plans.length) return
+  if (target.plans.some(plan => plan.value === props.activePlan)) return
+  emit('selectPlan', target.plans[0]!.value)
+}
+
 const choiceGroups = computed(() => [
   { key: 'regionTitle', options: props.regions },
   { key: 'channelTitle', options: props.channels },
@@ -104,7 +122,30 @@ const choiceGroups = computed(() => [
   <div class="space-y-4">
     <div class="space-y-2.5">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <h2 class="text-sm font-semibold">{{ t('hostedRecharge.planTitle') }}</h2>
+        <div class="flex flex-wrap items-center gap-2.5">
+          <h2 class="text-sm font-semibold">{{ t('hostedRecharge.planTitle') }}</h2>
+          <div
+            v-if="tabbedGroups && planGroups.length > 1"
+            role="tablist"
+            :aria-label="t('hostedRecharge.planTitle')"
+            class="inline-flex rounded-xl bg-secondary/80 p-0.5 text-xs font-semibold"
+          >
+            <button
+              v-for="group in planGroups"
+              :key="group.key"
+              type="button"
+              role="tab"
+              :aria-selected="group.key === activePlanGroupKey"
+              class="rounded-[9px] px-2.5 py-1 transition-all"
+              :class="group.key === activePlanGroupKey
+                ? 'bg-card text-foreground shadow-xs'
+                : 'text-muted-foreground hover:text-foreground'"
+              @click="switchPlanGroup(group.key)"
+            >
+              {{ t(`hostedRecharge.${group.key}`) }}
+            </button>
+          </div>
+        </div>
         <button
           v-if="canShowSelfCheck && selfCheckSettings.entryPosition === 'plan_header'"
           type="button"
@@ -126,8 +167,8 @@ const choiceGroups = computed(() => [
           <X class="size-3.5" aria-hidden="true" />
         </button>
       </div>
-      <fieldset v-for="group in planGroups" :key="group.key" class="min-w-0">
-        <legend v-if="planGroups.length > 1 || group.key === 'credits'" class="mb-1.5 text-xs font-medium text-muted-foreground">
+      <fieldset v-for="group in visiblePlanGroups" :key="group.key" class="min-w-0">
+        <legend v-if="!tabbedGroups && (planGroups.length > 1 || group.key === 'credits')" class="mb-1.5 text-xs font-medium text-muted-foreground">
           {{ t(`hostedRecharge.${group.key}`) }}
         </legend>
         <div class="recharge-options flex flex-wrap gap-1.5" :data-group="group.key" :data-count="group.plans.length">
@@ -162,28 +203,30 @@ const choiceGroups = computed(() => [
         </span>
       </div>
 
-      <fieldset v-else class="min-w-0 border-t pt-3">
-        <legend class="pr-2 text-sm font-semibold">{{ t(`hostedRecharge.${group.key}`) }}</legend>
-        <div class="grid grid-cols-2 gap-2">
+      <fieldset v-else class="min-w-0 border-t border-border/70 pt-3">
+        <legend class="mb-2 pr-2 text-xs font-semibold text-foreground">{{ t(`hostedRecharge.${group.key}`) }}</legend>
+        <div
+          class="recharge-choice-grid grid gap-2"
+          :class="group.options.length === 3 ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2'"
+          :data-count="group.options.length"
+        >
           <button
             v-for="option in group.options"
             :key="option.id"
             type="button"
-            class="flex min-h-14 min-w-0 flex-col items-start gap-1 rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
-            :class="option.selected ? 'border-primary bg-primary/10' : 'border-border bg-card enabled:hover:border-primary/60'"
+            class="flex min-h-[56px] min-w-0 flex-col items-start justify-between gap-1 rounded-xl border px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
+            :class="option.selected ? 'border-primary bg-primary/8 ring-1 ring-primary/15' : 'border-border bg-card enabled:hover:border-primary/60'"
             :aria-pressed="option.selected"
             :disabled="!option.available"
             @click="!option.selected && emit('selectSku', option.id)"
           >
-            <span class="flex w-full items-start justify-between gap-1">
-              <span class="min-w-0 break-words text-sm font-semibold leading-tight">{{ option.label }}</span>
-              <Check v-if="option.selected" class="size-4 shrink-0 text-primary" aria-hidden="true" />
-            </span>
-            <span class="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-              <span class="text-xs tabular-nums text-muted-foreground">
-                {{ option.available ? option.price : t('directPurchase.unavailable') }}
-              </span>
+            <span class="flex w-full items-center justify-between gap-1">
+              <span class="min-w-0 truncate text-xs font-bold leading-tight sm:text-[13px]">{{ option.label }}</span>
               <Badge v-if="option.lowest" variant="success" size="xs">{{ t('directPurchase.lowestPriceTag') }}</Badge>
+              <Check v-else-if="option.selected" class="size-3.5 shrink-0 text-primary" aria-hidden="true" />
+            </span>
+            <span class="font-mono text-xs font-semibold tabular-nums text-muted-foreground">
+              {{ option.available ? option.price : t('directPurchase.unavailable') }}
             </span>
           </button>
         </div>

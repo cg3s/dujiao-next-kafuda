@@ -123,31 +123,32 @@ async function copyLink() {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 4px;
   max-width: 100%;
-  padding: 5px 10px;
-  min-height: 30px;
-  font-size: 13px;
-  font-weight: 650;
+  padding: 3px 9px;
+  min-height: 25px;
+  font-size: 11.5px;
+  font-weight: 600;
   line-height: 1.25;
   overflow-wrap: anywhere;
 }
-.product-tag { border-radius: 9px; }
+.product-tag { border-radius: 999px; }
 button::before { content: ''; position: absolute; inset: -3px 0; }
 button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 button.product-tag { padding-right: 7px; cursor: pointer; }
-button.product-tag:hover { filter: brightness(1.07); }
-.tag-icon, .affiliate svg { width: 15px; height: 15px; flex: none; }
-.chevron { width: 14px; height: 14px; flex: none; transition: transform 160ms ease; }
+button.product-tag:hover { filter: brightness(1.05); }
+.tag-icon, .affiliate svg { width: 13px; height: 13px; flex: none; }
+.chevron { width: 13px; height: 13px; flex: none; transition: transform 160ms ease; }
 [aria-expanded="true"] .chevron { transform: rotate(180deg); }
 
 .product-tag.restriction {
-  background: linear-gradient(120deg, #d54811, #c53c09);
-  color: white;
-  box-shadow: 0 2px 5px #c03d0926;
+  background: rgba(220, 38, 38, 0.08);
+  color: #b91c1c;
+  border: 1px solid rgba(220, 38, 38, 0.22);
+  box-shadow: none;
 }
 .tag-note.restriction { background: #fff5ec; color: #963807; border-color: #ffdfc5; }
-.benefit { color: #057353; background: #e6f7f0; border: 1px solid #bbebd8; }
+.benefit { color: #047857; background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.24); }
 .neutral {
   color: var(--sp-ink-2);
   background: var(--sp-bg-subtle);
@@ -196,8 +197,9 @@ button.product-tag:hover { filter: brightness(1.07); }
 .affiliate:focus-visible .copy-hint { opacity: 1; }
 
 .dark .product-tag.restriction {
-  background: linear-gradient(115deg, #ff9960, #ff8050);
-  color: #361605;
+  background: rgba(248, 113, 113, 0.14);
+  color: #fca5a5;
+  border-color: rgba(248, 113, 113, 0.28);
   box-shadow: none;
 }
 .dark .tag-note.restriction { background: #32251f; color: #ffc59e; border-color: #5e3924; }
