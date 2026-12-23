@@ -128,6 +128,36 @@ export function maxReward(offer: Offer, role: 'leader' | 'member') {
   return rewardTiers(offer).reduce((best, tier) => Number(tier[key]) > Number(best) ? tier[key] : best, '0')
 }
 
+export interface ActiveGroupDeal {
+  count: number
+  campaignId: number
+  maxSaving: string
+}
+
+export function resolveActiveGroupDeal(matchingOffers: Offer[], joinOnly?: Offer): ActiveGroupDeal | null {
+  if (matchingOffers.length) {
+    const bestReward = (item: Offer) => {
+      const leader = maxReward(item, 'leader')
+      const member = maxReward(item, 'member')
+      return Number(leader) >= Number(member) ? leader : member
+    }
+    let best = matchingOffers[0]!
+    let maxSaving = bestReward(best)
+    for (const row of matchingOffers.slice(1)) {
+      const candidate = bestReward(row)
+      if (Number(candidate) > Number(maxSaving)) {
+        best = row
+        maxSaving = candidate
+      }
+    }
+    return { count: matchingOffers.length, campaignId: best.campaign_id, maxSaving }
+  }
+  if (joinOnly) {
+    return { count: 1, campaignId: joinOnly.campaign_id, maxSaving: maxReward(joinOnly, 'member') }
+  }
+  return null
+}
+
 export function timeLeft(deadline: string, now: number) {
   const seconds = Math.max(Math.floor((Date.parse(deadline) - now) / 1000), 0)
   if (!Number.isFinite(seconds)) return '—'

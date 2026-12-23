@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { campaignTeams, maxReward, parsePlazaId, publicSeat, rewardsAt, rewardTiers, teamSize, type Group, type Offer } from '../src/utils/groupBuy.ts'
+import { campaignTeams, maxReward, parsePlazaId, publicSeat, resolveActiveGroupDeal, rewardsAt, rewardTiers, teamSize, type Group, type Offer } from '../src/utils/groupBuy.ts'
 import { campaignRoute, soloProductRoute } from '../src/utils/groupBuyLink.ts'
 
 const offer = {
@@ -75,4 +75,14 @@ test('open teams outlive their original offer without inheriting a later revisio
   assert.deepEqual(campaignTeams(undefined, [team, newer]), { offer: undefined, mixed: true })
   assert.deepEqual(campaignTeams(undefined, [team]), { offer: old, mixed: false })
   assert.equal(campaignTeams({ ...current, product_id: 10 }, [newer]).mixed, true)
+})
+
+test('active SKU deal summary counts matching campaigns and reports the highest savings', () => {
+  const smaller = { ...offer, campaign_id: 10, leader_reward: '10', member_reward: '5.00', tiers: [] }
+  const bigger = { ...offer, campaign_id: 11, leader_reward: '15', member_reward: '18.50', tiers: [] }
+  assert.deepEqual(resolveActiveGroupDeal([smaller]), { count: 1, campaignId: 10, maxSaving: '10' })
+  assert.deepEqual(resolveActiveGroupDeal([smaller, bigger]), { count: 2, campaignId: 11, maxSaving: '18.50' })
+  assert.deepEqual(resolveActiveGroupDeal([offer]), { count: 1, campaignId: 5, maxSaving: '22.10' })
+  assert.deepEqual(resolveActiveGroupDeal([], offer), { count: 1, campaignId: 5, maxSaving: '10.50' })
+  assert.equal(resolveActiveGroupDeal([]), null)
 })

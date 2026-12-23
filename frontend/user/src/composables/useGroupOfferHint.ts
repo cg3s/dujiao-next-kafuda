@@ -39,7 +39,8 @@ export function useGroupOfferHint(props: {
     const active = (row: Offer) => !row.ends_at || Date.parse(row.ends_at) > now.value
     return rows.every(active) ? rows : rows.filter(active)
   })
-  const offer = computed(() => offers.value.find(row => row.sku_ids.includes(Number(props.skuId))))
+  const matchingOffers = computed(() => offers.value.filter(row => row.sku_ids.includes(Number(props.skuId))))
+  const offer = computed(() => matchingOffers.value[0])
 
   // Existing teams can accept members after the budget for starting new teams runs out.
   watch([catalog, offer, () => props.skuId], ([data, match, skuId], _, cleanup) => {
@@ -59,5 +60,5 @@ export function useGroupOfferHint(props: {
     cleanup(() => { current = false; clearTimeout(timer) })
   })
   const joinOnly = computed(() => team.value && publicSeat(team.value, now.value) ? team.value.offer : undefined)
-  return { showPlaza, offers, offer, joinOnly }
+  return { showPlaza, offers, matchingOffers, offer, joinOnly }
 }
