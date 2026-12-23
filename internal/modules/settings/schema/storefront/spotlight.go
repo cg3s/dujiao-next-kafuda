@@ -144,6 +144,11 @@ func NormalizeSpotlightConfig(raw interface{}) map[string]interface{} {
 		detailsMode = "drawer"
 	}
 
+	activitiesPosition := strings.ToLower(normalizeAuroraTextLimit(cfg["activities_position"], 20))
+	if activitiesPosition != "top" && activitiesPosition != "bottom" && activitiesPosition != "hidden" {
+		activitiesPosition = "top"
+	}
+
 	tutorialLinks := make([]interface{}, 0)
 	if rawLinks, ok := cfg["product_tutorial_links"].([]interface{}); ok {
 		for _, itemRaw := range rawLinks {
@@ -178,6 +183,7 @@ func NormalizeSpotlightConfig(raw interface{}) map[string]interface{} {
 		"hide_empty_categories":   parseSpotlightBoolDefault(cfg["hide_empty_categories"], true),
 		"rebate_dock":             parseSpotlightBoolDefault(cfg["rebate_dock"], true),
 		"details_display_mode":    detailsMode,
+		"activities_position":     activitiesPosition,
 		"product_tutorial_links":  tutorialLinks,
 		"product_tag_styles":      normalizeSpotlightTagStyles(cfg["product_tag_styles"]),
 	}

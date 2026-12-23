@@ -9,7 +9,7 @@
   >
     <div class="sp-stage-container flex flex-1 flex-col">
       <!-- Mobile Compact Single-Row Scrollable Product Capsule Bar (40px tall) -->
-      <div v-if="!catalogLoading && (mobileCapsuleItems.length > 1 || showAllProductsLink)" class="mb-2 lg:hidden">
+      <div v-if="!catalogLoading && (mobileCapsuleItems.length > 1 || showAllProductsLink)" class="order-1 mb-2 lg:hidden">
         <div
           ref="mobileRail"
           class="sp-pill-rail flex items-center gap-1 overflow-x-auto sp-scrollbar-hide"
@@ -53,15 +53,17 @@
         </div>
       </div>
 
-      <div class="sp-home-notices">
+      <div class="sp-home-notices order-2">
         <HomeRebateBar v-if="rebateBar?.position === 'above'" :feed="rebateBar" />
         <StorefrontBanner v-if="isHomeRoute" position="home_hero" default-style="slim" />
-        <HomeActivityCards v-if="isHomeRoute" :rebate-feed="rebateMode === 'activity' ? rebateFeed : null" />
         <HomeRebateBar v-if="rebateBar?.position === 'middle'" :feed="rebateBar" />
       </div>
 
+      <HomeActivityCards v-if="isHomeRoute" :rebate-feed="rebateMode === 'activity' ? rebateFeed : null" :class="activitiesPosition === 'bottom' ? 'order-5 mt-5 lg:mt-6' : 'order-3 mb-3.5 lg:mb-5'" />
+
       <div
         v-if="rebateFeed && (rebateMode === 'stage' || rebateMode === 'side')"
+        class="order-4"
         :class="{ 'sp-rebate-slot': rebateMode === 'stage', 'over-stage': rebateMode === 'stage' && activeProduct && !showStageSkeleton }"
       >
         <SpotlightRebateDock :feed="rebateFeed" :side="rebateMode === 'side'" />
@@ -70,7 +72,7 @@
       <!-- Initial Loading Skeleton (prevents silver-card / login-CTA hydration flash) -->
       <div
         v-if="showStageSkeleton"
-        class="grid grid-cols-1"
+        class="order-4 grid grid-cols-1"
         :class="isHomeRoute ? 'sp-home-showcase' : 'items-center gap-8 lg:grid-cols-[minmax(0,1fr)_430px] lg:gap-16 xl:gap-24'"
         aria-hidden="true"
       >
@@ -84,7 +86,7 @@
       <!-- Empty Store State -->
       <div
         v-else-if="!selectedSlug && !activeProduct && orderedCatalogProducts.length === 0"
-        class="sp-card mx-auto flex max-w-md flex-col items-center gap-3 px-8 py-14 text-center"
+        class="sp-card order-4 mx-auto flex max-w-md flex-col items-center gap-3 px-8 py-14 text-center"
       >
         <PackageOpen class="h-10 w-10 text-muted-foreground/60" />
         <h1 class="text-lg font-semibold text-foreground">{{ t('spotlight.home.emptyTitle') }}</h1>
@@ -94,13 +96,14 @@
       <!-- Direct /products/:slug Not Found -->
       <EmptyState
         v-else-if="!activeProduct"
+        class="order-4"
         icon="package"
         :title="t('productDetail.notFound')"
         :action-label="t('spotlight.nav.allProducts')"
         action-to="/products"
       />
 
-      <div v-else class="space-y-12">
+      <div v-else class="order-4 space-y-12">
         <div
           class="grid grid-cols-1"
           :class="isHomeRoute ? 'sp-home-showcase' : 'items-center gap-3 sm:gap-6 lg:grid-cols-[minmax(0,1fr)_430px] lg:gap-16 xl:gap-24'"
@@ -218,7 +221,7 @@
       </div>
 
       <!-- System Banner Bottom Slot (renders only when admin configures active home_bottom banners) -->
-      <StorefrontBanner v-if="isHomeRoute" position="home_bottom" default-style="slim" class="mt-6 lg:mt-10" />
+      <StorefrontBanner v-if="isHomeRoute" position="home_bottom" default-style="slim" class="order-6 mt-6 lg:mt-10" />
     </div>
 
     <!-- Progressive-Disclosure On-Demand Product Notes, Tutorial & Guides Drawer -->
@@ -346,6 +349,12 @@ const isProductDetailRoute = computed(() => route.name === 'product-detail')
 const spotlightConfig = computed<Record<string, any>>(
   () => (appStore.config?.spotlight_config as Record<string, any> | undefined) || {},
 )
+
+const activitiesPosition = computed<'top' | 'bottom' | 'hidden'>(() => {
+  const raw = String(spotlightConfig.value.activities_position || '').toLowerCase()
+  if (raw === 'bottom' || raw === 'hidden') return raw
+  return 'top'
+})
 
 const rebateMode = computed(() => spotlightRebateMode(rebateFeed.value?.settings, spotlightConfig.value.rebate_dock))
 const rebateBar = computed(() => rebateMode.value === 'inline' && rebateFeed.value?.items.length ? rebateFeed.value : null)

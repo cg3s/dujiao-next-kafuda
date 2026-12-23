@@ -57,6 +57,9 @@ func TestNormalizeSpotlightConfigDefaults(t *testing.T) {
 	if got["details_display_mode"] != "drawer" {
 		t.Fatalf("expected details_display_mode=drawer, got %v", got["details_display_mode"])
 	}
+	if got["activities_position"] != "top" {
+		t.Fatalf("expected activities_position=top, got %v", got["activities_position"])
+	}
 	if _, exists := got["buy_card_promise"]; exists {
 		t.Fatalf("expected omitted buy_card_promise to remain unset")
 	}
@@ -70,6 +73,7 @@ func TestNormalizeSpotlightConfigClampingAndSanitization(t *testing.T) {
 		"show_all_products_entry": false,
 		"hide_empty_categories":   false,
 		"details_display_mode":    "INVALID",
+		"activities_position":     "INVALID",
 		"buy_card_promise": map[string]interface{}{
 			"zh-CN": " 报价即结算价，无手续费 ",
 			"en-US": "Final price",
@@ -106,6 +110,15 @@ func TestNormalizeSpotlightConfigClampingAndSanitization(t *testing.T) {
 	}
 	if got["details_display_mode"] != "drawer" {
 		t.Fatalf("expected invalid details_display_mode to fall back to drawer, got %v", got["details_display_mode"])
+	}
+	if got["activities_position"] != "top" {
+		t.Fatalf("expected invalid activities_position to fall back to top, got %v", got["activities_position"])
+	}
+	if gotBottom := NormalizeSpotlightConfig(map[string]interface{}{"activities_position": "BOTTOM"}); gotBottom["activities_position"] != "bottom" {
+		t.Fatalf("expected activities_position=bottom, got %v", gotBottom["activities_position"])
+	}
+	if gotHidden := NormalizeSpotlightConfig(map[string]interface{}{"activities_position": "hidden"}); gotHidden["activities_position"] != "hidden" {
+		t.Fatalf("expected activities_position=hidden, got %v", gotHidden["activities_position"])
 	}
 	promise, ok := got["buy_card_promise"].(map[string]interface{})
 	if !ok || promise["zh-CN"] != "报价即结算价，无手续费" || promise["en-US"] != "Final price" || promise["zh-TW"] != "" {

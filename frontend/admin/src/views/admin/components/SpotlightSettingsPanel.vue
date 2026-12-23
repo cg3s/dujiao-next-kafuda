@@ -52,6 +52,7 @@ const state = reactive({
   show_all_products_entry: true,
   hide_empty_categories: true,
   details_display_mode: 'drawer' as 'drawer' | 'inline',
+  activities_position: 'top' as 'top' | 'bottom' | 'hidden',
   buy_card_promise: createLocalized(),
   product_tag_styles: [] as ProductTagStyle[],
   product_tutorial_links: [] as TutorialLinkItem[],
@@ -68,6 +69,9 @@ const hydrate = (raw: Record<string, unknown> | undefined) => {
   state.show_all_products_entry = cfg.show_all_products_entry !== false
   state.hide_empty_categories = cfg.hide_empty_categories !== false
   state.details_display_mode = cfg.details_display_mode === 'inline' ? 'inline' : 'drawer'
+  state.activities_position = cfg.activities_position === 'bottom' || cfg.activities_position === 'hidden'
+    ? cfg.activities_position
+    : 'top'
   state.buy_card_promise = createLocalized(cfg.buy_card_promise)
   state.product_tag_styles = Array.isArray(cfg.product_tag_styles)
     ? cfg.product_tag_styles.map((item) => ({
@@ -130,6 +134,9 @@ const buildSpotlightPayload = (): Record<string, unknown> => {
     // Retain the prior choice for stores that have not saved the new rebate settings yet.
     rebate_dock: props.modelValue.rebate_dock !== false,
     details_display_mode: state.details_display_mode === 'inline' ? 'inline' : 'drawer',
+    activities_position: state.activities_position === 'bottom' || state.activities_position === 'hidden'
+      ? state.activities_position
+      : 'top',
     product_tag_styles: state.product_tag_styles
       .filter((item) => item.tag.trim())
       .map((item) => ({
@@ -214,7 +221,7 @@ defineExpose({ buildSpotlightPayload })
       </div>
 
       <!-- Toggles & Details Display Mode -->
-      <div class="grid grid-cols-1 gap-4 border-t border-border pt-5 md:grid-cols-3">
+      <div class="grid grid-cols-1 gap-4 border-t border-border pt-5 md:grid-cols-2">
         <div class="flex items-center justify-between gap-3 rounded-lg border border-border p-3.5">
           <div>
             <Label for="sp-show-all" class="text-sm font-medium">{{ t('admin.settings.spotlight.showAllEntry') }}</Label>
@@ -243,7 +250,20 @@ defineExpose({ buildSpotlightPayload })
           </select>
         </div>
 
-        <div class="flex items-center justify-between gap-3 rounded-lg border border-border p-3.5 md:col-span-3">
+        <div class="space-y-2 rounded-lg border border-border p-3.5">
+          <Label for="sp-activities-position" class="text-sm font-medium">{{ t('admin.settings.spotlight.activitiesPosition') }}</Label>
+          <select
+            id="sp-activities-position"
+            v-model="state.activities_position"
+            class="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring"
+          >
+            <option value="top">{{ t('admin.settings.spotlight.activitiesPositionTop') }}</option>
+            <option value="bottom">{{ t('admin.settings.spotlight.activitiesPositionBottom') }}</option>
+            <option value="hidden">{{ t('admin.settings.spotlight.activitiesPositionHidden') }}</option>
+          </select>
+        </div>
+
+        <div class="flex items-center justify-between gap-3 rounded-lg border border-border p-3.5 md:col-span-2">
           <p class="text-xs leading-relaxed text-muted-foreground">{{ t('admin.settings.spotlight.rebateDockHint') }}</p>
           <a :href="adminUrl('/affiliates/rebate-bar')" target="_blank" rel="noopener noreferrer"
             class="shrink-0 text-sm font-medium text-primary hover:underline">{{ t('admin.navItems.affiliateRebateBar') }}</a>
