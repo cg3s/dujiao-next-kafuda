@@ -262,7 +262,7 @@
                 :disabled="!canPurchase"
                 :title="t('productDetail.addToCart')"
                 :aria-label="t('productDetail.addToCart')"
-                class="grid h-11 w-[76px] shrink-0 place-items-center rounded-l-xl border border-r-0 border-border bg-card text-foreground transition-colors hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-40 sm:w-[88px]"
+                class="sp-btn-primary grid h-11 w-[76px] shrink-0 place-items-center !rounded-l-xl !rounded-r-none border-r border-white/15 active:!scale-100 dark:border-black/15 sm:w-[88px]"
                 @click="emit('addToCart')"
               >
                 <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -290,7 +290,7 @@
                 :disabled="!canPurchase"
                 ref="ctaSentinelRef"
                 class="sp-btn-primary inline-flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 px-4 text-sm font-semibold"
-                :class="showAddToCart ? '!rounded-l-none !rounded-r-xl' : '!rounded-xl'"
+                :class="showAddToCart ? '!rounded-l-none !rounded-r-xl active:!scale-100' : '!rounded-xl'"
                 @click="emit('buyNow')"
               >
                 <span class="truncate">{{ canPurchase ? t('spotlight.card.buyNow') : (cannotPurchaseReason || t('products.stockStatus.outOfStock')) }}</span>
