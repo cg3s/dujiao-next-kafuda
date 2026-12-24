@@ -8,6 +8,7 @@ import {
 import { useAppStore } from '../stores/app'
 import { getLocalizedText } from '../utils/resellerSiteConfig'
 import { isSmsRoutePath, resolveSmsLink } from '../utils/smsRoute'
+import { invoiceMenuVisible, isInvoiceMenuLink } from '../utils/invoiceMenu'
 
 /**
  * 站点导航配置（后台「设置 → 导航」写入的 nav_config）。
@@ -87,6 +88,7 @@ export const useNavConfig = () => {
     const blogEnabled = computed(() => navConfig.value?.builtin?.blog !== false)
     const noticeEnabled = computed(() => navConfig.value?.builtin?.notice !== false)
     const aboutEnabled = computed(() => navConfig.value?.builtin?.about !== false)
+    const showInvoiceMenu = computed(() => invoiceMenuVisible(appStore.config?.invoice_config))
 
     /** 内置导航项（博客 / 公告 / 关于），受后台开关控制 */
     const builtinNavItems = computed<NavItem[]>(() => {
@@ -124,6 +126,7 @@ export const useNavConfig = () => {
             .filter((item) => item.label && item.path && (
                 item.type === 'link' || appStore.config?.sms_verify_enabled || !isSmsRoutePath(item.path, appStore.smsVerifyPath)
             ))
+            .filter(item => item.type === 'link' || appStore.config?.invoice_config?.show_menu_entry !== false || !isInvoiceMenuLink(item.path))
     })
 
     /** 首页 + 商品 + 内置 + 自定义，供顶栏主导航使用 */
@@ -147,6 +150,7 @@ export const useNavConfig = () => {
         blogEnabled,
         noticeEnabled,
         aboutEnabled,
+        showInvoiceMenu,
         builtinNavItems,
         customNavItems,
         primaryNavItems,

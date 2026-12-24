@@ -340,7 +340,7 @@
               <li><RouterLink to="/products" class="hover:text-white transition-colors">{{ t('nav.products') }}</RouterLink></li>
               <li><RouterLink to="/notice" class="hover:text-white transition-colors">{{ t('nav.notice') }}</RouterLink></li>
               <li v-if="smsEnabled"><RouterLink :to="appStore.smsVerifyPath" class="hover:text-white transition-colors">{{ t('aurora.nav.sms') }}</RouterLink></li>
-              <li v-if="invoiceEnabled"><RouterLink to="/invoice" class="hover:text-white transition-colors">{{ t('aurora.nav.invoice') }}</RouterLink></li>
+              <li v-if="showInvoiceMenu"><RouterLink to="/invoice" class="hover:text-white transition-colors">{{ t('aurora.nav.invoice') }}</RouterLink></li>
             </ul>
           </div>
 
@@ -437,7 +437,7 @@ const appStore = useAppStore()
 const cartStore = useCartStore()
 const userAuthStore = useUserAuthStore()
 const { theme, toggleTheme } = useTheme()
-const { primaryNavItems } = useNavConfig()
+const { primaryNavItems, showInvoiceMenu } = useNavConfig()
 const {
   currentYear,
   brandSiteName,

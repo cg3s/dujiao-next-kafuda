@@ -238,6 +238,7 @@ const form = reactive({
   spotlight_config: {} as Record<string, unknown>,
   invoice_config: {
     enabled: false,
+    show_menu_entry: true,
     surcharge_rate_percent: 10,
     special_surcharge_rate_percent: 10,
     min_amount: 0,
@@ -503,6 +504,7 @@ const fetchSettings = async () => {
 
       const inv = data.invoice_config as Record<string, unknown> | undefined
       form.invoice_config.enabled = inv?.enabled === true
+      form.invoice_config.show_menu_entry = inv?.show_menu_entry !== false
       const normalRate = clampNumber(inv?.surcharge_rate_percent, 0, 100, 10)
       form.invoice_config.surcharge_rate_percent = normalRate
       form.invoice_config.special_surcharge_rate_percent = clampNumber(inv?.special_surcharge_rate_percent, 0, 100, normalRate)
@@ -693,6 +695,7 @@ const saveSiteSettings = async (contact: typeof form.contact) => {
       spotlight_config: spotlightPanelRef.value ? spotlightPanelRef.value.buildSpotlightPayload() : form.spotlight_config,
       invoice_config: {
         enabled: form.invoice_config.enabled,
+        show_menu_entry: form.invoice_config.show_menu_entry,
         surcharge_rate_percent: clampNumber(form.invoice_config.surcharge_rate_percent, 0, 100, 10),
         special_surcharge_rate_percent: clampNumber(form.invoice_config.special_surcharge_rate_percent, 0, 100, clampNumber(form.invoice_config.surcharge_rate_percent, 0, 100, 10)),
         min_amount: clampNumber(form.invoice_config.min_amount, 0, 100000000, 0),
@@ -1090,6 +1093,13 @@ onMounted(() => {
             <div>
               <Label for="invoice-enabled" class="text-sm font-medium">{{ t('admin.settings.invoice.enabled') }}</Label>
               <p class="text-xs text-muted-foreground">{{ t('admin.settings.invoice.enabledDesc') }}</p>
+            </div>
+          </div>
+          <div class="flex flex-col gap-3 rounded-lg border border-border bg-muted/20 px-4 py-3 sm:flex-row sm:items-center">
+            <Switch id="invoice-menu-entry" v-model="form.invoice_config.show_menu_entry" />
+            <div>
+              <Label for="invoice-menu-entry" class="text-sm font-medium">{{ t('admin.settings.invoice.showMenuEntry') }}</Label>
+              <p class="text-xs text-muted-foreground">{{ t('admin.settings.invoice.showMenuEntryDesc') }}</p>
             </div>
           </div>
           <div class="grid grid-cols-1 gap-6 md:grid-cols-3">

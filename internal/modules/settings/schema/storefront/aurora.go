@@ -533,6 +533,7 @@ func ValidateStorefrontTutorialsField(value jsonmap.JSON) string {
 // InvoiceConfig 站点开票附加费与规则配置。
 type InvoiceConfig struct {
 	Enabled                     bool                   `json:"enabled"`
+	ShowMenuEntry               bool                   `json:"show_menu_entry"`
 	SurchargeRatePercent        float64                `json:"surcharge_rate_percent"`
 	SpecialSurchargeRatePercent float64                `json:"special_surcharge_rate_percent"`
 	MinAmount                   float64                `json:"min_amount"`
@@ -543,6 +544,7 @@ type InvoiceConfig struct {
 func DefaultInvoiceConfig() InvoiceConfig {
 	return InvoiceConfig{
 		Enabled:                     false,
+		ShowMenuEntry:               true,
 		SurchargeRatePercent:        10,
 		SpecialSurchargeRatePercent: 10,
 		MinAmount:                   0,
@@ -590,6 +592,10 @@ func DecodeInvoiceConfig(raw interface{}) InvoiceConfig {
 		return cfg
 	}
 	cfg.Enabled = settingsvalue.ParseBool(m["enabled"])
+	// Existing stores keep their menu; the entry preference is independent of invoicing eligibility.
+	if raw, exists := m["show_menu_entry"]; exists {
+		cfg.ShowMenuEntry = settingsvalue.ParseBool(raw)
+	}
 	if rateRaw, exists := m["surcharge_rate_percent"]; exists {
 		cfg.SurchargeRatePercent = parseClampedFloat(rateRaw, 0, 100, cfg.SurchargeRatePercent)
 	}
@@ -609,6 +615,7 @@ func NormalizeInvoiceConfig(raw interface{}) map[string]interface{} {
 	cfg := DecodeInvoiceConfig(raw)
 	return map[string]interface{}{
 		"enabled":                        cfg.Enabled,
+		"show_menu_entry":                cfg.ShowMenuEntry,
 		"surcharge_rate_percent":         cfg.SurchargeRatePercent,
 		"special_surcharge_rate_percent": cfg.SpecialSurchargeRatePercent,
 		"min_amount":                     cfg.MinAmount,

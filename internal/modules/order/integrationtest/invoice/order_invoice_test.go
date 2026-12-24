@@ -257,10 +257,11 @@ func TestOrderInvoiceSurchargeStatusAndRefundProtection(t *testing.T) {
 		t.Fatalf("expected ErrInvoiceDisabled when invoice_config disabled, got %v", err)
 	}
 
-	// 2. Enable invoice_config with 10% rate and min_amount 100.
+	// 2. Enable invoicing with the public menu hidden, 10% rate and min_amount 100.
 	if _, err := settingSvc.Update(constants.SettingKeySiteConfig, map[string]interface{}{
 		"invoice_config": map[string]interface{}{
 			"enabled":                true,
+			"show_menu_entry":        false,
 			"surcharge_rate_percent": 10,
 			"min_amount":             100,
 		},

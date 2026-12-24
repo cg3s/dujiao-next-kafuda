@@ -34,7 +34,7 @@ const { visible: showPoints, bonus: pointsBonus } = usePointsSummary(() => open.
 const tickets = useTicketStore()
 watch(open, (visible) => { if (visible) void tickets.refresh() })
 const { theme, toggleTheme } = useTheme()
-const { secondaryNavItems } = useNavConfig()
+const { secondaryNavItems, showInvoiceMenu } = useNavConfig()
 const links = computed(() => secondaryNavItems.value.filter(item => isExtraMenuLink(item.path, app.smsVerifyPath) && (!props.activityMenu || item.path.replace(/\/+$/, '') !== plazaPath)))
 const languages = ['zh-CN', 'zh-TW', 'en-US']
 const languageName = (code: string) => t('spotlight.nav.languages.' + code)
@@ -134,7 +134,7 @@ function logout() {
             <span v-if="cartCount > 0" class="sp-menu-count">{{ cartCount > 99 ? '99+' : cartCount }}</span>
             <ChevronRight />
           </RouterLink>
-          <RouterLink v-if="app.config?.invoice_config?.enabled" to="/invoice" class="sp-menu-line" @click="open = false">
+          <RouterLink v-if="showInvoiceMenu" to="/invoice" class="sp-menu-line" @click="open = false">
             <FileText />{{ t('spotlight.nav.invoice') }}<ChevronRight />
           </RouterLink>
           <RouterLink v-if="entries.menuOffers" to="/promotions" class="sp-menu-line" @click="open = false">

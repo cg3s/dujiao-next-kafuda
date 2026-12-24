@@ -41,9 +41,9 @@ vi.mock('@/components/ui/tabs', async (original) => {
 let app: App
 const host = document.createElement('div')
 const flush = () => new Promise<void>(resolve => setTimeout(resolve, 0))
-const mountSettings = async (contact: Record<string, string>, logoSettings = {}) => {
+const mountSettings = async (contact: Record<string, string>, logoSettings = {}, invoiceConfig?: Record<string, unknown>) => {
   const brand = { site_logo: '/uploads/logo.png', site_icon: '/uploads/favicon.png', ...logoSettings }
-  api.getSettings.mockImplementation(({ key }) => ({ data: { data: key === 'site_config' ? { brand, contact } : null } }))
+  api.getSettings.mockImplementation(({ key }) => ({ data: { data: key === 'site_config' ? { brand, contact, invoice_config: invoiceConfig } : null } }))
   api.getMedia.mockResolvedValue({ data: { data: { items: [{ id: 1, name: 'group.png', path: '/uploads/group.png' }] } } })
   document.body.append(host)
   app = createApp(Settings).use(createPinia())
@@ -168,4 +168,24 @@ it('starts empty for older settings and validates WeChat IDs before writing any 
   await fillWechat('x'.repeat(64))
   await click('admin.settings.actions.save')
   expect(sitePayload().contact.wechat).toBe('x'.repeat(64))
+})
+
+it('keeps the invoice menu toggle independent from the electronic invoice service', async () => {
+  await mountSettings({}, {}, { enabled: true, surcharge_rate_percent: 6, special_surcharge_rate_percent: 8, min_amount: 100 })
+  const service = host.querySelector<HTMLButtonElement>('#invoice-enabled')!
+  const menu = host.querySelector<HTMLButtonElement>('#invoice-menu-entry')!
+  expect(service.getAttribute('aria-checked')).toBe('true')
+  expect(menu.getAttribute('aria-checked')).toBe('true')
+  menu.click()
+  await nextTick()
+  await click('admin.settings.actions.save')
+  expect(sitePayload().invoice_config).toMatchObject({
+    enabled: true, show_menu_entry: false, surcharge_rate_percent: 6, special_surcharge_rate_percent: 8, min_amount: 100,
+  })
+  api.updateSettings.mockClear()
+  service.click()
+  menu.click()
+  await nextTick()
+  await click('admin.settings.actions.save')
+  expect(sitePayload().invoice_config).toMatchObject({ enabled: false, show_menu_entry: true })
 })

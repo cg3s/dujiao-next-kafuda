@@ -140,7 +140,7 @@ func TestStorefrontTutorialsNormalizationAndValidation(t *testing.T) {
 
 func TestInvoiceConfigNormalization(t *testing.T) {
 	def := DefaultInvoiceConfig()
-	if def.Enabled || def.SurchargeRatePercent != 10 || def.SpecialSurchargeRatePercent != 10 || def.MinAmount != 0 {
+	if def.Enabled || !def.ShowMenuEntry || def.SurchargeRatePercent != 10 || def.SpecialSurchargeRatePercent != 10 || def.MinAmount != 0 {
 		t.Fatalf("unexpected default invoice config: %+v", def)
 	}
 	clamped := DecodeInvoiceConfig(map[string]interface{}{
@@ -149,7 +149,7 @@ func TestInvoiceConfigNormalization(t *testing.T) {
 		"min_amount":             -20,
 		"notes":                  map[string]interface{}{"zh-CN": "开票说明"},
 	})
-	if !clamped.Enabled || clamped.SurchargeRatePercent != 100 || clamped.SpecialSurchargeRatePercent != 100 || clamped.MinAmount != 0 {
+	if !clamped.Enabled || !clamped.ShowMenuEntry || clamped.SurchargeRatePercent != 100 || clamped.SpecialSurchargeRatePercent != 100 || clamped.MinAmount != 0 {
 		t.Fatalf("unexpected clamped invoice config: %+v", clamped)
 	}
 	distinct := DecodeInvoiceConfig(map[string]interface{}{
@@ -162,5 +162,21 @@ func TestInvoiceConfigNormalization(t *testing.T) {
 	}
 	if clamped.Notes["zh-CN"] != "开票说明" {
 		t.Fatalf("expected localized note, got %+v", clamped.Notes)
+	}
+}
+
+func TestInvoiceMenuEntryIsIndependentOfInvoicing(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		for _, showMenu := range []bool{false, true} {
+			raw := map[string]interface{}{"enabled": enabled, "show_menu_entry": showMenu, "surcharge_rate_percent": 6, "special_surcharge_rate_percent": 13, "min_amount": 100}
+			cfg := DecodeInvoiceConfig(raw)
+			if cfg.Enabled != enabled || cfg.ShowMenuEntry != showMenu || cfg.SurchargeRatePercent != 6 || cfg.SpecialSurchargeRatePercent != 13 || cfg.MinAmount != 100 {
+				t.Fatalf("unexpected normalized config: %+v", cfg)
+			}
+			normalized := NormalizeInvoiceConfig(raw)
+			if normalized["show_menu_entry"] != showMenu || normalized["enabled"] != enabled {
+				t.Fatalf("menu and billing flags must round-trip independently: %#v", normalized)
+			}
+		}
 	}
 }
