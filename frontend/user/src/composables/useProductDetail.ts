@@ -536,6 +536,7 @@ export function useProductDetail(options: {
     const available = isDirectSkuAvailable(first)
     const selected = available && group === activeHostedRegion.value
     const sku = selected ? selectedSku.value : first
+    const region = getDirectSkuRegion(first)
     return {
       id: normalizeSkuId(first.id),
       label: skuButtonLabel(first),
@@ -543,6 +544,7 @@ export function useProductDetail(options: {
       available,
       selected,
       lowest: isLowestPriceSku(sku),
+      region: region !== UNKNOWN_DIRECT_SKU_REGION ? region : undefined,
     }
   }))
 

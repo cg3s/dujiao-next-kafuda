@@ -43,6 +43,7 @@ export interface HostedSkuChoice {
   available: boolean
   selected: boolean
   lowest?: boolean
+  region?: string
 }
 
 // Older checkout drafts and storefront APIs used a provider-prefixed value.

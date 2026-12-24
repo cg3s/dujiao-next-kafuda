@@ -373,4 +373,49 @@ test('HostedRechargeSkuPicker exposes configurable self-check guide across all t
   assert.match(pickerSource, /resolvedGroupTabStyle === 'segmented'/)
   assert.match(pickerSource, /resolvedGroupTabStyle === 'underline'/)
   assert.match(pickerSource, /resolvedGroupTabStyle === 'header_pill'/)
+  assert.match(sheetSource, /upgrade_current/)
+  assert.match(sheetSource, /res_upgrade_same/)
+  assert.match(sheetSource, /isRegionOptionDisabled/)
+})
+
+test('selfCheckUpgrade filters higher subscription tiers and locks selectable regions to the same region', async () => {
+  const {
+    buildCurrentSubscriptionTiers,
+    filterHigherUpgradePlans,
+    filterSelectableRegions,
+    matchesLockedRegion,
+  } = await import('../src/utils/selfCheckUpgrade.ts')
+
+  const plans = [
+    { value: 'plus', label: 'Plus' },
+    { value: 'pro_100', label: 'Pro 100' },
+    { value: 'pro_200', label: 'Pro 200' },
+    { value: 'pro_500', label: 'Pro 500' },
+  ]
+
+  const tiers = buildCurrentSubscriptionTiers(plans)
+  assert.deepEqual(tiers.map(t => t.label), ['Go', 'Plus', 'Pro 100', 'Pro 200', 'Pro 500'])
+
+  const fromGo = filterHigherUpgradePlans(plans, tiers[0]!)
+  assert.deepEqual(fromGo.map(p => p.value), ['plus', 'pro_100', 'pro_200', 'pro_500'])
+
+  const fromPlus = filterHigherUpgradePlans(plans, tiers[1]!)
+  assert.deepEqual(fromPlus.map(p => p.value), ['pro_100', 'pro_200', 'pro_500'])
+
+  const fromPro100 = filterHigherUpgradePlans(plans, tiers[2]!)
+  assert.deepEqual(fromPro100.map(p => p.value), ['pro_200', 'pro_500'])
+
+  const fromTop = filterHigherUpgradePlans(plans, tiers[4]!)
+  assert.deepEqual(fromTop, [])
+
+  const regions = [
+    { id: 1, label: '菲律宾', region: 'PH', price: '620.00 CNY', available: true, selected: false, lowest: true },
+    { id: 2, label: '智利', region: 'CL', price: '666.00 CNY', available: true, selected: false },
+    { id: 3, label: '美国', region: 'US', price: '803.00 CNY', available: true, selected: false },
+  ]
+  const locked = { key: 'CL', label: '智利' }
+  assert.equal(matchesLockedRegion(regions[0]!, locked), false)
+  assert.equal(matchesLockedRegion(regions[1]!, locked), true)
+  assert.deepEqual(filterSelectableRegions(regions, locked).map(r => r.id), [2])
+  assert.deepEqual(filterSelectableRegions(regions, { key: 'JP', label: '日本' }), [])
 })
