@@ -198,7 +198,7 @@ func NormalizeSpotlightConfig(raw interface{}) map[string]interface{} {
 	}
 
 	activitiesPosition := strings.ToLower(normalizeAuroraTextLimit(cfg["activities_position"], 20))
-	if activitiesPosition != "top" && activitiesPosition != "bottom" && activitiesPosition != "hidden" {
+	if activitiesPosition != "top" && activitiesPosition != "bottom" && activitiesPosition != "menu" && activitiesPosition != "hidden" {
 		activitiesPosition = "top"
 	}
 

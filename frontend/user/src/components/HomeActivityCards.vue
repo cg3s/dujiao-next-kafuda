@@ -39,13 +39,14 @@ import { earningRules } from '@/utils/points'
 import { rebateAmount, rebateCopy, rebateInvitation } from '@/utils/rebateBar'
 import HomeActivityCard from './HomeActivityCard.vue'
 
-const props = withDefaults(defineProps<{ rebateFeed?: RebateBarFeed | null; variant?: 'cards' | 'pills' }>(), {
+const props = withDefaults(defineProps<{ rebateFeed?: RebateBarFeed | null; variant?: 'cards' | 'pills' | 'menu' }>(), {
   variant: 'cards',
 })
 const { t, locale } = useI18n()
 const app = useAppStore()
 const auth = useUserAuthStore()
-const active = useHomeActivitiesVisible()
+const active = useHomeActivitiesVisible(props.variant === 'menu' ? 'menu' : 'home')
+const emit = defineEmits<{ navigate: [] }>()
 const sessionKey = computed(() => `${auth.token || ''}|${app.isResellerTenant ? '1' : '0'}`)
 const initialCache = readActivityCache(sessionKey.value)
 
@@ -155,17 +156,17 @@ watch([active, sessionKey], async ([enabled, key], _, cleanup) => {
 </script>
 
 <template>
-  <div v-if="active && ready && count" class="activity-row">
-    <nav :class="variant === 'pills' ? 'activity-pills' : 'activity-grid'" :data-count="count" :lang="locale" :aria-label="t('home.activities.label')">
-      <RouterLink v-if="showTeam" :to="plazaPath">
+  <div v-if="active && ready && count" class="activity-row" :class="{ 'activity-menu-row': variant === 'menu' }">
+    <nav :class="variant === 'menu' ? 'activity-menu' : variant === 'pills' ? 'activity-pills' : 'activity-grid'" :data-count="count" :lang="locale" :aria-label="t('home.activities.label')">
+      <RouterLink v-if="showTeam" :to="plazaPath" @click="emit('navigate')">
         <HomeActivityCard :variant="variant" kind="team" :title="t('groupBuy.plaza')">{{ teamHint }}</HomeActivityCard>
       </RouterLink>
-      <RouterLink v-if="chances !== null" to="/lottery">
-        <HomeActivityCard :variant="variant" kind="lottery" :title="t('lottery.navLabel')">
+      <RouterLink v-if="chances !== null" to="/lottery" @click="emit('navigate')">
+        <HomeActivityCard :variant="variant" kind="lottery" :title="t('lottery.navLabel')" :badge="chances > 0 ? (chances > 99 ? '99+' : String(chances)) : undefined">
           {{ chances > 0 ? t('lottery.ticket.remaining', { count: chances }) : lotteryHint }}
         </HomeActivityCard>
       </RouterLink>
-      <RouterLink v-if="pointsEnabled" :to="auth.isAuthenticated ? '/me/points' : '/promotions/points'">
+      <RouterLink v-if="pointsEnabled" :to="auth.isAuthenticated ? '/me/points' : '/promotions/points'" @click="emit('navigate')">
         <HomeActivityCard :variant="variant" kind="points" :title="t('points.title')">{{ pointsHint }}</HomeActivityCard>
       </RouterLink>
       <SpotlightRebateDock v-if="rebate?.feed.items.length" :feed="rebate.feed" :side="false">
@@ -180,7 +181,7 @@ watch([active, sessionKey], async ([enabled, key], _, cleanup) => {
           </HomeActivityCard>
         </template>
       </SpotlightRebateDock>
-      <RouterLink v-else-if="rebate" :to="rebate.path">
+      <RouterLink v-else-if="rebate" :to="rebate.path" @click="emit('navigate')">
         <HomeActivityCard :variant="variant" kind="rebate" :title="rebate.title">{{ rebate.share }}</HomeActivityCard>
       </RouterLink>
     </nav>
@@ -189,6 +190,14 @@ watch([active, sessionKey], async ([enabled, key], _, cleanup) => {
 
 <style scoped>
 .activity-row { container-type: inline-size; min-width: 0; }
+.activity-menu-row { container-type: normal; }
+.activity-menu { display: flex; align-items: center; gap: 2px; }
+.activity-menu > a, .activity-menu > :deep(button) { display: inline-flex; min-height: 36px; align-items: center; padding: 0 10px; border-radius: 9999px; }
+.activity-menu > a:hover, .activity-menu > a.router-link-active, .activity-menu > :deep(button:hover) { background: var(--ui-bg-soft); }
+@media (max-width: 1023px) {
+  .activity-menu { flex-direction: column; align-items: stretch; gap: 0; }
+  .activity-menu > a, .activity-menu > :deep(button) { padding: 10px 16px; border-radius: 8px; }
+}
 .activity-grid { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 14px; }
 .activity-grid > a { min-width: 0; border-radius: 16px; }
 .activity-pills { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }

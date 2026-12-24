@@ -274,7 +274,15 @@ test('each home template shares one feed across inline slots and activity cards,
     const home = read(folder + '/Home.vue')
     assert.equal(home.match(/useRebateBar\(/g)?.length, 1)
     assert.equal(home.match(/<HomeActivityCards\b/g)?.length, 1)
-    assert.match(home, /<HomeActivityCards v-if="(?:isHomeRoute|isShowcaseRoute|route\.name === 'home')"/)
+    if (folder === 'templates/spotlight') {
+      assert.match(home, /<HomeActivityCards v-if="isShowcaseRoute && activitiesPosition !== 'menu'"/)
+      const layout = read(folder + '/layout/SpotlightLayout.vue')
+      assert.equal(layout.match(/useRebateBar\(/g)?.length, 1)
+      assert.match(layout, /provide\(SPOTLIGHT_REBATE_FEED_KEY, rebateFeed\)/)
+      assert.match(home, /inject\(SPOTLIGHT_REBATE_FEED_KEY,/)
+    } else {
+      assert.match(home, /<HomeActivityCards v-if="(?:isHomeRoute|isShowcaseRoute|route\.name === 'home')"/)
+    }
     assert.match(home, /:rebate-feed="[^"]+ === 'activity' \? rebate(?:Bar|Feed) : null"/)
     assert.ok(!home.includes('GroupPlazaEntry'))
     if (folder === 'templates/spotlight') {

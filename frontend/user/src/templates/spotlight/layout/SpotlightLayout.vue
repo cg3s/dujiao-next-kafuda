@@ -24,7 +24,7 @@
         <div id="sp-rebate-anchor" class="mr-auto shrink-0 empty:hidden lg:hidden" />
 
         <!-- Center (Desktop): Persistent Guided Product + Explore Pill -->
-        <div class="hidden min-w-0 flex-1 justify-center px-2 lg:flex">
+        <div class="hidden min-w-0 flex-1 px-2 lg:flex" :class="{ 'gap-2 overflow-x-auto sp-scrollbar-hide justify-start': activityMenu, 'justify-center': !activityMenu }">
           <nav
             v-if="headerProductItems.length > 0"
             class="sp-pill-rail inline-flex max-w-full items-center gap-1 overflow-x-auto sp-scrollbar-hide"
@@ -99,6 +99,7 @@
               {{ t('spotlight.nav.allProducts') }}
             </RouterLink>
           </nav>
+          <HomeActivityCards v-if="activityMenu && desktop" variant="menu" :rebate-feed="menuRebateFeed" class="shrink-0" />
         </div>
 
         <div class="ml-auto flex shrink-0 items-center gap-1.5">
@@ -144,6 +145,8 @@
           <SpotlightMenuDrawer
             v-model:open="menuOpen"
             :entries="entries"
+            :activity-menu="activityMenu"
+            :rebate-feed="menuRebateFeed"
             :cart-count="cartCount"
             :chat-available="chatAvailable"
             @update:open="exploreOpen = false"
@@ -236,6 +239,8 @@ import { useUserAuthStore } from '../../../stores/userAuth'
 import { useLocalized } from '../../../composables/useProduct'
 import WeChatContact from '@/components/WeChatContact.vue'
 import { useFooterConfig } from '../../../composables/useFooterConfig'
+import HomeActivityCards from '../../../components/HomeActivityCards.vue'
+import { useRebateBar } from '../../../composables/useRebateBar'
 import { useHomeActivitiesVisible } from '../../../composables/useHomeActivitiesVisible'
 import { provideLotteryEntry } from '../../../composables/useLotteryEntry'
 import { lotteryAPI } from '../../../api/lottery'
@@ -255,6 +260,7 @@ import {
 } from '../utils/spotlightCatalog'
 import {
   SPOTLIGHT_HEADER_SHOWCASE_KEY,
+  SPOTLIGHT_REBATE_FEED_KEY,
   type SpotlightHeaderShowcaseState,
 } from '../utils/spotlightContext'
 import {
@@ -285,6 +291,10 @@ const {
 const desktop = useMediaQuery('(min-width: 1024px)')
 const menuOpen = ref(false)
 const homeActivities = useHomeActivitiesVisible()
+const activityMenu = useHomeActivitiesVisible('menu')
+const rebateFeed = useRebateBar({ spotlight: true })
+provide(SPOTLIGHT_REBATE_FEED_KEY, rebateFeed)
+const menuRebateFeed = computed(() => route.name === 'home' && rebateFeed.value?.settings.spotlight?.mode === 'activity' ? rebateFeed.value : null)
 const lotteryChances = provideLotteryEntry(() => userAuthStore.token, lotteryAPI.getEntry)
 const { chatAvailable, openChat } = useSpotlightChat(menuOpen)
 const showGlobalBanner = computed(() => route.name !== 'product-detail' && isStorefrontGlobalBannerRoute(route.name, route.path))
@@ -406,6 +416,7 @@ const entries = computed(() => spotlightMenuEntries({
   desktop: desktop.value,
   hasOffers: hasOffers.value,
   hasHomeActivities: homeActivities.value,
+  activityMenu: activityMenu.value,
   lotteryChances: lotteryChances.value,
   cartCount: cartCount.value,
   hasCartableProducts: hasCartableProducts.value,

@@ -2,13 +2,18 @@
 import { ChevronRight, CircleStar, Gift, UsersRound, Wallet } from 'lucide-vue-next'
 
 const icons = { team: UsersRound, lottery: Gift, points: CircleStar, rebate: Wallet }
-withDefaults(defineProps<{ kind: keyof typeof icons; title: string; variant?: 'cards' | 'pills' }>(), {
+withDefaults(defineProps<{ kind: keyof typeof icons; title: string; badge?: string; variant?: 'cards' | 'pills' | 'menu' }>(), {
   variant: 'cards',
 })
 </script>
 
 <template>
-  <span v-if="variant === 'pills'" class="activity-pill" :data-kind="kind">
+  <span v-if="variant === 'menu'" class="activity-menu-label" :data-kind="kind">
+    <component :is="icons[kind]" aria-hidden="true" :stroke-width="1.8" />
+    <span>{{ title }}</span>
+    <span v-if="badge" class="activity-menu-badge">{{ badge }}</span>
+  </span>
+  <span v-else-if="variant === 'pills'" class="activity-pill" :data-kind="kind">
     <span class="activity-dot" aria-hidden="true" />
     <strong class="activity-pill-title" :title="title">{{ title }}</strong>
     <span class="activity-pill-note"><slot /></span>
@@ -31,14 +36,22 @@ withDefaults(defineProps<{ kind: keyof typeof icons; title: string; variant?: 'c
   color: var(--ui-text-primary);
   transition: border-color .18s, box-shadow .18s, transform .18s;
 }
+.activity-menu-label[data-kind="team"],
 .activity-pill[data-kind="team"],
 .activity-surface[data-kind="team"] { --tint: #5b49ed; --light: #968aff; }
+.activity-menu-label[data-kind="lottery"],
 .activity-pill[data-kind="lottery"],
 .activity-surface[data-kind="lottery"] { --tint: #ed690c; --light: #ffb449; }
+.activity-menu-label[data-kind="points"],
 .activity-pill[data-kind="points"],
 .activity-surface[data-kind="points"] { --tint: #0ea5e9; --light: #71baff; }
+.activity-menu-label[data-kind="rebate"],
 .activity-pill[data-kind="rebate"],
 .activity-surface[data-kind="rebate"] { --tint: #079669; --light: #65ce9a; }
+
+.activity-menu-label { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 13px; font-weight: 500; }
+.activity-menu-badge { border-radius: 9999px; background: var(--tint); color: white; padding: 0 5px; font-size: 10px; font-weight: 600; }
+.activity-menu-label > svg { width: 16px; height: 16px; flex-shrink: 0; color: var(--tint); }
 
 .activity-pill {
   display: inline-flex;

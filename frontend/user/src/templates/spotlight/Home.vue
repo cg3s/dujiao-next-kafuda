@@ -59,7 +59,7 @@
         <HomeRebateBar v-if="rebateBar?.position === 'middle'" :feed="rebateBar" />
       </div>
 
-      <HomeActivityCards v-if="isShowcaseRoute" variant="pills" :rebate-feed="rebateMode === 'activity' ? rebateFeed : null" :class="activitiesPosition === 'bottom' ? 'order-5 mt-5 lg:mt-6' : 'order-3 mb-3.5 lg:mb-5'" />
+      <HomeActivityCards v-if="isShowcaseRoute && activitiesPosition !== 'menu'" variant="pills" :rebate-feed="rebateMode === 'activity' ? rebateFeed : null" :class="activitiesPosition === 'bottom' ? 'order-5 mt-5 lg:mt-6' : 'order-3 mb-3.5 lg:mb-5'" />
 
       <div
         v-if="rebateFeed && (rebateMode === 'stage' || rebateMode === 'side')"
@@ -395,6 +395,7 @@ import {
 } from './utils/spotlightCatalog'
 import {
   SPOTLIGHT_HEADER_SHOWCASE_KEY,
+  SPOTLIGHT_REBATE_FEED_KEY,
   type SpotlightHeaderSwitcherItem,
 } from './utils/spotlightContext'
 import {
@@ -427,7 +428,7 @@ const isCatalogRoute = computed(() =>
   route.name === 'products' || route.name === 'category-products',
 )
 const isHomeRoute = computed(() => route.name === 'home')
-const rebateFeed = useRebateBar({ spotlight: true })
+const rebateFeed = inject(SPOTLIGHT_REBATE_FEED_KEY, () => useRebateBar({ spotlight: true }), true)
 const isProductDetailRoute = computed(() => route.name === 'product-detail')
 const isShowcaseRoute = computed(() => isHomeRoute.value || isProductDetailRoute.value)
 
@@ -435,9 +436,9 @@ const spotlightConfig = computed<Record<string, any>>(
   () => (appStore.config?.spotlight_config as Record<string, any> | undefined) || {},
 )
 
-const activitiesPosition = computed<'top' | 'bottom' | 'hidden'>(() => {
+const activitiesPosition = computed<'top' | 'bottom' | 'menu' | 'hidden'>(() => {
   const raw = String(spotlightConfig.value.activities_position || '').toLowerCase()
-  if (raw === 'bottom' || raw === 'hidden') return raw
+  if (raw === 'bottom' || raw === 'menu' || raw === 'hidden') return raw
   return 'top'
 })
 

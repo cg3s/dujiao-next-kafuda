@@ -4,6 +4,7 @@ interface MenuContext {
   desktop: boolean
   hasOffers: boolean
   hasHomeActivities?: boolean
+  activityMenu?: boolean
   lotteryChances?: number | null
   cartCount: number
   hasCartableProducts: boolean
@@ -13,14 +14,15 @@ interface MenuContext {
 
 export function spotlightMenuEntries(ctx: MenuContext) {
   const chances = ctx.lotteryChances ?? 0
-  const menuLottery = !ctx.desktop && ctx.lotteryChances != null
+  const mobileLottery = !ctx.desktop && ctx.lotteryChances != null
+  const menuLottery = mobileLottery && !ctx.activityMenu
   return {
     desktop: ctx.desktop,
     headerCart: ctx.desktop && ctx.cartCount > 0,
     headerOffers: ctx.desktop && ctx.hasOffers,
-    headerLottery: ctx.desktop && !ctx.hasHomeActivities && ctx.lotteryChances != null,
+    headerLottery: ctx.desktop && !ctx.hasHomeActivities && !ctx.activityMenu && ctx.lotteryChances != null,
     menuLottery,
-    menuDraws: menuLottery && Number.isSafeInteger(chances) && chances > 0 ? chances : 0,
+    menuDraws: mobileLottery && Number.isSafeInteger(chances) && chances > 0 ? chances : 0,
     lotteryBadge: chances > 99 ? '99+' : chances > 0 ? String(chances) : '',
     menuCart: !ctx.desktop && (ctx.cartCount > 0 || ctx.hasCartableProducts),
     menuOffers: !ctx.desktop && ctx.hasOffers,

@@ -166,6 +166,9 @@ func TestNormalizeSpotlightConfigClampingAndSanitization(t *testing.T) {
 	if gotBottom := NormalizeSpotlightConfig(map[string]interface{}{"activities_position": "BOTTOM"}); gotBottom["activities_position"] != "bottom" {
 		t.Fatalf("expected activities_position=bottom, got %v", gotBottom["activities_position"])
 	}
+	if gotMenu := NormalizeSpotlightConfig(map[string]interface{}{"activities_position": "MENU"}); gotMenu["activities_position"] != "menu" {
+		t.Fatalf("expected activities_position=menu, got %v", gotMenu["activities_position"])
+	}
 	if gotHidden := NormalizeSpotlightConfig(map[string]interface{}{"activities_position": "hidden"}); gotHidden["activities_position"] != "hidden" {
 		t.Fatalf("expected activities_position=hidden, got %v", gotHidden["activities_position"])
 	}

@@ -8,6 +8,9 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useNavConfig } from '../../../composables/useNavConfig'
 import { usePointsSummary } from '@/composables/usePointsSummary'
+import type { RebateBarFeed } from '@/composables/useRebateBar'
+import HomeActivityCards from '@/components/HomeActivityCards.vue'
+import { plazaPath } from '@/utils/groupBuyLink'
 import { useAppStore } from '../../../stores/app'
 import { useUserAuthStore } from '../../../stores/userAuth'
 import { useTicketStore } from '../../../stores/ticket'
@@ -17,6 +20,8 @@ import { isExtraMenuLink, spotlightMenuName, type spotlightMenuEntries } from '.
 
 const props = defineProps<{
   entries: ReturnType<typeof spotlightMenuEntries>
+  activityMenu: boolean
+  rebateFeed: RebateBarFeed | null
   cartCount: number
   chatAvailable: boolean
 }>()
@@ -25,12 +30,12 @@ const emit = defineEmits<{ chat: [] }>()
 const { t } = useI18n()
 const app = useAppStore()
 const auth = useUserAuthStore()
-const { visible: showPoints, bonus: pointsBonus } = usePointsSummary(() => open.value)
+const { visible: showPoints, bonus: pointsBonus } = usePointsSummary(() => open.value && !props.activityMenu)
 const tickets = useTicketStore()
 watch(open, (visible) => { if (visible) void tickets.refresh() })
 const { theme, toggleTheme } = useTheme()
 const { secondaryNavItems } = useNavConfig()
-const links = computed(() => secondaryNavItems.value.filter(item => isExtraMenuLink(item.path, app.smsVerifyPath)))
+const links = computed(() => secondaryNavItems.value.filter(item => isExtraMenuLink(item.path, app.smsVerifyPath) && (!props.activityMenu || item.path.replace(/\/+$/, '') !== plazaPath)))
 const languages = ['zh-CN', 'zh-TW', 'en-US']
 const languageName = (code: string) => t('spotlight.nav.languages.' + code)
 const accountName = computed(() => auth.isAuthenticated
@@ -118,6 +123,8 @@ function logout() {
           </span>
         </RouterLink>
 
+        <HomeActivityCards v-if="activityMenu && !entries.desktop" variant="menu" :rebate-feed="rebateFeed" @navigate="open = false" />
+
         <nav :aria-label="t('spotlight.nav.groupServices')">
           <RouterLink v-if="entries.menuProducts" to="/products" class="sp-menu-line" @click="open = false">
             <LayoutGrid />{{ t('spotlight.nav.allProducts') }}<ChevronRight />
@@ -135,7 +142,7 @@ function logout() {
             <span class="sp-menu-live">{{ t('spotlight.nav.ongoing') }}</span>
             <ChevronRight />
           </RouterLink>
-          <RouterLink v-if="showPoints" :to="auth.isAuthenticated ? '/me/points' : '/promotions/points'" class="sp-menu-line" @click="open = false">
+          <RouterLink v-if="showPoints && !activityMenu" :to="auth.isAuthenticated ? '/me/points' : '/promotions/points'" class="sp-menu-line" @click="open = false">
             <Zap />{{ t('points.title') }}
             <span v-if="!auth.isAuthenticated && pointsBonus" class="sp-menu-live">{{ t('points.menuBonus', { n: pointsBonus }) }}</span>
             <ChevronRight />

@@ -87,3 +87,22 @@ it('inserts the 3 trust presets and submits separate icon and text colors', asyn
     app.unmount()
   }
 })
+
+it('shows and round-trips the main-menu activity placement without changing the other positions', async () => {
+  const app = createApp(SpotlightSettingsPanel, { currentLang: 'zh-CN', modelValue: { activities_position: 'menu' } })
+  const el = document.createElement('div')
+  const panel = app.mount(el) as unknown as InstanceType<typeof SpotlightSettingsPanel>
+  try {
+    const field = el.querySelector<HTMLSelectElement>('#sp-activities-position')!
+    expect(Array.from(field.options).map(option => option.value)).toEqual(['top', 'bottom', 'menu', 'hidden'])
+    expect(field.value).toBe('menu')
+    for (const position of ['top', 'bottom', 'hidden', 'menu']) {
+      field.value = position
+      field.dispatchEvent(new Event('change', { bubbles: true }))
+      await nextTick()
+      expect(panel.buildSpotlightPayload().activities_position).toBe(position)
+    }
+  } finally {
+    app.unmount()
+  }
+})

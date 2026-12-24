@@ -73,6 +73,15 @@ test('home activity cards replace only the desktop lottery link, even with zero 
   }
 })
 
+test('main menu activities suppress duplicate lottery entries but retain mobile draw hints', () => {
+  for (const desktop of [true, false]) {
+    const entries = spotlightMenuEntries({ ...defaults, desktop, activityMenu: true, lotteryChances: 3 })
+    assert.equal(entries.headerLottery, false)
+    assert.equal(entries.menuLottery, false)
+    assert.equal(entries.menuDraws, desktop ? 0 : 3)
+  }
+})
+
 test('the mobile ticket uses the full chance count and only prompts for usable draws', () => {
   const mobile = { ...defaults, desktop: false, hasOffers: false }
   assert.equal(spotlightMenuEntries(mobile).menuLottery, false)

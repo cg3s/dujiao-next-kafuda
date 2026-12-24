@@ -166,7 +166,7 @@ const state = reactive({
   show_all_products_entry: true,
   hide_empty_categories: true,
   details_display_mode: 'drawer' as 'drawer' | 'inline',
-  activities_position: 'top' as 'top' | 'bottom' | 'hidden',
+  activities_position: 'top' as 'top' | 'bottom' | 'menu' | 'hidden',
   buy_card_promise: createLocalized(),
   product_tag_styles: [] as ProductTagStyle[],
   product_tutorial_links: [] as TutorialLinkItem[],
@@ -183,7 +183,7 @@ const hydrate = (raw: Record<string, unknown> | undefined) => {
   state.show_all_products_entry = cfg.show_all_products_entry !== false
   state.hide_empty_categories = cfg.hide_empty_categories !== false
   state.details_display_mode = cfg.details_display_mode === 'inline' ? 'inline' : 'drawer'
-  state.activities_position = cfg.activities_position === 'bottom' || cfg.activities_position === 'hidden'
+  state.activities_position = cfg.activities_position === 'bottom' || cfg.activities_position === 'menu' || cfg.activities_position === 'hidden'
     ? cfg.activities_position
     : 'top'
   state.buy_card_promise = createLocalized(cfg.buy_card_promise)
@@ -276,7 +276,7 @@ const buildSpotlightPayload = (): Record<string, unknown> => {
     // Retain the prior choice for stores that have not saved the new rebate settings yet.
     rebate_dock: props.modelValue.rebate_dock !== false,
     details_display_mode: state.details_display_mode === 'inline' ? 'inline' : 'drawer',
-    activities_position: state.activities_position === 'bottom' || state.activities_position === 'hidden'
+    activities_position: state.activities_position === 'bottom' || state.activities_position === 'menu' || state.activities_position === 'hidden'
       ? state.activities_position
       : 'top',
     product_tag_styles: state.product_tag_styles
@@ -409,6 +409,7 @@ defineExpose({ buildSpotlightPayload })
           >
             <option value="top">{{ t('admin.settings.spotlight.activitiesPositionTop') }}</option>
             <option value="bottom">{{ t('admin.settings.spotlight.activitiesPositionBottom') }}</option>
+            <option value="menu">{{ t('admin.settings.spotlight.activitiesPositionMenu') }}</option>
             <option value="hidden">{{ t('admin.settings.spotlight.activitiesPositionHidden') }}</option>
           </select>
         </div>

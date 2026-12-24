@@ -66,6 +66,21 @@ test('storefront purchase flows use the correct product selection and browser se
   const { useCartStore, cartIdentity, cartCheckoutItems } = await vite.ssrLoadModule('/src/stores/cart.ts')
   const { default: i18n } = await vite.ssrLoadModule('/src/i18n/index.ts')
 
+  await t.test('Spotlight stage renders fulfillment steps above trust tags', async () => {
+    const { default: SpotlightStage } = await vite.ssrLoadModule('/src/templates/spotlight/components/SpotlightStage.vue')
+    const { resolveSpotlightProductAccent } = await vite.ssrLoadModule('/src/templates/spotlight/utils/spotlightShowcase.ts')
+    const props = {
+      stageKey: 'fixture', productTitle: 'Example', specTitle: 'Plus', priceLabel: '¥100',
+      accent: resolveSpotlightProductAccent('fixture'), totalSlides: 1, showFulfillmentSteps: true,
+      tags: [{ name: 'fixture', label: 'Fixture trust tag', style: 'feature_solid' }],
+    }
+    const html = await renderToString(createSSRApp(SpotlightStage, props).use(i18n))
+    const firstStep = html.indexOf(i18n.global.t('spotlight.stage.stepPay'))
+    const lastStep = html.indexOf(i18n.global.t('spotlight.stage.stepActivate'))
+    const tag = html.indexOf('Fixture trust tag')
+    assert.ok(firstStep >= 0 && lastStep > firstStep && tag > lastStep)
+  })
+
   await t.test('team rules explain each existing-account policy and preserve custom campaign terms', async () => {
     const { default: GroupRules } = await vite.ssrLoadModule('/src/components/groupBuy/GroupRules.vue')
     const policies = [
