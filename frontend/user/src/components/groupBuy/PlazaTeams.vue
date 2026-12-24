@@ -61,8 +61,11 @@ const focused = computed(() => props.detail && !props.more && props.teams.length
               {{ getLocalizedText(team.offer.names) || team.offer.name }}
             </RouterLink>
             <strong :class="focused ? 'text-lg sm:text-xl' : 'text-sm'">
-              {{ t((team.offer.tiers?.length ?? 0) > 1 ? 'groupBuy.seatsLeft' : 'groupBuy.left', { count: team.size - team.count }) }}
+              {{ t('groupBuy.seatsLeft', { count: team.size - team.count }) }}
             </strong>
+            <span v-if="team.paid_count != null && team.delivered_count != null" class="ml-2 text-xs text-muted-foreground">
+              {{ t('groupBuy.verifiedProgress', { paid: team.paid_count, delivered: team.delivered_count }) }}
+            </span>
             <span v-if="team.previous_rules" class="ml-2 inline-block rounded-lg bg-secondary px-2 py-1 text-xs">
               {{ t('groupBuy.previousRules') }}
             </span>

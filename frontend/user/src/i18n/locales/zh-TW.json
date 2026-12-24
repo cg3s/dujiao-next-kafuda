@@ -185,7 +185,8 @@
     "member": "團員",
     "terms": "各自下單付款，每筆訂單獨立交付。全部交付後進入 {hours} 小時確認期，核實符合條件後獎勵回饋至商城餘額，可用於購買本站所有商品。",
     "tierNote": "獎勵按最終有效人數計算。退款可能降低級距，團長失去資格時需複核。",
-    "progress": "{count} / {size} 人",
+    "progress": "已佔位 {count} / {size} 人",
+    "verifiedProgress": "已付款 {paid} 人 · 已交付 {delivered} 人",
     "refresh": "重新整理",
     "credited": "已入帳餘額",
     "reward": "我的預計獎勵",
@@ -261,6 +262,7 @@
       "confirming": "已成團，獎勵待確認",
       "review": "獎勵核對中",
       "rewarded": "已存入商城錢包",
+      "review_closed": "獎勵複核已結案",
       "expired": "已到期",
       "void": "未成團"
     }

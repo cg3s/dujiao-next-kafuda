@@ -110,10 +110,10 @@ export interface AuditEvent {
   created_at: string
 }
 
-export const stages = ['open', 'reserved', 'payment_verifying', 'awaiting_delivery', 'confirming', 'review', 'rewarded', 'expired', 'void'] as const
+export const stages = ['open', 'reserved', 'payment_verifying', 'awaiting_delivery', 'confirming', 'review', 'rewarded', 'review_closed', 'expired', 'void'] as const
 export const reviewReasons = [
   'MANUAL_REVIEW', 'ORDER_MISMATCH', 'MEMBER_MISMATCH', 'ACCOUNT_REVIEW', 'PAYMENT_VERIFYING',
-  'PAYMENT_MISMATCH', 'FIRST_ORDER_REVIEW', 'LEADER_REFUND', 'DELIVERY_MISMATCH', 'DUPLICATE_ACCOUNT',
+  'PAYMENT_MISMATCH', 'FIRST_ORDER_REVIEW', 'LEADER_REFUND', 'DELIVERY_MISMATCH', 'DELIVERY_TIMEOUT', 'DUPLICATE_ACCOUNT',
   'WALLET_UNAVAILABLE', 'WALLET_MISMATCH', 'BUDGET_MISMATCH', 'MARGIN_LOW', 'POST_REWARD_DIFFERENCE',
 ] as const
 export interface Group {

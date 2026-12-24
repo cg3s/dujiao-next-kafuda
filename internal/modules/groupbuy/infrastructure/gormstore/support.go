@@ -298,7 +298,7 @@ func (s *Store) support(db *gorm.DB, c app.Command) (app.Result, error) {
 		return fail(d.ErrUnavailable)
 	}
 	if c.Op != "details" {
-		if c.Form.Reason == "" || g.Status == "expired" || g.Status == "void" {
+		if c.Form.Reason == "" || g.Status == "expired" || g.Status == "void" || g.Status == "review_closed" {
 			return fail(d.ErrInvalid)
 		}
 		switch c.Op {
@@ -306,7 +306,11 @@ func (s *Store) support(db *gorm.DB, c app.Command) (app.Result, error) {
 			if g.CaseBy != 0 {
 				return fail(d.ErrConflict)
 			}
-			r := db.Model(&d.Group{}).Where("id=? AND version=? AND case_by=0", g.ID, g.Version).Updates(map[string]any{"case_by": c.Admin, "status": "review", "version": g.Version + 1, "public": false, "reason": "MANUAL_REVIEW"})
+			reason := g.Reason
+			if reason == "" {
+				reason = "MANUAL_REVIEW"
+			}
+			r := db.Model(&d.Group{}).Where("id=? AND version=? AND case_by=0", g.ID, g.Version).Updates(map[string]any{"case_by": c.Admin, "status": "review", "version": g.Version + 1, "public": false, "reason": reason})
 			if r.Error != nil || r.RowsAffected != 1 {
 				return fail(d.ErrConflict)
 			}
@@ -315,8 +319,40 @@ func (s *Store) support(db *gorm.DB, c app.Command) (app.Result, error) {
 				return fail(d.ErrEligibility)
 			}
 			if c.Op == "resolve.case" {
-				if g.CaseBy == 0 || g.CaseBy == c.Admin || g.Status != "review" || (c.Form.Action != "resume" && c.Form.Action != "void") || g.Spent != 0 && c.Form.Action == "void" {
+				if g.CaseBy == 0 || g.CaseBy == c.Admin || g.Status != "review" || (c.Form.Action != "resume" && c.Form.Action != "void" && c.Form.Action != "close_loss" && c.Form.Action != "close_unpaid") || g.Spent != 0 && c.Form.Action == "void" {
 					return fail(d.ErrConflict)
+				}
+				if c.Form.Action == "close_unpaid" && (g.Spent != 0 || g.Reason != "PAYMENT_VERIFYING" || g.Rules.Mode == d.Platform) {
+					return fail(d.ErrConflict)
+				}
+				// Settlement and the payment path lock orders before the group.
+				// Maintain that order even for an administrator's decision.
+				var orders []struct{ ID uint }
+				if e := lock(db).Table("orders").Select("id").Where("id IN (?)", db.Model(&d.Member{}).Select("order_id").Where("group_id=? AND status<>?", g.ID, "released")).Order("id").Find(&orders).Error; e != nil {
+					return fail(e)
+				}
+				var current d.Group
+				if e := lock(db).Where("id=?", g.ID).Take(&current).Error; e != nil || current.Version != g.Version {
+					return fail(d.ErrConflict)
+				}
+				if c.Form.Action == "close_loss" {
+					// A second finance operator may acknowledge a post-payout
+					// loss, without changing spent or debiting any customer.
+					if g.Spent <= 0 || g.Reserved != 0 || g.Reason != "POST_REWARD_DIFFERENCE" {
+						return fail(d.ErrConflict)
+					}
+					if err := budgetOK(db, g.CampaignID); err != nil {
+						return fail(err)
+					}
+					g.CaseBy = 0
+					if err := saveGroup(db, &g, "review_closed", "POST_REWARD_DIFFERENCE", c.Now); err != nil {
+						return fail(err)
+					}
+					if err := event(db, g, c.Admin, "resolve.case.close_loss", c.Form.Reason); err != nil {
+						return fail(err)
+					}
+					m, err := summary(db, g, c.Finance, true)
+					return app.Result{Body: m}, err
 				}
 				r := db.Model(&d.Group{}).Where("id=? AND version=?", g.ID, g.Version).Updates(map[string]any{"case_by": 0, "status": "reserved", "version": g.Version + 1})
 				if r.Error != nil || r.RowsAffected != 1 {
@@ -325,8 +361,19 @@ func (s *Store) support(db *gorm.DB, c app.Command) (app.Result, error) {
 			} else if g.CaseBy != 0 || g.Status == "review" {
 				return fail(d.ErrConflict)
 			}
-			if e := s.check(db, g.ID, c.Now, c.Op == "resolve.case" && c.Form.Action == "void"); e != nil {
+			closeUnpaid := c.Op == "resolve.case" && c.Form.Action == "close_unpaid"
+			forceVoid := c.Op == "resolve.case" && (c.Form.Action == "void" || closeUnpaid)
+			if e := s.check(db, g.ID, c.Now, forceVoid, closeUnpaid); e != nil {
 				return fail(e)
+			}
+			if forceVoid {
+				var result d.Group
+				if e := db.Where("id=?", g.ID).Take(&result).Error; e != nil {
+					return fail(e)
+				}
+				if result.Status != "void" && result.Status != "expired" {
+					return fail(d.ErrReview)
+				}
 			}
 		default:
 			return fail(d.ErrInvalid)

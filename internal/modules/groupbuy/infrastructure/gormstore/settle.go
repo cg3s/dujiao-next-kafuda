@@ -11,12 +11,12 @@ import (
 
 func (s *Store) Tick(now time.Time) error {
 	var ids []string
-	if e := s.DB.Model(&d.Group{}).Where("status NOT IN ? AND next_check<=?", []string{"expired", "void"}, now.UTC()).Order("next_check,id").Limit(80).Pluck("id", &ids).Error; e != nil {
+	if e := s.DB.Model(&d.Group{}).Where("status NOT IN ? AND next_check<=?", []string{"expired", "void", "review_closed"}, now.UTC()).Order("next_check,id").Limit(80).Pluck("id", &ids).Error; e != nil {
 		return e
 	}
 	var failure error
 	for _, id := range ids {
-		err := s.DB.Transaction(func(tx *gorm.DB) error { return s.check(tx, id, now.UTC(), false) })
+		err := s.DB.Transaction(func(tx *gorm.DB) error { return s.check(tx, id, now.UTC(), false, false) })
 		if err != nil {
 			failure = err
 			// A failed credit rolled back both members. Retry later with the same references.
@@ -26,12 +26,12 @@ func (s *Store) Tick(now time.Time) error {
 	return errors.Join(failure, s.DeliverNotices(now.UTC()))
 }
 
-func (s *Store) check(tx *gorm.DB, id string, now time.Time, forceVoid bool) error {
+func (s *Store) check(tx *gorm.DB, id string, now time.Time, forceVoid, closeUnpaid bool) error {
 	var before, g d.Group
 	if e := tx.Where("id=?", id).Take(&before).Error; e != nil {
 		return e
 	}
-	if before.Status == "void" || before.Status == "expired" {
+	if before.Status == "void" || before.Status == "expired" || before.Status == "review_closed" {
 		return nil
 	}
 	var members []d.Member
@@ -59,6 +59,9 @@ func (s *Store) check(tx *gorm.DB, id string, now time.Time, forceVoid bool) err
 	}
 	review := func(reason string) error { return saveGroup(tx, &g, "review", reason, now) }
 	if g.CaseBy != 0 {
+		if g.Reason != "" {
+			return review(g.Reason)
+		}
 		return review("MANUAL_REVIEW")
 	}
 	if len(members) == 0 || len(members) != g.Count {
@@ -84,15 +87,24 @@ func (s *Store) check(tx *gorm.DB, id string, now time.Time, forceVoid bool) err
 			if v.refund || v.hold || v.PaidAt == nil || v.commission > 0 && m.Role == "member" || !walletMatches(tx, m) {
 				return review("POST_REWARD_DIFFERENCE")
 			}
+			if m.Role == "member" && !m.RepeatBuyer {
+				if err := first(tx, m.UserID, m.OrderID); err != nil {
+					if errors.Is(err, d.ErrEligibility) || errors.Is(err, d.ErrReview) {
+						return review("POST_REWARD_DIFFERENCE")
+					}
+					return err
+				}
+			}
 		}
 		return saveGroup(tx, &g, "rewarded", "", now)
 	}
-	if g.Status == "review" && !forceVoid {
+	if g.Status == "review" && !forceVoid && g.Reason != "PAYMENT_VERIFYING" {
 		return review(g.Reason)
 	}
 	var latest time.Time
 	pending, dispatched, waiting, disqualified := false, false, false, false
 	var good []d.Member
+	confirmedUnpaid := false
 	for _, m := range members {
 		v := checks[m.ID]
 		if v.hold && !v.refund || v.child != m.ChildID || v.ProductID != g.Rules.ProductID || !slices.Contains(g.Rules.SKUs, v.SKU) || fen(v.TotalAmount) != m.Amount {
@@ -105,7 +117,18 @@ func (s *Store) check(tx *gorm.DB, id string, now time.Time, forceVoid bool) err
 			if m.Role == "leader" {
 				return review("ORDER_MISMATCH")
 			}
-			if v.Status == "canceled" && (m.DispatchedAt == nil || g.Rules.Mode == d.Platform && v.q.Stage == "closed" && v.q.UpstreamPaidAt == nil && !v.q.RefundHold) {
+			closed := m.DispatchedAt == nil || g.Rules.Mode == d.Platform && v.q.Stage == "closed" && v.q.UpstreamPaidAt == nil && !v.q.RefundHold
+			if v.unpaidCanceled && !v.refund && m.DispatchedAt != nil && g.Rules.Mode != d.Platform {
+				var err error
+				closed, err = merchantPaymentClosed(tx, m.OrderID, m.PaymentID, closeUnpaid)
+				if err != nil {
+					return err
+				}
+				if closeUnpaid && closed {
+					confirmedUnpaid = true
+				}
+			}
+			if v.unpaidCanceled && !v.refund && closed {
 				m.Status, m.Commission = "released", "void"
 				if e := tx.Save(&m).Error; e != nil {
 					return e
@@ -116,6 +139,9 @@ func (s *Store) check(tx *gorm.DB, id string, now time.Time, forceVoid bool) err
 			pending = true
 			dispatched = dispatched || m.DispatchedAt != nil
 			if now.After(g.ExpiresAt.Add(24 * time.Hour)) {
+				if forceVoid {
+					return d.ErrReview
+				}
 				return review("PAYMENT_VERIFYING")
 			}
 			continue
@@ -129,6 +155,9 @@ func (s *Store) check(tx *gorm.DB, id string, now time.Time, forceVoid bool) err
 					return review("PAYMENT_VERIFYING")
 				}
 			} else if !v.PaidAt.Before(g.ExpiresAt) || v.ExpiresAt != nil && v.PaidAt.After(*v.ExpiresAt) {
+				if !v.verifiedClock {
+					return review("PAYMENT_VERIFYING")
+				}
 				disqualified = true
 			}
 			// RepeatBuyer records verified paid history and permission at reservation.
@@ -189,6 +218,9 @@ func (s *Store) check(tx *gorm.DB, id string, now time.Time, forceVoid bool) err
 		}
 		return saveGroup(tx, &g, next, "", now)
 	}
+	if closeUnpaid && !confirmedUnpaid {
+		return d.ErrReview
+	}
 	if disqualified || forceVoid {
 		return finish(tx, &g, good, checks, "void", now)
 	}
@@ -204,6 +236,11 @@ func (s *Store) check(tx *gorm.DB, id string, now time.Time, forceVoid bool) err
 		return finish(tx, &g, good, checks, "expired", now)
 	}
 	if waiting {
+		// Do not void or refund a paid order here. Escalate unusually long
+		// non-delivery for independent review instead of holding silently.
+		if now.After(g.ExpiresAt.Add(7 * 24 * time.Hour)) {
+			return review("DELIVERY_TIMEOUT")
+		}
 		return saveGroup(tx, &g, "awaiting_delivery", "", now)
 	}
 	cutoff := latest.Add(time.Duration(g.Rules.ConfirmHours) * time.Hour)

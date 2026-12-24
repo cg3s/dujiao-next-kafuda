@@ -28,7 +28,7 @@ export interface Offer {
 
 export const groupStatuses = [
   'open', 'reserved', 'payment_verifying', 'awaiting_delivery', 'confirming',
-  'review', 'rewarded', 'expired', 'void',
+  'review', 'rewarded', 'review_closed', 'expired', 'void',
 ] as const
 
 export interface Group {
@@ -37,6 +37,8 @@ export interface Group {
   role?: 'leader' | 'member'
   size: number
   count: number
+  paid_count?: number
+  delivered_count?: number
   expires_at: string
   confirm_at?: string
   reward?: string

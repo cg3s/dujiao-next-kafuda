@@ -114,13 +114,13 @@ func (s *PaymentService) HandleCallback(input PaymentCallbackInput) (*paymentdom
 
 	// 幂等处理：已成功的不再回退状态。
 	// 人工确认需要继续进入事务，由 applyPaymentUpdate 在锁内判断订单是否仍需恢复。
-	if payment.Status == constants.PaymentStatusSuccess && !input.manualConfirm {
+	if payment.Status == constants.PaymentStatusSuccess && !input.manualConfirm && !order.GroupBuy {
 		log.Infow("payment_callback_idempotent_success",
 			"current_status", payment.Status,
 		)
 		return s.updateCallbackMeta(payment, constants.PaymentStatusSuccess, input)
 	}
-	if payment.Status == status && !input.manualConfirm {
+	if payment.Status == status && !input.manualConfirm && !order.GroupBuy {
 		log.Infow("payment_callback_idempotent_same_status",
 			"current_status", payment.Status,
 		)
@@ -239,9 +239,18 @@ func updateCallbackMetaWithRepo(repo paymentcontract.Store, payment *paymentdoma
 		payment.Status = status
 		updated = true
 	}
-	if payment.Status == constants.PaymentStatusSuccess && payment.PaidAt == nil && input.PaidAt != nil {
-		payment.PaidAt = input.PaidAt
-		updated = true
+	if payment.Status == constants.PaymentStatusSuccess && normalizePaymentStatus(input.Status) == constants.PaymentStatusSuccess && input.PaidAt != nil && !input.PaidAt.IsZero() {
+		if payment.PaidAt == nil {
+			payment.PaidAt = input.PaidAt
+			updated = true
+		}
+		// A later verified success callback may supply the provider clock
+		// missing from the original notification. Never overwrite an
+		// already recorded authoritative timestamp on replay.
+		if payment.ProviderPaidAt == nil {
+			payment.ProviderPaidAt = input.PaidAt
+			updated = true
+		}
 	}
 	if updated {
 		now := time.Now()
@@ -345,8 +354,11 @@ func (s *PaymentService) applyPaymentUpdate(payment *paymentdomain.Payment, orde
 		switch status {
 		case constants.PaymentStatusSuccess:
 			paidAt := now
-			if input.PaidAt != nil {
+			if input.PaidAt != nil && !input.PaidAt.IsZero() {
 				paidAt = *input.PaidAt
+				if lockedPayment.ProviderPaidAt == nil {
+					lockedPayment.ProviderPaidAt = input.PaidAt
+				}
 			}
 			// 迟到回调已记录网关侧真实支付时间，人工恢复订单时不要覆盖它。
 			if !(manualRecover && lockedPayment.PaidAt != nil) {

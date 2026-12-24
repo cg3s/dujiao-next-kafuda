@@ -76,6 +76,13 @@ func (s *Store) view(db *gorm.DB, c app.Command, g d.Group, a d.Campaign, flags 
 	out := M{"id": g.ID, "role": "member", "count": g.Count, "size": g.Size, "expires_at": g.ExpiresAt, "confirm_at": g.ConfirmAt, "status": g.Status,
 		"public": publicGroup(g, a, flags, c.Now), "previous_rules": g.RuleVersion != a.RuleVersion,
 		"reward": g.Rules.Member, "server_time": c.Now}
+	// Count includes reservations. Paid/delivered counts use the latest
+	// verified member state from the settlement worker.
+	var progress struct{ PaidCount, DeliveredCount int }
+	if err := db.Model(&d.Member{}).Where("group_id=?", g.ID).Select("COUNT(CASE WHEN status IN ('awaiting_delivery','delivered','rewarded') THEN 1 END) AS paid_count, COUNT(CASE WHEN status IN ('delivered','rewarded') THEN 1 END) AS delivered_count").Scan(&progress).Error; err != nil {
+		return nil, err
+	}
+	out["paid_count"], out["delivered_count"] = progress.PaidCount, progress.DeliveredCount
 	if c.User == 0 {
 		out["offer"] = groupOffer(g, a, joinAudience(g, a, flags, c.Now, in))
 		return out, nil
@@ -84,8 +91,16 @@ func (s *Store) view(db *gorm.DB, c app.Command, g d.Group, a d.Campaign, flags 
 	if err := db.Where("group_id=? AND user_id=?", g.ID, c.User).Order("id DESC").Limit(1).Find(&m).Error; err != nil {
 		return nil, err
 	}
-	if m.ID == 0 {
-		if e := db.Where("group_id=? AND user_id=?", g.ID, c.User).Order("created_at DESC").Take(&in).Error; e != nil {
+	rejoin := false
+	if m.ID != 0 && m.Status == "released" && g.CanJoin(flags, c.Now) {
+		var err error
+		rejoin, err = releasedUnpaid(db, g.ID, c.User, m.OrderID)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if m.ID == 0 || rejoin {
+		if e := db.Where("group_id=? AND user_id=?", g.ID, c.User).Order("created_at DESC,id DESC").Take(&in).Error; e != nil {
 			return nil, d.ErrUnavailable
 		}
 		if !c.ReadOnly && in.AcceptedAt != nil && in.OrderID == 0 && in.ExpiresAt.After(c.Now) && g.CanJoin(flags, c.Now) {
@@ -364,13 +379,35 @@ func (s *Store) invitationID(token string) (string, error) {
 // A registration or a previous acceptance already identifies the invitation.
 // Otherwise an existing account needs a signed link, the anonymous selection
 // saved before login, or a currently public group. Browsing never binds a user.
+// A paid/refunded order never restores eligibility. Only a released
+// reservation with an actually canceled, unpaid order can start again.
+func releasedUnpaid(db *gorm.DB, groupID string, uid, orderID uint) (bool, error) {
+	var n int64
+	err := db.Table("gb_members AS m").Joins("JOIN orders o ON o.id=m.order_id AND o.user_id=m.user_id").Where("m.group_id=? AND m.user_id=? AND m.order_id=? AND m.role='member' AND m.status='released' AND o.status='canceled' AND o.paid_at IS NULL AND o.deleted_at IS NULL", groupID, uid, orderID).Count(&n).Error
+	return n == 1, err
+}
+
 func (s *Store) acceptIntent(db *gorm.DB, c app.Command, g d.Group) (d.Intent, error) {
 	var in d.Intent
-	if err := lock(db).Where("user_id=? AND group_id=?", c.User, g.ID).Order("created_at DESC").Limit(1).Find(&in).Error; err != nil {
+	if err := lock(db).Where("user_id=? AND group_id=?", c.User, g.ID).Order("created_at DESC,id DESC").Limit(1).Find(&in).Error; err != nil {
 		return in, err
 	}
 	if in.ID != "" {
-		if in.OrderID != 0 || !in.ExpiresAt.After(c.Now) {
+		if in.OrderID != 0 {
+			allowed, err := releasedUnpaid(db, g.ID, c.User, in.OrderID)
+			if err != nil {
+				return in, err
+			}
+			if !allowed {
+				return in, d.ErrEligibility
+			}
+			// Keep the original registration and attribution. The consumed
+			// intention is immutable, so delayed checkout retries still
+			// resolve their original order rather than the replacement.
+			in.ID, in.Digest, in.OrderID = "", "", 0
+			in.CreatedAt, in.ExpiresAt = c.Now, g.ExpiresAt
+		}
+		if !in.ExpiresAt.After(c.Now) {
 			return in, d.ErrEligibility
 		}
 		return in, nil

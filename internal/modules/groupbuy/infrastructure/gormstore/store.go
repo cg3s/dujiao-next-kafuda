@@ -156,6 +156,9 @@ func saveGroup(tx *gorm.DB, g *d.Group, next, reason string, at time.Time) error
 	g.NextCheck = at.Add(time.Minute)
 	if next == "review" || next == "rewarded" {
 		g.NextCheck = at.Add(24 * time.Hour)
+		if next == "review" && reason == "PAYMENT_VERIFYING" && g.CaseBy == 0 {
+			g.NextCheck = at.Add(5 * time.Minute)
+		}
 	}
 	if next != "open" {
 		g.Public = false

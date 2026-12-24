@@ -91,6 +91,7 @@ type Payment struct {
 	CreatedAt             time.Time            `gorm:"index" json:"created_at"`                                          // 创建时间
 	UpdatedAt             time.Time            `gorm:"index" json:"updated_at"`                                          // 更新时间
 	PaidAt                *time.Time           `gorm:"index" json:"paid_at"`                                             // 支付时间
+	ProviderPaidAt        *time.Time           `json:"-"`                                                                // Verified provider payment-success time; nil when only receipt time is known.
 	ExpiredAt             *time.Time           `gorm:"index" json:"expired_at"`                                          // 过期时间
 	SupersededAt          *time.Time           `gorm:"index" json:"superseded_at,omitempty"`                             // 被新支付链接替换的时间
 	SupersededByPaymentID *uint                `gorm:"index" json:"superseded_by_payment_id,omitempty"`                  // 替换此记录的新支付ID

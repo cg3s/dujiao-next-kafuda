@@ -1902,3 +1902,35 @@ func TestGetAllowedChannelIDsForOrderIsolatesQuefaChannels(t *testing.T) {
 		}
 	}
 }
+
+func TestGroupBuyCallbackPreservesProviderPaymentTime(t *testing.T) {
+	svc, db, o, ch := setupCreateRaceFixture(t, 50, func(paymentcontract.GatewayCreateInput) error { return nil })
+	if err := db.Model(o).Update("group_buy", true).Error; err != nil {
+		t.Fatal(err)
+	}
+	probe := &checkoutPaymentProbe{frozen: groupbuy.Frozen{Mode: "agent_collect", ChannelID: ch.ID, Online: money.FromDecimal(decimal.NewFromInt(50))}}
+	svc.SetGroupBuy(probe)
+	out, err := svc.CreatePayment(CreatePaymentInput{OrderID: o.ID, ChannelID: ch.ID, Context: context.Background()})
+	if err != nil || out == nil || out.Payment == nil {
+		t.Fatalf("create payment: %v", err)
+	}
+	input := PaymentCallbackInput{PaymentID: out.Payment.ID, OrderNo: o.OrderNo, ChannelID: ch.ID, Status: constants.PaymentStatusSuccess, Amount: out.Payment.Amount, Currency: out.Payment.Currency}
+	received, err := svc.HandleCallback(input)
+	if err != nil || received.ProviderPaidAt != nil || received.PaidAt == nil {
+		t.Fatalf("unknown provider clock: %+v %v", received, err)
+	}
+	actual := received.PaidAt.Add(-time.Minute)
+	input.PaidAt = &actual
+	received, err = svc.HandleCallback(input)
+	if err != nil || received.ProviderPaidAt == nil || !received.ProviderPaidAt.Equal(actual) {
+		t.Fatalf("verified provider clock: %+v %v", received, err)
+	}
+	var stored paymentdomain.Payment
+	if err := db.First(&stored, out.Payment.ID).Error; err != nil || stored.ProviderPaidAt == nil || !stored.ProviderPaidAt.Equal(actual) {
+		t.Fatalf("provider clock not persisted: %+v %v", stored, err)
+	}
+	var refreshed orderdomain.Order
+	if err := db.First(&refreshed, o.ID).Error; err != nil || refreshed.PaidAt == nil || !refreshed.PaidAt.After(actual) {
+		t.Fatalf("order clock overwritten: %+v %v", refreshed.PaidAt, err)
+	}
+}

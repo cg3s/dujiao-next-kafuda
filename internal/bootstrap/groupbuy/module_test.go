@@ -21,6 +21,8 @@ import (
 	w "github.com/dujiao-next/internal/modules/wallet/domain"
 	"github.com/dujiao-next/internal/shared/money"
 	"github.com/glebarez/sqlite"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/require"
 	"gorm.io/driver/postgres"
@@ -1111,6 +1113,39 @@ func TestRefundAndSingleWalletEntryBlockRewards(t *testing.T) {
 }
 func TestOneHundredBuyersOnlyOneSlot(t *testing.T) {
 	m, db, now := ready(t)
+	oneHundredBuyersOnlyOneSlot(t, m, db, now)
+}
+
+// Use an explicitly configured test database only. Each independent
+// connection uses a freshly created schema; no production tables are touched.
+func TestPostgresGroupBuyConcurrentSeats(t *testing.T) {
+	dsn := os.Getenv("TEST_POSTGRES_DSN")
+	if dsn == "" {
+		t.Skip("TEST_POSTGRES_DSN not set")
+	}
+	cfg, err := pgx.ParseConfig(dsn)
+	require.NoError(t, err)
+	admin := stdlib.OpenDB(*cfg)
+	defer admin.Close()
+	schema := fmt.Sprintf("gb_test_concurrent_%d", time.Now().UnixNano())
+	_, err = admin.Exec("CREATE SCHEMA " + schema)
+	require.NoError(t, err)
+	defer func() { _, err := admin.Exec("DROP SCHEMA " + schema + " CASCADE"); require.NoError(t, err) }()
+	cfg.RuntimeParams["search_path"] = schema
+	conn := stdlib.OpenDB(*cfg)
+	defer conn.Close()
+	conn.SetMaxOpenConns(16)
+	db, err := gorm.Open(postgres.New(postgres.Config{Conn: conn}), &gorm.Config{DisableForeignKeyConstraintWhenMigrating: true})
+	require.NoError(t, err)
+	var current string
+	require.NoError(t, db.Raw("SELECT current_schema()").Scan(&current).Error)
+	require.Equal(t, schema, current)
+	m, db, now := fixture(t, db)
+	oneHundredBuyersOnlyOneSlot(t, m, db, now)
+}
+
+func oneHundredBuyersOnlyOneSlot(t *testing.T, m *Module, db *gorm.DB, now time.Time) {
+	t.Helper()
 	invite(t, m, db, now)
 	var g d.Group
 	require.NoError(t, db.First(&g).Error)
@@ -1224,4 +1259,271 @@ func TestMismatchRequiresIndependentReview(t *testing.T) {
 	require.Equal(t, "review", group.Status)
 	require.NoError(t, db.Model(&w.Transaction{}).Count(&count).Error)
 	require.Zero(t, count)
+}
+
+func TestMerchantCanceledPaymentReleasesVerifiedSeat(t *testing.T) {
+	for _, confirmed := range []bool{true, false} {
+		t.Run(fmt.Sprint(confirmed), func(t *testing.T) {
+			m, db, now := ready(t)
+			reserve(t, m, db, now)
+			require.NoError(t, db.Model(&o.Order{}).Where("id IN ?", []uint{13, 14}).Updates(map[string]any{"paid_at": nil, "status": "canceled"}).Error)
+			at := now.Add(time.Minute)
+			updates := map[string]any{"paid_at": nil, "status": "expired", "expired_at": at, "callback_at": nil}
+			if confirmed {
+				updates["callback_at"] = at
+			}
+			require.NoError(t, db.Model(&pay.Payment{}).Where("order_id=?", 13).Updates(updates).Error)
+			require.NoError(t, m.Store.Tick(now.Add(50*time.Hour)))
+			var g d.Group
+			require.NoError(t, db.First(&g).Error)
+			if !confirmed {
+				require.Equal(t, "review", g.Status)
+				require.Equal(t, "PAYMENT_VERIFYING", g.Reason)
+				require.Equal(t, int64(1000), g.Reserved)
+				// Financial review must not falsely report that uncertain funds were voided.
+				c := app.Command{Op: "case", Admin: 10, Key: "case", Digest: "a", Now: now.Add(51 * time.Hour), Form: app.Form{GroupID: g.ID, Reason: "check gateway"}}
+				_, err := m.Store.Run(c)
+				require.NoError(t, err)
+				c.Op = "resolve.case"
+				c.ID = g.ID
+				c.Admin = 11
+				c.Finance = true
+				c.Key = "void"
+				c.Digest = "b"
+				c.Form.Action = "void"
+				_, err = m.Store.Run(c)
+				require.ErrorIs(t, err, d.ErrReview)
+				require.NoError(t, db.First(&g).Error)
+				require.Equal(t, uint(10), g.CaseBy)
+				// A confirmed terminal callback permits the second reviewer to finish.
+				require.NoError(t, db.Model(&pay.Payment{}).Where("order_id=?", 13).Update("callback_at", at).Error)
+				_, err = m.Store.Run(c)
+				require.NoError(t, err)
+				require.NoError(t, db.First(&g).Error)
+				require.Equal(t, "void", g.Status)
+			} else {
+				require.Equal(t, "expired", g.Status)
+			}
+			require.Equal(t, 1, g.Count)
+			require.Zero(t, g.Reserved)
+			var campaign d.Campaign
+			require.NoError(t, db.First(&campaign).Error)
+			require.Zero(t, campaign.Reserved)
+			var released d.Member
+			require.NoError(t, db.Where("order_id=?", 13).Take(&released).Error)
+			require.Equal(t, "released", released.Status)
+		})
+	}
+}
+
+func TestReleasedUnpaidBuyerCanRejoinWithoutReusingIntent(t *testing.T) {
+	m, db, now := ready(t)
+	reserve(t, m, db, now)
+	require.NoError(t, db.Model(&o.Order{}).Where("id IN ?", []uint{13, 14}).Updates(map[string]any{"paid_at": nil, "status": "canceled"}).Error)
+	require.NoError(t, db.Model(&pay.Payment{}).Where("order_id=?", 13).Updates(map[string]any{"paid_at": nil, "status": "failed", "callback_at": now.Add(time.Minute)}).Error)
+	var prior d.Intent
+	require.NoError(t, db.Where("user_id=?", 2).Take(&prior).Error)
+	require.NoError(t, m.Store.Tick(now.Add(2*time.Minute)))
+	var g d.Group
+	require.NoError(t, db.First(&g).Error)
+	require.Equal(t, "open", g.Status)
+	require.Equal(t, 1, g.Count)
+	view, err := m.Store.Run(app.Command{Op: "mine.get", ID: g.ID, User: 2, Now: now.Add(3 * time.Minute)})
+	require.NoError(t, err)
+	require.NotContains(t, view.Body, "order_no")
+	out, err := m.Store.Run(app.Command{Op: "accept", ID: g.ID, User: 2, Now: now.Add(3 * time.Minute), Key: "retry", Digest: "retry"})
+	require.NoError(t, err)
+	intent := out.Body.(gs.M)["intent"].(string)
+	require.NotEqual(t, prior.ID, intent)
+	var next d.Intent
+	require.NoError(t, db.Where("id=?", intent).Take(&next).Error)
+	require.Zero(t, next.OrderID)
+	require.Equal(t, prior.ExistingUser, next.ExistingUser)
+	require.Equal(t, prior.ProfileID, next.ProfileID)
+	require.NoError(t, db.Where("id=?", prior.ID).Take(&prior).Error)
+	require.Equal(t, uint(13), prior.OrderID)
+	p := cp.Pricing{Selection: cp.Selection{Intent: intent, ChannelID: 9}, ProductID: 7, SKUID: 8, UserID: 2, Total: yuan(128), Goods: yuan(128), Cost: yuan(110), Currency: "CNY", Mode: "agent_collect", FulfillmentType: constants.FulfillmentTypeKafudaGPT}
+	quote, err := m.Store.Preview(p)
+	require.NoError(t, err)
+	require.True(t, quote.Eligible)
+	// A delayed replay still refers to the old order; mismatched input is rejected.
+	sel := cp.Selection{Intent: prior.ID, IdempotencyKey: "another-key", Fingerprint: "test"}
+	id, err := m.Store.FindCreated(2, sel)
+	require.NoError(t, err)
+	require.Equal(t, uint(13), id)
+	sel.Fingerprint = "changed"
+	_, err = m.Store.FindCreated(2, sel)
+	require.ErrorIs(t, err, cp.ErrRequote)
+}
+
+func TestMerchantPaymentUsesVerifiedClock(t *testing.T) {
+	m, db, now := ready(t)
+	reserve(t, m, db, now)
+	actual, recorded := now.Add(23*time.Hour+59*time.Minute), now.Add(24*time.Hour+time.Minute)
+	delivered := recorded.Add(time.Minute)
+	require.NoError(t, db.Model(&o.Order{}).Where("id IN ?", []uint{13, 14}).Update("paid_at", recorded).Error)
+	require.NoError(t, db.Model(&pay.Payment{}).Where("order_id=?", 13).Updates(map[string]any{"paid_at": actual, "provider_paid_at": actual}).Error)
+	require.NoError(t, db.Model(&f.Fulfillment{}).Where("order_id=?", 14).Update("delivered_at", delivered).Error)
+	require.NoError(t, m.Store.Tick(now.Add(26*time.Hour)))
+	var g d.Group
+	require.NoError(t, db.First(&g).Error)
+	require.Equal(t, "confirming", g.Status)
+	require.NoError(t, m.Store.Tick(now.Add(49*time.Hour)))
+	require.NoError(t, db.First(&g).Error)
+	require.Equal(t, "rewarded", g.Status)
+	require.Equal(t, int64(1000), g.Spent)
+}
+
+func TestPostRewardDiscrepancyCanBeClosedWithoutDebitingWallet(t *testing.T) {
+	m, db, now := ready(t)
+	reserve(t, m, db, now)
+	require.NoError(t, m.Store.Tick(now.Add(25*time.Hour)))
+	require.NoError(t, db.Model(&o.Order{}).Where("id=13").Update("status", "refunded").Error)
+	require.NoError(t, m.Store.Tick(now.Add(50*time.Hour)))
+	var g d.Group
+	require.NoError(t, db.First(&g).Error)
+	require.Equal(t, "POST_REWARD_DIFFERENCE", g.Reason)
+	c := app.Command{Op: "case", Admin: 10, Key: "case", Digest: "a", Now: now.Add(51 * time.Hour), Form: app.Form{GroupID: g.ID, Reason: "review loss"}}
+	_, err := m.Store.Run(c)
+	require.NoError(t, err)
+	c.Op = "resolve.case"
+	c.ID = g.ID
+	c.Finance = true
+	c.Key = "close"
+	c.Digest = "b"
+	c.Form.Action = "close_loss"
+	_, err = m.Store.Run(c)
+	require.ErrorIs(t, err, d.ErrConflict)
+	c.Admin = 11
+	_, err = m.Store.Run(c)
+	require.NoError(t, err)
+	_, err = m.Store.Run(c)
+	require.NoError(t, err)
+	require.NoError(t, m.Store.Tick(now.Add(100*time.Hour)))
+	require.NoError(t, db.First(&g).Error)
+	require.Equal(t, "review_closed", g.Status)
+	require.Equal(t, int64(1000), g.Spent)
+	require.Zero(t, g.CaseBy)
+	var rows []w.Transaction
+	require.NoError(t, db.Find(&rows).Error)
+	require.Len(t, rows, 2)
+	var campaign d.Campaign
+	require.NoError(t, db.First(&campaign).Error)
+	require.Equal(t, int64(1000), campaign.Spent)
+}
+
+func TestEarlierVerifiedPaymentRechecksFirstPurchaseAfterReward(t *testing.T) {
+	m, db, now := ready(t)
+	reserve(t, m, db, now)
+	require.NoError(t, m.Store.Tick(now.Add(25*time.Hour)))
+	earlier, recorded := now.Add(-time.Hour), now.Add(time.Hour)
+	require.NoError(t, db.Create(&o.Order{ID: 89, OrderNo: "delayed-previous", UserID: 2, Status: "paid", PaidAt: &recorded, TotalAmount: yuan(1)}).Error)
+	require.NoError(t, db.Create(&pay.Payment{OrderID: 89, Status: "success", Amount: yuan(1), Currency: "CNY", PaidAt: &earlier, ProviderPaidAt: &earlier}).Error)
+	require.NoError(t, m.Store.Tick(now.Add(50*time.Hour)))
+	var g d.Group
+	require.NoError(t, db.First(&g).Error)
+	require.Equal(t, "review", g.Status)
+	require.Equal(t, "POST_REWARD_DIFFERENCE", g.Reason)
+	require.Equal(t, int64(1000), g.Spent)
+}
+
+func TestEmergencyFreezeBlocksNewDispatch(t *testing.T) {
+	m, db, now := ready(t)
+	reserve(t, m, db, now)
+	require.NoError(t, db.Model(&d.Member{}).Where("order_id=?", 13).Updates(map[string]any{"dispatched_at": nil, "payment_id": 0, "status": "reserved"}).Error)
+	require.NoError(t, db.Model(&d.Group{}).Where("id IS NOT NULL").Update("status", "reserved").Error)
+	require.NoError(t, db.Model(&d.Controls{}).Where("id=1").Update("frozen", true).Error)
+	frozen, err := m.Store.Frozen(nil, 13)
+	require.NoError(t, err)
+	require.True(t, frozen.Verifying)
+	err = db.Transaction(func(tx *gorm.DB) error { return m.Store.Dispatch(tx, 13, 2, now) })
+	require.ErrorIs(t, err, cp.ErrVerifying)
+	require.NoError(t, db.Model(&d.Controls{}).Where("id=1").Update("frozen", false).Error)
+	require.NoError(t, db.Transaction(func(tx *gorm.DB) error { return m.Store.Dispatch(tx, 13, 2, now) }))
+	require.NoError(t, db.Model(&d.Controls{}).Where("id=1").Update("frozen", true).Error)
+	frozen, err = m.Store.Frozen(nil, 13)
+	require.NoError(t, err)
+	require.Equal(t, uint(2), frozen.PaymentID)
+	require.False(t, frozen.Verifying)
+}
+
+func TestOverduePaidDeliveryNeedsReview(t *testing.T) {
+	m, db, now := ready(t)
+	reserve(t, m, db, now)
+	require.NoError(t, db.Model(&o.Order{}).Where("id IN ?", []uint{13, 14}).Update("status", "paid").Error)
+	require.NoError(t, m.Store.Tick(now.Add(26*time.Hour)))
+	var g d.Group
+	require.NoError(t, db.First(&g).Error)
+	require.Equal(t, "awaiting_delivery", g.Status)
+	require.NoError(t, m.Store.Tick(now.Add(9*24*time.Hour)))
+	require.NoError(t, db.First(&g).Error)
+	require.Equal(t, "review", g.Status)
+	require.Equal(t, "DELIVERY_TIMEOUT", g.Reason)
+	require.Equal(t, int64(1000), g.Reserved)
+}
+
+func TestLateUnknownMerchantClockWaitsForEvidence(t *testing.T) {
+	m, db, now := ready(t)
+	reserve(t, m, db, now)
+	actual, recorded := now.Add(23*time.Hour+59*time.Minute), now.Add(24*time.Hour+time.Minute)
+	delivered := recorded.Add(time.Minute)
+	require.NoError(t, db.Model(&o.Order{}).Where("id IN ?", []uint{13, 14}).Update("paid_at", recorded).Error)
+	require.NoError(t, db.Model(&pay.Payment{}).Where("order_id=?", 13).Updates(map[string]any{"paid_at": recorded, "provider_paid_at": nil}).Error)
+	require.NoError(t, db.Model(&f.Fulfillment{}).Where("order_id=?", 14).Update("delivered_at", delivered).Error)
+	require.NoError(t, m.Store.Tick(now.Add(26*time.Hour)))
+	var g d.Group
+	require.NoError(t, db.First(&g).Error)
+	require.Equal(t, "review", g.Status)
+	require.Equal(t, "PAYMENT_VERIFYING", g.Reason)
+	require.NoError(t, db.Model(&pay.Payment{}).Where("order_id=?", 13).Update("provider_paid_at", actual).Error)
+	require.NoError(t, m.Store.Tick(now.Add(49*time.Hour)))
+	require.NoError(t, db.First(&g).Error)
+	require.Equal(t, "rewarded", g.Status)
+	require.Equal(t, int64(1000), g.Spent)
+}
+
+func TestIndependentInvoicePaymentDoesNotDisqualifyGroup(t *testing.T) {
+	m, db, now := ready(t)
+	reserve(t, m, db, now)
+	require.NoError(t, db.Create(&pay.Payment{OrderID: 13, InvoiceReissueNo: "invoice-reissue", Status: "success", Amount: yuan(2), Currency: "CNY", PaidAt: &now}).Error)
+	require.NoError(t, m.Store.Tick(now.Add(25*time.Hour)))
+	var g d.Group
+	require.NoError(t, db.First(&g).Error)
+	require.Equal(t, "rewarded", g.Status)
+	require.Equal(t, int64(1000), g.Spent)
+}
+
+func TestIndependentFinanceCanCloseCanceledUnpaidWithoutCallback(t *testing.T) {
+	m, db, now := ready(t)
+	reserve(t, m, db, now)
+	require.NoError(t, db.Model(&o.Order{}).Where("id IN ?", []uint{13, 14}).Updates(map[string]any{"paid_at": nil, "status": "canceled"}).Error)
+	require.NoError(t, db.Model(&pay.Payment{}).Where("order_id=?", 13).Updates(map[string]any{"paid_at": nil, "status": "expired", "expired_at": now.Add(time.Minute), "callback_at": nil}).Error)
+	require.NoError(t, m.Store.Tick(now.Add(50*time.Hour)))
+	var g d.Group
+	require.NoError(t, db.First(&g).Error)
+	require.Equal(t, "PAYMENT_VERIFYING", g.Reason)
+	c := app.Command{Op: "case", Admin: 10, Key: "case", Digest: "a", Now: now.Add(51 * time.Hour), Form: app.Form{GroupID: g.ID, Reason: "gateway inquiry"}}
+	_, err := m.Store.Run(c)
+	require.NoError(t, err)
+	c.Op = "resolve.case"
+	c.ID = g.ID
+	c.Finance = true
+	c.Key = "close"
+	c.Digest = "b"
+	c.Form.Action = "close_unpaid"
+	c.Form.Reason = "independently verified unpaid and closed"
+	_, err = m.Store.Run(c)
+	require.ErrorIs(t, err, d.ErrConflict)
+	c.Admin = 11
+	// Even a finance approval cannot override receipt evidence.
+	require.NoError(t, db.Model(&pay.Payment{}).Where("order_id=?", 13).Update("status", "success").Error)
+	_, err = m.Store.Run(c)
+	require.ErrorIs(t, err, d.ErrReview)
+	require.NoError(t, db.Model(&pay.Payment{}).Where("order_id=?", 13).Update("status", "expired").Error)
+	_, err = m.Store.Run(c)
+	require.NoError(t, err)
+	require.NoError(t, db.First(&g).Error)
+	require.Equal(t, "void", g.Status)
+	require.Zero(t, g.Reserved)
+	require.Equal(t, 1, g.Count)
 }

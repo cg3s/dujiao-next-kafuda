@@ -52,15 +52,19 @@ const actions = computed(() => {
       + (current.members ?? []).map(m => structured(m.role) + ' · ¥' + m.reward).join('\n')
       + '\n' + t('groupBuys.' + key + 'Hint'),
   })
-  if (!current.case_pending && !['void', 'expired'].includes(current.status) && can('cases')) {
+  if (!current.case_pending && !['void', 'expired', 'review_closed'].includes(current.status) && can('cases')) {
     add('submitCase', 'cases', { group_id: current.id })
   }
   if (current.case_pending && current.status === 'review' && can('cases/:id/resolve')) {
     const path = 'cases/' + encodeURIComponent(current.id) + '/resolve'
     add('resume', path, { action: 'resume' })
-    if (current.spent != null && Number(current.spent) === 0) add('deny', path, { action: 'void' })
+    if (current.spent != null && Number(current.spent) === 0) {
+      add('deny', path, { action: 'void' })
+      if (current.reason === 'PAYMENT_VERIFYING' && current.mode !== 'platform_collect') add('closeUnpaid', path, { action: 'close_unpaid' })
+    }
+    if (Number(current.spent) > 0 && current.reason === 'POST_REWARD_DIFFERENCE') add('closeLoss', path, { action: 'close_loss' })
   }
-  if (!current.case_pending && !['review', 'void', 'expired'].includes(current.status) && can('retries')) {
+  if (!current.case_pending && !['review', 'void', 'expired', 'review_closed'].includes(current.status) && can('retries')) {
     add('retry', 'retries', { group_id: current.id })
   }
   return list

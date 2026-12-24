@@ -14,7 +14,7 @@ func freeUser(db *gorm.DB, uid uint) error {
 
 func freeOutsideGroup(db *gorm.DB, uid uint, groupID string) error {
 	var n int64
-	e := db.Table("gb_members AS m").Joins("JOIN gb_groups g ON m.group_id=g.id").Where("m.user_id=? AND m.status<>? AND g.id<>? AND g.status NOT IN ?", uid, "released", groupID, []string{"expired", "void", "rewarded"}).Count(&n).Error
+	e := db.Table("gb_members AS m").Joins("JOIN gb_groups g ON m.group_id=g.id").Where("m.user_id=? AND m.status<>? AND g.id<>? AND g.status NOT IN ?", uid, "released", groupID, []string{"expired", "void", "rewarded", "review_closed"}).Count(&n).Error
 	if e != nil {
 		return e
 	}

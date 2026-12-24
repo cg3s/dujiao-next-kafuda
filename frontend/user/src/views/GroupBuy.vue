@@ -12,6 +12,9 @@
             <GroupFaces :count="group.count" :size="group.size" />
             <span class="text-sm font-medium">{{ t('groupBuy.progress', { count: group.count, size: group.size }) }}</span>
           </div>
+          <p v-if="group.paid_count != null && group.delivered_count != null" class="mt-2 text-xs text-indigo-100">
+            {{ t('groupBuy.verifiedProgress', { paid: group.paid_count, delivered: group.delivered_count }) }}
+          </p>
           <p class="mt-8 font-semibold text-indigo-100">{{ getLocalizedText(group.offer.names) || group.offer.name }}</p>
           <h1 class="mt-2 break-words text-3xl font-bold leading-tight tracking-tight text-white sm:text-4xl">
             {{ getLocalizedText(product?.title) || group.offer.product_slug }}

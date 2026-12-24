@@ -38,11 +38,12 @@ type upstream struct {
 type evidence struct {
 	parent
 	item
-	child                        uint
-	delivered                    time.Time
-	q                            upstream
-	cost, goods, fee, commission int64
-	refund, hold                 bool
+	child                         uint
+	delivered                     time.Time
+	q                             upstream
+	cost, goods, fee, commission  int64
+	refund, hold                  bool
+	verifiedClock, unpaidCanceled bool
 }
 
 func activeUser(db *gorm.DB, id uint, exclusive bool) (time.Time, error) {
@@ -80,6 +81,41 @@ func memberEligibility(db *gorm.DB, r d.MemberAudience, in d.Intent) (bool, erro
 	return false, nil
 }
 
+// A local expiry is not provider confirmation. Only release a dispatched
+// merchant seat when the exact attempt and every other attempt are terminal
+// with no successful receipt or unresolved exception.
+func merchantPaymentClosed(db *gorm.DB, order, payment uint, independentlyVerified bool) (bool, error) {
+	if payment == 0 {
+		return false, nil
+	}
+	var rows []struct {
+		ID                                            uint
+		Status, ExceptionCode                         string
+		PaidAt, ProviderPaidAt, CallbackAt, ExpiredAt *time.Time
+	}
+	if err := db.Table("payments").Select("id,status,exception_code,paid_at,provider_paid_at,callback_at,expired_at").Where("order_id=? AND COALESCE(invoice_reissue_no,'')=''", order).Find(&rows).Error; err != nil {
+		return false, err
+	}
+	matched := false
+	for _, p := range rows {
+		if p.ID == payment {
+			matched = true
+		}
+		if p.PaidAt != nil || p.ProviderPaidAt != nil || p.ExceptionCode != "" {
+			return false, nil
+		}
+		if p.Status != constants.PaymentStatusFailed && p.Status != constants.PaymentStatusExpired {
+			return false, nil
+		}
+		// The explicit two-admin resolution is the only path for a
+		// provider without a terminal failure/expiry notification.
+		if !independentlyVerified && (p.CallbackAt == nil || p.Status == constants.PaymentStatusExpired && (p.ExpiredAt == nil || p.CallbackAt.Before(*p.ExpiredAt))) {
+			return false, nil
+		}
+	}
+	return matched, nil
+}
+
 func first(db *gorm.DB, uid, order uint) error {
 	var list []struct {
 		ID     uint
@@ -91,28 +127,56 @@ func first(db *gorm.DB, uid, order uint) error {
 	}
 	// Payment callbacks may arrive after fulfillment. Resolve ranking against
 	// the verified upstream payment clock before comparing competing orders.
-	if len(list) > 1 && db.Migrator().HasTable("quefa_orders") {
+	if len(list) > 1 {
 		ids := make([]uint, len(list))
 		for i := range list {
 			ids[i] = list[i].ID
 		}
-		var rows []struct {
-			ParentOrderID                     uint
-			UpstreamPaidAt, PaymentVerifiedAt *time.Time
+		// Merchant callbacks retain the provider clock in payments.paid_at.
+		var payments []struct {
+			OrderID                uint
+			PaidAt, ProviderPaidAt *time.Time
 		}
-		if err := db.Table("quefa_orders").Select("parent_order_id,upstream_paid_at,payment_verified_at").Where("parent_order_id IN ? AND collection_mode=?", ids, d.Platform).Find(&rows).Error; err != nil {
+		if err := db.Table("payments").Select("order_id,paid_at,provider_paid_at").Where("order_id IN ? AND status=? AND COALESCE(exception_code,'')='' AND COALESCE(invoice_reissue_no,'')='' AND deleted_at IS NULL", ids, constants.PaymentStatusSuccess).Find(&payments).Error; err != nil {
 			return err
 		}
 		times := map[uint]time.Time{}
-		for _, r := range rows {
-			if r.UpstreamPaidAt == nil || r.PaymentVerifiedAt == nil {
+		for _, p := range payments {
+			if p.ProviderPaidAt != nil {
+				p.PaidAt = p.ProviderPaidAt
+			}
+			if p.PaidAt == nil {
+				continue
+			}
+			if _, exists := times[p.OrderID]; exists {
 				return d.ErrReview
 			}
-			times[r.ParentOrderID] = *r.UpstreamPaidAt
+			times[p.OrderID] = *p.PaidAt
 		}
 		for i := range list {
 			if at, ok := times[list[i].ID]; ok {
 				list[i].PaidAt = at
+			}
+		}
+		if db.Migrator().HasTable("quefa_orders") {
+			var rows []struct {
+				ParentOrderID                     uint
+				UpstreamPaidAt, PaymentVerifiedAt *time.Time
+			}
+			if err := db.Table("quefa_orders").Select("parent_order_id,upstream_paid_at,payment_verified_at").Where("parent_order_id IN ? AND collection_mode=?", ids, d.Platform).Find(&rows).Error; err != nil {
+				return err
+			}
+			upstreamTimes := map[uint]time.Time{}
+			for _, r := range rows {
+				if r.UpstreamPaidAt == nil || r.PaymentVerifiedAt == nil {
+					return d.ErrReview
+				}
+				upstreamTimes[r.ParentOrderID] = *r.UpstreamPaidAt
+			}
+			for i := range list {
+				if at, ok := upstreamTimes[list[i].ID]; ok {
+					list[i].PaidAt = at
+				}
 			}
 		}
 		slices.SortStableFunc(list, func(a, b struct {
@@ -160,6 +224,7 @@ func evidenceFor(db *gorm.DB, id, uid uint, exclusive bool) (evidence, error) {
 	}
 	ch := kids[0]
 	v.child = ch.ID
+	v.unpaidCanceled = v.Status == constants.OrderStatusCanceled && ch.Status == constants.OrderStatusCanceled && v.PaidAt == nil && ch.PaidAt == nil && v.WalletPaidAmount.IsZero() && ch.WalletPaidAmount.IsZero()
 	var entries []item
 	if e := db.Table("order_items").Select("product_id,sku_id,quantity,total_price,coupon_discount,cost_price,member_discount,enterprise_discount,promotion_discount,wholesale_discount,fulfillment_type").Where("order_id=? AND deleted_at IS NULL", ch.ID).Limit(2).Find(&entries).Error; e != nil {
 		return v, e
@@ -232,8 +297,9 @@ func evidenceFor(db *gorm.DB, id, uid uint, exclusive bool) (evidence, error) {
 			FeePolicy, ExceptionCode, Currency string
 			Amount                             decimal.Decimal
 			FeeAmount                          decimal.Decimal
+			PaidAt, ProviderPaidAt             *time.Time
 		}
-		if e := db.Table("payments").Select("fee_policy,fee_amount,exception_code,amount,currency").Where("order_id=? AND status=? AND deleted_at IS NULL", id, constants.PaymentStatusSuccess).Limit(2).Find(&paid).Error; e != nil {
+		if e := db.Table("payments").Select("fee_policy,fee_amount,exception_code,amount,currency,paid_at,provider_paid_at").Where("order_id=? AND status=? AND COALESCE(invoice_reissue_no,'')='' AND deleted_at IS NULL", id, constants.PaymentStatusSuccess).Limit(2).Find(&paid).Error; e != nil {
 			return v, e
 		}
 		if len(paid) != 1 || paid[0].ExceptionCode != "" || paid[0].Currency != v.Currency || paid[0].FeeAmount.IsNegative() {
@@ -252,9 +318,27 @@ func evidenceFor(db *gorm.DB, id, uid uint, exclusive bool) (evidence, error) {
 			}
 			if !paid[0].Amount.Equal(expected) {
 				v.hold = true
+			} else {
+				// A known receipt time is an upper bound, not proof that a
+				// payment happened late. Keep that distinction for eligibility.
+				clock := paid[0].PaidAt
+				if paid[0].ProviderPaidAt != nil {
+					clock = paid[0].ProviderPaidAt
+					v.verifiedClock = true
+				}
+				if clock != nil {
+					if clock.After(*v.PaidAt) {
+						v.hold = true
+					} else {
+						v.PaidAt = clock
+					}
+				}
 			}
 		}
 	}
+	if !v.OnlinePaidAmount.IsPositive() {
+		v.verifiedClock = true
+	} // internal wallet debit is synchronous
 	var commissions []struct{ CommissionAmount decimal.Decimal }
 	if e := db.Table("affiliate_commissions").Select("commission_amount").Where("order_id IN ? AND status<>?", ids, constants.AffiliateCommissionStatusRejected).Find(&commissions).Error; e != nil {
 		return v, e

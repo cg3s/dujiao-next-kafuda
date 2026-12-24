@@ -192,6 +192,14 @@ func (s *Store) FindCreated(uid uint, sel cp.Selection) (uint, error) {
 	if v.ID > 0 && (v.OrderID != in.OrderID || v.Fingerprint != sel.Fingerprint) {
 		return 0, cp.ErrRequote
 	}
+	if in.OrderID != 0 {
+		// A fresh request key may retry the same submitted checkout, but
+		// cannot silently substitute an old order for changed input.
+		var created d.Member
+		if err := s.DB.Where("order_id=? AND user_id=? AND role=?", in.OrderID, uid, "member").Take(&created).Error; err != nil || created.Fingerprint != sel.Fingerprint {
+			return 0, cp.ErrRequote
+		}
+	}
 	return in.OrderID, nil
 }
 func (s *Store) Reserve(raw any, p cp.Pricing, order, child uint) error {
@@ -241,7 +249,14 @@ func (s *Store) Frozen(raw any, order uint) (*cp.Frozen, error) {
 	if g.Rules.Mode == d.Platform {
 		mode = d.Platform
 	}
-	verify := g.Status == "review" || m.Status == "released" || g.Status == "void" || g.Status == "expired" || m.DispatchedAt == nil && !time.Now().Before(g.ExpiresAt)
+	verify := g.Status == "review" || g.Status == "review_closed" || m.Status == "released" || g.Status == "void" || g.Status == "expired" || m.DispatchedAt == nil && !time.Now().Before(g.ExpiresAt)
+	if m.DispatchedAt == nil {
+		f, err := controls(db)
+		if err != nil {
+			return nil, cp.ErrVerifying
+		}
+		verify = verify || f.Frozen || g.Rules.Mode == d.Platform && !f.Quefa
+	}
 	return &cp.Frozen{Mode: mode, PaymentID: m.PaymentID, ChannelID: m.ChannelID, UseBalance: m.UseBalance, Wallet: amount(m.Wallet), Online: amount(m.Online), Fee: amount(m.Fee), CustomerFeeEnabled: m.CustomerFeeEnabled, Verifying: verify}, nil
 }
 func (s *Store) Dispatch(raw any, order, payment uint, at time.Time) error {
@@ -255,6 +270,10 @@ func (s *Store) Dispatch(raw any, order, payment uint, at time.Time) error {
 		return cp.ErrVerifying
 	}
 	if e := lock(db).Where("id=?", m.GroupID).Take(&g).Error; e != nil || !at.Before(g.ExpiresAt) || !time.Now().Before(g.ExpiresAt) || !slices.Contains([]string{"open", "reserved", "payment_verifying"}, g.Status) {
+		return cp.ErrVerifying
+	}
+	flags, err := controls(lock(db))
+	if err != nil || flags.Frozen || g.Rules.Mode == d.Platform && !flags.Quefa {
 		return cp.ErrVerifying
 	}
 	r := db.Model(&d.Member{}).Where("id=? AND payment_id=0 AND status=?", m.ID, "reserved").Updates(map[string]any{"payment_id": payment, "dispatched_at": at.UTC(), "status": "payment_verifying"})

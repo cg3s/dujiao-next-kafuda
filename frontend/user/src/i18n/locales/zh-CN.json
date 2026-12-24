@@ -185,7 +185,8 @@
     "member": "团员",
     "terms": "各自下单付款，每笔订单独立交付。全部交付后进入 {hours} 小时确认期，核实符合条件后奖励返至商城余额，可用于购买本站所有商品。",
     "tierNote": "奖励按最终有效人数计算。退款可能降低档位，团长失去资格时需复核。",
-    "progress": "{count} / {size} 人",
+    "progress": "已占位 {count} / {size} 人",
+    "verifiedProgress": "已付款 {paid} 人 · 已交付 {delivered} 人",
     "refresh": "刷新",
     "credited": "已入账余额",
     "reward": "我的预计奖励",
@@ -261,6 +262,7 @@
       "confirming": "已成团，奖励待确认",
       "review": "奖励核对中",
       "rewarded": "已存入商城钱包",
+      "review_closed": "奖励复核已结案",
       "expired": "已到期",
       "void": "未成团"
     }

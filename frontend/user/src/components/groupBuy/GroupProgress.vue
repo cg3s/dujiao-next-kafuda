@@ -11,6 +11,9 @@
           <p class="mt-0.5 text-xs text-muted-foreground">
             {{ t('groupBuy.' + group.role) }} · {{ t('groupBuy.progress', { count: group.count, size: group.size }) }}
           </p>
+          <p v-if="group.paid_count != null && group.delivered_count != null" class="mt-1 text-xs text-muted-foreground">
+            {{ t('groupBuy.verifiedProgress', { paid: group.paid_count, delivered: group.delivered_count }) }}
+          </p>
           <p v-if="group.previous_rules" class="mt-1 text-xs text-muted-foreground">{{ t('groupBuy.previousRules') }}</p>
         </div>
       </div>
@@ -23,7 +26,7 @@
 
     <div class="flex flex-wrap justify-between gap-3 rounded-2xl bg-indigo-500/7 p-4">
       <div>
-        <p class="text-xs text-muted-foreground">{{ t(group.status === 'rewarded' ? 'groupBuy.credited' : 'groupBuy.reward') }}</p>
+        <p class="text-xs text-muted-foreground">{{ t(['rewarded', 'review_closed'].includes(group.status) ? 'groupBuy.credited' : 'groupBuy.reward') }}</p>
         <strong class="text-xl tabular-nums text-indigo-700 dark:text-indigo-300">¥{{ reward }}</strong>
       </div>
       <div v-if="group.status === 'open'">
