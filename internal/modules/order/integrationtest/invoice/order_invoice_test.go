@@ -269,7 +269,7 @@ func TestOrderInvoiceSurchargeStatusAndRefundProtection(t *testing.T) {
 		t.Fatalf("enable invoice config: %v", err)
 	}
 
-	// 3. Preview returns exact decimal surcharge: 158.00 * 10% = 15.80 -> total 173.80.
+	// 3. Preview returns exact gross-up surcharge: ceil(158.00 / (1 - 0.10), 2dp) = 175.56 -> fee 17.56.
 	preview, err := svc.PreviewOrder(orderapp.CreateOrderInput{
 		UserID:           user.ID,
 		Items:            []orderapp.CreateOrderItem{{ProductID: prod.ID, SKUID: sku.ID, Quantity: 1}},
@@ -278,7 +278,7 @@ func TestOrderInvoiceSurchargeStatusAndRefundProtection(t *testing.T) {
 	if err != nil {
 		t.Fatalf("preview order with invoice: %v", err)
 	}
-	if !preview.InvoiceAllowed || !preview.InvoiceRequested || !preview.InvoiceFeeAmount.Decimal.Equal(decimal.RequireFromString("15.80")) || !preview.TotalAmount.Decimal.Equal(decimal.RequireFromString("173.80")) {
+	if !preview.InvoiceAllowed || !preview.InvoiceRequested || !preview.InvoiceFeeAmount.Decimal.Equal(decimal.RequireFromString("17.56")) || !preview.TotalAmount.Decimal.Equal(decimal.RequireFromString("175.56")) {
 		t.Fatalf("unexpected preview amounts: requested=%v fee=%s total=%s", preview.InvoiceRequested, preview.InvoiceFeeAmount.String(), preview.TotalAmount.String())
 	}
 
@@ -318,7 +318,7 @@ func TestOrderInvoiceSurchargeStatusAndRefundProtection(t *testing.T) {
 	if !created.InvoiceRequested || created.InvoiceStatus != constants.OrderInvoiceStatusPending {
 		t.Fatalf("expected pending invoice status, got requested=%v status=%q", created.InvoiceRequested, created.InvoiceStatus)
 	}
-	if !created.InvoiceFeeAmount.Decimal.Equal(decimal.RequireFromString("15.80")) || !created.TotalAmount.Decimal.Equal(decimal.RequireFromString("173.80")) {
+	if !created.InvoiceFeeAmount.Decimal.Equal(decimal.RequireFromString("17.56")) || !created.TotalAmount.Decimal.Equal(decimal.RequireFromString("175.56")) {
 		t.Fatalf("unexpected created amounts: fee=%s total=%s", created.InvoiceFeeAmount.String(), created.TotalAmount.String())
 	}
 
@@ -440,7 +440,7 @@ func TestOrderInvoiceSurchargeStatusAndRefundProtection(t *testing.T) {
 	refundSvc := orderrefund.New(orderStore, userstore.New(db), nil, settingSvc, nil, nil)
 	if _, _, err := refundSvc.AdminManualRefund(orderrefund.AdminManualRefundInput{
 		OrderID: created.ID,
-		Amount:  money.FromDecimal(decimal.RequireFromString("173.80")),
+		Amount:  money.FromDecimal(decimal.RequireFromString("175.56")),
 		Remark:  "should fail while issued",
 	}); !errors.Is(err, orderrefund.ErrOrderInvoiceIssuedRefundBlocked) {
 		t.Fatalf("expected ErrOrderInvoiceIssuedRefundBlocked, got %v", err)
@@ -452,7 +452,7 @@ func TestOrderInvoiceSurchargeStatusAndRefundProtection(t *testing.T) {
 	}
 	refundedOrder, _, err := refundSvc.AdminManualRefund(orderrefund.AdminManualRefundInput{
 		OrderID: created.ID,
-		Amount:  money.FromDecimal(decimal.RequireFromString("173.80")),
+		Amount:  money.FromDecimal(decimal.RequireFromString("175.56")),
 		Remark:  "full refund after void",
 	})
 	if err != nil {
@@ -1064,8 +1064,8 @@ func TestOrderInvoiceFileUploadDownloadResendAndMasking(t *testing.T) {
 		t.Fatalf("create special invoice order failed: %v", err)
 	}
 	if specialOrder.InvoiceFeeRatePercent.Decimal.StringFixed(2) != "13.00" ||
-		specialOrder.InvoiceFeeAmount.Decimal.StringFixed(2) != "26.00" ||
-		specialOrder.TotalAmount.Decimal.StringFixed(2) != "226.00" ||
+		specialOrder.InvoiceFeeAmount.Decimal.StringFixed(2) != "29.89" ||
+		specialOrder.TotalAmount.Decimal.StringFixed(2) != "229.89" ||
 		specialOrder.InvoiceInfoJSON["invoice_type"] != constants.OrderInvoiceTypeSpecial {
 		t.Fatalf("unexpected special invoice pricing/info: rate=%s fee=%s total=%s info=%#v",
 			specialOrder.InvoiceFeeRatePercent.String(), specialOrder.InvoiceFeeAmount.String(), specialOrder.TotalAmount.String(), specialOrder.InvoiceInfoJSON)

@@ -132,7 +132,7 @@ func setupReissue(t *testing.T, guest bool, rate int) (*gorm.DB, *invoiceGateway
 		child := domain.Order{OrderNo: slug, ParentID: &o.ID, UserID: b.UserID, PaidAt: &now, Status: constants.OrderStatusDelivered, Currency: "CNY"}
 		require.NoError(t, store.Create(&child, []domain.OrderItem{{ProductID: p.ID, TitleJSON: p.TitleJSON, Quantity: 1}}))
 	}
-	return db, g, b, reissue.ReissueSubmission{ChannelID: 2, ExpectedFee: "39.72", ExpectedPayable: "40.72", Info: jsonmap.JSON{
+	return db, g, b, reissue.ReissueSubmission{ChannelID: 2, ExpectedFee: "42.26", ExpectedPayable: "43.26", Info: jsonmap.JSON{
 		"invoice_type": "normal", "title": "Example Co", "email": "accounting@example.test", "tax_no": "EXAMPLE123456789", "remark": "test", "file_path": "not-allowed",
 	}}
 }
@@ -143,14 +143,14 @@ func TestInvoiceReissueIndependentCollection(t *testing.T) {
 	v, err := g.service.Preview(ctx, b, "normal")
 	require.NoError(t, err)
 	require.True(t, v.Available)
-	require.Equal(t, "39.72", v.FeeAmount.StringFixed(2))
+	require.Equal(t, "42.26", v.FeeAmount.StringFixed(2))
 	require.Equal(t, []uint{2}, g.last.AllowedChannelIDs)
 	require.Len(t, v.Channels, 1)
 	v, err = g.service.Submit(ctx, b, cmd)
 	require.NoError(t, err)
 	require.Equal(t, domain.ReissuePending, v.Status)
 	require.NotNil(t, v.Payment)
-	require.Equal(t, "40.72", v.Payment.Amount.StringFixed(2))
+	require.Equal(t, "43.26", v.Payment.Amount.StringFixed(2))
 	// Retrying an unchanged request can only recover the existing payment.
 	resumed, err := g.service.Submit(ctx, b, cmd)
 	require.NoError(t, err)
@@ -180,7 +180,7 @@ func TestInvoiceReissueIndependentCollection(t *testing.T) {
 	require.True(t, o.InvoiceRequested)
 	require.Equal(t, "pending", o.InvoiceStatus)
 	require.Equal(t, v.RequestNo, o.InvoiceReissueNo)
-	require.Equal(t, "39.72", o.InvoiceReissueFeeAmount.StringFixed(2))
+	require.Equal(t, "42.26", o.InvoiceReissueFeeAmount.StringFixed(2))
 	require.Equal(t, "662.00", o.TotalAmount.StringFixed(2))
 	require.True(t, o.InvoiceFeeAmount.IsZero())
 	require.True(t, o.GroupBuy)
@@ -218,7 +218,7 @@ func TestInvoiceReissueValidationAndRefundRace(t *testing.T) {
 		case "fee":
 			bad.ExpectedFee = "0.01"
 		case "total":
-			bad.ExpectedPayable = "39.72"
+			bad.ExpectedPayable = "42.26"
 		case "normal_tax":
 			bad.Info = jsonmap.JSON{"invoice_type": "normal", "title": "Test", "email": "example@example.test"}
 		case "tax":

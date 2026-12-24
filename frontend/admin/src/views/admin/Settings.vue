@@ -505,9 +505,9 @@ const fetchSettings = async () => {
       const inv = data.invoice_config as Record<string, unknown> | undefined
       form.invoice_config.enabled = inv?.enabled === true
       form.invoice_config.show_menu_entry = inv?.show_menu_entry !== false
-      const normalRate = clampNumber(inv?.surcharge_rate_percent, 0, 100, 10)
+      const normalRate = clampNumber(inv?.surcharge_rate_percent, 0, 99.99, 10)
       form.invoice_config.surcharge_rate_percent = normalRate
-      form.invoice_config.special_surcharge_rate_percent = clampNumber(inv?.special_surcharge_rate_percent, 0, 100, normalRate)
+      form.invoice_config.special_surcharge_rate_percent = clampNumber(inv?.special_surcharge_rate_percent, 0, 99.99, normalRate)
       form.invoice_config.min_amount = clampNumber(inv?.min_amount, 0, 100000000, 0)
       form.invoice_config.notes = normalizeLocalizedField(inv?.notes)
     }
@@ -696,8 +696,8 @@ const saveSiteSettings = async (contact: typeof form.contact) => {
       invoice_config: {
         enabled: form.invoice_config.enabled,
         show_menu_entry: form.invoice_config.show_menu_entry,
-        surcharge_rate_percent: clampNumber(form.invoice_config.surcharge_rate_percent, 0, 100, 10),
-        special_surcharge_rate_percent: clampNumber(form.invoice_config.special_surcharge_rate_percent, 0, 100, clampNumber(form.invoice_config.surcharge_rate_percent, 0, 100, 10)),
+        surcharge_rate_percent: clampNumber(form.invoice_config.surcharge_rate_percent, 0, 99.99, 10),
+        special_surcharge_rate_percent: clampNumber(form.invoice_config.special_surcharge_rate_percent, 0, 99.99, clampNumber(form.invoice_config.surcharge_rate_percent, 0, 99.99, 10)),
         min_amount: clampNumber(form.invoice_config.min_amount, 0, 100000000, 0),
         notes: form.invoice_config.notes,
       },
@@ -1109,7 +1109,7 @@ onMounted(() => {
                 v-model.number="form.invoice_config.surcharge_rate_percent"
                 type="number"
                 min="0"
-                max="100"
+                max="99.99"
                 step="0.01"
               />
               <p class="text-xs text-muted-foreground">{{ t('admin.settings.invoice.surchargeRateTip') }}</p>
@@ -1120,7 +1120,7 @@ onMounted(() => {
                 v-model.number="form.invoice_config.special_surcharge_rate_percent"
                 type="number"
                 min="0"
-                max="100"
+                max="99.99"
                 step="0.01"
               />
               <p class="text-xs text-muted-foreground">{{ t('admin.settings.invoice.specialSurchargeRateTip') }}</p>

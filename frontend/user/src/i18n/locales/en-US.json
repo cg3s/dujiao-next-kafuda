@@ -3377,7 +3377,7 @@
       "typeTitle": "Invoice Format",
       "typeDesc": "Company invoices only (personal invoices are not supported). Supports both General VAT and Special VAT e-invoices — company full name and Tax ID are required for corporate reimbursement, accounting, and tax credit.",
       "rateTitle": "Surcharge Rate",
-      "rateDesc": "A {rate}% surcharge is calculated on the discounted product subtotal and paid together with the order.",
+      "rateDesc": "Calculated via gross-up formula: ceil(net subtotal / (1 - {rate}%), 2 decimals) minus net subtotal, shown transparently at checkout and paid with the order.",
       "deliveryTitle": "Turnaround Time",
       "deliveryDesc": "Invoices are typically issued and emailed within 1–3 business days after payment.",
       "infoTitle": "Accuracy Check",

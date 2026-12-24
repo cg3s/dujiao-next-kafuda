@@ -82,10 +82,10 @@ func TestInvoiceReissueCollectionWritesBackOnce(t *testing.T) {
 	quote, err := invoices.Preview(t.Context(), buyer, "normal")
 	require.NoError(t, err)
 	require.Len(t, quote.Channels, 1)
-	require.Equal(t, "39.72", quote.FeeAmount.StringFixed(2))
-	require.Equal(t, "40.72", quote.Channels[0].PayableAmount.StringFixed(2))
+	require.Equal(t, "42.26", quote.FeeAmount.StringFixed(2))
+	require.Equal(t, "43.26", quote.Channels[0].PayableAmount.StringFixed(2))
 	input := reissue.ReissueSubmission{Info: jsonmap.JSON{"title": "Test Company", "tax_no": "91110105MA0012345X", "invoice_type": "normal", "email": "billing@example.com"},
-		ExpectedFee: "39.72", ExpectedPayable: "40.72", ChannelID: channel.ID}
+		ExpectedFee: "42.26", ExpectedPayable: "43.26", ChannelID: channel.ID}
 	v, err := invoices.Submit(t.Context(), buyer, input)
 	require.NoError(t, err)
 	require.NotNil(t, v.Payment)
@@ -97,7 +97,7 @@ func TestInvoiceReissueCollectionWritesBackOnce(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, before.InvoiceRequested)
 	gw := fake.created[0]
-	require.Equal(t, "40.72", gw.Amount.StringFixed(2))
+	require.Equal(t, "43.26", gw.Amount.StringFixed(2))
 	callback := paymentapp.PaymentCallbackInput{PaymentID: gw.PaymentID, ChannelID: channel.ID, OrderNo: gw.OrderNo,
 		Amount: gw.Amount, Currency: gw.Currency, Status: constants.PaymentStatusSuccess}
 	for range 2 {
@@ -112,7 +112,7 @@ func TestInvoiceReissueCollectionWritesBackOnce(t *testing.T) {
 	require.Equal(t, constants.OrderInvoiceStatusPending, after.InvoiceStatus)
 	require.Equal(t, v.RequestNo, after.InvoiceReissueNo)
 	require.Equal(t, "Test Company", after.InvoiceInfoJSON["title"])
-	require.Equal(t, "39.72", after.InvoiceReissueFeeAmount.StringFixed(2))
+	require.Equal(t, "42.26", after.InvoiceReissueFeeAmount.StringFixed(2))
 	require.True(t, after.InvoiceFeeAmount.IsZero())
 	require.Equal(t, "662.00", after.TotalAmount.StringFixed(2))
 	require.Equal(t, original.Status, after.Status)

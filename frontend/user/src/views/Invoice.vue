@@ -208,6 +208,7 @@ import { useI18n } from 'vue-i18n'
 import { FileText } from 'lucide-vue-next'
 import { useAppStore } from '../stores/app'
 import { useLocalized } from '../composables/useProduct'
+import { calculateInvoiceFee, clampInvoiceRatePercent } from '../utils/invoiceFee'
 import { Input } from '@/components/ui/input'
 
 const { t, locale } = useI18n()
@@ -218,15 +219,13 @@ const currency = computed(() => siteCurrency.value || 'CNY')
 const invoiceCfg = computed(() => (appStore.config as Record<string, any> | null)?.invoice_config || {})
 const invoiceEnabled = computed(() => invoiceCfg.value?.enabled === true)
 const invoiceType = ref<'normal' | 'special'>('normal')
-const normalSurchargeRate = computed(() => {
-  const n = Number(invoiceCfg.value?.surcharge_rate_percent ?? 10)
-  return Number.isFinite(n) && n >= 0 ? Math.min(100, Math.round(n * 100) / 100) : 10
-})
+const normalSurchargeRate = computed(() =>
+  clampInvoiceRatePercent(invoiceCfg.value?.surcharge_rate_percent ?? 10, 10),
+)
 const specialSurchargeRate = computed(() => {
   const raw = invoiceCfg.value?.special_surcharge_rate_percent
   if (raw === undefined || raw === null) return normalSurchargeRate.value
-  const n = Number(raw)
-  return Number.isFinite(n) && n >= 0 ? Math.min(100, Math.round(n * 100) / 100) : normalSurchargeRate.value
+  return clampInvoiceRatePercent(raw, normalSurchargeRate.value)
 })
 const surchargeRate = computed(() =>
   invoiceType.value === 'special' ? specialSurchargeRate.value : normalSurchargeRate.value,
@@ -264,9 +263,7 @@ const channelRateOptions = computed(() => {
 const round2 = (v: number) => Math.round(Math.max(0, v) * 100) / 100
 
 const calc = computed(() => {
-  const goods = round2(Number(goodsAmount.value) || 0)
-  const invoiceFee = round2((goods * surchargeRate.value) / 100)
-  const orderSub = round2(goods + invoiceFee)
+  const { goods, invoiceFee, orderTotal: orderSub } = calculateInvoiceFee(Number(goodsAmount.value) || 0, surchargeRate.value)
   const channelFee = round2((orderSub * channelFeeRate.value) / 100)
   const total = round2(orderSub + channelFee)
   return {
@@ -279,11 +276,11 @@ const calc = computed(() => {
 
 const referenceRows = computed(() =>
   [100, 158, 300, 500, 1000, 2000, 5000].map((amount) => {
-    const fee = round2((amount * surchargeRate.value) / 100)
+    const { goods, invoiceFee, orderTotal } = calculateInvoiceFee(amount, surchargeRate.value)
     return {
-      goods: amount.toFixed(2),
-      fee: fee.toFixed(2),
-      total: round2(amount + fee).toFixed(2),
+      goods: goods.toFixed(2),
+      fee: invoiceFee.toFixed(2),
+      total: orderTotal.toFixed(2),
     }
   }),
 )

@@ -597,11 +597,11 @@ func DecodeInvoiceConfig(raw interface{}) InvoiceConfig {
 		cfg.ShowMenuEntry = settingsvalue.ParseBool(raw)
 	}
 	if rateRaw, exists := m["surcharge_rate_percent"]; exists {
-		cfg.SurchargeRatePercent = parseClampedFloat(rateRaw, 0, 100, cfg.SurchargeRatePercent)
+		cfg.SurchargeRatePercent = parseClampedFloat(rateRaw, 0, 99.99, cfg.SurchargeRatePercent)
 	}
 	cfg.SpecialSurchargeRatePercent = cfg.SurchargeRatePercent
 	if specialRaw, exists := m["special_surcharge_rate_percent"]; exists {
-		cfg.SpecialSurchargeRatePercent = parseClampedFloat(specialRaw, 0, 100, cfg.SpecialSurchargeRatePercent)
+		cfg.SpecialSurchargeRatePercent = parseClampedFloat(specialRaw, 0, 99.99, cfg.SpecialSurchargeRatePercent)
 	}
 	if minRaw, exists := m["min_amount"]; exists {
 		cfg.MinAmount = parseClampedFloat(minRaw, 0, 100000000, 0)

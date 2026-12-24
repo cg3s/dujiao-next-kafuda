@@ -64,12 +64,12 @@ export function useInvoiceForm(guestEmail: Readonly<Ref<string>>, guest?: boolea
   const invoiceConfig = computed(() => {
     const raw = (appStore.config as Record<string, any> | null)?.invoice_config
     const normalRate = Number(raw?.surcharge_rate_percent ?? 10)
-    const safeNormalRate = Number.isFinite(normalRate) && normalRate >= 0 ? normalRate : 0
+    const safeNormalRate = Number.isFinite(normalRate) && normalRate >= 0 ? Math.min(99.99, Math.round(normalRate * 100) / 100) : 0
     const specialRateRaw = raw?.special_surcharge_rate_percent
     const specialRate = specialRateRaw === undefined || specialRateRaw === null
       ? safeNormalRate
       : Number(specialRateRaw)
-    const safeSpecialRate = Number.isFinite(specialRate) && specialRate >= 0 ? specialRate : safeNormalRate
+    const safeSpecialRate = Number.isFinite(specialRate) && specialRate >= 0 ? Math.min(99.99, Math.round(specialRate * 100) / 100) : safeNormalRate
     return {
       enabled: raw?.enabled === true,
       surchargeRatePercent: safeNormalRate,

@@ -18,6 +18,41 @@ func normalizeOrderAmount(amount decimal.Decimal) decimal.Decimal {
 	return normalized
 }
 
+var (
+	maxInvoiceSurchargeRatePercent = decimal.RequireFromString("99.99")
+	invoiceRateBasisScale          = decimal.NewFromInt(10000)
+)
+
+// CalculateInvoiceFee computes the tax-inclusive invoice surcharge:
+// total = ceil(net / (1 - rate/100), 2dp), fee = total - net.
+// Exact rational integer-cent division avoids floating-point or decimal truncation errors.
+func CalculateInvoiceFee(netGoodsAmount, ratePercent decimal.Decimal) decimal.Decimal {
+	net := normalizeOrderAmount(netGoodsAmount)
+	if !net.IsPositive() {
+		return decimal.Zero
+	}
+	rate := ratePercent.Round(2)
+	if !rate.IsPositive() {
+		return decimal.Zero
+	}
+	if rate.GreaterThan(maxInvoiceSurchargeRatePercent) {
+		rate = maxInvoiceSurchargeRatePercent
+	}
+	netCents := net.Shift(2).Round(0)
+	rateBps := rate.Shift(2).Round(0)
+	denom := invoiceRateBasisScale.Sub(rateBps)
+	if !denom.IsPositive() {
+		return decimal.Zero
+	}
+	numerator := netCents.Mul(invoiceRateBasisScale)
+	quot, rem := numerator.QuoRem(denom, 0)
+	if rem.IsPositive() {
+		quot = quot.Add(decimal.NewFromInt(1))
+	}
+	totalWithInvoice := quot.Shift(-2)
+	return normalizeOrderAmount(totalWithInvoice.Sub(net))
+}
+
 type InvoiceTerms struct {
 	Allowed     bool // 整单商品是否均支持开票，独立于站点开关和起开金额
 	Requested   bool
@@ -116,10 +151,10 @@ func (s *OrderService) ResolveInvoiceTerms(rawInfo jsonmap.JSON, netGoodsAmount 
 	if rate.LessThan(decimal.Zero) {
 		rate = decimal.Zero
 	}
-	if rate.GreaterThan(decimal.NewFromInt(100)) {
-		rate = decimal.NewFromInt(100)
+	if rate.GreaterThan(maxInvoiceSurchargeRatePercent) {
+		rate = maxInvoiceSurchargeRatePercent
 	}
-	fee := normalizeOrderAmount(netGoodsAmount.Mul(rate).Div(decimal.NewFromInt(100)))
+	fee := CalculateInvoiceFee(netGoodsAmount, rate)
 
 	info := jsonmap.JSON{
 		"invoice_type": invoiceType,

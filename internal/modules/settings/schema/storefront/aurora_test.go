@@ -149,7 +149,7 @@ func TestInvoiceConfigNormalization(t *testing.T) {
 		"min_amount":             -20,
 		"notes":                  map[string]interface{}{"zh-CN": "开票说明"},
 	})
-	if !clamped.Enabled || !clamped.ShowMenuEntry || clamped.SurchargeRatePercent != 100 || clamped.SpecialSurchargeRatePercent != 100 || clamped.MinAmount != 0 {
+	if !clamped.Enabled || !clamped.ShowMenuEntry || clamped.SurchargeRatePercent != 99.99 || clamped.SpecialSurchargeRatePercent != 99.99 || clamped.MinAmount != 0 {
 		t.Fatalf("unexpected clamped invoice config: %+v", clamped)
 	}
 	distinct := DecodeInvoiceConfig(map[string]interface{}{
