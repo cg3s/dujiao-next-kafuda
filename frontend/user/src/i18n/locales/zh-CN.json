@@ -2848,8 +2848,8 @@
     "walletOnlyUnavailable": "当前仅余额支付模式下暂不支持自动直充商品。",
     "planTitle": "选择规格",
     "selfCheck": {
-      "trigger": "选规格自检",
-      "title": "选规格自检",
+      "trigger": "如何选择规格和地区",
+      "title": "如何选择规格和地区",
       "back": "上一步",
       "close": "关闭",
       "footer": "免密码 · 自动关续费 · 失败全额退余额",

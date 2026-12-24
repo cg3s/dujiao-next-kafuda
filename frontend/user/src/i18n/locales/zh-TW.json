@@ -1164,8 +1164,8 @@
     "walletOnlyUnavailable": "目前僅餘額支付模式下暫不支援自動直充商品。",
     "planTitle": "選擇規格",
     "selfCheck": {
-      "trigger": "選規格自檢",
-      "title": "選規格自檢",
+      "trigger": "如何選擇規格和地區",
+      "title": "如何選擇規格和地區",
       "back": "上一步",
       "close": "關閉",
       "footer": "免密碼 · 自動關續訂 · 失敗全額退餘額",

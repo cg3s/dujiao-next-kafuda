@@ -1164,8 +1164,8 @@
     "walletOnlyUnavailable": "Auto direct recharge products are unavailable when wallet-only payment mode is enabled.",
     "planTitle": "Choose a plan",
     "selfCheck": {
-      "trigger": "Plan check",
-      "title": "Quick plan check",
+      "trigger": "How to choose plan & region",
+      "title": "How to choose plan & region",
       "back": "Back",
       "close": "Close",
       "footer": "No password · Auto-renew off · Full store credit on failure",
