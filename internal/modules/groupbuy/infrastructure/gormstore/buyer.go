@@ -366,7 +366,12 @@ func (s *Store) list(db *gorm.DB, c app.Command, f d.Controls) (app.Result, erro
 		}
 		items = append(items, row)
 	}
-	return ok(M{"items": items, "total": total, "enabled": f.Enabled && f.Payout && !f.Frozen})
+	result := M{"items": items, "total": total, "enabled": f.Enabled && f.Payout && !f.Frozen}
+	if c.Op == "mine" {
+		// Menu visibility is independent of eligibility, payout and historical records.
+		result["mine_menu_visible"] = f.Enabled && (f.MineMenuEnabled == nil || *f.MineMenuEnabled)
+	}
+	return ok(result)
 }
 func (s *Store) invitationID(token string) (string, error) {
 	id, sig, yes := strings.Cut(token, ".")

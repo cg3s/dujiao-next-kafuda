@@ -47,6 +47,10 @@ func fen(a decimal.Decimal) int64 { return a.Round(2).Shift(2).IntPart() }
 func controls(db *gorm.DB) (d.Controls, error) {
 	var f d.Controls
 	err := db.Where("id = ?", 1).Limit(1).Find(&f).Error
+	if f.MineMenuEnabled == nil {
+		show := true
+		f.MineMenuEnabled = &show
+	}
 	return f, err
 }
 func writable(db *gorm.DB) (d.Controls, error) {

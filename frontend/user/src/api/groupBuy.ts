@@ -11,7 +11,7 @@ export interface Eligibility {
   group?: Group
 }
 
-export interface GroupList { items: Group[]; total: number; enabled?: boolean }
+export interface GroupList { items: Group[]; total: number; enabled?: boolean; mine_menu_visible?: boolean }
 export type GroupEvent = { order_no: string; campaign_id: number; action: 'exposed' }
   | { group_id: string; action: 'copy' | 'poster' }
 export interface Preferences { telegram: boolean; reminder: boolean }

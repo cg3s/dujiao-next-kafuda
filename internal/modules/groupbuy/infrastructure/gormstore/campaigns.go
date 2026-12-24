@@ -40,6 +40,10 @@ func (s *Store) manage(db *gorm.DB, c app.Command) (app.Result, error) {
 		if existing.Version != v.Version || f.Reason == "" {
 			return fail(d.ErrConflict)
 		}
+		// Older admin clients omit the menu-only flag; retain the saved preference.
+		if v.MineMenuEnabled == nil {
+			v.MineMenuEnabled = existing.MineMenuEnabled
+		}
 		v.ID = 1
 		v.Version++
 		if e := db.Save(&v).Error; e != nil {

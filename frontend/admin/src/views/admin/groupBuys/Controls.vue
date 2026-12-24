@@ -21,7 +21,8 @@ async function load() {
   loading.value = true
   form.value = undefined
   try {
-    const value = await groupBuys.controls()
+    const result = await groupBuys.controls()
+    const value = { ...result, mine_menu_enabled: result.mine_menu_enabled !== false }
     saved.value = value
     form.value = { ...value }
   } catch {

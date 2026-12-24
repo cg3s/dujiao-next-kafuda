@@ -268,3 +268,54 @@ func TestOrderRolesAndMemberOrderCannotOpenNewGroup(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, map[uint]string{500: "leader", 501: "member"}, roles)
 }
+
+func TestMineMenuControlPreservesHistoryAndLegacyUpdates(t *testing.T) {
+	now := time.Now().UTC()
+	s := noticeStore(t, now)
+	require.NoError(t, s.DB.Create(&d.Campaign{ID: 1, Status: "ended", EndsAt: now.Add(-time.Hour)}).Error)
+	require.NoError(t, s.DB.Model(&d.Group{}).Where("id=?", "g").Updates(map[string]any{"campaign_id": 1, "status": "rewarded"}).Error)
+	service := app.Service{Store: s}
+	read := func() d.Controls {
+		t.Helper()
+		result, err := service.Execute(app.Command{Op: "controls", Admin: 1}, nil, false)
+		require.NoError(t, err)
+		return result.Body.(d.Controls)
+	}
+	check := func(visible bool) {
+		t.Helper()
+		for _, uid := range []uint{42, 43} {
+			result, err := service.Execute(app.Command{Op: "mine", User: uid}, nil, false)
+			require.NoError(t, err)
+			row := result.Body.(M)
+			require.Equal(t, visible, row["mine_menu_visible"])
+			if uid == 42 {
+				require.Equal(t, int64(1), row["total"])
+				require.Equal(t, "g", row["items"].([]M)[0]["id"])
+				_, err = service.Execute(app.Command{Op: "mine.get", ID: "g", User: uid}, nil, false)
+				require.NoError(t, err)
+			} else {
+				require.Zero(t, row["total"])
+			}
+		}
+	}
+	update := func(key, raw string) {
+		t.Helper()
+		_, err := service.Execute(app.Command{Op: "controls.update", Admin: 1, Key: key}, []byte(raw), true)
+		require.NoError(t, err)
+	}
+	require.True(t, *read().MineMenuEnabled)
+	check(true)
+	update("hide", `{"version":0,"enabled":true,"payout_enabled":true,"mine_menu_enabled":false,"reason":"hide menu"}`)
+	require.False(t, *read().MineMenuEnabled)
+	require.True(t, read().Payout)
+	check(false)
+	update("legacy", `{"version":1,"enabled":true,"payout_enabled":true,"reason":"legacy client"}`)
+	require.False(t, *read().MineMenuEnabled)
+	check(false)
+	update("disabled", `{"version":2,"enabled":false,"payout_enabled":true,"mine_menu_enabled":true,"reason":"disable groups"}`)
+	require.True(t, *read().MineMenuEnabled)
+	check(false)
+	update("restore", `{"version":3,"enabled":true,"payout_enabled":false,"frozen":true,"reason":"restore menu"}`)
+	require.True(t, *read().MineMenuEnabled)
+	check(true)
+}

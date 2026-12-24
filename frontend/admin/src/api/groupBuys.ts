@@ -98,7 +98,7 @@ export interface Preview {
   }[]
 }
 
-export const flags = ['enabled', 'quefa_enabled', 'payout_enabled', 'notify_enabled', 'public_enabled', 'tiers_enabled', 'frozen'] as const
+export const flags = ['enabled', 'mine_menu_enabled', 'quefa_enabled', 'payout_enabled', 'notify_enabled', 'public_enabled', 'tiers_enabled', 'frozen'] as const
 export type Controls = Record<typeof flags[number], boolean> & { version: number }
 
 export interface AuditEvent {

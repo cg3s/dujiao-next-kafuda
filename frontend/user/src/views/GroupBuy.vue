@@ -104,7 +104,7 @@ const GroupPlaza = defineAsyncComponent(() => import('@/components/groupBuy/Grou
 const fixedNav = ['classic', 'atelier'].includes(getActiveTemplate())
 const app = useAppStore()
 const auth = useUserAuthStore()
-const showGroups = useGroupEntry()
+const { visible: showGroups } = useGroupEntry()
 const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()

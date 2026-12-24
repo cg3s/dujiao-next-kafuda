@@ -440,6 +440,27 @@ it('requires a reason and confirmation before applying a versioned real-payout s
   expect(byText('确认')!.disabled).toBe(true)
   await confirmChange('approved')
   expect(api.put).toHaveBeenCalledWith('/admin/group-buys/controls',
-    { version: 8, enabled: false, payout_enabled: true, reason: 'approved' },
+    { version: 8, enabled: false, mine_menu_enabled: true, payout_enabled: true, reason: 'approved' },
     { headers: { 'Idempotency-Key': expect.any(String) } })
+})
+
+it('saves the My Groups menu independently from the master and payout switches', async () => {
+  hasPermission.mockImplementation(key => key.endsWith('/group-buys/controls'))
+  const initial = { version: 8, enabled: true, payout_enabled: true, mine_menu_enabled: true }
+  const saved = { ...initial, version: 9, mine_menu_enabled: false }
+  api.get.mockResolvedValueOnce(ok(initial)).mockResolvedValueOnce(ok(saved))
+  api.put.mockResolvedValueOnce(ok(saved))
+  await mount()
+  const menu = () => host.querySelector<HTMLButtonElement>('[aria-label="显示我的拼团菜单"]')!
+  expect(menu().getAttribute('aria-checked')).toBe('true')
+  menu().click()
+  await flush()
+  byText('保存')!.click()
+  await flush()
+  expect(document.querySelector('[role=dialog]')!.textContent).toContain('显示我的拼团菜单')
+  await confirmChange('hide menu')
+  expect(api.put.mock.calls[0]?.[1]).toEqual({ ...initial, mine_menu_enabled: false, reason: 'hide menu' })
+  expect(menu().getAttribute('aria-checked')).toBe('false')
+  expect(host.querySelector('[aria-label="拼团总开关"]')?.getAttribute('aria-checked')).toBe('true')
+  expect(host.querySelector('[aria-label="真实发奖"]')?.getAttribute('aria-checked')).toBe('true')
 })

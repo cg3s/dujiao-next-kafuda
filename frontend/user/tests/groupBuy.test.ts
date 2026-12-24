@@ -1,13 +1,26 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { activeIntent, canJoin, quoteValid, showGroupEntry, timeLeft, type Group, type GroupQuote } from '../src/utils/groupBuy.ts'
+import { activeIntent, canJoin, quoteValid, showGroupEntry, showGroupMenu, timeLeft, type Group, type GroupQuote } from '../src/utils/groupBuy.ts'
 
 test('a stopped campaign leaves a personal entry only for members with history', () => {
   assert.equal(showGroupEntry({ enabled: true, total: 0 }), true)
   assert.equal(showGroupEntry({ enabled: false, total: 0 }), false)
   assert.equal(showGroupEntry({ total: 0 }), false)
   assert.equal(showGroupEntry({ enabled: false, total: 1 }), true)
+})
+
+test('honors menu visibility without blocking historical or direct group access', () => {
+  for (const total of [0, 1]) {
+    assert.equal(showGroupMenu({ enabled: false, total, mine_menu_visible: false }), false)
+    assert.equal(showGroupMenu({ enabled: true, total, mine_menu_visible: false }), false)
+    assert.equal(showGroupMenu({ enabled: false, total, mine_menu_visible: true }), true)
+    assert.equal(showGroupEntry({ enabled: false, total, mine_menu_visible: true }), true)
+    assert.equal(showGroupEntry({ enabled: false, total, mine_menu_visible: false }), total > 0)
+  }
+  assert.equal(showGroupEntry({ enabled: true, total: 0, mine_menu_visible: false }), true)
+  assert.equal(showGroupMenu({ enabled: false, total: 1 }), true)
+  assert.equal(showGroupMenu({ enabled: false, total: 0 }), false)
 })
 
 test('only the confirmed user and single selected SKU can carry a checkout intent', () => {

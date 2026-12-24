@@ -35,7 +35,7 @@ export function usePersonalCenter(sectionGetter: () => PersonalSection) {
   const userProfileStore = useUserProfileStore()
 
   const cardsVisible = ref(false)
-  const showGroups = useGroupEntry()
+  const { visible: showGroups, menuVisible: showGroupMenu } = useGroupEntry()
   const points = usePointsSummary(() => true)
   provide(pointsKey, points)
   watch([showGroups, sectionGetter], ([visible, section]) => {
@@ -82,7 +82,7 @@ export function usePersonalCenter(sectionGetter: () => PersonalSection) {
     const visible = sectionItems.filter(item => {
       if (item.key === 'tickets') return tickets.visible
       if (item.key === 'points') return points.visible.value
-      if (item.key === 'groupBuys') return showGroups.value === true
+      if (item.key === 'groupBuys') return showGroupMenu.value === true
       return item.key !== 'vcards' || (cardsVisible.value && !appStore.isResellerTenant)
     })
     return filterVisiblePersonalSections(visible, {

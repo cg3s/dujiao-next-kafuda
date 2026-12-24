@@ -37,16 +37,17 @@ type Rules struct {
 	Tiers          []Tier `json:"tiers"`
 }
 type Controls struct {
-	ID        uint      `gorm:"primaryKey" json:"-"`
-	Version   int       `json:"version"`
-	Enabled   bool      `json:"enabled"`
-	Quefa     bool      `json:"quefa_enabled"`
-	Payout    bool      `json:"payout_enabled"`
-	Frozen    bool      `json:"frozen"`
-	Notify    bool      `json:"notify_enabled"`
-	Public    bool      `json:"public_enabled"`
-	Tiers     bool      `json:"tiers_enabled"`
-	UpdatedAt time.Time `json:"updated_at"`
+	ID              uint      `gorm:"primaryKey" json:"-"`
+	Version         int       `json:"version"`
+	Enabled         bool      `json:"enabled"`
+	MineMenuEnabled *bool     `gorm:"default:true" json:"mine_menu_enabled"`
+	Quefa           bool      `json:"quefa_enabled"`
+	Payout          bool      `json:"payout_enabled"`
+	Frozen          bool      `json:"frozen"`
+	Notify          bool      `json:"notify_enabled"`
+	Public          bool      `json:"public_enabled"`
+	Tiers           bool      `json:"tiers_enabled"`
+	UpdatedAt       time.Time `json:"updated_at"`
 }
 
 func (Controls) TableName() string { return "gb_controls" }

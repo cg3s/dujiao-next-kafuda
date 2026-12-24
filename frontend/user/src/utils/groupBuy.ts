@@ -78,8 +78,16 @@ export function activeIntent(order: GroupOrder | null, userId: number, item?: {
     && order.skuId === item.skuId && item.quantity === 1 ? order.intent : ''
 }
 
-export function showGroupEntry(result: { enabled?: boolean; total: number }) {
-  return result.enabled === true || result.total > 0
+type GroupEntryState = { enabled?: boolean; total: number; mine_menu_visible?: boolean }
+
+// Direct access remains available for existing participants, even if the menu is hidden.
+export function showGroupEntry(result: GroupEntryState) {
+  return result.mine_menu_visible === true || result.enabled === true || result.total > 0
+}
+
+export function showGroupMenu(result: GroupEntryState) {
+  // Older API responses do not have an explicit menu preference.
+  return result.mine_menu_visible ?? showGroupEntry(result)
 }
 
 export function canJoin(group: Group, now: number) {
