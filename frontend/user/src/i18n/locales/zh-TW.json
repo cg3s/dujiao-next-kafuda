@@ -161,7 +161,7 @@
     "openTeams": "目前規格有團可加入",
     "joinOnlyHint": "暫時無法開新團。",
     "activeDealsCount": "目前有 {count} 個公開拼團可加入",
-    "joinSaveMax": "參團下單立省 · 最多省 {amount}",
+    "joinSaveMax": "參團下單最多可省 {amount}",
     "joinAction": "去參團",
     "rewardTitle": "當團長拿高額回饋 · {count} 人即可成團",
     "rewardTitleRange": "當團長賺高額回饋 · {min}–{max} 人越拼越省",

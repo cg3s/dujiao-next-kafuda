@@ -161,7 +161,7 @@
     "openTeams": "当前规格有团可加入",
     "joinOnlyHint": "暂不能开新团。",
     "activeDealsCount": "当前有 {count} 个公开拼团可加入",
-    "joinSaveMax": "参团下单立省 · 最多省 {amount}",
+    "joinSaveMax": "参团下单最多可省 {amount}",
     "joinAction": "去参团",
     "rewardTitle": "当团长拿高额返现 · {count} 人即可成团",
     "rewardTitleRange": "当团长赚高额返现 · {min}–{max} 人越拼越省",
