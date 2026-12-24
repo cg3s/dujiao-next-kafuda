@@ -196,12 +196,12 @@
           {{ purchaseWarning }}
         </div>
 
-        <!-- Merged Aero Checkout Dock: Price + Cart + Primary Action -->
-        <div class="rounded-[18px] border border-border/80 bg-secondary/40 p-3 sm:p-3.5">
-          <div class="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-            <div class="flex min-w-0 items-baseline justify-between gap-2 px-0.5 sm:block">
+        <!-- Vertical Checkout Dock: Total on top, Taobao-style joined Cart+ & Confirm bar below -->
+        <div class="rounded-[18px] border border-border/80 bg-secondary/40 p-3.5">
+          <div class="flex flex-col gap-3">
+            <div class="flex min-w-0 items-baseline justify-between gap-2 px-0.5">
               <div class="flex items-center gap-1.5">
-                <span class="text-[11px] font-medium text-muted-foreground">{{ t('spotlight.card.totalLabel') }}</span>
+                <span class="text-xs font-medium text-muted-foreground">{{ t('spotlight.card.totalLabel') }}</span>
                 <span
                   v-if="resolvedPrice.label"
                   class="rounded-full bg-[var(--sp-card-accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--sp-card-accent)]"
@@ -209,8 +209,8 @@
                   {{ resolvedPrice.label }}
                 </span>
               </div>
-              <div class="flex items-baseline gap-2 font-mono tabular-nums sm:mt-0.5">
-                <span class="text-[22px] font-bold leading-none tracking-[-0.03em] text-foreground sm:text-[24px]">
+              <div class="flex items-baseline gap-2 font-mono tabular-nums">
+                <span class="text-[24px] font-bold leading-none tracking-[-0.03em] text-foreground">
                   {{ totalDisplay }}
                 </span>
                 <span v-if="totalOriginalDisplay" class="text-xs text-muted-foreground line-through">
@@ -219,24 +219,29 @@
               </div>
             </div>
 
-            <div class="flex w-full min-w-0 items-center justify-end gap-2 sm:w-auto sm:flex-1">
+            <div class="flex w-full min-w-0 items-stretch overflow-hidden rounded-xl">
               <button
                 v-if="showAddToCart"
                 type="button"
                 :disabled="!canPurchase"
                 :title="t('productDetail.addToCart')"
                 :aria-label="t('productDetail.addToCart')"
-                class="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-border bg-card text-foreground transition-colors hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-40"
+                class="grid h-11 w-[76px] shrink-0 place-items-center rounded-l-xl border border-r-0 border-border bg-card text-foreground transition-colors hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-40 sm:w-[88px]"
                 @click="emit('addToCart')"
               >
-                <ShoppingBag class="h-4 w-4" aria-hidden="true" />
+                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M2.5 4h2.6l2.1 10.2a1.8 1.8 0 0 0 1.8 1.4h8.6a1.8 1.8 0 0 0 1.75-1.38L21 7.5H6.2" />
+                  <circle cx="9.5" cy="19.5" r="1.4" fill="currentColor" stroke="none" />
+                  <circle cx="17.2" cy="19.5" r="1.4" fill="currentColor" stroke="none" />
+                  <path d="M13.5 9.8v3.4M11.8 11.5h3.4" />
+                </svg>
               </button>
 
               <button
                 v-if="requiresLogin"
                 type="button"
                 ref="ctaSentinelRef"
-                class="sp-btn-primary inline-flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-semibold sm:min-w-[140px] sm:max-w-[230px]"
+                class="sp-btn-primary inline-flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 px-4 text-sm font-semibold"
                 @click="emit('goLogin')"
               >
                 <span>{{ t('productDetail.loginToBuy') }}</span>
@@ -248,7 +253,8 @@
                 type="button"
                 :disabled="!canPurchase"
                 ref="ctaSentinelRef"
-                class="sp-btn-primary inline-flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-semibold sm:min-w-[140px] sm:max-w-[230px]"
+                class="sp-btn-primary inline-flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 px-4 text-sm font-semibold"
+                :class="showAddToCart ? '!rounded-l-none !rounded-r-xl' : '!rounded-xl'"
                 @click="emit('buyNow')"
               >
                 <span class="truncate">{{ canPurchase ? t('spotlight.card.buyNow') : (cannotPurchaseReason || t('products.stockStatus.outOfStock')) }}</span>
@@ -300,7 +306,6 @@ import {
   FileText,
   Minus,
   Plus,
-  ShoppingBag,
   TicketPercent,
 } from 'lucide-vue-next'
 import HostedRechargeSkuPicker from '../../../components/HostedRechargeSkuPicker.vue'
