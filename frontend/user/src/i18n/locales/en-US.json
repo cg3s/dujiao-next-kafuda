@@ -1250,6 +1250,16 @@
     "oneMonth": "1 month",
     "subscriptions": "ChatGPT subscriptions",
     "credits": "Codex credits",
+    "groupTierCount": "{count}",
+    "creditsPackBadge": "Pack",
+    "groupSubtitles": {
+      "subscriptions": "Monthly Plus / Pro",
+      "credits": "Pay-as-you-go credits"
+    },
+    "groupShort": {
+      "subscriptions": "Plans",
+      "credits": "Codex Credits"
+    },
     "regionTitle": "Choose a region",
     "channelTitle": "Choose a recharge channel",
     "unknownPlan": "Other plans",

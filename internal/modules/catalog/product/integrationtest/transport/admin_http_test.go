@@ -723,6 +723,32 @@ func TestProductInvoiceSwitchRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	require.Equal(t, "", product.EffectiveDetailsDisplayMode())
+	require.Equal(t, "cards", product.EffectivePlanGroupTabStyle())
+
+	// Verify plan_group_tab_style normalization, preservation when omitted, and fallback to cards.
+	req = httptest.NewRequest(http.MethodPut, path, strings.NewReader(body("limited", `,"plan_group_tab_style":"underline"`)))
+	req.Header.Set("Content-Type", "application/json")
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code)
+	require.Contains(t, w.Body.String(), `"plan_group_tab_style":"underline"`)
+
+	req = httptest.NewRequest(http.MethodPut, path, strings.NewReader(body("limited", "")))
+	req.Header.Set("Content-Type", "application/json")
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code)
+	require.Contains(t, w.Body.String(), `"plan_group_tab_style":"underline"`)
+
+	req = httptest.NewRequest(http.MethodPut, path, strings.NewReader(body("limited", `,"plan_group_tab_style":"bad"`)))
+	req.Header.Set("Content-Type", "application/json")
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code)
+	if err := db.First(&product, id).Error; err != nil {
+		t.Fatal(err)
+	}
+	require.Equal(t, "cards", product.EffectivePlanGroupTabStyle())
 }
 
 // 返利比例字段遵循三态语义：未携带保留原值，显式 null 清除为继承，数值表示覆盖。

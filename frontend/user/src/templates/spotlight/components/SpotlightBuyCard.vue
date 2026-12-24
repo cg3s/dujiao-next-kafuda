@@ -25,7 +25,36 @@
         :sold-out="stockStatus === 'out_of_stock'"
         :copy-affiliate-link="copyAffiliateLink"
         :affiliate-rate="affiliateRate"
-      />
+      >
+        <template v-if="useHeaderPillSwitcher" #header-right>
+          <div
+            role="tablist"
+            :aria-label="t('hostedRecharge.planTitle')"
+            class="ml-auto inline-flex items-center gap-1 rounded-full border border-border bg-card p-1 shadow-xs"
+          >
+            <button
+              v-for="group in directPlanGroups"
+              :key="group.key"
+              type="button"
+              role="tab"
+              :aria-selected="group.key === activeDirectPlanGroupKey"
+              class="inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold transition-all"
+              :class="group.key === activeDirectPlanGroupKey
+                ? (group.key === 'credits' ? 'bg-indigo-600 text-white' : 'bg-foreground text-background')
+                : (group.key === 'credits' ? 'text-indigo-600 hover:bg-indigo-500/10 dark:text-indigo-300' : 'text-foreground/75 hover:text-foreground')"
+              @click="switchDirectPlanGroup(group.key)"
+            >
+              <span
+                v-if="group.key === 'credits'"
+                class="size-1.5 rounded-full motion-safe:animate-pulse"
+                :class="group.key === activeDirectPlanGroupKey ? 'bg-white' : 'bg-indigo-500'"
+                aria-hidden="true"
+              />
+              <span>{{ t(`hostedRecharge.groupShort.${group.key}`) }}</span>
+            </button>
+          </div>
+        </template>
+      </SpotlightProductHeader>
 
       <!-- Direct / Hosted Recharge Grouped SKU Picker (single region/channel collapses inline) -->
       <HostedRechargeSkuPicker
@@ -37,6 +66,8 @@
         :channels="hostedChannelOptions"
         :compact-single-option="true"
         :tabbed-groups="true"
+        :group-tab-style="planGroupTabStyle"
+        :hide-group-tabs="useHeaderPillSwitcher"
         :self-check="product.self_check_config"
         :product-key="product.slug || product.id"
         @select-plan="emit('selectPlan', $event)"
@@ -446,6 +477,46 @@ const hasBottomSelfCheck = computed(() =>
   (props.product?.self_check_config?.enabled ?? true) &&
   props.product?.self_check_config?.entry_position === 'bottom_actions',
 )
+
+const planGroupTabStyle = computed(() => {
+  const raw = String(props.product?.plan_group_tab_style || '').trim().toLowerCase()
+  if (raw === 'cards' || raw === 'segmented' || raw === 'underline' || raw === 'header_pill') {
+    return raw
+  }
+  return 'cards'
+})
+
+const directPlanGroups = computed(() => {
+  const subscriptions: DirectSkuSpecOption[] = []
+  const credits: DirectSkuSpecOption[] = []
+  for (const plan of props.directSkuSpecs) {
+    const isCredit = plan.group === 'credits' || (!plan.group && plan.value.startsWith('codex_'))
+    if (isCredit) credits.push(plan)
+    else subscriptions.push(plan)
+  }
+  return [
+    { key: 'subscriptions', plans: subscriptions },
+    { key: 'credits', plans: credits },
+  ].filter(group => group.plans.length > 0)
+})
+
+const activeDirectPlanGroupKey = computed(() => {
+  const found = directPlanGroups.value.find(group => group.plans.some(plan => plan.value === props.activeSkuSpec))
+  return found?.key ?? directPlanGroups.value[0]?.key ?? 'subscriptions'
+})
+
+const useHeaderPillSwitcher = computed(() =>
+  (props.isHostedRecharge || props.isDirect) &&
+  planGroupTabStyle.value === 'header_pill' &&
+  directPlanGroups.value.length > 1,
+)
+
+function switchDirectPlanGroup(groupKey: string) {
+  const target = directPlanGroups.value.find(group => group.key === groupKey)
+  if (!target?.plans.length) return
+  if (target.plans.some(plan => plan.value === props.activeSkuSpec)) return
+  emit('selectPlan', target.plans[0]!.value)
+}
 
 const wholesaleHints = computed(() => props.wholesaleHints || [])
 

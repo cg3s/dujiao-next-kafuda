@@ -102,8 +102,9 @@ async function copyLink() {
       >
         {{ stockLabel }}
       </span>
+      <slot name="header-right" />
       <button
-        v-if="!tags.length && showAffiliate"
+        v-if="!tags.length && showAffiliate && !$slots['header-right']"
         type="button"
         class="affiliate ml-auto"
         :class="{ copied }"

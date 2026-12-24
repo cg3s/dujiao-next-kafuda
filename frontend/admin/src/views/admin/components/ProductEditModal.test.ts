@@ -360,10 +360,11 @@ describe('ProductEditModal electronic invoices', () => {
     })
   })
 
-  it('hydrates and submits per-product details display mode', async () => {
+  it('hydrates and submits per-product details display mode and plan group tab style', async () => {
     const product = productResponse(1, 'PH')
     Object.assign(product.data.data, {
       details_display_mode: 'expand',
+      plan_group_tab_style: 'header_pill',
     })
     api.getProduct.mockResolvedValue(product)
     const context = mountModal()
@@ -371,8 +372,10 @@ describe('ProductEditModal electronic invoices', () => {
     context.open = true
     await flushRequests()
     expect(host.querySelector('#details_display_mode')).not.toBeNull()
+    expect(host.querySelector('#plan_group_tab_style')).not.toBeNull()
     expect(submitUpdate()).toMatchObject({
       details_display_mode: 'expand',
+      plan_group_tab_style: 'header_pill',
     })
   })
 

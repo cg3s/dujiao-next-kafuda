@@ -1250,6 +1250,16 @@
     "oneMonth": "1個月",
     "subscriptions": "ChatGPT 訂閱",
     "credits": "Codex 點數",
+    "groupTierCount": "{count}檔",
+    "creditsPackBadge": "額度包",
+    "groupSubtitles": {
+      "subscriptions": "Plus / Pro 按月會員",
+      "credits": "按量額度包"
+    },
+    "groupShort": {
+      "subscriptions": "訂閱方案",
+      "credits": "Codex 點數"
+    },
     "regionTitle": "選擇地區",
     "channelTitle": "選擇儲值渠道",
     "unknownPlan": "其他方案",

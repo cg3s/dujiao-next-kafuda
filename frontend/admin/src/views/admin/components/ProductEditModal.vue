@@ -318,6 +318,7 @@ const form = reactive({
   self_check_trigger_mode: 'manual' as 'manual' | 'auto_once',
   self_check_entry_position: 'plan_header' as 'plan_header' | 'bottom_actions',
   details_display_mode: 'default' as 'default' | 'right' | 'left' | 'bottom' | 'center' | 'expand' | 'inline',
+  plan_group_tab_style: 'cards' as 'cards' | 'segmented' | 'underline' | 'header_pill',
   delivery_ui_module: '',
   affiliate_mode: 'disabled' as AffiliateMode,
   affiliate_rate_percent: '' as number | '',
@@ -834,6 +835,7 @@ const resetForm = () => {
     self_check_trigger_mode: 'manual',
     self_check_entry_position: 'plan_header',
     details_display_mode: 'default',
+    plan_group_tab_style: 'cards',
     delivery_ui_module: '',
     affiliate_mode: 'disabled',
     affiliate_rate_percent: '',
@@ -910,6 +912,9 @@ const populateForm = (product: AdminProduct) => {
     details_display_mode: (['right', 'left', 'bottom', 'center', 'expand', 'inline'].includes(product.details_display_mode || '')
       ? product.details_display_mode!
       : 'default') as 'default' | 'right' | 'left' | 'bottom' | 'center' | 'expand' | 'inline',
+    plan_group_tab_style: (['cards', 'segmented', 'underline', 'header_pill'].includes(product.plan_group_tab_style || '')
+      ? product.plan_group_tab_style!
+      : 'cards') as 'cards' | 'segmented' | 'underline' | 'header_pill',
     delivery_ui_module: gptDeliveryModules.find(module => module.id === product.delivery_ui_module)?.id ?? '',
     affiliate_mode: resolveAffiliateMode(product.affiliate_rate_percent),
     affiliate_rate_percent: resolveAffiliateMode(product.affiliate_rate_percent) === 'custom' ? parseOptionalRate(product.affiliate_rate_percent) : '',
@@ -1477,6 +1482,7 @@ const handleSubmit = async () => {
           }
         : undefined,
       details_display_mode: form.details_display_mode === 'default' ? '' : form.details_display_mode,
+      plan_group_tab_style: isDirect.value || isQuefa.value ? form.plan_group_tab_style : undefined,
       delivery_ui_module: isDirect.value || isQuefa.value ? form.delivery_ui_module : undefined,
       affiliate_rate_percent: resolveAffiliateRateForSubmit(),
       is_active: isOrbitCard.value ? false : editingDirect && form.is_active === originalDirectProductActive ? undefined : form.is_active,
@@ -2250,6 +2256,30 @@ watch(
                   <SelectContent>
                     <SelectItem value="plan_header">{{ t('admin.products.form.selfCheckEntryPlanHeader') }}</SelectItem>
                     <SelectItem value="bottom_actions">{{ t('admin.products.form.selfCheckEntryBottomActions') }}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          </div>
+
+          <div v-if="isDirect || isQuefa" class="col-span-1 md:col-span-2 rounded-xl border border-border bg-muted/20 p-4">
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div class="min-w-0">
+                <Label for="plan_group_tab_style">{{ t('admin.products.form.planGroupTabStyle') }}</Label>
+                <p id="plan_group_tab_style_tip" class="mt-1 text-xs leading-relaxed text-muted-foreground">
+                  {{ t('admin.products.form.planGroupTabStyleTip') }}
+                </p>
+              </div>
+              <div class="w-full shrink-0 sm:w-72">
+                <Select v-model="form.plan_group_tab_style">
+                  <SelectTrigger id="plan_group_tab_style" aria-describedby="plan_group_tab_style_tip" class="h-9 w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="cards">{{ t('admin.products.form.planGroupStyleCards') }}</SelectItem>
+                    <SelectItem value="segmented">{{ t('admin.products.form.planGroupStyleSegmented') }}</SelectItem>
+                    <SelectItem value="underline">{{ t('admin.products.form.planGroupStyleUnderline') }}</SelectItem>
+                    <SelectItem value="header_pill">{{ t('admin.products.form.planGroupStyleHeaderPill') }}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>

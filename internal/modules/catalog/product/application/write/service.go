@@ -166,6 +166,7 @@ type CreateProductInput struct {
 	ChatGPTBilling      *bool
 	SelfCheckConfig     *productdomain.SelfCheckConfig
 	DetailsDisplayMode  *string
+	PlanGroupTabStyle   *string
 
 	InvoiceReissueEnabled           *bool
 	InvoiceReissuePaymentChannelIDs []uint // nil 保留，显式空数组改为沿用商品支付渠道。

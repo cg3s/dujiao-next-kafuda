@@ -316,6 +316,10 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 		if input.DetailsDisplayMode != nil {
 			product.DetailsDisplayMode = productdomain.NormalizeDetailsDisplayMode(*input.DetailsDisplayMode)
 		}
+		product.PlanGroupTabStyle = current.PlanGroupTabStyle
+		if input.PlanGroupTabStyle != nil {
+			product.PlanGroupTabStyle = productdomain.NormalizePlanGroupTabStyle(*input.PlanGroupTabStyle)
+		}
 		product.KafudaPricing = nil
 		if isDirect {
 			product.KafudaPricing = input.KafudaPricing

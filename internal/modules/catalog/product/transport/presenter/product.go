@@ -30,6 +30,7 @@ type Product struct {
 	ChatGPTBilling       bool                          `json:"chatgpt_billing_enabled"`
 	SelfCheckConfig      productdomain.SelfCheckConfig `json:"self_check_config"`
 	DetailsDisplayMode   string                        `json:"details_display_mode,omitempty"`
+	PlanGroupTabStyle    string                        `json:"plan_group_tab_style,omitempty"`
 	MinPurchaseQuantity  int                           `json:"min_purchase_quantity"`
 	MaxPurchaseQuantity  int                           `json:"max_purchase_quantity"`
 	StockDisplayMode     string                        `json:"stock_display_mode"`

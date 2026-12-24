@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ArrowRight, Check, Compass, X } from 'lucide-vue-next'
+import { ArrowRight, Check, Compass, Sparkles, X, Zap } from 'lucide-vue-next'
 import { Badge } from '@/components/ui/badge'
 import { formatDirectCreditPlanLabel, type DirectSkuSpecOption, type HostedSkuChoice } from '@/utils/directPurchase'
 import { isMemberView } from '@/utils/memberView'
 import RechargeSelfCheckSheet, { type SelfCheckPosition } from './RechargeSelfCheckSheet.vue'
+
+export type PlanGroupTabStyle = 'cards' | 'segmented' | 'underline' | 'header_pill'
 
 export interface ProductSelfCheckConfig {
   enabled?: boolean
@@ -21,6 +23,8 @@ const props = defineProps<{
   channels: HostedSkuChoice[]
   compactSingleOption?: boolean
   tabbedGroups?: boolean
+  groupTabStyle?: PlanGroupTabStyle | string | null
+  hideGroupTabs?: boolean
   selfCheck?: ProductSelfCheckConfig | null
   productKey?: string | number
 }>()
@@ -100,6 +104,18 @@ const activePlanGroupKey = computed(() => {
   return found?.key ?? planGroups.value[0]?.key ?? 'subscriptions'
 })
 
+const resolvedGroupTabStyle = computed<PlanGroupTabStyle>(() => {
+  const raw = String(props.groupTabStyle || '').trim().toLowerCase()
+  if (raw === 'segmented' || raw === 'underline' || raw === 'header_pill' || raw === 'cards') {
+    return raw
+  }
+  return 'cards'
+})
+
+const showGroupTabs = computed(() =>
+  Boolean(props.tabbedGroups) && !props.hideGroupTabs && planGroups.value.length > 1,
+)
+
 const visiblePlanGroups = computed(() => {
   if (!props.tabbedGroups || planGroups.value.length <= 1) return planGroups.value
   return planGroups.value.filter(group => group.key === activePlanGroupKey.value)
@@ -120,25 +136,18 @@ const choiceGroups = computed(() => [
 
 <template>
   <div class="flex flex-col gap-4">
-    <div class="space-y-2.5">
+    <div class="space-y-3">
+      <!-- Header Row: Plan Title + Optional Inline Pill (Scheme 4 fallback) + Self-Check Entry -->
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="flex w-full flex-wrap items-center justify-between gap-2 sm:w-auto sm:justify-start sm:gap-2.5">
-          <h2 class="text-sm font-semibold">{{ t('hostedRecharge.planTitle') }}</h2>
-          <button
-            v-if="canShowSelfCheck && selfCheckSettings.entryPosition === 'plan_header'"
-            type="button"
-            class="group inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 text-xs font-semibold text-emerald-700 transition-colors hover:border-emerald-500 hover:bg-emerald-500/15 dark:text-emerald-300 sm:hidden"
-            @click="selfCheckOpen = true"
-          >
-            <Compass class="size-3.5 shrink-0" aria-hidden="true" />
-            <span>{{ t('hostedRecharge.selfCheck.trigger') }}</span>
-            <ArrowRight class="size-3 shrink-0 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
-          </button>
+        <h2 class="text-sm font-semibold">{{ t('hostedRecharge.planTitle') }}</h2>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <!-- Style 4 (standalone fallback when not rendered in SpotlightProductHeader) -->
           <div
-            v-if="tabbedGroups && planGroups.length > 1"
+            v-if="showGroupTabs && resolvedGroupTabStyle === 'header_pill'"
             role="tablist"
             :aria-label="t('hostedRecharge.planTitle')"
-            class="grid w-full grid-cols-2 rounded-xl bg-secondary/80 p-0.5 text-xs font-semibold sm:inline-flex sm:w-auto"
+            class="inline-flex items-center gap-1 rounded-full border border-border bg-card p-1 shadow-xs"
           >
             <button
               v-for="group in planGroups"
@@ -146,25 +155,170 @@ const choiceGroups = computed(() => [
               type="button"
               role="tab"
               :aria-selected="group.key === activePlanGroupKey"
-              class="rounded-[9px] px-2.5 py-1.5 text-center transition-all sm:py-1"
+              class="inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold transition-all"
               :class="group.key === activePlanGroupKey
-                ? 'bg-card text-foreground shadow-xs'
-                : 'text-muted-foreground hover:text-foreground'"
+                ? (group.key === 'credits' ? 'bg-indigo-600 text-white' : 'bg-foreground text-background')
+                : (group.key === 'credits' ? 'text-indigo-600 hover:bg-indigo-500/10 dark:text-indigo-300' : 'text-foreground/75 hover:text-foreground')"
               @click="switchPlanGroup(group.key)"
             >
-              {{ t(`hostedRecharge.${group.key}`) }}
+              <span
+                v-if="group.key === 'credits'"
+                class="size-1.5 rounded-full motion-safe:animate-pulse"
+                :class="group.key === activePlanGroupKey ? 'bg-white' : 'bg-indigo-500'"
+                aria-hidden="true"
+              />
+              <span>{{ t(`hostedRecharge.groupShort.${group.key}`) }}</span>
             </button>
           </div>
+
+          <button
+            v-if="canShowSelfCheck && selfCheckSettings.entryPosition === 'plan_header'"
+            type="button"
+            class="group inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 text-xs font-semibold text-emerald-700 transition-colors hover:border-emerald-500 hover:bg-emerald-500/15 dark:text-emerald-300"
+            @click="selfCheckOpen = true"
+          >
+            <Compass class="size-3.5 shrink-0" aria-hidden="true" />
+            <span>{{ t('hostedRecharge.selfCheck.trigger') }}</span>
+            <ArrowRight class="size-3 shrink-0 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+          </button>
         </div>
+      </div>
+
+      <!-- Style 1: Dual Mode Cards (Recommended Default) -->
+      <div
+        v-if="showGroupTabs && resolvedGroupTabStyle === 'cards'"
+        role="tablist"
+        :aria-label="t('hostedRecharge.planTitle')"
+        class="grid grid-cols-2 gap-2"
+      >
         <button
-          v-if="canShowSelfCheck && selfCheckSettings.entryPosition === 'plan_header'"
+          v-for="group in planGroups"
+          :key="group.key"
           type="button"
-          class="group hidden items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 text-xs font-semibold text-emerald-700 transition-colors hover:border-emerald-500 hover:bg-emerald-500/15 dark:text-emerald-300 sm:inline-flex"
-          @click="selfCheckOpen = true"
+          role="tab"
+          :aria-selected="group.key === activePlanGroupKey"
+          class="group relative flex items-start gap-2 rounded-2xl border p-2.5 text-left transition-all sm:gap-2.5 sm:p-3"
+          :class="group.key === activePlanGroupKey
+            ? (group.key === 'credits'
+              ? 'border-indigo-500/75 bg-indigo-500/10 ring-1 ring-indigo-500/25 shadow-xs'
+              : 'border-emerald-600/70 bg-emerald-500/10 ring-1 ring-emerald-500/25 shadow-xs')
+            : (group.key === 'credits'
+              ? 'border-border bg-card hover:border-indigo-500/45'
+              : 'border-border bg-card hover:border-foreground/35')"
+          @click="switchPlanGroup(group.key)"
         >
-          <Compass class="size-3.5 shrink-0" aria-hidden="true" />
-          <span>{{ t('hostedRecharge.selfCheck.trigger') }}</span>
-          <ArrowRight class="size-3 shrink-0 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+          <span
+            class="grid size-7 shrink-0 place-items-center rounded-xl transition-colors sm:size-8"
+            :class="group.key === activePlanGroupKey
+              ? (group.key === 'credits' ? 'bg-indigo-600 text-white' : 'bg-emerald-600 text-white')
+              : (group.key === 'credits' ? 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-300' : 'bg-secondary text-muted-foreground')"
+            aria-hidden="true"
+          >
+            <Zap v-if="group.key === 'credits'" class="size-3.5 sm:size-4" />
+            <Sparkles v-else class="size-3.5 sm:size-4" />
+          </span>
+          <span class="min-w-0 flex-1">
+            <span class="flex items-center justify-between gap-1">
+              <span class="truncate text-xs font-bold text-foreground">{{ t(`hostedRecharge.${group.key}`) }}</span>
+              <span
+                class="shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[10px] font-semibold"
+                :class="group.key === activePlanGroupKey
+                  ? (group.key === 'credits' ? 'bg-indigo-600/15 text-indigo-700 dark:text-indigo-300' : 'bg-emerald-600/15 text-emerald-700 dark:text-emerald-300')
+                  : (group.key === 'credits' ? 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-300' : 'bg-secondary text-muted-foreground')"
+              >
+                {{ t('hostedRecharge.groupTierCount', { count: group.plans.length }) }}
+              </span>
+            </span>
+            <span class="mt-0.5 block truncate text-[11px] text-muted-foreground">
+              {{ t(`hostedRecharge.groupSubtitles.${group.key}`) }}
+            </span>
+          </span>
+        </button>
+      </div>
+
+      <!-- Style 2: High-Contrast Full-Width Segmented Rail -->
+      <div
+        v-else-if="showGroupTabs && resolvedGroupTabStyle === 'segmented'"
+        role="tablist"
+        :aria-label="t('hostedRecharge.planTitle')"
+        class="grid grid-cols-2 gap-1 rounded-2xl border border-border bg-card p-1 shadow-xs"
+      >
+        <button
+          v-for="group in planGroups"
+          :key="group.key"
+          type="button"
+          role="tab"
+          :aria-selected="group.key === activePlanGroupKey"
+          class="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-bold transition-all sm:px-3"
+          :class="group.key === activePlanGroupKey
+            ? 'bg-foreground text-background shadow-sm'
+            : 'text-foreground/75 hover:bg-secondary/70 hover:text-foreground'"
+          @click="switchPlanGroup(group.key)"
+        >
+          <Zap
+            v-if="group.key === 'credits'"
+            class="size-3.5 shrink-0"
+            :class="group.key === activePlanGroupKey ? '' : 'text-indigo-500'"
+            aria-hidden="true"
+          />
+          <Sparkles v-else class="size-3.5 shrink-0" aria-hidden="true" />
+          <span class="truncate">{{ t(`hostedRecharge.${group.key}`) }}</span>
+          <span
+            class="shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[10px]"
+            :class="group.key === activePlanGroupKey
+              ? 'bg-background/20 text-background'
+              : (group.key === 'credits' ? 'bg-indigo-500/12 text-indigo-600 dark:text-indigo-300' : 'bg-secondary text-muted-foreground')"
+          >
+            {{ group.plans.length }}
+          </span>
+        </button>
+      </div>
+
+      <!-- Style 3: Precision Underline Tabs -->
+      <div
+        v-else-if="showGroupTabs && resolvedGroupTabStyle === 'underline'"
+        role="tablist"
+        :aria-label="t('hostedRecharge.planTitle')"
+        class="grid grid-cols-2 border-b border-border"
+      >
+        <button
+          v-for="group in planGroups"
+          :key="group.key"
+          type="button"
+          role="tab"
+          :aria-selected="group.key === activePlanGroupKey"
+          class="relative inline-flex items-center justify-center gap-1.5 pb-2.5 pt-1 text-xs font-bold transition-colors"
+          :class="group.key === activePlanGroupKey
+            ? 'text-foreground'
+            : 'text-muted-foreground hover:text-foreground'"
+          @click="switchPlanGroup(group.key)"
+        >
+          <Zap
+            v-if="group.key === 'credits'"
+            class="size-3.5 shrink-0"
+            :class="group.key === activePlanGroupKey ? 'text-indigo-500' : 'text-indigo-500/80'"
+            aria-hidden="true"
+          />
+          <Sparkles
+            v-else
+            class="size-3.5 shrink-0"
+            :class="group.key === activePlanGroupKey ? 'text-emerald-600 dark:text-emerald-400' : ''"
+            aria-hidden="true"
+          />
+          <span class="truncate">{{ t(`hostedRecharge.${group.key}`) }}</span>
+          <span
+            v-if="group.key === 'credits'"
+            class="shrink-0 rounded-full bg-indigo-500/12 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-600 dark:text-indigo-300"
+          >
+            {{ t('hostedRecharge.creditsPackBadge') }}
+          </span>
+          <span v-else class="font-mono text-[11px] opacity-65">({{ group.plans.length }})</span>
+          <span
+            v-if="group.key === activePlanGroupKey"
+            class="absolute inset-x-2 -bottom-px h-[2.5px] rounded-full"
+            :class="group.key === 'credits' ? 'bg-indigo-500' : 'bg-emerald-600 dark:bg-emerald-400'"
+            aria-hidden="true"
+          />
         </button>
       </div>
       <div

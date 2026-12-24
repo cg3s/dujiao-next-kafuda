@@ -58,6 +58,16 @@ func NormalizeDetailsDisplayMode(raw string) string {
 	}
 }
 
+// NormalizePlanGroupTabStyle 规范化直充商品大类切换样式（如 ChatGPT 订阅 / Codex 点数）；空值默认 cards。
+func NormalizePlanGroupTabStyle(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "cards", "segmented", "underline", "header_pill":
+		return strings.ToLower(strings.TrimSpace(raw))
+	default:
+		return ""
+	}
+}
+
 // Product 商品表
 type Product struct {
 	QuefaPricing         *DirectPricing      `gorm:"serializer:json;type:json" json:"quefa_pricing,omitempty"`
@@ -105,6 +115,7 @@ type Product struct {
 	ChatGPTBilling     *bool            `gorm:"column:chatgpt_billing_enabled;not null;default:true" json:"chatgpt_billing_enabled"`
 	SelfCheckConfig    *SelfCheckConfig `gorm:"column:self_check_config;serializer:json;type:json" json:"self_check_config,omitempty"`
 	DetailsDisplayMode string           `gorm:"column:details_display_mode;type:varchar(20);not null;default:''" json:"details_display_mode,omitempty"`
+	PlanGroupTabStyle  string           `gorm:"column:plan_group_tab_style;type:varchar(24);not null;default:''" json:"plan_group_tab_style,omitempty"`
 
 	InvoiceReissueEnabled           bool   `gorm:"not null;default:false" json:"invoice_reissue_enabled"`
 	InvoiceReissuePaymentChannelIDs string `gorm:"type:text" json:"invoice_reissue_payment_channel_ids"`
@@ -145,6 +156,17 @@ func (p *Product) EffectiveDetailsDisplayMode() string {
 		return ""
 	}
 	return NormalizeDetailsDisplayMode(p.DetailsDisplayMode)
+}
+
+// EffectivePlanGroupTabStyle 返回规范化后的规格大类切换样式，未设置时默认 cards。
+func (p *Product) EffectivePlanGroupTabStyle() string {
+	if p == nil {
+		return "cards"
+	}
+	if style := NormalizePlanGroupTabStyle(p.PlanGroupTabStyle); style != "" {
+		return style
+	}
+	return "cards"
 }
 
 func (p *Product) AllowsInvoiceReissue() bool {
