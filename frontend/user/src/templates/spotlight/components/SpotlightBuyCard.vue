@@ -72,7 +72,12 @@
         :product-key="product.slug || product.id"
         @select-plan="emit('selectPlan', $event)"
         @select-sku="emit('selectSku', $event)"
-      />
+      >
+        <template #before-bottom-actions>
+          <GroupOfferHint v-if="canPurchase && effectiveQty === 1" :product-id="product.id" :sku-id="selectedSkuId"
+            :variant-label="groupVariantLabel" />
+        </template>
+      </HostedRechargeSkuPicker>
 
       <!-- Standard SKU Selector (ONLY rendered when there are 2+ SKUs; single-SKU omits "Default SKU" clutter) -->
       <div v-else-if="visibility.showStandardSkuSelector" class="space-y-2">
@@ -216,7 +221,7 @@
           </span>
         </RouterLink>
 
-        <GroupOfferHint v-if="canPurchase && effectiveQty === 1" :product-id="product.id" :sku-id="selectedSkuId"
+        <GroupOfferHint v-if="!hasBottomSelfCheck && canPurchase && effectiveQty === 1" :product-id="product.id" :sku-id="selectedSkuId"
           :variant-label="groupVariantLabel" />
 
         <!-- Validation / Stock Warning -->
