@@ -405,3 +405,14 @@ test('Spotlight gallery excludes inactive prices and all purchase actions use ce
   assert.equal(spotlightLineTotal('0.10', 3), '0.30')
   assert.equal(spotlightLineTotal('invalid', 1), '-')
 })
+
+test('Spotlight places promotion before the bottom plan guide, with one fallback when the guide is absent', () => {
+  const card = readFileSync(new URL('../src/templates/spotlight/components/SpotlightBuyCard.vue', import.meta.url), 'utf8')
+  const picker = readFileSync(new URL('../src/components/HostedRechargeSkuPicker.vue', import.meta.url), 'utf8')
+  assert.match(card, /<template #before-bottom-actions>[\s\S]*?<SpotlightPromotionCard v-if="promotion"[\s\S]*?<\/template>/)
+  assert.match(card, /<SpotlightPromotionCard v-if="promotion && !hasBottomSelfCheck"/)
+  const slot = picker.indexOf('<slot name="before-bottom-actions"')
+  const guide = picker.indexOf("t('hostedRecharge.selfCheck.trigger')", slot)
+  assert.ok(slot >= 0 && guide > slot)
+  assert.equal((card.match(/<SpotlightPromotionCard /g) || []).length, 2)
+})
