@@ -7,6 +7,7 @@ import { ApiRequestError } from '../api/client'
 import { memberLevelAPI } from '../api/product'
 import type { PublicMemberLevel } from '../api'
 import StatCard from '../components/shared/StatCard.vue'
+import GroupOrderBadge from '../components/groupBuy/GroupOrderBadge.vue'
 import WalletTransactionList from '../components/wallet/WalletTransactionList.vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -221,6 +222,7 @@ onBeforeUnmount(() => {
               <details v-for="order in results.rows.slice(0, tab === 'overview' ? 3 : undefined)" :key="order.id" class="entry">
                 <summary class="cursor-pointer">
                   <span class="font-mono text-sm">{{ order.order_no }}</span>
+                  <span v-if="order.group_buy_role" class="ml-2 inline-block"><GroupOrderBadge :role="order.group_buy_role" /></span>
                   <span class="mx-2 inline-block"><Badge :variant="orderStatusVariant(order.status)">{{ orderStatusLabel(t, order.status) }}</Badge></span>
                   <b class="inline-block">{{ formatPrice(order.total_amount, order.currency) }}</b>
                   <small>{{ date(order.created_at) }}</small>

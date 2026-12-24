@@ -273,11 +273,12 @@ func (s *Store) OrderRoles(orderIDs []uint) (map[uint]string, error) {
 	if s == nil || s.DB == nil || len(orderIDs) == 0 {
 		return roles, nil
 	}
-	var rows []struct {
-		OrderID uint
-		Role    string
+	type orderRoleRow struct {
+		OrderID uint   `gorm:"column:order_id"`
+		Role    string `gorm:"column:role"`
 	}
-	if err := s.DB.Model(&d.Member{}).Select("order_id, role").Where("order_id IN ?", orderIDs).Find(&rows).Error; err != nil {
+	var rows []orderRoleRow
+	if err := s.DB.Table("gb_members").Select("order_id, role").Where("order_id IN ?", orderIDs).Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	for _, row := range rows {

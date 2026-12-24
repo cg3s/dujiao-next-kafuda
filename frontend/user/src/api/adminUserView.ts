@@ -25,6 +25,7 @@ interface DatedItem { id: number; created_at: string; user_id?: number }
 interface Sections {
   orders: DatedItem & {
     order_no: string; currency: string; status: string; total_amount: Amount
+    group_buy_role?: 'leader' | 'member' | string
     items?: Array<{ title: Label; quantity: number; total_price: Amount }>
   }
   payments: DatedItem & {

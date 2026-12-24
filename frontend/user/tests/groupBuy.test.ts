@@ -81,6 +81,10 @@ test('member orders show group-buy join badges across checkout, payment, detail,
   assert.match(ordersPanel, /GroupOrderBadge/)
   assert.match(ordersPanel, /order\.group_buy_role/)
 
+  const adminUserView = readFileSync(new URL('../src/views/AdminUserView.vue', import.meta.url), 'utf8')
+  assert.match(adminUserView, /GroupOrderBadge/)
+  assert.match(adminUserView, /order\.group_buy_role/)
+
   for (const rel of [
     '../src/views/Checkout.vue',
     '../src/templates/spotlight/Checkout.vue',

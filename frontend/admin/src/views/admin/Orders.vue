@@ -7,7 +7,7 @@ import { adminAPI } from '@/api/admin'
 import { groupBuys, type Action, type OrderReactivation } from '@/api/groupBuys'
 import type { AdminOrder, AdminOrderItem } from '@/api/types'
 import IdCell from '@/components/IdCell.vue'
-import { Copy, ReceiptText } from 'lucide-vue-next'
+import { Copy, Crown, ReceiptText, UsersRound } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -498,11 +498,13 @@ watch(
               <div v-if="order.group_buy_role === 'leader' || order.group_buy_role === 'member'" class="mt-1">
                 <span
                   :data-group-buy-role="order.group_buy_role"
-                  class="inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium"
+                  class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold"
                   :class="order.group_buy_role === 'leader'
                     ? 'border-amber-300/80 bg-amber-50 text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200'
                     : 'border-indigo-300/80 bg-indigo-50 text-indigo-700 dark:border-indigo-500/40 dark:bg-indigo-500/15 dark:text-indigo-200'"
                 >
+                  <Crown v-if="order.group_buy_role === 'leader'" class="h-3 w-3 shrink-0" aria-hidden="true" />
+                  <UsersRound v-else class="h-3 w-3 shrink-0" aria-hidden="true" />
                   {{ t(`admin.orders.groupBuyRole.${order.group_buy_role}`) }}
                 </span>
               </div>

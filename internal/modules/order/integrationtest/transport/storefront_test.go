@@ -3,6 +3,7 @@ package transport_test
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -10,13 +11,18 @@ import (
 	"time"
 
 	"github.com/dujiao-next/internal/app/container"
+	groupbuywiring "github.com/dujiao-next/internal/bootstrap/groupbuy"
 	orderwiring "github.com/dujiao-next/internal/bootstrap/order"
 	quefawiring "github.com/dujiao-next/internal/bootstrap/quefa"
 	"github.com/dujiao-next/internal/constants"
 	fulfillmentdomain "github.com/dujiao-next/internal/modules/fulfillment/domain"
+	groupbuydomain "github.com/dujiao-next/internal/modules/groupbuy/domain"
+	usercontract "github.com/dujiao-next/internal/modules/identity/user/contract"
+	userdomain "github.com/dujiao-next/internal/modules/identity/user/domain"
 	orderapp "github.com/dujiao-next/internal/modules/order/application"
 	ordercontract "github.com/dujiao-next/internal/modules/order/contract"
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
+	ordergormstore "github.com/dujiao-next/internal/modules/order/infrastructure/gormstore"
 	orderhttp "github.com/dujiao-next/internal/modules/order/transport/http"
 	paymentcontract "github.com/dujiao-next/internal/modules/payment/contract"
 	quefaapp "github.com/dujiao-next/internal/modules/quefa/application"
@@ -25,7 +31,9 @@ import (
 	"github.com/dujiao-next/internal/shared/jsonmap"
 	"github.com/dujiao-next/internal/shared/money"
 	"github.com/gin-gonic/gin"
+	"github.com/glebarez/sqlite"
 	"github.com/shopspring/decimal"
+	"gorm.io/gorm"
 )
 
 type storefrontOrderStore struct {
@@ -39,6 +47,16 @@ func (s *storefrontOrderStore) ListByUserScoped(f ordercontract.ListFilter, scop
 		return nil, 0, orderapp.ErrOrderFetchFailed
 	}
 	return append([]orderdomain.Order(nil), s.orders...), int64(len(s.orders)), nil
+}
+
+func (s *storefrontOrderStore) ListAdmin(ordercontract.ListFilter) ([]orderdomain.Order, int64, error) {
+	return append([]orderdomain.Order(nil), s.orders...), int64(len(s.orders)), nil
+}
+
+type storefrontUserStore struct{ usercontract.Store }
+
+func (storefrontUserStore) ListByIDs([]uint) ([]userdomain.User, error) {
+	return []userdomain.User{{ID: 3, Email: "buyer@example.com", DisplayName: "Buyer"}}, nil
 }
 
 func (s *storefrontOrderStore) GetByOrderNoAndUserScoped(no string, uid uint, scope ordercontract.TenantScope) (*orderdomain.Order, error) {
@@ -201,5 +219,103 @@ func TestStorefrontOrdersSkipSyncAndRedactChildren(t *testing.T) {
 	check("/orders/expired/hosted-recharge/status", "private-log", `"can_submit_redemption":true`)
 	if store.updates != 1 || expirations != 1 {
 		t.Fatalf("ordinary status writes=%d expiration checks=%d", store.updates, expirations)
+	}
+}
+
+func TestOrderListsReturnGroupBuyRoles(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{DisableForeignKeyConstraintWhenMigrating: true})
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	sqlDB, err := db.DB()
+	if err == nil && sqlDB != nil {
+		sqlDB.SetMaxOpenConns(1)
+		t.Cleanup(func() { _ = sqlDB.Close() })
+	}
+	models := append(groupbuydomain.Models(), &orderdomain.Order{}, &orderdomain.OrderItem{}, &orderdomain.OrderRefundRecord{}, &fulfillmentdomain.Fulfillment{})
+	if err := db.AutoMigrate(models...); err != nil {
+		t.Fatalf("AutoMigrate: %v", err)
+	}
+	now := time.Now().UTC().Truncate(time.Second)
+	seedOrders := []orderdomain.Order{
+		{ID: 101, UserID: 3, OrderNo: "ORD-LEADER", Status: constants.OrderStatusCompleted, Currency: "CNY", PaidAt: &now},
+		{ID: 102, UserID: 3, OrderNo: "ORD-MEMBER", Status: constants.OrderStatusCompleted, Currency: "CNY", PaidAt: &now, GroupBuy: true},
+		{ID: 103, UserID: 3, OrderNo: "ORD-MEMBER-FALLBACK", Status: constants.OrderStatusPaid, Currency: "CNY", PaidAt: &now, GroupBuy: true},
+		{ID: 104, UserID: 3, OrderNo: "ORD-NORMAL", Status: constants.OrderStatusCompleted, Currency: "CNY", PaidAt: &now},
+	}
+	for i := range seedOrders {
+		if err := db.Create(&seedOrders[i]).Error; err != nil {
+			t.Fatalf("insert order %s: %v", seedOrders[i].OrderNo, err)
+		}
+	}
+	if err := db.Create(&groupbuydomain.Member{GroupID: "g-1", UserID: 3, OrderID: 101, OrderNo: "ORD-LEADER", Role: "leader", Status: "delivered"}).Error; err != nil {
+		t.Fatalf("insert leader: %v", err)
+	}
+	if err := db.Create(&groupbuydomain.Member{GroupID: "g-1", UserID: 3, OrderID: 102, OrderNo: "ORD-MEMBER", Role: "member", Status: "delivered"}).Error; err != nil {
+		t.Fatalf("insert member: %v", err)
+	}
+
+	realOrderStore := ordergormstore.New(db, "test-secret")
+	svc := orderapp.NewOrderService(orderapp.OrderServiceOptions{OrderStore: realOrderStore})
+	gb := groupbuywiring.New(db, "test-secret", nil, nil)
+	handlers := orderwiring.New(&container.Container{
+		OrderService: svc,
+		OrderStore:   realOrderStore,
+		UserStore:    storefrontUserStore{},
+		GroupBuy:     gb,
+	})
+
+	router := gin.New()
+	router.Use(func(c *gin.Context) { c.Set("user_id", uint(3)) })
+	orderhttp.RegisterUserReadRoutes(router, handlers.User)
+	router.GET("/admin/orders", handlers.Admin.AdminListOrders)
+
+	for _, path := range []string{"/orders", "/admin/orders"} {
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s status=%d body=%s", path, rec.Code, rec.Body.String())
+		}
+		var payload struct {
+			Data []struct {
+				OrderNo      string `json:"order_no"`
+				GroupBuyRole string `json:"group_buy_role"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+			t.Fatalf("%s decode: %v body=%s", path, err, rec.Body.String())
+		}
+		got := make(map[string]string, len(payload.Data))
+		for _, row := range payload.Data {
+			got[row.OrderNo] = row.GroupBuyRole
+		}
+		if got["ORD-LEADER"] != "leader" || got["ORD-MEMBER"] != "member" || got["ORD-MEMBER-FALLBACK"] != "member" || got["ORD-NORMAL"] != "" {
+			t.Fatalf("%s unexpected roles: %+v raw=%s", path, got, rec.Body.String())
+		}
+	}
+
+	// Verify user order detail also returns leader/member role.
+	for orderNo, wantRole := range map[string]string{
+		"ORD-LEADER":          "leader",
+		"ORD-MEMBER":          "member",
+		"ORD-MEMBER-FALLBACK": "member",
+		"ORD-NORMAL":          "",
+	} {
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/orders/"+orderNo, nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("/orders/%s status=%d body=%s", orderNo, rec.Code, rec.Body.String())
+		}
+		var payload struct {
+			Data struct {
+				GroupBuyRole string `json:"group_buy_role"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+			t.Fatalf("/orders/%s decode: %v", orderNo, err)
+		}
+		if payload.Data.GroupBuyRole != wantRole {
+			t.Fatalf("/orders/%s group_buy_role=%q want %q", orderNo, payload.Data.GroupBuyRole, wantRole)
+		}
 	}
 }

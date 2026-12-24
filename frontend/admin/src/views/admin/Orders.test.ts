@@ -376,3 +376,32 @@ it('configures order-level invoice reissue from the orders list using the shared
   })
   expect(notifySuccess).toHaveBeenCalled()
 })
+
+it('renders leader and member group-buy role badges in the admin order list', async () => {
+  hasPermission.mockReturnValue(false)
+  getOrders.mockResolvedValueOnce({
+    data: {
+      data: [
+        { id: 41, order_no: 'ORD-LEADER-41', status: 'completed', group_buy_role: 'leader' },
+        { id: 42, order_no: 'ORD-MEMBER-42', status: 'completed', group_buy_role: 'member' },
+        { id: 43, order_no: 'ORD-NORMAL-43', status: 'completed' },
+      ],
+      pagination: { page: 1, page_size: 20, total: 3, total_page: 1 },
+    },
+  })
+  const host = document.createElement('div')
+  document.body.append(host)
+  const app = createApp(Orders).use(i18n)
+  onTestFinished(() => {
+    app.unmount()
+    host.remove()
+    vi.resetAllMocks()
+  })
+  app.mount(host)
+  await flush()
+
+  const rows = host.querySelectorAll('tbody tr')
+  expect(rows[0]?.querySelector('[data-group-buy-role="leader"]')?.textContent?.trim()).toBe('开团订单')
+  expect(rows[1]?.querySelector('[data-group-buy-role="member"]')?.textContent?.trim()).toBe('参团订单')
+  expect(rows[2]?.querySelector('[data-group-buy-role]')).toBeNull()
+})
