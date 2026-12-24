@@ -3569,7 +3569,7 @@
       "prevSpec": "上一个规格",
       "nextSpec": "下一个规格",
       "stepPay": "下单支付",
-      "stepAccount": "提交账号",
+      "stepAccount": "提交资料(免密码)",
       "stepActivate": "秒级开通"
     },
     "card": {

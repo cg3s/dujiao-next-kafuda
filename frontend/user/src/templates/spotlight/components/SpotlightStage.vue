@@ -356,7 +356,7 @@
             </svg>
           </div>
 
-          <div class="flex w-[74px] shrink-0 flex-col items-center gap-1.5 text-center sm:w-[82px]">
+          <div class="flex w-[106px] shrink-0 flex-col items-center gap-1.5 text-center sm:w-[118px]">
             <span class="grid size-6 place-items-center rounded-full bg-muted-foreground/55 font-mono text-xs font-bold text-white dark:bg-muted-foreground/45">2</span>
             <span class="text-xs font-medium leading-tight text-muted-foreground">{{ t('spotlight.stage.stepAccount') }}</span>
           </div>

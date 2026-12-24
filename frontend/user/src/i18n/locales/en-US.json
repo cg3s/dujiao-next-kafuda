@@ -3569,7 +3569,7 @@
       "prevSpec": "Previous plan",
       "nextSpec": "Next plan",
       "stepPay": "Checkout",
-      "stepAccount": "Submit account",
+      "stepAccount": "Submit info (no password)",
       "stepActivate": "Instant setup"
     },
     "card": {
