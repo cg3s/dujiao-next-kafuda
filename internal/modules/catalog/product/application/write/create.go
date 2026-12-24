@@ -174,6 +174,10 @@ func (s *WriteService) Create(input CreateProductInput) (*productdomain.Product,
 	if input.PlanGroupTabStyle != nil {
 		planGroupTabStyle = productdomain.NormalizePlanGroupTabStyle(*input.PlanGroupTabStyle)
 	}
+	showcaseSplitRatio := 0
+	if input.ShowcaseSplitRatio != nil {
+		showcaseSplitRatio = productdomain.NormalizeShowcaseSplitRatio(*input.ShowcaseSplitRatio)
+	}
 	product := productdomain.Product{
 		CategoryID:           input.CategoryID,
 		Slug:                 input.Slug,
@@ -204,6 +208,7 @@ func (s *WriteService) Create(input CreateProductInput) (*productdomain.Product,
 		SelfCheckConfig:      productdomain.NormalizeSelfCheckConfig(input.SelfCheckConfig),
 		DetailsDisplayMode:   detailsDisplayMode,
 		PlanGroupTabStyle:    planGroupTabStyle,
+		ShowcaseSplitRatio:   showcaseSplitRatio,
 		AffiliateRatePercent: input.AffiliateRatePercent,
 		IsActive:             isActive && (!isPlanDirect || priceAmount.IsPositive()),
 		SortOrder:            input.SortOrder,

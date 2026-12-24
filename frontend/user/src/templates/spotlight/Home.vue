@@ -65,6 +65,7 @@
         v-if="rebateFeed && (rebateMode === 'stage' || rebateMode === 'side')"
         class="order-4"
         :class="{ 'sp-rebate-slot': rebateMode === 'stage', 'over-stage': rebateMode === 'stage' && activeProduct && !showStageSkeleton }"
+        :style="rebateMode === 'stage' && activeProduct && !showStageSkeleton ? showcaseSplitStyle : undefined"
       >
         <SpotlightRebateDock :feed="rebateFeed" :side="rebateMode === 'side'" />
       </div>
@@ -73,6 +74,7 @@
       <div
         v-if="showStageSkeleton"
         class="sp-home-showcase order-4 grid grid-cols-1"
+        :style="showcaseSplitStyle"
         aria-hidden="true"
       >
         <div class="flex flex-col items-center justify-center py-4 lg:py-8">
@@ -103,7 +105,7 @@
       />
 
       <div v-else class="order-4 space-y-12">
-        <div class="sp-home-showcase grid grid-cols-1">
+        <div class="sp-home-showcase grid grid-cols-1" :style="showcaseSplitStyle">
           <SpotlightStage
             :stage-key="activeStageKey"
             :product-title="activeTitle"
@@ -537,6 +539,19 @@ const showStageSkeleton = computed(() => {
   if (!selectedSlug.value && catalogLoading.value) return true
   if (selectedSlug.value && !activeProduct.value && detailLoading.value) return true
   return false
+})
+
+const showcaseSplitStyle = computed(() => {
+  const raw = Number(
+    activeProduct.value?.showcase_split_ratio ?? selectedSummaryProduct.value?.showcase_split_ratio,
+  )
+  const left = Number.isFinite(raw) && raw > 0
+    ? Math.min(65, Math.max(30, Math.round(raw)))
+    : 42
+  return {
+    '--sp-split-left': `${left}fr`,
+    '--sp-split-right': `${100 - left}fr`,
+  }
 })
 
 const activeSwitcherIndex = computed(() => {

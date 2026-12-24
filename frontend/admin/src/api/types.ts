@@ -97,6 +97,7 @@ export interface AdminProduct {
   }
   details_display_mode?: '' | 'right' | 'left' | 'bottom' | 'center' | 'expand' | 'inline'
   plan_group_tab_style?: '' | 'cards' | 'segmented' | 'underline' | 'header_pill'
+  showcase_split_ratio?: number
   delivery_ui_module?: string
   // 返利比例（%）：缺省/null 继承全站比例，0 表示该商品不参与返利
   affiliate_rate_percent?: string | number | null

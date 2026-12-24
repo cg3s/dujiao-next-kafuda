@@ -277,6 +277,17 @@ const createSKUFormItem = (raw?: Partial<AdminProductSKU>, direct = false): SKUF
   sort_order: Number(raw?.sort_order || 0),
 })
 
+const DEFAULT_SHOWCASE_SPLIT_RATIO = 42
+const MIN_SHOWCASE_SPLIT_RATIO = 30
+const MAX_SHOWCASE_SPLIT_RATIO = 65
+const SHOWCASE_SPLIT_PRESETS = [38, 42, 46, 50, 55] as const
+
+const clampShowcaseSplitRatio = (raw: unknown): number => {
+  const num = Math.round(Number(raw))
+  if (!Number.isFinite(num) || num <= 0) return DEFAULT_SHOWCASE_SPLIT_RATIO
+  return Math.min(MAX_SHOWCASE_SPLIT_RATIO, Math.max(MIN_SHOWCASE_SPLIT_RATIO, num))
+}
+
 const form = reactive({
   directSKUManualSort: false,
   kafudaPercent: 10,
@@ -319,6 +330,7 @@ const form = reactive({
   self_check_entry_position: 'plan_header' as 'plan_header' | 'bottom_actions',
   details_display_mode: 'default' as 'default' | 'right' | 'left' | 'bottom' | 'center' | 'expand' | 'inline',
   plan_group_tab_style: 'cards' as 'cards' | 'segmented' | 'underline' | 'header_pill',
+  showcase_split_ratio: DEFAULT_SHOWCASE_SPLIT_RATIO,
   delivery_ui_module: '',
   affiliate_mode: 'disabled' as AffiliateMode,
   affiliate_rate_percent: '' as number | '',
@@ -836,6 +848,7 @@ const resetForm = () => {
     self_check_entry_position: 'plan_header',
     details_display_mode: 'default',
     plan_group_tab_style: 'cards',
+    showcase_split_ratio: DEFAULT_SHOWCASE_SPLIT_RATIO,
     delivery_ui_module: '',
     affiliate_mode: 'disabled',
     affiliate_rate_percent: '',
@@ -915,6 +928,7 @@ const populateForm = (product: AdminProduct) => {
     plan_group_tab_style: (['cards', 'segmented', 'underline', 'header_pill'].includes(product.plan_group_tab_style || '')
       ? product.plan_group_tab_style!
       : 'cards') as 'cards' | 'segmented' | 'underline' | 'header_pill',
+    showcase_split_ratio: clampShowcaseSplitRatio(product.showcase_split_ratio),
     delivery_ui_module: gptDeliveryModules.find(module => module.id === product.delivery_ui_module)?.id ?? '',
     affiliate_mode: resolveAffiliateMode(product.affiliate_rate_percent),
     affiliate_rate_percent: resolveAffiliateMode(product.affiliate_rate_percent) === 'custom' ? parseOptionalRate(product.affiliate_rate_percent) : '',
@@ -1483,6 +1497,7 @@ const handleSubmit = async () => {
         : undefined,
       details_display_mode: form.details_display_mode === 'default' ? '' : form.details_display_mode,
       plan_group_tab_style: isDirect.value || isQuefa.value ? form.plan_group_tab_style : undefined,
+      showcase_split_ratio: clampShowcaseSplitRatio(form.showcase_split_ratio),
       delivery_ui_module: isDirect.value || isQuefa.value ? form.delivery_ui_module : undefined,
       affiliate_rate_percent: resolveAffiliateRateForSubmit(),
       is_active: isOrbitCard.value ? false : editingDirect && form.is_active === originalDirectProductActive ? undefined : form.is_active,
@@ -2309,6 +2324,69 @@ watch(
                     <SelectItem value="inline">{{ t('admin.products.form.detailsModeInline') }}</SelectItem>
                   </SelectContent>
                 </Select>
+              </div>
+            </div>
+          </div>
+
+          <div class="col-span-1 md:col-span-2 rounded-xl border border-border bg-muted/20 p-4 space-y-3">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div class="min-w-0">
+                <Label for="showcase_split_ratio">{{ t('admin.products.form.showcaseSplitRatio') }}</Label>
+                <p id="showcase_split_ratio_tip" class="mt-1 text-xs leading-relaxed text-muted-foreground">
+                  {{ t('admin.products.form.showcaseSplitRatioTip') }}
+                </p>
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <button
+                  v-for="preset in SHOWCASE_SPLIT_PRESETS"
+                  :key="preset"
+                  type="button"
+                  :data-split-preset="preset"
+                  class="rounded-md border px-2 py-1 font-mono text-[11px] transition-colors"
+                  :class="form.showcase_split_ratio === preset
+                    ? 'border-primary bg-primary text-primary-foreground font-semibold'
+                    : 'border-border bg-background text-muted-foreground hover:border-primary/50 hover:text-foreground'"
+                  @click="form.showcase_split_ratio = preset"
+                >
+                  {{ preset }}:{{ 100 - preset }}
+                </button>
+                <button
+                  v-if="form.showcase_split_ratio !== DEFAULT_SHOWCASE_SPLIT_RATIO"
+                  type="button"
+                  data-split-reset
+                  class="rounded-md border border-border bg-background px-2 py-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+                  @click="form.showcase_split_ratio = DEFAULT_SHOWCASE_SPLIT_RATIO"
+                >
+                  {{ t('admin.products.form.showcaseSplitReset') }}
+                </button>
+              </div>
+            </div>
+
+            <div class="space-y-2">
+              <div class="flex items-center justify-between text-xs font-medium">
+                <span class="text-foreground">{{ t('admin.products.form.showcaseSplitLeft', { n: form.showcase_split_ratio }) }}</span>
+                <span class="font-mono text-[11px] text-muted-foreground">{{ form.showcase_split_ratio }}% / {{ 100 - form.showcase_split_ratio }}%</span>
+                <span class="text-foreground">{{ t('admin.products.form.showcaseSplitRight', { n: 100 - form.showcase_split_ratio }) }}</span>
+              </div>
+
+              <input
+                id="showcase_split_ratio"
+                v-model.number="form.showcase_split_ratio"
+                type="range"
+                :min="MIN_SHOWCASE_SPLIT_RATIO"
+                :max="MAX_SHOWCASE_SPLIT_RATIO"
+                step="1"
+                aria-describedby="showcase_split_ratio_tip"
+                class="h-2 w-full cursor-pointer appearance-none rounded-lg bg-border accent-primary"
+              />
+
+              <div class="flex h-3 w-full overflow-hidden rounded-full border border-border/80 bg-background">
+                <div
+                  class="h-full bg-primary/25 transition-[width] duration-150"
+                  :style="{ width: `${form.showcase_split_ratio}%` }"
+                />
+                <div class="w-0.5 shrink-0 bg-primary" />
+                <div class="h-full flex-1 bg-muted/60" />
               </div>
             </div>
           </div>

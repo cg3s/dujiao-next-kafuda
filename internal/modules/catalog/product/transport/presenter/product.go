@@ -31,6 +31,7 @@ type Product struct {
 	SelfCheckConfig      productdomain.SelfCheckConfig `json:"self_check_config"`
 	DetailsDisplayMode   string                        `json:"details_display_mode,omitempty"`
 	PlanGroupTabStyle    string                        `json:"plan_group_tab_style,omitempty"`
+	ShowcaseSplitRatio   int                           `json:"showcase_split_ratio,omitempty"`
 	MinPurchaseQuantity  int                           `json:"min_purchase_quantity"`
 	MaxPurchaseQuantity  int                           `json:"max_purchase_quantity"`
 	StockDisplayMode     string                        `json:"stock_display_mode"`

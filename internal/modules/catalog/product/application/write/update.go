@@ -320,6 +320,10 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 		if input.PlanGroupTabStyle != nil {
 			product.PlanGroupTabStyle = productdomain.NormalizePlanGroupTabStyle(*input.PlanGroupTabStyle)
 		}
+		product.ShowcaseSplitRatio = current.ShowcaseSplitRatio
+		if input.ShowcaseSplitRatio != nil {
+			product.ShowcaseSplitRatio = productdomain.NormalizeShowcaseSplitRatio(*input.ShowcaseSplitRatio)
+		}
 		product.KafudaPricing = nil
 		if isDirect {
 			product.KafudaPricing = input.KafudaPricing

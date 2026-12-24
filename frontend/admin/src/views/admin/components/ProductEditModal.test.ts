@@ -1411,3 +1411,28 @@ describe('ProductEditModal Avanfinity Direct SKU edits', () => {
     ]))
   })
 })
+
+describe('ProductEditModal Spotlight showcase split ratio', () => {
+  it('hydrates saved showcase_split_ratio and submits preset or slider updates', async () => {
+    const product = productResponse(31, 'PH')
+    Object.assign(product.data.data, { showcase_split_ratio: 52 })
+    api.getProduct.mockResolvedValue(product)
+    const context = mountModal()
+    context.productId = 31
+    context.open = true
+    await flushRequests()
+
+    const slider = host.querySelector<HTMLInputElement>('#showcase_split_ratio')
+    expect(slider).not.toBeNull()
+    expect(slider!.value).toBe('52')
+
+    const presetBtn = host.querySelector<HTMLButtonElement>('[data-split-preset="50"]')
+    expect(presetBtn).not.toBeNull()
+    presetBtn!.click()
+    await nextTick()
+    expect(slider!.value).toBe('50')
+
+    const payload = submitUpdate()
+    expect(payload.showcase_split_ratio).toBe(50)
+  })
+})

@@ -251,6 +251,7 @@ type CreateProductRequest struct {
 	SelfCheckConfig     *productdomain.SelfCheckConfig `json:"self_check_config"`
 	DetailsDisplayMode  *string                        `json:"details_display_mode"`
 	PlanGroupTabStyle   *string                        `json:"plan_group_tab_style"`
+	ShowcaseSplitRatio  *int                           `json:"showcase_split_ratio"`
 
 	InvoiceReissueEnabled           *bool  `json:"invoice_reissue_enabled"`
 	InvoiceReissuePaymentChannelIDs []uint `json:"invoice_reissue_payment_channel_ids"`
@@ -413,6 +414,7 @@ func toCreateProductInput(req *CreateProductRequest) (productwrite.CreateProduct
 		SelfCheckConfig:         req.SelfCheckConfig,
 		DetailsDisplayMode:      req.DetailsDisplayMode,
 		PlanGroupTabStyle:       req.PlanGroupTabStyle,
+		ShowcaseSplitRatio:      req.ShowcaseSplitRatio,
 		AffiliateRatePercent:    rate.amount,
 		AffiliateRatePercentSet: rate.set,
 		IsActive:                req.IsActive,

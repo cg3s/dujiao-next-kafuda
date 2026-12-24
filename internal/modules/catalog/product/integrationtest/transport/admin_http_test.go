@@ -749,6 +749,42 @@ func TestProductInvoiceSwitchRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	require.Equal(t, "cards", product.EffectivePlanGroupTabStyle())
+	require.Equal(t, 42, product.EffectiveShowcaseSplitRatio())
+
+	// Verify showcase_split_ratio clamping, preservation when omitted, and reset to default.
+	req = httptest.NewRequest(http.MethodPut, path, strings.NewReader(body("limited", `,"showcase_split_ratio":52`)))
+	req.Header.Set("Content-Type", "application/json")
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code)
+	require.Contains(t, w.Body.String(), `"showcase_split_ratio":52`)
+
+	req = httptest.NewRequest(http.MethodPut, path, strings.NewReader(body("limited", "")))
+	req.Header.Set("Content-Type", "application/json")
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code)
+	require.Contains(t, w.Body.String(), `"showcase_split_ratio":52`)
+
+	req = httptest.NewRequest(http.MethodPut, path, strings.NewReader(body("limited", `,"showcase_split_ratio":85`)))
+	req.Header.Set("Content-Type", "application/json")
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code)
+	if err := db.First(&product, id).Error; err != nil {
+		t.Fatal(err)
+	}
+	require.Equal(t, 65, product.EffectiveShowcaseSplitRatio())
+
+	req = httptest.NewRequest(http.MethodPut, path, strings.NewReader(body("limited", `,"showcase_split_ratio":0`)))
+	req.Header.Set("Content-Type", "application/json")
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code)
+	if err := db.First(&product, id).Error; err != nil {
+		t.Fatal(err)
+	}
+	require.Equal(t, 42, product.EffectiveShowcaseSplitRatio())
 }
 
 // 返利比例字段遵循三态语义：未携带保留原值，显式 null 清除为继承，数值表示覆盖。

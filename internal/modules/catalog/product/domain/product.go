@@ -68,6 +68,26 @@ func NormalizePlanGroupTabStyle(raw string) string {
 	}
 }
 
+const (
+	DefaultShowcaseSplitRatio = 42
+	MinShowcaseSplitRatio     = 30
+	MaxShowcaseSplitRatio     = 65
+)
+
+// NormalizeShowcaseSplitRatio 规范化 Spotlight 首页左侧舞台占比（30~65）；0 表示沿用默认（42）。
+func NormalizeShowcaseSplitRatio(raw int) int {
+	if raw == 0 {
+		return 0
+	}
+	if raw < MinShowcaseSplitRatio {
+		return MinShowcaseSplitRatio
+	}
+	if raw > MaxShowcaseSplitRatio {
+		return MaxShowcaseSplitRatio
+	}
+	return raw
+}
+
 // Product 商品表
 type Product struct {
 	QuefaPricing         *DirectPricing      `gorm:"serializer:json;type:json" json:"quefa_pricing,omitempty"`
@@ -116,6 +136,7 @@ type Product struct {
 	SelfCheckConfig    *SelfCheckConfig `gorm:"column:self_check_config;serializer:json;type:json" json:"self_check_config,omitempty"`
 	DetailsDisplayMode string           `gorm:"column:details_display_mode;type:varchar(20);not null;default:''" json:"details_display_mode,omitempty"`
 	PlanGroupTabStyle  string           `gorm:"column:plan_group_tab_style;type:varchar(24);not null;default:''" json:"plan_group_tab_style,omitempty"`
+	ShowcaseSplitRatio int              `gorm:"column:showcase_split_ratio;not null;default:0" json:"showcase_split_ratio,omitempty"`
 
 	InvoiceReissueEnabled           bool   `gorm:"not null;default:false" json:"invoice_reissue_enabled"`
 	InvoiceReissuePaymentChannelIDs string `gorm:"type:text" json:"invoice_reissue_payment_channel_ids"`
@@ -167,6 +188,17 @@ func (p *Product) EffectivePlanGroupTabStyle() string {
 		return style
 	}
 	return "cards"
+}
+
+// EffectiveShowcaseSplitRatio 返回规范化后的 Spotlight 左侧卡片舞台宽度占比（%），未设置时默认 42。
+func (p *Product) EffectiveShowcaseSplitRatio() int {
+	if p == nil {
+		return DefaultShowcaseSplitRatio
+	}
+	if ratio := NormalizeShowcaseSplitRatio(p.ShowcaseSplitRatio); ratio > 0 {
+		return ratio
+	}
+	return DefaultShowcaseSplitRatio
 }
 
 func (p *Product) AllowsInvoiceReissue() bool {
