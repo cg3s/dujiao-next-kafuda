@@ -1,6 +1,18 @@
 <script setup lang="ts">
 import { reactive, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import {
+  CheckCircle2,
+  Crown,
+  Flame,
+  Headphones,
+  Lock,
+  ShieldCheck,
+  Sparkles,
+  Tag,
+  Timer,
+  Zap,
+} from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -9,8 +21,71 @@ import { adminUrl } from '@/utils/adminBase'
 
 type SupportedLanguage = 'zh-CN' | 'zh-TW' | 'en-US'
 type LocalizedField = Record<SupportedLanguage, string>
+type ProductTagStyleName =
+  | 'neutral'
+  | 'restriction'
+  | 'benefit'
+  | 'feature_solid'
+  | 'feature_ring'
+  | 'feature_outline'
+  | 'pill_soft'
+  | 'pill_solid'
+type ProductTagIconName =
+  | ''
+  | 'zap'
+  | 'timer'
+  | 'shield_check'
+  | 'tag'
+  | 'check_circle'
+  | 'sparkles'
+  | 'flame'
+  | 'crown'
+  | 'headphones'
+  | 'lock'
+  | 'none'
 
 const supportedLanguages: SupportedLanguage[] = ['zh-CN', 'zh-TW', 'en-US']
+const tagStyleValues: ProductTagStyleName[] = [
+  'neutral',
+  'restriction',
+  'benefit',
+  'feature_solid',
+  'feature_ring',
+  'feature_outline',
+  'pill_soft',
+  'pill_solid',
+]
+const tagIconValues: ProductTagIconName[] = [
+  '',
+  'zap',
+  'timer',
+  'shield_check',
+  'tag',
+  'check_circle',
+  'sparkles',
+  'flame',
+  'crown',
+  'headphones',
+  'lock',
+  'none',
+]
+const hexColorPattern = /^#[0-9a-fA-F]{6}$/
+const colorSwatches = ['#10b981', '#059669', '#3b82f6', '#6366f1', '#f59e0b', '#ef4444', '#1d1d1f'] as const
+
+const normalizeHex = (raw: unknown): string => {
+  const val = typeof raw === 'string' ? raw.trim() : ''
+  return hexColorPattern.test(val) ? val.toLowerCase() : ''
+}
+
+const parseTagStyle = (raw: unknown): ProductTagStyleName => {
+  const val = typeof raw === 'string' ? raw.trim() : ''
+  return (tagStyleValues as string[]).includes(val) ? (val as ProductTagStyleName) : 'neutral'
+}
+
+const parseTagIcon = (raw: unknown): ProductTagIconName => {
+  const val = typeof raw === 'string' ? raw.trim() : ''
+  return (tagIconValues as string[]).includes(val) ? (val as ProductTagIconName) : ''
+}
 
 const createLocalized = (raw?: unknown): LocalizedField => {
   const out: LocalizedField = { 'zh-CN': '', 'zh-TW': '', 'en-US': '' }
@@ -26,9 +101,48 @@ const createLocalized = (raw?: unknown): LocalizedField => {
 interface ProductTagStyle {
   tag: string
   product_slug: string
-  style: 'neutral' | 'restriction' | 'benefit'
+  style: ProductTagStyleName
+  icon: ProductTagIconName
+  icon_color: string
+  text_color: string
   description: LocalizedField
 }
+
+const tagIconMap = {
+  zap: Zap,
+  timer: Timer,
+  shield_check: ShieldCheck,
+  tag: Tag,
+  check_circle: CheckCircle2,
+  sparkles: Sparkles,
+  flame: Flame,
+  crown: Crown,
+  headphones: Headphones,
+  lock: Lock,
+} as const
+
+const previewIconComponent = (item: ProductTagStyle) => {
+  if (item.icon === 'none') return null
+  if (item.icon && item.icon in tagIconMap) {
+    return tagIconMap[item.icon as keyof typeof tagIconMap]
+  }
+  if (item.style === 'restriction') return Tag
+  if (item.style === 'benefit' || item.style === 'feature_solid' || item.style === 'feature_ring' || item.style === 'feature_outline') {
+    return Zap
+  }
+  return null
+}
+
+const defaultAccentForStyle = (style: ProductTagStyleName) => {
+  if (style === 'restriction') return '#dc2626'
+  if (style === 'neutral') return '#64748b'
+  return '#10b981'
+}
+
+const previewAccent = (item: ProductTagStyle) => item.icon_color || defaultAccentForStyle(item.style)
+
+const isFeatureStyle = (style: ProductTagStyleName) =>
+  style === 'feature_solid' || style === 'feature_ring' || style === 'feature_outline'
 
 interface TutorialLinkItem {
   product_slug: string
@@ -77,7 +191,10 @@ const hydrate = (raw: Record<string, unknown> | undefined) => {
     ? cfg.product_tag_styles.map((item) => ({
         tag: typeof item?.tag === 'string' ? item.tag : '',
         product_slug: typeof item?.product_slug === 'string' ? item.product_slug : '',
-        style: item?.style === 'restriction' || item?.style === 'benefit' ? item.style : 'neutral',
+        style: parseTagStyle(item?.style),
+        icon: parseTagIcon(item?.icon),
+        icon_color: normalizeHex(item?.icon_color),
+        text_color: normalizeHex(item?.text_color),
         description: createLocalized(item?.description),
       }))
     : []
@@ -99,7 +216,32 @@ watch(
 )
 
 const addTagStyle = () => {
-  state.product_tag_styles.push({ tag: '', product_slug: '', style: 'neutral', description: createLocalized() })
+  state.product_tag_styles.push({
+    tag: '',
+    product_slug: '',
+    style: 'feature_solid',
+    icon: '',
+    icon_color: '',
+    text_color: '',
+    description: createLocalized(),
+  })
+}
+
+const applyFeatureTrustPresets = () => {
+  const presets: Array<Omit<ProductTagStyle, 'description'>> = [
+    { tag: '自动直充', product_slug: '', style: 'feature_solid', icon: 'zap', icon_color: '#10b981', text_color: '' },
+    { tag: '秒级开通', product_slug: '', style: 'feature_ring', icon: 'timer', icon_color: '#10b981', text_color: '' },
+    { tag: '失败全额退款', product_slug: '', style: 'feature_solid', icon: 'shield_check', icon_color: '#10b981', text_color: '' },
+  ]
+  for (const preset of presets) {
+    if (state.product_tag_styles.length >= 30) break
+    const exists = state.product_tag_styles.some(
+      (item) => item.tag.trim() === preset.tag && item.product_slug.trim() === '',
+    )
+    if (!exists) {
+      state.product_tag_styles.push({ ...preset, description: createLocalized() })
+    }
+  }
 }
 
 const addTutorialLink = () => {
@@ -139,12 +281,20 @@ const buildSpotlightPayload = (): Record<string, unknown> => {
       : 'top',
     product_tag_styles: state.product_tag_styles
       .filter((item) => item.tag.trim())
-      .map((item) => ({
-        tag: item.tag.trim(),
-        product_slug: item.product_slug.trim(),
-        style: item.style,
-        description: { ...item.description },
-      })),
+      .map((item) => {
+        const entry: Record<string, unknown> = {
+          tag: item.tag.trim(),
+          product_slug: item.product_slug.trim(),
+          style: item.style,
+          description: { ...item.description },
+        }
+        if (item.icon) entry.icon = item.icon
+        const iconColor = normalizeHex(item.icon_color)
+        if (iconColor) entry.icon_color = iconColor
+        const textColor = normalizeHex(item.text_color)
+        if (textColor) entry.text_color = textColor
+        return entry
+      }),
     product_tutorial_links: state.product_tutorial_links
       .map((item) => ({
         product_slug: item.product_slug.trim(),
@@ -276,44 +426,234 @@ defineExpose({ buildSpotlightPayload })
             <h3 class="text-sm font-semibold">{{ t('admin.settings.spotlight.tagStyles') }}</h3>
             <p class="mt-1 text-xs text-muted-foreground">{{ t('admin.settings.spotlight.tagStylesHint') }}</p>
           </div>
-          <Button type="button" variant="outline" size="sm" :disabled="state.product_tag_styles.length >= 30" @click="addTagStyle">
-            {{ t('admin.settings.spotlight.addTagStyle') }}
-          </Button>
+          <div class="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              data-apply-feature-presets
+              :disabled="state.product_tag_styles.length >= 30"
+              @click="applyFeatureTrustPresets"
+            >
+              {{ t('admin.settings.spotlight.applyFeaturePreset') }}
+            </Button>
+            <Button type="button" variant="outline" size="sm" :disabled="state.product_tag_styles.length >= 30" @click="addTagStyle">
+              {{ t('admin.settings.spotlight.addTagStyle') }}
+            </Button>
+          </div>
         </div>
         <div
           v-for="(item, idx) in state.product_tag_styles"
           :key="`sp-tag-${idx}`"
-          class="grid gap-3 rounded-lg border border-border p-4 sm:grid-cols-2 xl:grid-cols-5"
+          class="space-y-3 rounded-lg border border-border bg-muted/15 p-4"
         >
-          <div class="space-y-1">
-            <Label :for="`sp-tag-name-${idx}`" class="text-xs">{{ t('admin.settings.spotlight.tagName') }}</Label>
-            <Input :id="`sp-tag-name-${idx}`" v-model="item.tag" maxlength="64" />
-          </div>
-          <div class="space-y-1">
-            <Label :for="`sp-tag-product-${idx}`" class="text-xs">{{ t('admin.settings.spotlight.productSlug') }}</Label>
-            <Input :id="`sp-tag-product-${idx}`" v-model="item.product_slug" maxlength="120" />
-          </div>
-          <div class="space-y-1">
-            <Label :for="`sp-tag-style-${idx}`" class="text-xs">{{ t('admin.settings.spotlight.tagStyle') }}</Label>
-            <select
-              :id="`sp-tag-style-${idx}`"
-              v-model="item.style"
-              class="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs focus-visible:border-ring"
-            >
-              <option value="neutral">{{ t('admin.settings.spotlight.tagNeutral') }}</option>
-              <option value="restriction">{{ t('admin.settings.spotlight.tagRestriction') }}</option>
-              <option value="benefit">{{ t('admin.settings.spotlight.tagBenefit') }}</option>
-            </select>
-          </div>
-          <div class="flex items-end gap-2 xl:col-span-2">
-            <div class="flex-1 space-y-1">
-              <Label :for="`sp-tag-description-${idx}`" class="text-xs">{{ t('admin.settings.spotlight.tagDescription') }}</Label>
-              <Input :id="`sp-tag-description-${idx}`" v-model="item.description[currentLang]" maxlength="160" />
+          <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+            <div class="space-y-1">
+              <Label :for="`sp-tag-name-${idx}`" class="text-xs">{{ t('admin.settings.spotlight.tagName') }}</Label>
+              <Input :id="`sp-tag-name-${idx}`" v-model="item.tag" maxlength="64" />
             </div>
-            <Button
-              type="button" variant="ghost" size="sm" class="text-destructive"
-              :aria-label="t('admin.settings.spotlight.removeTagStyle')" @click="state.product_tag_styles.splice(idx, 1)"
-            >×</Button>
+            <div class="space-y-1">
+              <Label :for="`sp-tag-product-${idx}`" class="text-xs">{{ t('admin.settings.spotlight.productSlug') }}</Label>
+              <Input :id="`sp-tag-product-${idx}`" v-model="item.product_slug" maxlength="120" />
+            </div>
+            <div class="space-y-1">
+              <Label :for="`sp-tag-style-${idx}`" class="text-xs">{{ t('admin.settings.spotlight.tagStyle') }}</Label>
+              <select
+                :id="`sp-tag-style-${idx}`"
+                v-model="item.style"
+                class="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs focus-visible:border-ring"
+              >
+                <option value="feature_solid">{{ t('admin.settings.spotlight.tagFeatureSolid') }}</option>
+                <option value="feature_ring">{{ t('admin.settings.spotlight.tagFeatureRing') }}</option>
+                <option value="feature_outline">{{ t('admin.settings.spotlight.tagFeatureOutline') }}</option>
+                <option value="benefit">{{ t('admin.settings.spotlight.tagBenefit') }}</option>
+                <option value="restriction">{{ t('admin.settings.spotlight.tagRestriction') }}</option>
+                <option value="neutral">{{ t('admin.settings.spotlight.tagNeutral') }}</option>
+                <option value="pill_soft">{{ t('admin.settings.spotlight.tagPillSoft') }}</option>
+                <option value="pill_solid">{{ t('admin.settings.spotlight.tagPillSolid') }}</option>
+              </select>
+            </div>
+            <div class="space-y-1">
+              <Label :for="`sp-tag-icon-${idx}`" class="text-xs">{{ t('admin.settings.spotlight.tagIcon') }}</Label>
+              <select
+                :id="`sp-tag-icon-${idx}`"
+                v-model="item.icon"
+                class="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs focus-visible:border-ring"
+              >
+                <option value="">{{ t('admin.settings.spotlight.tagIconAuto') }}</option>
+                <option value="zap">{{ t('admin.settings.spotlight.tagIconZap') }}</option>
+                <option value="timer">{{ t('admin.settings.spotlight.tagIconTimer') }}</option>
+                <option value="shield_check">{{ t('admin.settings.spotlight.tagIconShieldCheck') }}</option>
+                <option value="tag">{{ t('admin.settings.spotlight.tagIconTag') }}</option>
+                <option value="check_circle">{{ t('admin.settings.spotlight.tagIconCheckCircle') }}</option>
+                <option value="sparkles">{{ t('admin.settings.spotlight.tagIconSparkles') }}</option>
+                <option value="flame">{{ t('admin.settings.spotlight.tagIconFlame') }}</option>
+                <option value="crown">{{ t('admin.settings.spotlight.tagIconCrown') }}</option>
+                <option value="headphones">{{ t('admin.settings.spotlight.tagIconHeadphones') }}</option>
+                <option value="lock">{{ t('admin.settings.spotlight.tagIconLock') }}</option>
+                <option value="none">{{ t('admin.settings.spotlight.tagIconNone') }}</option>
+              </select>
+            </div>
+            <div class="flex items-end gap-2">
+              <div class="flex-1 space-y-1">
+                <Label :for="`sp-tag-description-${idx}`" class="text-xs">{{ t('admin.settings.spotlight.tagDescription') }}</Label>
+                <Input :id="`sp-tag-description-${idx}`" v-model="item.description[currentLang]" maxlength="160" />
+              </div>
+              <Button
+                type="button" variant="ghost" size="sm" class="text-destructive"
+                :aria-label="t('admin.settings.spotlight.removeTagStyle')" @click="state.product_tag_styles.splice(idx, 1)"
+              >×</Button>
+            </div>
+          </div>
+
+          <div class="grid gap-3 border-t border-border/60 pt-3 sm:grid-cols-2 xl:grid-cols-3">
+            <!-- Icon / Accent Color -->
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <Label :for="`sp-tag-icon-color-${idx}`" class="text-xs">{{ t('admin.settings.spotlight.tagIconColor') }}</Label>
+                <button
+                  v-if="item.icon_color"
+                  type="button"
+                  class="text-[11px] text-muted-foreground hover:text-foreground"
+                  @click="item.icon_color = ''"
+                >
+                  {{ t('admin.settings.spotlight.tagColorReset') }}
+                </button>
+              </div>
+              <div class="flex items-center gap-2">
+                <input
+                  type="color"
+                  :value="item.icon_color || defaultAccentForStyle(item.style)"
+                  class="h-8 w-9 shrink-0 cursor-pointer rounded border border-input bg-background p-0.5"
+                  @input="item.icon_color = ($event.target as HTMLInputElement).value"
+                />
+                <Input
+                  :id="`sp-tag-icon-color-${idx}`"
+                  v-model="item.icon_color"
+                  maxlength="7"
+                  class="h-8 font-mono text-xs"
+                  :placeholder="t('admin.settings.spotlight.tagColorDefault')"
+                />
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <button
+                  v-for="swatch in colorSwatches"
+                  :key="`ic-${idx}-${swatch}`"
+                  type="button"
+                  class="size-4 rounded-full border border-black/15 transition-transform hover:scale-110"
+                  :style="{ backgroundColor: swatch }"
+                  :aria-label="swatch"
+                  @click="item.icon_color = swatch"
+                />
+              </div>
+            </div>
+
+            <!-- Separate Text Color -->
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <Label :for="`sp-tag-text-color-${idx}`" class="text-xs">{{ t('admin.settings.spotlight.tagTextColor') }}</Label>
+                <button
+                  v-if="item.text_color"
+                  type="button"
+                  class="text-[11px] text-muted-foreground hover:text-foreground"
+                  @click="item.text_color = ''"
+                >
+                  {{ t('admin.settings.spotlight.tagColorReset') }}
+                </button>
+              </div>
+              <div class="flex items-center gap-2">
+                <input
+                  type="color"
+                  :value="item.text_color || '#1d1d1f'"
+                  class="h-8 w-9 shrink-0 cursor-pointer rounded border border-input bg-background p-0.5"
+                  @input="item.text_color = ($event.target as HTMLInputElement).value"
+                />
+                <Input
+                  :id="`sp-tag-text-color-${idx}`"
+                  v-model="item.text_color"
+                  maxlength="7"
+                  class="h-8 font-mono text-xs"
+                  :placeholder="t('admin.settings.spotlight.tagColorDefault')"
+                />
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <button
+                  v-for="swatch in colorSwatches"
+                  :key="`tc-${idx}-${swatch}`"
+                  type="button"
+                  class="size-4 rounded-full border border-black/15 transition-transform hover:scale-110"
+                  :style="{ backgroundColor: swatch }"
+                  :aria-label="swatch"
+                  @click="item.text_color = swatch"
+                />
+              </div>
+            </div>
+
+            <!-- Live Mini Preview -->
+            <div class="flex flex-col justify-between gap-1.5 sm:col-span-2 xl:col-span-1">
+              <span class="text-xs font-medium text-muted-foreground">{{ t('admin.settings.spotlight.tagPreview') }}</span>
+              <div class="flex min-h-10 items-center justify-center rounded-lg border border-dashed border-border bg-background px-3 py-1.5">
+                <span
+                  v-if="isFeatureStyle(item.style)"
+                  class="inline-flex items-center gap-1.5 text-xs font-semibold"
+                  :style="item.text_color ? { color: item.text_color } : undefined"
+                >
+                  <span
+                    v-if="previewIconComponent(item) && item.style === 'feature_solid'"
+                    class="grid size-5 shrink-0 place-items-center rounded-full text-white"
+                    :style="{ backgroundColor: previewAccent(item) }"
+                  >
+                    <component :is="previewIconComponent(item)" class="size-3" />
+                  </span>
+                  <span
+                    v-else-if="previewIconComponent(item) && item.style === 'feature_ring'"
+                    class="grid size-5 shrink-0 place-items-center rounded-full border"
+                    :style="{
+                      color: previewAccent(item),
+                      borderColor: `${previewAccent(item)}55`,
+                      backgroundColor: `${previewAccent(item)}1a`,
+                    }"
+                  >
+                    <component :is="previewIconComponent(item)" class="size-3" />
+                  </span>
+                  <component
+                    :is="previewIconComponent(item)"
+                    v-else-if="previewIconComponent(item)"
+                    class="size-3.5 shrink-0"
+                    :style="{ color: previewAccent(item) }"
+                  />
+                  <span>{{ item.tag || t('admin.settings.spotlight.tagName') }}</span>
+                </span>
+                <span
+                  v-else-if="item.style === 'pill_solid'"
+                  class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold"
+                  :style="{
+                    backgroundColor: previewAccent(item),
+                    color: item.text_color || '#ffffff',
+                  }"
+                >
+                  <component :is="previewIconComponent(item)" v-if="previewIconComponent(item)" class="size-3 shrink-0" />
+                  <span>{{ item.tag || t('admin.settings.spotlight.tagName') }}</span>
+                </span>
+                <span
+                  v-else
+                  class="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold"
+                  :style="{
+                    color: item.text_color || (item.style === 'neutral' ? undefined : previewAccent(item)),
+                    borderColor: item.style === 'neutral' && !item.icon_color ? undefined : `${previewAccent(item)}44`,
+                    backgroundColor: item.style === 'neutral' && !item.icon_color ? undefined : `${previewAccent(item)}14`,
+                  }"
+                >
+                  <component
+                    :is="previewIconComponent(item)"
+                    v-if="previewIconComponent(item)"
+                    class="size-3 shrink-0"
+                    :style="item.icon_color ? { color: item.icon_color } : undefined"
+                  />
+                  <span>{{ item.tag || t('admin.settings.spotlight.tagName') }}</span>
+                </span>
+              </div>
+            </div>
           </div>
         </div>
       </div>

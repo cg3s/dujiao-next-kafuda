@@ -119,6 +119,7 @@
             :total-slides="skuSlides.length"
             :pagination="stagePagination"
             :tags="activeTags"
+            :show-fulfillment-steps="isDirect || isHostedRecharge"
             @select-dot="handleSelectSkuDot"
             @prev="stepSkuSlide(-1)"
             @next="stepSkuSlide(1)"
@@ -566,7 +567,7 @@ const activeAccent = computed(() =>
 
 const activeTitle = computed(() => getLocalizedText(activeProduct.value?.title))
 const activeDescription = computed(() => getLocalizedText(activeProduct.value?.description))
-const activeSubtitle = computed(() => extractSpotlightSubtitle(activeDescription.value, 48))
+const activeSubtitle = computed(() => extractSpotlightSubtitle(activeDescription.value, 90))
 const activeTags = computed(() => resolveSpotlightTags(
   activeProduct.value?.tags,
   activeProduct.value?.slug,

@@ -19,6 +19,41 @@ const (
 )
 
 var spotlightSlugPattern = regexp.MustCompile(`^[\pL\pN][\pL\pN._-]{0,119}$`)
+var spotlightHexColorPattern = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+
+var spotlightTagStyleAllowlist = map[string]struct{}{
+	"neutral":         {},
+	"restriction":     {},
+	"benefit":         {},
+	"feature_solid":   {},
+	"feature_ring":    {},
+	"feature_outline": {},
+	"pill_soft":       {},
+	"pill_solid":      {},
+}
+
+var spotlightTagIconAllowlist = map[string]struct{}{
+	"zap":          {},
+	"timer":        {},
+	"shield_check": {},
+	"tag":          {},
+	"check_circle": {},
+	"sparkles":     {},
+	"flame":        {},
+	"crown":        {},
+	"headphones":   {},
+	"lock":         {},
+	"none":         {},
+}
+
+func normalizeSpotlightHexColor(raw interface{}) string {
+	val, _ := raw.(string)
+	val = strings.TrimSpace(val)
+	if !spotlightHexColorPattern.MatchString(val) {
+		return ""
+	}
+	return strings.ToLower(val)
+}
 
 func normalizeSpotlightSlug(raw interface{}) string {
 	slug, _ := raw.(string)
@@ -96,15 +131,33 @@ func normalizeSpotlightTagStyles(raw interface{}) []interface{} {
 		}
 		seen[key] = true
 		style, _ := item["style"].(string)
-		if style != "restriction" && style != "benefit" {
+		style = strings.TrimSpace(style)
+		if _, ok := spotlightTagStyleAllowlist[style]; !ok {
 			style = "neutral"
 		}
-		styles = append(styles, map[string]interface{}{
+		icon, _ := item["icon"].(string)
+		icon = strings.TrimSpace(icon)
+		if _, ok := spotlightTagIconAllowlist[icon]; !ok {
+			icon = ""
+		}
+		iconColor := normalizeSpotlightHexColor(item["icon_color"])
+		textColor := normalizeSpotlightHexColor(item["text_color"])
+		entry := map[string]interface{}{
 			"tag":          tag,
 			"product_slug": slug,
 			"style":        style,
 			"description":  normalizeSpotlightLocalizedShort(item["description"], 160),
-		})
+		}
+		if icon != "" {
+			entry["icon"] = icon
+		}
+		if iconColor != "" {
+			entry["icon_color"] = iconColor
+		}
+		if textColor != "" {
+			entry["text_color"] = textColor
+		}
+		styles = append(styles, entry)
 		if len(styles) >= spotlightMaxTagStyles {
 			break
 		}

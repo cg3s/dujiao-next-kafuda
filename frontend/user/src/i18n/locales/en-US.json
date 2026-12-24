@@ -3555,7 +3555,10 @@
     "stage": {
       "switchImage": "View image {n}",
       "prevSpec": "Previous plan",
-      "nextSpec": "Next plan"
+      "nextSpec": "Next plan",
+      "stepPay": "Checkout",
+      "stepAccount": "Submit account",
+      "stepActivate": "Instant setup"
     },
     "card": {
       "selectPlan": "Select plan",

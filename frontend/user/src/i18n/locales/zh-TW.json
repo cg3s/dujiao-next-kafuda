@@ -3555,7 +3555,10 @@
     "stage": {
       "switchImage": "查看第 {n} 張圖片",
       "prevSpec": "上一個規格",
-      "nextSpec": "下一個規格"
+      "nextSpec": "下一個規格",
+      "stepPay": "下單付款",
+      "stepAccount": "提交帳號",
+      "stepActivate": "秒級開通"
     },
     "card": {
       "selectPlan": "選擇方案",

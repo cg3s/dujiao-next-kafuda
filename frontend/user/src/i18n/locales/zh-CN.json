@@ -3555,7 +3555,10 @@
     "stage": {
       "switchImage": "查看第 {n} 张图片",
       "prevSpec": "上一个规格",
-      "nextSpec": "下一个规格"
+      "nextSpec": "下一个规格",
+      "stepPay": "下单支付",
+      "stepAccount": "提交账号",
+      "stepActivate": "秒级开通"
     },
     "card": {
       "selectPlan": "选择套餐",

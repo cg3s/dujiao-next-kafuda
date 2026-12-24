@@ -49,3 +49,23 @@ test('the three storefront locales include tag and affiliate labels and match th
     assert.equal(tag?.description, note)
   }
 })
+
+test('Spotlight tag rules support rich feature templates, custom icons and separate icon/text colors', () => {
+  const tags = resolveSpotlightTags(
+    ['自动直充', '秒级开通', '失败全额退款'],
+    'chatgpt',
+    [
+      { tag: '自动直充', style: 'feature_solid', icon: 'zap', icon_color: '#10B981', text_color: '#1D1D1F' },
+      { tag: '秒级开通', style: 'feature_ring', icon: 'timer', icon_color: 'invalid', text_color: '#047857' },
+      { tag: '失败全额退款', style: 'feature_solid', icon: 'shield_check', icon_color: '#10b981' },
+    ],
+    localize,
+    labels,
+    '',
+  )
+  assert.deepEqual(tags, [
+    { name: '自动直充', label: '自动直充', style: 'feature_solid', description: '', icon: 'zap', iconColor: '#10b981', textColor: '#1d1d1f' },
+    { name: '秒级开通', label: labels.instant, style: 'feature_ring', description: '', icon: 'timer', textColor: '#047857' },
+    { name: '失败全额退款', label: '失败全额退款', style: 'feature_solid', description: '', icon: 'shield_check', iconColor: '#10b981' },
+  ])
+})

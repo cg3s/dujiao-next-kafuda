@@ -235,25 +235,89 @@
     </div>
     </div>
 
-    <!-- Stage Bottom Trust Tags (Moved from right panel header for cleaner 5:7 balance) -->
+    <!-- Stage Bottom: Dynamic Product Trust Tags (Scheme A Feature Bar + Pills) & 3-Step Arrow Flow -->
     <div
-      v-if="tags && tags.length"
-      class="relative z-10 mt-3 flex w-full flex-col items-center gap-2 px-3 sm:mt-5 sm:px-4"
+      v-if="(tags && tags.length) || showFulfillmentSteps"
+      class="relative z-10 mt-3.5 flex w-full max-w-[430px] flex-col items-center gap-3 px-3 sm:mt-5 sm:px-4"
       @keydown.esc="expandedTag = ''"
     >
-      <div class="flex flex-wrap items-center justify-center gap-1.5">
+      <!-- Feature-style tags: Scheme A clean horizontal bar with subtle vertical dividers -->
+      <div
+        v-if="featureTags.length"
+        class="grid w-full items-center divide-x divide-border/75 text-center"
+        :class="featureGridClass"
+      >
         <component
           :is="tag.description ? 'button' : 'span'"
-          v-for="tag in tags"
+          v-for="tag in featureTags"
           :key="tag.name"
           :type="tag.description ? 'button' : undefined"
-          class="inline-flex min-h-[26px] items-center gap-1 rounded-full border px-2.5 py-1 text-[11.5px] font-semibold leading-tight backdrop-blur-xs transition-all"
-          :class="stageTagClass(tag.style)"
+          class="inline-flex min-h-[28px] items-center justify-center gap-1.5 px-1.5 py-0.5 text-xs font-semibold leading-tight text-foreground transition-opacity"
+          :class="tag.description ? 'cursor-pointer hover:opacity-80' : ''"
+          :style="tag.textColor ? { color: tag.textColor } : undefined"
           :aria-expanded="tag.description ? expandedTag === tag.name : undefined"
           @click="tag.description && (expandedTag = expandedTag === tag.name ? '' : tag.name)"
         >
-          <Tag v-if="tag.style === 'restriction'" class="size-3 shrink-0" aria-hidden="true" :stroke-width="2.5" />
-          <Zap v-else-if="tag.style === 'benefit'" class="size-3 shrink-0" fill="currentColor" aria-hidden="true" />
+          <span
+            v-if="resolveTagIcon(tag) && tag.style === 'feature_solid'"
+            class="grid size-6 shrink-0 place-items-center rounded-full text-white shadow-xs"
+            :style="{ backgroundColor: resolveTagAccent(tag) }"
+            aria-hidden="true"
+          >
+            <component :is="resolveTagIcon(tag)" class="size-3.5" :stroke-width="2.2" />
+          </span>
+          <span
+            v-else-if="resolveTagIcon(tag) && tag.style === 'feature_ring'"
+            class="grid size-6 shrink-0 place-items-center rounded-full border"
+            :style="{
+              color: resolveTagAccent(tag),
+              borderColor: `${resolveTagAccent(tag)}55`,
+              backgroundColor: `${resolveTagAccent(tag)}1a`,
+            }"
+            aria-hidden="true"
+          >
+            <component :is="resolveTagIcon(tag)" class="size-3.5" :stroke-width="2.1" />
+          </span>
+          <component
+            :is="resolveTagIcon(tag)"
+            v-else-if="resolveTagIcon(tag)"
+            class="size-4 shrink-0"
+            :style="{ color: resolveTagAccent(tag) }"
+            :stroke-width="2.2"
+            aria-hidden="true"
+          />
+          <span class="truncate">{{ tag.label }}</span>
+          <ChevronDown
+            v-if="tag.description"
+            class="size-3 shrink-0 opacity-70 transition-transform duration-150"
+            :class="expandedTag === tag.name ? 'rotate-180' : ''"
+            aria-hidden="true"
+            :stroke-width="2.6"
+          />
+        </component>
+      </div>
+
+      <!-- Pill-style tags (benefit / restriction / neutral / pill_soft / pill_solid) -->
+      <div v-if="pillTags.length" class="flex flex-wrap items-center justify-center gap-1.5">
+        <component
+          :is="tag.description ? 'button' : 'span'"
+          v-for="tag in pillTags"
+          :key="tag.name"
+          :type="tag.description ? 'button' : undefined"
+          class="inline-flex min-h-[26px] items-center gap-1 rounded-full border px-2.5 py-1 text-[11.5px] font-semibold leading-tight backdrop-blur-xs transition-all"
+          :class="stagePillTagClass(tag)"
+          :style="stagePillTagStyle(tag)"
+          :aria-expanded="tag.description ? expandedTag === tag.name : undefined"
+          @click="tag.description && (expandedTag = expandedTag === tag.name ? '' : tag.name)"
+        >
+          <component
+            :is="resolveTagIcon(tag)"
+            v-if="resolveTagIcon(tag)"
+            class="size-3 shrink-0"
+            :style="tag.iconColor && tag.style !== 'pill_solid' ? { color: tag.iconColor } : undefined"
+            :stroke-width="2.4"
+            aria-hidden="true"
+          />
           <span>{{ tag.label }}</span>
           <ChevronDown
             v-if="tag.description"
@@ -264,6 +328,7 @@
           />
         </component>
       </div>
+
       <div
         v-if="activeStageTag"
         class="flex max-w-sm items-start gap-1.5 rounded-xl border px-3 py-2 text-left text-xs leading-5 shadow-xs"
@@ -272,6 +337,43 @@
         <Info class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
         <span>{{ activeStageTag.description }}</span>
       </div>
+
+      <!-- 3-Step Direct/Hosted Recharge Progress Flow with Arrow Connectors -->
+      <div
+        v-if="showFulfillmentSteps"
+        class="w-full max-w-[380px] pt-1"
+      >
+        <div class="flex items-start justify-between">
+          <div class="flex w-[74px] shrink-0 flex-col items-center gap-1.5 text-center sm:w-[82px]">
+            <span class="grid size-6 place-items-center rounded-full bg-muted-foreground/55 font-mono text-xs font-bold text-white dark:bg-muted-foreground/45">1</span>
+            <span class="text-xs font-medium leading-tight text-muted-foreground">{{ t('spotlight.stage.stepPay') }}</span>
+          </div>
+
+          <div class="mt-2.5 flex flex-1 items-center px-1 text-muted-foreground/50" aria-hidden="true">
+            <span class="h-[1.5px] flex-1 bg-current" />
+            <svg class="-ml-1 size-3 shrink-0" viewBox="0 0 12 12" fill="none">
+              <path d="M3 2.5L8.5 6L3 9.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </div>
+
+          <div class="flex w-[74px] shrink-0 flex-col items-center gap-1.5 text-center sm:w-[82px]">
+            <span class="grid size-6 place-items-center rounded-full bg-muted-foreground/55 font-mono text-xs font-bold text-white dark:bg-muted-foreground/45">2</span>
+            <span class="text-xs font-medium leading-tight text-muted-foreground">{{ t('spotlight.stage.stepAccount') }}</span>
+          </div>
+
+          <div class="mt-2.5 flex flex-1 items-center px-1 text-muted-foreground/50" aria-hidden="true">
+            <span class="h-[1.5px] flex-1 bg-current" />
+            <svg class="-ml-1 size-3 shrink-0" viewBox="0 0 12 12" fill="none">
+              <path d="M3 2.5L8.5 6L3 9.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </div>
+
+          <div class="flex w-[74px] shrink-0 flex-col items-center gap-1.5 text-center sm:w-[82px]">
+            <span class="grid size-6 place-items-center rounded-full bg-muted-foreground/55 font-mono text-xs font-bold text-white dark:bg-muted-foreground/45">3</span>
+            <span class="text-xs font-medium leading-tight text-muted-foreground">{{ t('spotlight.stage.stepActivate') }}</span>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 </template>
@@ -279,8 +381,23 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ChevronDown, ChevronLeft, ChevronRight, Info, Tag, Zap } from 'lucide-vue-next'
-import type { SpotlightProductTag } from '../utils/spotlightProductTags'
+import {
+  CheckCircle2,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Crown,
+  Flame,
+  Headphones,
+  Info,
+  Lock,
+  ShieldCheck,
+  Sparkles,
+  Tag,
+  Timer,
+  Zap,
+} from 'lucide-vue-next'
+import { isSpotlightFeatureTagStyle, type SpotlightProductTag } from '../utils/spotlightProductTags'
 import {
   detectImageIconProfile,
   getCachedIconProfile,
@@ -307,6 +424,7 @@ const props = defineProps<{
   totalSlides: number
   pagination?: SpotlightStagePagination | null
   tags?: SpotlightProductTag[]
+  showFulfillmentSteps?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -321,18 +439,85 @@ const activeStageTag = computed(() =>
   (props.tags || []).find((tag) => tag.name === expandedTag.value && tag.description),
 )
 
+const featureTags = computed(() => (props.tags || []).filter((tag) => isSpotlightFeatureTagStyle(tag.style)))
+const pillTags = computed(() => (props.tags || []).filter((tag) => !isSpotlightFeatureTagStyle(tag.style)))
+
+const featureGridClass = computed(() => {
+  const count = featureTags.value.length
+  if (count <= 1) return 'grid-cols-1'
+  if (count === 2) return 'grid-cols-2'
+  return 'grid-cols-3'
+})
+
 watch(() => props.stageKey, () => {
   expandedTag.value = ''
 })
 
-function stageTagClass(style: SpotlightProductTag['style']) {
-  if (style === 'benefit') {
+const stageTagIconMap = {
+  zap: Zap,
+  timer: Timer,
+  shield_check: ShieldCheck,
+  tag: Tag,
+  check_circle: CheckCircle2,
+  sparkles: Sparkles,
+  flame: Flame,
+  crown: Crown,
+  headphones: Headphones,
+  lock: Lock,
+} as const
+
+function resolveTagIcon(tag: SpotlightProductTag) {
+  if (tag.icon === 'none') return null
+  if (tag.icon && tag.icon in stageTagIconMap) {
+    return stageTagIconMap[tag.icon as keyof typeof stageTagIconMap]
+  }
+  if (tag.style === 'restriction') return Tag
+  if (tag.style === 'benefit' || isSpotlightFeatureTagStyle(tag.style)) return Zap
+  return null
+}
+
+function resolveTagAccent(tag: SpotlightProductTag): string {
+  if (tag.iconColor) return tag.iconColor
+  if (tag.style === 'restriction') return '#dc2626'
+  if (tag.style === 'neutral') return '#64748b'
+  return '#10b981'
+}
+
+function stagePillTagClass(tag: SpotlightProductTag) {
+  if (tag.style === 'pill_solid') {
+    return 'border-transparent shadow-xs hover:brightness-105'
+  }
+  if (tag.style === 'pill_soft') {
+    return 'hover:brightness-95'
+  }
+  if (tag.style === 'benefit') {
     return 'border-emerald-500/25 bg-card/85 text-emerald-700 hover:border-emerald-500/50 dark:bg-emerald-950/60 dark:text-emerald-300'
   }
-  if (style === 'restriction') {
+  if (tag.style === 'restriction') {
     return 'border-rose-500/25 bg-card/85 text-rose-700 hover:border-rose-500/50 dark:bg-rose-950/60 dark:text-rose-300'
   }
   return 'border-border/85 bg-card/85 text-muted-foreground hover:border-hairline-strong dark:bg-card/80'
+}
+
+function stagePillTagStyle(tag: SpotlightProductTag): Record<string, string> | undefined {
+  const accent = resolveTagAccent(tag)
+  if (tag.style === 'pill_solid') {
+    return {
+      backgroundColor: accent,
+      color: tag.textColor || '#ffffff',
+    }
+  }
+  if (tag.style === 'pill_soft') {
+    return {
+      backgroundColor: `${accent}16`,
+      borderColor: `${accent}44`,
+      color: tag.textColor || accent,
+    }
+  }
+  const style: Record<string, string> = {}
+  if (tag.textColor) style.color = tag.textColor
+  if (tag.iconColor) style.borderColor = `${tag.iconColor}44`
+  return Object.keys(style).length ? style : undefined
 }
 
 function stageTagNoteClass(style: SpotlightProductTag['style']) {

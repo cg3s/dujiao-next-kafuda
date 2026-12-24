@@ -61,3 +61,29 @@ it('links to the rebate editor instead of providing a second layout control', ()
     app.unmount()
   }
 })
+
+it('inserts the 3 trust presets and submits separate icon and text colors', async () => {
+  const app = createApp(SpotlightSettingsPanel, { currentLang: 'zh-CN', modelValue: {} })
+  const el = document.createElement('div')
+  const panel = app.mount(el) as unknown as InstanceType<typeof SpotlightSettingsPanel>
+  try {
+    const presetBtn = el.querySelector<HTMLButtonElement>('[data-apply-feature-presets]')
+    expect(presetBtn).not.toBeNull()
+    presetBtn!.click()
+    await nextTick()
+
+    const textColorInput = el.querySelector<HTMLInputElement>('#sp-tag-text-color-0')!
+    textColorInput.value = '#1D1D1F'
+    textColorInput.dispatchEvent(new Event('input', { bubbles: true }))
+    await nextTick()
+
+    const payload = panel.buildSpotlightPayload()
+    expect(payload.product_tag_styles).toEqual([
+      expect.objectContaining({ tag: '自动直充', style: 'feature_solid', icon: 'zap', icon_color: '#10b981', text_color: '#1d1d1f' }),
+      expect.objectContaining({ tag: '秒级开通', style: 'feature_ring', icon: 'timer', icon_color: '#10b981' }),
+      expect.objectContaining({ tag: '失败全额退款', style: 'feature_solid', icon: 'shield_check', icon_color: '#10b981' }),
+    ])
+  } finally {
+    app.unmount()
+  }
+})

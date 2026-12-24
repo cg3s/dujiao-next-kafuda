@@ -36,6 +36,55 @@ func TestSpotlightTagStyles(t *testing.T) {
 	}
 }
 
+func TestSpotlightTagStylesRichTemplatesAndColors(t *testing.T) {
+	raw := map[string]interface{}{
+		"product_tag_styles": []interface{}{
+			map[string]interface{}{
+				"tag":        "自动直充",
+				"style":      "feature_solid",
+				"icon":       "zap",
+				"icon_color": " #10B981 ",
+				"text_color": "#1D1D1F",
+			},
+			map[string]interface{}{
+				"tag":        "秒级开通",
+				"style":      "feature_ring",
+				"icon":       "timer",
+				"icon_color": "not-a-color",
+				"text_color": "#047857",
+			},
+			map[string]interface{}{
+				"tag":        "失败全额退款",
+				"style":      "pill_solid",
+				"icon":       "invalid_icon",
+				"icon_color": "#10b981",
+			},
+		},
+	}
+	got := NormalizeSpotlightConfig(raw)["product_tag_styles"].([]interface{})
+	if len(got) != 3 {
+		t.Fatalf("expected 3 rules, got %d", len(got))
+	}
+	r0 := got[0].(map[string]interface{})
+	if r0["style"] != "feature_solid" || r0["icon"] != "zap" || r0["icon_color"] != "#10b981" || r0["text_color"] != "#1d1d1f" {
+		t.Fatalf("unexpected rule 0: %#v", r0)
+	}
+	r1 := got[1].(map[string]interface{})
+	if r1["style"] != "feature_ring" || r1["icon"] != "timer" || r1["text_color"] != "#047857" {
+		t.Fatalf("unexpected rule 1: %#v", r1)
+	}
+	if _, exists := r1["icon_color"]; exists {
+		t.Fatalf("expected invalid icon_color to be dropped, got %#v", r1)
+	}
+	r2 := got[2].(map[string]interface{})
+	if r2["style"] != "pill_solid" || r2["icon_color"] != "#10b981" {
+		t.Fatalf("unexpected rule 2: %#v", r2)
+	}
+	if _, exists := r2["icon"]; exists {
+		t.Fatalf("expected invalid icon to be dropped, got %#v", r2)
+	}
+}
+
 func TestNormalizeSpotlightConfigDefaults(t *testing.T) {
 	got := NormalizeSpotlightConfig(nil)
 

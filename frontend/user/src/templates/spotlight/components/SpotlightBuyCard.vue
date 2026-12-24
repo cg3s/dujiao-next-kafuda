@@ -19,8 +19,6 @@
         :product-id="product.id"
         :tags="tags"
         :title="title"
-        :subtitle="subtitle"
-        :fulfillment-label="fulfillmentLabel"
         :stock-label="visibility.showStockPill ? stockLabel : undefined"
         :sold-out="stockStatus === 'out_of_stock'"
         :copy-affiliate-link="copyAffiliateLink"
@@ -300,19 +298,19 @@
           </div>
         </div>
 
-        <!-- Card Bottom-Right Footer: Promise (left) + Details & Guide Trigger (bottom-right) -->
+        <!-- Card Bottom Footer: Product Summary (description) on left + Details & Guide Trigger on right -->
         <div
-          v-if="promiseText || hasDetails"
-          class="flex flex-wrap items-center justify-between gap-2 px-1 pt-0 text-[11.5px]"
+          v-if="footerNoteText || hasDetails"
+          class="flex flex-wrap items-center justify-between gap-2 px-1 pt-0.5 text-xs"
         >
-          <span v-if="promiseText" class="text-muted-foreground">{{ promiseText }}</span>
+          <span v-if="footerNoteText" :title="footerNoteText" class="min-w-0 truncate text-muted-foreground">{{ footerNoteText }}</span>
           <span v-else />
 
           <button
             v-if="hasDetails"
             type="button"
             :aria-expanded="detailsExpandable ? Boolean(detailsExpanded) : undefined"
-            class="inline-flex items-center gap-1 font-semibold text-[var(--sp-card-accent)] transition-opacity hover:opacity-80"
+            class="inline-flex shrink-0 items-center gap-1 font-semibold text-[var(--sp-card-accent)] transition-opacity hover:opacity-80"
             @click="emit('openDetails')"
           >
             <FileText class="h-3.5 w-3.5" aria-hidden="true" />
@@ -419,6 +417,7 @@ const ctaSentinelRef = ref<HTMLElement | null>(null)
 defineExpose({ ctaSentinelRef })
 
 const selectControlId = computed(() => `sp-sku-select-${props.product?.id ?? 'default'}`)
+const footerNoteText = computed(() => String(props.subtitle || '').trim() || String(props.promiseText || '').trim())
 
 function groupVariantLabel(id: number) {
   const sku = props.activeSkus.find(row => normalizeSkuId(row.id) === id)
