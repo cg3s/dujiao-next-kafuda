@@ -140,23 +140,36 @@ func toBuyerStatus(record *quefadomain.Order, upstreamHost string) *quefacontrac
 	if record.RefundHold && !stage.IsTerminal() {
 		stage = quefadomain.StageRefunding
 	}
+	var priceAdj, priceAdjCurrency string
+	var priceAdjSyncedAt *time.Time
+	if record.PriceAdjustmentAmount != nil && record.PriceAdjustmentAmount.Decimal.IsPositive() {
+		priceAdj = record.PriceAdjustmentAmount.Decimal.StringFixed(2)
+		priceAdjCurrency = strings.TrimSpace(record.SettlementCurrency)
+		if priceAdjCurrency == "" {
+			priceAdjCurrency = "CNY"
+		}
+		priceAdjSyncedAt = record.PriceAdjustmentSyncedAt
+	}
 	return &quefacontract.BuyerStatus{
-		Stage:               string(stage),
-		ProgressStage:       record.ProgressStage,
-		ProgressMessage:     sanitizeBuyerMessage(record.ProgressMessage, upstreamHost),
-		ProgressUpdatedAt:   record.ProgressUpdatedAt,
-		AccountEmailMasked:  record.AccountEmailMasked,
-		AttemptNo:           record.AttemptNo,
-		Paused:              record.Paused,
-		RetryAllowed:        record.RetryAllowed,
-		NextAction:          record.NextAction,
-		ErrorCategory:       record.ErrorCategory,
-		FailureCode:         record.FailureCode,
-		CanSubmitRedemption: record.CanSubmitRedemption(),
-		CanOpenFulfillment:  false,
-		HasHostedEntry:      false,
-		UpdatedAt:           record.UpdatedAt,
-		CompletedAt:         record.CompletedAt,
+		Stage:                   string(stage),
+		ProgressStage:           record.ProgressStage,
+		ProgressMessage:         sanitizeBuyerMessage(record.ProgressMessage, upstreamHost),
+		ProgressUpdatedAt:       record.ProgressUpdatedAt,
+		AccountEmailMasked:      record.AccountEmailMasked,
+		AttemptNo:               record.AttemptNo,
+		Paused:                  record.Paused,
+		RetryAllowed:            record.RetryAllowed,
+		NextAction:              record.NextAction,
+		ErrorCategory:           record.ErrorCategory,
+		FailureCode:             record.FailureCode,
+		CanSubmitRedemption:     record.CanSubmitRedemption(),
+		CanOpenFulfillment:      false,
+		HasHostedEntry:          false,
+		PriceAdjustmentAmount:   priceAdj,
+		PriceAdjustmentCurrency: priceAdjCurrency,
+		PriceAdjustmentSyncedAt: priceAdjSyncedAt,
+		UpdatedAt:               record.UpdatedAt,
+		CompletedAt:             record.CompletedAt,
 	}
 }
 
@@ -182,41 +195,55 @@ func toAdminStatus(r *quefadomain.Order) *quefacontract.AdminOrderStatus {
 	if r.UpstreamOrderID != nil {
 		upID = *r.UpstreamOrderID
 	}
+	var priceAdj, upstreamRefundAmt string
+	if r.PriceAdjustmentAmount != nil && r.PriceAdjustmentAmount.Decimal.IsPositive() {
+		priceAdj = r.PriceAdjustmentAmount.Decimal.StringFixed(2)
+	}
+	if r.UpstreamRefundAmount != nil && r.UpstreamRefundAmount.Decimal.IsPositive() {
+		upstreamRefundAmt = r.UpstreamRefundAmount.Decimal.StringFixed(2)
+	}
 	return &quefacontract.AdminOrderStatus{
-		OrderID:              r.OrderID,
-		ParentOrderID:        r.ParentOrderID,
-		ProductCode:          r.ProductCode,
-		CollectionMode:       r.CollectionMode,
-		DeliveryMode:         r.DeliveryMode,
-		CostFloorAmount:      r.CostFloorAmount.Decimal.StringFixed(2),
-		SaleAmount:           r.SaleAmount.Decimal.StringFixed(2),
-		SettlementCurrency:   r.SettlementCurrency,
-		MerchantOrderNo:      r.MerchantOrderNo,
-		UpstreamOrderID:      upID,
-		LatestRedemptionID:   r.LatestRedemptionID,
-		AttemptNo:            r.AttemptNo,
-		ProgressVersion:      r.ProgressVersion,
-		ProgressStage:        r.ProgressStage,
-		ProgressMessage:      r.ProgressMessage,
-		ProgressUpdatedAt:    r.ProgressUpdatedAt,
-		AccountEmailMasked:   r.AccountEmailMasked,
-		Paused:               r.Paused,
-		ErrorCategory:        r.ErrorCategory,
-		FailureCode:          r.FailureCode,
-		Stage:                string(r.Stage),
-		UpstreamStatus:       r.UpstreamStatus,
-		ResultCode:           r.ResultCode,
-		RetryAllowed:         r.RetryAllowed,
-		NextAction:           r.NextAction,
-		RecoveryAction:       r.RecoveryAction,
-		RefundRef:            r.RefundRef,
-		ProcurementRefundRef: r.ProcurementRefundRef,
-		ExceptionCode:        r.ExceptionCode,
-		ReviewRemark:         r.ReviewRemark,
-		PollStopped:          r.PollStopped,
-		NextPollAt:           r.NextPollAt,
-		UpdatedAt:            r.UpdatedAt,
-		CompletedAt:          r.CompletedAt,
+		OrderID:                 r.OrderID,
+		ParentOrderID:           r.ParentOrderID,
+		ProductCode:             r.ProductCode,
+		CollectionMode:          r.CollectionMode,
+		DeliveryMode:            r.DeliveryMode,
+		CostFloorAmount:         r.CostFloorAmount.Decimal.StringFixed(2),
+		SaleAmount:              r.SaleAmount.Decimal.StringFixed(2),
+		SettlementCurrency:      r.SettlementCurrency,
+		MerchantOrderNo:         r.MerchantOrderNo,
+		UpstreamOrderID:         upID,
+		LatestRedemptionID:      r.LatestRedemptionID,
+		AttemptNo:               r.AttemptNo,
+		ProgressVersion:         r.ProgressVersion,
+		ProgressStage:           r.ProgressStage,
+		ProgressMessage:         r.ProgressMessage,
+		ProgressUpdatedAt:       r.ProgressUpdatedAt,
+		AccountEmailMasked:      r.AccountEmailMasked,
+		Paused:                  r.Paused,
+		ErrorCategory:           r.ErrorCategory,
+		FailureCode:             r.FailureCode,
+		Stage:                   string(r.Stage),
+		UpstreamStatus:          r.UpstreamStatus,
+		ResultCode:              r.ResultCode,
+		RetryAllowed:            r.RetryAllowed,
+		NextAction:              r.NextAction,
+		RecoveryAction:          r.RecoveryAction,
+		RefundRef:               r.RefundRef,
+		ProcurementRefundRef:    r.ProcurementRefundRef,
+		PriceAdjustmentAmount:   priceAdj,
+		PriceAdjustmentSyncedAt: r.PriceAdjustmentSyncedAt,
+		UpstreamRefundType:      r.UpstreamRefundType,
+		UpstreamRefundAmount:    upstreamRefundAmt,
+		ChargeAmountMinor:       r.ChargeAmountMinor,
+		ChargeCurrency:          r.ChargeCurrency,
+		CardLastFour:            r.CardLastFour,
+		ExceptionCode:           r.ExceptionCode,
+		ReviewRemark:            r.ReviewRemark,
+		PollStopped:             r.PollStopped,
+		NextPollAt:              r.NextPollAt,
+		UpdatedAt:               r.UpdatedAt,
+		CompletedAt:             r.CompletedAt,
 	}
 }
 
@@ -522,6 +549,16 @@ func (s *OrderService) claimGroupPoll(ctx context.Context, childID uint) (bool, 
 // SyncOrder queries the latest Quefa order (and latest redemption if present) outside DB transactions
 // and applies monotonic state updates + side-effect hooks.
 func (s *OrderService) SyncOrder(ctx context.Context, childOrderID uint) error {
+	return s.syncOrder(ctx, childOrderID, false)
+}
+
+// RefreshOrder explicitly refreshes an order (including succeeded orders) from upstream so operators
+// can pull post-completion price adjustments, refund evidence, and redemption charge details.
+func (s *OrderService) RefreshOrder(ctx context.Context, childOrderID uint) error {
+	return s.syncOrder(ctx, childOrderID, true)
+}
+
+func (s *OrderService) syncOrder(ctx context.Context, childOrderID uint, forceTerminal bool) error {
 	if s.configSvc != nil {
 		s.configSvc.RefreshIfStale(ctx)
 	}
@@ -537,7 +574,8 @@ func (s *OrderService) SyncOrder(ctx context.Context, childOrderID uint) error {
 	if record == nil {
 		return quefadomain.ErrOrderNotFound
 	}
-	if record.Stage.IsTerminal() && !(record.Stage == quefadomain.StageSucceeded && record.PaymentEvidenceIssue == "refund_verify") {
+	allowSucceededRefresh := record.Stage == quefadomain.StageSucceeded && (forceTerminal || record.PaymentEvidenceIssue == "refund_verify" || (record.RefundRef != "" && record.PriceAdjustmentSyncedAt == nil))
+	if record.Stage.IsTerminal() && !allowSucceededRefresh {
 		return nil
 	}
 	if record.GroupBuy && record.CollectionMode == quefadomain.CollectionModePlatformCollect && !record.Stage.IsTerminal() {
@@ -622,11 +660,11 @@ func (s *OrderService) SyncOrder(ctx context.Context, childOrderID uint) error {
 	if err := s.applyOrderSnapshot(ctx, childOrderID, orderSnap, cfgSnap.Config); err != nil {
 		return err
 	}
-	if record.Stage.IsTerminal() {
+	if record.Stage.IsTerminal() && !forceTerminal {
 		return nil
 	}
 
-	// Follow latest_redemption_id to retrieve detailed progress, retry_allowed, and recovery_action.
+	// Follow latest_redemption_id to retrieve detailed progress, retry_allowed, recovery_action, and actual charge info.
 	redemptionID := strings.TrimSpace(orderSnap.LatestRedemptionID)
 	if redemptionID == "" {
 		redemptionID = strings.TrimSpace(record.LatestRedemptionID)
@@ -642,6 +680,16 @@ func (s *OrderService) SyncOrder(ctx context.Context, childOrderID uint) error {
 			}
 			if err := s.applyRedemptionSnapshot(ctx, childOrderID, redSnap, cfgSnap.Config); err != nil {
 				return err
+			}
+			// Once redemption succeeds, pull a fresh order snapshot to capture any upgrade price_adjustment_amount
+			// finalized during fulfillment without blocking completion if the secondary read fails.
+			if !record.Stage.IsTerminal() &&
+				(strings.EqualFold(redSnap.Status, "succeeded") || strings.EqualFold(redSnap.Status, "completed")) &&
+				(orderSnap.PriceAdjustmentAmount == nil || !orderSnap.PriceAdjustmentAmount.IsPositive()) {
+				if freshOrder, fErr := cfgSnap.Gateway.GetOrder(ctx, *record.UpstreamOrderID); fErr == nil && freshOrder != nil && freshOrder.OrderID == *record.UpstreamOrderID {
+					freshOrder.DetailResponse = true
+					_ = s.applyOrderSnapshot(ctx, childOrderID, freshOrder, cfgSnap.Config)
+				}
 			}
 		}
 	}
@@ -829,7 +877,12 @@ func (s *OrderService) SubmitRedemption(ctx context.Context, parentOrderID uint,
 		if err := s.applyRedemptionSnapshot(ctx, childOrderID, redSnap, cfgSnap.Config); err != nil {
 			return nil, err
 		}
-		if !strings.EqualFold(redSnap.Status, "succeeded") && !strings.EqualFold(redSnap.Status, "completed") {
+		if strings.EqualFold(redSnap.Status, "succeeded") || strings.EqualFold(redSnap.Status, "completed") {
+			if freshOrder, fErr := cfgSnap.Gateway.GetOrder(ctx, upstreamOrderID); fErr == nil && freshOrder != nil && freshOrder.OrderID == upstreamOrderID {
+				freshOrder.DetailResponse = true
+				_ = s.applyOrderSnapshot(ctx, childOrderID, freshOrder, cfgSnap.Config)
+			}
+		} else {
 			s.schedulePollAfter(ctx, childOrderID, 3*time.Second)
 		}
 	}
@@ -873,16 +926,25 @@ func (s *OrderService) RecordWebhookEvent(ctx context.Context, env quefacontract
 		if order != nil {
 			childOrderID = order.OrderID
 			// A signed callback is a lookup hint, not proof of a full refund.
-			if eventType == "refund.succeeded" && order.CollectionMode == quefadomain.CollectionModePlatformCollect && env.RefundRef != "" && order.UpstreamOrderID != nil && *order.UpstreamOrderID == env.OrderID && (!order.Stage.IsTerminal() || order.Stage == quefadomain.StageSucceeded) {
-				order.RefundRef = strings.TrimSpace(env.RefundRef)
-				if order.PaymentEvidenceIssue != "ordinary_refund" {
-					order.PaymentEvidenceIssue = "refund_verify"
-				}
-				if !order.Stage.IsTerminal() {
-					order.RecoveryAction = "refund"
-				}
-				if err := tx.SaveOrder(order); err != nil {
-					return err
+			if eventType == "refund.succeeded" && env.RefundRef != "" && order.UpstreamOrderID != nil && *order.UpstreamOrderID == env.OrderID && (!order.Stage.IsTerminal() || order.Stage == quefadomain.StageSucceeded) {
+				if order.CollectionMode == quefadomain.CollectionModePlatformCollect {
+					order.RefundRef = strings.TrimSpace(env.RefundRef)
+					if order.PaymentEvidenceIssue != "ordinary_refund" {
+						order.PaymentEvidenceIssue = "refund_verify"
+					}
+					if !order.Stage.IsTerminal() {
+						order.RecoveryAction = "refund"
+					}
+					if err := tx.SaveOrder(order); err != nil {
+						return err
+					}
+				} else if order.Stage == quefadomain.StageSucceeded {
+					order.RefundRef = strings.TrimSpace(env.RefundRef)
+					order.PriceAdjustmentSyncedAt = nil
+					order.UpdatedAt = now
+					if err := tx.SaveOrder(order); err != nil {
+						return err
+					}
 				}
 			}
 			// Record procurement.refunded strictly for procurement reconciliation, never buyer refund.
@@ -1208,6 +1270,29 @@ func recordPaymentEvidence(r *quefadomain.Order, snap *quefacontract.OrderSnapsh
 	return true
 }
 
+func syncPriceAdjustmentFields(record *quefadomain.Order, snap *quefacontract.OrderSnapshot, now time.Time) {
+	if record == nil || snap == nil {
+		return
+	}
+	if snap.PriceAdjustmentAmount != nil && snap.PriceAdjustmentAmount.IsPositive() {
+		amt := money.FromDecimal(snap.PriceAdjustmentAmount.Round(2))
+		record.PriceAdjustmentAmount = &amt
+		record.PriceAdjustmentSyncedAt = &now
+	}
+	if proof := snap.RefundEvidence; proof != nil && proof.Amount.IsPositive() {
+		val := money.FromDecimal(proof.Amount.Round(2))
+		record.UpstreamRefundType = proof.Kind
+		record.UpstreamRefundAmount = &val
+		if strings.TrimSpace(proof.Receipt) != "" {
+			record.RefundRef = strings.TrimSpace(proof.Receipt)
+		}
+		if proof.Kind == "price_adjustment" {
+			record.PriceAdjustmentAmount = &val
+			record.PriceAdjustmentSyncedAt = &now
+		}
+	}
+}
+
 func (s *OrderService) applyOrderSnapshot(ctx context.Context, childOrderID uint, snap *quefacontract.OrderSnapshot, cfg RuntimeConfig) error {
 	if snap == nil {
 		return nil
@@ -1229,6 +1314,8 @@ func (s *OrderService) applyOrderSnapshot(ctx context.Context, childOrderID uint
 		if record == nil {
 			return quefadomain.ErrOrderNotFound
 		}
+
+		syncPriceAdjustmentFields(record, snap, now)
 
 		if record.Stage == quefadomain.StageSucceeded && record.PaymentEvidenceIssue == "refund_verify" && snap.DetailResponse {
 			recordPaymentEvidence(record, snap, now)
@@ -1471,8 +1558,19 @@ func (s *OrderService) applyRedemptionSnapshot(ctx context.Context, childOrderID
 		if err != nil || record == nil {
 			return err
 		}
+		if red.ChargeAmountMinor != nil && *red.ChargeAmountMinor >= 0 {
+			v := *red.ChargeAmountMinor
+			record.ChargeAmountMinor = &v
+		}
+		if strings.TrimSpace(red.ChargeCurrency) != "" {
+			record.ChargeCurrency = strings.ToUpper(strings.TrimSpace(red.ChargeCurrency))
+		}
+		if strings.TrimSpace(red.CardLastFour) != "" {
+			record.CardLastFour = strings.TrimSpace(red.CardLastFour)
+		}
 		if record.ShouldIgnoreProgress(red.AttemptNo, red.ProgressVersion) {
-			return nil
+			record.UpdatedAt = now
+			return tx.SaveOrder(record)
 		}
 		if red.RedemptionID != "" {
 			record.LatestRedemptionID = red.RedemptionID

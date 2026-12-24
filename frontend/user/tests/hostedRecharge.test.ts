@@ -148,9 +148,39 @@ test('hosted recharge order detection and status parser handle all valid stages'
     can_submit_redemption: true,
     can_open_fulfillment: true,
     has_hosted_entry: true,
+    price_adjustment_amount: undefined,
+    price_adjustment_currency: undefined,
+    price_adjustment_synced_at: undefined,
     updated_at: '2026-11-23T12:00:00Z',
     completed_at: undefined,
   })
+
+  const withAdjustment = parseHostedRechargeStatus({
+    stage: 'succeeded',
+    can_submit_redemption: false,
+    can_open_fulfillment: false,
+    price_adjustment_amount: '42.50',
+    price_adjustment_currency: 'cny',
+    price_adjustment_synced_at: '2026-12-24T08:05:00Z',
+    updated_at: '2026-12-24T08:05:00Z',
+    completed_at: '2026-12-24T08:04:00Z',
+  })
+  assert.equal(withAdjustment?.price_adjustment_amount, '42.50')
+  assert.equal(withAdjustment?.price_adjustment_currency, 'CNY')
+  assert.equal(withAdjustment?.price_adjustment_synced_at, '2026-12-24T08:05:00Z')
+
+  const zeroAdjustment = parseHostedRechargeStatus({
+    stage: 'succeeded',
+    can_submit_redemption: false,
+    can_open_fulfillment: false,
+    price_adjustment_amount: '0.00',
+    price_adjustment_currency: 'CNY',
+    price_adjustment_synced_at: '2026-12-24T08:05:00Z',
+    updated_at: '2026-12-24T08:05:00Z',
+  })
+  assert.equal(zeroAdjustment?.price_adjustment_amount, undefined)
+  assert.equal(zeroAdjustment?.price_adjustment_currency, undefined)
+  assert.equal(zeroAdjustment?.price_adjustment_synced_at, undefined)
 
   assert.equal(parseHostedRechargeStatus({ stage: 'unknown', updated_at: '2026-11-23T12:00:00Z' }), null)
   assert.equal(parseHostedRechargeStatus({ stage: 'waiting_submit', updated_at: 'not-a-date' }), null)
@@ -285,6 +315,8 @@ test('storefront translations are white-labeled and contain no quefa, tibo.ink, 
     assert.equal(json.hostedRecharge?.entry, undefined, `${locale} must not define hostedRecharge.entry`)
     assert.ok(json.hostedRecharge?.progress?.waiting_submit, `${locale} missing waiting_submit`)
     assert.ok(json.hostedRecharge?.stageHints?.resubmit_required, `${locale} missing resubmit_required`)
+    assert.ok(json.hostedRecharge?.summary?.priceAdjustmentTitle, `${locale} missing priceAdjustmentTitle`)
+    assert.ok(json.hostedRecharge?.summary?.priceAdjustmentDesc, `${locale} missing priceAdjustmentDesc`)
     assert.match(json.hostedRecharge.success.subscription, /\{tier\}/)
     for (const key of ['credits', 'title', 'prompt', 'coding', 'open']) assert.ok(json.hostedRecharge.success[key])
     assert.ok(json.orderDetail.specification)

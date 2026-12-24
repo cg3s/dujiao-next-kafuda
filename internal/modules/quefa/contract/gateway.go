@@ -98,7 +98,9 @@ type OrderSnapshot struct {
 	Status                    string           `json:"status"`
 	PaymentStatus             string           `json:"payment_status"`
 	FulfillmentStatus         string           `json:"fulfillment_status"`
+	FulfillmentResolution     string           `json:"fulfillment_resolution"`
 	FulfillmentPaused         bool             `json:"fulfillment_paused"`
+	PollStop                  bool             `json:"poll_stop"`
 	SyncMark                  string           `json:"sync_mark"`
 	FallbackRechargeAvailable bool             `json:"fallback_recharge_available"`
 	ResultCode                string           `json:"result_code"`
@@ -156,6 +158,11 @@ type RedemptionSnapshot struct {
 	FailureCode               string     `json:"failure_code"`
 	ErrorCategory             string     `json:"error_category"`
 	ResultCode                string     `json:"result_code"`
+	ResultStage               string     `json:"result_stage"`
+	FulfillmentResolution     string     `json:"fulfillment_resolution"`
+	CardLastFour              string     `json:"card_last_four"`
+	ChargeAmountMinor         *int64     `json:"charge_amount_minor,omitempty"`
+	ChargeCurrency            string     `json:"charge_currency"`
 	AttemptNo                 int        `json:"attempt_no"`
 	ProgressVersion           int64      `json:"progress_version"`
 	ProgressStage             string     `json:"progress_stage"`

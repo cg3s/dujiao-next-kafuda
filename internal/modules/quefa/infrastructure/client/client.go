@@ -606,10 +606,20 @@ func parseOrderSnapshot(raw []byte) (*quefacontract.OrderSnapshot, error) {
 	}
 
 	// Derive effective lifecycle status from official OpenAPI payment_status + fulfillment_status.
+	priceAdjustment := readDecimalPtr(m, "price_adjustment_amount")
+	refundedAmt := readDecimalPtr(m, "refunded_amount")
 	status := rawStatus
 	if paymentStatus != "" {
 		switch paymentStatus {
-		case "refunded", "partially_refunded", "expired", "closed", "pending":
+		case "partially_refunded":
+			if (fulfillmentStatus == "succeeded" || fulfillmentStatus == "completed") &&
+				priceAdjustment != nil && priceAdjustment.IsPositive() &&
+				(refundedAmt == nil || refundedAmt.IsZero() || refundedAmt.Equal(*priceAdjustment)) {
+				status = fulfillmentStatus
+			} else {
+				status = paymentStatus
+			}
+		case "refunded", "expired", "closed", "pending":
 			status = paymentStatus
 		case "paid":
 			if fulfillmentStatus != "" {
@@ -639,7 +649,7 @@ func parseOrderSnapshot(raw []byte) (*quefacontract.OrderSnapshot, error) {
 		PaymentScope:              readString(m, "payment_scope"),
 		Quantity:                  readInt(m, "quantity"),
 		SupplyAmount:              readDecimalPtr(m, "supply_amount"),
-		PriceAdjustmentAmount:     readDecimalPtr(m, "price_adjustment_amount"),
+		PriceAdjustmentAmount:     priceAdjustment,
 		MerchantMargin:            readDecimalPtr(m, "merchant_margin"),
 		PaidAt:                    readTimePtr(m, "paid_at"),
 		ExpiresAt:                 readTimePtr(m, "expires_at"),
@@ -649,14 +659,16 @@ func parseOrderSnapshot(raw []byte) (*quefacontract.OrderSnapshot, error) {
 		Status:                    status,
 		PaymentStatus:             paymentStatus,
 		FulfillmentStatus:         fulfillmentStatus,
+		FulfillmentResolution:     strings.ToLower(readString(m, "fulfillment_resolution")),
 		FulfillmentPaused:         readBool(m, "fulfillment_paused"),
+		PollStop:                  readBool(m, "poll_stop"),
 		SyncMark:                  strings.ToLower(readString(m, "sync_mark")),
 		FallbackRechargeAvailable: readBool(m, "fallback_recharge_available"),
 		ResultCode:                readString(m, "result_code", "fulfillment_failure_code"),
 		CollectionMode:            strings.ToLower(readString(m, "collection_mode")),
 		DeliveryMode:              strings.ToLower(readString(m, "delivery_mode")),
 		SaleAmount:                readDecimalPtr(m, "sale_amount"),
-		RefundedAmount:            readDecimalPtr(m, "refunded_amount"),
+		RefundedAmount:            refundedAmt,
 		PaidAmount:                readDecimalPtr(m, "paid_amount", "pay_amount"),
 		Currency:                  strings.ToUpper(readString(m, "currency", "settlement_currency")),
 		PayURL:                    readString(m, "pay_url", "payment_url", "cashier_url", "qr_payload"),
@@ -767,6 +779,11 @@ func parseRedemptionSnapshot(raw []byte) (*quefacontract.RedemptionSnapshot, err
 		FailureCode:               readString(m, "failure_code"),
 		ErrorCategory:             strings.ToLower(readString(m, "error_category")),
 		ResultCode:                readString(m, "result_code"),
+		ResultStage:               readString(m, "result_stage"),
+		FulfillmentResolution:     strings.ToLower(readString(m, "fulfillment_resolution")),
+		CardLastFour:              readString(m, "card_last_four"),
+		ChargeAmountMinor:         readInt64Ptr(m, "charge_amount_minor"),
+		ChargeCurrency:            strings.ToUpper(readString(m, "charge_currency")),
 		AttemptNo:                 readInt(m, "attempt_no"),
 		ProgressVersion:           readInt64(m, "progress_version"),
 		ProgressStage:             readString(m, "progress_stage"),
@@ -854,6 +871,24 @@ func readInt64(m map[string]json.RawMessage, keys ...string) int64 {
 		}
 	}
 	return 0
+}
+
+func readInt64Ptr(m map[string]json.RawMessage, keys ...string) *int64 {
+	for _, k := range keys {
+		raw, ok := m[k]
+		if !ok || len(raw) == 0 {
+			continue
+		}
+		trimmed := strings.TrimSpace(string(raw))
+		if trimmed == "" || trimmed == "null" {
+			continue
+		}
+		var v int64
+		if err := json.Unmarshal(raw, &v); err == nil && v >= 0 {
+			return &v
+		}
+	}
+	return nil
 }
 
 func readBool(m map[string]json.RawMessage, keys ...string) bool {

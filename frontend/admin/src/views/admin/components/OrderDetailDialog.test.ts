@@ -18,6 +18,8 @@ const api = vi.hoisted(() => ({
   uploadOrderInvoiceFile: vi.fn(),
   downloadOrderInvoiceFile: vi.fn(),
   resendOrderInvoiceEmail: vi.fn(),
+  getOrderQuefaStatus: vi.fn(),
+  syncOrderQuefaStatus: vi.fn(),
 }))
 const confirmAction = vi.hoisted(() => vi.fn())
 const hasPermission = vi.hoisted(() => vi.fn())
@@ -803,4 +805,101 @@ it('allows admin to manually edit invoice info inline and updates order display'
   expect(host.textContent).toContain('billing@newcorp.test')
   expect(host.querySelector('[data-testid="invoice-info-form"]')).toBeNull()
   expect(onRefresh).toHaveBeenCalledOnce()
+})
+
+it('renders Quefa upgrade price adjustment and upstream charge fields and allows syncing succeeded orders', async () => {
+  const timestamp = '2026-12-24T08:00:00Z'
+  const quefaOrder: AdminOrder = {
+    id: 208,
+    order_no: 'QF-208',
+    user_id: 2,
+    status: 'completed',
+    currency: 'CNY',
+    original_amount: 660,
+    discount_amount: 0,
+    promotion_discount_amount: 0,
+    total_amount: 660,
+    wallet_paid_amount: 0,
+    online_paid_amount: 660,
+    refunded_amount: 0,
+    created_at: timestamp,
+    paid_at: timestamp,
+    refund_window_expired: false,
+    updated_at: timestamp,
+    items: [
+      {
+        id: 1,
+        order_id: 208,
+        product_id: 10,
+        sku_id: 11,
+        title: { 'zh-CN': 'ChatGPT Pro' },
+        quantity: 1,
+        unit_price: 660,
+        original_unit_price: 660,
+        cost_price: 600,
+        total_price: 660,
+        original_total_price: 660,
+        fulfillment_type: 'quefa_hosted',
+        created_at: timestamp,
+      },
+    ],
+  }
+
+  const initialQuefaStatus = {
+    order_id: 208,
+    parent_order_id: 208,
+    product_code: 'chatgpt_pro_5x_us_1m',
+    collection_mode: 'agent_collect',
+    delivery_mode: 'in_page_direct',
+    cost_floor_amount: '600.00',
+    sale_amount: '660.00',
+    settlement_currency: 'CNY',
+    merchant_order_no: 'QF-208',
+    upstream_order_id: 'ord_qf_208',
+    latest_redemption_id: 'red_qf_208',
+    attempt_no: 1,
+    progress_version: 2,
+    stage: 'succeeded',
+    retry_allowed: false,
+    price_adjustment_amount: '42.50',
+    price_adjustment_synced_at: '2026-12-24T08:05:00Z',
+    upstream_refund_type: 'price_adjustment',
+    upstream_refund_amount: '42.50',
+    charge_amount_minor: 8000,
+    charge_currency: 'USD',
+    card_last_four: '4242',
+    poll_stopped: true,
+    updated_at: timestamp,
+    completed_at: timestamp,
+  }
+  const syncedQuefaStatus = {
+    ...initialQuefaStatus,
+    price_adjustment_amount: '48.00',
+    charge_amount_minor: 18500,
+    charge_currency: 'CLP',
+  }
+
+  api.getOrder.mockResolvedValue(response(quefaOrder))
+  api.getOrderQuefaStatus.mockResolvedValueOnce(response(initialQuefaStatus)).mockResolvedValueOnce(response(syncedQuefaStatus))
+  api.syncOrderQuefaStatus.mockResolvedValueOnce(response(syncedQuefaStatus))
+
+  const { context } = mountDialog()
+  context.order = quefaOrder
+  context.open = true
+
+  await vi.waitFor(() => expect(host.querySelector('[data-testid="quefa-price-adjustment"]')).not.toBeNull())
+  expect(host.querySelector('[data-testid="quefa-price-adjustment"]')?.textContent).toContain('42.50 CNY')
+  expect(host.querySelector('[data-testid="quefa-upstream-charge"]')?.textContent).toContain('80.00 USD')
+  expect(host.querySelector('[data-testid="quefa-card-last-four"]')?.textContent).toContain('**** 4242')
+  expect(host.querySelector('[data-testid="quefa-upstream-refund"]')?.textContent).toContain('quefa.orderFields.refundTypes.price_adjustment')
+  expect(host.querySelector('[data-testid="quefa-upstream-refund"]')?.textContent).toContain('42.50 CNY')
+
+  const syncButton = findButton('quefa.syncOrderAction')
+  expect(syncButton).toBeTruthy()
+  expect(syncButton!.disabled).toBe(false)
+  syncButton!.click()
+
+  await vi.waitFor(() => expect(api.syncOrderQuefaStatus).toHaveBeenCalledWith(208))
+  await vi.waitFor(() => expect(host.querySelector('[data-testid="quefa-price-adjustment"]')?.textContent).toContain('48.00 CNY'))
+  expect(host.querySelector('[data-testid="quefa-upstream-charge"]')?.textContent).toContain('18500 CLP')
 })

@@ -168,8 +168,17 @@ func (h *AdminHandler) SyncOrder(c *gin.Context) {
 		ginutil.RespondError(c, response.CodeNotFound, "error.order_not_found", nil)
 		return
 	}
-	if err := h.Orders.SyncOrder(c.Request.Context(), status.OrderID); err != nil {
-		respondQuefaUpstreamError(c, err)
+	type orderRefresher interface {
+		RefreshOrder(ctx context.Context, childOrderID uint) error
+	}
+	var syncErr error
+	if refresher, ok := h.Orders.(orderRefresher); ok {
+		syncErr = refresher.RefreshOrder(c.Request.Context(), status.OrderID)
+	} else {
+		syncErr = h.Orders.SyncOrder(c.Request.Context(), status.OrderID)
+	}
+	if syncErr != nil {
+		respondQuefaUpstreamError(c, syncErr)
 		return
 	}
 	refreshed, err := h.Orders.GetAdminStatusByParentOrder(c.Request.Context(), orderID)

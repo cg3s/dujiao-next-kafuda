@@ -59,6 +59,9 @@ export interface HostedRechargeStatus {
   can_submit_redemption: boolean
   can_open_fulfillment: boolean
   has_hosted_entry?: boolean
+  price_adjustment_amount?: string
+  price_adjustment_currency?: string
+  price_adjustment_synced_at?: string
   updated_at: string
   completed_at?: string
 }
@@ -164,6 +167,21 @@ export function parseHostedRechargeStatus(input: unknown): HostedRechargeStatus 
   const stage = HOSTED_RECHARGE_STAGES.find((candidate) => candidate === raw.stage)
   if (!stage) return null
   if (typeof raw.updated_at !== 'string' || !Number.isFinite(Date.parse(raw.updated_at))) return null
+  const rawAdjustment = typeof raw.price_adjustment_amount === 'string' ? raw.price_adjustment_amount.trim() : ''
+  const parsedAdjustmentNum = rawAdjustment ? Number(rawAdjustment) : NaN
+  const priceAdjustmentAmount = rawAdjustment && Number.isFinite(parsedAdjustmentNum) && parsedAdjustmentNum > 0
+    ? rawAdjustment
+    : undefined
+  const priceAdjustmentCurrency = priceAdjustmentAmount
+    ? (typeof raw.price_adjustment_currency === 'string' && raw.price_adjustment_currency.trim()
+      ? raw.price_adjustment_currency.trim().toUpperCase()
+      : 'CNY')
+    : undefined
+  const priceAdjustmentSyncedAt = priceAdjustmentAmount
+    && typeof raw.price_adjustment_synced_at === 'string'
+    && Number.isFinite(Date.parse(raw.price_adjustment_synced_at))
+    ? raw.price_adjustment_synced_at
+    : undefined
   return {
     stage,
     progress_stage: typeof raw.progress_stage === 'string' && raw.progress_stage ? raw.progress_stage : undefined,
@@ -181,6 +199,9 @@ export function parseHostedRechargeStatus(input: unknown): HostedRechargeStatus 
     can_submit_redemption: Boolean(raw.can_submit_redemption),
     can_open_fulfillment: Boolean(raw.can_open_fulfillment),
     has_hosted_entry: Boolean(raw.has_hosted_entry),
+    price_adjustment_amount: priceAdjustmentAmount,
+    price_adjustment_currency: priceAdjustmentCurrency,
+    price_adjustment_synced_at: priceAdjustmentSyncedAt,
     updated_at: raw.updated_at,
     completed_at: typeof raw.completed_at === 'string' && Number.isFinite(Date.parse(raw.completed_at))
       ? raw.completed_at

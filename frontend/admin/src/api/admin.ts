@@ -565,6 +565,10 @@ export interface QuefaOrderStatus {
   progress_stage?: string
   progress_message?: string
   progress_updated_at?: string
+  account_email_masked?: string
+  paused?: boolean
+  error_category?: string
+  failure_code?: string
   stage: string
   upstream_status?: string
   result_code?: string
@@ -573,6 +577,13 @@ export interface QuefaOrderStatus {
   recovery_action?: string
   refund_ref?: string
   procurement_refund_ref?: string
+  price_adjustment_amount?: string
+  price_adjustment_synced_at?: string
+  upstream_refund_type?: string
+  upstream_refund_amount?: string
+  charge_amount_minor?: number
+  charge_currency?: string
+  card_last_four?: string
   exception_code?: string
   review_remark?: string
   poll_stopped: boolean

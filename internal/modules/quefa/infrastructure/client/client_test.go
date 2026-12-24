@@ -258,3 +258,36 @@ func TestClientPaymentCodeAndOpenAPIOrderSnapshot(t *testing.T) {
 		t.Fatalf("unexpected OpenAPI order snapshot: %+v", ord)
 	}
 }
+
+func TestClientParsesUpgradePriceAdjustmentAndRedemptionCharge(t *testing.T) {
+	httpClient := &http.Client{
+		Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			switch r.URL.Path {
+			case "/v1/orders/QF_UPG_1":
+				return newMockResponse(http.StatusOK, `{"data":{"order_id":"QF_UPG_1","merchant_order_no":"M_UPG_1","product_code":"chatgpt_pro_5x_cdk_1m","payment_status":"partially_refunded","fulfillment_status":"succeeded","sale_amount":"666.00","refunded_amount":"42.50","price_adjustment_amount":"42.50","currency":"CNY","poll_stop":true,"auto_recharge":{"status":"submitted","redemption_id":"ful_upg_1"}}}`, nil), nil
+			case "/v1/redemptions/ful_upg_1":
+				return newMockResponse(http.StatusOK, `{"data":{"redemption_id":"ful_upg_1","order_id":"QF_UPG_1","attempt_no":1,"status":"succeeded","paused":false,"progress_stage":"completed","progress_version":4,"result_code":"completed","result_stage":"upgrade_settled","card_last_four":"4242","charge_amount_minor":8650,"charge_currency":"usd","account_email_masked":"u***r@example.com"}}`, nil), nil
+			default:
+				return newMockResponse(http.StatusNotFound, `{"error":{"code":"not_found"}}`, nil), nil
+			}
+		}),
+	}
+	c, err := NewForTest("https://tibo.ink", "pt_1", "key_1", "sec_1", httpClient)
+	if err != nil {
+		t.Fatalf("NewForTest: %v", err)
+	}
+	ord, err := c.GetOrder(context.Background(), "QF_UPG_1")
+	if err != nil {
+		t.Fatalf("GetOrder failed: %v", err)
+	}
+	if ord.Status != "succeeded" || ord.PriceAdjustmentAmount == nil || ord.PriceAdjustmentAmount.StringFixed(2) != "42.50" || !ord.PollStop {
+		t.Fatalf("expected succeeded status with 42.50 price_adjustment_amount, got %+v", ord)
+	}
+	red, err := c.GetRedemption(context.Background(), "ful_upg_1")
+	if err != nil {
+		t.Fatalf("GetRedemption failed: %v", err)
+	}
+	if red.ChargeAmountMinor == nil || *red.ChargeAmountMinor != 8650 || red.ChargeCurrency != "USD" || red.CardLastFour != "4242" || red.ResultStage != "upgrade_settled" {
+		t.Fatalf("unexpected redemption charge fields: %+v", red)
+	}
+}

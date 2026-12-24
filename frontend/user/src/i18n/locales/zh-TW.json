@@ -1337,7 +1337,10 @@
       "copyOrderNo": "複製訂單號",
       "orderNoCopied": "已複製",
       "attempt": "第 {count} 次嘗試",
-      "pausedNotice": "目前任務已暫停自動處理，正在核對原任務，請勿重複下單或重複提交。"
+      "pausedNotice": "目前任務已暫停自動處理，正在核對原任務，請勿重複下單或重複提交。",
+      "priceAdjustmentTitle": "升級退差額",
+      "priceAdjustmentLabel": "本次退差額度",
+      "priceAdjustmentDesc": "本次方案升級觸發官方原訂閱差價折抵，系統已同步退差額度，具體退款入帳或結算說明可洽詢客服。"
     },
     "progress": {
       "title": "自動直充進度",

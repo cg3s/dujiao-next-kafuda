@@ -935,6 +935,21 @@ const submitManualConfirm = async () => {
 const quefaStatus = ref<any>(null)
 const quefaSyncing = ref(false)
 const quefaCopiedField = ref('')
+const QUEFA_ZERO_DECIMAL_CURRENCIES = new Set(['JPY', 'KRW', 'VND', 'CLP'])
+const formatQuefaMinorCharge = (minor?: number | null, currency?: string) => {
+  if (minor === null || minor === undefined || !Number.isFinite(Number(minor))) return '-'
+  const code = (currency || '').trim().toUpperCase()
+  const value = Number(minor)
+  const formatted = QUEFA_ZERO_DECIMAL_CURRENCIES.has(code)
+    ? String(Math.round(value))
+    : (value / 100).toFixed(2)
+  return code ? `${formatted} ${code}` : formatted
+}
+const quefaRefundTypeLabel = (refundType?: string) => {
+  const key = (refundType || '').trim()
+  if (!key) return ''
+  return te(`quefa.orderFields.refundTypes.${key}`) ? t(`quefa.orderFields.refundTypes.${key}`) : key
+}
 const copyQuefaField = async (field: string, value: string) => {
   if (!value) return
   try {
@@ -1391,6 +1406,32 @@ onUnmounted(() => { detailSession++ })
               <div>
                 <dt class="text-muted-foreground">{{ t('quefa.orderFields.saleAmount') }}</dt>
                 <dd class="font-mono font-medium mt-0.5">{{ quefaStatus.sale_amount }} {{ quefaStatus.settlement_currency }}</dd>
+              </div>
+              <div v-if="quefaStatus.price_adjustment_amount" data-testid="quefa-price-adjustment">
+                <dt class="text-muted-foreground">{{ t('quefa.orderFields.priceAdjustment') }}</dt>
+                <dd class="font-mono font-semibold text-emerald-700 dark:text-emerald-400 mt-0.5">
+                  {{ quefaStatus.price_adjustment_amount }} {{ quefaStatus.settlement_currency }}
+                  <span v-if="quefaStatus.price_adjustment_synced_at" class="ml-1 font-sans text-[11px] font-normal text-muted-foreground">
+                    ({{ formatDate(quefaStatus.price_adjustment_synced_at) }})
+                  </span>
+                </dd>
+              </div>
+              <div v-if="quefaStatus.charge_amount_minor !== undefined && quefaStatus.charge_amount_minor !== null" data-testid="quefa-upstream-charge">
+                <dt class="text-muted-foreground">{{ t('quefa.orderFields.upstreamCharge') }}</dt>
+                <dd class="font-mono font-medium mt-0.5">{{ formatQuefaMinorCharge(quefaStatus.charge_amount_minor, quefaStatus.charge_currency) }}</dd>
+              </div>
+              <div v-if="quefaStatus.card_last_four" data-testid="quefa-card-last-four">
+                <dt class="text-muted-foreground">{{ t('quefa.orderFields.cardLastFour') }}</dt>
+                <dd class="font-mono font-medium mt-0.5">**** {{ quefaStatus.card_last_four }}</dd>
+              </div>
+              <div v-if="quefaStatus.upstream_refund_type || quefaStatus.upstream_refund_amount" data-testid="quefa-upstream-refund">
+                <dt class="text-muted-foreground">{{ t('quefa.orderFields.upstreamRefund') }}</dt>
+                <dd class="font-medium mt-0.5">
+                  <span v-if="quefaStatus.upstream_refund_type">{{ quefaRefundTypeLabel(quefaStatus.upstream_refund_type) }}</span>
+                  <span v-if="quefaStatus.upstream_refund_amount" class="font-mono" :class="{ 'ml-1.5': quefaStatus.upstream_refund_type }">
+                    {{ quefaStatus.upstream_refund_amount }} {{ quefaStatus.settlement_currency }}
+                  </span>
+                </dd>
               </div>
               <div v-if="quefaStatus.progress_stage">
                 <dt class="text-muted-foreground">{{ t('quefa.orderFields.progressStage') }}</dt>

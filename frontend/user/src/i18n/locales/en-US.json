@@ -1337,7 +1337,10 @@
       "copyOrderNo": "Copy Order No",
       "orderNoCopied": "Copied",
       "attempt": "Attempt #{count}",
-      "pausedNotice": "Automated processing is currently paused for verification. Do not reorder or resubmit."
+      "pausedNotice": "Automated processing is currently paused for verification. Do not reorder or resubmit.",
+      "priceAdjustmentTitle": "Upgrade Price Adjustment",
+      "priceAdjustmentLabel": "Refundable Difference",
+      "priceAdjustmentDesc": "Your plan upgrade qualified for an official proration difference. The synced adjustment amount is shown above; contact support if you have questions about settlement."
     },
     "progress": {
       "title": "Auto Recharge Progress",

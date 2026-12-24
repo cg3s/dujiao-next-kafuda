@@ -919,3 +919,127 @@ func TestBuyerStatusNeverExposesHostedEntryOrUpstreamInfo(t *testing.T) {
 		t.Fatalf("expected admin status to retain raw message, got %+v err=%v", adminSt, err)
 	}
 }
+
+func TestUpgradePriceAdjustmentSyncedAfterSessionSubmitAndRefresh(t *testing.T) {
+	ctx := context.Background()
+	now := time.Now().UTC()
+	chargeMinor := int64(8650)
+	adjInitial := decimal.RequireFromString("35.00")
+	adjUpdated := decimal.RequireFromString("42.50")
+	orderFetchCount := 0
+
+	gw := &stubGateway{
+		createRedemptionFn: func(ctx context.Context, req quefacontract.CreateRedemptionRequest, idem string) (*quefacontract.RedemptionSnapshot, error) {
+			return &quefacontract.RedemptionSnapshot{
+				RedemptionID:       "ful_upg_1",
+				OrderID:            req.OrderID,
+				AttemptNo:          1,
+				Status:             "succeeded",
+				ProgressStage:      "completed",
+				ProgressVersion:    3,
+				AccountEmailMasked: "b***r@example.com",
+				ChargeAmountMinor:  &chargeMinor,
+				ChargeCurrency:     "USD",
+				CardLastFour:       "4242",
+			}, nil
+		},
+		getOrderFn: func(ctx context.Context, id string) (*quefacontract.OrderSnapshot, error) {
+			orderFetchCount++
+			adj := adjInitial
+			if orderFetchCount >= 2 {
+				adj = adjUpdated
+			}
+			sale := decimal.RequireFromString("666.00")
+			return &quefacontract.OrderSnapshot{
+				OrderID:               id,
+				MerchantOrderNo:       "QF-600",
+				ProductCode:           "chatgpt_pro_5x_cdk_1m",
+				CollectionMode:        quefadomain.CollectionModeAgentCollect,
+				Status:                "succeeded",
+				PaymentStatus:         "partially_refunded",
+				FulfillmentStatus:     "succeeded",
+				SaleAmount:            &sale,
+				RefundedAmount:        &adj,
+				PriceAdjustmentAmount: &adj,
+				Currency:              "CNY",
+				LatestRedemptionID:    "ful_upg_1",
+			}, nil
+		},
+		getRedemptionFn: func(ctx context.Context, id string) (*quefacontract.RedemptionSnapshot, error) {
+			return &quefacontract.RedemptionSnapshot{
+				RedemptionID:       id,
+				OrderID:            "qf_upg_600",
+				AttemptNo:          1,
+				Status:             "succeeded",
+				ProgressStage:      "completed",
+				ProgressVersion:    3,
+				AccountEmailMasked: "b***r@example.com",
+				ChargeAmountMinor:  &chargeMinor,
+				ChargeCurrency:     "USD",
+				CardLastFour:       "4242",
+			}, nil
+		},
+	}
+
+	store, _, _, ordSvc := setupAppTest(t, gw)
+	if err := store.CreateCheckout(quefacontract.CheckoutInput{
+		OrderID:            601,
+		ParentOrderID:      600,
+		ProductID:          1,
+		SKUID:              2,
+		ProductCode:        "chatgpt_pro_5x_cdk_1m",
+		CollectionMode:     quefadomain.CollectionModeAgentCollect,
+		DeliveryMode:       quefadomain.DeliveryModeAutoRecharge,
+		CostFloorAmount:    money.FromDecimal(decimal.RequireFromString("600.00")),
+		SettlementCurrency: "CNY",
+		MerchantOrderNo:    "QF-600",
+		CreatedAt:          now,
+	}); err != nil {
+		t.Fatalf("CreateCheckout failed: %v", err)
+	}
+	upID := "qf_upg_600"
+	if err := store.WithinTransaction(ctx, func(tx quefacontract.Transaction) error {
+		rec, err := tx.GetOrderByOrderIDForUpdate(601)
+		if err != nil || rec == nil {
+			t.Fatalf("load 601: %v", err)
+		}
+		rec.UpstreamOrderID = &upID
+		rec.Stage = quefadomain.StageWaitingSubmit
+		return tx.SaveOrder(rec)
+	}); err != nil {
+		t.Fatalf("seed 601: %v", err)
+	}
+
+	buyerSt, err := ordSvc.SubmitRedemption(ctx, 600, quefacontract.SubmitRedemptionInput{
+		CredentialMode:         "session",
+		Session:                `{"accessToken":"tok","user":{"email":"buyer@example.com"}}`,
+		CustomerConfirmedEmail: true,
+	})
+	if err != nil || buyerSt == nil {
+		t.Fatalf("SubmitRedemption failed: st=%+v err=%v", buyerSt, err)
+	}
+	if buyerSt.Stage != string(quefadomain.StageSucceeded) || buyerSt.PriceAdjustmentAmount != "35.00" || buyerSt.PriceAdjustmentCurrency != "CNY" {
+		t.Fatalf("expected immediate 35.00 CNY price adjustment on buyer status, got %+v", buyerSt)
+	}
+
+	adminSt, err := ordSvc.GetAdminStatusByParentOrder(ctx, 600)
+	if err != nil || adminSt == nil {
+		t.Fatalf("GetAdminStatusByParentOrder failed: %v", err)
+	}
+	if adminSt.PriceAdjustmentAmount != "35.00" || adminSt.ChargeAmountMinor == nil || *adminSt.ChargeAmountMinor != 8650 || adminSt.ChargeCurrency != "USD" || adminSt.CardLastFour != "4242" {
+		t.Fatalf("unexpected admin status after submit: %+v", adminSt)
+	}
+
+	// Operator RefreshOrder on an already-succeeded order pulls updated 42.50 price adjustment without regressing stage.
+	if err := ordSvc.RefreshOrder(ctx, 601); err != nil {
+		t.Fatalf("RefreshOrder failed: %v", err)
+	}
+	adminAfter, err := ordSvc.GetAdminStatusByParentOrder(ctx, 600)
+	if err != nil || adminAfter == nil || adminAfter.Stage != string(quefadomain.StageSucceeded) || adminAfter.PriceAdjustmentAmount != "42.50" {
+		t.Fatalf("expected refreshed 42.50 on succeeded order, got %+v err=%v", adminAfter, err)
+	}
+	buyerAfter, err := ordSvc.GetBuyerStatusByParentOrder(ctx, 600)
+	if err != nil || buyerAfter == nil || buyerAfter.PriceAdjustmentAmount != "42.50" {
+		t.Fatalf("expected buyer status to reflect 42.50, got %+v err=%v", buyerAfter, err)
+	}
+}

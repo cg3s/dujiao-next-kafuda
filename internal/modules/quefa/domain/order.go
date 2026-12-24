@@ -119,16 +119,21 @@ type Order struct {
 	CompletedAt            *time.Time   `json:"completed_at,omitempty"`
 
 	// Upstream evidence stays private, separate from public payment credentials.
-	GroupBuy               bool          `gorm:"not null;default:false" json:"-"`
-	FirstDispatchAt        *time.Time    `json:"-"`
-	UpstreamExpiresAt      *time.Time    `json:"-"`
-	UpstreamPaidAt         *time.Time    `json:"-"`
-	PaymentVerifiedAt      *time.Time    `json:"-"`
-	PaymentEvidenceIssue   string        `gorm:"type:varchar(64);not null;default:''" json:"-"`
-	UpstreamSupplyAmount   *money.Amount `gorm:"type:decimal(20,2)" json:"-"`
-	UpstreamMerchantMargin *money.Amount `gorm:"type:decimal(20,2)" json:"-"`
-	UpstreamRefundType     string        `gorm:"type:varchar(32);not null;default:''" json:"-"`
-	UpstreamRefundAmount   *money.Amount `gorm:"type:decimal(20,2)" json:"-"`
+	GroupBuy                bool          `gorm:"not null;default:false" json:"-"`
+	FirstDispatchAt         *time.Time    `json:"-"`
+	UpstreamExpiresAt       *time.Time    `json:"-"`
+	UpstreamPaidAt          *time.Time    `json:"-"`
+	PaymentVerifiedAt       *time.Time    `json:"-"`
+	PaymentEvidenceIssue    string        `gorm:"type:varchar(64);not null;default:''" json:"-"`
+	UpstreamSupplyAmount    *money.Amount `gorm:"type:decimal(20,2)" json:"-"`
+	UpstreamMerchantMargin  *money.Amount `gorm:"type:decimal(20,2)" json:"-"`
+	UpstreamRefundType      string        `gorm:"type:varchar(32);not null;default:''" json:"-"`
+	UpstreamRefundAmount    *money.Amount `gorm:"type:decimal(20,2)" json:"-"`
+	PriceAdjustmentAmount   *money.Amount `gorm:"type:decimal(20,2)" json:"price_adjustment_amount,omitempty"`
+	PriceAdjustmentSyncedAt *time.Time    `json:"price_adjustment_synced_at,omitempty"`
+	ChargeAmountMinor       *int64        `gorm:"column:charge_amount_minor" json:"-"`
+	ChargeCurrency          string        `gorm:"type:varchar(16);not null;default:''" json:"-"`
+	CardLastFour            string        `gorm:"type:varchar(8);not null;default:''" json:"-"`
 }
 
 func (Order) TableName() string { return "quefa_orders" }
