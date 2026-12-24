@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { activeIntent, canJoin, quoteValid, showGroupEntry, timeLeft, type Group, type GroupQuote } from '../src/utils/groupBuy.ts'
 
@@ -65,4 +66,40 @@ test('invitation hash is removed before routing and never flows through an auth 
   assert.deepEqual(teamRedirect('/promotions/team'), { redirect: '/promotions/team' })
   assert.deepEqual(teamRedirect('//evil.test'), {})
   assert.deepEqual(teamRedirect('/promotions/team#opaque.test'), {})
+})
+
+test('member orders show group-buy join badges across checkout, payment, detail, and order lists without leader-open prompts', () => {
+  const orderCard = readFileSync(new URL('../src/components/groupBuy/GroupOrderCard.vue', import.meta.url), 'utf8')
+  assert.match(orderCard, /isMemberOrder/)
+  assert.match(orderCard, /group-member-order-notice/)
+  assert.match(orderCard, /!isMemberOrder\.value && result\.value\?\.eligible/)
+
+  const overview = readFileSync(new URL('../src/components/OrderDetailOverview.vue', import.meta.url), 'utf8')
+  assert.match(overview, /GroupOrderBadge/)
+
+  const ordersPanel = readFileSync(new URL('../src/views/personal/OrdersPanel.vue', import.meta.url), 'utf8')
+  assert.match(ordersPanel, /GroupOrderBadge/)
+  assert.match(ordersPanel, /order\.group_buy_role/)
+
+  for (const rel of [
+    '../src/views/Checkout.vue',
+    '../src/templates/spotlight/Checkout.vue',
+    '../src/templates/atelier/Checkout.vue',
+    '../src/templates/aurora/Checkout.vue',
+    '../src/templates/vault/Checkout.vue',
+  ]) {
+    const src = readFileSync(new URL(rel, import.meta.url), 'utf8')
+    assert.match(src, /GroupCheckoutBanner/, `${rel} must render GroupCheckoutBanner`)
+  }
+
+  for (const locale of ['zh-CN', 'zh-TW', 'en-US']) {
+    const json = JSON.parse(readFileSync(new URL(`../src/i18n/locales/${locale}.json`, import.meta.url), 'utf8'))
+    assert.ok(json.groupBuy?.orderRole?.leader, `${locale} missing groupBuy.orderRole.leader`)
+    assert.ok(json.groupBuy?.orderRole?.member, `${locale} missing groupBuy.orderRole.member`)
+    assert.ok(json.groupBuy?.checkoutBannerTitle, `${locale} missing groupBuy.checkoutBannerTitle`)
+    assert.ok(json.groupBuy?.checkoutBannerReward, `${locale} missing groupBuy.checkoutBannerReward`)
+    assert.ok(json.groupBuy?.checkoutBannerPending, `${locale} missing groupBuy.checkoutBannerPending`)
+    assert.ok(json.groupBuy?.paymentMemberHint, `${locale} missing groupBuy.paymentMemberHint`)
+    assert.ok(json.groupBuy?.memberOrderNotice, `${locale} missing groupBuy.memberOrderNotice`)
+  }
 })

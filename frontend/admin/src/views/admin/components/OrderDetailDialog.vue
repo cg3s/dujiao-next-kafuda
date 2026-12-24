@@ -1223,7 +1223,19 @@ onUnmounted(() => { detailSession++ })
             <Card class="min-w-0 rounded-lg border-border bg-background shadow-none">
               <CardContent class="p-3">
                 <div class="text-xs text-muted-foreground">{{ t('admin.orders.detailOrderNo') }}</div>
-                <div class="mt-1 break-all font-mono text-foreground">{{ selectedOrder.order_no }}</div>
+                <div class="mt-1 flex flex-wrap items-center gap-2">
+                  <span class="break-all font-mono text-foreground">{{ selectedOrder.order_no }}</span>
+                  <span
+                    v-if="selectedOrder.group_buy_role === 'leader' || selectedOrder.group_buy_role === 'member'"
+                    :data-group-buy-role="selectedOrder.group_buy_role"
+                    class="inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium"
+                    :class="selectedOrder.group_buy_role === 'leader'
+                      ? 'border-amber-300/80 bg-amber-50 text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200'
+                      : 'border-indigo-300/80 bg-indigo-50 text-indigo-700 dark:border-indigo-500/40 dark:bg-indigo-500/15 dark:text-indigo-200'"
+                  >
+                    {{ t(`admin.orders.groupBuyRole.${selectedOrder.group_buy_role}`) }}
+                  </span>
+                </div>
               </CardContent>
             </Card>
             <Card class="min-w-0 rounded-lg border-border bg-background shadow-none">

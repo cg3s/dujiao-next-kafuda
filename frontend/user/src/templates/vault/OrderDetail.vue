@@ -46,6 +46,7 @@
           <div class="mt-1 text-2xl font-extrabold tabular-nums">{{ formatMoney(order.total_amount, order.currency) }}</div>
         </div>
         <div class="flex flex-wrap items-center gap-2.5">
+          <GroupOrderBadge :role="order.group_buy_role || (order.group_buy ? 'member' : '')" />
           <Badge :variant="statusVariant(order.status)" class="rounded-full">{{ order.payment_review_pending ? t('payment.reviewPending') : statusLabel(order.status) }}</Badge>
           <OrderInvoiceDownload :order="order" :downloading="invoiceDownloading" :admin-assist="adminAssist"
             @download="handleDownloadInvoice" />
@@ -88,6 +89,7 @@
 <script setup lang="ts">
 import { useTemplateRef } from 'vue'
 import GroupOrderCard from '@/components/groupBuy/GroupOrderCard.vue'
+import GroupOrderBadge from '@/components/groupBuy/GroupOrderBadge.vue'
 import OrderReviews from '@/components/review/OrderReviews.vue'
 import OrderRefundAction from '@/components/OrderRefundAction.vue'
 import OrderPaymentNotice from '@/components/OrderPaymentNotice.vue'

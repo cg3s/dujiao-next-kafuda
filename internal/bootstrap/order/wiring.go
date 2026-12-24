@@ -250,6 +250,10 @@ func New(c *container.Container) Handlers {
 		)
 	}
 	handlers.Admin.SetDeliveryAssist(adminAssist)
+	if c.GroupBuy != nil && c.GroupBuy.Store != nil {
+		handlers.User.SetGroupBuyRoles(c.GroupBuy.Store)
+		handlers.Admin.SetGroupBuyRoles(c.GroupBuy.Store)
+	}
 	if invoiceDelivery := newInvoiceDeliveryManagerFromContainer(c); invoiceDelivery != nil {
 		handlers.Admin.SetInvoiceDelivery(invoiceDelivery)
 		handlers.User.SetInvoiceFileReader(invoiceDelivery.ReadInvoiceFileByOrder)

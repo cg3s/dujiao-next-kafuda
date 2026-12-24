@@ -243,7 +243,10 @@
                   class="flex flex-col justify-between gap-3 px-4 py-3.5 transition-colors hover:bg-card sm:flex-row sm:items-center"
                 >
                   <div>
-                    <div class="font-mono text-xs text-muted-foreground">{{ t('orders.orderNo') }}：{{ order.order_no }}</div>
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="font-mono text-xs text-muted-foreground">{{ t('orders.orderNo') }}：{{ order.order_no }}</span>
+                      <GroupOrderBadge :role="order.group_buy_role" />
+                    </div>
                     <div class="mt-1 text-base font-bold tabular-nums text-foreground">
                       {{ formatMoney(order.total_amount, order.currency) }}
                     </div>
@@ -303,6 +306,7 @@ import CouponsPanel from '../../views/personal/CouponsPanel.vue'
 import ProfilePanel from '../../views/personal/ProfilePanel.vue'
 import SecurityPanel from '../../views/personal/SecurityPanel.vue'
 import GroupBuysPanel from '@/views/personal/GroupBuysPanel.vue'
+import GroupOrderBadge from '@/components/groupBuy/GroupOrderBadge.vue'
 import { defineAsyncComponent } from 'vue'
 import OrdersPanel from '../../views/personal/OrdersPanel.vue'
 import TicketsPanel from '../../views/personal/TicketsPanel.vue'

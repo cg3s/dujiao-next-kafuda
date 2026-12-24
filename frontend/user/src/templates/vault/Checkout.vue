@@ -24,6 +24,7 @@
 
     <div v-else class="grid items-start gap-7 lg:grid-cols-[minmax(0,1fr)_360px]">
       <div class="grid min-w-0 gap-[18px]">
+        <GroupCheckoutBanner v-if="groupIntent" :quote="groupQuote" />
         <!-- 商品确认 -->
         <section class="rounded-xl border bg-card p-5">
           <h2 class="mb-3.5 text-lg font-bold">{{ t('checkout.itemsTitle') }}</h2>
@@ -225,6 +226,7 @@
 import InvoiceForm from '@/components/checkout/InvoiceForm.vue'
 import ChatGPTBillingEntry from '@/components/ChatGPTBillingEntry.vue'
 import GroupCheckout from '@/components/groupBuy/GroupCheckout.vue'
+import GroupCheckoutBanner from '@/components/groupBuy/GroupCheckoutBanner.vue'
 import GroupOfferHint from '@/components/groupBuy/GroupOfferHint.vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronRight, Package, ShoppingCart } from 'lucide-vue-next'

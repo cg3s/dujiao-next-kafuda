@@ -242,3 +242,29 @@ func TestPublicTeamNeedsCompatiblePublishedRules(t *testing.T) {
 	f.Public = false
 	require.False(t, canPublish(r, a, f, now))
 }
+
+func TestOrderRolesAndMemberOrderCannotOpenNewGroup(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	s := noticeStore(t, now)
+	s.Secret = "test"
+	db := s.DB
+	require.NoError(t, db.Save(&d.Controls{ID: 1, Enabled: true, Public: true, Payout: true}).Error)
+	require.NoError(t, db.Exec("CREATE TABLE orders (id INTEGER PRIMARY KEY, order_no TEXT, user_id INTEGER, parent_id INTEGER, reseller_id INTEGER, group_buy BOOLEAN, deleted_at DATETIME)").Error)
+	require.NoError(t, db.Exec("INSERT INTO orders(id, order_no, user_id, group_buy) VALUES(501,'ORD-MEMBER',20,1)").Error)
+
+	// Even without a gb_members row, an order marked group_buy=true must never become eligible to open a group.
+	res, err := s.Run(app.Command{Op: "eligibility", User: 20, Query: map[string]string{"order_no": "ORD-MEMBER"}, Now: now})
+	require.NoError(t, err)
+	require.Equal(t, false, res.Body.(M)["eligible"])
+	require.Nil(t, res.Body.(M)["offer"])
+
+	_, err = s.Run(app.Command{Op: "create", User: 20, Form: app.Form{OrderNo: "ORD-MEMBER"}, Now: now})
+	require.ErrorIs(t, err, d.ErrEligibility)
+
+	require.NoError(t, db.Create(&d.Member{GroupID: "g", UserID: 10, OrderID: 500, OrderNo: "ORD-LEADER", Role: "leader", Status: "delivered"}).Error)
+	require.NoError(t, db.Create(&d.Member{GroupID: "g", UserID: 20, OrderID: 501, OrderNo: "ORD-MEMBER", Role: "member", Status: "delivered"}).Error)
+
+	roles, err := s.OrderRoles([]uint{500, 501, 999})
+	require.NoError(t, err)
+	require.Equal(t, map[uint]string{500: "leader", 501: "member"}, roles)
+}

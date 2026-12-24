@@ -23,6 +23,7 @@ interface PersonalOrderSummary {
     id: number
     order_no: string
     payment_review_pending?: boolean
+    group_buy_role?: 'leader' | 'member' | string
     total_amount?: string
     currency?: string
     status?: string

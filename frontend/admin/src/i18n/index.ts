@@ -1535,6 +1535,10 @@ const messages = {
         view: '查看详情',
         openDeliveryPage: '用户交付页',
         invoiceReissueAction: '补开发票',
+        groupBuyRole: {
+          leader: '开团订单',
+          member: '参团订单',
+        },
         markCompleted: '标记完成',
         detailTitle: '订单详情',
         detailOrderNo: '订单号',
@@ -7582,6 +7586,10 @@ const messages = {
         view: '查看詳情',
         openDeliveryPage: '用戶交付頁',
         invoiceReissueAction: '補開發票',
+        groupBuyRole: {
+          leader: '開團訂單',
+          member: '參團訂單',
+        },
         markCompleted: '標記完成',
         detailTitle: '訂單詳情',
         detailOrderNo: '訂單號',
@@ -13629,6 +13637,10 @@ const messages = {
         view: 'View',
         openDeliveryPage: 'Customer Delivery Page',
         invoiceReissueAction: 'Invoice Reissue',
+        groupBuyRole: {
+          leader: 'Group Host',
+          member: 'Group Join',
+        },
         markCompleted: 'Complete',
         detailTitle: 'Order Detail',
         detailOrderNo: 'Order No',

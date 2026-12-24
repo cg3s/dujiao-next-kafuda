@@ -16,6 +16,7 @@ import (
 )
 
 var _ cp.Checkout = (*Store)(nil)
+var _ cp.OrderRoleDirectory = (*Store)(nil)
 
 func amount(f int64) money.Amount { return money.FromDecimal(decimal.New(f, -2)) }
 func (s *Store) Preview(p cp.Pricing) (*cp.Quote, error) {
@@ -264,4 +265,28 @@ func (s *Store) Dispatch(raw any, order, payment uint, at time.Time) error {
 		return saveGroup(db, &g, "payment_verifying", "", at)
 	}
 	return event(db, g, 0, "dispatch", "")
+}
+
+// OrderRoles resolves group-buy membership roles ("leader" or "member") for the given parent order IDs.
+func (s *Store) OrderRoles(orderIDs []uint) (map[uint]string, error) {
+	roles := make(map[uint]string, len(orderIDs))
+	if s == nil || s.DB == nil || len(orderIDs) == 0 {
+		return roles, nil
+	}
+	var rows []struct {
+		OrderID uint
+		Role    string
+	}
+	if err := s.DB.Model(&d.Member{}).Select("order_id, role").Where("order_id IN ?", orderIDs).Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		if row.OrderID == 0 {
+			continue
+		}
+		if row.Role == "leader" || row.Role == "member" {
+			roles[row.OrderID] = row.Role
+		}
+	}
+	return roles, nil
 }

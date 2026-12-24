@@ -24,6 +24,7 @@
       <div v-else class="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_430px] lg:gap-8">
         <!-- Left Column: Items, Manual Form, Order Contact, Coupon, Invoice -->
         <div class="space-y-5">
+          <GroupCheckoutBanner v-if="groupIntent" :quote="groupQuote" />
           <!-- Order Items -->
           <section class="sp-card p-6">
             <h2 class="border-b border-border/80 pb-3.5 text-sm font-semibold text-foreground">
@@ -308,6 +309,7 @@
 import InvoiceForm from '@/components/checkout/InvoiceForm.vue'
 import ChatGPTBillingEntry from '@/components/ChatGPTBillingEntry.vue'
 import GroupCheckout from '@/components/groupBuy/GroupCheckout.vue'
+import GroupCheckoutBanner from '@/components/groupBuy/GroupCheckoutBanner.vue'
 import GroupOfferHint from '@/components/groupBuy/GroupOfferHint.vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowRight, Check, ChevronDown, Mail, ShieldCheck, TicketPercent } from 'lucide-vue-next'

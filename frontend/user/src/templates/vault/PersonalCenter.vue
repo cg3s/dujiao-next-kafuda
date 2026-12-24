@@ -182,7 +182,10 @@
             <div v-else class="grid gap-2.5">
               <div v-for="order in userProfileStore.recentOrders" :key="order.order_no" class="flex flex-wrap items-center justify-between gap-3.5 rounded-lg border p-4 transition hover:-translate-y-0.5 hover:border-hairline-strong hover:shadow-[var(--shadow)]">
                 <div>
-                  <div class="text-[12.5px] text-muted-foreground">{{ t('orders.orderNo') }}：{{ order.order_no }}</div>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="text-[12.5px] text-muted-foreground">{{ t('orders.orderNo') }}：{{ order.order_no }}</span>
+                    <GroupOrderBadge :role="order.group_buy_role" />
+                  </div>
                   <div class="my-[3px] text-base font-bold tabular-nums">{{ formatMoney(order.total_amount, order.currency) }}</div>
                   <div class="text-[12.5px] text-muted-foreground">{{ formatDate(order.created_at) }}</div>
                 </div>
@@ -233,6 +236,7 @@ import CouponsPanel from '../../views/personal/CouponsPanel.vue'
 import ProfilePanel from '../../views/personal/ProfilePanel.vue'
 import SecurityPanel from '../../views/personal/SecurityPanel.vue'
 import GroupBuysPanel from '@/views/personal/GroupBuysPanel.vue'
+import GroupOrderBadge from '@/components/groupBuy/GroupOrderBadge.vue'
 import { defineAsyncComponent } from 'vue'
 import OrdersPanel from '../../views/personal/OrdersPanel.vue'
 import TicketsPanel from '../../views/personal/TicketsPanel.vue'

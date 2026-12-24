@@ -39,6 +39,8 @@ export interface OrderAssistPreview {
 
 export interface OrderDisplayData {
   assist_preview?: OrderAssistPreview
+  group_buy?: { verifying?: boolean; [key: string]: unknown }
+  group_buy_role?: 'leader' | 'member' | string
   payment_review_pending?: boolean
   payment_awaiting_closure?: boolean
   payment_deadline?: string

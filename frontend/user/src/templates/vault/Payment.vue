@@ -85,8 +85,14 @@
 
         <div class="grid content-start gap-3.5">
           <div class="rounded-md border bg-secondary p-3.5">
-            <div class="text-xs text-muted-foreground">{{ t('payment.orderNo') }}</div>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="text-xs text-muted-foreground">{{ t('payment.orderNo') }}</div>
+              <GroupOrderBadge :role="order.group_buy_role || (order.group_buy ? 'member' : '')" />
+            </div>
             <div class="mt-1 font-bold text-foreground">{{ order.order_no }}</div>
+            <p v-if="order.group_buy || order.group_buy_role === 'member'" class="mt-2 text-xs text-indigo-700 dark:text-indigo-300">
+              {{ t('groupBuy.paymentMemberHint') }}
+            </p>
             <div class="mt-2.5 text-xs text-muted-foreground">{{ t('payment.orderStatus') }}：{{ statusLabel(order.status) }}</div>
             <div class="mt-1 text-xs text-muted-foreground">{{ t('payment.methodLabel') }}：{{ resultChannelName }}</div>
           </div>
@@ -133,7 +139,13 @@
       <div class="grid min-w-0 gap-[18px]">
         <!-- 订单信息 -->
         <section class="rounded-xl border bg-card p-[22px]">
-          <h2 class="mb-3.5 text-lg font-bold">{{ t('payment.orderInfo') }}</h2>
+          <div class="mb-3.5 flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-lg font-bold">{{ t('payment.orderInfo') }}</h2>
+            <GroupOrderBadge :role="order.group_buy_role || (order.group_buy ? 'member' : '')" />
+          </div>
+          <p v-if="order.group_buy || order.group_buy_role === 'member'" class="mb-3.5 rounded-lg border border-indigo-500/25 bg-indigo-500/8 px-3 py-2 text-xs text-indigo-800 dark:text-indigo-200">
+            {{ t('groupBuy.paymentMemberHint') }}
+          </p>
           <div class="flex flex-wrap items-start justify-between gap-[18px]">
             <div>
               <div class="text-[11px] uppercase tracking-[0.05em] text-muted-foreground">{{ t('payment.orderNo') }}</div>
@@ -253,6 +265,7 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
+import GroupOrderBadge from '@/components/groupBuy/GroupOrderBadge.vue'
 import { AlertCircle } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'

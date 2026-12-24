@@ -903,3 +903,14 @@ it('renders Quefa upgrade price adjustment and upstream charge fields and allows
   await vi.waitFor(() => expect(host.querySelector('[data-testid="quefa-price-adjustment"]')?.textContent).toContain('48.00 CNY'))
   expect(host.querySelector('[data-testid="quefa-upstream-charge"]')?.textContent).toContain('18500 CLP')
 })
+
+it.each(['leader', 'member'] as const)('displays group-buy %s role badge in order detail', async (role) => {
+  const order: AdminOrder = { ...orderFixture(301), group_buy_role: role }
+  api.getOrder.mockResolvedValue(response(order))
+  const { context } = mountDialog()
+  context.order = order
+  context.open = true
+
+  await vi.waitFor(() => expect(host.querySelector(`[data-group-buy-role="${role}"]`)).not.toBeNull())
+  expect(host.querySelector(`[data-group-buy-role="${role}"]`)?.textContent).toContain(`admin.orders.groupBuyRole.${role}`)
+})

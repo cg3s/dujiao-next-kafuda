@@ -244,6 +244,15 @@
     "requote": "報價已過期或發生變化，請重新整理後再次確認。",
     "quoteFailed": "請先選擇付款方式。若無法參團，可重新整理報價或改為單獨購買。",
     "pay": "確認參團 · 線上付款 {amount}",
+    "orderRole": {
+      "leader": "開團訂單",
+      "member": "參團訂單"
+    },
+    "checkoutBannerTitle": "正在參團下單",
+    "checkoutBannerReward": "成團交付並核驗後，團員預計返 ¥{reward} 商城餘額（不折抵本次付款）",
+    "checkoutBannerPending": "目前為拼團參團訂單，請在右側核對拼團報價並確認參團方式。",
+    "paymentMemberHint": "本單為參團訂單，付款方式與餘額折抵已依參團報價鎖定。",
+    "memberOrderNotice": "本單為參團訂單，成團交付並核驗後將依活動規則發放商城餘額獎勵，可在「我的拼團」查看進度。",
     "status": {
       "open": "邀請中",
       "reserved": "結帳中",

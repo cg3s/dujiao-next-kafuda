@@ -24,6 +24,7 @@
 
       <div v-else class="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:gap-6">
         <div class="flex flex-col gap-5 lg:col-span-7">
+          <GroupCheckoutBanner v-if="groupIntent" :quote="groupQuote" />
           <section :class="panel">
             <h2 :class="panelTitle">{{ t('checkout.itemsTitle') }}</h2>
             <div class="mt-4 flex flex-col gap-2">
@@ -286,6 +287,7 @@
 import InvoiceForm from '@/components/checkout/InvoiceForm.vue'
 import ChatGPTBillingEntry from '@/components/ChatGPTBillingEntry.vue'
 import GroupCheckout from '@/components/groupBuy/GroupCheckout.vue'
+import GroupCheckoutBanner from '@/components/groupBuy/GroupCheckoutBanner.vue'
 import GroupOfferHint from '@/components/groupBuy/GroupOfferHint.vue'
 import { useI18n } from 'vue-i18n'
 import { pageAlertVariant, pageAlertToneClass } from '../utils/alerts'

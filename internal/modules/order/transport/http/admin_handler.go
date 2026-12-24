@@ -26,6 +26,7 @@ import (
 	userdomain "github.com/dujiao-next/internal/modules/identity/user/domain"
 
 	"github.com/dujiao-next/internal/logger"
+	groupbuy "github.com/dujiao-next/internal/modules/groupbuy/contract"
 	orderpresenter "github.com/dujiao-next/internal/modules/order/transport/presenter"
 	quefacontract "github.com/dujiao-next/internal/modules/quefa/contract"
 	"github.com/dujiao-next/internal/platform/http/ginutil"
@@ -246,6 +247,14 @@ type AdminHandler struct {
 	deliveryAssist      AdminOrderDeliveryAssist
 	invoiceDelivery     AdminInvoiceDelivery
 	invoiceLookup       AdminInvoiceLookup
+	groupRoles          groupbuy.OrderRoleDirectory
+}
+
+// SetGroupBuyRoles 注入拼团订单身份查询端口。
+func (h *AdminHandler) SetGroupBuyRoles(roles groupbuy.OrderRoleDirectory) {
+	if h != nil {
+		h.groupRoles = roles
+	}
 }
 
 // SetDeliveryAssist 注入管理员代客访问/操作订单交付页所需的端口。
@@ -317,6 +326,7 @@ type AdminOrderListItem struct {
 	SourceDomain    string `json:"source_domain,omitempty"`
 	UserEmail       string `json:"user_email,omitempty"`
 	UserDisplayName string `json:"user_display_name,omitempty"`
+	GroupBuyRole    string `json:"group_buy_role,omitempty"`
 }
 
 // AdminOrderPaymentItem 管理端订单详情中的支付项
@@ -332,6 +342,7 @@ type AdminOrderDetail struct {
 	SourceDomain    string                  `json:"source_domain,omitempty"`
 	UserEmail       string                  `json:"user_email,omitempty"`
 	UserDisplayName string                  `json:"user_display_name,omitempty"`
+	GroupBuyRole    string                  `json:"group_buy_role,omitempty"`
 	CouponCode      string                  `json:"coupon_code,omitempty"`
 	PromotionName   string                  `json:"promotion_name,omitempty"`
 	Payments        []AdminOrderPaymentItem `json:"payments,omitempty"`
@@ -566,6 +577,7 @@ func (h *AdminHandler) AdminListOrders(c *gin.Context) {
 		}
 	}
 
+	roleMap := resolveOrderGroupBuyRoles(h.groupRoles, orders)
 	items := make([]AdminOrderListItem, 0, len(orders))
 	for _, order := range orders {
 		var email, displayName string
@@ -578,6 +590,7 @@ func (h *AdminHandler) AdminListOrders(c *gin.Context) {
 			SourceDomain:    order.SourceDomain,
 			UserEmail:       email,
 			UserDisplayName: displayName,
+			GroupBuyRole:    roleMap[order.ID],
 		})
 	}
 
@@ -735,12 +748,14 @@ func (h *AdminHandler) AdminGetOrder(c *gin.Context) {
 			refundWindowExpired = &expired
 		}
 	}
+	roleMap := resolveOrderGroupBuyRoles(h.groupRoles, []orderdomain.Order{*order})
 	order.TruncateFulfillmentPayload()
 	response.Success(c, AdminOrderDetail{
 		Order:           *order,
 		SourceDomain:    order.SourceDomain,
 		UserEmail:       email,
 		UserDisplayName: displayName,
+		GroupBuyRole:    roleMap[order.ID],
 		CouponCode:      couponCode,
 		PromotionName:   promotionName,
 		Payments:        paymentItems,
@@ -1285,6 +1300,7 @@ func (h *AdminHandler) AdminGetOrderDelivery(c *gin.Context) {
 		return
 	}
 	orderDetail := newBuyerOrderDetail(c.Request.Context(), order, h.deliveryAssist.Payments, h.deliveryAssist.Refunds)
+	enrichOrderDetailGroupBuyRole(h.groupRoles, order, &orderDetail)
 	// Only the assist view needs the ID for the existing RBAC-protected admin download.
 	if orderDetail.InvoiceRequested && orderDetail.InvoiceStatus == constants.OrderInvoiceStatusIssued && orderDetail.InvoiceInfo["has_file"] == true {
 		orderDetail.InvoiceInfo["admin_order_id"] = order.ID

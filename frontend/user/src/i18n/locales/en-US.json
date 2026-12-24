@@ -244,6 +244,15 @@
     "requote": "The quote changed or expired. Refresh and confirm again.",
     "quoteFailed": "Select a payment method first. If a team quote is unavailable, refresh or choose to buy normally.",
     "pay": "Join team · Pay {amount} online",
+    "orderRole": {
+      "leader": "Group Host Order",
+      "member": "Group Join Order"
+    },
+    "checkoutBannerTitle": "Group-Buy Join Order",
+    "checkoutBannerReward": "After completion & verification, you are estimated to earn ¥{reward} store balance (does not discount this payment).",
+    "checkoutBannerPending": "This is a group-buy join order. Review the quote and confirm your group purchase option.",
+    "paymentMemberHint": "This is a group-buy join order. Payment channel and balance deduction are locked to your group quote.",
+    "memberOrderNotice": "This is a group-buy join order. Store balance rewards will be credited per campaign rules after fulfillment and verification.",
     "status": {
       "open": "Open",
       "reserved": "Reserved",

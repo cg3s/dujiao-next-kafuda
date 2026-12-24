@@ -244,6 +244,15 @@
     "requote": "报价已过期或发生变化，请刷新后重新确认。",
     "quoteFailed": "请先选择付款方式。若无法参团，可刷新报价或改为单独购买。",
     "pay": "确认参团 · 在线支付 {amount}",
+    "orderRole": {
+      "leader": "开团订单",
+      "member": "参团订单"
+    },
+    "checkoutBannerTitle": "正在参团下单",
+    "checkoutBannerReward": "成团交付并核验后，团员预计返 ¥{reward} 商城余额（不抵扣本次付款）",
+    "checkoutBannerPending": "当前为拼团参团订单，请在右侧核对拼团报价并确认参团方式。",
+    "paymentMemberHint": "本单为参团订单，支付方式与余额抵扣已按参团报价锁定。",
+    "memberOrderNotice": "本单为参团订单，成团交付并核验后将按活动规则发放商城余额奖励，可在「我的拼团」查看进度。",
     "status": {
       "open": "邀请中",
       "reserved": "结算中",

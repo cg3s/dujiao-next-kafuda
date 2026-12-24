@@ -15,6 +15,7 @@
         </div>
       </div>
       <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
+        <GroupOrderBadge :role="order.group_buy_role || (order.group_buy ? 'member' : '')" />
         <OrderInvoiceDownload :order="order" :downloading="invoiceDownloading" :admin-assist="adminAssist"
           @download="emit('downloadInvoice')" />
         <Badge :variant="statusVariant(order.status)" size="sm">{{ order.payment_review_pending ? t('payment.reviewPending') : statusLabel(order.status) }}</Badge>
@@ -175,6 +176,7 @@ import { useI18n } from 'vue-i18n'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import ResellerCopyButton from './reseller-console/ResellerCopyButton.vue'
+import GroupOrderBadge from './groupBuy/GroupOrderBadge.vue'
 import OrderInvoicePanel from './OrderInvoicePanel.vue'
 import OrderInvoiceDownload from './OrderInvoiceDownload.vue'
 import OrderItemTitle from './OrderItemTitle.vue'

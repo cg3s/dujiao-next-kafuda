@@ -67,8 +67,11 @@ func (s *Store) open(db *gorm.DB, c app.Command, flags d.Controls) (app.Result, 
 	if write {
 		no = c.Form.OrderNo
 	}
-	var row struct{ ID uint }
-	if no == "" || db.Table("orders").Select("id").Where("order_no=? AND user_id=? AND parent_id IS NULL AND reseller_id IS NULL AND deleted_at IS NULL", no, c.User).Take(&row).Error != nil {
+	var row struct {
+		ID       uint
+		GroupBuy bool
+	}
+	if no == "" || db.Table("orders").Select("id, group_buy").Where("order_no=? AND user_id=? AND parent_id IS NULL AND reseller_id IS NULL AND deleted_at IS NULL", no, c.User).Take(&row).Error != nil {
 		return fail(d.ErrUnavailable)
 	}
 	var prev d.Member
@@ -94,6 +97,9 @@ func (s *Store) open(db *gorm.DB, c app.Command, flags d.Controls) (app.Result, 
 			return fail(d.ErrEligibility)
 		}
 		return ok(M{"eligible": false, "reason": "NOT_ELIGIBLE"})
+	}
+	if row.GroupBuy {
+		return reject()
 	}
 	if !flags.Enabled || !flags.Payout || flags.Frozen || s.Secret == "" {
 		return reject()

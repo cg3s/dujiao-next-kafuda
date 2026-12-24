@@ -495,6 +495,17 @@ watch(
                   <Copy class="h-3 w-3" />
                 </button>
               </div>
+              <div v-if="order.group_buy_role === 'leader' || order.group_buy_role === 'member'" class="mt-1">
+                <span
+                  :data-group-buy-role="order.group_buy_role"
+                  class="inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium"
+                  :class="order.group_buy_role === 'leader'
+                    ? 'border-amber-300/80 bg-amber-50 text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200'
+                    : 'border-indigo-300/80 bg-indigo-50 text-indigo-700 dark:border-indigo-500/40 dark:bg-indigo-500/15 dark:text-indigo-200'"
+                >
+                  {{ t(`admin.orders.groupBuyRole.${order.group_buy_role}`) }}
+                </span>
+              </div>
               <div data-order-source-compact class="mt-1 flex items-center gap-1 text-xs text-muted-foreground xl:hidden">
                 <span class="shrink-0">{{ t('admin.orders.table.source') }}</span>
                 <bdi dir="ltr" class="w-0 max-w-40 flex-1 truncate text-foreground" :title="order.source_domain">{{ order.source_domain || '—' }}</bdi>

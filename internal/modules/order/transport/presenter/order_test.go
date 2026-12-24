@@ -262,3 +262,21 @@ func TestNewOrderDetailNilSafety(t *testing.T) {
 		t.Error("expected nil items")
 	}
 }
+
+func TestGroupBuyOrderDefaultsMemberRole(t *testing.T) {
+	joined := &orderdomain.Order{ID: 10, OrderNo: "ORD-JOIN", Status: "paid", GroupBuy: true}
+	regular := &orderdomain.Order{ID: 11, OrderNo: "ORD-REG", Status: "paid", GroupBuy: false}
+
+	if got := NewOrderSummary(joined).GroupBuyRole; got != "member" {
+		t.Fatalf("expected summary group_buy_role=member, got %q", got)
+	}
+	if got := NewOrderDetail(joined).GroupBuyRole; got != "member" {
+		t.Fatalf("expected detail group_buy_role=member, got %q", got)
+	}
+	if got := NewOrderSummary(regular).GroupBuyRole; got != "" {
+		t.Fatalf("expected regular summary group_buy_role empty, got %q", got)
+	}
+	if got := NewOrderDetail(regular).GroupBuyRole; got != "" {
+		t.Fatalf("expected regular detail group_buy_role empty, got %q", got)
+	}
+}

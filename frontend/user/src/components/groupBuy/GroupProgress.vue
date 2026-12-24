@@ -4,7 +4,10 @@
       <div class="flex flex-wrap items-center gap-3">
         <GroupFaces :size="group.size" :count="group.count" />
         <div>
-          <h3 class="font-semibold"><span v-if="inOrder">{{ t('groupBuy.tracking') }} · </span>{{ title }}</h3>
+          <div class="flex flex-wrap items-center gap-2">
+            <h3 class="font-semibold"><span v-if="inOrder">{{ t('groupBuy.tracking') }} · </span>{{ title }}</h3>
+            <GroupOrderBadge v-if="inOrder && group.role" :role="group.role" />
+          </div>
           <p class="mt-0.5 text-xs text-muted-foreground">
             {{ t('groupBuy.' + group.role) }} · {{ t('groupBuy.progress', { count: group.count, size: group.size }) }}
           </p>
@@ -83,6 +86,7 @@ import { teamLink, teamPath } from '@/utils/groupBuyLink'
 import { isMemberView } from '@/utils/memberView'
 import GroupRules from './GroupRules.vue'
 import GroupFaces from './GroupFaces.vue'
+import GroupOrderBadge from './GroupOrderBadge.vue'
 
 const props = defineProps<{ group: Group; inOrder?: boolean; adminAssist?: boolean }>()
 const emit = defineEmits<{ update: [value: Group] }>()

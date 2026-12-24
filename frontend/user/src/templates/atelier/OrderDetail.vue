@@ -70,6 +70,7 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-2.5">
+              <GroupOrderBadge :role="order.group_buy_role || (order.group_buy ? 'member' : '')" />
               <Badge :variant="statusVariant(order.status)" size="sm">
                 {{ order.payment_review_pending ? t('payment.reviewPending') : statusLabel(order.status) }}
               </Badge>
@@ -159,6 +160,7 @@
 <script setup lang="ts">
 import { useTemplateRef } from 'vue'
 import GroupOrderCard from '@/components/groupBuy/GroupOrderCard.vue'
+import GroupOrderBadge from '@/components/groupBuy/GroupOrderBadge.vue'
 import OrderReviews from '@/components/review/OrderReviews.vue'
 import OrderRefundAction from '@/components/OrderRefundAction.vue'
 import OrderPaymentNotice from '@/components/OrderPaymentNotice.vue'

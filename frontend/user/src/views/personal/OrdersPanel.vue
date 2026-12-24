@@ -107,7 +107,10 @@
         >
           <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div>
-              <div class="text-xs tabular-nums text-muted-foreground">{{ t('orders.orderNo') }}：{{ order.order_no }}</div>
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-xs tabular-nums text-muted-foreground">{{ t('orders.orderNo') }}：{{ order.order_no }}</span>
+                <GroupOrderBadge :role="order.group_buy_role" />
+              </div>
               <div class="mt-2 text-lg font-bold text-foreground">{{ formatMoney(order.total_amount, order.currency) }}</div>
               <div v-if="hasDiscount(order)" class="mt-2 flex flex-wrap gap-2 text-xs text-muted-foreground">
                 <Badge v-if="hasDiscountAmount(order.discount_amount)" variant="success" size="sm">
@@ -254,6 +257,7 @@
 
 <script setup lang="ts">
 import GuestOrderClaim from '@/components/GuestOrderClaim.vue'
+import GroupOrderBadge from '@/components/groupBuy/GroupOrderBadge.vue'
 import OrderRefundAction from '@/components/OrderRefundAction.vue'
 import OrderTicketAction from '@/components/ticket/OrderTicketAction.vue'
 import TicketServiceAction from '@/components/ticket/TicketServiceAction.vue'

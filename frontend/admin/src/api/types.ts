@@ -205,6 +205,7 @@ export interface AdminOrder {
   }
   id: number
   order_no: string
+  group_buy_role?: 'leader' | 'member' | string
   parent_id?: number
   user_id: number
   guest_email?: string

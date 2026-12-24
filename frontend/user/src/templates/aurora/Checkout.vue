@@ -36,6 +36,7 @@
       <div v-else class="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
         <!-- Left 7 cols -->
         <div class="space-y-5 lg:col-span-7">
+          <GroupCheckoutBanner v-if="groupIntent" :quote="groupQuote" />
           <!-- Items -->
           <section class="au-card p-5">
             <h2 class="border-b border-border pb-3 text-sm font-bold text-foreground">{{ t('checkout.itemsTitle') }}</h2>
@@ -287,6 +288,7 @@
 import InvoiceForm from '@/components/checkout/InvoiceForm.vue'
 import ChatGPTBillingEntry from '@/components/ChatGPTBillingEntry.vue'
 import GroupCheckout from '@/components/groupBuy/GroupCheckout.vue'
+import GroupCheckoutBanner from '@/components/groupBuy/GroupCheckoutBanner.vue'
 import GroupOfferHint from '@/components/groupBuy/GroupOfferHint.vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowRight, Check } from 'lucide-vue-next'

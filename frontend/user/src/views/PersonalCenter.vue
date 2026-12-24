@@ -240,7 +240,10 @@
                 >
                   <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
-                      <div class="text-xs text-muted-foreground">{{ t('orders.orderNo') }}：{{ order.order_no }}</div>
+                      <div class="flex flex-wrap items-center gap-2">
+                        <span class="text-xs text-muted-foreground">{{ t('orders.orderNo') }}：{{ order.order_no }}</span>
+                        <GroupOrderBadge :role="order.group_buy_role" />
+                      </div>
                       <div class="mt-1 text-sm font-semibold text-foreground">
                         {{ formatMoney(order.total_amount, order.currency) }}
                       </div>
@@ -301,6 +304,7 @@ import CouponsPanel from './personal/CouponsPanel.vue'
 import ProfilePanel from './personal/ProfilePanel.vue'
 import SecurityPanel from './personal/SecurityPanel.vue'
 import GroupBuysPanel from '@/views/personal/GroupBuysPanel.vue'
+import GroupOrderBadge from '@/components/groupBuy/GroupOrderBadge.vue'
 import { defineAsyncComponent } from 'vue'
 import OrdersPanel from './personal/OrdersPanel.vue'
 import TicketsPanel from './personal/TicketsPanel.vue'

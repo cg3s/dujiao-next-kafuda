@@ -1,5 +1,28 @@
 <template>
   <GroupProgress v-if="result?.group" :key="result.group.id" :group="result.group" :admin-assist="adminAssist" in-order @update="result.group = $event" />
+  <section
+    v-else-if="isMemberOrder"
+    data-testid="group-member-order-notice"
+    class="rounded-2xl border border-indigo-500/25 bg-indigo-500/7 px-4 py-3.5 text-sm text-indigo-900 dark:text-indigo-100 sm:px-5 sm:py-4"
+  >
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="min-w-0 space-y-1.5">
+        <div class="flex flex-wrap items-center gap-2">
+          <GroupOrderBadge role="member" />
+          <span class="font-semibold">{{ t('groupBuy.tracking') }}</span>
+        </div>
+        <p class="text-[13px] leading-5 text-foreground/85">
+          {{ t('groupBuy.memberOrderNotice') }}
+        </p>
+      </div>
+      <RouterLink
+        to="/me/group-buys"
+        class="inline-flex min-h-10 items-center justify-center rounded-full border border-indigo-500/30 bg-background px-4 text-xs font-semibold text-indigo-700 hover:bg-indigo-500/10 dark:text-indigo-200"
+      >
+        {{ t('groupBuy.mine') }}
+      </RouterLink>
+    </div>
+  </section>
   <section v-else-if="result?.offer && (canOpen || awaitingDelivery)"
     class="rounded-2xl border border-indigo-500/25 bg-indigo-500/7 px-4 py-3.5 text-sm text-indigo-800 dark:text-indigo-200 sm:px-5 sm:py-4">
     <div class="flex flex-wrap items-center gap-x-5 gap-y-3">
@@ -51,6 +74,7 @@ import { toast } from '@/composables/useToast'
 import { orderProductGroups, type OrderDisplayData } from '@/utils/orderPresentation'
 import GroupProgress from './GroupProgress.vue'
 import GroupFaces from './GroupFaces.vue'
+import GroupOrderBadge from './GroupOrderBadge.vue'
 import GroupRewardSummary from './GroupRewardSummary.vue'
 import GroupRules from './GroupRules.vue'
 
@@ -65,8 +89,9 @@ const expanded = ref(false)
 const error = ref('')
 const rulesId = useId()
 const { now, deadline } = useGroupTime()
+const isMemberOrder = computed(() => props.order.group_buy_role === 'member' || Boolean(props.order.group_buy))
 const awaitingDelivery = computed(() => ['paid', 'fulfilling'].includes(props.order.status))
-const canOpen = computed(() => result.value?.eligible && ['completed', 'delivered'].includes(props.order.status)
+const canOpen = computed(() => !isMemberOrder.value && result.value?.eligible && ['completed', 'delivered'].includes(props.order.status)
   && (!result.value.expires_at || Date.parse(result.value.expires_at) > now.value))
 const ctaLabel = computed(() => {
   if (!canOpen.value || readOnly) return t('groupBuy.rules')
@@ -95,6 +120,10 @@ watch([() => props.order.order_no, () => props.order.status, () => auth.token, (
   let current = true
   cleanup(() => { current = false })
   const resolveOfferHint = async (data: Eligibility) => {
+    if (isMemberOrder.value) {
+      if (current) result.value = { ...data, eligible: false, offer: undefined }
+      return
+    }
     if (!data.group && !data.offer && awaitingDelivery.value) {
       const items = orderProductGroups(props.order).flatMap(row => row.items)
       const sku = Number((items[0]?.sku_snapshot as { sku_id?: unknown })?.sku_id)

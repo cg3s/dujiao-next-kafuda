@@ -144,8 +144,14 @@
 
             <div class="space-y-4">
               <div class="rounded-2xl bg-secondary/60 p-4">
-                <div class="text-xs text-muted-foreground">{{ t('payment.orderNo') }}</div>
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="text-xs text-muted-foreground">{{ t('payment.orderNo') }}</div>
+                  <GroupOrderBadge :role="order.group_buy_role || (order.group_buy ? 'member' : '')" />
+                </div>
                 <div class="text-sm font-semibold text-foreground mt-1">{{ order.order_no }}</div>
+                <p v-if="order.group_buy || order.group_buy_role === 'member'" class="mt-2 text-xs text-indigo-700 dark:text-indigo-300">
+                  {{ t('groupBuy.paymentMemberHint') }}
+                </p>
                 <div class="mt-3 text-xs text-muted-foreground">{{ t('payment.orderStatus') }}：{{ statusLabel(order.status) }}</div>
                 <div class="mt-2 text-xs text-muted-foreground">
                   {{ t('payment.methodLabel') }}：{{ resultChannelName }}
@@ -213,7 +219,13 @@
       <div v-else class="grid grid-cols-1 lg:grid-cols-3 gap-5 lg:gap-6">
         <div class="lg:col-span-2 space-y-5">
           <div class="theme-float rounded-[22px] bg-card p-5 md:p-6">
-            <h2 class="mb-4 text-[17px] font-bold">{{ t('payment.orderInfo') }}</h2>
+            <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <h2 class="text-[17px] font-bold">{{ t('payment.orderInfo') }}</h2>
+              <GroupOrderBadge :role="order.group_buy_role || (order.group_buy ? 'member' : '')" />
+            </div>
+            <p v-if="order.group_buy || order.group_buy_role === 'member'" class="mb-4 rounded-xl border border-indigo-500/25 bg-indigo-500/8 px-3.5 py-2.5 text-xs text-indigo-800 dark:text-indigo-200">
+              {{ t('groupBuy.paymentMemberHint') }}
+            </p>
             <div class="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
               <div>
                 <div class="text-xs text-muted-foreground">{{ t('payment.orderNo') }}</div>
@@ -510,6 +522,7 @@ import { Badge } from '@/components/ui/badge'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import PaymentReviewNotice from '@/components/payment/PaymentReviewNotice.vue'
 import PaymentSuccessNotice from '@/components/payment/PaymentSuccessNotice.vue'
+import GroupOrderBadge from '@/components/groupBuy/GroupOrderBadge.vue'
 import { usePayment } from '../composables/usePayment'
 
 const { t } = useI18n()

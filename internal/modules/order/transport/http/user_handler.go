@@ -155,6 +155,13 @@ type UserHandler struct {
 	hostedSubmit    HostedRechargeSubmitter
 	invoiceReader   InvoiceFileReader
 	invoiceSearcher UserInvoiceTitleSearcher
+	groupRoles      groupbuy.OrderRoleDirectory
+}
+
+func (h *UserHandler) SetGroupBuyRoles(roles groupbuy.OrderRoleDirectory) {
+	if h != nil {
+		h.groupRoles = roles
+	}
 }
 
 type HostedRechargeStatusReader func(ctx context.Context, orderNo string, userID uint) (*quefacontract.BuyerStatus, error)
@@ -538,6 +545,7 @@ func (h *UserHandler) ListOrders(c *gin.Context) {
 
 	pagination := response.BuildPagination(page, pageSize, total)
 	rows := orderSummariesWithReviews(h.payments, orders)
+	enrichOrderSummaryGroupBuyRoles(h.groupRoles, orders, rows)
 	if readOnly {
 		for i := range rows {
 			rows[i].RedactForStorefrontSession()
@@ -602,6 +610,7 @@ func (h *UserHandler) GetOrderByOrderNo(c *gin.Context) {
 	}
 
 	orderDetail := newBuyerOrderDetail(c.Request.Context(), order, h.payments, h.refunds)
+	enrichOrderDetailGroupBuyRole(h.groupRoles, order, &orderDetail)
 	if readOnly {
 		orderDetail.RedactForStorefrontSession()
 	}
@@ -855,6 +864,58 @@ func orderSummariesWithReviews(payments PaymentChannelPolicy, orders []orderdoma
 		rows[i].PaymentReviewPending = reviews[orders[i].ID]
 	}
 	return rows
+}
+
+func resolveOrderGroupBuyRoles(roles groupbuy.OrderRoleDirectory, orders []orderdomain.Order) map[uint]string {
+	out := make(map[uint]string, len(orders))
+	ids := make([]uint, 0, len(orders))
+	for _, o := range orders {
+		if o.ID == 0 {
+			continue
+		}
+		if o.GroupBuy {
+			out[o.ID] = "member"
+		}
+		ids = append(ids, o.ID)
+	}
+	if roles == nil || len(ids) == 0 {
+		return out
+	}
+	found, err := roles.OrderRoles(ids)
+	if err != nil {
+		logger.Warnw("order_group_buy_roles_lookup_failed", "error", err)
+		return out
+	}
+	for id, role := range found {
+		if role == "leader" || role == "member" {
+			out[id] = role
+		}
+	}
+	return out
+}
+
+func enrichOrderSummaryGroupBuyRoles(roles groupbuy.OrderRoleDirectory, orders []orderdomain.Order, rows []orderpresenter.OrderSummary) {
+	if len(orders) == 0 || len(rows) == 0 {
+		return
+	}
+	roleMap := resolveOrderGroupBuyRoles(roles, orders)
+	for i := range rows {
+		if i < len(orders) {
+			if role := roleMap[orders[i].ID]; role != "" {
+				rows[i].GroupBuyRole = role
+			}
+		}
+	}
+}
+
+func enrichOrderDetailGroupBuyRole(roles groupbuy.OrderRoleDirectory, order *orderdomain.Order, detail *orderpresenter.OrderDetail) {
+	if order == nil || detail == nil {
+		return
+	}
+	roleMap := resolveOrderGroupBuyRoles(roles, []orderdomain.Order{*order})
+	if role := roleMap[order.ID]; role != "" {
+		detail.GroupBuyRole = role
+	}
 }
 
 func newBuyerOrderDetail(ctx context.Context, order *orderdomain.Order, payments PaymentChannelPolicy, refunds RefundRecordDirectory) orderpresenter.OrderDetail {

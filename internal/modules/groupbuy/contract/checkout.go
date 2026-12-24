@@ -75,3 +75,8 @@ type Checkout interface {
 	Frozen(tx any, orderID uint) (*Frozen, error)
 	Dispatch(tx any, orderID, paymentID uint, at time.Time) error
 }
+
+// OrderRoleDirectory resolves group-buy membership roles ("leader" or "member") by parent order ID.
+type OrderRoleDirectory interface {
+	OrderRoles(orderIDs []uint) (map[uint]string, error)
+}

@@ -17,6 +17,7 @@ import (
 // OrderSummary 订单列表响应（精简字段）
 type OrderSummary struct {
 	PaymentReviewPending     bool            `json:"payment_review_pending,omitempty"`
+	GroupBuyRole             string          `json:"group_buy_role,omitempty"`
 	OrderNo                  string          `json:"order_no"`
 	Status                   string          `json:"status"`
 	Currency                 string          `json:"currency"`
@@ -44,6 +45,9 @@ func NewOrderSummary(o *orderdomain.Order) OrderSummary {
 		WholesaleDiscountAmount:  o.WholesaleDiscountAmount,
 		TotalAmount:              o.TotalAmount,
 		CreatedAt:                o.CreatedAt,
+	}
+	if o.GroupBuy {
+		s.GroupBuyRole = "member"
 	}
 	for _, item := range o.Items {
 		resp := newOrderItemResp(&item)
@@ -81,6 +85,7 @@ type OrderDetail struct {
 	InvoiceReissueFeeRatePercent money.Amount `json:"invoice_reissue_fee_rate_percent"`
 
 	GroupBuy                 *groupbuy.Frozen  `json:"group_buy,omitempty"`
+	GroupBuyRole             string            `json:"group_buy_role,omitempty"`
 	ChatGPTBilling           bool              `json:"chatgpt_billing_enabled,omitempty"`
 	OrderNo                  string            `json:"order_no"`
 	GuestEmail               string            `json:"guest_email,omitempty"`
@@ -181,6 +186,9 @@ func NewOrderDetail(o *orderdomain.Order) OrderDetail {
 		PaidAt:                   o.PaidAt,
 		CanceledAt:               o.CanceledAt,
 		CreatedAt:                o.CreatedAt,
+	}
+	if o.GroupBuy {
+		d.GroupBuyRole = "member"
 	}
 	if o.GuestClaimedAt != nil {
 		d.GuestEmail = ""
