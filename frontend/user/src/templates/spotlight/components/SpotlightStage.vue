@@ -1,6 +1,7 @@
 <template>
   <div
     class="sp-stage-visual group/stage relative flex flex-col items-center justify-center py-2 sm:py-5 lg:py-10"
+    :class="{ 'is-mobile-compressed': isMobileCompressed }"
     :style="{ '--stage-tint': accent.accent, '--stage-night': accent.accentDark }"
     @touchstart.passive="onTouchStart"
     @touchend.passive="onTouchEnd"
@@ -30,7 +31,7 @@
     <!-- Centered Card Deck + Pagination -->
     <div class="relative z-10 my-auto flex w-full flex-col items-center">
       <!-- Card Deck Area with Subtle Prev/Next Controls -->
-      <div class="relative z-10 flex items-center justify-center">
+      <div class="relative z-10 flex w-full items-center justify-center">
         <button
           v-if="hasMultipleSlides"
           type="button"
@@ -50,6 +51,7 @@
             background: accent.cardGradient,
             color: accent.cardInk,
           }"
+          @click="handleCardClick"
         >
           <!-- Metallic Radial Sheen -->
           <div
@@ -94,70 +96,149 @@
             />
           </template>
 
-          <!-- Top Row: Contrast-Protected Brand Logo (Left) + Optional Region Chip (Right) -->
-          <div class="relative z-10 flex items-start justify-between gap-3">
-            <div
-              v-if="shownLogo"
-              class="flex items-center justify-center"
-              :class="logoContainerClass"
-            >
-              <img
-                ref="logoImgRef"
-                :src="shownLogo"
-                :alt="brandLabel"
-                :class="logoImageClass"
-                @load="handleLogoLoad"
-                @error="markLogoFailed(shownLogo)"
-              />
+          <!-- Expanded Card Face: Top Row + Bottom Row -->
+          <div class="sp-pass-face-full relative z-10 flex flex-1 flex-col justify-between">
+            <!-- Top Row: Contrast-Protected Brand Logo (Left) + Optional Region Chip (Right) -->
+            <div class="flex items-start justify-between gap-3">
+              <div
+                v-if="shownLogo"
+                class="flex items-center justify-center"
+                :class="logoContainerClass"
+              >
+                <img
+                  ref="logoImgRef"
+                  :src="shownLogo"
+                  :alt="brandLabel"
+                  :class="logoImageClass"
+                  @load="handleLogoLoad"
+                  @error="markLogoFailed(shownLogo)"
+                />
+              </div>
+
+              <div
+                v-else
+                class="grid h-11 w-11 place-items-center rounded-[12px] text-sm font-bold tracking-tight"
+                :style="{ background: accent.cardBadgeBg }"
+              >
+                {{ monogram }}
+              </div>
+
+              <span
+                v-if="regionLabel"
+                class="rounded-full px-2.5 py-1 text-[11px] font-medium backdrop-blur-xs"
+                :style="{ background: accent.cardBadgeBg, color: accent.cardMuted }"
+              >
+                {{ regionLabel }}
+              </span>
             </div>
 
-            <div
-              v-else
-              class="grid h-11 w-11 place-items-center rounded-[12px] text-sm font-bold tracking-tight"
-              :style="{ background: accent.cardBadgeBg }"
-            >
-              {{ monogram }}
-            </div>
+            <!-- Bottom Row: Deduplicated Brand + Big Bold Spec + Period (Left) | Live Price (Right) -->
+            <div class="flex items-end justify-between gap-4">
+              <div class="min-w-0">
+                <div
+                  v-if="showBrandAboveSpec"
+                  class="truncate text-[13.5px] font-medium tracking-[-0.01em] opacity-90 sm:text-[15px]"
+                >
+                  {{ brandLabel }}
+                </div>
+                <div
+                  class="mt-0.5 line-clamp-1 font-bold leading-[1.06] tracking-[-0.035em]"
+                  :class="specTitleSizeClass"
+                >
+                  {{ specTitle }}
+                </div>
+                <div
+                  v-if="displaySublabel"
+                  class="mt-1.5 truncate text-[12px] font-medium sm:mt-2 sm:text-[13px]"
+                  :style="{ color: accent.cardMuted }"
+                >
+                  {{ displaySublabel }}
+                </div>
+              </div>
 
-            <span
-              v-if="regionLabel"
-              class="rounded-full px-2.5 py-1 text-[11px] font-medium backdrop-blur-xs"
-              :style="{ background: accent.cardBadgeBg, color: accent.cardMuted }"
-            >
-              {{ regionLabel }}
-            </span>
+              <div
+                v-if="priceLabel"
+                class="shrink-0 whitespace-nowrap font-mono text-[18px] font-bold leading-none tracking-[-0.025em] tabular-nums sm:text-[22px]"
+                :style="{ color: accent.cardPriceInk || accent.cardInk }"
+              >
+                {{ priceLabel }}
+              </div>
+            </div>
           </div>
 
-          <!-- Bottom Row: Deduplicated Brand + Big Bold Spec + Period (Left) | Live Price (Right) -->
-          <div class="relative z-10 flex items-end justify-between gap-4">
-            <div class="min-w-0">
+          <!-- Mobile Compressed Card Face (no price; keeps essential brand, spec, region & quick switcher) -->
+          <div
+            class="sp-pass-face-compact relative z-10"
+            :aria-hidden="isMobileCompressed ? undefined : 'true'"
+          >
+            <div class="flex min-w-0 flex-1 items-center gap-2.5">
               <div
-                v-if="showBrandAboveSpec"
-                class="truncate text-[13.5px] font-medium tracking-[-0.01em] opacity-90 sm:text-[15px]"
+                v-if="shownLogo"
+                class="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-[8px]"
+                :class="logoTone === 'opaque' ? 'ring-1 ring-white/20' : (needsFrostedBackdrop ? 'bg-white/92 p-1' : '')"
               >
-                {{ brandLabel }}
+                <img
+                  :src="shownLogo"
+                  :alt="brandLabel"
+                  :class="logoImageClass"
+                />
               </div>
               <div
-                class="mt-0.5 line-clamp-1 font-bold leading-[1.06] tracking-[-0.035em]"
-                :class="specTitleSizeClass"
+                v-else
+                class="grid h-7 w-7 shrink-0 place-items-center rounded-[8px] text-[11px] font-bold"
+                :style="{ background: accent.cardBadgeBg }"
               >
-                {{ specTitle }}
+                {{ monogram }}
               </div>
-              <div
-                v-if="displaySublabel"
-                class="mt-1.5 truncate text-[12px] font-medium sm:mt-2 sm:text-[13px]"
-                :style="{ color: accent.cardMuted }"
-              >
-                {{ displaySublabel }}
+
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <span class="truncate text-sm font-bold leading-tight tracking-[-0.015em]">
+                    {{ compactCardTitle }}
+                  </span>
+                  <span
+                    v-if="regionLabel"
+                    class="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none backdrop-blur-xs"
+                    :style="{ background: accent.cardBadgeBg, color: accent.cardMuted }"
+                  >
+                    {{ regionLabel }}
+                  </span>
+                </div>
+                <div
+                  v-if="displaySublabel"
+                  class="mt-0.5 truncate text-[10.5px] leading-tight opacity-70"
+                  :style="{ color: accent.cardMuted }"
+                >
+                  {{ displaySublabel }}
+                </div>
               </div>
             </div>
 
-            <div
-              v-if="priceLabel"
-              class="shrink-0 whitespace-nowrap font-mono text-[18px] font-bold leading-none tracking-[-0.025em] tabular-nums sm:text-[22px]"
-              :style="{ color: accent.cardPriceInk || accent.cardInk }"
-            >
-              {{ priceLabel }}
+            <div class="flex shrink-0 items-center gap-1.5">
+              <div
+                v-if="hasMultipleSlides"
+                class="inline-flex items-center overflow-hidden rounded-lg border border-current/15"
+                :style="{ background: accent.cardBadgeBg }"
+                @click.stop
+              >
+                <button
+                  type="button"
+                  class="grid h-7 w-6 place-items-center opacity-85 transition-opacity hover:opacity-100"
+                  :aria-label="t('spotlight.stage.prevSpec')"
+                  @click="emit('prev')"
+                >
+                  <ChevronLeft class="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  class="grid h-7 w-6 place-items-center border-l border-current/15 opacity-85 transition-opacity hover:opacity-100"
+                  :aria-label="t('spotlight.stage.nextSpec')"
+                  @click="emit('next')"
+                >
+                  <ChevronRight class="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <ChevronDown class="h-4 w-4 shrink-0 opacity-65" aria-hidden="true" />
             </div>
           </div>
         </div>
@@ -174,11 +255,12 @@
       </button>
     </div>
 
-    <!-- Below Card: Compact Grouped Spec Pagination (No 4x Repeated Title, No 10-Dot Wall) -->
+    <!-- Below Card: Compact Grouped Spec Pagination (collapses cleanly when mobile card compresses) -->
     <div
       v-if="hasMultipleSlides && pagination"
-      class="relative z-10 mt-3.5 flex flex-col items-center gap-1 sm:mt-8 sm:gap-2"
+      class="sp-stage-collapse relative z-10 mt-3.5 w-full sm:mt-8"
     >
+      <div class="flex flex-col items-center gap-1 sm:gap-2">
       <div class="inline-flex items-center gap-2 rounded-full border border-border bg-card/90 px-3 py-1 text-xs text-muted-foreground shadow-[var(--sp-shadow-pill)]">
         <button
           type="button"
@@ -232,19 +314,23 @@
           />
         </button>
       </div>
+      </div>
     </div>
     </div>
 
-    <!-- Stage Bottom: Dynamic Product Trust Tags & 3-Step Arrow Flow (Zero-Shift Flip / Slide / Stacked) -->
+    <!-- Stage Bottom: Dynamic Product Trust Tags & 3-Step Arrow Flow (collapses cleanly on mobile compression) -->
     <div
       v-if="hasFooterContent"
-      class="relative z-10 mt-3.5 flex w-full max-w-[430px] flex-col items-center gap-2.5 px-3 sm:mt-5 sm:px-4"
-      @mouseenter="footerPaused = true"
-      @mouseleave="footerPaused = false"
-      @focusin="footerPaused = true"
-      @focusout="footerPaused = false"
-      @keydown.esc="expandedTag = ''"
+      class="sp-stage-collapse relative z-10 mt-3.5 w-full max-w-[430px] sm:mt-5"
     >
+      <div
+        class="flex w-full flex-col items-center gap-2.5 px-3 sm:px-4"
+        @mouseenter="footerPaused = true"
+        @mouseleave="footerPaused = false"
+        @focusin="footerPaused = true"
+        @focusout="footerPaused = false"
+        @keydown.esc="expandedTag = ''"
+      >
       <div
         class="w-full"
         :class="shouldRotateFooter ? ['sp-footer-rotator', `sp-footer-mode-${footerEffectKey}`] : 'flex flex-col items-center gap-3'"
@@ -402,6 +488,7 @@
         <Info class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
         <span>{{ activeStageTag.description }}</span>
       </div>
+      </div>
     </div>
   </div>
 </template>
@@ -545,12 +632,106 @@ watch(
   },
 )
 
+const isMobileCompressed = ref(false)
+let mobileAnimLockedUntil = 0
+let lastWindowScrollY = 0
+let gestureStartY = 0
+
+function isMobileViewport(): boolean {
+  return typeof window !== 'undefined' && window.matchMedia('(max-width: 1023px)').matches
+}
+
+function hasOpenModal(): boolean {
+  return typeof document !== 'undefined' && Boolean(document.querySelector('[aria-modal="true"]'))
+}
+
+function setMobileCompressed(next: boolean, scrollToTop = false) {
+  if (!isMobileViewport()) {
+    isMobileCompressed.value = false
+    return
+  }
+  if (isMobileCompressed.value === next) return
+  isMobileCompressed.value = next
+  mobileAnimLockedUntil = Date.now() + 440
+  if (scrollToTop && typeof window !== 'undefined') {
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+}
+
+function handleCardClick() {
+  if (isMobileCompressed.value) {
+    setMobileCompressed(false, true)
+  }
+}
+
+function onWindowScroll() {
+  if (!isMobileViewport() || hasOpenModal()) return
+  const y = window.scrollY || document.documentElement.scrollTop || 0
+  const scrollingDown = y > lastWindowScrollY
+  const scrollingUp = y < lastWindowScrollY
+  lastWindowScrollY = y
+
+  if (Date.now() < mobileAnimLockedUntil) return
+  if (!isMobileCompressed.value && scrollingDown && y > 24) {
+    setMobileCompressed(true)
+  } else if (isMobileCompressed.value && scrollingUp && y <= 4) {
+    setMobileCompressed(false)
+  }
+}
+
+function onWindowWheel(event: WheelEvent) {
+  if (!isMobileViewport() || hasOpenModal() || Date.now() < mobileAnimLockedUntil) return
+  const y = window.scrollY || document.documentElement.scrollTop || 0
+  if (!isMobileCompressed.value && event.deltaY > 14 && y >= 0) {
+    setMobileCompressed(true)
+  } else if (isMobileCompressed.value && event.deltaY < -14 && y <= 2) {
+    setMobileCompressed(false, true)
+  }
+}
+
+function onWindowTouchStart(event: TouchEvent) {
+  gestureStartY = event.touches[0]?.clientY ?? 0
+}
+
+function onWindowTouchMove(event: TouchEvent) {
+  if (!isMobileViewport() || hasOpenModal() || Date.now() < mobileAnimLockedUntil) return
+  const currentY = event.touches[0]?.clientY ?? gestureStartY
+  const dy = gestureStartY - currentY
+  const y = window.scrollY || document.documentElement.scrollTop || 0
+  if (!isMobileCompressed.value && dy > 24) {
+    setMobileCompressed(true)
+  } else if (isMobileCompressed.value && dy < -28 && y <= 2) {
+    setMobileCompressed(false, true)
+  }
+}
+
+function onWindowResize() {
+  if (!isMobileViewport()) {
+    isMobileCompressed.value = false
+  }
+}
+
 onMounted(() => {
   if (shouldRotateFooter.value) restartFooterTimer()
+  if (typeof window !== 'undefined') {
+    lastWindowScrollY = window.scrollY || document.documentElement.scrollTop || 0
+    window.addEventListener('scroll', onWindowScroll, { passive: true })
+    window.addEventListener('wheel', onWindowWheel, { passive: true })
+    window.addEventListener('touchstart', onWindowTouchStart, { passive: true })
+    window.addEventListener('touchmove', onWindowTouchMove, { passive: true })
+    window.addEventListener('resize', onWindowResize, { passive: true })
+  }
 })
 
 onBeforeUnmount(() => {
   clearFooterTimer()
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('scroll', onWindowScroll)
+    window.removeEventListener('wheel', onWindowWheel)
+    window.removeEventListener('touchstart', onWindowTouchStart)
+    window.removeEventListener('touchmove', onWindowTouchMove)
+    window.removeEventListener('resize', onWindowResize)
+  }
 })
 
 const featureGridClass = computed(() => {
@@ -729,6 +910,9 @@ const showBrandAboveSpec = computed(() => {
   const spec = String(props.specTitle || '').trim().toLowerCase()
   return Boolean(brand) && brand !== spec
 })
+const compactCardTitle = computed(() =>
+  showBrandAboveSpec.value ? `${brandLabel.value} ${props.specTitle}`.trim() : String(props.specTitle || brandLabel.value).trim(),
+)
 
 // Deduplicate sublabel when it matches brandLabel or specTitle (e.g. "增值服务" above & below Codex接码)
 const displaySublabel = computed(() => {

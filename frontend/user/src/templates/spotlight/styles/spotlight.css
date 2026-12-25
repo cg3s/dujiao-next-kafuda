@@ -528,8 +528,105 @@ body.spotlight-tokens {
     0 28px 58px -22px rgba(15, 23, 42, 0.36),
     0 8px 20px -6px rgba(15, 23, 42, 0.14);
   transform: rotate(-2.5deg);
-  transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 360ms ease;
+  transition:
+    transform 380ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 380ms ease,
+    width 380ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 380ms cubic-bezier(0.22, 1, 0.36, 1),
+    padding 380ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius 380ms cubic-bezier(0.22, 1, 0.36, 1);
   will-change: transform;
+}
+
+.sp-pass-face-compact {
+  display: none;
+}
+
+.sp-stage-collapse {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition:
+    grid-template-rows 360ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 220ms ease,
+    margin 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sp-stage-collapse > div {
+  overflow: hidden;
+}
+
+@media (max-width: 1023px) {
+  .sp-home-showcase .sp-stage-visual {
+    position: sticky;
+    top: var(--sp-header-height, 64px);
+    z-index: 20;
+    transition:
+      padding 380ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-radius 380ms cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 380ms ease;
+  }
+
+  .sp-home-showcase .sp-stage-visual.is-mobile-compressed {
+    padding: 10px 14px;
+    border-radius: 0 0 18px 18px;
+    box-shadow: 0 12px 26px -14px rgba(15, 23, 42, 0.22);
+  }
+
+  .dark .sp-home-showcase .sp-stage-visual.is-mobile-compressed {
+    box-shadow: 0 14px 28px -12px rgba(0, 0, 0, 0.65);
+  }
+
+  .sp-stage-visual.is-mobile-compressed .sp-stage-collapse {
+    grid-template-rows: 0fr;
+    opacity: 0;
+    margin-top: 0 !important;
+    pointer-events: none;
+  }
+
+  .sp-pass-face-full {
+    transition: opacity 200ms ease 60ms, transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .sp-pass-face-compact {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 0 12px 0 14px;
+    opacity: 0;
+    transform: translateY(6px);
+    pointer-events: none;
+    transition: opacity 150ms ease, transform 240ms ease;
+  }
+
+  .sp-home-showcase .sp-stage-visual.is-mobile-compressed .sp-pass-card {
+    width: 100%;
+    max-width: 100%;
+    aspect-ratio: auto;
+    height: 56px;
+    padding: 0;
+    border-radius: 15px;
+    transform: rotate(0deg);
+    box-shadow: 0 8px 20px -10px rgba(15, 23, 42, 0.35);
+    cursor: pointer;
+  }
+
+  .sp-stage-visual.is-mobile-compressed .sp-pass-face-full {
+    opacity: 0;
+    transform: scale(0.95);
+    pointer-events: none;
+    transition: opacity 130ms ease, transform 260ms ease;
+  }
+
+  .sp-stage-visual.is-mobile-compressed .sp-pass-face-compact {
+    opacity: 1;
+    transform: translateY(0);
+    pointer-events: auto;
+    transition: opacity 220ms ease 120ms, transform 300ms cubic-bezier(0.22, 1, 0.36, 1) 80ms;
+  }
 }
 
 .dark .sp-pass-card {
@@ -651,6 +748,10 @@ body.spotlight-tokens {
 
 @media (prefers-reduced-motion: reduce) {
   .sp-pass-card,
+  .sp-pass-face-full,
+  .sp-pass-face-compact,
+  .sp-stage-collapse,
+  .sp-home-showcase .sp-stage-visual,
   .sp-image-stage,
   .sp-stage-fade-enter-active,
   .sp-stage-fade-leave-active {

@@ -1,10 +1,15 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ArrowRight, Check, Compass, Sparkles, X, Zap } from 'lucide-vue-next'
+import { ArrowRight, Check, ChevronRight, Compass, Sparkles, X, Zap } from 'lucide-vue-next'
 import { Badge } from '@/components/ui/badge'
 import { formatDirectCreditPlanLabel, isDirectCreditPlanOption, type DirectSkuSpecOption, type HostedSkuChoice } from '@/utils/directPurchase'
+import {
+  buildHostedPlanComparisonModel,
+  CHATGPT_TIER_CHIP_KEYS,
+} from '@/utils/hostedPlanComparison'
 import { isMemberView } from '@/utils/memberView'
+import HostedPlanComparisonSheet from './HostedPlanComparisonSheet.vue'
 import RechargeSelfCheckSheet, { type SelfCheckPosition } from './RechargeSelfCheckSheet.vue'
 
 export type PlanGroupTabStyle = 'cards' | 'segmented' | 'underline' | 'header_pill'
@@ -25,6 +30,7 @@ const props = defineProps<{
   tabbedGroups?: boolean
   groupTabStyle?: PlanGroupTabStyle | string | null
   hideGroupTabs?: boolean
+  planPrices?: Record<string, string> | null
   selfCheck?: ProductSelfCheckConfig | null
   productKey?: string | number
 }>()
@@ -36,6 +42,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const selfCheckOpen = ref(false)
+const planCompareOpen = ref(false)
 const appliedSummary = ref('')
 
 const selfCheckSettings = computed(() => {
@@ -132,6 +139,16 @@ const choiceGroups = computed(() => [
   { key: 'regionTitle', options: props.regions },
   { key: 'channelTitle', options: props.channels },
 ].filter(group => group.options.length > 0))
+
+const comparisonModel = computed(() =>
+  buildHostedPlanComparisonModel(props.plans, props.activePlan, props.planPrices),
+)
+
+const activeTierChips = computed(() => {
+  const tier = comparisonModel.value.activeTier
+  if (!tier) return []
+  return CHATGPT_TIER_CHIP_KEYS[tier.tierKey] ?? []
+})
 </script>
 
 <template>
@@ -348,6 +365,43 @@ const choiceGroups = computed(() => [
           </button>
         </div>
       </fieldset>
+
+      <!-- Inline Active Plan Benefits Summary (zero duplication, updates in place) -->
+      <div
+        v-if="comparisonModel.activeTier"
+        class="rounded-2xl border border-emerald-500/20 bg-emerald-500/[0.045] px-3 py-2.5 space-y-2 dark:bg-emerald-500/[0.08]"
+      >
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex min-w-0 items-center gap-1.5">
+            <span class="shrink-0 rounded-md bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold leading-tight text-white">
+              {{ comparisonModel.activeTier.label }}
+            </span>
+            <span class="truncate text-xs font-semibold text-foreground">
+              {{ t(`hostedRecharge.planCompare.shortNotes.${comparisonModel.activeTier.tierKey}`) }}
+            </span>
+          </div>
+          <button
+            v-if="comparisonModel.canCompare"
+            type="button"
+            class="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-semibold text-emerald-700 transition-opacity hover:opacity-80 dark:text-emerald-300"
+            @click="planCompareOpen = true"
+          >
+            <span>{{ t('hostedRecharge.planCompare.compareTrigger') }}</span>
+            <ChevronRight class="size-3.5 shrink-0" aria-hidden="true" />
+          </button>
+        </div>
+
+        <div class="flex flex-wrap gap-1.5">
+          <span
+            v-for="chipKey in activeTierChips"
+            :key="chipKey"
+            class="inline-flex items-center gap-1 rounded-md border border-emerald-500/20 bg-card/95 px-2 py-0.5 text-[11px] font-medium text-foreground/85"
+          >
+            <Check class="size-3 shrink-0 text-emerald-600 dark:text-emerald-400" :stroke-width="2.6" aria-hidden="true" />
+            <span>{{ t(`hostedRecharge.planCompare.chips.${chipKey}`) }}</span>
+          </span>
+        </div>
+      </div>
     </div>
 
     <template v-for="group in choiceGroups" :key="group.key">
@@ -429,6 +483,15 @@ const choiceGroups = computed(() => [
       @select-plan="emit('selectPlan', $event)"
       @select-sku="emit('selectSku', $event)"
       @applied="handleSelfCheckApplied"
+    />
+
+    <HostedPlanComparisonSheet
+      v-if="comparisonModel.canCompare"
+      :open="planCompareOpen"
+      :model="comparisonModel"
+      :active-plan="activePlan"
+      @close="planCompareOpen = false"
+      @select-plan="emit('selectPlan', $event)"
     />
   </div>
 </template>

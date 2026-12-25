@@ -66,6 +66,7 @@
         :tabbed-groups="true"
         :group-tab-style="planGroupTabStyle"
         :hide-group-tabs="useHeaderPillSwitcher"
+        :plan-prices="hostedPlanMinPrices"
         :self-check="product.self_check_config"
         :product-key="product.slug || product.id"
         @select-plan="emit('selectPlan', $event)"
@@ -332,6 +333,7 @@ import SpotlightProductHeader from './SpotlightProductHeader.vue'
 import SpotlightPromotionCard from './SpotlightPromotionCard.vue'
 import type { SpotlightProductTag } from '../utils/spotlightProductTags'
 import { isDirectCreditPlanOption, isHostedChannel2Sku, type DirectSkuSpecOption, type HostedSkuChoice } from '../../../utils/directPurchase'
+import { buildPlanMinPriceMap } from '../../../utils/hostedPlanComparison'
 import { orderPlanLabel, orderRechargeRegion } from '../../../utils/orderPresentation'
 import GroupOfferHint from '@/components/groupBuy/GroupOfferHint.vue'
 import { normalizeSkuId } from '../../../utils/sku'
@@ -509,6 +511,15 @@ function switchDirectPlanGroup(groupKey: string) {
 }
 
 const wholesaleHints = computed(() => props.wholesaleHints || [])
+
+const hostedPlanMinPrices = computed(() => {
+  if (!props.isDirect && !props.isHostedRecharge) return {}
+  return buildPlanMinPriceMap(props.activeSkus, {
+    isHostedRecharge: props.isHostedRecharge,
+    getSpecName: (sku) => props.skuDisplayText(sku),
+    formatPrice: (amount) => props.formatPrice(amount, props.siteCurrency),
+  })
+})
 
 const onSelectDropdownChange = (event: Event) => {
   const value = Number((event.target as HTMLSelectElement).value || 0)
