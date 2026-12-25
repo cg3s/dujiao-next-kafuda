@@ -367,13 +367,15 @@ const choiceGroups = computed(() => [
         </span>
       </div>
 
-      <fieldset v-else class="min-w-0 border-t border-border/70 pt-3">
+      <fieldset v-else class="min-w-0">
         <legend class="sr-only">{{ t(`hostedRecharge.${group.key}`) }}</legend>
-        <div class="mb-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-          <span class="text-xs font-semibold text-foreground">{{ t(`hostedRecharge.${group.key}`) }}</span>
+        <div class="mb-2 flex min-w-0 items-center gap-2">
+          <span class="shrink-0 text-xs font-semibold text-foreground">{{ t(`hostedRecharge.${group.key}`) }}</span>
+          <span class="h-px min-w-3 flex-1 bg-border/70" aria-hidden="true" />
           <span
             v-if="group.key === 'regionTitle' && group.options.length > 1"
-            class="text-[11px] font-normal text-muted-foreground"
+            class="min-w-0 truncate text-[11px] font-normal text-muted-foreground sm:shrink-0"
+            :title="t('hostedRecharge.regionHint')"
           >
             {{ t('hostedRecharge.regionHint') }}
           </span>
