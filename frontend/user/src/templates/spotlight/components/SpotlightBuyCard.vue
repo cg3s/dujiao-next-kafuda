@@ -331,7 +331,7 @@ import HostedRechargeSkuPicker from '../../../components/HostedRechargeSkuPicker
 import SpotlightProductHeader from './SpotlightProductHeader.vue'
 import SpotlightPromotionCard from './SpotlightPromotionCard.vue'
 import type { SpotlightProductTag } from '../utils/spotlightProductTags'
-import { isHostedChannel2Sku, type DirectSkuSpecOption, type HostedSkuChoice } from '../../../utils/directPurchase'
+import { isDirectCreditPlanOption, isHostedChannel2Sku, type DirectSkuSpecOption, type HostedSkuChoice } from '../../../utils/directPurchase'
 import { orderPlanLabel, orderRechargeRegion } from '../../../utils/orderPresentation'
 import GroupOfferHint from '@/components/groupBuy/GroupOfferHint.vue'
 import { normalizeSkuId } from '../../../utils/sku'
@@ -480,7 +480,7 @@ const directPlanGroups = computed(() => {
   const subscriptions: DirectSkuSpecOption[] = []
   const credits: DirectSkuSpecOption[] = []
   for (const plan of props.directSkuSpecs) {
-    const isCredit = plan.group === 'credits' || (!plan.group && plan.value.startsWith('codex_'))
+    const isCredit = isDirectCreditPlanOption(plan)
     if (isCredit) credits.push(plan)
     else subscriptions.push(plan)
   }

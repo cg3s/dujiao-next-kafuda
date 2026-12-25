@@ -139,7 +139,7 @@ function resolveSkuPlanInfo(product: any, sku: any, locale: string, fallback: st
   if (isHostedRechargeType(fulfillment)) {
     const planKey = getHostedRechargeSkuPlan(sku)
     if (planKey && planKey !== '__unknown__') {
-      const isCredit = planKey.startsWith('codex_') || isDirectCreditSku(sku)
+      const isCredit = planKey.startsWith('codex_') || isDirectCreditSku(sku, planKey)
       const label = planKey
         .replace(/^plus_/, 'Plus ')
         .replace(/^pro_/, 'Pro ')

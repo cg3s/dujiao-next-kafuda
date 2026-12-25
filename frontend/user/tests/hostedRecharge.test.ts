@@ -202,9 +202,9 @@ test('hosted recharge groups regions by plan and recommends the lowest available
   ]
   assert.equal(isHostedChannel2Sku(skus[3]), true)
   assert.deepEqual(buildHostedRechargeSkuPlans(skus, 'Other plans'), [
-    { value: 'plus_1m', label: 'Plus 1M' },
-    { value: 'codex_250', label: 'Codex 250' },
-    { value: 'codex_500', label: 'Codex 500' },
+    { value: 'plus_1m', label: 'Plus 1M', group: 'subscriptions' },
+    { value: 'codex_250', label: 'Codex 250', group: 'credits' },
+    { value: 'codex_500', label: 'Codex 500', group: 'credits' },
   ])
   const plusSKUs = filterDirectSkusBySpec(skus, 'plus_1m', getHostedRechargeSkuPlan)
   assert.deepEqual(plusSKUs.map(sku => sku.id), [1, 2, 3, 4])
@@ -219,7 +219,7 @@ test('hosted specs use the saved plan or compatible catalog code instead of the 
     { sku_code: 'chatgpt_plus_eg_1m', spec_values: { country: 'EG', 'zh-CN': '埃及 Plus 月卡' } },
     { sku_code: 'us-recharge', spec_values: { plan: 'Plus-1M', country: 'US' } },
   ]
-  assert.deepEqual(buildHostedRechargeSkuPlans(skus, 'Other plans'), [{ value: 'plus_1m', label: 'Plus 1M' }])
+  assert.deepEqual(buildHostedRechargeSkuPlans(skus, 'Other plans'), [{ value: 'plus_1m', label: 'Plus 1M', group: 'subscriptions' }])
 })
 
 test('hosted subscription tiers group across channels without changing the actual Pro tier', () => {
@@ -230,7 +230,7 @@ test('hosted subscription tiers group across channels without changing the actua
   ])
   const compactPro = { sku_code: 'gpt_pro20x_eg_cdk_1m', spec_values: { country: 'EG', fulfillment_mode: 'cdk' } }
   assert.deepEqual(buildHostedRechargeSkuPlans([...rows, compactPro], 'Other plans'), tiers.map(tier => ({
-    value: `pro_${tier}_1m`, label: `Pro ${tier} 1M`,
+    value: `pro_${tier}_1m`, label: `Pro ${tier} 1M`, group: 'subscriptions',
   })))
   assert.deepEqual(rows.map(isHostedChannel2Sku), [false, true, false, true, false, true])
   assert.equal(isHostedChannel2Sku(compactPro), false)
@@ -262,11 +262,11 @@ test('a localized plan name is shared across channels without changing which SKU
   ]
   const labels = buildHostedRechargeSkuPlans(skus, 'Other', { locale: 'zh-CN', oneMonth: '1个月' })
   assert.deepEqual(labels, [
-    { value: 'pro_5x_1m', label: '专业版', defaultLabel: 'Pro 100 1个月' },
-    { value: 'pro_20x_1m', label: 'Pro 200 1个月' },
+    { value: 'pro_5x_1m', label: '专业版', defaultLabel: 'Pro 100 1个月', group: 'subscriptions' },
+    { value: 'pro_20x_1m', label: 'Pro 200 1个月', group: 'subscriptions' },
   ])
   const english = buildHostedRechargeSkuPlans(skus, 'Other', { locale: 'en-US', oneMonth: '1 month' })
-  assert.deepEqual(english[0], { value: 'pro_5x_1m', label: 'Pro 100 1 month' })
+  assert.deepEqual(english[0], { value: 'pro_5x_1m', label: 'Pro 100 1 month', group: 'subscriptions' })
   assert.equal(resolveDirectSkuIdForSpec(skus, labels[0]!.value, {
     getSpecName: getHostedRechargeSkuPlan, normalizeId: Number,
   }), 1)
@@ -282,27 +282,44 @@ test('hosted plan tabs sort by availability and lowest price by default, and fol
     { ...available, id: 5, sku_code: 'chatgpt_plus_1m', price_amount: '120.00', is_sold_out: true, sort_order: 1, spec_values: { country: 'PH' } },
   ]
   assert.deepEqual(buildHostedRechargeSkuPlans(skus, 'Other plans'), [
-    { value: 'pro_5x_1m', label: 'Pro 5x 1M' },
-    { value: 'pro_20x_1m', label: 'Pro 20x 1M' },
-    { value: 'pro_50x_1m', label: 'Pro 50x 1M' },
-    { value: 'plus_1m', label: 'Plus 1M' },
+    { value: 'pro_5x_1m', label: 'Pro 5x 1M', group: 'subscriptions' },
+    { value: 'pro_20x_1m', label: 'Pro 20x 1M', group: 'subscriptions' },
+    { value: 'pro_50x_1m', label: 'Pro 50x 1M', group: 'subscriptions' },
+    { value: 'plus_1m', label: 'Plus 1M', group: 'subscriptions' },
   ])
   assert.deepEqual(buildHostedRechargeSkuPlans(skus, 'Other plans', { manualSort: true }), [
-    { value: 'pro_5x_1m', label: 'Pro 5x 1M' },
-    { value: 'pro_20x_1m', label: 'Pro 20x 1M' },
-    { value: 'pro_50x_1m', label: 'Pro 50x 1M' },
-    { value: 'plus_1m', label: 'Plus 1M' },
+    { value: 'pro_5x_1m', label: 'Pro 5x 1M', group: 'subscriptions' },
+    { value: 'pro_20x_1m', label: 'Pro 20x 1M', group: 'subscriptions' },
+    { value: 'pro_50x_1m', label: 'Pro 50x 1M', group: 'subscriptions' },
+    { value: 'plus_1m', label: 'Plus 1M', group: 'subscriptions' },
   ])
   const reordered = skus.map(s => s.id === 4 ? { ...s, sort_order: 5 } : s)
   assert.deepEqual(buildHostedRechargeSkuPlans(reordered, 'Other plans', { manualSort: true }), [
-    { value: 'pro_20x_1m', label: 'Pro 20x 1M' },
-    { value: 'pro_5x_1m', label: 'Pro 5x 1M' },
-    { value: 'pro_50x_1m', label: 'Pro 50x 1M' },
-    { value: 'plus_1m', label: 'Plus 1M' },
+    { value: 'pro_20x_1m', label: 'Pro 20x 1M', group: 'subscriptions' },
+    { value: 'pro_5x_1m', label: 'Pro 5x 1M', group: 'subscriptions' },
+    { value: 'pro_50x_1m', label: 'Pro 50x 1M', group: 'subscriptions' },
+    { value: 'plus_1m', label: 'Plus 1M', group: 'subscriptions' },
   ])
   const options = { getSpecName: getHostedRechargeSkuPlan, normalizeId: Number }
   assert.equal(resolveDirectSkuIdForSpec(skus, 'pro_5x_1m', options), 3)
   assert.equal(resolveDirectSkuIdForSpec(skus, 'pro_5x_1m', { ...options, manualSort: true }), 4)
+})
+
+test('hosted p20_credits_xxx_xx SKUs are grouped under credits rather than subscriptions', () => {
+  const available = { is_active: true, stock_status: 'in_stock' }
+  const skus = [
+    { ...available, id: 1, sku_code: 'p20_credits_150_ph', price_amount: '52.00', spec_values: { country: 'PH', 'plan_label_zh-CN': '150' } },
+    { ...available, id: 2, sku_code: 'p20_credits_150_cl', price_amount: '54.00', spec_values: { country: 'CL', 'plan_label_zh-CN': '150' } },
+    { ...available, id: 3, sku_code: 'custom-500', price_amount: '150.00', spec_values: { country: 'PH', product_code: 'p20_credits_500_ph' } },
+    { ...available, id: 4, sku_code: 'chatgpt_plus_ph_1m', price_amount: '125.00', spec_values: { country: 'PH' } },
+    { ...available, id: 5, sku_code: 'codex_250', price_amount: '80.00', spec_values: { country: 'PH' } },
+  ]
+  assert.deepEqual(buildHostedRechargeSkuPlans(skus, 'Other plans', { locale: 'zh-CN', oneMonth: '1个月' }), [
+    { value: 'plus_1m', label: 'Plus 1个月', group: 'subscriptions' },
+    { value: 'p20_credits_150', label: '150', defaultLabel: 'P20 Credits 150', group: 'credits' },
+    { value: 'codex_250', label: 'Codex 250', group: 'credits' },
+    { value: 'p20_credits_500', label: 'P20 Credits 500', group: 'credits' },
+  ])
 })
 
 test('storefront translations are white-labeled and contain no quefa, tibo.ink, or external hosted portal wording', () => {

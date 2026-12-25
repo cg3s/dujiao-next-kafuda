@@ -1,5 +1,5 @@
 import { amountToCents, centsToAmount } from '../../../utils/money.ts'
-import type { DirectSkuSpecOption } from '../../../utils/directPurchase.ts'
+import { isDirectCreditPlanOption, type DirectSkuSpecOption } from '../../../utils/directPurchase.ts'
 
 export const SPOTLIGHT_MAX_PILL_ITEMS = 5
 
@@ -499,7 +499,7 @@ export function buildSpotlightSkuSlides(input: BuildSpotlightSkuSlidesInput): Sp
     const subscriptions: DirectSkuSpecOption[] = []
     const credits: DirectSkuSpecOption[] = []
     for (const plan of input.directSpecs) {
-      const isCredit = plan.group === 'credits' || (!plan.group && plan.value.startsWith('codex_'))
+      const isCredit = isDirectCreditPlanOption(plan)
       if (isCredit) credits.push({ ...plan, group: 'credits' })
       else subscriptions.push({ ...plan, group: 'subscriptions' })
     }

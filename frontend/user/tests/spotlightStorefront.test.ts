@@ -169,6 +169,7 @@ test('hosted plan titles, pagination and billing stay consistent with the picker
     { sku_code: 'chatgpt_pro_50x_cdk_1m', spec_values: { 'plan_label_zh-CN': '旗舰版 1个月' } },
     { sku_code: 'codex_250' },
     { sku_code: 'codex_500', spec_values: { 'plan_label_zh-CN': 'Codex 500 点' } },
+    { sku_code: 'p20_credits_150_ph', spec_values: { country: 'PH', 'plan_label_zh-CN': '150' } },
   ], 'Other', { locale: 'zh-CN', oneMonth: '1个月' })
   const slides = buildSpotlightSkuSlides({
     isDirectOrHosted: true, directSpecs, activeSkus: [], productTitle: 'ChatGPT', locale: 'zh-CN',
@@ -176,9 +177,9 @@ test('hosted plan titles, pagination and billing stay consistent with the picker
   })
   assert.deepEqual(slides.map(s => s.planValue), directSpecs.map(p => p.value))
   assert.deepEqual(slides.map(s => s.dotLabel), [
-    'Plus 1个月', 'Pro 100 1个月', '尊享版', '旗舰版 1个月', '250', 'Codex 500 点',
+    'Plus 1个月', 'Pro 100 1个月', '尊享版', '旗舰版 1个月', '250', 'Codex 500 点', '150',
   ])
-  assert.deepEqual(slides.map(s => s.specTitle), ['Plus', 'Pro 100', '尊享版', '旗舰版', '250', 'Codex 500 点'])
+  assert.deepEqual(slides.map(s => s.specTitle), ['Plus', 'Pro 100', '尊享版', '旗舰版', '250', 'Codex 500 点', '150'])
   assert.deepEqual(slides.slice(0, 4).map(s => s.accent.id), [
     'obsidian-jade', 'matte-navy', 'midnight-violet', 'sovereign-gold',
   ])

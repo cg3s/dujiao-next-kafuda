@@ -228,7 +228,7 @@ export function orderPlanLabel(item: OrderDisplayItem, locale: string, oneMonth:
     }
     const formatted = formatHostedPlanLabel(plan, oneMonth)
     if (isHostedRechargeType(item.fulfillment_type) && formatted !== formatHostedPlanLabel(plan)) return formatted
-    if (!localName && (spec?.plan || /^codex_\d+$/.test(plan))) return formatted
+    if (!localName && (spec?.plan || isDirectCreditSku(sku, plan))) return formatted
   }
   // Legacy names can include "plan · country · channel". Keep meaningful plan separators.
   const segments = localName.split(/\s+·\s+/)

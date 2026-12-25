@@ -3,7 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowRight, Check, Compass, Sparkles, X, Zap } from 'lucide-vue-next'
 import { Badge } from '@/components/ui/badge'
-import { formatDirectCreditPlanLabel, type DirectSkuSpecOption, type HostedSkuChoice } from '@/utils/directPurchase'
+import { formatDirectCreditPlanLabel, isDirectCreditPlanOption, type DirectSkuSpecOption, type HostedSkuChoice } from '@/utils/directPurchase'
 import { isMemberView } from '@/utils/memberView'
 import RechargeSelfCheckSheet, { type SelfCheckPosition } from './RechargeSelfCheckSheet.vue'
 
@@ -86,7 +86,7 @@ const planGroups = computed(() => {
   const subscriptions: DirectSkuSpecOption[] = []
   const credits: DirectSkuSpecOption[] = []
   for (const plan of props.plans) {
-    const isCredit = plan.group === 'credits' || (!plan.group && plan.value.startsWith('codex_'))
+    const isCredit = isDirectCreditPlanOption(plan)
     if (isCredit) {
       credits.push(plan.defaultLabel ? plan : { ...plan, label: formatDirectCreditPlanLabel(plan.label) })
     } else {

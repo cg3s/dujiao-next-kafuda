@@ -13,6 +13,7 @@ import {
   formatDirectSkuRegionLabel,
   getDirectSkuRegion,
   GPT_DIRECT,
+  isDirectCreditPlanOption,
   isDirectCreditSku,
   isDirectSkuAvailable,
   resolveDirectSkuIdForRegion,
@@ -237,7 +238,12 @@ test('direct credit SKU detection and label formatting handle Kafuda and Quefa n
   assert.equal(isDirectCreditSku({ spec_values: { plan: 'plus_half', country: 'PH' } }), false)
   assert.equal(isDirectCreditSku({ spec_values: { plan: 'pro_20x', country: 'PH' } }), false)
   assert.equal(isDirectCreditSku({ sku_code: 'GPT-CREDIT500-PH' }), true)
+  assert.equal(isDirectCreditSku({ sku_code: 'p20_credits_150_ph', spec_values: { country: 'PH' } }), true)
+  assert.equal(isDirectCreditSku({ sku_code: 'p20_credits_250_cl', spec_values: { country: 'CL' } }), true)
+  assert.equal(isDirectCreditSku({ sku_code: 'local-sku', spec_values: { product_code: 'p20_credits_500_ph', country: 'PH' } }), true)
   assert.equal(isDirectCreditSku({}, 'Codex 点数 250'), true)
+  assert.equal(isDirectCreditPlanOption({ value: 'p20_credits_150', label: '150' }), true)
+  assert.equal(isDirectCreditPlanOption({ value: 'plus_1m', label: 'Plus 1个月' }), false)
 
   assert.equal(formatDirectCreditPlanLabel('Codex 点数 250'), '250')
   assert.equal(formatDirectCreditPlanLabel('Codex 點數 500'), '500')

@@ -134,9 +134,9 @@ export const buildHostedRechargeSkuPlans = (
       if (priceA !== priceB) return priceA - priceB
       return a.index - b.index
     })
-    .map(({ value, customLabel }) => {
+    .map(({ value, customLabel, group }) => {
       const label = value === UNKNOWN_HOSTED_PLAN ? unknownLabel : formatHostedPlanLabel(value, options?.oneMonth)
-      return customLabel ? { value, label: customLabel, defaultLabel: label } : { value, label }
+      return customLabel ? { value, label: customLabel, defaultLabel: label, group } : { value, label, group }
     })
 }
 
@@ -180,10 +180,15 @@ export const isDirectCreditSku = (
 ): boolean => {
   const plan = typeof sku?.spec_values?.plan === 'string' ? sku.spec_values.plan.trim() : ''
   if (plan) return directCreditTokenPattern.test(plan)
+  const productCode = typeof sku?.spec_values?.product_code === 'string' ? sku.spec_values.product_code.trim() : ''
+  if (productCode && directCreditTokenPattern.test(productCode)) return true
   const code = typeof sku?.sku_code === 'string' ? sku.sku_code.trim() : ''
   if (code && directCreditTokenPattern.test(code)) return true
   return Boolean(label && directCreditLabelPattern.test(label.trim()))
 }
+
+export const isDirectCreditPlanOption = (plan: DirectSkuSpecOption): boolean =>
+  plan.group === 'credits' || (!plan.group && directCreditTokenPattern.test(plan.value))
 
 export const buildDirectSkuSpecs = <T extends {
   id?: unknown

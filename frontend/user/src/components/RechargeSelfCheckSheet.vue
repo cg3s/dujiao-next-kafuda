@@ -6,7 +6,7 @@ import { ArrowLeft, ArrowRight, Check, HelpCircle, Lock, X } from 'lucide-vue-ne
 import { toast } from '@/composables/useToast'
 import { useAppStore } from '@/stores/app'
 import { useTicketStore } from '@/stores/ticket'
-import { formatDirectCreditPlanLabel, type DirectSkuSpecOption, type HostedSkuChoice } from '@/utils/directPurchase'
+import { formatDirectCreditPlanLabel, isDirectCreditPlanOption, type DirectSkuSpecOption, type HostedSkuChoice } from '@/utils/directPurchase'
 import {
   buildCurrentSubscriptionTiers,
   buildUniqueRegionChoices,
@@ -95,8 +95,7 @@ let initialSkuId: number | null = null
 let committed = false
 let prevOverflow = ''
 
-const isCreditPlan = (plan: DirectSkuSpecOption) =>
-  plan.group === 'credits' || (!plan.group && plan.value.startsWith('codex_'))
+const isCreditPlan = (plan: DirectSkuSpecOption) => isDirectCreditPlanOption(plan)
 
 const subscriptionPlans = computed(() => props.plans.filter(plan => !isCreditPlan(plan)))
 const creditPlans = computed(() =>
