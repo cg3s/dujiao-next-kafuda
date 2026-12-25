@@ -3581,8 +3581,6 @@
       "invoice": "開票服務",
       "guest": "訪客",
       "guestOrders": "訪客查單",
-      "loginRegister": "登入 / 註冊",
-      "headerBonus": "送 {n} 積分",
       "myTickets": "我的工單",
       "walletBalance": "錢包餘額",
       "availablePoints": "可用積分",

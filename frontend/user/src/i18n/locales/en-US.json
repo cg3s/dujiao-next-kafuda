@@ -3581,8 +3581,6 @@
       "invoice": "Invoice",
       "guest": "Guest",
       "guestOrders": "Find order",
-      "loginRegister": "Sign in / up",
-      "headerBonus": "+{n} pts",
       "myTickets": "My Tickets",
       "walletBalance": "Wallet",
       "availablePoints": "Points",

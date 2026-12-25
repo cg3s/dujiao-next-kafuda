@@ -142,19 +142,6 @@
             <ReceiptText class="size-4 text-[var(--sp-ink-2)]" />
             {{ userAuthStore.isAuthenticated ? t('spotlight.nav.myOrders') : t('spotlight.nav.guestOrders') }}
           </RouterLink>
-          <RouterLink
-            v-if="!userAuthStore.isAuthenticated"
-            to="/auth/login"
-            class="hidden min-h-10 items-center gap-1.5 rounded-full bg-foreground px-3.5 text-[13px] font-semibold text-background whitespace-nowrap shadow-[var(--sp-shadow-pill)] transition-opacity hover:opacity-90 lg:inline-flex"
-          >
-            <span>{{ registrationEnabled ? t('spotlight.nav.loginRegister') : t('navbar.login') }}</span>
-            <span
-              v-if="registrationEnabled && pointsBonus"
-              class="rounded-full bg-emerald-500/20 px-1.5 py-0.5 text-[11px] font-semibold leading-none text-emerald-300 tabular-nums dark:bg-emerald-600/20 dark:text-emerald-700"
-            >
-              {{ t('spotlight.nav.headerBonus', { n: pointsBonus }) }}
-            </span>
-          </RouterLink>
           <SpotlightMenuDrawer
             v-model:open="menuOpen"
             :entries="entries"
@@ -320,10 +307,7 @@ const rebateFeed = useRebateBar({ spotlight: true })
 provide(SPOTLIGHT_REBATE_FEED_KEY, rebateFeed)
 const menuRebateFeed = computed(() => route.name === 'home' && rebateFeed.value?.settings.spotlight?.mode === 'activity' ? rebateFeed.value : null)
 const lotteryChances = provideLotteryEntry(() => userAuthStore.token, lotteryAPI.getEntry)
-const registrationEnabled = computed(() => appStore.config?.registration_enabled !== false)
-const { summary: pointsSummary, visible: showPoints, bonus: pointsBonus } = usePointsSummary(
-  () => (!userAuthStore.isAuthenticated && desktop.value && registrationEnabled.value) || menuOpen.value,
-)
+const { summary: pointsSummary, visible: showPoints, bonus: pointsBonus } = usePointsSummary(() => menuOpen.value)
 const showGlobalBanner = computed(() => route.name !== 'product-detail' && isStorefrontGlobalBannerRoute(route.name, route.path))
 const exploreOpen = ref(false)
 
