@@ -34,6 +34,17 @@ const emptyCopy = (): AffiliateRebateCopy => ({
   title: '', earned: '', anonymous: '', invite: '', share: '', how: '', guide: '', description: '', go: '',
 })
 
+const DEFAULT_MAX_ITEMS = 10
+const MIN_MAX_ITEMS = 1
+const MAX_MAX_ITEMS = 100
+const maxItemPresets = [5, 10, 20, 50] as const
+
+const normalizeMaxItems = (raw: unknown): number => {
+  const num = Math.round(Number(raw))
+  if (!Number.isFinite(num) || num <= 0) return DEFAULT_MAX_ITEMS
+  return Math.min(MAX_MAX_ITEMS, Math.max(MIN_MAX_ITEMS, num))
+}
+
 function makeDisplay(data?: AffiliateRebateDisplay, isHome = false): AffiliateRebateDisplay {
   const spot = data?.spotlight
   const localized = (lang: keyof typeof languages) => ({ ...emptyCopy(), ...spot?.copy?.[lang] })
@@ -41,6 +52,7 @@ function makeDisplay(data?: AffiliateRebateDisplay, isHome = false): AffiliateRe
     enabled: false, position: 'middle', style: 'strip', effect: 'up', interval_ms: 4500,
     color: 'green', radius: 16, show_avatar: true, show_time: true, show_more: true,
     ...data,
+    max_items: normalizeMaxItems(data?.max_items),
     spotlight: {
       rotate: data?.effect !== 'none', interval_ms: 10000, page_size: 3,
       invite_enabled: true, invite_image: '', invite_path: '/me/affiliate',
@@ -396,6 +408,36 @@ onMounted(load)
               <p v-if="!form.show_more" class="text-xs text-muted-foreground">{{ label('pageLimit') }}</p>
             </div>
             <div class="space-y-4 border-t pt-4">
+              <div class="space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <Label for="rebate-max-items">{{ label('maxItems') }}</Label>
+                  <div class="flex items-center gap-1.5">
+                    <button
+                      v-for="preset in maxItemPresets"
+                      :key="preset"
+                      type="button"
+                      :data-max-items-preset="preset"
+                      class="rounded border px-1.5 py-0.5 font-mono text-[11px] leading-none transition-colors"
+                      :class="form.max_items === preset
+                        ? 'border-primary bg-primary text-primary-foreground font-semibold'
+                        : 'border-border bg-background text-muted-foreground hover:border-primary/50 hover:text-foreground'"
+                      @click="form.max_items = preset"
+                    >
+                      {{ preset }}
+                    </button>
+                    <Input
+                      id="rebate-max-items"
+                      v-model.number="form.max_items"
+                      type="number"
+                      :min="MIN_MAX_ITEMS"
+                      :max="MAX_MAX_ITEMS"
+                      step="1"
+                      class="h-8 w-20 text-right font-mono tabular-nums"
+                    />
+                  </div>
+                </div>
+                <p class="text-xs text-muted-foreground">{{ label('maxItemsHint') }}</p>
+              </div>
               <p v-if="spot.mode === 'activity'" class="text-xs leading-relaxed text-muted-foreground">{{ label('activityDetails') }}</p>
               <div class="flex items-center justify-between gap-2">
                 <span>{{ label('color') }}</span>

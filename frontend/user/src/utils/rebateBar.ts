@@ -24,6 +24,7 @@ export interface RebateBarSettings {
   show_avatar: boolean
   show_time: boolean
   show_more: boolean
+  max_items?: number
   spotlight?: Partial<SpotlightRebateSettings>
 }
 

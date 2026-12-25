@@ -15,7 +15,7 @@ const emptyText = { title: '', earned: '', anonymous: '', invite: '', share: '',
 const defaults = {
   pages: { home_enabled: true, routes: {} },
   enabled: false, position: 'middle', style: 'strip', effect: 'up', interval_ms: 4500,
-  color: 'green', radius: 16, show_avatar: true, show_time: true, show_more: true,
+  color: 'green', radius: 16, show_avatar: true, show_time: true, show_more: true, max_items: 10,
   spotlight: {
     mode: 'stage', rotate: true, interval_ms: 10000, page_size: 3,
     invite_enabled: true, invite_image: '', invite_path: '/me/affiliate',
@@ -75,7 +75,12 @@ it('previews changes locally, saves all options and restores defaults only on ex
   expect(feed.querySelectorAll('.entry')).toHaveLength(3)
   expect(feed.querySelector('.entry svg')).toBeNull()
   await click('查看全部')
-  expect(feed.querySelectorAll('.entry')).toHaveLength(12)
+  expect(feed.querySelectorAll('.entry')).toHaveLength(10)
+  await change('#rebate-max-items', '6')
+  expect(feed.querySelectorAll('.entry')).toHaveLength(6)
+  host.querySelector<HTMLButtonElement>('[data-max-items-preset="10"]')!.click()
+  await nextTick()
+  expect(feed.querySelectorAll('.entry')).toHaveLength(10)
   await click('手机')
   expect(host.querySelector('.screen.phone')).not.toBeNull()
   expect(api.updateAffiliateRebateBar).not.toHaveBeenCalled()

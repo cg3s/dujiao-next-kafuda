@@ -66,8 +66,13 @@ const examples = [
   { code: 'GJ52', amount: 1.28, minutes: 54 }, { code: 'FK3R', amount: 5.60, minutes: 55 },
   { code: 'YZN4', amount: 3.84, minutes: 57 }, { code: 'L7MC', amount: 2.56, minutes: 58 },
 ]
-const samples = computed(() => activity.value
-  ? [{ code: 'SHPX', amount: 6.29, minutes: 2 }, ...examples.slice(1)] : examples)
+const samples = computed(() => {
+  const base = activity.value
+    ? [{ code: 'SHPX', amount: 6.29, minutes: 2 }, ...examples.slice(1)]
+    : examples
+  const limit = Math.max(1, Math.round(Number(props.settings.max_items) || 10))
+  return base.slice(0, limit)
+})
 const count = computed(() => {
   if (!inline.value) return 1
   if (props.settings.style === 'list') return 3
@@ -108,6 +113,10 @@ watch(() => ({ language: props.language, ...spotlight.value.copy[props.language]
 watch([() => props.settings.show_more, pageSize], () => {
   page.value = 1
   if (inline.value && !props.settings.show_more) setExpanded(false)
+})
+watch(() => props.settings.max_items, () => {
+  page.value = 1
+  if (start.value >= samples.value.length) start.value = 0
 })
 watch([mode, count, canRotate, () => props.settings.enabled], () => {
   start.value = 0

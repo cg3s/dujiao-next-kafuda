@@ -27,6 +27,12 @@ type RebateBarPages struct {
 	Routes      map[string]RebateBarDisplay `json:"routes"`
 }
 
+const (
+	DefaultRebateBarMaxItems = 10
+	MinRebateBarMaxItems     = 1
+	MaxRebateBarMaxItems     = 100
+)
+
 type RebateBarDisplay struct {
 	Enabled    bool               `json:"enabled"`
 	Position   string             `json:"position"`
@@ -38,6 +44,7 @@ type RebateBarDisplay struct {
 	ShowAvatar bool               `json:"show_avatar"`
 	ShowTime   bool               `json:"show_time"`
 	ShowMore   bool               `json:"show_more"`
+	MaxItems   int                `json:"max_items"`
 	Spotlight  RebateBarSpotlight `json:"spotlight"`
 }
 
@@ -74,6 +81,7 @@ func DefaultRebateBarSetting() RebateBarSetting {
 	return RebateBarSetting{RebateBarDisplay: RebateBarDisplay{
 		Position: "middle", Style: "strip", Effect: "up", IntervalMS: 4500,
 		Color: "green", Radius: 16, ShowAvatar: true, ShowTime: true, ShowMore: true,
+		MaxItems: DefaultRebateBarMaxItems,
 		Spotlight: RebateBarSpotlight{
 			Mode: "stage", Rotate: true, IntervalMS: 10000, PageSize: 3,
 			InviteEnabled: true, InvitePath: "/me/affiliate",
@@ -228,6 +236,9 @@ func DecodeRebateBarSetting(raw jsonmap.JSON) (RebateBarSetting, error) {
 func decodeRebateDisplay(raw jsonmap.JSON) (RebateBarDisplay, error) {
 	fallback := DefaultRebateBarSetting().RebateBarDisplay
 	keys := []string{"enabled", "position", "style", "effect", "interval_ms", "color", "radius", "show_avatar", "show_time", "show_more"}
+	if _, hasMaxItems := raw["max_items"]; hasMaxItems {
+		keys = append(keys, "max_items")
+	}
 	spot, hasSpotlight := raw["spotlight"]
 	if hasSpotlight {
 		keys = append(keys, "spotlight")
@@ -246,7 +257,8 @@ func decodeRebateDisplay(raw jsonmap.JSON) (RebateBarDisplay, error) {
 		!slices.Contains([]string{"up", "left", "fade", "none"}, v.Effect) ||
 		!slices.Contains([]string{"green", "blue", "purple", "gold"}, v.Color) ||
 		v.IntervalMS < 3000 || v.IntervalMS > 12000 || v.IntervalMS%500 != 0 ||
-		v.Radius < 0 || v.Radius > 24 {
+		v.Radius < 0 || v.Radius > 24 ||
+		v.MaxItems < MinRebateBarMaxItems || v.MaxItems > MaxRebateBarMaxItems {
 		return fallback, ErrInvalidRebateBar
 	}
 	if !hasSpotlight {

@@ -38,6 +38,7 @@ func TestRebateBarSpotlightLegacyFallbackAndPersistence(t *testing.T) {
 
 	legacy := rebateBarPayload(t, defaults)
 	delete(legacy, "spotlight")
+	delete(legacy, "max_items")
 	legacy["enabled"], legacy["effect"] = true, "none"
 	repo.store[constants.SettingKeyAffiliateRebateBar] = legacy
 	got, err := svc.GetRebateBarSetting()
@@ -184,7 +185,8 @@ func TestRebateBarSettingsAreValidatedBeforeWriting(t *testing.T) {
 	for key, values := range map[string][]any{
 		"position": {"footer"}, "style": {"inline"}, "effect": {"bounce"}, "color": {"url()"},
 		"interval_ms": {0, 2999, 3001, 12500}, "radius": {-1, 25, 0.5},
-		"enabled": {"true", 1, nil}, "show_time": {nil}, "extra": {"value"},
+		"max_items": {0, -5, 101, 10.5, "10", nil},
+		"enabled":   {"true", 1, nil}, "show_time": {nil}, "extra": {"value"},
 	} {
 		for _, v := range values {
 			data := settingscontract.NormalizeRebateBarJSON(raw)

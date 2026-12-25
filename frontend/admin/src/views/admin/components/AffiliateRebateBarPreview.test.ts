@@ -13,7 +13,7 @@ function mount() {
   }
   const settings = reactive<AffiliateRebateBarSetting>({
     enabled: true, position: 'middle', style: 'strip', effect: 'up', interval_ms: 4500,
-    color: 'green', radius: 16, show_avatar: true, show_time: true, show_more: true,
+    color: 'green', radius: 16, show_avatar: true, show_time: true, show_more: true, max_items: 16,
     spotlight: {
       mode: 'stage', rotate: true, interval_ms: 3000, page_size: 3, invite_enabled: true,
       invite_image: '', invite_path: '/me/affiliate',
@@ -159,7 +159,7 @@ it('previews the selected locale and invitation changes without navigating or ex
 })
 
 it('moves the side trigger to the mobile header and keeps inline copy separate from invitations', async () => {
-  const { spotlight } = mount()
+  const { spotlight, settings } = mount()
   spotlight.mode = 'side'
   await nextTick()
   expect(host.querySelector('.stage .side-link')).not.toBeNull()
@@ -179,4 +179,7 @@ it('moves the side trigger to the mobile header and keeps inline copy separate f
   expect(host.querySelectorAll('.feed .entry')).toHaveLength(12)
   await click('.feed footer button:last-child')
   expect(host.querySelectorAll('.feed .entry')).toHaveLength(4)
+  settings.max_items = 10
+  await nextTick()
+  expect(host.querySelectorAll('.feed .entry')).toHaveLength(10)
 })

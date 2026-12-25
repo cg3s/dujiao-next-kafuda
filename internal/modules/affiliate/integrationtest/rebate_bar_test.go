@@ -74,7 +74,7 @@ func TestRebateBarAdminAndPublicRoutes(t *testing.T) {
 	}
 	get := func(path string) map[string]any { return call("GET", path, nil, 0, false) }
 	cfg := get(admin)
-	if cfg["enabled"] != false || cfg["interval_ms"] != float64(4500) || cfg["position"] != "middle" {
+	if cfg["enabled"] != false || cfg["interval_ms"] != float64(4500) || cfg["position"] != "middle" || cfg["max_items"] != float64(10) {
 		t.Fatalf("unsafe defaults: %v", cfg)
 	}
 	spot := cfg["spotlight"].(map[string]any)
@@ -120,7 +120,8 @@ func TestRebateBarAdminAndPublicRoutes(t *testing.T) {
 	entry := feed["items"].([]any)[0].(map[string]any)
 	if len(entry) != 4 || !regexp.MustCompile("^[A-Z2-7]{4}$").MatchString(entry["alias"].(string)) ||
 		entry["confirmed_at"] != "2026-01-02T07:04:00Z" || entry["amount"] != "1.28" || entry["currency"] != "CNY" ||
-		feed["total"] != float64(19) || feed["settings"].(map[string]any)["style"] != "cards" {
+		feed["total"] != float64(10) || feed["settings"].(map[string]any)["style"] != "cards" ||
+		feed["settings"].(map[string]any)["max_items"] != float64(10) {
 		t.Fatalf("unexpected public response: %v", feed)
 	}
 	cfg["show_time"], cfg["show_more"] = false, false
@@ -198,5 +199,75 @@ func TestRebateBarAdminAndPublicRoutes(t *testing.T) {
 	}
 	if master, err := settings.GetAffiliateSetting(); err != nil || !master.Enabled || master.CommissionRate != 8 {
 		t.Fatalf("rebate bar affected affiliate settings: %v %v", master, err)
+	}
+}
+
+type multiRebateTestStore struct {
+	affiliatecontract.Store
+	total int
+}
+
+func (m *multiRebateTestStore) ListPublicRebates(page, size int) ([]affiliatecontract.PublicRebate, int64, error) {
+	offset := (page - 1) * size
+	if offset >= m.total {
+		return []affiliatecontract.PublicRebate{}, int64(m.total), nil
+	}
+	end := min(offset+size, m.total)
+	rows := make([]affiliatecontract.PublicRebate, 0, end-offset)
+	base := time.Date(2026, 1, 2, 15, 0, 0, 0, time.UTC)
+	for i := offset; i < end; i++ {
+		rows = append(rows, affiliatecontract.PublicRebate{
+			AffiliateProfileID: uint(1000 + i),
+			OrderID:            uint(2000 + i),
+			Amount:             money.FromDecimal(decimal.New(int64(100+i), -2)),
+			Currency:           "CNY",
+			ConfirmedAt:        base.Add(-time.Duration(i) * time.Minute),
+		})
+	}
+	return rows, int64(m.total), nil
+}
+
+func TestRebateBarMaxItemsCapAndPagination(t *testing.T) {
+	settings := settingsapp.NewService(memorysettings.New())
+	if _, err := settings.UpdateAffiliateSetting(settingsintegration.AffiliateSetting{Enabled: true, CommissionRate: 5}); err != nil {
+		t.Fatal(err)
+	}
+	store := &multiRebateTestStore{total: 19}
+	svc := affiliateapp.NewService(store, nil, nil, nil, nil, settings)
+
+	cfg, err := settings.GetRebateBarSetting()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Enabled = true
+	raw, _ := json.Marshal(cfg)
+	var payload map[string]any
+	_ = json.Unmarshal(raw, &payload)
+	if _, err := settings.UpdateRebateBarSetting(payload); err != nil {
+		t.Fatal(err)
+	}
+
+	// Default max_items = 10: page 1 returns 10 items, total=10, page 2 is empty.
+	bar, err := svc.GetPublicRebateBar("home", 1, 12)
+	if err != nil || len(bar.Items) != 10 || bar.Total != 10 {
+		t.Fatalf("expected 10 items and total 10, got len=%d total=%d err=%v", len(bar.Items), bar.Total, err)
+	}
+	page2, err := svc.GetPublicRebateBar("home", 2, 12)
+	if err != nil || len(page2.Items) != 0 {
+		t.Fatalf("expected empty page 2 beyond max_items=10, got len=%d err=%v", len(page2.Items), err)
+	}
+
+	// Increase max_items = 15: page 1 returns 12 items (total=15), page 2 returns remaining 3 items (total=15).
+	payload["max_items"] = 15
+	if _, err := settings.UpdateRebateBarSetting(payload); err != nil {
+		t.Fatal(err)
+	}
+	bar, err = svc.GetPublicRebateBar("home", 1, 12)
+	if err != nil || len(bar.Items) != 12 || bar.Total != 15 {
+		t.Fatalf("expected 12 items and total 15 on page 1, got len=%d total=%d err=%v", len(bar.Items), bar.Total, err)
+	}
+	page2, err = svc.GetPublicRebateBar("home", 2, 12)
+	if err != nil || len(page2.Items) != 3 || page2.Total != 15 {
+		t.Fatalf("expected 3 items and total 15 on page 2, got len=%d total=%d err=%v", len(page2.Items), page2.Total, err)
 	}
 }

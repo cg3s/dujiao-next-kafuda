@@ -38,17 +38,29 @@ func (s *Service) GetPublicRebateBar(route string, page, pageSize int) (RebateBa
 		return out, err
 	}
 	out.Settings = config
+	maxItems := config.MaxItems
+	if maxItems <= 0 {
+		maxItems = settingscontract.DefaultRebateBarMaxItems
+	}
 	if !config.ShowMore {
 		if page > 1 {
 			return out, nil
 		}
 		pageSize = min(pageSize, RebateBarPageSize)
 	}
+	offset := (page - 1) * pageSize
+	if offset >= maxItems {
+		return out, nil
+	}
 	rows, total, err := s.publicRebates(page, pageSize)
 	if err != nil {
 		return out, err
 	}
-	out.Total = total
+	remaining := maxItems - offset
+	if len(rows) > remaining {
+		rows = rows[:remaining]
+	}
+	out.Total = min(total, int64(maxItems))
 	if !config.ShowMore {
 		out.Total = int64(len(rows))
 	}

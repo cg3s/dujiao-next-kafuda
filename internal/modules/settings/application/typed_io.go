@@ -80,13 +80,14 @@ func (s *Service) UpdateRebateBarSetting(value jsonmap.JSON) (settingscontract.R
 	// 旧版后台未提交的扩展设置沿用原值，显式提交空路由表才清空。
 	_, hasSpotlight := value["spotlight"]
 	_, hasPages := value["pages"]
-	if (!hasSpotlight || !hasPages) && len(value) > 0 {
+	_, hasMaxItems := value["max_items"]
+	if (!hasSpotlight || !hasPages || !hasMaxItems) && len(value) > 0 {
 		old, err := s.GetByKey(constants.SettingKeyAffiliateRebateBar)
 		if err != nil {
 			return settingscontract.DefaultRebateBarSetting(), err
 		}
 		value = maps.Clone(value)
-		for _, key := range []string{"spotlight", "pages"} {
+		for _, key := range []string{"spotlight", "pages", "max_items"} {
 			if _, sent := value[key]; !sent && old[key] != nil {
 				value[key] = old[key]
 			}
