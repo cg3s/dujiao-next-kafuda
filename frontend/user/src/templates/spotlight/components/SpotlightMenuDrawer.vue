@@ -291,8 +291,12 @@ function logout() {
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  background: radial-gradient(circle at 50% 38%, #6889f2 22%, transparent 24%),
-    radial-gradient(ellipse 48% 40% at 50% 99%, #3c60d9 95%, transparent 100%), #d9e6ff;
+  background: radial-gradient(circle at 50% 38%, #1f9d74 22%, transparent 24%),
+    radial-gradient(ellipse 48% 40% at 50% 99%, #0c7c59 95%, transparent 100%), #e3f5ee;
+}
+.dark .sp-menu-avatar {
+  background: radial-gradient(circle at 50% 38%, #34d399 22%, transparent 24%),
+    radial-gradient(ellipse 48% 40% at 50% 99%, #10966b 95%, transparent 100%), #1b2f29;
 }
 .sp-menu-draw-hint { position: relative; }
 .sp-menu-draw-hint img {
@@ -314,8 +318,8 @@ function logout() {
   58% { transform: translateY(1px) rotate(8deg); }
 }
 .sp-menu {
-  --menu-link: #3456cb;
-  --menu-tint: #eef3ff;
+  --menu-link: #0c7c59;
+  --menu-tint: #edf8f3;
   width: min(322px, calc(100vw - 20px));
   max-height: min(var(--reka-popover-content-available-height), calc(100dvh - var(--sp-header-height) - 12px));
   border-radius: 20px !important;
@@ -325,7 +329,7 @@ function logout() {
   font-weight: 500;
   box-shadow: var(--sp-shadow-float), 0 3px 10px #172c5114;
 }
-.dark .sp-menu { --menu-link: #a9bcff; --menu-tint: #27314c; }
+.dark .sp-menu { --menu-link: #34d399; --menu-tint: #1b2c27; }
 .sp-menu-body { padding: 12px 12px 0; scrollbar-width: thin; }
 .sp-menu-account,
 .sp-menu-account-card {
@@ -488,7 +492,7 @@ function logout() {
 .sp-menu-footer svg:first-child { height: 16px; width: 16px; }
 .sp-menu-switch { width: 31px; height: 19px; padding: 2px; background: var(--sp-ink-3); border-radius: 12px; }
 .sp-menu-switch::before { content: ''; display: block; width: 15px; height: 15px; border-radius: 50%; background: white; box-shadow: var(--sp-shadow-pill); }
-[aria-checked=true] .sp-menu-switch { background: #5273ec; }
+[aria-checked=true] .sp-menu-switch { background: var(--sp-emerald); }
 [aria-checked=true] .sp-menu-switch::before { transform: translateX(12px); }
 .sp-menu-trigger:focus-visible, .sp-menu :focus-visible, .sp-menu-footer label:has(:focus-visible) {
   outline: 2px solid var(--sp-accent) !important;

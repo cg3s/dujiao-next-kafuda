@@ -224,7 +224,7 @@ const choiceGroups = computed(() => [
                 class="shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[10px] font-semibold"
                 :class="group.key === activePlanGroupKey
                   ? (group.key === 'credits' ? 'bg-indigo-600/15 text-indigo-700 dark:text-indigo-300' : 'bg-emerald-600/15 text-emerald-700 dark:text-emerald-300')
-                  : (group.key === 'credits' ? 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-300' : 'bg-secondary text-muted-foreground')"
+                  : 'bg-secondary text-muted-foreground'"
               >
                 {{ t('hostedRecharge.groupTierCount', { count: group.plans.length }) }}
               </span>

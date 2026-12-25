@@ -3607,7 +3607,7 @@
       "nextSpec": "Next plan",
       "stepPay": "Checkout",
       "stepAccount": "Submit info (no password)",
-      "stepActivate": "Instant setup"
+      "stepActivate": "Auto fulfillment"
     },
     "card": {
       "selectPlan": "Select plan",

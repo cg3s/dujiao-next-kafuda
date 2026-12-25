@@ -112,7 +112,7 @@
                   aria-describedby="sp-guest-purpose sp-guest-password-hint" class="h-11 rounded-[12px] text-base sm:text-sm"
                   :placeholder="t('checkout.guestPasswordPlaceholder')" />
                 <p id="sp-guest-password-hint" class="mt-1.5 text-xs leading-relaxed text-[var(--sp-ink-2)]">
-                  {{ t('spotlight.checkout.lookupHint', { orders: t('spotlight.nav.myOrders') }) }}
+                  {{ t('spotlight.checkout.lookupHint', { orders: t('spotlight.nav.guestOrders') }) }}
                 </p>
               </div>
               <div v-if="guestCaptchaEnabled">

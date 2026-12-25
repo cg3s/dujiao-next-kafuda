@@ -803,6 +803,18 @@ body:not(.vault-tokens):not(.atelier-tokens) [data-slot='button'].bg-primary {
   filter: invert(1);
 }
 
+/* 覆写浏览器自动填充默认淡蓝底，保持全站登录、注册、结算等表单深浅色一致 */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+input:-webkit-autofill:active {
+  -webkit-text-fill-color: var(--ui-text-primary);
+  -webkit-box-shadow: 0 0 0 1000px var(--ui-bg-elevated) inset;
+  box-shadow: 0 0 0 1000px var(--ui-bg-elevated) inset;
+  caret-color: var(--ui-text-primary);
+  transition: background-color 9999s ease-in-out 0s;
+}
+
 /* 移动端显示底部悬浮购买栏时隐藏第三方脚本客服挂件，避免遮挡下单按钮 */
 @media (max-width: 1023px) {
   body:has(.mobile-buy-bar-active) :is(

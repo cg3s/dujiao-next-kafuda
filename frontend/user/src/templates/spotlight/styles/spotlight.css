@@ -32,10 +32,10 @@ body.spotlight-tokens {
   --sp-cta-disabled-bg: #e9ecf1;
   --sp-cta-disabled-ink: #9aa2af;
 
-  --sp-accent: #386de8;
-  --sp-accent-hover: #2959cc;
-  --sp-accent-soft: rgba(56, 109, 232, 0.09);
-  --sp-accent-ring: rgba(56, 109, 232, 0.28);
+  --sp-accent: #10966b;
+  --sp-accent-hover: #0b7a56;
+  --sp-accent-soft: rgba(16, 150, 107, 0.09);
+  --sp-accent-ring: rgba(16, 150, 107, 0.28);
 
   --sp-emerald: #10966b;
   --sp-emerald-soft: rgba(16, 150, 107, 0.1);
@@ -122,10 +122,10 @@ body.spotlight-tokens {
   --sp-cta-disabled-bg: #222631;
   --sp-cta-disabled-ink: #666d7c;
 
-  --sp-accent: #6c9bff;
-  --sp-accent-hover: #89b0ff;
-  --sp-accent-soft: rgba(108, 155, 255, 0.15);
-  --sp-accent-ring: rgba(108, 155, 255, 0.34);
+  --sp-accent: #34d399;
+  --sp-accent-hover: #4ade80;
+  --sp-accent-soft: rgba(52, 211, 153, 0.14);
+  --sp-accent-ring: rgba(52, 211, 153, 0.34);
 
   --sp-emerald: #34d399;
   --sp-emerald-soft: rgba(52, 211, 153, 0.14);

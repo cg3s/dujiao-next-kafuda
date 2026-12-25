@@ -6,15 +6,15 @@
   >
     <template v-for="(step, idx) in steps" :key="step.key">
       <li
-        class="flex items-center gap-2"
+        class="flex items-center"
         :class="idx === 0 ? '' : 'flex-1'"
         :aria-current="step.status === 'current' ? 'step' : undefined"
       >
         <div
           v-if="idx > 0"
           aria-hidden="true"
-          class="flex-1 h-0.5 rounded-full transition-colors"
-          :class="step.status === 'upcoming' ? 'bg-muted' : plain ? 'bg-foreground' : 'bg-primary'"
+          class="mx-2.5 h-[1.5px] min-w-4 flex-1 rounded-full transition-colors"
+          :class="step.status === 'upcoming' ? 'bg-foreground/15' : plain ? 'bg-foreground/75' : 'bg-primary'"
         ></div>
         <div class="flex items-center gap-2 shrink-0">
           <span

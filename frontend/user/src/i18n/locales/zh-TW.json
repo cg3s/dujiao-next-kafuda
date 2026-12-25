@@ -3607,7 +3607,7 @@
       "nextSpec": "下一個規格",
       "stepPay": "下單付款",
       "stepAccount": "提交資料(免密碼)",
-      "stepActivate": "秒級開通"
+      "stepActivate": "自動履約交付"
     },
     "card": {
       "selectPlan": "選擇方案",

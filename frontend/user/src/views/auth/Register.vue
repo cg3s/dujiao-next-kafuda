@@ -1,12 +1,6 @@
 <template>
-  <div class="relative flex min-h-screen items-center justify-center bg-background text-foreground px-4 py-16 sm:px-6">
-    <div class="relative z-10 w-full max-w-lg">
-      <div class="mb-4">
-        <router-link to="/" class="theme-pill-link pl-2.5 pr-3.5">
-          <ChevronLeft class="h-3.5 w-3.5" aria-hidden="true" />{{ t('auth.login.backHome') }}
-        </router-link>
-      </div>
-
+  <div class="relative flex flex-1 items-center justify-center bg-background text-foreground px-4 py-8 sm:px-6 sm:py-10">
+    <div class="relative z-10 w-full max-w-[472px]">
       <div class="theme-float rounded-[22px] bg-card p-6 sm:rounded-[28px] sm:p-9">
         <div v-if="!registrationEnabled" class="py-8 text-center">
           <p class="text-sm text-muted-foreground">{{ t('auth.register.registrationDisabled') }}</p>
@@ -16,10 +10,14 @@
         </div>
 
         <template v-else>
-        <div class="mb-7">
-          <p class="text-[13px] font-semibold text-muted-foreground">{{ brandSiteName }}</p>
-          <h1 class="mt-2 text-[28px] font-bold leading-tight tracking-tight">{{ t('auth.register.title') }}</h1>
-          <p class="mt-2 text-sm text-muted-foreground">{{ t('auth.register.subtitle') }}</p>
+        <div class="mb-6">
+          <div class="inline-flex items-center gap-2">
+            <SiteBrand :name="brandSiteName" image-class="h-7 min-w-0 max-w-[144px] object-contain object-left">
+              <span class="text-sm font-bold tracking-tight text-foreground">{{ brandSiteName }}</span>
+            </SiteBrand>
+          </div>
+          <h1 class="mt-3 text-[28px] font-bold leading-tight tracking-tight">{{ t('auth.register.title') }}</h1>
+          <p class="mt-1.5 text-sm text-muted-foreground">{{ t('auth.register.subtitle') }}</p>
         </div>
 
         <form class="space-y-6" @submit.prevent="handleRegister">
@@ -211,9 +209,10 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
+import SiteBrand from '../../components/SiteBrand.vue'
 import ImageCaptcha from '../../components/captcha/ImageCaptcha.vue'
 import TurnstileCaptcha from '../../components/captcha/TurnstileCaptcha.vue'
-import { ChevronLeft, Mail, Lock, ShieldCheck, Eye, EyeOff, UserPlus, Ticket } from 'lucide-vue-next'
+import { Mail, Lock, ShieldCheck, Eye, EyeOff, UserPlus, Ticket } from 'lucide-vue-next'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'

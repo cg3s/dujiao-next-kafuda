@@ -1,12 +1,6 @@
 <template>
-  <div class="relative flex min-h-dvh items-center justify-center bg-background text-foreground px-4 py-8 sm:px-6 sm:py-10">
+  <div class="relative flex flex-1 items-center justify-center bg-background text-foreground px-4 py-8 sm:px-6 sm:py-10">
     <div class="relative z-10 w-full max-w-[472px]">
-      <div class="mb-4">
-        <router-link to="/" class="theme-pill-link pl-2.5 pr-3.5">
-          <ChevronLeft class="h-3.5 w-3.5" aria-hidden="true" />{{ t('auth.login.backHome') }}
-        </router-link>
-      </div>
-
       <div class="theme-float rounded-[22px] bg-card p-6 sm:rounded-[28px] sm:p-9">
         <div class="mb-6">
           <div class="inline-flex items-center gap-2">
@@ -278,7 +272,7 @@ import FormField from '../../components/FormField.vue'
 import GoogleIdentityButton from '../../components/auth/GoogleIdentityButton.vue'
 import InviteCodeDialog from '../../components/InviteCodeDialog.vue'
 import { useI18n } from 'vue-i18n'
-import { ChevronLeft, Mail, Lock, ShieldCheck, Eye, EyeOff, LogIn } from 'lucide-vue-next'
+import { Mail, Lock, ShieldCheck, Eye, EyeOff, LogIn } from 'lucide-vue-next'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -319,17 +313,5 @@ void telegramWidgetRef
   font-size: 13px;
   letter-spacing: 0;
   text-transform: none;
-}
-
-/* 覆写浏览器自动填充的默认淡蓝底，保持与深浅色输入框一致 */
-:deep(input:-webkit-autofill),
-:deep(input:-webkit-autofill:hover),
-:deep(input:-webkit-autofill:focus),
-:deep(input:-webkit-autofill:active) {
-  -webkit-text-fill-color: var(--ui-text-primary);
-  -webkit-box-shadow: 0 0 0 1000px var(--ui-bg-elevated) inset;
-  box-shadow: 0 0 0 1000px var(--ui-bg-elevated) inset;
-  caret-color: var(--ui-text-primary);
-  transition: background-color 9999s ease-in-out 0s;
 }
 </style>
