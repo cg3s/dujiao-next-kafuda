@@ -450,3 +450,14 @@ test('normalizeSpotlightStageFooterConfig defaults to 3s flip_up and clamps inva
   })
   assert.equal(normalizeSpotlightStageFooterConfig({ mode: 'stacked', interval_seconds: 0 }).mode, 'stacked')
 })
+
+test('mobile sticky buy bars mark .mobile-buy-bar-active and hide script chat widgets below lg breakpoint', () => {
+  const spotlightBar = readFileSync(new URL('../src/templates/spotlight/components/SpotlightMobileBuyBar.vue', import.meta.url), 'utf8')
+  const classicBar = readFileSync(new URL('../src/components/product/ProductMobileBar.vue', import.meta.url), 'utf8')
+  const vaultBar = readFileSync(new URL('../src/templates/vault/components/VaultProductMobileBar.vue', import.meta.url), 'utf8')
+  const globalCss = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8')
+  assert.match(spotlightBar, /mobile-buy-bar-active/)
+  assert.match(classicBar, /mobile-buy-bar-active/)
+  assert.match(vaultBar, /mobile-buy-bar-active/)
+  assert.match(globalCss, /@media \(max-width: 1023px\)[\s\S]*body:has\(\.mobile-buy-bar-active\)[\s\S]*#tidio-chat[\s\S]*display: none !important;/)
+})

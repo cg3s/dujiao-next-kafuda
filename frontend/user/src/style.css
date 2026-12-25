@@ -802,3 +802,34 @@ body:not(.vault-tokens):not(.atelier-tokens) [data-slot='button'].bg-primary {
 :root:not(.dark) img.is-mono-light {
   filter: invert(1);
 }
+
+/* 移动端显示底部悬浮购买栏时隐藏第三方脚本客服挂件，避免遮挡下单按钮 */
+@media (max-width: 1023px) {
+  body:has(.mobile-buy-bar-active) :is(
+    #tidio-chat,
+    #tidio-chat-iframe,
+    #tidio,
+    .crisp-client,
+    #crisp-chatbox,
+    .woot-widget-bubble,
+    .woot--bubble-holder,
+    .woot-widget-holder,
+    #chat-widget-container,
+    #intercom-container,
+    .intercom-lightweight-app,
+    .tawk-min-container,
+    #tawk-bubble-container,
+    #ss-chat-p,
+    #MEIQIA-BTN-HOLDER,
+    #hubspot-messages-iframe-container,
+    #drift-frame-controller,
+    #fc_frame,
+    #launcher,
+    iframe[title*="Tidio" i],
+    iframe[title*="chat widget" i]
+  ) {
+    display: none !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
+  }
+}

@@ -9,7 +9,7 @@
   >
     <div
       v-if="visible"
-      class="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 pl-4 pr-16 py-3 sm:pr-4 pb-[calc(env(safe-area-inset-bottom,0px)+12px)] shadow-[var(--sp-shadow-float)] backdrop-blur-md lg:hidden"
+      class="mobile-buy-bar-active fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 px-4 py-3 pb-[calc(env(safe-area-inset-bottom,0px)+12px)] shadow-[var(--sp-shadow-float)] backdrop-blur-md lg:hidden"
     >
       <div class="mx-auto flex max-w-lg items-center justify-between gap-3">
         <div class="min-w-0">
