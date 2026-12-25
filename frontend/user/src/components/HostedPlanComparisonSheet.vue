@@ -22,7 +22,9 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const titleId = useId()
 const diffOnly = ref(true)
+const draftPlan = ref('')
 const selectedRightPlan = ref('')
+const proPulseTick = ref(0)
 
 const leftTier = computed(() => props.model.leftTier)
 const rightTiers = computed(() => props.model.rightTiers)
@@ -35,35 +37,47 @@ const resolveDefaultRightPlan = () => {
 }
 
 watch(
-  [() => props.open, () => props.activePlan, rightTiers],
-  ([isOpen]) => {
+  () => props.open,
+  (isOpen) => {
     if (!isOpen) return
-    const matchedActive = rightTiers.value.find(tier => tier.planValue === props.activePlan)
+    draftPlan.value = props.activePlan || leftTier.value?.planValue || rightTiers.value[0]?.planValue || ''
+    const matchedActive = rightTiers.value.find(tier => tier.planValue === draftPlan.value)
     if (matchedActive) {
       selectedRightPlan.value = matchedActive.planValue
     } else if (!rightTiers.value.some(tier => tier.planValue === selectedRightPlan.value)) {
       selectedRightPlan.value = resolveDefaultRightPlan()
     }
+    proPulseTick.value = 0
   },
   { immediate: true },
+)
+
+watch(
+  rightTiers,
+  (tiers) => {
+    if (!tiers.some(tier => tier.planValue === selectedRightPlan.value)) {
+      selectedRightPlan.value = resolveDefaultRightPlan()
+    }
+  },
 )
 
 const activeRightTier = computed<PlanComparisonTierEntry | null>(() =>
   rightTiers.value.find(tier => tier.planValue === selectedRightPlan.value) ?? rightTiers.value[0] ?? null,
 )
 
-const isLeftActive = computed(() => Boolean(leftTier.value && leftTier.value.planValue === props.activePlan))
-const isRightActive = computed(() => Boolean(activeRightTier.value && rightTiers.value.some(tier => tier.planValue === props.activePlan)))
+const effectivePlan = computed(() => draftPlan.value || props.activePlan)
+const isLeftActive = computed(() => Boolean(leftTier.value && leftTier.value.planValue === effectivePlan.value))
+const isRightActive = computed(() => Boolean(activeRightTier.value && rightTiers.value.some(tier => tier.planValue === effectivePlan.value)))
+const hasDraftChange = computed(() => Boolean(effectivePlan.value && effectivePlan.value !== props.activePlan))
 
 const visibleRows = computed(() =>
   diffOnly.value ? CHATGPT_PLAN_COMPARE_ROWS.filter(row => row.isDiff) : CHATGPT_PLAN_COMPARE_ROWS,
 )
 
 const activeSummaryEntry = computed<PlanComparisonTierEntry | null>(() => {
-  if (props.model.activeTier) return props.model.activeTier
   if (isLeftActive.value) return leftTier.value
   if (isRightActive.value) return activeRightTier.value
-  return leftTier.value ?? activeRightTier.value
+  return props.model.activeTier ?? leftTier.value ?? activeRightTier.value
 })
 
 const headerTitle = computed(() => {
@@ -74,14 +88,25 @@ const headerTitle = computed(() => {
 
 function handleSelectLeft() {
   if (!leftTier.value) return
-  emit('selectPlan', leftTier.value.planValue)
+  draftPlan.value = leftTier.value.planValue
 }
 
 function handleSelectRight(planValue?: string) {
   const target = planValue ?? activeRightTier.value?.planValue
   if (!target) return
+  const changedRightTier = Boolean(planValue && planValue !== selectedRightPlan.value)
   selectedRightPlan.value = target
-  emit('selectPlan', target)
+  draftPlan.value = target
+  if (changedRightTier) {
+    proPulseTick.value += 1
+  }
+}
+
+function handleConfirm() {
+  if (effectivePlan.value && effectivePlan.value !== props.activePlan) {
+    emit('selectPlan', effectivePlan.value)
+  }
+  emit('close')
 }
 
 const onKeydown = (event: KeyboardEvent) => {
@@ -217,7 +242,7 @@ onUnmounted(() => {
                       v-if="isLeftActive"
                       class="shrink-0 rounded-full bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold text-white"
                     >
-                      {{ t('hostedRecharge.planCompare.selectedBadge') }}
+                      {{ hasDraftChange ? t('hostedRecharge.planCompare.previewingBadge') : t('hostedRecharge.planCompare.selectedBadge') }}
                     </span>
                     <span
                       v-else-if="leftTier.tierKey === 'plus'"
@@ -257,7 +282,7 @@ onUnmounted(() => {
                       v-if="isRightActive"
                       class="shrink-0 rounded-full bg-emerald-500 px-1.5 py-0.5 text-[10px] font-bold text-slate-950"
                     >
-                      {{ t('hostedRecharge.planCompare.selectedBadge') }}
+                      {{ hasDraftChange ? t('hostedRecharge.planCompare.previewingBadge') : t('hostedRecharge.planCompare.selectedBadge') }}
                     </span>
                   </div>
 
@@ -311,13 +336,23 @@ onUnmounted(() => {
                     {{ t(`hostedRecharge.planCompare.specs.${leftTier.tierKey}.${row.key}`) }}
                   </div>
                   <div
+                    :key="`${row.key}-${row.proDynamic ? proPulseTick : 0}`"
                     class="h-full border-l border-border/70 p-2.5 sm:px-3.5 sm:py-3"
                     :class="[
                       isRightActive ? 'bg-emerald-500/[0.08] font-semibold text-foreground' : 'text-foreground/85',
                       row.highlight ? 'font-bold text-emerald-700 dark:text-emerald-300' : '',
+                      row.proDynamic && proPulseTick > 0 ? 'hosted-compare-cell-pulse' : '',
                     ]"
                   >
-                    {{ t(`hostedRecharge.planCompare.specs.${activeRightTier.tierKey}.${row.key}`) }}
+                    <div class="flex flex-wrap items-center justify-between gap-1">
+                      <span>{{ t(`hostedRecharge.planCompare.specs.${activeRightTier.tierKey}.${row.key}`) }}</span>
+                      <span
+                        v-if="row.key === 'quota' && activeRightTier.isPro && rightTiers.length > 1"
+                        class="shrink-0 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300"
+                      >
+                        {{ t(`hostedRecharge.planCompare.proDeltaTags.${activeRightTier.tierKey}`) }}
+                      </span>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -339,21 +374,58 @@ onUnmounted(() => {
           <!-- Sticky Bottom Confirmation Bar -->
           <div class="flex items-center justify-between gap-3 border-t border-border bg-secondary/40 px-4 py-3.5 pb-[calc(env(safe-area-inset-bottom,0px)+18px)] sm:px-6 sm:pb-3.5">
             <div class="min-w-0">
-              <div class="text-[11px] text-muted-foreground">{{ t('hostedRecharge.planCompare.currentSelected') }}</div>
+              <div class="text-[11px] text-muted-foreground">
+                {{ hasDraftChange ? t('hostedRecharge.planCompare.pendingSelected') : t('hostedRecharge.planCompare.currentSelected') }}
+              </div>
               <div class="truncate text-sm font-extrabold text-foreground tabular-nums">
-                {{ activeSummaryEntry?.label }}<template v-if="activeSummaryEntry?.priceText"> · {{ activeSummaryEntry.priceText }}</template>
+                {{ activeSummaryEntry?.label }}<template v-if="activeSummaryEntry?.priceText"> · {{ activeSummaryEntry.priceText }}<span class="ml-0.5 font-sans text-[10px] font-normal text-muted-foreground">{{ t('hostedRecharge.planCompare.fromSuffix') }}</span></template>
               </div>
             </div>
-            <button
-              type="button"
-              class="shrink-0 rounded-xl bg-foreground px-5 py-2.5 text-xs font-semibold text-background transition-opacity hover:opacity-90 sm:text-sm"
-              @click="emit('close')"
-            >
-              {{ t('hostedRecharge.planCompare.confirmBtn') }}
-            </button>
+            <div class="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                class="rounded-xl border border-border bg-card px-3.5 py-2.5 text-xs font-semibold text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground sm:text-sm"
+                @click="emit('close')"
+              >
+                {{ t('common.cancel') }}
+              </button>
+              <button
+                type="button"
+                data-compare-confirm
+                class="rounded-xl bg-foreground px-4 py-2.5 text-xs font-semibold text-background transition-opacity hover:opacity-90 sm:px-5 sm:text-sm"
+                @click="handleConfirm"
+              >
+                {{
+                  hasDraftChange
+                    ? t('hostedRecharge.planCompare.applyPlanBtn', { label: activeSummaryEntry?.label ?? '' })
+                    : t('hostedRecharge.planCompare.keepPlanBtn', { label: activeSummaryEntry?.label ?? '' })
+                }}
+              </button>
+            </div>
           </div>
         </section>
       </div>
     </Transition>
   </Teleport>
 </template>
+
+<style scoped>
+@keyframes hosted-compare-pulse {
+  0% {
+    background-color: rgba(16, 150, 107, 0.24);
+  }
+  100% {
+    background-color: rgba(16, 150, 107, 0.08);
+  }
+}
+
+.hosted-compare-cell-pulse {
+  animation: hosted-compare-pulse 640ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hosted-compare-cell-pulse {
+    animation: none;
+  }
+}
+</style>

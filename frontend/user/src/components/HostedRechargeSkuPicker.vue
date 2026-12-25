@@ -391,11 +391,11 @@ const activeTierChips = computed(() => {
           </button>
         </div>
 
-        <div class="flex flex-wrap gap-1.5">
+        <div class="flex flex-wrap gap-1 sm:gap-1.5">
           <span
             v-for="chipKey in activeTierChips"
             :key="chipKey"
-            class="inline-flex items-center gap-1 rounded-md border border-emerald-500/20 bg-card/95 px-2 py-0.5 text-[11px] font-medium text-foreground/85"
+            class="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-emerald-500/20 bg-card/95 px-1.5 py-0.5 text-[11px] font-medium text-foreground/85"
           >
             <Check class="size-3 shrink-0 text-emerald-600 dark:text-emerald-400" :stroke-width="2.6" aria-hidden="true" />
             <span>{{ t(`hostedRecharge.planCompare.chips.${chipKey}`) }}</span>
@@ -463,12 +463,17 @@ const activeTierChips = computed(() => {
       <slot name="before-bottom-actions" />
       <button
         type="button"
-        class="group flex w-full items-center justify-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-700 transition-colors hover:border-emerald-500 hover:bg-emerald-500/15 dark:text-emerald-300"
+        class="group flex w-full items-center justify-between gap-2 rounded-xl border border-dashed border-border bg-secondary/45 px-3 py-2 text-left text-xs font-medium text-muted-foreground transition-colors hover:border-emerald-500/50 hover:bg-emerald-500/8 hover:text-emerald-700 dark:hover:text-emerald-300"
         @click="selfCheckOpen = true"
       >
-        <Compass class="size-3.5 shrink-0" aria-hidden="true" />
-        <span>{{ t('hostedRecharge.selfCheck.trigger') }}</span>
-        <ArrowRight class="size-3 shrink-0 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+        <span class="flex min-w-0 items-center gap-1.5">
+          <Compass class="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+          <span class="truncate">{{ t('hostedRecharge.selfCheck.triggerHint') }}</span>
+        </span>
+        <span class="inline-flex shrink-0 items-center gap-0.5 font-semibold text-emerald-700 dark:text-emerald-300">
+          <span>{{ t('hostedRecharge.selfCheck.triggerAction') }}</span>
+          <ArrowRight class="size-3 shrink-0 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+        </span>
       </button>
     </div>
 

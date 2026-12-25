@@ -1206,6 +1206,8 @@
     "planTitle": "Choose a plan",
     "selfCheck": {
       "trigger": "How to choose plan & region",
+      "triggerHint": "Unsure about upgrades or region lock? 10s quick check",
+      "triggerAction": "Check now",
       "title": "How to choose plan & region",
       "back": "Back",
       "close": "Close",
@@ -1310,20 +1312,29 @@
     "planCompare": {
       "compareTrigger": "Compare",
       "sheetTitle": "{left} vs {right} Plan Comparison",
-      "sheetSubtitle": "Tap a column header to switch plan · 100% official benefits",
+      "sheetSubtitle": "Tap a column header to preview plans · confirm below to apply",
       "diffOnlyOn": "Differences only",
       "diffOnlyOff": "All features",
       "colFeature": "Feature",
       "selectedBadge": "Selected",
+      "previewingBadge": "Previewing",
       "recommendedBadge": "Popular",
       "fromSuffix": "+",
       "officialPrice": "Official {price}/mo",
       "freeNoteLabel": "vs Free: ",
       "freeNoteText": "Both Plus and Pro are ad-free with advanced reasoning models, Dots assistant, and Codex automation.",
       "regionNoteLabel": "Regions: ",
-      "regionNoteText": "All billing regions offer identical official features with no geo-lock — pick the lowest price.",
+      "regionNoteText": "All billing regions include identical official benefits; pick the lowest price for new or unlocked accounts, or match your current billing region for upgrades.",
       "currentSelected": "Selected plan",
+      "pendingSelected": "Plan to apply",
       "confirmBtn": "Confirm & continue",
+      "applyPlanBtn": "Use {label} (pick region)",
+      "keepPlanBtn": "Keep {label}",
+      "proDeltaTags": {
+        "pro100": "Starter Pro",
+        "pro200": "4× vs Pro 100",
+        "pro500": "Max tier"
+      },
       "shortNotes": {
         "go": "Higher daily limits · light everyday upgrade",
         "plus": "Best value for everyday work & productivity",
@@ -1340,7 +1351,7 @@
         "advancedModel": "Advanced models",
         "dotsAssistant": "Dots assistant",
         "codexAuto": "Codex coding",
-        "storage20g": "20 GB storage",
+        "storage20g": "20GB storage",
         "noAds": "Ad-free",
         "proModel": "Pro models",
         "fastResponse": "Ultra-fast speed",
@@ -1349,7 +1360,7 @@
         "quota5x": "5× weekly usage",
         "quota20x": "20× weekly usage",
         "quotaMax": "Max weekly usage",
-        "storage100g": "100 GB storage",
+        "storage100g": "100GB storage",
         "earlyAccess": "Early access"
       },
       "rows": {

@@ -29,16 +29,17 @@ export interface PlanComparisonRowSpec {
   key: 'model' | 'quota' | 'speed' | 'dots' | 'storage' | 'early' | 'codex' | 'ads'
   isDiff: boolean
   highlight?: boolean
+  proDynamic?: boolean
 }
 
 export const CHATGPT_PLAN_COMPARE_ROWS: readonly PlanComparisonRowSpec[] = [
   { key: 'model', isDiff: true },
-  { key: 'quota', isDiff: true, highlight: true },
-  { key: 'speed', isDiff: true },
-  { key: 'dots', isDiff: true },
+  { key: 'quota', isDiff: true, highlight: true, proDynamic: true },
+  { key: 'speed', isDiff: true, proDynamic: true },
+  { key: 'dots', isDiff: true, proDynamic: true },
   { key: 'storage', isDiff: true },
-  { key: 'early', isDiff: true },
-  { key: 'codex', isDiff: false },
+  { key: 'early', isDiff: true, proDynamic: true },
+  { key: 'codex', isDiff: false, proDynamic: true },
   { key: 'ads', isDiff: false },
 ] as const
 

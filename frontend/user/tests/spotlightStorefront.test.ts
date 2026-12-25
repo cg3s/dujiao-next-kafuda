@@ -415,7 +415,7 @@ test('Spotlight places promotion before the bottom plan guide, with one fallback
   assert.match(card, /<template #before-bottom-actions>[\s\S]*?<SpotlightPromotionCard v-if="promotion"[\s\S]*?<\/template>/)
   assert.match(card, /<SpotlightPromotionCard v-if="promotion && !hasBottomSelfCheck"/)
   const slot = picker.indexOf('<slot name="before-bottom-actions"')
-  const guide = picker.indexOf("t('hostedRecharge.selfCheck.trigger')", slot)
+  const guide = picker.indexOf("t('hostedRecharge.selfCheck.triggerHint')", slot)
   assert.ok(slot >= 0 && guide > slot)
   assert.equal((card.match(/<SpotlightPromotionCard /g) || []).length, 2)
 })

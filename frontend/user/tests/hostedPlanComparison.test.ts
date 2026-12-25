@@ -75,6 +75,15 @@ test('all 3 locales define complete hostedRecharge.planCompare copy for every ti
     assert.ok(pc?.compareTrigger, `${locale} missing compareTrigger`)
     assert.ok(pc?.sheetTitle, `${locale} missing sheetTitle`)
     assert.ok(pc?.confirmBtn, `${locale} missing confirmBtn`)
+    assert.ok(pc?.applyPlanBtn, `${locale} missing applyPlanBtn`)
+    assert.ok(pc?.keepPlanBtn, `${locale} missing keepPlanBtn`)
+    assert.ok(pc?.previewingBadge, `${locale} missing previewingBadge`)
+    assert.ok(pc?.pendingSelected, `${locale} missing pendingSelected`)
+    assert.ok(json.hostedRecharge?.selfCheck?.triggerHint, `${locale} missing selfCheck.triggerHint`)
+    assert.ok(json.hostedRecharge?.selfCheck?.triggerAction, `${locale} missing selfCheck.triggerAction`)
+    for (const proKey of ['pro100', 'pro200', 'pro500'] as const) {
+      assert.ok(pc.proDeltaTags?.[proKey], `${locale} missing proDeltaTags.${proKey}`)
+    }
 
     for (const tier of tiers) {
       assert.ok(pc.shortNotes?.[tier], `${locale} missing shortNotes.${tier}`)
@@ -89,7 +98,7 @@ test('all 3 locales define complete hostedRecharge.planCompare copy for every ti
   }
 })
 
-test('mobile compressed card keeps compact face free of price and hides support widgets when compare sheet opens', () => {
+test('mobile compressed card keeps compact face free of price and hides support widgets when compare or self-check sheet opens', () => {
   const stageSource = readFileSync(new URL('../src/templates/spotlight/components/SpotlightStage.vue', import.meta.url), 'utf8')
   const compactStart = stageSource.indexOf('sp-pass-face-compact')
   const compactEnd = stageSource.indexOf('</Transition>', compactStart)
@@ -99,4 +108,10 @@ test('mobile compressed card keeps compact face free of price and hides support 
 
   const styleCss = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8')
   assert.match(styleCss, /\.hosted-compare-panel/)
+  assert.match(styleCss, /\.self-check-panel/)
+
+  const compareSheet = readFileSync(new URL('../src/components/HostedPlanComparisonSheet.vue', import.meta.url), 'utf8')
+  assert.match(compareSheet, /draftPlan/)
+  assert.match(compareSheet, /handleConfirm/)
+  assert.match(compareSheet, /hosted-compare-cell-pulse/)
 })

@@ -360,6 +360,39 @@ function handleTicketOpen(no: string) {
   ticketDialogOpen.value = false
   void router.push({ path: '/me/tickets', query: { ticket_no: no } })
 }
+
+let hidTawkWidget = false
+const syncThirdPartyChatVisibility = (hide: boolean) => {
+  if (typeof window === 'undefined') return
+  const win = window as Window & {
+    Tawk_API?: { hideWidget?: () => void; showWidget?: () => void }
+  }
+  try {
+    if (hide) {
+      if (typeof win.Tawk_API?.hideWidget === 'function') {
+        win.Tawk_API.hideWidget()
+        hidTawkWidget = true
+      }
+    } else if (hidTawkWidget) {
+      win.Tawk_API?.showWidget?.()
+      hidTawkWidget = false
+    }
+  } catch {
+    // Ignore third-party widget runtime errors
+  }
+}
+
+watch(
+  () => props.open,
+  (isOpen) => {
+    syncThirdPartyChatVisibility(isOpen)
+  },
+  { immediate: true },
+)
+
+onScopeDispose(() => {
+  syncThirdPartyChatVisibility(false)
+})
 </script>
 
 <template>

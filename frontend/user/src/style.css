@@ -815,11 +815,13 @@ input:-webkit-autofill:active {
   transition: background-color 9999s ease-in-out 0s;
 }
 
-/* 商品说明抽屉/弹窗或套餐对比抽屉打开时，全端隐藏第三方在线客服挂件，避免遮挡抽屉底部操作按钮 */
+/* 商品说明抽屉/弹窗、套餐对比抽屉或选规格自检弹窗打开时，全端隐藏第三方在线客服挂件，避免遮挡底部操作按钮 */
 body:has(.sp-detail-panel) > div.widget-visible,
 body:has(.sp-detail-panel) > div:has(> iframe[title*="chat widget" i]),
 body:has(.hosted-compare-panel) > div.widget-visible,
 body:has(.hosted-compare-panel) > div:has(> iframe[title*="chat widget" i]),
+body:has(.self-check-panel) > div.widget-visible,
+body:has(.self-check-panel) > div:has(> iframe[title*="chat widget" i]),
 body:has(.sp-detail-panel) :is(
   #tidio-chat,
   #tidio-chat-iframe,
@@ -849,6 +851,34 @@ body:has(.sp-detail-panel) :is(
   iframe[title*="LiveChat" i]
 ),
 body:has(.hosted-compare-panel) :is(
+  #tidio-chat,
+  #tidio-chat-iframe,
+  #tidio,
+  .crisp-client,
+  #crisp-chatbox,
+  .woot-widget-bubble,
+  .woot--bubble-holder,
+  .woot-widget-holder,
+  #chat-widget-container,
+  #intercom-container,
+  .intercom-lightweight-app,
+  .tawk-min-container,
+  #tawk-bubble-container,
+  #ss-chat-p,
+  #MEIQIA-BTN-HOLDER,
+  #hubspot-messages-iframe-container,
+  #drift-frame-controller,
+  #fc_frame,
+  #launcher,
+  #chatra,
+  .aurora-floating-support,
+  iframe[title*="Tidio" i],
+  iframe[title*="chat widget" i],
+  iframe[title*="Crisp" i],
+  iframe[title*="Chatwoot" i],
+  iframe[title*="LiveChat" i]
+),
+body:has(.self-check-panel) :is(
   #tidio-chat,
   #tidio-chat-iframe,
   #tidio,
