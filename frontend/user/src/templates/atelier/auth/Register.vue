@@ -22,7 +22,6 @@
             </span>
             <h1 class="mt-2.5 text-[26px] font-bold leading-tight tracking-[-0.025em]">{{ t('auth.register.title') }}</h1>
             <p class="mt-1.5 text-sm text-muted-foreground">{{ t('auth.register.subtitle') }}</p>
-            <PointsSignupNotice v-if="emailVerificationEnabled" />
           </div>
 
           <form class="space-y-5" @submit.prevent="handleRegister">
@@ -194,7 +193,6 @@
 </template>
 
 <script setup lang="ts">
-import PointsSignupNotice from '@/components/PointsSignupNotice.vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronLeft, Eye, EyeOff, Lock, Mail, ShieldCheck, Ticket, UserPlus } from 'lucide-vue-next'
 import ImageCaptcha from '../../../components/captcha/ImageCaptcha.vue'

@@ -20,7 +20,6 @@
           <p class="text-[13px] font-semibold text-muted-foreground">{{ brandSiteName }}</p>
           <h1 class="mt-2 text-[28px] font-bold leading-tight tracking-tight">{{ t('auth.register.title') }}</h1>
           <p class="mt-2 text-sm text-muted-foreground">{{ t('auth.register.subtitle') }}</p>
-          <PointsSignupNotice v-if="emailVerificationEnabled" />
         </div>
 
         <form class="space-y-6" @submit.prevent="handleRegister">
@@ -211,7 +210,6 @@
 </template>
 
 <script setup lang="ts">
-import PointsSignupNotice from '@/components/PointsSignupNotice.vue'
 import { useI18n } from 'vue-i18n'
 import ImageCaptcha from '../../components/captcha/ImageCaptcha.vue'
 import TurnstileCaptcha from '../../components/captcha/TurnstileCaptcha.vue'
