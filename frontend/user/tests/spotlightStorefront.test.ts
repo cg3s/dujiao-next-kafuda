@@ -14,6 +14,7 @@ import {
   filterVisibleSpotlightCategories,
   formatSpotlightCardPrice,
   hasExpandableSpotlightNotes,
+  normalizeSpotlightStageFooterConfig,
   orderSpotlightProducts,
   parseSpotlightPanelParam,
   matchSpotlightTutorial,
@@ -416,4 +417,36 @@ test('Spotlight places promotion before the bottom plan guide, with one fallback
   const guide = picker.indexOf("t('hostedRecharge.selfCheck.trigger')", slot)
   assert.ok(slot >= 0 && guide > slot)
   assert.equal((card.match(/<SpotlightPromotionCard /g) || []).length, 2)
+})
+
+test('normalizeSpotlightStageFooterConfig defaults to 3s flip_up and clamps invalid values', () => {
+  assert.deepEqual(normalizeSpotlightStageFooterConfig(undefined), {
+    mode: 'flip',
+    intervalMs: 3000,
+    flipEffect: 'flip_up',
+    slideEffect: 'slide_up',
+  })
+  assert.deepEqual(normalizeSpotlightStageFooterConfig({
+    mode: 'slide',
+    interval_seconds: 5,
+    flip_effect: 'flip_card',
+    slide_effect: 'slide_fade',
+  }), {
+    mode: 'slide',
+    intervalMs: 5000,
+    flipEffect: 'flip_card',
+    slideEffect: 'slide_fade',
+  })
+  assert.deepEqual(normalizeSpotlightStageFooterConfig({
+    mode: 'invalid',
+    interval_seconds: 99,
+    flip_effect: 'unknown',
+    slide_effect: 'unknown',
+  }), {
+    mode: 'flip',
+    intervalMs: 30000,
+    flipEffect: 'flip_up',
+    slideEffect: 'slide_up',
+  })
+  assert.equal(normalizeSpotlightStageFooterConfig({ mode: 'stacked', interval_seconds: 0 }).mode, 'stacked')
 })

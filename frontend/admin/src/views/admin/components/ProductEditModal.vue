@@ -282,10 +282,21 @@ const MIN_SHOWCASE_SPLIT_RATIO = 30
 const MAX_SHOWCASE_SPLIT_RATIO = 65
 const SHOWCASE_SPLIT_PRESETS = [38, 42, 46, 50, 55] as const
 
+const DEFAULT_STAGE_FOOTER_INTERVAL = 3
+const MIN_STAGE_FOOTER_INTERVAL = 1
+const MAX_STAGE_FOOTER_INTERVAL = 30
+const STAGE_FOOTER_INTERVAL_PRESETS = [2, 3, 5, 8] as const
+
 const clampShowcaseSplitRatio = (raw: unknown): number => {
   const num = Math.round(Number(raw))
   if (!Number.isFinite(num) || num <= 0) return DEFAULT_SHOWCASE_SPLIT_RATIO
   return Math.min(MAX_SHOWCASE_SPLIT_RATIO, Math.max(MIN_SHOWCASE_SPLIT_RATIO, num))
+}
+
+const clampStageFooterInterval = (raw: unknown): number => {
+  const num = Math.round(Number(raw))
+  if (!Number.isFinite(num) || num <= 0) return DEFAULT_STAGE_FOOTER_INTERVAL
+  return Math.min(MAX_STAGE_FOOTER_INTERVAL, Math.max(MIN_STAGE_FOOTER_INTERVAL, num))
 }
 
 const form = reactive({
@@ -331,6 +342,10 @@ const form = reactive({
   details_display_mode: 'default' as 'default' | 'right' | 'left' | 'bottom' | 'center' | 'expand' | 'inline',
   plan_group_tab_style: 'cards' as 'cards' | 'segmented' | 'underline' | 'header_pill',
   showcase_split_ratio: DEFAULT_SHOWCASE_SPLIT_RATIO,
+  stage_footer_mode: 'flip' as 'flip' | 'slide' | 'stacked',
+  stage_footer_interval_seconds: DEFAULT_STAGE_FOOTER_INTERVAL,
+  stage_footer_flip_effect: 'flip_up' as 'flip_up' | 'flip_down' | 'flip_card',
+  stage_footer_slide_effect: 'slide_up' as 'slide_up' | 'slide_down' | 'slide_fade',
   delivery_ui_module: '',
   affiliate_mode: 'disabled' as AffiliateMode,
   affiliate_rate_percent: '' as number | '',
@@ -849,6 +864,10 @@ const resetForm = () => {
     details_display_mode: 'default',
     plan_group_tab_style: 'cards',
     showcase_split_ratio: DEFAULT_SHOWCASE_SPLIT_RATIO,
+    stage_footer_mode: 'flip',
+    stage_footer_interval_seconds: DEFAULT_STAGE_FOOTER_INTERVAL,
+    stage_footer_flip_effect: 'flip_up',
+    stage_footer_slide_effect: 'slide_up',
     delivery_ui_module: '',
     affiliate_mode: 'disabled',
     affiliate_rate_percent: '',
@@ -929,6 +948,16 @@ const populateForm = (product: AdminProduct) => {
       ? product.plan_group_tab_style!
       : 'cards') as 'cards' | 'segmented' | 'underline' | 'header_pill',
     showcase_split_ratio: clampShowcaseSplitRatio(product.showcase_split_ratio),
+    stage_footer_mode: (['flip', 'slide', 'stacked'].includes(product.stage_footer_config?.mode || '')
+      ? product.stage_footer_config!.mode
+      : 'flip') as 'flip' | 'slide' | 'stacked',
+    stage_footer_interval_seconds: clampStageFooterInterval(product.stage_footer_config?.interval_seconds),
+    stage_footer_flip_effect: (['flip_up', 'flip_down', 'flip_card'].includes(product.stage_footer_config?.flip_effect || '')
+      ? product.stage_footer_config!.flip_effect
+      : 'flip_up') as 'flip_up' | 'flip_down' | 'flip_card',
+    stage_footer_slide_effect: (['slide_up', 'slide_down', 'slide_fade'].includes(product.stage_footer_config?.slide_effect || '')
+      ? product.stage_footer_config!.slide_effect
+      : 'slide_up') as 'slide_up' | 'slide_down' | 'slide_fade',
     delivery_ui_module: gptDeliveryModules.find(module => module.id === product.delivery_ui_module)?.id ?? '',
     affiliate_mode: resolveAffiliateMode(product.affiliate_rate_percent),
     affiliate_rate_percent: resolveAffiliateMode(product.affiliate_rate_percent) === 'custom' ? parseOptionalRate(product.affiliate_rate_percent) : '',
@@ -1498,6 +1527,12 @@ const handleSubmit = async () => {
       details_display_mode: form.details_display_mode === 'default' ? '' : form.details_display_mode,
       plan_group_tab_style: isDirect.value || isQuefa.value ? form.plan_group_tab_style : undefined,
       showcase_split_ratio: clampShowcaseSplitRatio(form.showcase_split_ratio),
+      stage_footer_config: {
+        mode: form.stage_footer_mode,
+        interval_seconds: clampStageFooterInterval(form.stage_footer_interval_seconds),
+        flip_effect: form.stage_footer_flip_effect,
+        slide_effect: form.stage_footer_slide_effect,
+      },
       delivery_ui_module: isDirect.value || isQuefa.value ? form.delivery_ui_module : undefined,
       affiliate_rate_percent: resolveAffiliateRateForSubmit(),
       is_active: isOrbitCard.value ? false : editingDirect && form.is_active === originalDirectProductActive ? undefined : form.is_active,
@@ -2387,6 +2422,89 @@ watch(
                 />
                 <div class="w-0.5 shrink-0 bg-primary" />
                 <div class="h-full flex-1 bg-muted/60" />
+              </div>
+            </div>
+          </div>
+
+          <div class="col-span-1 md:col-span-2 rounded-xl border border-border bg-muted/20 p-4 space-y-3">
+            <div class="min-w-0">
+              <Label for="stage_footer_mode">{{ t('admin.products.form.stageFooterTitle') }}</Label>
+              <p id="stage_footer_tip" class="mt-1 text-xs leading-relaxed text-muted-foreground">
+                {{ t('admin.products.form.stageFooterTip') }}
+              </p>
+            </div>
+
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div>
+                <Label for="stage_footer_mode" class="mb-1.5 block text-xs text-muted-foreground">{{ t('admin.products.form.stageFooterMode') }}</Label>
+                <Select v-model="form.stage_footer_mode">
+                  <SelectTrigger id="stage_footer_mode" aria-describedby="stage_footer_tip" class="h-9 w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="flip">{{ t('admin.products.form.stageFooterModeFlip') }}</SelectItem>
+                    <SelectItem value="slide">{{ t('admin.products.form.stageFooterModeSlide') }}</SelectItem>
+                    <SelectItem value="stacked">{{ t('admin.products.form.stageFooterModeStacked') }}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div v-if="form.stage_footer_mode === 'flip'">
+                <Label for="stage_footer_flip_effect" class="mb-1.5 block text-xs text-muted-foreground">{{ t('admin.products.form.stageFooterFlipEffect') }}</Label>
+                <Select v-model="form.stage_footer_flip_effect">
+                  <SelectTrigger id="stage_footer_flip_effect" class="h-9 w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="flip_up">{{ t('admin.products.form.stageFooterFlipUp') }}</SelectItem>
+                    <SelectItem value="flip_down">{{ t('admin.products.form.stageFooterFlipDown') }}</SelectItem>
+                    <SelectItem value="flip_card">{{ t('admin.products.form.stageFooterFlipCard') }}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div v-if="form.stage_footer_mode === 'slide'">
+                <Label for="stage_footer_slide_effect" class="mb-1.5 block text-xs text-muted-foreground">{{ t('admin.products.form.stageFooterSlideEffect') }}</Label>
+                <Select v-model="form.stage_footer_slide_effect">
+                  <SelectTrigger id="stage_footer_slide_effect" class="h-9 w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="slide_up">{{ t('admin.products.form.stageFooterSlideUp') }}</SelectItem>
+                    <SelectItem value="slide_down">{{ t('admin.products.form.stageFooterSlideDown') }}</SelectItem>
+                    <SelectItem value="slide_fade">{{ t('admin.products.form.stageFooterSlideFade') }}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div v-if="form.stage_footer_mode !== 'stacked'">
+                <div class="mb-1.5 flex items-center justify-between gap-2">
+                  <Label for="stage_footer_interval" class="text-xs text-muted-foreground">{{ t('admin.products.form.stageFooterInterval') }}</Label>
+                  <div class="flex items-center gap-1">
+                    <button
+                      v-for="sec in STAGE_FOOTER_INTERVAL_PRESETS"
+                      :key="sec"
+                      type="button"
+                      :data-stage-interval-preset="sec"
+                      class="rounded border px-1.5 py-0.5 font-mono text-[10px] leading-none transition-colors"
+                      :class="form.stage_footer_interval_seconds === sec
+                        ? 'border-primary bg-primary text-primary-foreground font-semibold'
+                        : 'border-border bg-background text-muted-foreground hover:border-primary/50 hover:text-foreground'"
+                      @click="form.stage_footer_interval_seconds = sec"
+                    >
+                      {{ sec }}s
+                    </button>
+                  </div>
+                </div>
+                <Input
+                  id="stage_footer_interval"
+                  v-model.number="form.stage_footer_interval_seconds"
+                  type="number"
+                  :min="MIN_STAGE_FOOTER_INTERVAL"
+                  :max="MAX_STAGE_FOOTER_INTERVAL"
+                  step="1"
+                  class="h-9"
+                />
               </div>
             </div>
           </div>

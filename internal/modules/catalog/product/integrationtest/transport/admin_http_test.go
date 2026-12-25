@@ -785,6 +785,37 @@ func TestProductInvoiceSwitchRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	require.Equal(t, 42, product.EffectiveShowcaseSplitRatio())
+
+	// Verify stage_footer_config normalization, preservation when omitted, and clamping.
+	req = httptest.NewRequest(http.MethodPut, path, strings.NewReader(body("limited", `,"stage_footer_config":{"mode":"slide","interval_seconds":5,"flip_effect":"flip_card","slide_effect":"slide_fade"}`)))
+	req.Header.Set("Content-Type", "application/json")
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code)
+	require.Contains(t, w.Body.String(), `"mode":"slide"`)
+	require.Contains(t, w.Body.String(), `"interval_seconds":5`)
+	require.Contains(t, w.Body.String(), `"slide_effect":"slide_fade"`)
+
+	req = httptest.NewRequest(http.MethodPut, path, strings.NewReader(body("limited", "")))
+	req.Header.Set("Content-Type", "application/json")
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code)
+	require.Contains(t, w.Body.String(), `"mode":"slide"`)
+
+	req = httptest.NewRequest(http.MethodPut, path, strings.NewReader(body("limited", `,"stage_footer_config":{"mode":"weird","interval_seconds":99,"flip_effect":"bad","slide_effect":"bad"}`)))
+	req.Header.Set("Content-Type", "application/json")
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code)
+	if err := db.First(&product, id).Error; err != nil {
+		t.Fatal(err)
+	}
+	footerCfg := product.EffectiveStageFooterConfig()
+	require.Equal(t, "flip", footerCfg.Mode)
+	require.Equal(t, 30, footerCfg.IntervalSeconds)
+	require.Equal(t, "flip_up", footerCfg.FlipEffect)
+	require.Equal(t, "slide_up", footerCfg.SlideEffect)
 }
 
 // 返利比例字段遵循三态语义：未携带保留原值，显式 null 清除为继承，数值表示覆盖。

@@ -843,6 +843,57 @@ export function resolveSpotlightBuyCardVisibility(input: {
   return { showStandardSkuSelector, showQuantityStepper, showStockPill }
 }
 
+export type SpotlightStageFooterMode = 'flip' | 'slide' | 'stacked'
+export type SpotlightStageFooterFlipEffect = 'flip_up' | 'flip_down' | 'flip_card'
+export type SpotlightStageFooterSlideEffect = 'slide_up' | 'slide_down' | 'slide_fade'
+
+export interface SpotlightStageFooterConfig {
+  mode?: SpotlightStageFooterMode | string
+  interval_seconds?: number
+  flip_effect?: SpotlightStageFooterFlipEffect | string
+  slide_effect?: SpotlightStageFooterSlideEffect | string
+}
+
+export interface ResolvedSpotlightStageFooterConfig {
+  mode: SpotlightStageFooterMode
+  intervalMs: number
+  flipEffect: SpotlightStageFooterFlipEffect
+  slideEffect: SpotlightStageFooterSlideEffect
+}
+
+export function normalizeSpotlightStageFooterConfig(
+  raw?: SpotlightStageFooterConfig | null,
+): ResolvedSpotlightStageFooterConfig {
+  const rawMode = String(raw?.mode || '').trim().toLowerCase()
+  const mode: SpotlightStageFooterMode =
+    rawMode === 'slide' || rawMode === 'stacked' || rawMode === 'flip' ? rawMode : 'flip'
+
+  const rawSeconds = Math.round(Number(raw?.interval_seconds))
+  const intervalSeconds =
+    Number.isFinite(rawSeconds) && rawSeconds > 0
+      ? Math.min(30, Math.max(1, rawSeconds))
+      : 3
+
+  const rawFlip = String(raw?.flip_effect || '').trim().toLowerCase()
+  const flipEffect: SpotlightStageFooterFlipEffect =
+    rawFlip === 'flip_down' || rawFlip === 'flip_card' || rawFlip === 'flip_up'
+      ? rawFlip
+      : 'flip_up'
+
+  const rawSlide = String(raw?.slide_effect || '').trim().toLowerCase()
+  const slideEffect: SpotlightStageFooterSlideEffect =
+    rawSlide === 'slide_down' || rawSlide === 'slide_fade' || rawSlide === 'slide_up'
+      ? rawSlide
+      : 'slide_up'
+
+  return {
+    mode,
+    intervalMs: intervalSeconds * 1000,
+    flipEffect,
+    slideEffect,
+  }
+}
+
 export interface SpotlightStagePagination {
   groupLabel: string
   positionInGroup: number

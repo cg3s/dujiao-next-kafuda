@@ -235,135 +235,163 @@
     </div>
     </div>
 
-    <!-- Stage Bottom: Dynamic Product Trust Tags (Scheme A Feature Bar + Pills) & 3-Step Arrow Flow -->
+    <!-- Stage Bottom: Dynamic Product Trust Tags & 3-Step Arrow Flow (Zero-Shift Flip / Slide / Stacked) -->
     <div
-      v-if="(tags && tags.length) || showFulfillmentSteps"
-      class="relative z-10 mt-3.5 flex w-full max-w-[430px] flex-col items-center gap-3 px-3 sm:mt-5 sm:px-4"
+      v-if="hasFooterContent"
+      class="relative z-10 mt-3.5 flex w-full max-w-[430px] flex-col items-center gap-2.5 px-3 sm:mt-5 sm:px-4"
+      @mouseenter="footerPaused = true"
+      @mouseleave="footerPaused = false"
+      @focusin="footerPaused = true"
+      @focusout="footerPaused = false"
       @keydown.esc="expandedTag = ''"
     >
-      <!-- 3-Step Direct/Hosted Recharge Progress Flow with Arrow Connectors -->
       <div
-        v-if="showFulfillmentSteps"
-        class="w-full max-w-[380px] pt-1"
+        class="w-full"
+        :class="shouldRotateFooter ? ['sp-footer-rotator', `sp-footer-mode-${footerEffectKey}`] : 'flex flex-col items-center gap-3'"
       >
-        <div class="flex items-start justify-between">
-          <div class="flex w-[74px] shrink-0 flex-col items-center gap-1.5 text-center sm:w-[82px]">
-            <span class="grid size-6 place-items-center rounded-full bg-foreground/85 font-mono text-xs font-bold text-background shadow-xs">1</span>
-            <span class="text-xs font-semibold leading-tight text-foreground/85">{{ t('spotlight.stage.stepPay') }}</span>
+        <div
+          class="w-full"
+          :class="isFlipCardMode ? ['sp-footer-card-track', { 'is-flipped': activeFooterIndex === 1 }] : (shouldRotateFooter ? 'contents' : 'contents')"
+        >
+          <!-- Panel 0: 3-Step Direct/Hosted Recharge Progress Flow with Arrow Connectors -->
+          <div
+            v-if="showFulfillmentSteps"
+            class="flex w-full justify-center"
+            :class="footerPanelClass(0)"
+            :aria-hidden="shouldRotateFooter && activeFooterIndex !== 0 ? 'true' : undefined"
+          >
+            <div class="w-full max-w-[380px] py-1">
+              <div class="flex items-start justify-between">
+                <div class="flex w-[74px] shrink-0 flex-col items-center gap-1.5 text-center sm:w-[82px]">
+                  <span class="grid size-6 place-items-center rounded-full bg-foreground/85 font-mono text-xs font-bold text-background shadow-xs">1</span>
+                  <span class="text-xs font-semibold leading-tight text-foreground/85">{{ t('spotlight.stage.stepPay') }}</span>
+                </div>
+
+                <div class="mt-2.5 flex flex-1 items-center px-1 text-foreground/45" aria-hidden="true">
+                  <span class="h-[1.5px] flex-1 bg-current" />
+                  <svg class="-ml-1 size-3 shrink-0" viewBox="0 0 12 12" fill="none">
+                    <path d="M3 2.5L8.5 6L3 9.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </div>
+
+                <div class="flex w-[106px] shrink-0 flex-col items-center gap-1.5 text-center sm:w-[118px]">
+                  <span class="grid size-6 place-items-center rounded-full bg-foreground/85 font-mono text-xs font-bold text-background shadow-xs">2</span>
+                  <span class="text-xs font-semibold leading-tight text-foreground/85">{{ t('spotlight.stage.stepAccount') }}</span>
+                </div>
+
+                <div class="mt-2.5 flex flex-1 items-center px-1 text-foreground/45" aria-hidden="true">
+                  <span class="h-[1.5px] flex-1 bg-current" />
+                  <svg class="-ml-1 size-3 shrink-0" viewBox="0 0 12 12" fill="none">
+                    <path d="M3 2.5L8.5 6L3 9.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </div>
+
+                <div class="flex w-[74px] shrink-0 flex-col items-center gap-1.5 text-center sm:w-[82px]">
+                  <span class="grid size-6 place-items-center rounded-full bg-foreground/85 font-mono text-xs font-bold text-background shadow-xs">3</span>
+                  <span class="text-xs font-semibold leading-tight text-foreground/85">{{ t('spotlight.stage.stepActivate') }}</span>
+                </div>
+              </div>
+            </div>
           </div>
 
-          <div class="mt-2.5 flex flex-1 items-center px-1 text-foreground/45" aria-hidden="true">
-            <span class="h-[1.5px] flex-1 bg-current" />
-            <svg class="-ml-1 size-3 shrink-0" viewBox="0 0 12 12" fill="none">
-              <path d="M3 2.5L8.5 6L3 9.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
-          </div>
+          <!-- Panel 1: Dynamic Product Trust Tags (Feature bar + Pill tags) -->
+          <div
+            v-if="hasTagItems"
+            class="flex w-full flex-col items-center justify-center gap-2 py-1"
+            :class="footerPanelClass(1)"
+            :aria-hidden="shouldRotateFooter && activeFooterIndex !== 1 ? 'true' : undefined"
+          >
+            <!-- Feature-style tags: Scheme A clean horizontal bar with subtle vertical dividers -->
+            <div
+              v-if="featureTags.length"
+              class="grid w-full items-center divide-x divide-border/75 text-center"
+              :class="featureGridClass"
+            >
+              <component
+                :is="tag.description ? 'button' : 'span'"
+                v-for="tag in featureTags"
+                :key="tag.name"
+                :type="tag.description ? 'button' : undefined"
+                :tabindex="tag.description && shouldRotateFooter && activeFooterIndex !== 1 ? -1 : undefined"
+                class="inline-flex min-h-[28px] items-center justify-center gap-1.5 px-1.5 py-0.5 text-xs font-semibold leading-tight text-foreground transition-opacity"
+                :class="tag.description ? 'cursor-pointer hover:opacity-80' : ''"
+                :style="tag.textColor ? { color: tag.textColor } : undefined"
+                :aria-expanded="tag.description ? expandedTag === tag.name : undefined"
+                @click="tag.description && (expandedTag = expandedTag === tag.name ? '' : tag.name)"
+              >
+                <span
+                  v-if="resolveTagIcon(tag) && tag.style === 'feature_solid'"
+                  class="grid size-6 shrink-0 place-items-center rounded-full text-white shadow-xs"
+                  :style="{ backgroundColor: resolveTagAccent(tag) }"
+                  aria-hidden="true"
+                >
+                  <component :is="resolveTagIcon(tag)" class="size-3.5" :stroke-width="2.2" />
+                </span>
+                <span
+                  v-else-if="resolveTagIcon(tag) && tag.style === 'feature_ring'"
+                  class="grid size-6 shrink-0 place-items-center rounded-full border"
+                  :style="{
+                    color: resolveTagAccent(tag),
+                    borderColor: `${resolveTagAccent(tag)}55`,
+                    backgroundColor: `${resolveTagAccent(tag)}1a`,
+                  }"
+                  aria-hidden="true"
+                >
+                  <component :is="resolveTagIcon(tag)" class="size-3.5" :stroke-width="2.1" />
+                </span>
+                <component
+                  :is="resolveTagIcon(tag)"
+                  v-else-if="resolveTagIcon(tag)"
+                  class="size-4 shrink-0"
+                  :style="{ color: resolveTagAccent(tag) }"
+                  :stroke-width="2.2"
+                  aria-hidden="true"
+                />
+                <span class="truncate">{{ tag.label }}</span>
+                <ChevronDown
+                  v-if="tag.description"
+                  class="size-3 shrink-0 opacity-70 transition-transform duration-150"
+                  :class="expandedTag === tag.name ? 'rotate-180' : ''"
+                  aria-hidden="true"
+                  :stroke-width="2.6"
+                />
+              </component>
+            </div>
 
-          <div class="flex w-[106px] shrink-0 flex-col items-center gap-1.5 text-center sm:w-[118px]">
-            <span class="grid size-6 place-items-center rounded-full bg-foreground/85 font-mono text-xs font-bold text-background shadow-xs">2</span>
-            <span class="text-xs font-semibold leading-tight text-foreground/85">{{ t('spotlight.stage.stepAccount') }}</span>
-          </div>
-
-          <div class="mt-2.5 flex flex-1 items-center px-1 text-foreground/45" aria-hidden="true">
-            <span class="h-[1.5px] flex-1 bg-current" />
-            <svg class="-ml-1 size-3 shrink-0" viewBox="0 0 12 12" fill="none">
-              <path d="M3 2.5L8.5 6L3 9.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
-          </div>
-
-          <div class="flex w-[74px] shrink-0 flex-col items-center gap-1.5 text-center sm:w-[82px]">
-            <span class="grid size-6 place-items-center rounded-full bg-foreground/85 font-mono text-xs font-bold text-background shadow-xs">3</span>
-            <span class="text-xs font-semibold leading-tight text-foreground/85">{{ t('spotlight.stage.stepActivate') }}</span>
+            <!-- Pill-style tags (benefit / restriction / neutral / pill_soft / pill_solid) -->
+            <div v-if="pillTags.length" class="flex flex-wrap items-center justify-center gap-1.5">
+              <component
+                :is="tag.description ? 'button' : 'span'"
+                v-for="tag in pillTags"
+                :key="tag.name"
+                :type="tag.description ? 'button' : undefined"
+                :tabindex="tag.description && shouldRotateFooter && activeFooterIndex !== 1 ? -1 : undefined"
+                class="inline-flex min-h-[26px] items-center gap-1 rounded-full border px-2.5 py-1 text-[11.5px] font-semibold leading-tight backdrop-blur-xs transition-all"
+                :class="stagePillTagClass(tag)"
+                :style="stagePillTagStyle(tag)"
+                :aria-expanded="tag.description ? expandedTag === tag.name : undefined"
+                @click="tag.description && (expandedTag = expandedTag === tag.name ? '' : tag.name)"
+              >
+                <component
+                  :is="resolveTagIcon(tag)"
+                  v-if="resolveTagIcon(tag)"
+                  class="size-3 shrink-0"
+                  :style="tag.iconColor && tag.style !== 'pill_solid' ? { color: tag.iconColor } : undefined"
+                  :stroke-width="2.4"
+                  aria-hidden="true"
+                />
+                <span>{{ tag.label }}</span>
+                <ChevronDown
+                  v-if="tag.description"
+                  class="size-3 shrink-0 transition-transform duration-150"
+                  :class="expandedTag === tag.name ? 'rotate-180' : ''"
+                  aria-hidden="true"
+                  :stroke-width="2.8"
+                />
+              </component>
+            </div>
           </div>
         </div>
-      </div>
-
-      <!-- Feature-style tags: Scheme A clean horizontal bar with subtle vertical dividers -->
-      <div
-        v-if="featureTags.length"
-        class="grid w-full items-center divide-x divide-border/75 text-center"
-        :class="featureGridClass"
-      >
-        <component
-          :is="tag.description ? 'button' : 'span'"
-          v-for="tag in featureTags"
-          :key="tag.name"
-          :type="tag.description ? 'button' : undefined"
-          class="inline-flex min-h-[28px] items-center justify-center gap-1.5 px-1.5 py-0.5 text-xs font-semibold leading-tight text-foreground transition-opacity"
-          :class="tag.description ? 'cursor-pointer hover:opacity-80' : ''"
-          :style="tag.textColor ? { color: tag.textColor } : undefined"
-          :aria-expanded="tag.description ? expandedTag === tag.name : undefined"
-          @click="tag.description && (expandedTag = expandedTag === tag.name ? '' : tag.name)"
-        >
-          <span
-            v-if="resolveTagIcon(tag) && tag.style === 'feature_solid'"
-            class="grid size-6 shrink-0 place-items-center rounded-full text-white shadow-xs"
-            :style="{ backgroundColor: resolveTagAccent(tag) }"
-            aria-hidden="true"
-          >
-            <component :is="resolveTagIcon(tag)" class="size-3.5" :stroke-width="2.2" />
-          </span>
-          <span
-            v-else-if="resolveTagIcon(tag) && tag.style === 'feature_ring'"
-            class="grid size-6 shrink-0 place-items-center rounded-full border"
-            :style="{
-              color: resolveTagAccent(tag),
-              borderColor: `${resolveTagAccent(tag)}55`,
-              backgroundColor: `${resolveTagAccent(tag)}1a`,
-            }"
-            aria-hidden="true"
-          >
-            <component :is="resolveTagIcon(tag)" class="size-3.5" :stroke-width="2.1" />
-          </span>
-          <component
-            :is="resolveTagIcon(tag)"
-            v-else-if="resolveTagIcon(tag)"
-            class="size-4 shrink-0"
-            :style="{ color: resolveTagAccent(tag) }"
-            :stroke-width="2.2"
-            aria-hidden="true"
-          />
-          <span class="truncate">{{ tag.label }}</span>
-          <ChevronDown
-            v-if="tag.description"
-            class="size-3 shrink-0 opacity-70 transition-transform duration-150"
-            :class="expandedTag === tag.name ? 'rotate-180' : ''"
-            aria-hidden="true"
-            :stroke-width="2.6"
-          />
-        </component>
-      </div>
-
-      <!-- Pill-style tags (benefit / restriction / neutral / pill_soft / pill_solid) -->
-      <div v-if="pillTags.length" class="flex flex-wrap items-center justify-center gap-1.5">
-        <component
-          :is="tag.description ? 'button' : 'span'"
-          v-for="tag in pillTags"
-          :key="tag.name"
-          :type="tag.description ? 'button' : undefined"
-          class="inline-flex min-h-[26px] items-center gap-1 rounded-full border px-2.5 py-1 text-[11.5px] font-semibold leading-tight backdrop-blur-xs transition-all"
-          :class="stagePillTagClass(tag)"
-          :style="stagePillTagStyle(tag)"
-          :aria-expanded="tag.description ? expandedTag === tag.name : undefined"
-          @click="tag.description && (expandedTag = expandedTag === tag.name ? '' : tag.name)"
-        >
-          <component
-            :is="resolveTagIcon(tag)"
-            v-if="resolveTagIcon(tag)"
-            class="size-3 shrink-0"
-            :style="tag.iconColor && tag.style !== 'pill_solid' ? { color: tag.iconColor } : undefined"
-            :stroke-width="2.4"
-            aria-hidden="true"
-          />
-          <span>{{ tag.label }}</span>
-          <ChevronDown
-            v-if="tag.description"
-            class="size-3 shrink-0 transition-transform duration-150"
-            :class="expandedTag === tag.name ? 'rotate-180' : ''"
-            aria-hidden="true"
-            :stroke-width="2.8"
-          />
-        </component>
       </div>
 
       <div
@@ -379,7 +407,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   CheckCircle2,
@@ -407,7 +435,9 @@ import {
 } from '../../../utils/adaptiveIcon'
 import {
   buildSpotlightMonogram,
+  normalizeSpotlightStageFooterConfig,
   type SpotlightAccentTheme,
+  type SpotlightStageFooterConfig,
   type SpotlightStagePagination,
 } from '../utils/spotlightShowcase'
 
@@ -425,6 +455,7 @@ const props = defineProps<{
   pagination?: SpotlightStagePagination | null
   tags?: SpotlightProductTag[]
   showFulfillmentSteps?: boolean
+  footerConfig?: SpotlightStageFooterConfig | null
 }>()
 
 const emit = defineEmits<{
@@ -441,6 +472,86 @@ const activeStageTag = computed(() =>
 
 const featureTags = computed(() => (props.tags || []).filter((tag) => isSpotlightFeatureTagStyle(tag.style)))
 const pillTags = computed(() => (props.tags || []).filter((tag) => !isSpotlightFeatureTagStyle(tag.style)))
+const hasTagItems = computed(() => featureTags.value.length > 0 || pillTags.value.length > 0)
+const hasFooterContent = computed(() => hasTagItems.value || Boolean(props.showFulfillmentSteps))
+
+const resolvedFooterConfig = computed(() => normalizeSpotlightStageFooterConfig(props.footerConfig))
+const shouldRotateFooter = computed(
+  () => Boolean(props.showFulfillmentSteps) && hasTagItems.value && resolvedFooterConfig.value.mode !== 'stacked',
+)
+const isFlipCardMode = computed(
+  () => shouldRotateFooter.value && resolvedFooterConfig.value.mode === 'flip' && resolvedFooterConfig.value.flipEffect === 'flip_card',
+)
+const footerEffectKey = computed(() =>
+  resolvedFooterConfig.value.mode === 'slide'
+    ? resolvedFooterConfig.value.slideEffect
+    : resolvedFooterConfig.value.flipEffect,
+)
+
+const activeFooterIndex = ref<0 | 1>(0)
+const footerSwitchCount = ref(0)
+const footerPaused = ref(false)
+let footerTimer: number | null = null
+
+function clearFooterTimer() {
+  if (footerTimer !== null) {
+    window.clearInterval(footerTimer)
+    footerTimer = null
+  }
+}
+
+function restartFooterTimer() {
+  clearFooterTimer()
+  if (typeof window === 'undefined' || !shouldRotateFooter.value) return
+  footerTimer = window.setInterval(() => {
+    if (footerPaused.value || expandedTag.value) return
+    activeFooterIndex.value = activeFooterIndex.value === 0 ? 1 : 0
+    footerSwitchCount.value += 1
+  }, resolvedFooterConfig.value.intervalMs)
+}
+
+function footerPanelClass(index: 0 | 1) {
+  if (!shouldRotateFooter.value) return ''
+  const isActive = activeFooterIndex.value === index
+  if (isFlipCardMode.value) {
+    return [
+      'sp-footer-slot',
+      index === 0 ? 'sp-footer-card-front' : 'sp-footer-card-back',
+      isActive ? 'pointer-events-auto' : 'pointer-events-none',
+    ]
+  }
+  if (footerSwitchCount.value === 0) {
+    return [
+      'sp-footer-slot',
+      isActive ? 'sp-footer-initial-active' : 'sp-footer-initial-hidden',
+    ]
+  }
+  return [
+    'sp-footer-slot',
+    isActive ? 'sp-footer-entering' : 'sp-footer-leaving',
+  ]
+}
+
+watch(
+  [shouldRotateFooter, () => resolvedFooterConfig.value.intervalMs, footerEffectKey],
+  ([canRotate]) => {
+    if (!canRotate) {
+      clearFooterTimer()
+      activeFooterIndex.value = 0
+      footerSwitchCount.value = 0
+      return
+    }
+    restartFooterTimer()
+  },
+)
+
+onMounted(() => {
+  if (shouldRotateFooter.value) restartFooterTimer()
+})
+
+onBeforeUnmount(() => {
+  clearFooterTimer()
+})
 
 const featureGridClass = computed(() => {
   const count = featureTags.value.length
@@ -656,3 +767,246 @@ const onTouchEnd = (event: TouchEvent) => {
   else emit('prev')
 }
 </script>
+
+<style scoped>
+/* Zero-shift stage footer rotator: both panels share [grid-area:1/1] so height stays locked at max(panel0, panel1). */
+.sp-footer-rotator {
+  display: grid;
+  align-items: center;
+  justify-items: center;
+  perspective: 900px;
+}
+
+.sp-footer-rotator.sp-footer-mode-slide_up,
+.sp-footer-rotator.sp-footer-mode-slide_down,
+.sp-footer-rotator.sp-footer-mode-slide_fade {
+  overflow: hidden;
+}
+
+.sp-footer-card-track {
+  display: grid;
+  align-items: center;
+  justify-items: center;
+  width: 100%;
+  transform-style: preserve-3d;
+  transition: transform 620ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sp-footer-card-track.is-flipped {
+  transform: rotateX(180deg);
+}
+
+.sp-footer-slot {
+  grid-area: 1 / 1;
+  width: 100%;
+  will-change: transform, opacity;
+}
+
+.sp-footer-card-front,
+.sp-footer-card-back {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.sp-footer-card-front {
+  transform: rotateX(0deg);
+}
+
+.sp-footer-card-back {
+  transform: rotateX(180deg);
+}
+
+.sp-footer-initial-active {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.sp-footer-initial-hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.sp-footer-entering {
+  pointer-events: auto;
+}
+
+.sp-footer-leaving {
+  pointer-events: none;
+}
+
+/* 3D Flip Up */
+.sp-footer-mode-flip_up .sp-footer-entering {
+  animation: sp-footer-flip-up-in 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.sp-footer-mode-flip_up .sp-footer-leaving {
+  animation: sp-footer-flip-up-out 440ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+@keyframes sp-footer-flip-up-in {
+  0% {
+    opacity: 0;
+    transform: rotateX(-78deg) translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: rotateX(0deg) translateY(0);
+  }
+}
+
+@keyframes sp-footer-flip-up-out {
+  0% {
+    opacity: 1;
+    transform: rotateX(0deg) translateY(0);
+  }
+  100% {
+    opacity: 0;
+    visibility: hidden;
+    transform: rotateX(78deg) translateY(-8px);
+  }
+}
+
+/* 3D Flip Down */
+.sp-footer-mode-flip_down .sp-footer-entering {
+  animation: sp-footer-flip-down-in 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.sp-footer-mode-flip_down .sp-footer-leaving {
+  animation: sp-footer-flip-down-out 440ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+@keyframes sp-footer-flip-down-in {
+  0% {
+    opacity: 0;
+    transform: rotateX(78deg) translateY(-8px);
+  }
+  100% {
+    opacity: 1;
+    transform: rotateX(0deg) translateY(0);
+  }
+}
+
+@keyframes sp-footer-flip-down-out {
+  0% {
+    opacity: 1;
+    transform: rotateX(0deg) translateY(0);
+  }
+  100% {
+    opacity: 0;
+    visibility: hidden;
+    transform: rotateX(-78deg) translateY(8px);
+  }
+}
+
+/* Vertical Slide Up */
+.sp-footer-mode-slide_up .sp-footer-entering {
+  animation: sp-footer-slide-up-in 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.sp-footer-mode-slide_up .sp-footer-leaving {
+  animation: sp-footer-slide-up-out 400ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+@keyframes sp-footer-slide-up-in {
+  0% {
+    opacity: 0;
+    transform: translateY(75%);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes sp-footer-slide-up-out {
+  0% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(-75%);
+  }
+}
+
+/* Vertical Slide Down */
+.sp-footer-mode-slide_down .sp-footer-entering {
+  animation: sp-footer-slide-down-in 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.sp-footer-mode-slide_down .sp-footer-leaving {
+  animation: sp-footer-slide-down-out 400ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+@keyframes sp-footer-slide-down-in {
+  0% {
+    opacity: 0;
+    transform: translateY(-75%);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes sp-footer-slide-down-out {
+  0% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(75%);
+  }
+}
+
+/* Soft Vertical Fade */
+.sp-footer-mode-slide_fade .sp-footer-entering {
+  animation: sp-footer-slide-fade-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.sp-footer-mode-slide_fade .sp-footer-leaving {
+  animation: sp-footer-slide-fade-out 360ms ease both;
+}
+
+@keyframes sp-footer-slide-fade-in {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes sp-footer-slide-fade-out {
+  0% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(-10px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sp-footer-card-track {
+    transition: none;
+  }
+  .sp-footer-entering,
+  .sp-footer-leaving {
+    animation-duration: 180ms !important;
+  }
+  @keyframes sp-footer-flip-up-in { 0% { opacity: 0; } 100% { opacity: 1; } }
+  @keyframes sp-footer-flip-up-out { 0% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
+  @keyframes sp-footer-flip-down-in { 0% { opacity: 0; } 100% { opacity: 1; } }
+  @keyframes sp-footer-flip-down-out { 0% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
+  @keyframes sp-footer-slide-up-in { 0% { opacity: 0; } 100% { opacity: 1; } }
+  @keyframes sp-footer-slide-up-out { 0% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
+  @keyframes sp-footer-slide-down-in { 0% { opacity: 0; } 100% { opacity: 1; } }
+  @keyframes sp-footer-slide-down-out { 0% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
+  @keyframes sp-footer-slide-fade-in { 0% { opacity: 0; } 100% { opacity: 1; } }
+  @keyframes sp-footer-slide-fade-out { 0% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
+}
+</style>

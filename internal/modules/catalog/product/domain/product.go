@@ -72,7 +72,57 @@ const (
 	DefaultShowcaseSplitRatio = 42
 	MinShowcaseSplitRatio     = 30
 	MaxShowcaseSplitRatio     = 65
+
+	DefaultStageFooterIntervalSeconds = 3
+	MinStageFooterIntervalSeconds     = 1
+	MaxStageFooterIntervalSeconds     = 30
 )
+
+// StageFooterConfig 控制 Spotlight 左侧舞台底部「3 步流程」与「商品标签」两栏的切换模式、延迟与动画效果。
+type StageFooterConfig struct {
+	Mode            string `json:"mode"`             // flip | slide | stacked
+	IntervalSeconds int    `json:"interval_seconds"` // 1~30，默认 3
+	FlipEffect      string `json:"flip_effect"`      // flip_up | flip_down | flip_card
+	SlideEffect     string `json:"slide_effect"`     // slide_up | slide_down | slide_fade
+}
+
+func DefaultStageFooterConfig() StageFooterConfig {
+	return StageFooterConfig{
+		Mode:            "flip",
+		IntervalSeconds: DefaultStageFooterIntervalSeconds,
+		FlipEffect:      "flip_up",
+		SlideEffect:     "slide_up",
+	}
+}
+
+func NormalizeStageFooterConfig(in *StageFooterConfig) *StageFooterConfig {
+	if in == nil {
+		return nil
+	}
+	out := DefaultStageFooterConfig()
+	switch strings.ToLower(strings.TrimSpace(in.Mode)) {
+	case "flip", "slide", "stacked":
+		out.Mode = strings.ToLower(strings.TrimSpace(in.Mode))
+	}
+	if in.IntervalSeconds > 0 {
+		if in.IntervalSeconds < MinStageFooterIntervalSeconds {
+			out.IntervalSeconds = MinStageFooterIntervalSeconds
+		} else if in.IntervalSeconds > MaxStageFooterIntervalSeconds {
+			out.IntervalSeconds = MaxStageFooterIntervalSeconds
+		} else {
+			out.IntervalSeconds = in.IntervalSeconds
+		}
+	}
+	switch strings.ToLower(strings.TrimSpace(in.FlipEffect)) {
+	case "flip_up", "flip_down", "flip_card":
+		out.FlipEffect = strings.ToLower(strings.TrimSpace(in.FlipEffect))
+	}
+	switch strings.ToLower(strings.TrimSpace(in.SlideEffect)) {
+	case "slide_up", "slide_down", "slide_fade":
+		out.SlideEffect = strings.ToLower(strings.TrimSpace(in.SlideEffect))
+	}
+	return &out
+}
 
 // NormalizeShowcaseSplitRatio 规范化 Spotlight 首页左侧舞台占比（30~65）；0 表示沿用默认（42）。
 func NormalizeShowcaseSplitRatio(raw int) int {
@@ -132,11 +182,12 @@ type Product struct {
 	UpdatedAt            time.Time           `json:"updated_at"`                                                          // 更新时间
 	DeletedAt            *time.Time          `gorm:"index" json:"-"`                                                      // 软删除时间
 
-	ChatGPTBilling     *bool            `gorm:"column:chatgpt_billing_enabled;not null;default:true" json:"chatgpt_billing_enabled"`
-	SelfCheckConfig    *SelfCheckConfig `gorm:"column:self_check_config;serializer:json;type:json" json:"self_check_config,omitempty"`
-	DetailsDisplayMode string           `gorm:"column:details_display_mode;type:varchar(20);not null;default:''" json:"details_display_mode,omitempty"`
-	PlanGroupTabStyle  string           `gorm:"column:plan_group_tab_style;type:varchar(24);not null;default:''" json:"plan_group_tab_style,omitempty"`
-	ShowcaseSplitRatio int              `gorm:"column:showcase_split_ratio;not null;default:0" json:"showcase_split_ratio,omitempty"`
+	ChatGPTBilling     *bool              `gorm:"column:chatgpt_billing_enabled;not null;default:true" json:"chatgpt_billing_enabled"`
+	SelfCheckConfig    *SelfCheckConfig   `gorm:"column:self_check_config;serializer:json;type:json" json:"self_check_config,omitempty"`
+	DetailsDisplayMode string             `gorm:"column:details_display_mode;type:varchar(20);not null;default:''" json:"details_display_mode,omitempty"`
+	PlanGroupTabStyle  string             `gorm:"column:plan_group_tab_style;type:varchar(24);not null;default:''" json:"plan_group_tab_style,omitempty"`
+	ShowcaseSplitRatio int                `gorm:"column:showcase_split_ratio;not null;default:0" json:"showcase_split_ratio,omitempty"`
+	StageFooterConfig  *StageFooterConfig `gorm:"column:stage_footer_config;serializer:json;type:json" json:"stage_footer_config,omitempty"`
 
 	InvoiceReissueEnabled           bool   `gorm:"not null;default:false" json:"invoice_reissue_enabled"`
 	InvoiceReissuePaymentChannelIDs string `gorm:"type:text" json:"invoice_reissue_payment_channel_ids"`
@@ -199,6 +250,14 @@ func (p *Product) EffectiveShowcaseSplitRatio() int {
 		return ratio
 	}
 	return DefaultShowcaseSplitRatio
+}
+
+// EffectiveStageFooterConfig 返回规范化后的 Spotlight 左侧底部两栏切换配置（默认 3 秒 3D 向上翻转）。
+func (p *Product) EffectiveStageFooterConfig() StageFooterConfig {
+	if p == nil || p.StageFooterConfig == nil {
+		return DefaultStageFooterConfig()
+	}
+	return *NormalizeStageFooterConfig(p.StageFooterConfig)
 }
 
 func (p *Product) AllowsInvoiceReissue() bool {

@@ -1435,4 +1435,41 @@ describe('ProductEditModal Spotlight showcase split ratio', () => {
     const payload = submitUpdate()
     expect(payload.showcase_split_ratio).toBe(50)
   })
+
+  it('hydrates saved stage_footer_config and submits interval preset updates', async () => {
+    const product = productResponse(32, 'PH')
+    Object.assign(product.data.data, {
+      stage_footer_config: {
+        mode: 'slide',
+        interval_seconds: 5,
+        flip_effect: 'flip_card',
+        slide_effect: 'slide_down',
+      },
+    })
+    api.getProduct.mockResolvedValue(product)
+    const context = mountModal()
+    context.productId = 32
+    context.open = true
+    await flushRequests()
+
+    const intervalInput = host.querySelector<HTMLInputElement>('#stage_footer_interval')
+    expect(intervalInput).not.toBeNull()
+    expect(intervalInput!.value).toBe('5')
+    expect(host.querySelector('#stage_footer_slide_effect')).not.toBeNull()
+    expect(host.querySelector('#stage_footer_flip_effect')).toBeNull()
+
+    const presetBtn = host.querySelector<HTMLButtonElement>('[data-stage-interval-preset="8"]')
+    expect(presetBtn).not.toBeNull()
+    presetBtn!.click()
+    await nextTick()
+    expect(intervalInput!.value).toBe('8')
+
+    const payload = submitUpdate()
+    expect(payload.stage_footer_config).toEqual({
+      mode: 'slide',
+      interval_seconds: 8,
+      flip_effect: 'flip_card',
+      slide_effect: 'slide_down',
+    })
+  })
 })

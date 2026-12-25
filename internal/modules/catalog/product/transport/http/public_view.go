@@ -97,6 +97,7 @@ func (v *publicProductView) toProductResp() productpresenter.Product {
 		DetailsDisplayMode:   v.Product.EffectiveDetailsDisplayMode(),
 		PlanGroupTabStyle:    v.Product.EffectivePlanGroupTabStyle(),
 		ShowcaseSplitRatio:   v.Product.EffectiveShowcaseSplitRatio(),
+		StageFooterConfig:    v.Product.EffectiveStageFooterConfig(),
 		MinPurchaseQuantity:  v.Product.MinPurchaseQuantity,
 		MaxPurchaseQuantity:  v.Product.MaxPurchaseQuantity,
 		StockDisplayMode:     productDisplay.Mode,

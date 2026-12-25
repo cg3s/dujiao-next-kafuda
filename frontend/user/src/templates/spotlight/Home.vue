@@ -120,6 +120,7 @@
             :pagination="stagePagination"
             :tags="activeTags"
             :show-fulfillment-steps="isDirect || isHostedRecharge"
+            :footer-config="activeStageFooterConfig"
             @select-dot="handleSelectSkuDot"
             @prev="stepSkuSlide(-1)"
             @next="stepSkuSlide(1)"
@@ -555,6 +556,10 @@ const showcaseSplitStyle = computed(() => {
     '--sp-split-right': `${100 - left}fr`,
   }
 })
+
+const activeStageFooterConfig = computed(
+  () => activeProduct.value?.stage_footer_config ?? selectedSummaryProduct.value?.stage_footer_config ?? null,
+)
 
 const activeSwitcherIndex = computed(() => {
   const slug = selectedSlug.value.toLowerCase()

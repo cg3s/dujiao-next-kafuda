@@ -324,6 +324,10 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 		if input.ShowcaseSplitRatio != nil {
 			product.ShowcaseSplitRatio = productdomain.NormalizeShowcaseSplitRatio(*input.ShowcaseSplitRatio)
 		}
+		product.StageFooterConfig = current.StageFooterConfig
+		if input.StageFooterConfig != nil {
+			product.StageFooterConfig = productdomain.NormalizeStageFooterConfig(input.StageFooterConfig)
+		}
 		product.KafudaPricing = nil
 		if isDirect {
 			product.KafudaPricing = input.KafudaPricing
