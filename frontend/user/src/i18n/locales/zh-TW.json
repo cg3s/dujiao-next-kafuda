@@ -49,7 +49,7 @@
     "onlineRefund": "退款優先扣除訂單線上支付部分。",
     "verifyAction": "驗證信箱",
     "title": "積分中心",
-    "menuBonus": "註冊送 {n} 積分",
+    "menuBonus": "積分當錢花",
     "signup": "透過 {methods} 註冊可獲 {n} 積分，每個帳號僅贈一次。",
     "methods": { "email": "信箱驗證碼", "google": "Google", "telegram": "Telegram" },
     "loadFailed": "暫時無法載入積分資訊，請重試。",

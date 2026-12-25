@@ -26,7 +26,6 @@ const props = defineProps<{
   cartCount: number
   pointsSummary?: PointsSummary
   pointsVisible?: boolean
-  pointsBonus?: number
 }>()
 const open = defineModel<boolean>('open', { required: true })
 const { t } = useI18n()
@@ -90,7 +89,6 @@ const pointsBalanceDisplay = computed(() => {
 })
 
 const showPoints = computed(() => Boolean(props.pointsVisible))
-const pointsBonus = computed(() => props.pointsBonus ?? 0)
 const { theme, toggleTheme } = useTheme()
 const { secondaryNavItems, showInvoiceMenu } = useNavConfig()
 const links = computed(() => secondaryNavItems.value.filter(item => isExtraMenuLink(item.path, app.smsVerifyPath) && (!props.activityMenu || item.path.replace(/\/+$/, '') !== plazaPath)))
@@ -229,7 +227,7 @@ function logout() {
           </RouterLink>
           <RouterLink v-if="showPoints && !activityMenu" :to="auth.isAuthenticated ? '/me/points' : '/promotions/points'" class="sp-menu-line" @click="open = false">
             <Zap />{{ t('points.title') }}
-            <span v-if="!auth.isAuthenticated && pointsBonus" class="sp-menu-live">{{ t('points.menuBonus', { n: pointsBonus }) }}</span>
+            <span v-if="!auth.isAuthenticated" class="sp-menu-live">{{ t('points.menuBonus') }}</span>
             <ChevronRight />
           </RouterLink>
           <RouterLink v-if="tickets.visible" to="/me/tickets" class="sp-menu-line" @click="open = false">

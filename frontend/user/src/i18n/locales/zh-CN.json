@@ -49,7 +49,7 @@
     "onlineRefund": "退款优先冲减订单在线支付部分。",
     "verifyAction": "验证邮箱",
     "title": "积分中心",
-    "menuBonus": "注册赠 {n} 积分",
+    "menuBonus": "积分当钱花",
     "signup": "通过 {methods} 注册可获 {n} 积分，每个账号仅赠一次。",
     "methods": { "email": "邮箱验证码", "google": "Google", "telegram": "Telegram" },
     "loadFailed": "暂时无法加载积分信息，请重试。",

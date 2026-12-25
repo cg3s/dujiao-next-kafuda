@@ -49,7 +49,7 @@
     "onlineRefund": "Refunds reduce the online payment first.",
     "verifyAction": "Verify email",
     "title": "Points",
-    "menuBonus": "{n} welcome points",
+    "menuBonus": "Spend points like cash",
     "signup": "Sign up with {methods} to earn {n} points. One bonus per account.",
     "methods": { "email": "an email verification code", "google": "Google", "telegram": "Telegram" },
     "loadFailed": "Could not load your points. Please try again.",

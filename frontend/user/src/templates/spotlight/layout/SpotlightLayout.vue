@@ -150,7 +150,6 @@
             :cart-count="cartCount"
             :points-summary="pointsSummary"
             :points-visible="showPoints"
-            :points-bonus="pointsBonus"
             @update:open="exploreOpen = false"
           />
         </div>
@@ -307,7 +306,7 @@ const rebateFeed = useRebateBar({ spotlight: true })
 provide(SPOTLIGHT_REBATE_FEED_KEY, rebateFeed)
 const menuRebateFeed = computed(() => route.name === 'home' && rebateFeed.value?.settings.spotlight?.mode === 'activity' ? rebateFeed.value : null)
 const lotteryChances = provideLotteryEntry(() => userAuthStore.token, lotteryAPI.getEntry)
-const { summary: pointsSummary, visible: showPoints, bonus: pointsBonus } = usePointsSummary(() => menuOpen.value)
+const { summary: pointsSummary, visible: showPoints } = usePointsSummary(() => menuOpen.value)
 const showGlobalBanner = computed(() => route.name !== 'product-detail' && isStorefrontGlobalBannerRoute(route.name, route.path))
 const exploreOpen = ref(false)
 
