@@ -244,6 +244,13 @@ const form = reactive({
     min_amount: 0,
     notes: createLocalizedField(),
   },
+  cookie_consent_config: {
+    enabled: true,
+    version: 1,
+    default_scripts: 'analytics' as 'necessary' | 'analytics' | 'marketing',
+    title: createLocalizedField(),
+    description: createLocalizedField(),
+  },
 })
 
 const smtpData = reactive({
@@ -510,6 +517,17 @@ const fetchSettings = async () => {
       form.invoice_config.special_surcharge_rate_percent = clampNumber(inv?.special_surcharge_rate_percent, 0, 99.99, normalRate)
       form.invoice_config.min_amount = clampNumber(inv?.min_amount, 0, 100000000, 0)
       form.invoice_config.notes = normalizeLocalizedField(inv?.notes)
+
+      const consent = data.cookie_consent_config as Record<string, unknown> | undefined
+      form.cookie_consent_config.enabled = consent?.enabled !== false
+      form.cookie_consent_config.version = Math.round(clampNumber(consent?.version, 1, 999, 1))
+      const scriptCat = String(consent?.default_scripts || '').trim().toLowerCase()
+      form.cookie_consent_config.default_scripts =
+        scriptCat === 'necessary' || scriptCat === 'marketing' || scriptCat === 'analytics'
+          ? scriptCat
+          : 'analytics'
+      form.cookie_consent_config.title = normalizeLocalizedField(consent?.title)
+      form.cookie_consent_config.description = normalizeLocalizedField(consent?.description)
     }
 
     if (invoiceLookupRes?.data?.data) {
@@ -700,6 +718,13 @@ const saveSiteSettings = async (contact: typeof form.contact) => {
         special_surcharge_rate_percent: clampNumber(form.invoice_config.special_surcharge_rate_percent, 0, 99.99, clampNumber(form.invoice_config.surcharge_rate_percent, 0, 99.99, 10)),
         min_amount: clampNumber(form.invoice_config.min_amount, 0, 100000000, 0),
         notes: form.invoice_config.notes,
+      },
+      cookie_consent_config: {
+        enabled: form.cookie_consent_config.enabled,
+        version: Math.round(clampNumber(form.cookie_consent_config.version, 1, 999, 1)),
+        default_scripts: form.cookie_consent_config.default_scripts,
+        title: form.cookie_consent_config.title,
+        description: form.cookie_consent_config.description,
       },
     },
   }
@@ -1874,6 +1899,72 @@ onMounted(() => {
         </div>
         <div class="p-0">
           <RichEditor :key="`privacy-${currentLang}`" v-model="form.legal.privacy[currentLang]" :placeholder="t('admin.settings.legal.privacyPlaceholder')" />
+        </div>
+      </div>
+
+      <div class="rounded-xl border border-border bg-card">
+        <div class="flex flex-col gap-3 border-b border-border bg-muted/40 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 class="text-lg font-semibold">{{ t('admin.settings.cookieConsent.title') }}</h2>
+            <p class="mt-1 text-xs text-muted-foreground">{{ t('admin.settings.cookieConsent.subtitle') }}</p>
+          </div>
+          <span class="rounded bg-muted px-2 py-1 text-xs text-muted-foreground">{{ currentLang }}</span>
+        </div>
+        <div class="space-y-4 p-6">
+          <div class="flex flex-col gap-3 rounded-lg border border-border bg-muted/20 px-4 py-3 sm:flex-row sm:items-center">
+            <Switch id="cookie-consent-enabled" v-model="form.cookie_consent_config.enabled" />
+            <div>
+              <Label for="cookie-consent-enabled" class="text-sm font-medium">{{ t('admin.settings.cookieConsent.enabled') }}</Label>
+              <p class="text-xs text-muted-foreground">{{ t('admin.settings.cookieConsent.enabledDesc') }}</p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
+            <div class="space-y-2">
+              <label for="cookie-consent-version" class="text-xs font-medium text-muted-foreground">{{ t('admin.settings.cookieConsent.version') }}</label>
+              <Input
+                id="cookie-consent-version"
+                v-model.number="form.cookie_consent_config.version"
+                type="number"
+                min="1"
+                max="999"
+                step="1"
+              />
+              <p class="text-xs text-muted-foreground">{{ t('admin.settings.cookieConsent.versionTip') }}</p>
+            </div>
+
+            <div class="space-y-2">
+              <label for="cookie-consent-scripts" class="text-xs font-medium text-muted-foreground">{{ t('admin.settings.cookieConsent.defaultScripts') }}</label>
+              <Select v-model="form.cookie_consent_config.default_scripts">
+                <SelectTrigger id="cookie-consent-scripts" class="h-10 w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="analytics">{{ t('admin.settings.cookieConsent.scriptAnalytics') }}</SelectItem>
+                  <SelectItem value="marketing">{{ t('admin.settings.cookieConsent.scriptMarketing') }}</SelectItem>
+                  <SelectItem value="necessary">{{ t('admin.settings.cookieConsent.scriptNecessary') }}</SelectItem>
+                </SelectContent>
+              </Select>
+              <p class="text-xs text-muted-foreground">{{ t('admin.settings.cookieConsent.defaultScriptsTip') }}</p>
+            </div>
+
+            <div class="space-y-2 md:col-span-2">
+              <label class="text-xs font-medium text-muted-foreground">{{ t('admin.settings.cookieConsent.customTitle') }} ({{ currentLang }})</label>
+              <Input
+                v-model="form.cookie_consent_config.title[currentLang]"
+                :placeholder="t('admin.settings.cookieConsent.customTitlePlaceholder')"
+              />
+            </div>
+
+            <div class="space-y-2 md:col-span-2">
+              <label class="text-xs font-medium text-muted-foreground">{{ t('admin.settings.cookieConsent.customDesc') }} ({{ currentLang }})</label>
+              <Textarea
+                v-model="form.cookie_consent_config.description[currentLang]"
+                rows="3"
+                :placeholder="t('admin.settings.cookieConsent.customDescPlaceholder')"
+              />
+            </div>
+          </div>
         </div>
       </div>
       </TabsContent>

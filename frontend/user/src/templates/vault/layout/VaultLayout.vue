@@ -126,6 +126,9 @@
           <h4 class="mb-3 text-sm font-bold">{{ t('vault.footer.legal') }}</h4>
           <RouterLink to="/terms" class="flex items-center gap-[7px] py-[5px] text-[14.5px] text-muted-foreground hover:text-primary">{{ t('footer.terms') }}</RouterLink>
           <RouterLink to="/privacy" class="flex items-center gap-[7px] py-[5px] text-[14.5px] text-muted-foreground hover:text-primary">{{ t('footer.privacy') }}</RouterLink>
+          <button v-if="cookieConsent.enabled.value" type="button" class="flex cursor-pointer items-center gap-[7px] py-[5px] text-[14.5px] text-muted-foreground hover:text-primary" @click="cookieConsent.openPreferences">
+            {{ t('footer.cookieSettings') }}
+          </button>
           <a v-for="link in footerLinks" :key="link.name" :href="link.url || 'javascript:void(0)'" :target="link.url ? '_blank' : undefined" rel="noopener noreferrer" class="flex items-center gap-[7px] py-[5px] text-[14.5px] text-muted-foreground hover:text-primary">{{ link.name }}</a>
         </div>
       </div>
@@ -157,6 +160,7 @@ import { useAppStore } from '../../../stores/app'
 import { useCartStore } from '../../../stores/cart'
 import { useUserAuthStore } from '../../../stores/userAuth'
 import { useNavConfig, type NavItem } from '../../../composables/useNavConfig'
+import { useCookieConsent } from '../../../composables/useCookieConsent'
 import { useTheme } from '../../../utils/theme'
 import { getLocalizedText } from '../../../utils/resellerSiteConfig'
 // 本地自托管字体（替代 Google Fonts CDN），仅 vault 模板加载
@@ -172,6 +176,7 @@ import '@fontsource/nunito-sans/latin-700.css'
 import '../styles/vault.css'
 
 const { t } = useI18n()
+const cookieConsent = useCookieConsent()
 const appStore = useAppStore()
 const cartStore = useCartStore()
 const userAuthStore = useUserAuthStore()

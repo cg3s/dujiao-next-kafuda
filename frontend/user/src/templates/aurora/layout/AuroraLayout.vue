@@ -364,6 +364,11 @@
             <ul class="space-y-2 text-xs text-slate-400">
               <li><RouterLink to="/terms" class="hover:text-white transition-colors">{{ t('footer.terms') }}</RouterLink></li>
               <li><RouterLink to="/privacy" class="hover:text-white transition-colors">{{ t('footer.privacy') }}</RouterLink></li>
+              <li v-if="cookieConsent.enabled.value">
+                <button type="button" class="cursor-pointer hover:text-white transition-colors" @click="cookieConsent.openPreferences">
+                  {{ t('footer.cookieSettings') }}
+                </button>
+              </li>
             </ul>
           </div>
         </div>
@@ -421,6 +426,7 @@ import { useCartStore } from '../../../stores/cart'
 import { useUserAuthStore } from '../../../stores/userAuth'
 import { useNavConfig } from '../../../composables/useNavConfig'
 import { useFooterConfig } from '../../../composables/useFooterConfig'
+import { useCookieConsent } from '../../../composables/useCookieConsent'
 import { useTheme } from '../../../utils/theme'
 import AuroraFloatingSupport from '../components/AuroraFloatingSupport.vue'
 import AuroraWelcomeModal from '../components/AuroraWelcomeModal.vue'
@@ -432,6 +438,7 @@ import { lotteryAPI } from '../../../api'
 import '../styles/aurora.css'
 
 const { t } = useI18n()
+const cookieConsent = useCookieConsent()
 const route = useRoute()
 const appStore = useAppStore()
 const cartStore = useCartStore()

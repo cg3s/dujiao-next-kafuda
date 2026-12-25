@@ -89,6 +89,16 @@ export const clearAffiliateCode = () => {
     localStorage.removeItem(AFFILIATE_STORAGE_KEY)
 }
 
+export const clearAffiliateStorage = () => {
+    if (typeof window === 'undefined') return
+    try {
+        localStorage.removeItem(AFFILIATE_STORAGE_KEY)
+        localStorage.removeItem(AFFILIATE_VISITOR_KEY)
+    } catch {
+        // Storage may be unavailable in private browsing.
+    }
+}
+
 export const captureAffiliateFromRoute = async (route: RouteLocationNormalizedLoaded | RouteLocationNormalized) => {
     const code = resolveQueryCode(route)
     if (!code) return

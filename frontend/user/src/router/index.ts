@@ -4,6 +4,7 @@ import { useAppStore } from '../stores/app'
 import { ticketEnabled } from '../utils/ticket'
 import { useTelegramMiniAppStore } from '../stores/telegramMiniApp'
 import { captureAffiliateFromRoute } from '../utils/affiliate'
+import { isConsentGranted, resolveCookieConsentConfig } from '../utils/cookieConsent'
 import { invoiceReturnRoute } from '../utils/invoiceReissue'
 import { validGuestOrderNo } from '../utils/guestOrderClaim'
 import { plazaPath } from '../utils/groupBuyLink'
@@ -511,7 +512,9 @@ router.beforeEach(async (to, _from, next) => {
             return next({ path: '/auth/login', query: { redirect: to.path } })
         }
     }
-    if (!isMemberView()) void captureAffiliateFromRoute(to)
+    if (!isMemberView() && isConsentGranted('marketing', resolveCookieConsentConfig(appStore.config?.cookie_consent_config))) {
+        void captureAffiliateFromRoute(to)
+    }
 
     if (to.meta.requiresUserAuth) {
         const canAdminAssist = Boolean(!isMemberView() && to.meta.allowAdminAssist && hasAdminAssistToken())

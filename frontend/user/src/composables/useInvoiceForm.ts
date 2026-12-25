@@ -1,6 +1,7 @@
 import { computed, onUnmounted, ref, watch, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '../stores/app'
+import { isConsentGranted, resolveCookieConsentConfig } from '../utils/cookieConsent'
 import { useUserAuthStore } from '../stores/userAuth'
 import { guestOrderAPI, userOrderAPI } from '../api'
 
@@ -277,8 +278,13 @@ export function useInvoiceForm(guestEmail: Readonly<Ref<string>>, guest?: boolea
     if (invoiceTitleSearchTimer) clearTimeout(invoiceTitleSearchTimer)
   })
 
+  const saveRecentInvoiceTitleForSession = (title: string, taxNo: string) => {
+    if (!isConsentGranted('functional', resolveCookieConsentConfig(appStore.config?.cookie_consent_config))) return
+    saveRecentInvoiceTitle(title, taxNo)
+  }
+
   return {
-    member, invoiceConfig, invoiceInfo, invoiceError, saveRecentInvoiceTitle,
+    member, invoiceConfig, invoiceInfo, invoiceError, saveRecentInvoiceTitle: saveRecentInvoiceTitleForSession,
     invoiceRequested,
     invoiceType,
     invoiceNormalRatePercent,

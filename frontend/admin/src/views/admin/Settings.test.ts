@@ -33,7 +33,7 @@ vi.mock('@/components/ui/tabs', async (original) => {
     ...await original<typeof import('@/components/ui/tabs')>(),
     TabsContent: defineComponent({
       props: { value: String },
-      setup: (props, { slots }) => () => h('section', props.value === 'basic' ? slots.default?.() : []),
+      setup: (props, { slots }) => () => h('section', props.value === 'basic' || props.value === 'legal' ? slots.default?.() : []),
     }),
   }
 })
@@ -188,4 +188,24 @@ it('keeps the invoice menu toggle independent from the electronic invoice servic
   await nextTick()
   await click('admin.settings.actions.save')
   expect(sitePayload().invoice_config).toMatchObject({ enabled: false, show_menu_entry: true })
+})
+
+it('loads and saves cookie_consent_config independently with version and script category', async () => {
+  await mountSettings({}, {}, undefined)
+  const toggle = host.querySelector<HTMLButtonElement>('#cookie-consent-enabled')!
+  const versionInput = host.querySelector<HTMLInputElement>('#cookie-consent-version')!
+  expect(toggle.getAttribute('aria-checked')).toBe('true')
+  expect(versionInput.value).toBe('1')
+
+  toggle.click()
+  versionInput.value = '2'
+  versionInput.dispatchEvent(new Event('input', { bubbles: true }))
+  await nextTick()
+  await click('admin.settings.actions.save')
+
+  expect(sitePayload().cookie_consent_config).toMatchObject({
+    enabled: false,
+    version: 2,
+    default_scripts: 'analytics',
+  })
 })

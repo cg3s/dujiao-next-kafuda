@@ -1,7 +1,9 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { configAPI } from '../api'
-import { applyCustomScripts } from '../utils/customScripts'
+import { applyCustomScripts, clearCustomScripts } from '../utils/customScripts'
+import { isConsentGranted, resolveCookieConsentConfig } from '../utils/cookieConsent'
+import { captureOrderSource } from '../utils/orderSource'
 import { isMemberView, preferenceStorage } from '../utils/memberView'
 import { getImageUrl } from '../utils/image'
 import { getLocalizedText } from '../utils/resellerSiteConfig'
@@ -72,11 +74,24 @@ export const useAppStore = defineStore('app', () => {
         // 留空函数以防其他组件出错
     }
 
+    const syncConsentGatedFeatures = () => {
+        if (isMemberView()) return
+        const consentCfg = resolveCookieConsentConfig(config.value?.cookie_consent_config)
+        if (isConsentGranted('analytics', consentCfg)) {
+            captureOrderSource()
+        }
+        if (isConsentGranted(consentCfg.default_scripts, consentCfg)) {
+            applyCustomScripts(config.value?.scripts)
+        } else {
+            clearCustomScripts()
+        }
+    }
+
     // 加载全局配置
     const loadConfig = async (force = false) => {
         if (config.value && !force) {
             applySEO()
-            if (!isMemberView()) applyCustomScripts(config.value?.scripts)
+            syncConsentGatedFeatures()
             return
         }
         if (!force) loading.value = true
@@ -94,7 +109,7 @@ export const useAppStore = defineStore('app', () => {
                 serverTimeOffset.value = estimatedServerNow - responseTime
             }
             applySEO()
-            if (!isMemberView()) applyCustomScripts(config.value?.scripts)
+            syncConsentGatedFeatures()
             // Print version to console
             if (config.value?.app_version) {
                 console.log(

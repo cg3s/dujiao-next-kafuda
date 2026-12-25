@@ -51,6 +51,7 @@
     </template>
 
     <template v-if="showStorefront">
+      <CookieConsentBanner v-if="shellReady && !isAdminPreview && !isResellerConsole" />
       <Loading :loading="appStore.loading" />
       <Toast />
       <ConfirmDialog />
@@ -74,6 +75,7 @@ import StorefrontRouteView from './components/StorefrontRouteView.vue'
 import BackToTop from './components/BackToTop.vue'
 import MobileBottomNav from './components/MobileBottomNav.vue'
 import MemberViewBanner from './components/MemberViewBanner.vue'
+import CookieConsentBanner from './components/CookieConsentBanner.vue'
 import { isMemberView, memberViewState } from './utils/memberView'
 import { useCartStore } from './stores/cart'
 import { userApi } from './api/client'

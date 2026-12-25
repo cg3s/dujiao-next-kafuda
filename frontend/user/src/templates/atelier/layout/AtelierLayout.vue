@@ -415,6 +415,14 @@
             <RouterLink to="/terms" class="transition-colors hover:text-foreground">
               {{ t('footer.terms') || 'Terms of Service' }}
             </RouterLink>
+            <button
+              v-if="cookieConsent.enabled.value"
+              type="button"
+              class="cursor-pointer transition-colors hover:text-foreground"
+              @click="cookieConsent.openPreferences"
+            >
+              {{ t('footer.cookieSettings') }}
+            </button>
             <a
               v-for="link in footerLinks"
               :key="link.name"
@@ -466,10 +474,12 @@ import { useCartStore } from '../../../stores/cart'
 import { useUserAuthStore } from '../../../stores/userAuth'
 import { useNavConfig } from '../../../composables/useNavConfig'
 import { useFooterConfig } from '../../../composables/useFooterConfig'
+import { useCookieConsent } from '../../../composables/useCookieConsent'
 import { useTheme } from '../../../utils/theme'
 import '../styles/atelier.css'
 
 const { t } = useI18n()
+const cookieConsent = useCookieConsent()
 const router = useRouter()
 const route = useRoute()
 const appStore = useAppStore()

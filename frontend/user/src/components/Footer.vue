@@ -110,6 +110,9 @@
           <div class="flex flex-wrap items-center gap-x-4 gap-y-1 justify-center md:justify-end">
             <router-link to="/privacy" class="hover:text-gray-900 dark:hover:text-gray-400">{{ t('footer.privacy') || 'Privacy Policy' }}</router-link>
             <router-link to="/terms" class="hover:text-gray-900 dark:hover:text-gray-400">{{ t('footer.terms') || 'Terms of Service' }}</router-link>
+            <button v-if="cookieConsent.enabled.value" type="button" class="cursor-pointer hover:text-gray-900 dark:hover:text-gray-400" @click="cookieConsent.openPreferences">
+              {{ t('footer.cookieSettings') }}
+            </button>
           </div>
           <div v-if="footerLinks.length" class="flex flex-wrap items-center gap-x-4 gap-y-1 justify-center md:justify-end">
             <a
@@ -133,8 +136,10 @@ import { useI18n } from 'vue-i18n'
 import WeChatContact from '@/components/WeChatContact.vue'
 import { Mail, Headphones } from 'lucide-vue-next'
 import { useFooterConfig } from '../composables/useFooterConfig'
+import { useCookieConsent } from '../composables/useCookieConsent'
 
 const { t } = useI18n()
+const cookieConsent = useCookieConsent()
 const {
   config,
   currentYear,

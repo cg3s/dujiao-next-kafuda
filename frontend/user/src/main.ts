@@ -10,6 +10,7 @@ import { useTelegramMiniAppStore } from './stores/telegramMiniApp'
 import { initTemplateOverride } from './templates/registry'
 import { adaptiveIconDirective } from './utils/adaptiveIcon'
 import { captureOrderSource } from './utils/orderSource'
+import { isBootConsentGranted } from './utils/cookieConsent'
 import { API_PREFIX } from './api/client'
 import { initMemberView, isMemberView } from './utils/memberView'
 
@@ -32,7 +33,9 @@ async function start() {
   }
   await initMemberView(API_PREFIX)
   if (!isMemberView()) {
-    captureOrderSource()
+    if (isBootConsentGranted('analytics')) {
+      captureOrderSource()
+    }
     initTemplateOverride()
   }
   const app = createApp(App)

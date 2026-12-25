@@ -946,6 +946,7 @@
     "rights": "保留所有权利",
     "terms": "服务条款",
     "privacy": "隐私政策",
+    "cookieSettings": "Cookie 偏好设置",
     "email": "邮箱",
     "supportUrl": "在线客服",
     "wechat": "微信联系",
@@ -956,6 +957,35 @@
     "wechatGroupHint": "用微信扫一扫，或保存图片后在微信中识别二维码入群。",
     "wechatCopyFailed": "复制失败，请长按或选中微信号手动复制。",
     "wechatQrFailed": "二维码加载失败，请稍后重试。"
+  },
+  "cookieConsent": {
+    "bannerTitle": "我们使用 Cookie 与本地存储",
+    "bannerDesc": "为保障登录、购物车与订单流程正常运行，本站会使用严格必要的本地存储与 Cookie。在您同意后，我们才会启用功能偏好记忆、访问来源分析与推广归因。您可随时在页脚修改或撤回授权。",
+    "acceptAll": "全部接受",
+    "rejectNonEssential": "仅必要项",
+    "manage": "偏好设置",
+    "savePreferences": "保存偏好",
+    "alwaysActive": "始终启用",
+    "modalTitle": "Cookie 与本地存储偏好设置",
+    "modalSubtitle": "您可以按用途管理浏览器本地存储与 Cookie 的授权状态。关闭后将立即停止对应采集并清理已保存的非必要本地数据。",
+    "categories": {
+      "necessary": {
+        "title": "严格必要",
+        "desc": "用于维持登录会话、购物车、游客订单查询、支付与拼团安全校验以及保存您的隐私授权选择，无法关闭。"
+      },
+      "functional": {
+        "title": "功能与偏好",
+        "desc": "用于记住历史填写的发票抬头与选规格引导提示状态，提升再次下单体验。"
+      },
+      "analytics": {
+        "title": "统计分析",
+        "desc": "用于统计站外来源域名及加载站点分析脚本，帮助我们优化页面性能与体验。"
+      },
+      "marketing": {
+        "title": "营销与归因",
+        "desc": "用于记录推广返利链接归因（?aff=）与访客标识，以便准确计算推荐返利。"
+      }
+    }
   },
   "notFoundPage": {
     "title": "页面不存在",

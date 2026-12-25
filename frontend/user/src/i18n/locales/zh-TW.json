@@ -946,6 +946,7 @@
     "rights": "保留所有權利",
     "terms": "服務條款",
     "privacy": "隱私政策",
+    "cookieSettings": "Cookie 偏好設定",
     "email": "信箱",
     "supportUrl": "線上客服",
     "wechat": "微信聯絡",
@@ -956,6 +957,35 @@
     "wechatGroupHint": "使用微信掃描 QR 碼，或儲存圖片後在微信中辨識 QR 碼加入群組。",
     "wechatCopyFailed": "複製失敗，請長按或選取微信號手動複製。",
     "wechatQrFailed": "無法載入 QR 碼，請稍後再試。"
+  },
+  "cookieConsent": {
+    "bannerTitle": "我們使用 Cookie 與本機儲存",
+    "bannerDesc": "為保障登入、購物車與訂單流程正常運作，本站會使用嚴格必要的本機儲存與 Cookie。在您同意後，我們才會啟用功能偏好記憶、來源分析與推廣歸因。您可隨時於頁尾修改或撤回授權。",
+    "acceptAll": "全部接受",
+    "rejectNonEssential": "僅必要項目",
+    "manage": "偏好設定",
+    "savePreferences": "儲存偏好",
+    "alwaysActive": "始終啟用",
+    "modalTitle": "Cookie 與本機儲存偏好設定",
+    "modalSubtitle": "您可以依用途管理瀏覽器本機儲存與 Cookie 的授權狀態。關閉後將立即停止對應蒐集並清除已儲存的非必要本機資料。",
+    "categories": {
+      "necessary": {
+        "title": "嚴格必要",
+        "desc": "用於維持登入工作階段、購物車、訪客訂單查詢、付款與拼團安全驗證以及儲存您的隱私授權選擇，無法關閉。"
+      },
+      "functional": {
+        "title": "功能與偏好",
+        "desc": "用於記住歷史填寫的發票抬頭與選規格引導提示狀態，提升再次下單體驗。"
+      },
+      "analytics": {
+        "title": "統計分析",
+        "desc": "用於統計站外來源網域及載入站點分析腳本，協助我們優化頁面效能與體驗。"
+      },
+      "marketing": {
+        "title": "行銷與歸因",
+        "desc": "用於記錄推廣返利連結歸因（?aff=）與訪客識別碼，以便準確計算推薦返利。"
+      }
+    }
   },
   "notFoundPage": {
     "title": "頁面不存在",

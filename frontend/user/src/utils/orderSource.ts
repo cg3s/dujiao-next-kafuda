@@ -56,6 +56,16 @@ export function captureOrderSource() {
   }
 }
 
+export function clearOrderSource() {
+  sourceDomain = ''
+  if (typeof window === 'undefined') return
+  try {
+    window.sessionStorage.removeItem(storageKey)
+  } catch {
+    // Storage may be unavailable in private browsing.
+  }
+}
+
 export function withOrderSource(data: Record<string, unknown>) {
   const { source_domain: _, ...order } = data
   return sourceDomain ? { ...order, source_domain: sourceDomain } : order

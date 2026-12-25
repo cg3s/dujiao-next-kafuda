@@ -66,6 +66,9 @@ func normalizeSiteSetting(value map[string]interface{}) jsonmap.JSON {
 	if raw, ok := value["invoice_config"]; ok {
 		normalized["invoice_config"] = settingsstorefront.NormalizeInvoiceConfig(raw)
 	}
+	if raw, ok := value["cookie_consent_config"]; ok {
+		normalized["cookie_consent_config"] = settingsstorefront.NormalizeCookieConsentConfig(raw)
+	}
 
 	return normalized
 }

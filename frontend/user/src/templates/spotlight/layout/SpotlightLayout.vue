@@ -196,6 +196,14 @@
           <WeChatContact :contact="contact" class="inline-flex items-center gap-1.5 py-1.5 transition-colors hover:text-foreground" />
           <RouterLink to="/terms" class="transition-colors hover:text-foreground">{{ t('footer.terms') }}</RouterLink>
           <RouterLink to="/privacy" class="transition-colors hover:text-foreground">{{ t('footer.privacy') }}</RouterLink>
+          <button
+            v-if="cookieConsent.enabled.value"
+            type="button"
+            class="cursor-pointer transition-colors hover:text-foreground"
+            @click="cookieConsent.openPreferences"
+          >
+            {{ t('footer.cookieSettings') }}
+          </button>
           <a
             v-for="link in visibleFooterLinks"
             :key="link.name + link.url"
@@ -239,6 +247,7 @@ import { useUserAuthStore } from '../../../stores/userAuth'
 import { useLocalized } from '../../../composables/useProduct'
 import WeChatContact from '@/components/WeChatContact.vue'
 import { useFooterConfig } from '../../../composables/useFooterConfig'
+import { useCookieConsent } from '../../../composables/useCookieConsent'
 import HomeActivityCards from '../../../components/HomeActivityCards.vue'
 import { useRebateBar } from '../../../composables/useRebateBar'
 import { useHomeActivitiesVisible } from '../../../composables/useHomeActivitiesVisible'
@@ -274,6 +283,7 @@ import {
 import '../styles/spotlight.css'
 
 const { t } = useI18n()
+const cookieConsent = useCookieConsent()
 const route = useRoute()
 const router = useRouter()
 const appStore = useAppStore()
