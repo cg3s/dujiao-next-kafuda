@@ -257,10 +257,10 @@
         >
           <span>{{ t('auth.login.noAccount') }}</span>
           <span
-            v-if="pointsBonus"
-            class="rounded-full bg-emerald-500/12 px-2 py-0.5 text-xs font-semibold text-emerald-700 no-underline tabular-nums dark:bg-emerald-500/20 dark:text-emerald-300"
+            v-if="showPoints || pointsBonus"
+            class="rounded-full bg-emerald-500/12 px-2 py-0.5 text-xs font-semibold text-emerald-700 no-underline dark:bg-emerald-500/20 dark:text-emerald-300"
           >
-            {{ t('points.menuBonus', { n: pointsBonus }) }}
+            {{ t('auth.login.pointsPerk') }}
           </span>
         </router-link>
         <p v-if="inviteOnlyEnabled" class="text-xs text-muted-foreground">{{ t('auth.login.inviteOnlyHint') }}</p>
@@ -304,7 +304,7 @@ const {
   handleLogin,
 } = useLogin()
 
-const { bonus: pointsBonus } = usePointsSummary(() => registrationEnabled.value)
+const { visible: showPoints, bonus: pointsBonus } = usePointsSummary(() => registrationEnabled.value)
 
 // 以下三个引用仅通过模板字符串 ref 绑定（相关逻辑在 composable 内），
 // vue-tsc 不将字符串模板 ref 计为使用，这里显式标记避免 noUnusedLocals 误报。

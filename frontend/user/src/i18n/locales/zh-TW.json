@@ -2338,6 +2338,7 @@
       "submit": "登入",
       "submitting": "登入中...",
       "noAccount": "還沒有帳號？立即註冊",
+      "pointsPerk": "可享積分權益",
       "backHome": "返回首頁",
       "error": "登入失敗，請檢查信箱或密碼",
       "passwordChangedTip": "密碼已更新，請重新登入",

@@ -2338,6 +2338,7 @@
       "submit": "Login",
       "submitting": "Logging in...",
       "noAccount": "No account? Register now",
+      "pointsPerk": "Unlock points perks",
       "backHome": "Back to home",
       "error": "Login failed, please check email or password",
       "passwordChangedTip": "Password updated, please sign in again",

@@ -2004,6 +2004,7 @@
       "submit": "登录",
       "submitting": "登录中...",
       "noAccount": "还没有账号？立即注册",
+      "pointsPerk": "可享积分权益",
       "backHome": "返回首页",
       "error": "登录失败，请检查邮箱或密码",
       "passwordChangedTip": "密码已更新，请重新登录",
