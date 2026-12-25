@@ -1,11 +1,42 @@
 <template>
   <div
     class="sp-stage-visual group/stage relative flex flex-col items-center justify-center py-2 sm:py-5 lg:py-10"
-    :class="{ 'is-mobile-compressed': isMobileCompressed }"
-    :style="{ '--stage-tint': accent.accent, '--stage-night': accent.accentDark }"
+    :class="{
+      'is-mobile-compressed': isMobileCompressed,
+      'is-mobile-animating': mobileTransitionPhase !== 'idle',
+      'is-mobile-compressing': mobileTransitionPhase === 'compress',
+      'is-mobile-expanding': mobileTransitionPhase === 'expand',
+    }"
+    :data-mobile-transition="resolvedMobileCardTransition"
+    :style="{
+      '--stage-tint': accent.accent,
+      '--stage-night': accent.accentDark,
+      '--sp-goo-fill': accent.cardSurfaceHex,
+    }"
     @touchstart.passive="onTouchStart"
     @touchend.passive="onTouchEnd"
   >
+    <!-- Hidden SVG Gooey Filter for Scheme 3 (droplet_gooey) -->
+    <svg
+      v-if="resolvedMobileCardTransition === 'droplet_gooey'"
+      width="0"
+      height="0"
+      class="pointer-events-none absolute"
+      aria-hidden="true"
+    >
+      <defs>
+        <filter id="sp-droplet-goo">
+          <feGaussianBlur in="SourceGraphic" stdDeviation="8" result="blur" />
+          <feColorMatrix
+            in="blur"
+            mode="matrix"
+            values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9"
+            result="goo"
+          />
+          <feComposite in="SourceGraphic" in2="goo" operator="atop" />
+        </filter>
+      </defs>
+    </svg>
     <!-- Soft Ambient Radial Halo (tinted to active SKU metallic palette) -->
     <div class="sp-stage-halo" :style="{ background: accent.halo }" aria-hidden="true" />
 
@@ -31,7 +62,25 @@
     <!-- Centered Card Deck + Pagination -->
     <div class="relative z-10 my-auto flex w-full flex-col items-center">
       <!-- Card Deck Area with Subtle Prev/Next Controls -->
-      <div class="relative z-10 flex w-full items-center justify-center">
+      <div class="sp-card-deck relative z-10 flex w-full items-center justify-center">
+        <!-- Scheme 2: Concentric Water Ripples -->
+        <template v-if="resolvedMobileCardTransition === 'droplet_ripple'">
+          <div class="sp-droplet-ripple sp-droplet-ripple-1" aria-hidden="true" />
+          <div class="sp-droplet-ripple sp-droplet-ripple-2" aria-hidden="true" />
+        </template>
+
+        <!-- Scheme 3: Isolated SVG Gooey Metaball Silhouette Layer (keeps card text razor-sharp) -->
+        <div
+          v-if="resolvedMobileCardTransition === 'droplet_gooey'"
+          class="sp-droplet-goo-layer"
+          aria-hidden="true"
+        >
+          <div class="sp-goo-anchor" />
+          <div class="sp-goo-drop sp-goo-drop-1" />
+          <div class="sp-goo-drop sp-goo-drop-2" />
+          <div class="sp-goo-drop sp-goo-drop-3" />
+        </div>
+
         <button
           v-if="hasMultipleSlides"
           type="button"
@@ -53,6 +102,13 @@
           }"
           @click="handleCardClick"
         >
+          <!-- Liquid Specular Sheen Sweep (Droplet Schemes 1, 2, 3) -->
+          <div
+            v-if="resolvedMobileCardTransition !== 'standard'"
+            class="sp-droplet-sheen pointer-events-none absolute -inset-4 z-[8]"
+            aria-hidden="true"
+          />
+
           <!-- Metallic Radial Sheen -->
           <div
             class="pointer-events-none absolute inset-0 rounded-[22px]"
@@ -522,8 +578,10 @@ import {
 } from '../../../utils/adaptiveIcon'
 import {
   buildSpotlightMonogram,
+  normalizeSpotlightMobileCardTransition,
   normalizeSpotlightStageFooterConfig,
   type SpotlightAccentTheme,
+  type SpotlightMobileCardTransition,
   type SpotlightStageFooterConfig,
   type SpotlightStagePagination,
 } from '../utils/spotlightShowcase'
@@ -543,6 +601,7 @@ const props = defineProps<{
   tags?: SpotlightProductTag[]
   showFulfillmentSteps?: boolean
   footerConfig?: SpotlightStageFooterConfig | null
+  mobileCardTransition?: SpotlightMobileCardTransition | string | null
 }>()
 
 const emit = defineEmits<{
@@ -632,10 +691,22 @@ watch(
   },
 )
 
+const resolvedMobileCardTransition = computed(() =>
+  normalizeSpotlightMobileCardTransition(props.mobileCardTransition),
+)
 const isMobileCompressed = ref(false)
+const mobileTransitionPhase = ref<'idle' | 'compress' | 'expand'>('idle')
+let mobilePhaseTimer: number | null = null
 let mobileAnimLockedUntil = 0
 let lastWindowScrollY = 0
 let gestureStartY = 0
+
+function clearMobilePhaseTimer() {
+  if (mobilePhaseTimer !== null && typeof window !== 'undefined') {
+    window.clearTimeout(mobilePhaseTimer)
+    mobilePhaseTimer = null
+  }
+}
 
 function isMobileViewport(): boolean {
   return typeof window !== 'undefined' && window.matchMedia('(max-width: 1023px)').matches
@@ -648,11 +719,24 @@ function hasOpenModal(): boolean {
 function setMobileCompressed(next: boolean, scrollToTop = false) {
   if (!isMobileViewport()) {
     isMobileCompressed.value = false
+    mobileTransitionPhase.value = 'idle'
+    clearMobilePhaseTimer()
     return
   }
   if (isMobileCompressed.value === next) return
   isMobileCompressed.value = next
-  mobileAnimLockedUntil = Date.now() + 440
+  const isDroplet = resolvedMobileCardTransition.value !== 'standard'
+  mobileAnimLockedUntil = Date.now() + (isDroplet ? 560 : 440)
+  clearMobilePhaseTimer()
+  if (isDroplet && typeof window !== 'undefined') {
+    mobileTransitionPhase.value = next ? 'compress' : 'expand'
+    mobilePhaseTimer = window.setTimeout(() => {
+      mobileTransitionPhase.value = 'idle'
+      mobilePhaseTimer = null
+    }, 760)
+  } else {
+    mobileTransitionPhase.value = 'idle'
+  }
   if (scrollToTop && typeof window !== 'undefined') {
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
@@ -708,6 +792,8 @@ function onWindowTouchMove(event: TouchEvent) {
 function onWindowResize() {
   if (!isMobileViewport()) {
     isMobileCompressed.value = false
+    mobileTransitionPhase.value = 'idle'
+    clearMobilePhaseTimer()
   }
 }
 
@@ -725,6 +811,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   clearFooterTimer()
+  clearMobilePhaseTimer()
   if (typeof window !== 'undefined') {
     window.removeEventListener('scroll', onWindowScroll)
     window.removeEventListener('wheel', onWindowWheel)

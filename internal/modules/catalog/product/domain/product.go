@@ -68,6 +68,18 @@ func NormalizePlanGroupTabStyle(raw string) string {
 	}
 }
 
+const DefaultMobileCardTransition = "droplet_tension"
+
+// NormalizeMobileCardTransition 规范化 Spotlight 移动端原始卡片压缩为顶部条时的过渡动画方案；空值默认 droplet_tension（方案 1）。
+func NormalizeMobileCardTransition(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "droplet_tension", "droplet_ripple", "droplet_gooey", "standard":
+		return strings.ToLower(strings.TrimSpace(raw))
+	default:
+		return ""
+	}
+}
+
 const (
 	DefaultShowcaseSplitRatio = 42
 	MinShowcaseSplitRatio     = 30
@@ -182,12 +194,13 @@ type Product struct {
 	UpdatedAt            time.Time           `json:"updated_at"`                                                          // 更新时间
 	DeletedAt            *time.Time          `gorm:"index" json:"-"`                                                      // 软删除时间
 
-	ChatGPTBilling     *bool              `gorm:"column:chatgpt_billing_enabled;not null;default:true" json:"chatgpt_billing_enabled"`
-	SelfCheckConfig    *SelfCheckConfig   `gorm:"column:self_check_config;serializer:json;type:json" json:"self_check_config,omitempty"`
-	DetailsDisplayMode string             `gorm:"column:details_display_mode;type:varchar(20);not null;default:''" json:"details_display_mode,omitempty"`
-	PlanGroupTabStyle  string             `gorm:"column:plan_group_tab_style;type:varchar(24);not null;default:''" json:"plan_group_tab_style,omitempty"`
-	ShowcaseSplitRatio int                `gorm:"column:showcase_split_ratio;not null;default:0" json:"showcase_split_ratio,omitempty"`
-	StageFooterConfig  *StageFooterConfig `gorm:"column:stage_footer_config;serializer:json;type:json" json:"stage_footer_config,omitempty"`
+	ChatGPTBilling       *bool              `gorm:"column:chatgpt_billing_enabled;not null;default:true" json:"chatgpt_billing_enabled"`
+	SelfCheckConfig      *SelfCheckConfig   `gorm:"column:self_check_config;serializer:json;type:json" json:"self_check_config,omitempty"`
+	DetailsDisplayMode   string             `gorm:"column:details_display_mode;type:varchar(20);not null;default:''" json:"details_display_mode,omitempty"`
+	PlanGroupTabStyle    string             `gorm:"column:plan_group_tab_style;type:varchar(24);not null;default:''" json:"plan_group_tab_style,omitempty"`
+	ShowcaseSplitRatio   int                `gorm:"column:showcase_split_ratio;not null;default:0" json:"showcase_split_ratio,omitempty"`
+	StageFooterConfig    *StageFooterConfig `gorm:"column:stage_footer_config;serializer:json;type:json" json:"stage_footer_config,omitempty"`
+	MobileCardTransition string             `gorm:"column:mobile_card_transition;type:varchar(24);not null;default:''" json:"mobile_card_transition,omitempty"`
 
 	InvoiceReissueEnabled           bool   `gorm:"not null;default:false" json:"invoice_reissue_enabled"`
 	InvoiceReissuePaymentChannelIDs string `gorm:"type:text" json:"invoice_reissue_payment_channel_ids"`
@@ -258,6 +271,17 @@ func (p *Product) EffectiveStageFooterConfig() StageFooterConfig {
 		return DefaultStageFooterConfig()
 	}
 	return *NormalizeStageFooterConfig(p.StageFooterConfig)
+}
+
+// EffectiveMobileCardTransition 返回规范化后的移动端卡片压缩过渡动画方案，未设置时默认 droplet_tension（方案 1）。
+func (p *Product) EffectiveMobileCardTransition() string {
+	if p == nil {
+		return DefaultMobileCardTransition
+	}
+	if mode := NormalizeMobileCardTransition(p.MobileCardTransition); mode != "" {
+		return mode
+	}
+	return DefaultMobileCardTransition
 }
 
 func (p *Product) AllowsInvoiceReissue() bool {

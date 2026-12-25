@@ -816,6 +816,32 @@ func TestProductInvoiceSwitchRoundTrip(t *testing.T) {
 	require.Equal(t, 30, footerCfg.IntervalSeconds)
 	require.Equal(t, "flip_up", footerCfg.FlipEffect)
 	require.Equal(t, "slide_up", footerCfg.SlideEffect)
+
+	// Verify mobile_card_transition normalization, preservation when omitted, and fallback to droplet_tension.
+	require.Equal(t, "droplet_tension", product.EffectiveMobileCardTransition())
+	req = httptest.NewRequest(http.MethodPut, path, strings.NewReader(body("limited", `,"mobile_card_transition":"droplet_gooey"`)))
+	req.Header.Set("Content-Type", "application/json")
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code)
+	require.Contains(t, w.Body.String(), `"mobile_card_transition":"droplet_gooey"`)
+
+	req = httptest.NewRequest(http.MethodPut, path, strings.NewReader(body("limited", "")))
+	req.Header.Set("Content-Type", "application/json")
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code)
+	require.Contains(t, w.Body.String(), `"mobile_card_transition":"droplet_gooey"`)
+
+	req = httptest.NewRequest(http.MethodPut, path, strings.NewReader(body("limited", `,"mobile_card_transition":"unknown"`)))
+	req.Header.Set("Content-Type", "application/json")
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code)
+	if err := db.First(&product, id).Error; err != nil {
+		t.Fatal(err)
+	}
+	require.Equal(t, "droplet_tension", product.EffectiveMobileCardTransition())
 }
 
 // 返利比例字段遵循三态语义：未携带保留原值，显式 null 清除为继承，数值表示覆盖。

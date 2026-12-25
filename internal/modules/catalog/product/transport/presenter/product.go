@@ -33,6 +33,7 @@ type Product struct {
 	PlanGroupTabStyle    string                          `json:"plan_group_tab_style,omitempty"`
 	ShowcaseSplitRatio   int                             `json:"showcase_split_ratio,omitempty"`
 	StageFooterConfig    productdomain.StageFooterConfig `json:"stage_footer_config"`
+	MobileCardTransition string                          `json:"mobile_card_transition,omitempty"`
 	MinPurchaseQuantity  int                             `json:"min_purchase_quantity"`
 	MaxPurchaseQuantity  int                             `json:"max_purchase_quantity"`
 	StockDisplayMode     string                          `json:"stock_display_mode"`

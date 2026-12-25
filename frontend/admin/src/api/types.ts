@@ -104,6 +104,7 @@ export interface AdminProduct {
     flip_effect: 'flip_up' | 'flip_down' | 'flip_card'
     slide_effect: 'slide_up' | 'slide_down' | 'slide_fade'
   }
+  mobile_card_transition?: '' | 'droplet_tension' | 'droplet_ripple' | 'droplet_gooey' | 'standard'
   delivery_ui_module?: string
   // 返利比例（%）：缺省/null 继承全站比例，0 表示该商品不参与返利
   affiliate_rate_percent?: string | number | null

@@ -121,6 +121,7 @@
             :tags="activeTags"
             :show-fulfillment-steps="isDirect || isHostedRecharge"
             :footer-config="activeStageFooterConfig"
+            :mobile-card-transition="activeMobileCardTransition"
             @select-dot="handleSelectSkuDot"
             @prev="stepSkuSlide(-1)"
             @next="stepSkuSlide(1)"
@@ -559,6 +560,10 @@ const showcaseSplitStyle = computed(() => {
 
 const activeStageFooterConfig = computed(
   () => activeProduct.value?.stage_footer_config ?? selectedSummaryProduct.value?.stage_footer_config ?? null,
+)
+
+const activeMobileCardTransition = computed(
+  () => activeProduct.value?.mobile_card_transition ?? selectedSummaryProduct.value?.mobile_card_transition ?? null,
 )
 
 const activeSwitcherIndex = computed(() => {

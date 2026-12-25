@@ -1471,5 +1471,22 @@ describe('ProductEditModal Spotlight showcase split ratio', () => {
       flip_effect: 'flip_card',
       slide_effect: 'slide_down',
     })
+    expect(payload.mobile_card_transition).toBe('droplet_tension')
+  })
+
+  it('hydrates and submits saved mobile_card_transition mode', async () => {
+    const product = productResponse(33, 'PH')
+    Object.assign(product.data.data, {
+      mobile_card_transition: 'droplet_ripple',
+    })
+    api.getProduct.mockResolvedValue(product)
+    const context = mountModal()
+    context.productId = 33
+    context.open = true
+    await flushRequests()
+
+    expect(host.querySelector('#mobile_card_transition')).not.toBeNull()
+    const payload = submitUpdate()
+    expect(payload.mobile_card_transition).toBe('droplet_ripple')
   })
 })

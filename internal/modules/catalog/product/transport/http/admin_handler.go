@@ -218,41 +218,42 @@ type WholesalePriceRequest struct {
 
 // CreateProductRequest 创建商品请求
 type CreateProductRequest struct {
-	QuefaPricing        *productdomain.DirectPricing     `json:"quefa_pricing"`
-	KafudaPricing       *productdomain.DirectPricing     `json:"kafuda_pricing"`
-	AvanfinityPricing   *productdomain.DirectPricing     `json:"avanfinity_pricing"`
-	OrbitCardPricing    *productdomain.DirectPricing     `json:"orbitcard_pricing"`
-	DirectSKUManualSort *bool                            `json:"direct_sku_manual_sort"`
-	CategoryID          uint                             `json:"category_id" binding:"required"`
-	Slug                string                           `json:"slug" binding:"required"`
-	SeoMetaJSON         map[string]interface{}           `json:"seo_meta"`
-	TitleJSON           map[string]interface{}           `json:"title" binding:"required"`
-	DescriptionJSON     map[string]interface{}           `json:"description"`
-	ContentJSON         map[string]interface{}           `json:"content"`
-	InstructionsJSON    map[string]interface{}           `json:"instructions"`
-	ManualFormSchema    map[string]interface{}           `json:"manual_form_schema"`
-	PriceAmount         float64                          `json:"price_amount"`
-	CostPriceAmount     float64                          `json:"cost_price_amount"`
-	WholesalePrices     *[]WholesalePriceRequest         `json:"wholesale_prices"`
-	Images              []string                         `json:"images"`
-	Tags                []string                         `json:"tags"`
-	PurchaseType        string                           `json:"purchase_type"`
-	MinPurchaseQuantity *int                             `json:"min_purchase_quantity"`
-	MaxPurchaseQuantity *int                             `json:"max_purchase_quantity"`
-	StockDisplayMode    string                           `json:"stock_display_mode"`
-	FulfillmentType     string                           `json:"fulfillment_type"`
-	DeliveryUIModule    *string                          `json:"delivery_ui_module"`
-	RoutePath           *string                          `json:"route_path"`
-	ManualStockTotal    *int                             `json:"manual_stock_total"`
-	SKUs                []ProductSKURequest              `json:"skus"`
-	PaymentChannelIDs   []uint                           `json:"payment_channel_ids"`
-	InvoiceEnabled      *bool                            `json:"invoice_enabled"`
-	ChatGPTBilling      *bool                            `json:"chatgpt_billing_enabled"`
-	SelfCheckConfig     *productdomain.SelfCheckConfig   `json:"self_check_config"`
-	DetailsDisplayMode  *string                          `json:"details_display_mode"`
-	PlanGroupTabStyle   *string                          `json:"plan_group_tab_style"`
-	ShowcaseSplitRatio  *int                             `json:"showcase_split_ratio"`
-	StageFooterConfig   *productdomain.StageFooterConfig `json:"stage_footer_config"`
+	QuefaPricing         *productdomain.DirectPricing     `json:"quefa_pricing"`
+	KafudaPricing        *productdomain.DirectPricing     `json:"kafuda_pricing"`
+	AvanfinityPricing    *productdomain.DirectPricing     `json:"avanfinity_pricing"`
+	OrbitCardPricing     *productdomain.DirectPricing     `json:"orbitcard_pricing"`
+	DirectSKUManualSort  *bool                            `json:"direct_sku_manual_sort"`
+	CategoryID           uint                             `json:"category_id" binding:"required"`
+	Slug                 string                           `json:"slug" binding:"required"`
+	SeoMetaJSON          map[string]interface{}           `json:"seo_meta"`
+	TitleJSON            map[string]interface{}           `json:"title" binding:"required"`
+	DescriptionJSON      map[string]interface{}           `json:"description"`
+	ContentJSON          map[string]interface{}           `json:"content"`
+	InstructionsJSON     map[string]interface{}           `json:"instructions"`
+	ManualFormSchema     map[string]interface{}           `json:"manual_form_schema"`
+	PriceAmount          float64                          `json:"price_amount"`
+	CostPriceAmount      float64                          `json:"cost_price_amount"`
+	WholesalePrices      *[]WholesalePriceRequest         `json:"wholesale_prices"`
+	Images               []string                         `json:"images"`
+	Tags                 []string                         `json:"tags"`
+	PurchaseType         string                           `json:"purchase_type"`
+	MinPurchaseQuantity  *int                             `json:"min_purchase_quantity"`
+	MaxPurchaseQuantity  *int                             `json:"max_purchase_quantity"`
+	StockDisplayMode     string                           `json:"stock_display_mode"`
+	FulfillmentType      string                           `json:"fulfillment_type"`
+	DeliveryUIModule     *string                          `json:"delivery_ui_module"`
+	RoutePath            *string                          `json:"route_path"`
+	ManualStockTotal     *int                             `json:"manual_stock_total"`
+	SKUs                 []ProductSKURequest              `json:"skus"`
+	PaymentChannelIDs    []uint                           `json:"payment_channel_ids"`
+	InvoiceEnabled       *bool                            `json:"invoice_enabled"`
+	ChatGPTBilling       *bool                            `json:"chatgpt_billing_enabled"`
+	SelfCheckConfig      *productdomain.SelfCheckConfig   `json:"self_check_config"`
+	DetailsDisplayMode   *string                          `json:"details_display_mode"`
+	PlanGroupTabStyle    *string                          `json:"plan_group_tab_style"`
+	ShowcaseSplitRatio   *int                             `json:"showcase_split_ratio"`
+	StageFooterConfig    *productdomain.StageFooterConfig `json:"stage_footer_config"`
+	MobileCardTransition *string                          `json:"mobile_card_transition"`
 
 	InvoiceReissueEnabled           *bool  `json:"invoice_reissue_enabled"`
 	InvoiceReissuePaymentChannelIDs []uint `json:"invoice_reissue_payment_channel_ids"`
@@ -417,6 +418,7 @@ func toCreateProductInput(req *CreateProductRequest) (productwrite.CreateProduct
 		PlanGroupTabStyle:       req.PlanGroupTabStyle,
 		ShowcaseSplitRatio:      req.ShowcaseSplitRatio,
 		StageFooterConfig:       req.StageFooterConfig,
+		MobileCardTransition:    req.MobileCardTransition,
 		AffiliateRatePercent:    rate.amount,
 		AffiliateRatePercentSet: rate.set,
 		IsActive:                req.IsActive,

@@ -148,27 +148,28 @@ type CreateProductInput struct {
 	PriceAmount          decimal.Decimal
 	CostPriceAmount      decimal.Decimal
 	// WholesalePrices 为可选字段：nil 表示更新时保留，非 nil 表示整体覆盖。
-	WholesalePrices     *[]productdomain.WholesalePriceInput
-	Images              []string
-	Tags                []string
-	PurchaseType        string
-	MinPurchaseQuantity *int
-	MaxPurchaseQuantity *int
-	StockDisplayMode    string
-	FulfillmentType     string
-	DeliveryUIModule    *string
-	RoutePath           string
-	RoutePathSet        bool
-	ManualStockTotal    *int
-	SKUs                []ProductSKUInput
-	PaymentChannelIDs   []uint
-	InvoiceEnabled      *bool // 新建时默认允许，更新时未提供则保留原设置。
-	ChatGPTBilling      *bool
-	SelfCheckConfig     *productdomain.SelfCheckConfig
-	DetailsDisplayMode  *string
-	PlanGroupTabStyle   *string
-	ShowcaseSplitRatio  *int
-	StageFooterConfig   *productdomain.StageFooterConfig
+	WholesalePrices      *[]productdomain.WholesalePriceInput
+	Images               []string
+	Tags                 []string
+	PurchaseType         string
+	MinPurchaseQuantity  *int
+	MaxPurchaseQuantity  *int
+	StockDisplayMode     string
+	FulfillmentType      string
+	DeliveryUIModule     *string
+	RoutePath            string
+	RoutePathSet         bool
+	ManualStockTotal     *int
+	SKUs                 []ProductSKUInput
+	PaymentChannelIDs    []uint
+	InvoiceEnabled       *bool // 新建时默认允许，更新时未提供则保留原设置。
+	ChatGPTBilling       *bool
+	SelfCheckConfig      *productdomain.SelfCheckConfig
+	DetailsDisplayMode   *string
+	PlanGroupTabStyle    *string
+	ShowcaseSplitRatio   *int
+	StageFooterConfig    *productdomain.StageFooterConfig
+	MobileCardTransition *string
 
 	InvoiceReissueEnabled           *bool
 	InvoiceReissuePaymentChannelIDs []uint // nil 保留，显式空数组改为沿用商品支付渠道。

@@ -328,6 +328,10 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 		if input.StageFooterConfig != nil {
 			product.StageFooterConfig = productdomain.NormalizeStageFooterConfig(input.StageFooterConfig)
 		}
+		product.MobileCardTransition = current.MobileCardTransition
+		if input.MobileCardTransition != nil {
+			product.MobileCardTransition = productdomain.NormalizeMobileCardTransition(*input.MobileCardTransition)
+		}
 		product.KafudaPricing = nil
 		if isDirect {
 			product.KafudaPricing = input.KafudaPricing

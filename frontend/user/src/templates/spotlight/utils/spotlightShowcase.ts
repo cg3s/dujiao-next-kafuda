@@ -894,6 +894,27 @@ export function normalizeSpotlightStageFooterConfig(
   }
 }
 
+export type SpotlightMobileCardTransition =
+  | 'droplet_tension'
+  | 'droplet_ripple'
+  | 'droplet_gooey'
+  | 'standard'
+
+export function normalizeSpotlightMobileCardTransition(
+  raw?: string | null,
+): SpotlightMobileCardTransition {
+  const value = String(raw || '').trim().toLowerCase()
+  if (
+    value === 'droplet_tension' ||
+    value === 'droplet_ripple' ||
+    value === 'droplet_gooey' ||
+    value === 'standard'
+  ) {
+    return value
+  }
+  return 'droplet_tension'
+}
+
 export interface SpotlightStagePagination {
   groupLabel: string
   positionInGroup: number

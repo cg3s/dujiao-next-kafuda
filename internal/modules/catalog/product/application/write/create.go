@@ -178,6 +178,10 @@ func (s *WriteService) Create(input CreateProductInput) (*productdomain.Product,
 	if input.ShowcaseSplitRatio != nil {
 		showcaseSplitRatio = productdomain.NormalizeShowcaseSplitRatio(*input.ShowcaseSplitRatio)
 	}
+	mobileCardTransition := ""
+	if input.MobileCardTransition != nil {
+		mobileCardTransition = productdomain.NormalizeMobileCardTransition(*input.MobileCardTransition)
+	}
 	product := productdomain.Product{
 		CategoryID:           input.CategoryID,
 		Slug:                 input.Slug,
@@ -210,6 +214,7 @@ func (s *WriteService) Create(input CreateProductInput) (*productdomain.Product,
 		PlanGroupTabStyle:    planGroupTabStyle,
 		ShowcaseSplitRatio:   showcaseSplitRatio,
 		StageFooterConfig:    productdomain.NormalizeStageFooterConfig(input.StageFooterConfig),
+		MobileCardTransition: mobileCardTransition,
 		AffiliateRatePercent: input.AffiliateRatePercent,
 		IsActive:             isActive && (!isPlanDirect || priceAmount.IsPositive()),
 		SortOrder:            input.SortOrder,

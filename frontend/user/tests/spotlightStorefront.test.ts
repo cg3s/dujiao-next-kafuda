@@ -14,6 +14,7 @@ import {
   filterVisibleSpotlightCategories,
   formatSpotlightCardPrice,
   hasExpandableSpotlightNotes,
+  normalizeSpotlightMobileCardTransition,
   normalizeSpotlightStageFooterConfig,
   orderSpotlightProducts,
   parseSpotlightPanelParam,
@@ -469,4 +470,24 @@ test('product detail drawer hides floating chat widgets across viewports when op
   assert.match(detailDrawer, /Tawk_API\?\.hideWidget/)
   assert.match(globalCss, /body:has\(\.sp-detail-panel\) > div\.widget-visible/)
   assert.match(globalCss, /body:has\(\.sp-detail-panel\) :is\([\s\S]*#tidio-chat[\s\S]*display: none !important;/)
+})
+
+test('normalizeSpotlightMobileCardTransition defaults to droplet_tension and supports all 3 droplet modes + standard', () => {
+  assert.equal(normalizeSpotlightMobileCardTransition(undefined), 'droplet_tension')
+  assert.equal(normalizeSpotlightMobileCardTransition(''), 'droplet_tension')
+  assert.equal(normalizeSpotlightMobileCardTransition('droplet_tension'), 'droplet_tension')
+  assert.equal(normalizeSpotlightMobileCardTransition('droplet_ripple'), 'droplet_ripple')
+  assert.equal(normalizeSpotlightMobileCardTransition('droplet_gooey'), 'droplet_gooey')
+  assert.equal(normalizeSpotlightMobileCardTransition('standard'), 'standard')
+  assert.equal(normalizeSpotlightMobileCardTransition('invalid_mode'), 'droplet_tension')
+
+  const stageVue = readFileSync(new URL('../src/templates/spotlight/components/SpotlightStage.vue', import.meta.url), 'utf8')
+  const stageCss = readFileSync(new URL('../src/templates/spotlight/styles/spotlight.css', import.meta.url), 'utf8')
+  assert.match(stageVue, /data-mobile-transition/)
+  assert.match(stageVue, /sp-droplet-goo/)
+  assert.match(stageVue, /sp-droplet-ripple/)
+  assert.match(stageVue, /sp-droplet-sheen/)
+  assert.match(stageCss, /@keyframes sp-droplet-compress/)
+  assert.match(stageCss, /@keyframes sp-droplet-ripple-out-1/)
+  assert.match(stageCss, /@keyframes sp-goo-pull-main/)
 })

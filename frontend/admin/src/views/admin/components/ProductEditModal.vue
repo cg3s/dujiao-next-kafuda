@@ -346,6 +346,7 @@ const form = reactive({
   stage_footer_interval_seconds: DEFAULT_STAGE_FOOTER_INTERVAL,
   stage_footer_flip_effect: 'flip_up' as 'flip_up' | 'flip_down' | 'flip_card',
   stage_footer_slide_effect: 'slide_up' as 'slide_up' | 'slide_down' | 'slide_fade',
+  mobile_card_transition: 'droplet_tension' as 'droplet_tension' | 'droplet_ripple' | 'droplet_gooey' | 'standard',
   delivery_ui_module: '',
   affiliate_mode: 'disabled' as AffiliateMode,
   affiliate_rate_percent: '' as number | '',
@@ -868,6 +869,7 @@ const resetForm = () => {
     stage_footer_interval_seconds: DEFAULT_STAGE_FOOTER_INTERVAL,
     stage_footer_flip_effect: 'flip_up',
     stage_footer_slide_effect: 'slide_up',
+    mobile_card_transition: 'droplet_tension',
     delivery_ui_module: '',
     affiliate_mode: 'disabled',
     affiliate_rate_percent: '',
@@ -958,6 +960,9 @@ const populateForm = (product: AdminProduct) => {
     stage_footer_slide_effect: (['slide_up', 'slide_down', 'slide_fade'].includes(product.stage_footer_config?.slide_effect || '')
       ? product.stage_footer_config!.slide_effect
       : 'slide_up') as 'slide_up' | 'slide_down' | 'slide_fade',
+    mobile_card_transition: (['droplet_tension', 'droplet_ripple', 'droplet_gooey', 'standard'].includes(product.mobile_card_transition || '')
+      ? product.mobile_card_transition!
+      : 'droplet_tension') as 'droplet_tension' | 'droplet_ripple' | 'droplet_gooey' | 'standard',
     delivery_ui_module: gptDeliveryModules.find(module => module.id === product.delivery_ui_module)?.id ?? '',
     affiliate_mode: resolveAffiliateMode(product.affiliate_rate_percent),
     affiliate_rate_percent: resolveAffiliateMode(product.affiliate_rate_percent) === 'custom' ? parseOptionalRate(product.affiliate_rate_percent) : '',
@@ -1533,6 +1538,7 @@ const handleSubmit = async () => {
         flip_effect: form.stage_footer_flip_effect,
         slide_effect: form.stage_footer_slide_effect,
       },
+      mobile_card_transition: form.mobile_card_transition,
       delivery_ui_module: isDirect.value || isQuefa.value ? form.delivery_ui_module : undefined,
       affiliate_rate_percent: resolveAffiliateRateForSubmit(),
       is_active: isOrbitCard.value ? false : editingDirect && form.is_active === originalDirectProductActive ? undefined : form.is_active,
@@ -2505,6 +2511,30 @@ watch(
                   step="1"
                   class="h-9"
                 />
+              </div>
+            </div>
+          </div>
+
+          <div class="col-span-1 md:col-span-2 rounded-xl border border-border bg-muted/20 p-4">
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div class="min-w-0">
+                <Label for="mobile_card_transition">{{ t('admin.products.form.mobileCardTransition') }}</Label>
+                <p id="mobile_card_transition_tip" class="mt-1 text-xs leading-relaxed text-muted-foreground">
+                  {{ t('admin.products.form.mobileCardTransitionTip') }}
+                </p>
+              </div>
+              <div class="w-full shrink-0 sm:w-72">
+                <Select v-model="form.mobile_card_transition">
+                  <SelectTrigger id="mobile_card_transition" aria-describedby="mobile_card_transition_tip" class="h-9 w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="droplet_tension">{{ t('admin.products.form.mobileCardTransitionTension') }}</SelectItem>
+                    <SelectItem value="droplet_ripple">{{ t('admin.products.form.mobileCardTransitionRipple') }}</SelectItem>
+                    <SelectItem value="droplet_gooey">{{ t('admin.products.form.mobileCardTransitionGooey') }}</SelectItem>
+                    <SelectItem value="standard">{{ t('admin.products.form.mobileCardTransitionStandard') }}</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
             </div>
           </div>
