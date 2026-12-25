@@ -24,7 +24,7 @@ const { t, locale } = useI18n()
         @click="emit('open', ticket.ticket_no)">
         <span class="min-w-0 flex-1 space-y-1.5">
           <span class="flex flex-wrap items-center gap-2 text-sm font-semibold">
-            <span v-if="ticket.unread" role="img" :aria-label="t('tickets.unread')" class="size-2 rounded-full bg-blue-500" />
+            <span v-if="ticket.unread" role="img" :aria-label="t('tickets.unread')" class="size-2 rounded-full bg-emerald-500" />
             <span v-if="showOrder" class="text-xs font-medium text-primary">{{ t('tickets.businesses.' + (ticket.business || 'order')) }}</span>
             {{ t('tickets.categories.' + ticket.category) }}
             <Badge :variant="ticketTone(ticket.status)" size="sm" class="rounded-full">{{ t('tickets.status.' + ticket.status) }}</Badge>

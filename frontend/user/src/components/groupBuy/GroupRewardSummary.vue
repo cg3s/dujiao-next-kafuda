@@ -12,7 +12,7 @@
       <span v-if="multi">{{ t('groupBuy.memberUpTo') }} <strong class="text-base font-bold">¥{{ bestMember }}</strong></span>
       <span v-else>{{ t('groupBuy.perMember') }} <strong class="text-base font-bold">¥{{ minTier.member_reward }}</strong></span>
     </div>
-    <p class="mt-1 text-xs leading-5 text-indigo-700/90 dark:text-indigo-200/90">
+    <p class="mt-1 text-xs leading-5 text-emerald-700/90 dark:text-emerald-200/90">
       {{ t('groupBuy.walletUsageHint') }}
     </p>
   </div>

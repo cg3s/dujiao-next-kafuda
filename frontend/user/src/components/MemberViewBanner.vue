@@ -44,9 +44,9 @@ watchEffect((cleanup) => {
 <template>
   <aside
     v-if="memberViewState === 'active' && viewedMember"
-    class="sticky top-0 z-[11000] flex h-[var(--member-view-height)] shrink-0 items-center justify-center gap-2 bg-indigo-950 px-3 text-xs text-white sm:gap-4 sm:text-sm"
+    class="sticky top-0 z-[11000] flex h-[var(--member-view-height)] shrink-0 items-center justify-center gap-2 bg-emerald-950 px-3 text-xs text-white sm:gap-4 sm:text-sm"
   >
-    <span class="flex shrink-0 items-center gap-1.5 font-semibold text-indigo-100">
+    <span class="flex shrink-0 items-center gap-1.5 font-semibold text-emerald-100">
       <Eye class="hidden size-4 sm:block" aria-hidden="true" />{{ t('memberView.title') }}
     </span>
     <span class="min-w-0 truncate font-medium">
@@ -57,7 +57,7 @@ watchEffect((cleanup) => {
     </span>
     <button
       type="button"
-      class="flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-white px-3 font-semibold text-indigo-950 hover:bg-indigo-100"
+      class="flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-white px-3 font-semibold text-emerald-950 hover:bg-emerald-100"
       @click="endMemberView()"
     >
       <LogOut class="hidden size-3.5 sm:block" aria-hidden="true" />{{ t('adminUserView.exit') }}

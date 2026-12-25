@@ -51,5 +51,5 @@ const generate = computed(() => {
     :label="t(campaign ? 'plazaShare.campaign' : 'plazaShare.plaza')" :hint="t('plazaShare.hint')"
     :filename="campaign ? 'campaign-' + campaign + '.png' : 'group-buy.png'"
     class="inline-flex min-h-11 items-center justify-center gap-2 rounded-full font-semibold hover:opacity-90"
-    :class="variant === 'hero' ? 'bg-white px-5 text-sm text-indigo-800' : 'text-[13px] hover:underline'" />
+    :class="variant === 'hero' ? 'bg-white px-5 text-sm text-emerald-900' : 'text-[13px] hover:underline'" />
 </template>

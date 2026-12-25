@@ -83,8 +83,8 @@ const compact = computed(() => !!props.campaignId && !props.privateOnly)
 
 <style scoped>
 .hero {
-  background: radial-gradient(ellipse 52% 145% at 78% 110%, #9880ff 0%, transparent 72%),
-    linear-gradient(116deg, #2d1c91 0%, #5135dc 50%, #7351ff 100%);
+  background: radial-gradient(ellipse 52% 145% at 78% 110%, #10966b 0%, transparent 72%),
+    linear-gradient(116deg, #0b1c19 0%, #0a493c 52%, #0e705a 100%);
 }
 .hero.mint {
   background: radial-gradient(ellipse 48% 135% at 83% 100%, #278879 0%, transparent 75%),

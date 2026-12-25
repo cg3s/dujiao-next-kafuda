@@ -436,17 +436,17 @@ function handleTicketOpen(no: string) {
               <button
                 v-if="subscriptionPlans.length"
                 type="button"
-                class="group flex w-full items-center justify-between gap-3 rounded-2xl border border-border bg-background/60 px-4 py-3 text-left transition-colors hover:border-indigo-500 hover:bg-indigo-500/5"
+                class="group flex w-full items-center justify-between gap-3 rounded-2xl border border-border bg-background/60 px-4 py-3 text-left transition-colors hover:border-emerald-500 hover:bg-emerald-500/5"
                 @click="push('upgrade')"
               >
                 <span class="min-w-0">
                   <span class="flex items-center gap-2">
                     <span class="text-sm font-bold">{{ t('hostedRecharge.selfCheck.goalUpgrade') }}</span>
-                    <span class="rounded-full bg-indigo-500/15 px-2 py-0.5 text-[10px] font-bold text-indigo-700 dark:text-indigo-300">{{ t('hostedRecharge.selfCheck.goalUpgradeTag') }}</span>
+                    <span class="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">{{ t('hostedRecharge.selfCheck.goalUpgradeTag') }}</span>
                   </span>
                   <span class="mt-0.5 block text-xs text-muted-foreground">{{ t('hostedRecharge.selfCheck.goalUpgradeDesc') }}</span>
                 </span>
-                <ArrowRight class="size-4 shrink-0 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5 group-hover:text-indigo-600" aria-hidden="true" />
+                <ArrowRight class="size-4 shrink-0 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5 group-hover:text-emerald-600" aria-hidden="true" />
               </button>
 
               <button
@@ -557,17 +557,17 @@ function handleTicketOpen(no: string) {
               <p class="text-sm font-bold">{{ t('hostedRecharge.selfCheck.qUpgrade') }}</p>
               <button
                 type="button"
-                class="group flex w-full items-center justify-between gap-3 rounded-2xl border border-border bg-background/60 px-4 py-3 text-left transition-colors hover:border-indigo-500 hover:bg-indigo-500/5"
+                class="group flex w-full items-center justify-between gap-3 rounded-2xl border border-border bg-background/60 px-4 py-3 text-left transition-colors hover:border-emerald-500 hover:bg-emerald-500/5"
                 @click="push('upgrade_current')"
               >
                 <span class="min-w-0">
                   <span class="flex items-center gap-2">
                     <span class="text-sm font-bold">{{ t('hostedRecharge.selfCheck.upSame') }}</span>
-                    <span class="rounded-full bg-indigo-500/15 px-2 py-0.5 text-[10px] font-bold text-indigo-700 dark:text-indigo-300">{{ t('hostedRecharge.selfCheck.upSameTag') }}</span>
+                    <span class="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">{{ t('hostedRecharge.selfCheck.upSameTag') }}</span>
                   </span>
                   <span class="mt-0.5 block text-xs text-muted-foreground">{{ t('hostedRecharge.selfCheck.upSameDesc') }}</span>
                 </span>
-                <ArrowRight class="size-4 shrink-0 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5 group-hover:text-indigo-600" aria-hidden="true" />
+                <ArrowRight class="size-4 shrink-0 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5 group-hover:text-emerald-600" aria-hidden="true" />
               </button>
 
               <button
@@ -612,8 +612,8 @@ function handleTicketOpen(no: string) {
                     type="button"
                     class="rounded-xl border px-3.5 py-2 text-xs font-bold tabular-nums transition-colors"
                     :class="tier.key === upgradeCurrentTierKey
-                      ? 'border-indigo-600 bg-indigo-600 text-white'
-                      : 'border-border bg-background/70 text-foreground hover:border-indigo-500/60'"
+                      ? 'border-emerald-600 bg-emerald-600 text-white'
+                      : 'border-border bg-background/70 text-foreground hover:border-emerald-500/60'"
                     @click="selectCurrentTier(tier)"
                   >
                     {{ tier.label }}
@@ -667,27 +667,27 @@ function handleTicketOpen(no: string) {
 
                   <button
                     type="button"
-                    class="group flex w-full items-center justify-between gap-3 rounded-2xl border border-dashed border-indigo-500/45 bg-indigo-500/5 px-3.5 py-2.5 text-left transition-colors hover:border-indigo-500 hover:bg-indigo-500/10"
+                    class="group flex w-full items-center justify-between gap-3 rounded-2xl border border-dashed border-emerald-500/45 bg-emerald-500/5 px-3.5 py-2.5 text-left transition-colors hover:border-emerald-500 hover:bg-emerald-500/10"
                     @click="chooseUnknownUpgradeRegion"
                   >
                     <span class="flex min-w-0 items-center gap-2.5">
-                      <HelpCircle class="size-4 shrink-0 text-indigo-600 dark:text-indigo-300" aria-hidden="true" />
+                      <HelpCircle class="size-4 shrink-0 text-emerald-600 dark:text-emerald-300" aria-hidden="true" />
                       <span class="min-w-0">
                         <span class="flex items-center gap-1.5">
                           <span class="text-xs font-bold text-foreground">{{ t('hostedRecharge.selfCheck.upgradeRegionUnknown') }}</span>
-                          <span class="rounded-full bg-indigo-500/15 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700 dark:text-indigo-300">{{ t('hostedRecharge.selfCheck.upgradeRegionUnknownTag') }}</span>
+                          <span class="rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">{{ t('hostedRecharge.selfCheck.upgradeRegionUnknownTag') }}</span>
                         </span>
                         <span class="mt-0.5 block text-[11px] text-muted-foreground">{{ t('hostedRecharge.selfCheck.upgradeRegionUnknownDesc') }}</span>
                       </span>
                     </span>
-                    <ArrowRight class="size-4 shrink-0 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5 group-hover:text-indigo-600" aria-hidden="true" />
+                    <ArrowRight class="size-4 shrink-0 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5 group-hover:text-emerald-600" aria-hidden="true" />
                   </button>
                 </div>
 
                 <button
                   type="button"
                   :disabled="!selectedCurrentTier || !upgradeLockedRegion"
-                  class="flex h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 text-sm font-bold text-white transition-colors hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-45"
+                  class="flex h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-sm font-bold text-white transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-45"
                   @click="proceedSameRegionUpgrade"
                 >
                   <span>
@@ -748,7 +748,7 @@ function handleTicketOpen(no: string) {
                   : pickerMode === 'codex'
                     ? 'bg-orange-500/12 text-orange-950 dark:text-orange-100'
                     : pickerMode === 'upgrade_same'
-                      ? 'bg-indigo-500/12 text-indigo-950 dark:text-indigo-100'
+                      ? 'bg-emerald-500/12 text-emerald-950 dark:text-emerald-100'
                       : 'bg-emerald-500/12 text-emerald-950 dark:text-emerald-100'"
               >
                 <div class="text-sm font-bold">
@@ -846,7 +846,7 @@ function handleTicketOpen(no: string) {
                       <span
                         v-else-if="pickerMode === 'upgrade_same' && option.available"
                         class="rounded px-1 py-0.5 text-[10px] font-bold"
-                        :class="option.id === selectedRegion?.id ? 'bg-indigo-500 text-white' : 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300'"
+                        :class="option.id === selectedRegion?.id ? 'bg-emerald-500 text-white' : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'"
                       >
                         {{ t('hostedRecharge.selfCheck.regionSameMatchTag') }}
                       </span>
@@ -934,14 +934,14 @@ function handleTicketOpen(no: string) {
 
             <!-- Result: Contact Support for Same-Region Upgrade -->
             <div v-else-if="current === 'res_cs'" class="space-y-3">
-              <div class="rounded-2xl bg-indigo-500/10 px-4 py-3 text-indigo-950 dark:text-indigo-100">
+              <div class="rounded-2xl bg-emerald-500/10 px-4 py-3 text-emerald-950 dark:text-emerald-100">
                 <div class="text-sm font-bold">{{ t('hostedRecharge.selfCheck.resCsTitle') }}</div>
                 <p class="mt-0.5 text-xs opacity-85">
                   {{ t(csFromUnknownRegion ? 'hostedRecharge.selfCheck.resCsUnknownDesc' : 'hostedRecharge.selfCheck.resCsDesc') }}
                 </p>
               </div>
               <div class="space-y-2">
-                <button type="button" class="h-11 w-full rounded-xl bg-indigo-600 text-sm font-bold text-white transition-colors hover:bg-indigo-700" @click="contactSupport">
+                <button type="button" class="h-11 w-full rounded-xl bg-emerald-600 text-sm font-bold text-white transition-colors hover:bg-emerald-700" @click="contactSupport">
                   {{ t('hostedRecharge.selfCheck.contactCsBtn') }}
                 </button>
                 <button type="button" class="h-10 w-full rounded-xl border border-border bg-background text-xs font-bold hover:bg-secondary" @click="push('res_upgrade_new')">

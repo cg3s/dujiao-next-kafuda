@@ -40,7 +40,7 @@ const groups = computed(() => {
         type="button"
         :data-section="item.key"
         :aria-current="current === item.key ? 'page' : undefined"
-        class="entry relative flex min-w-0 items-center font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue-500 lg:min-h-10 lg:flex-row lg:justify-start lg:gap-3 lg:rounded-[11px] lg:px-3.5 lg:py-2 lg:text-left lg:text-sm"
+        class="entry relative flex min-w-0 items-center font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-emerald-600 lg:min-h-10 lg:flex-row lg:justify-start lg:gap-3 lg:rounded-[11px] lg:px-3.5 lg:py-2 lg:text-left lg:text-sm"
         :class="{
           'col-span-2 mb-0.5 min-h-12 flex-row justify-start gap-2.5 rounded-[14px] px-4 text-[15px] font-semibold lg:mb-0': item.key === 'overview',
           'min-h-[74px] flex-col justify-center gap-1.5 rounded-[14px] px-2 py-2 text-[13px]': item.key !== 'overview',
@@ -52,7 +52,7 @@ const groups = computed(() => {
         <component :is="item.icon" class="entry-icon size-[21px] shrink-0 lg:size-[18px]" :stroke-width="1.75" aria-hidden="true" />
         <span class="min-w-0 leading-snug [overflow-wrap:anywhere]">{{ t(item.label) }}</span>
         <span v-if="item.key === 'tickets' && unread"
-          class="unread absolute top-2 right-2 min-w-5 rounded-full bg-blue-600 px-1.5 text-center text-[11px] leading-5 font-semibold text-white lg:static lg:ml-auto">
+          class="unread absolute top-2 right-2 min-w-5 rounded-full bg-emerald-600 px-1.5 text-center text-[11px] leading-5 font-semibold text-white lg:static lg:ml-auto">
           {{ unread }}
         </span>
         <span v-else-if="item.key === 'coupons' && availableCoupons"

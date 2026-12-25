@@ -3,7 +3,7 @@
   <section
     v-else-if="isMemberOrder"
     data-testid="group-member-order-notice"
-    class="rounded-2xl border border-indigo-500/25 bg-indigo-500/7 px-4 py-3.5 text-sm text-indigo-900 dark:text-indigo-100 sm:px-5 sm:py-4"
+    class="rounded-2xl border border-emerald-500/25 bg-emerald-500/7 px-4 py-3.5 text-sm text-emerald-900 dark:text-emerald-100 sm:px-5 sm:py-4"
   >
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div class="min-w-0 space-y-1.5">
@@ -17,14 +17,14 @@
       </div>
       <RouterLink
         to="/me/group-buys"
-        class="inline-flex min-h-10 items-center justify-center rounded-full border border-indigo-500/30 bg-background px-4 text-xs font-semibold text-indigo-700 hover:bg-indigo-500/10 dark:text-indigo-200"
+        class="inline-flex min-h-10 items-center justify-center rounded-full border border-emerald-500/30 bg-background px-4 text-xs font-semibold text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-200"
       >
         {{ t('groupBuy.mine') }}
       </RouterLink>
     </div>
   </section>
   <section v-else-if="result?.offer && (canOpen || awaitingDelivery)"
-    class="rounded-2xl border border-indigo-500/25 bg-indigo-500/7 px-4 py-3.5 text-sm text-indigo-800 dark:text-indigo-200 sm:px-5 sm:py-4">
+    class="rounded-2xl border border-emerald-500/25 bg-emerald-500/7 px-4 py-3.5 text-sm text-emerald-800 dark:text-emerald-200 sm:px-5 sm:py-4">
     <div class="flex flex-wrap items-center gap-x-5 gap-y-3">
       <div class="flex min-w-0 flex-1 basis-64 items-start gap-3">
         <GroupFaces v-if="canOpen" class="shrink-0" :count="1" :size="result.offer.tiers?.[0]?.size ?? 2" />
@@ -41,13 +41,13 @@
       </div>
       <button ref="invite" type="button" :aria-expanded="expanded" :aria-controls="rulesId"
         class="inline-flex min-h-11 items-center justify-center gap-2 rounded-full font-semibold"
-        :class="canOpen && !readOnly ? 'bg-indigo-600 px-5 text-white hover:bg-indigo-700 max-sm:w-full' : 'text-[13px] hover:underline'"
+        :class="canOpen && !readOnly ? 'bg-emerald-600 px-5 text-white hover:bg-emerald-700 max-sm:w-full' : 'text-[13px] hover:underline'"
         @click="expanded = !expanded">
         {{ ctaLabel }}
         <ChevronDown class="size-4 motion-safe:transition-transform" :class="{ 'rotate-180': expanded }" aria-hidden="true" />
       </button>
     </div>
-    <div v-show="expanded" :id="rulesId" class="mt-3 space-y-3 border-t border-indigo-500/15 pt-3">
+    <div v-show="expanded" :id="rulesId" class="mt-3 space-y-3 border-t border-emerald-500/15 pt-3">
       <GroupRules :offer="result.offer" />
       <p v-if="error" role="alert" class="text-destructive">{{ error }}</p>
       <button v-if="canOpen && !readOnly" type="button" class="min-h-11 rounded-full bg-foreground px-5 font-semibold text-background disabled:opacity-50 max-sm:w-full" :disabled="busy" @click="create">

@@ -61,7 +61,7 @@ watch([() => auth.token, page, reload], async ([token, current], _, cleanup) => 
     </div>
     <p v-else-if="loading" role="status" class="py-8 text-center text-sm text-ink-secondary">{{ t('common.loading') }}</p>
     <div v-else-if="!rows.length" class="grid justify-items-center gap-3 py-8">
-      <Gift class="size-7 text-[#657ee0]" aria-hidden="true" />
+      <Gift class="size-7 text-emerald-600/80 dark:text-emerald-400/80" aria-hidden="true" />
       <p>{{ t(tab === 'cards' ? 'points.noCards' : 'points.noEntries') }}</p>
       <button v-if="shopAvailable" type="button" class="min-h-11 rounded-full border px-5 text-sm font-semibold" @click="emit('shop')">{{ t('points.shop') }}</button>
     </div>

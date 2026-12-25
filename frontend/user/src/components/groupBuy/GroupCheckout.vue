@@ -3,8 +3,8 @@
     <legend class="mb-2 font-semibold">{{ t('groupBuy.choose') }}</legend>
     <template v-if="quote && quoteValid(quote, now)">
       <label v-for="mode in modes" :key="mode" class="flex min-h-11 cursor-pointer items-start gap-2 rounded-2xl border p-3"
-        :class="{ 'border-indigo-500 bg-indigo-500/5': confirmed && mode === 'team' }">
-        <input type="radio" name="group-purchase" class="mt-0.5 size-4 shrink-0 accent-indigo-600"
+        :class="{ 'border-emerald-500 bg-emerald-500/5': confirmed && mode === 'team' }">
+        <input type="radio" name="group-purchase" class="mt-0.5 size-4 shrink-0 accent-emerald-600"
           :checked="confirmed && mode === 'team'" @change="emit('choose', mode)" />
         <span class="min-w-0 flex-1">
           <span class="flex flex-wrap items-center justify-between gap-1 font-semibold">

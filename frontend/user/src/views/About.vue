@@ -69,7 +69,7 @@
             <a v-if="contactConfig?.support_url" :href="contactConfig.support_url"
               :target="contactConfig.support_url.startsWith('https://') ? '_blank' : undefined" rel="noopener noreferrer"
               class="flex items-center justify-center gap-3 rounded-2xl bg-secondary px-6 py-4 text-foreground transition-colors hover:bg-foreground hover:text-background">
-              <Headphones class="w-6 h-6 text-violet-500" />
+              <Headphones class="w-6 h-6 text-emerald-500" />
               <span class="font-semibold">{{ t('footer.supportUrl') }}</span>
             </a>
           </div>

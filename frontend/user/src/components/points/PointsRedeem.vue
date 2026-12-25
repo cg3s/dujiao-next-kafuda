@@ -121,7 +121,7 @@ async function submit() {
 <style scoped>
 input[type='number'] { appearance: textfield; }
 input::-webkit-inner-spin-button, input::-webkit-outer-spin-button { appearance: none; }
-.primary { width: 100%; min-height: 46px; border-radius: 999px; background: #3957d5; color: #fff; font-weight: 700; }
-.primary:hover { background: #2847bc; }
+.primary { width: 100%; min-height: 46px; border-radius: 999px; background: #0d8a62; color: #fff; font-weight: 700; }
+.primary:hover { background: #096e4d; }
 .primary:disabled { opacity: .55; }
 </style>

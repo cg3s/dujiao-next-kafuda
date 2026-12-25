@@ -99,7 +99,7 @@ function purchase() {
       </select>
       <p v-else class="break-words text-sm text-muted-foreground">{{ selected?.label || t('groupBuy.notForSale') }}</p>
       <div v-if="!detail" class="flex flex-wrap gap-1.5 text-xs font-medium">
-        <span class="rounded-full bg-indigo-500/10 px-2.5 py-1 text-indigo-700 dark:text-indigo-300">
+        <span class="rounded-full bg-emerald-500/10 px-2.5 py-1 text-emerald-700 dark:text-emerald-300">
           {{ t('groupBuy.maxLeader', { amount: maxReward(offer, 'leader') }) }}
         </span>
         <span class="rounded-full bg-emerald-500/10 px-2.5 py-1 text-emerald-700 dark:text-emerald-300">
@@ -113,14 +113,14 @@ function purchase() {
       :class="{ 'col-span-2 sm:col-span-1': !detail }">
       <strong v-if="selected" class="text-base font-bold tabular-nums sm:text-lg" aria-live="polite">{{ selected.price }}</strong>
       <RouterLink v-if="!detail" :to="campaignRoute(offer.campaign_id)"
-        class="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-indigo-600 px-5 text-sm font-semibold text-white hover:bg-indigo-700">
+        class="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-emerald-600 px-5 text-sm font-semibold text-white hover:bg-emerald-700">
         {{ t('groupBuy.details') }}<ArrowRight class="size-4" aria-hidden="true" />
       </RouterLink>
     </div>
     <div v-if="detail && !loading" class="col-span-full border-t pt-3">
       <slot v-if="selected" :sku-id="selected.id">
         <button type="button" :disabled="!ready || busy" @click="purchase"
-          class="inline-flex min-h-11 items-center justify-center rounded-full bg-indigo-600 px-5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50">
+          class="inline-flex min-h-11 items-center justify-center rounded-full bg-emerald-600 px-5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">
           {{ t(auth.isAuthenticated ? 'groupBuy.buyFirst' : 'groupBuy.loginBuy') }}
         </button>
       </slot>

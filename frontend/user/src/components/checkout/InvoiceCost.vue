@@ -1,15 +1,15 @@
 <template>
   <aside class="h-fit overflow-hidden rounded-2xl border bg-card shadow-sm">
-    <div class="flex items-center justify-between gap-3 bg-linear-to-br from-blue-50 to-indigo-100 px-5 py-4 dark:from-blue-950 dark:to-indigo-950">
+    <div class="flex items-center justify-between gap-3 bg-linear-to-br from-emerald-50 to-teal-50 px-5 py-4 dark:from-emerald-950/80 dark:to-teal-950/80">
       <div class="min-w-0 space-y-1">
         <p class="text-xs font-medium text-slate-600 dark:text-slate-300">{{ t('invoice.reissue.due') }}</p>
-        <p class="text-2xl font-bold tracking-tight text-blue-700 tabular-nums dark:text-blue-200" aria-live="polite">
+        <p class="text-2xl font-bold tracking-tight text-emerald-700 tabular-nums dark:text-emerald-300" aria-live="polite">
           {{ formatPrice(channel?.payable_amount ?? quote.fee_amount, quote.currency) }}
         </p>
       </div>
-      <div aria-hidden="true" class="relative mr-2 rotate-[-10deg] rounded-xl border border-blue-200 bg-white p-2.5 text-blue-500 shadow-sm">
+      <div aria-hidden="true" class="relative mr-2 rotate-[-10deg] rounded-xl border border-emerald-200 bg-white p-2.5 text-emerald-600 shadow-sm dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
         <ReceiptText class="size-8" />
-        <Coins class="absolute -right-2 -bottom-1.5 size-7 rounded-full bg-blue-600 p-1.5 text-white" />
+        <Coins class="absolute -right-2 -bottom-1.5 size-7 rounded-full bg-emerald-600 p-1.5 text-white" />
       </div>
     </div>
     <div class="space-y-4 p-5">

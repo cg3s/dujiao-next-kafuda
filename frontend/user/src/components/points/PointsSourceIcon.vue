@@ -12,9 +12,9 @@ const icons = {
 }
 function tone() {
   if (['recharge', 'first_recharge', 'lottery'].includes(props.kind)) return 'text-[#07755c] dark:text-[#61d8b3]'
-  if (['commission', 'group_buy', 'enterprise'].includes(props.kind)) return 'text-[#8842c9] dark:text-[#c99cff]'
+  if (['commission', 'group_buy', 'enterprise'].includes(props.kind)) return 'text-[#0d8a62] dark:text-[#5eead4]'
   if (['registration', 'checkin', 'review'].includes(props.kind)) return 'text-[#b3610a] dark:text-[#ffd278]'
-  return 'text-[#3e58d1] dark:text-[#aabcff]'
+  return 'text-[#0c7c59] dark:text-[#34d399]'
 }
 </script>
 

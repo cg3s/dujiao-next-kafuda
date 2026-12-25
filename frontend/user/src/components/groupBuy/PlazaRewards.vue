@@ -31,11 +31,11 @@ const steps = computed(() => [
       <div class="flex w-full gap-1 rounded-2xl bg-secondary p-1 sm:w-auto" role="group" :aria-label="t('groupBuy.includesLeader')">
         <button v-for="n in size - 1" :key="n" type="button" :aria-pressed="people === n + 1"
           class="min-h-11 flex-1 rounded-xl px-1 text-sm font-semibold sm:min-w-20 sm:px-3"
-          :class="people === n + 1 ? 'bg-indigo-600 text-white shadow-sm' : 'hover:bg-background'"
+          :class="people === n + 1 ? 'bg-emerald-600 text-white shadow-sm' : 'hover:bg-background'"
           @click="people = n + 1">{{ t('groupBuy.people', { count: n + 1 }) }}</button>
       </div>
       <div aria-live="polite" class="flex flex-wrap gap-x-6 gap-y-2 text-sm tabular-nums">
-        <span>{{ t('groupBuy.leader') }} <strong class="text-xl text-indigo-700 dark:text-indigo-300">¥{{ tier.leader_reward }}</strong></span>
+        <span>{{ t('groupBuy.leader') }} <strong class="text-xl text-emerald-700 dark:text-emerald-300">¥{{ tier.leader_reward }}</strong></span>
         <span>{{ t('groupBuy.perMember') }} <strong class="text-xl text-emerald-700 dark:text-emerald-400">¥{{ tier.member_reward }}</strong></span>
       </div>
     </div>
@@ -44,7 +44,7 @@ const steps = computed(() => [
   <footer v-if="!joinOnly" class="space-y-4">
     <ol class="grid gap-5 rounded-3xl border bg-secondary/40 p-5 sm:grid-cols-3 sm:p-6">
       <li v-for="([label, text], i) in steps" :key="i" class="flex items-start gap-3">
-        <span class="grid size-8 shrink-0 place-items-center rounded-full bg-indigo-500/10 text-sm font-bold text-indigo-700 dark:text-indigo-300">{{ i + 1 }}</span>
+        <span class="grid size-8 shrink-0 place-items-center rounded-full bg-emerald-500/10 text-sm font-bold text-emerald-700 dark:text-emerald-300">{{ i + 1 }}</span>
         <div>
           <h3 class="text-sm font-bold">{{ label }}</h3>
           <p class="mt-1 text-xs leading-relaxed text-muted-foreground">{{ text }}</p>

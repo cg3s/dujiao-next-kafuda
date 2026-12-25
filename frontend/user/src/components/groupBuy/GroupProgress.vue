@@ -24,10 +24,10 @@
       </button>
     </header>
 
-    <div class="flex flex-wrap justify-between gap-3 rounded-2xl bg-indigo-500/7 p-4">
+    <div class="flex flex-wrap justify-between gap-3 rounded-2xl bg-emerald-500/7 p-4">
       <div>
         <p class="text-xs text-muted-foreground">{{ t(['rewarded', 'review_closed'].includes(group.status) ? 'groupBuy.credited' : 'groupBuy.reward') }}</p>
-        <strong class="text-xl tabular-nums text-indigo-700 dark:text-indigo-300">¥{{ reward }}</strong>
+        <strong class="text-xl tabular-nums text-emerald-700 dark:text-emerald-300">¥{{ reward }}</strong>
       </div>
       <div v-if="group.status === 'open'">
         <p class="text-xs text-muted-foreground">{{ t('groupBuy.ends', { date: deadline(group.expires_at) }) }}</p>
@@ -40,7 +40,7 @@
     <p v-if="error" role="alert" class="text-destructive">{{ error }}</p>
     <div v-if="shareUrl" class="space-y-3">
       <div class="flex flex-wrap items-center gap-2">
-        <button type="button" class="inline-flex min-h-11 items-center gap-2 rounded-full bg-indigo-600 px-5 font-semibold text-white" @click="copy">
+        <button type="button" class="inline-flex min-h-11 items-center gap-2 rounded-full bg-emerald-600 px-5 font-semibold text-white hover:bg-emerald-700" @click="copy">
           <Link2 class="size-4" />{{ t(copied ? 'groupBuy.copied' : 'groupBuy.copy') }}
         </button>
         <button type="button" class="inline-flex min-h-11 items-center gap-2 rounded-full border px-4 font-semibold" :disabled="busy" @click="makePoster">
@@ -53,13 +53,13 @@
         {{ t('groupBuy.savePoster') }}
       </a>
       <label v-if="group.offer.allow_public || group.public" class="flex min-h-11 cursor-pointer items-center gap-2">
-        <input type="checkbox" class="size-4 accent-indigo-600" :checked="group.public" :disabled="busy" @change="toggleVisibility" />
+        <input type="checkbox" class="size-4 accent-emerald-600" :checked="group.public" :disabled="busy" @change="toggleVisibility" />
         {{ t('groupBuy.public') }}
       </label>
     </div>
 
     <div class="flex flex-wrap items-center gap-x-5">
-      <RouterLink v-if="group.role === 'member' && !group.order_no && joinable" class="inline-flex min-h-11 items-center rounded-full bg-indigo-600 px-5 font-semibold text-white"
+      <RouterLink v-if="group.role === 'member' && !group.order_no && joinable" class="inline-flex min-h-11 items-center rounded-full bg-emerald-600 px-5 font-semibold text-white hover:bg-emerald-700"
         :to="{ path: teamPath, query: { resume: group.id } }">{{ t('groupBuy.resume') }}</RouterLink>
       <RouterLink v-if="group.order_no && !inOrder" class="inline-flex min-h-11 items-center font-medium hover:underline"
         :to="'/orders/' + encodeURIComponent(group.order_no)">{{ t('groupBuy.originalOrder') }}</RouterLink>

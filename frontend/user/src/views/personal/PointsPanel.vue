@@ -145,7 +145,7 @@ onScopeDispose(() => document.removeEventListener('visibilitychange', resume))
       <div class="points-hero relative isolate flex min-h-40 items-center overflow-hidden rounded-[21px] p-5 text-white @lg:min-h-[180px] @lg:px-7">
         <img :src="coin" alt="" class="pointer-events-none absolute top-1/2 right-[-8%] -z-10 h-full w-[58%] -translate-y-1/2 object-contain @lg:right-1 @lg:w-[48%]" />
         <div class="max-w-[65%] space-y-2.5">
-          <p class="flex items-center gap-1.5 text-sm font-medium text-[#e4e9ff]">
+          <p class="flex items-center gap-1.5 text-sm font-medium text-emerald-50/90">
             <Zap aria-hidden="true" class="size-4 fill-[#ffd263] text-[#ffd263]" />
             {{ t(preview ? bonus ? 'points.registration' : 'points.member' : 'points.balance') }}
           </p>
@@ -154,21 +154,21 @@ onScopeDispose(() => document.removeEventListener('visibilitychange', resume))
             {{ t('points.unitName') }}
           </p>
           <template v-if="preview">
-            <p v-if="bonus" class="text-xs text-[#e4e9ff]">{{ t('points.signup', { n: bonus, methods: signupMethods }) }}</p>
+            <p v-if="bonus" class="text-xs text-emerald-50/90">{{ t('points.signup', { n: bonus, methods: signupMethods }) }}</p>
             <RouterLink :to="signupLink"
-              class="inline-flex min-h-10 items-center gap-2 rounded-full bg-white px-4 text-sm font-bold text-[#253889]">
+              class="inline-flex min-h-10 items-center gap-2 rounded-full bg-white px-4 text-sm font-bold text-[#0a5a46]">
               {{ t(bonus ? 'auth.register.create' : 'auth.login.submit') }}<ArrowRight class="size-4" />
             </RouterLink>
           </template>
           <button v-else-if="checkin" type="button" :disabled="checking || summary.checked_in" :aria-busy="checking"
             class="inline-flex min-h-11 max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-0.5 rounded-full px-4 py-2 text-sm font-bold disabled:cursor-not-allowed"
-            :class="summary.checked_in ? 'bg-white/12 text-[#e4e9ff]' : 'bg-white text-[#253889] shadow-md enabled:hover:bg-[#edf1ff]'"
+            :class="summary.checked_in ? 'bg-white/12 text-emerald-50/90' : 'bg-white text-[#0a5a46] shadow-md enabled:hover:bg-emerald-50'"
             @click="checkInToday">
             <CalendarCheck class="size-4 shrink-0" aria-hidden="true" />
             {{ t(summary.checked_in ? 'points.checked' : checking ? 'common.loading' : 'points.signInToday') }}
-            <span v-if="!summary.checked_in && !checking" class="tabular-nums text-[#3957d5]">+{{ checkin.points.toLocaleString(locale) }}</span>
+            <span v-if="!summary.checked_in && !checking" class="tabular-nums text-[#0c7c59]">+{{ checkin.points.toLocaleString(locale) }}</span>
           </button>
-          <div v-else class="flex items-start gap-1.5 text-xs leading-relaxed text-[#e4e9ff] @lg:text-sm">
+          <div v-else class="flex items-start gap-1.5 text-xs leading-relaxed text-emerald-50/90 @lg:text-sm">
             <span v-if="!summary.enabled">{{ t('points.disabled') }}</span>
             <RouterLink v-else-if="!summary.verified" to="/me/security" class="underline underline-offset-4">{{ t('points.verify') }}</RouterLink>
             <template v-else-if="summary.registration_awarded">
@@ -184,7 +184,7 @@ onScopeDispose(() => document.removeEventListener('visibilitychange', resume))
 
       <nav class="my-5 flex gap-x-4 overflow-x-auto border-b text-sm font-semibold @lg:gap-x-8 @lg:text-base" :aria-label="t('points.title')">
         <button v-for="key in tabs" :key="key" type="button" class="min-h-12 shrink-0 border-b-[3px] pb-1 transition-colors"
-          :class="tab === key ? 'border-[#4563ed] text-[#3855ce] dark:text-[#a9bcff]' : 'border-transparent text-ink-secondary hover:text-foreground'"
+          :class="tab === key ? 'border-emerald-600 text-emerald-700 dark:border-emerald-400 dark:text-emerald-300' : 'border-transparent text-ink-secondary hover:text-foreground'"
           :aria-current="tab === key ? 'page' : undefined" @click="selectTab(key)">{{ t('points.' + key) }}</button>
       </nav>
 
@@ -193,7 +193,7 @@ onScopeDispose(() => document.removeEventListener('visibilitychange', resume))
           <article v-for="offer in offers" :key="offer.campaign.id" :aria-labelledby="'points-offer-' + offer.campaign.id"
             class="@container flex min-w-0 flex-col rounded-[20px] border bg-card p-4 shadow-sm @sm:p-5">
             <header class="flex flex-1 items-start gap-3 @md:gap-4">
-              <div class="relative grid h-14 w-16 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-[#f1f5ff] to-[#dee7ff] dark:from-[#1e2949] dark:to-[#303965] @sm:h-16 @sm:w-20">
+              <div class="relative grid h-14 w-16 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-emerald-50 to-teal-50 dark:from-emerald-950/60 dark:to-teal-950/60 @sm:h-16 @sm:w-20">
                 <SmartImage :src="getImageUrl(offer.image)" alt="" :adaptive-icon="false" img-class="absolute inset-0 size-full object-contain object-center p-1">
                   <template #fallback>
                     <img :src="gift" alt="" class="w-full scale-110" />
@@ -223,14 +223,14 @@ onScopeDispose(() => document.removeEventListener('visibilitychange', resume))
                 <span>{{ t('points.stock', { remaining: offer.campaign.remaining_stock, total: offer.campaign.total_stock }) }}</span>
               </div>
               <div class="h-1.5 overflow-hidden rounded-full bg-secondary" aria-hidden="true">
-                <div class="h-full rounded-full bg-gradient-to-r from-[#365be5] to-[#91a3ff]" :style="{ width: offer.stock + '%' }" />
+                <div class="h-full rounded-full bg-gradient-to-r from-emerald-600 to-teal-400" :style="{ width: offer.stock + '%' }" />
               </div>
             </div>
             <footer class="mt-4 flex flex-wrap items-center justify-between gap-2 border-t pt-4">
-              <i18n-t keypath="points.unit" scope="global" tag="span" class="text-sm font-semibold text-[#3855ce] dark:text-[#a9bcff]">
+              <i18n-t keypath="points.unit" scope="global" tag="span" class="text-sm font-semibold text-emerald-700 dark:text-emerald-300">
                 <template #n><strong class="text-2xl tracking-tight tabular-nums @sm:text-[28px]">{{ offer.campaign.cost.toLocaleString(locale) }}</strong></template>
               </i18n-t>
-              <button type="button" class="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-[#3957d5] px-4 text-sm font-bold text-white transition-colors enabled:hover:bg-[#2847bc] disabled:bg-secondary disabled:text-ink-secondary @sm:px-5"
+              <button type="button" class="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-emerald-600 px-4 text-sm font-bold text-white transition-colors enabled:hover:bg-emerald-700 disabled:bg-secondary disabled:text-ink-secondary @sm:px-5"
                 :aria-describedby="'points-offer-' + offer.campaign.id" :disabled="failed || !offer.canAct" @click="act(offer)">
                 {{ t('points.' + offer.action) }}
                 <ArrowRight v-if="offer.canAct && !failed" class="size-4" aria-hidden="true" />
@@ -239,7 +239,7 @@ onScopeDispose(() => document.removeEventListener('visibilitychange', resume))
           </article>
         </div>
         <div v-else class="grid justify-items-center gap-3 rounded-[18px] border bg-card py-8 text-sm">
-          <Gift aria-hidden="true" class="size-8 text-[#657ee0]" />{{ t(summary.enabled ? 'points.empty' : 'points.disabled') }}
+          <Gift aria-hidden="true" class="size-8 text-emerald-600/80 dark:text-emerald-400/80" />{{ t(summary.enabled ? 'points.empty' : 'points.disabled') }}
         </div>
         <p v-if="offers.length" class="mt-4 flex items-start gap-2 text-xs leading-relaxed text-ink-secondary @lg:text-sm">
           <ShieldCheck class="mt-0.5 size-4 shrink-0" aria-hidden="true" />{{ t('points.keep') }}
@@ -252,7 +252,7 @@ onScopeDispose(() => document.removeEventListener('visibilitychange', resume))
           <DialogOverlay class="fixed inset-0 z-[10002] bg-black/40 backdrop-blur-sm" />
           <DialogContent class="fixed top-1/2 left-1/2 z-[10003] max-h-[90dvh] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 rounded-3xl border bg-card text-card-foreground shadow-xl"
             :class="modal === 'rules' ? 'flex max-w-[560px] flex-col overflow-hidden' : 'max-w-md overflow-y-auto p-5 sm:p-6'">
-            <button type="button" class="absolute top-2 right-2 z-10 grid size-11 place-items-center rounded-full hover:bg-secondary focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#4563ed] sm:top-3 sm:right-3" :aria-label="t('common.close')" :disabled="locked" @click="close"><X class="size-5" /></button>
+            <button type="button" class="absolute top-2 right-2 z-10 grid size-11 place-items-center rounded-full hover:bg-secondary focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-emerald-600 sm:top-3 sm:right-3" :aria-label="t('common.close')" :disabled="locked" @click="close"><X class="size-5" /></button>
             <PointsRules v-if="modal === 'rules'" :rules="rules" :bonus="bonus" :methods="signupMethods" :enabled="summary.enabled" />
             <template v-else-if="modal && 'card' in modal">
               <DialogTitle class="break-words pr-9 text-lg font-bold">{{ pointsName(modal.card.name, locale) }}</DialogTitle>
@@ -270,8 +270,8 @@ onScopeDispose(() => document.removeEventListener('visibilitychange', resume))
 
 <style scoped>
 .points-hero {
-  background: radial-gradient(ellipse 50% 170% at 79% 35%,#425bcd,#273a98 53%,transparent 87%),
-    linear-gradient(112deg,#121930,#20337c 85%,#1e2974);
+  background: radial-gradient(ellipse 50% 170% at 79% 35%, #169870, #0b5a46 53%, transparent 87%),
+    linear-gradient(112deg, #0b1815, #0a4638 85%, #0d5444);
 }
 /* The mobile auto-scroll would otherwise place the floating control over Redeem or View code. */
 @media (width < 64rem) {

@@ -145,7 +145,7 @@ useHead(() => ({
         {{ t(failed || findFailed ? 'groupBuy.failed' : campaign !== undefined ? 'groupBuy.ended' : 'groupBuy.noOffers') }}
       </h1>
       <div class="mt-5 flex flex-wrap items-center justify-center gap-5 text-sm font-semibold">
-        <RouterLink :to="campaign !== undefined ? plazaPath : '/products'" class="rounded-full bg-indigo-600 px-5 py-3 text-white">
+        <RouterLink :to="campaign !== undefined ? plazaPath : '/products'" class="rounded-full bg-emerald-600 px-5 py-3 text-white hover:bg-emerald-700">
           {{ t(campaign !== undefined ? 'groupBuy.plans' : 'groupBuy.ordinary') }}
         </RouterLink>
         <button v-if="campaign !== null" type="button" class="min-h-11 hover:underline" @click="load">{{ t('groupBuy.refresh') }}</button>

@@ -86,7 +86,7 @@ async function copy() {
             @focus="($event.target as HTMLInputElement).select()" @click="($event.target as HTMLInputElement).select()" />
         </div>
         <div class="mt-4 flex flex-wrap gap-2 text-sm font-semibold">
-          <button type="button" class="inline-flex min-h-11 grow items-center justify-center gap-2 rounded-full bg-indigo-600 px-3 text-white hover:bg-indigo-700" aria-live="polite" @click="copy">
+          <button type="button" class="inline-flex min-h-11 grow items-center justify-center gap-2 rounded-full bg-emerald-600 px-3 text-white hover:bg-emerald-700" aria-live="polite" @click="copy">
             <Check v-if="copying === 'copied'" class="size-4" aria-hidden="true" />
             <Link2 v-else class="size-4" aria-hidden="true" />
             {{ t(copying === 'copied' ? 'common.copied' : 'plazaShare.copy') }}

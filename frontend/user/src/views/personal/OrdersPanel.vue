@@ -130,7 +130,7 @@
               <OrderRefundAction compact :order="order" />
               <Button v-if="tickets.canStart('order')" type="button" size="sm" variant="outline"
                 aria-haspopup="dialog" @click="ticketOrder = order"
-                class="h-9 gap-1.5 rounded-full border-indigo-200 bg-indigo-50 font-semibold text-indigo-700 hover:bg-indigo-100 hover:text-indigo-800 dark:border-indigo-400/40 dark:bg-indigo-400/15 dark:text-indigo-200 dark:hover:bg-indigo-400/25 dark:hover:text-indigo-100">
+                class="h-9 gap-1.5 rounded-full border-emerald-200 bg-emerald-50 font-semibold text-emerald-700 hover:bg-emerald-100 hover:text-emerald-800 dark:border-emerald-400/40 dark:bg-emerald-400/15 dark:text-emerald-200 dark:hover:bg-emerald-400/25 dark:hover:text-emerald-100">
                 <Headset aria-hidden="true" />{{ t(orderTicketLabels(order).action) }}
               </Button>
               <Button as-child variant="outline" size="sm">

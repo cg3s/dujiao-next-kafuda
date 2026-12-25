@@ -49,18 +49,18 @@ const {
         v-else
         data-guest-claim-guide
         class="group grid w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2.5 px-3.5 py-3 text-left
-          rounded-[17px] border border-[#d7e1ff] bg-linear-105 from-[#edf2ff] to-[#fafbff]
-          dark:border-[#3c507e] dark:from-[#253354] dark:to-[#1c2231]
-          focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3859d5] dark:focus-visible:outline-[#b2c6ff]
+          rounded-[17px] border border-emerald-500/25 bg-linear-105 from-emerald-50 to-teal-50/40
+          dark:border-emerald-400/25 dark:from-emerald-950/55 dark:to-card
+          focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 dark:focus-visible:outline-emerald-400
           @lg:min-h-[86px] @lg:grid-cols-[auto_minmax(0,1fr)_auto] @lg:gap-x-3.5 @lg:px-[18px]"
       >
-        <svg viewBox="0 0 54 54" fill="none" aria-hidden="true" class="size-[42px] text-[#3654cd] dark:text-[#b2c6ff] @lg:size-[50px]">
+        <svg viewBox="0 0 54 54" fill="none" aria-hidden="true" class="size-[42px] text-emerald-700 dark:text-emerald-300 @lg:size-[50px]">
           <rect x="7" y="6" width="29" height="38" rx="6" fill="currentColor" opacity=".18" transform="rotate(-12 21 25)" />
           <g transform="rotate(7 28 25)" stroke="currentColor">
             <rect x="13.5" y="5" width="29" height="38" rx="5.5" class="fill-card" stroke-width="1.9" />
             <path d="M20 15h15M20 21h11M20 30h6" stroke-width="2.4" stroke-linecap="round" />
           </g>
-          <circle cx="39" cy="39" r="12" fill="#3859d5" />
+          <circle cx="39" cy="39" r="12" fill="#0d8a62" />
           <path d="M33.8 39h10.4M39 33.8v10.4" stroke="white" stroke-width="2.4" stroke-linecap="round" />
         </svg>
         <span class="grid gap-1">
@@ -68,7 +68,7 @@ const {
           <span class="text-xs leading-relaxed text-ink-secondary">{{ t('guestClaim.guideDescription') }}</span>
         </span>
         <span class="col-span-full inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full px-4 text-[13px] font-semibold
-          bg-[#3859d5] text-[#fff] transition-colors group-hover:bg-[#2847bc] group-active:bg-[#223fa8] @lg:col-auto @lg:min-h-[38px]">
+          bg-emerald-600 text-white transition-colors group-hover:bg-emerald-700 group-active:bg-emerald-800 @lg:col-auto @lg:min-h-[38px]">
           {{ t('guestClaim.guideAction') }}<ArrowRight aria-hidden="true" class="size-4" />
         </span>
       </DialogTrigger>

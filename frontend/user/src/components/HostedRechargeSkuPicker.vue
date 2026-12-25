@@ -157,14 +157,14 @@ const choiceGroups = computed(() => [
               :aria-selected="group.key === activePlanGroupKey"
               class="inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold transition-all"
               :class="group.key === activePlanGroupKey
-                ? (group.key === 'credits' ? 'bg-indigo-600 text-white' : 'bg-foreground text-background')
-                : (group.key === 'credits' ? 'text-indigo-600 hover:bg-indigo-500/10 dark:text-indigo-300' : 'text-foreground/75 hover:text-foreground')"
+                ? (group.key === 'credits' ? 'bg-emerald-600 text-white' : 'bg-foreground text-background')
+                : (group.key === 'credits' ? 'text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-300' : 'text-foreground/75 hover:text-foreground')"
               @click="switchPlanGroup(group.key)"
             >
               <span
                 v-if="group.key === 'credits'"
                 class="size-1.5 rounded-full motion-safe:animate-pulse"
-                :class="group.key === activePlanGroupKey ? 'bg-white' : 'bg-indigo-500'"
+                :class="group.key === activePlanGroupKey ? 'bg-white' : 'bg-emerald-500'"
                 aria-hidden="true"
               />
               <span>{{ t(`hostedRecharge.groupShort.${group.key}`) }}</span>
@@ -199,19 +199,17 @@ const choiceGroups = computed(() => [
           :aria-selected="group.key === activePlanGroupKey"
           class="group relative flex items-start gap-2 rounded-2xl border p-2.5 text-left transition-all sm:gap-2.5 sm:p-3"
           :class="group.key === activePlanGroupKey
-            ? (group.key === 'credits'
-              ? 'border-indigo-500/75 bg-indigo-500/10 ring-1 ring-indigo-500/25 shadow-xs'
-              : 'border-emerald-600/70 bg-emerald-500/10 ring-1 ring-emerald-500/25 shadow-xs')
+            ? 'border-emerald-600/70 bg-emerald-500/10 ring-1 ring-emerald-500/25 shadow-xs'
             : (group.key === 'credits'
-              ? 'border-border bg-card hover:border-indigo-500/45'
+              ? 'border-border bg-card hover:border-emerald-500/45'
               : 'border-border bg-card hover:border-foreground/35')"
           @click="switchPlanGroup(group.key)"
         >
           <span
             class="grid size-7 shrink-0 place-items-center rounded-xl transition-colors sm:size-8"
             :class="group.key === activePlanGroupKey
-              ? (group.key === 'credits' ? 'bg-indigo-600 text-white' : 'bg-emerald-600 text-white')
-              : (group.key === 'credits' ? 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-300' : 'bg-secondary text-muted-foreground')"
+              ? 'bg-emerald-600 text-white'
+              : (group.key === 'credits' ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' : 'bg-secondary text-muted-foreground')"
             aria-hidden="true"
           >
             <Zap v-if="group.key === 'credits'" class="size-3.5 sm:size-4" />
@@ -223,7 +221,7 @@ const choiceGroups = computed(() => [
               <span
                 class="shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[10px] font-semibold"
                 :class="group.key === activePlanGroupKey
-                  ? (group.key === 'credits' ? 'bg-indigo-600/15 text-indigo-700 dark:text-indigo-300' : 'bg-emerald-600/15 text-emerald-700 dark:text-emerald-300')
+                  ? 'bg-emerald-600/15 text-emerald-700 dark:text-emerald-300'
                   : 'bg-secondary text-muted-foreground'"
               >
                 {{ t('hostedRecharge.groupTierCount', { count: group.plans.length }) }}
@@ -258,7 +256,7 @@ const choiceGroups = computed(() => [
           <Zap
             v-if="group.key === 'credits'"
             class="size-3.5 shrink-0"
-            :class="group.key === activePlanGroupKey ? '' : 'text-indigo-500'"
+            :class="group.key === activePlanGroupKey ? '' : 'text-emerald-600 dark:text-emerald-400'"
             aria-hidden="true"
           />
           <Sparkles v-else class="size-3.5 shrink-0" aria-hidden="true" />
@@ -267,7 +265,7 @@ const choiceGroups = computed(() => [
             class="shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[10px]"
             :class="group.key === activePlanGroupKey
               ? 'bg-background/20 text-background'
-              : (group.key === 'credits' ? 'bg-indigo-500/12 text-indigo-600 dark:text-indigo-300' : 'bg-secondary text-muted-foreground')"
+              : (group.key === 'credits' ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300' : 'bg-secondary text-muted-foreground')"
           >
             {{ group.plans.length }}
           </span>
@@ -296,7 +294,7 @@ const choiceGroups = computed(() => [
           <Zap
             v-if="group.key === 'credits'"
             class="size-3.5 shrink-0"
-            :class="group.key === activePlanGroupKey ? 'text-indigo-500' : 'text-indigo-500/80'"
+            :class="group.key === activePlanGroupKey ? 'text-emerald-600 dark:text-emerald-400' : 'text-emerald-600/80 dark:text-emerald-400/80'"
             aria-hidden="true"
           />
           <Sparkles
@@ -308,15 +306,14 @@ const choiceGroups = computed(() => [
           <span class="truncate">{{ t(`hostedRecharge.${group.key}`) }}</span>
           <span
             v-if="group.key === 'credits'"
-            class="shrink-0 rounded-full bg-indigo-500/12 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-600 dark:text-indigo-300"
+            class="shrink-0 rounded-full bg-emerald-500/12 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300"
           >
             {{ t('hostedRecharge.creditsPackBadge') }}
           </span>
           <span v-else class="font-mono text-[11px] opacity-65">({{ group.plans.length }})</span>
           <span
             v-if="group.key === activePlanGroupKey"
-            class="absolute inset-x-2 -bottom-px h-[2.5px] rounded-full"
-            :class="group.key === 'credits' ? 'bg-indigo-500' : 'bg-emerald-600 dark:bg-emerald-400'"
+            class="absolute inset-x-2 -bottom-px h-[2.5px] rounded-full bg-emerald-600 dark:bg-emerald-400"
             aria-hidden="true"
           />
         </button>

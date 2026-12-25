@@ -20,7 +20,7 @@
       </div>
       <div v-if="preferences" class="flex flex-wrap gap-x-4 text-sm">
         <label v-for="field in fields" :key="field" class="flex min-h-11 cursor-pointer items-center gap-2">
-          <input type="checkbox" class="size-4 accent-indigo-600" :disabled="saving" :checked="preferences[field]" @change="toggle(field, $event)" />
+          <input type="checkbox" class="size-4 accent-emerald-600" :disabled="saving" :checked="preferences[field]" @change="toggle(field, $event)" />
           {{ t('groupBuy.' + field) }}
         </label>
       </div>
@@ -34,7 +34,7 @@
     <div v-else-if="error || !items.length" class="py-12 text-center text-sm text-muted-foreground">
       <p>{{ t(error ? 'groupBuy.failed' : 'groupBuy.empty') }}</p>
       <RouterLink v-if="!error && !role && !status" to="/me/orders"
-        class="mt-2 inline-flex min-h-11 items-center gap-1 font-semibold text-indigo-700 hover:underline dark:text-indigo-300">
+        class="mt-2 inline-flex min-h-11 items-center gap-1 font-semibold text-emerald-700 hover:underline dark:text-emerald-300">
         {{ t('groupBuy.checkOrders') }}<ArrowRight class="size-4" aria-hidden="true" />
       </RouterLink>
     </div>

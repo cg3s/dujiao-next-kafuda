@@ -396,7 +396,7 @@ function logout() {
   margin-top: 10px;
   padding: 0 10px 0 5px;
   border-radius: 14px;
-  background: linear-gradient(115deg, color-mix(in srgb, var(--sp-bg-surface) 89%, #7864ff), var(--menu-tint));
+  background: linear-gradient(115deg, color-mix(in srgb, var(--sp-bg-surface) 89%, var(--sp-emerald)), var(--menu-tint));
   color: var(--sp-ink);
   overflow: hidden;
 }
@@ -431,14 +431,14 @@ function logout() {
   min-height: 33px;
   padding: 5px 9px;
   color: white;
-  background: #5156d9;
+  background: #0d8a62;
   border-radius: 22px;
-  box-shadow: 0 3px 6px #514ed023;
+  box-shadow: 0 3px 6px rgba(13, 138, 98, 0.22);
   font-size: 12px;
   font-weight: 650;
 }
 .sp-lottery-stub svg { width: 13px; height: 13px; }
-.sp-menu-lottery:active .sp-lottery-stub > span { background: #4246c0; }
+.sp-menu-lottery:active .sp-lottery-stub > span { background: #096e4d; }
 .sp-menu-body nav { padding-block: 7px; }
 .sp-menu-line {
   display: flex;

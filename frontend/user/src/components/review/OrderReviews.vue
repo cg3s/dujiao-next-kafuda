@@ -125,7 +125,7 @@ async function submit(draft: ReviewDraft) {
           <span>{{ t('reviews.pointsPill', { points: pointsIncentive.points }) }}</span>
         </span>
         <span
-          class="inline-flex items-center gap-1 rounded-full border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-1 text-xs font-semibold text-indigo-700 dark:text-indigo-300"
+          class="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
         >
           <Sparkles class="size-3.5 shrink-0" aria-hidden="true" />
           <span>{{ t('reviews.aiWeightPill') }}</span>

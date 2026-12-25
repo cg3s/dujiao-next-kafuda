@@ -38,14 +38,14 @@
               :aria-selected="group.key === activeDirectPlanGroupKey"
               class="inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold transition-all"
               :class="group.key === activeDirectPlanGroupKey
-                ? (group.key === 'credits' ? 'bg-indigo-600 text-white' : 'bg-foreground text-background')
-                : (group.key === 'credits' ? 'text-indigo-600 hover:bg-indigo-500/10 dark:text-indigo-300' : 'text-foreground/75 hover:text-foreground')"
+                ? (group.key === 'credits' ? 'bg-emerald-600 text-white' : 'bg-foreground text-background')
+                : (group.key === 'credits' ? 'text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-300' : 'text-foreground/75 hover:text-foreground')"
               @click="switchDirectPlanGroup(group.key)"
             >
               <span
                 v-if="group.key === 'credits'"
                 class="size-1.5 rounded-full motion-safe:animate-pulse"
-                :class="group.key === activeDirectPlanGroupKey ? 'bg-white' : 'bg-indigo-500'"
+                :class="group.key === activeDirectPlanGroupKey ? 'bg-white' : 'bg-emerald-500'"
                 aria-hidden="true"
               />
               <span>{{ t(`hostedRecharge.groupShort.${group.key}`) }}</span>

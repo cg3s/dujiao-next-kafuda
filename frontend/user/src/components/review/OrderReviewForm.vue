@@ -164,7 +164,7 @@ function submit() {
             <span class="text-muted-foreground" aria-hidden="true">→</span>
             <span
               class="inline-flex items-center gap-1 font-semibold"
-              :class="qualifiesAiWeight ? 'text-indigo-700 dark:text-indigo-300' : 'text-muted-foreground'"
+              :class="qualifiesAiWeight ? 'text-emerald-700 dark:text-emerald-300' : 'text-muted-foreground'"
             >
               <Sparkles class="size-3.5 shrink-0" aria-hidden="true" />
               <span>{{ t('reviews.stepper.aiWeight', { min: AI_WEIGHT_MIN_CHARS }) }}</span>
@@ -241,14 +241,14 @@ function submit() {
           </span>
           <span
             v-if="qualifiesAiWeight"
-            class="inline-flex items-center gap-1 rounded-full border border-indigo-500/35 bg-indigo-500/12 px-3 py-1 text-xs font-semibold text-indigo-700 dark:text-indigo-300"
+            class="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/12 px-3 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
           >
             <Sparkles class="size-3.5 shrink-0" aria-hidden="true" />
             <span>{{ t('reviews.aiWeightActive') }}</span>
           </span>
           <span
             v-else-if="qualifiesPoints"
-            class="inline-flex items-center gap-1 rounded-full border border-indigo-500/25 bg-indigo-500/8 px-3 py-1 text-xs font-medium text-indigo-700 dark:text-indigo-300"
+            class="inline-flex items-center gap-1 rounded-full border border-emerald-500/25 bg-emerald-500/8 px-3 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-300"
           >
             <Sparkles class="size-3.5 shrink-0" aria-hidden="true" />
             <span>{{ t('reviews.aiWeightHint', { n: remainingAiChars }) }}</span>

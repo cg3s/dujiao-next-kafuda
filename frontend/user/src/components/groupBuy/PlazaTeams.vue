@@ -36,9 +36,9 @@ const focused = computed(() => props.detail && !props.more && props.teams.length
 
     <p v-if="error" role="alert" class="py-3 text-sm text-destructive">{{ error }}</p>
     <div v-else-if="focused && !teams.length" class="flex flex-col items-center px-2 pb-5 pt-3 text-center">
-      <div aria-hidden="true" class="relative mb-4 grid size-16 place-items-center rounded-full bg-indigo-500/10 text-indigo-700 dark:text-indigo-300">
+      <div aria-hidden="true" class="relative mb-4 grid size-16 place-items-center rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
         <UsersRound class="size-8" />
-        <span class="absolute -right-1 bottom-0 grid size-6 place-items-center rounded-full bg-indigo-600 text-white ring-2 ring-card">
+        <span class="absolute -right-1 bottom-0 grid size-6 place-items-center rounded-full bg-emerald-600 text-white ring-2 ring-card">
           <Search class="size-3.5" />
         </span>
       </div>

@@ -639,7 +639,7 @@ onBeforeUnmount(() => {
                   type="button"
                   :disabled="spinning || (isMemberView() && remainingChances > 0)"
                   data-lottery-draw-btn
-                  class="group relative flex aspect-square flex-col items-center justify-center rounded-2xl bg-gradient-to-br from-primary via-primary to-indigo-600 p-2 text-center text-primary-foreground shadow-lg transition-all duration-200 hover:scale-[1.02] hover:shadow-xl active:scale-[0.98] disabled:cursor-wait disabled:opacity-80"
+                  class="group relative flex aspect-square flex-col items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-600 via-emerald-700 to-teal-700 p-2 text-center text-white shadow-lg transition-all duration-200 hover:scale-[1.02] hover:shadow-xl active:scale-[0.98] disabled:cursor-wait disabled:opacity-80"
                   @click="handleCenterAction"
                 >
                   <Sparkles v-if="!mobileSpotlight" class="h-6 w-6 sm:h-7 sm:w-7 transition-transform group-hover:rotate-12" :class="spinning ? 'animate-spin' : ''" />
@@ -1216,12 +1216,12 @@ onBeforeUnmount(() => {
   color: var(--sp-ink);
   background: radial-gradient(ellipse 85% 300px at 88% 0, var(--sp-accent-soft), transparent);
 }
-.sp-lucky-chances { color: #444fc5; }
-.dark .sp-lucky-chances { color: #b7bfff; }
+.sp-lucky-chances { color: #0c7c59; }
+.dark .sp-lucky-chances { color: #34d399; }
 .sp-lucky-board {
   padding: 10px;
   border-radius: 22px;
-  background: linear-gradient(135deg, #797bff30, var(--sp-accent-soft) 48%, #797bff30);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--sp-emerald) 22%, transparent), var(--sp-accent-soft) 48%, color-mix(in srgb, var(--sp-emerald) 22%, transparent));
 }
 .sp-lucky-board > div { gap: 7px; }
 .sp-lucky-board :is([data-lottery-slot], [data-lottery-draw-btn]) {
@@ -1234,8 +1234,8 @@ onBeforeUnmount(() => {
 }
 .sp-lucky-board [data-lottery-draw-btn] {
   color: white;
-  background: linear-gradient(145deg, #7477f5, #5054ce 72%);
-  box-shadow: 0 3px 0 #393eb2;
+  background: linear-gradient(145deg, #10966b, #0b7a56 72%);
+  box-shadow: 0 3px 0 #07583e;
   translate: 0 -2px;
 }
 .sp-lucky-board [data-lottery-draw-btn] span { font-size: clamp(14px, 4.3vw, 17px); }

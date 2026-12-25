@@ -81,9 +81,9 @@ watch(data, (result, previous) => {
 <template>
   <template v-if="active">
     <button v-if="!dialogOnly && data && (canCreate || data.total)" type="button" aria-haspopup="dialog"
-      class="group flex w-full items-center gap-2 rounded-2xl border border-indigo-200 bg-indigo-50/80 p-3 text-left transition-colors hover:border-indigo-400 hover:bg-indigo-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 sm:gap-3 sm:px-4 dark:border-indigo-400/30 dark:bg-indigo-400/10 dark:hover:border-indigo-400/60 dark:hover:bg-indigo-400/15"
+      class="group flex w-full items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/80 p-3 text-left transition-colors hover:border-emerald-400 hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 sm:gap-3 sm:px-4 dark:border-emerald-400/30 dark:bg-emerald-400/10 dark:hover:border-emerald-400/60 dark:hover:bg-emerald-400/15"
       @click="start">
-      <span class="grid shrink-0 place-items-center text-indigo-600 sm:size-10 sm:rounded-full sm:bg-indigo-100 dark:text-indigo-300 dark:sm:bg-indigo-400/15">
+      <span class="grid shrink-0 place-items-center text-emerald-600 sm:size-10 sm:rounded-full sm:bg-emerald-100 dark:text-emerald-300 dark:sm:bg-emerald-400/15">
         <Headset aria-hidden="true" class="size-5 sm:size-6" />
       </span>
       <span class="min-w-0 flex-1">
@@ -91,12 +91,12 @@ watch(data, (result, previous) => {
         <span v-if="!data.total" class="mt-0.5 hidden text-xs text-foreground/70 sm:block">{{ t('tickets.orderHelpHint') }}</span>
         <span v-else class="flex flex-wrap items-center gap-x-2 text-xs text-foreground/75">
           <span v-if="data.total === 1 && data.items[0]">{{ t('tickets.status.' + data.items[0].status) }}</span>
-          <span v-if="data.unread_count" class="inline-flex items-center gap-1 font-semibold text-indigo-700 dark:text-indigo-200">
+          <span v-if="data.unread_count" class="inline-flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-200">
             <span class="size-1.5 rounded-full bg-current" />{{ t('tickets.unread') }}
           </span>
         </span>
       </span>
-      <span class="inline-flex h-9 shrink-0 items-center gap-1 rounded-full bg-indigo-600 px-3 text-sm font-semibold text-white shadow-sm transition-colors group-hover:bg-indigo-700 sm:h-10 sm:px-4">
+      <span class="inline-flex h-9 shrink-0 items-center gap-1 rounded-full bg-emerald-600 px-3 text-sm font-semibold text-white shadow-sm transition-colors group-hover:bg-emerald-700 sm:h-10 sm:px-4">
         {{ t(data.total ? 'tickets.view' : labels.action) }}
         <ChevronRight aria-hidden="true" class="size-4" />
       </span>

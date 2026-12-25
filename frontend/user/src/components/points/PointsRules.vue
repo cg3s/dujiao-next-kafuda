@@ -37,7 +37,7 @@ const redemption = [
   <TabsRoot :default-value="enabled && sources.length ? 'earn' : 'use'" class="flex min-h-0 flex-col">
     <TabsList class="mx-4 mt-4 mb-1 grid shrink-0 grid-cols-2 rounded-2xl bg-secondary p-1 sm:mx-6" :aria-label="t('points.rules')">
       <TabsTrigger v-for="key in ['earn', 'use']" :key="key" :value="key" type="button"
-        class="min-h-10 rounded-xl px-2 text-sm font-bold text-ink-secondary transition-colors data-[state=active]:bg-card data-[state=active]:text-[#3855ce] data-[state=active]:shadow-sm dark:data-[state=active]:text-[#b4c4ff]">
+        class="min-h-10 rounded-xl px-2 text-sm font-bold text-ink-secondary transition-colors data-[state=active]:bg-card data-[state=active]:text-emerald-700 data-[state=active]:shadow-sm dark:data-[state=active]:text-emerald-300">
         {{ t('points.' + key) }}
       </TabsTrigger>
     </TabsList>
@@ -50,7 +50,7 @@ const redemption = [
             <div class="min-w-0 flex-1">
               <div class="flex flex-wrap items-start justify-between gap-x-2 gap-y-1 text-[15px] font-bold">
                 <strong>{{ t('points.sources.' + rule.kind) }}</strong>
-                <span class="whitespace-nowrap text-[#3855ce] tabular-nums dark:text-[#b4c4ff]">
+                <span class="whitespace-nowrap text-emerald-700 tabular-nums dark:text-emerald-300">
                   {{ t('points.rewardPoints', { n: rule.points.toLocaleString(locale) }, rule.points) }}
                 </span>
               </div>
@@ -77,7 +77,7 @@ const redemption = [
       <p v-if="!enabled" class="pt-4 text-sm text-ink-secondary">{{ t('points.disabled') }}</p>
       <ul v-else class="divide-y">
         <li v-for="row in redemption" :key="row.title" class="flex items-start gap-3 py-4">
-          <span class="grid size-9 shrink-0 place-items-center rounded-xl bg-[#edf1ff] text-[#3954cc] dark:bg-[#263451] dark:text-[#a9bcff]">
+          <span class="grid size-9 shrink-0 place-items-center rounded-xl bg-emerald-500/10 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
             <component :is="row.icon" class="size-5" aria-hidden="true" />
           </span>
           <div class="space-y-1 text-sm leading-relaxed">

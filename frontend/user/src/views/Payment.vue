@@ -149,7 +149,7 @@
                   <GroupOrderBadge :role="order.group_buy_role || (order.group_buy ? 'member' : '')" />
                 </div>
                 <div class="text-sm font-semibold text-foreground mt-1">{{ order.order_no }}</div>
-                <p v-if="order.group_buy || order.group_buy_role === 'member'" class="mt-2 text-xs text-indigo-700 dark:text-indigo-300">
+                <p v-if="order.group_buy || order.group_buy_role === 'member'" class="mt-2 text-xs text-emerald-700 dark:text-emerald-300">
                   {{ t('groupBuy.paymentMemberHint') }}
                 </p>
                 <div class="mt-3 text-xs text-muted-foreground">{{ t('payment.orderStatus') }}：{{ statusLabel(order.status) }}</div>
@@ -223,7 +223,7 @@
               <h2 class="text-[17px] font-bold">{{ t('payment.orderInfo') }}</h2>
               <GroupOrderBadge :role="order.group_buy_role || (order.group_buy ? 'member' : '')" />
             </div>
-            <p v-if="order.group_buy || order.group_buy_role === 'member'" class="mb-4 rounded-xl border border-indigo-500/25 bg-indigo-500/8 px-3.5 py-2.5 text-xs text-indigo-800 dark:text-indigo-200">
+            <p v-if="order.group_buy || order.group_buy_role === 'member'" class="mb-4 rounded-xl border border-emerald-500/25 bg-emerald-500/8 px-3.5 py-2.5 text-xs text-emerald-800 dark:text-emerald-200">
               {{ t('groupBuy.paymentMemberHint') }}
             </p>
             <div class="flex flex-col md:flex-row md:items-start md:justify-between gap-4">

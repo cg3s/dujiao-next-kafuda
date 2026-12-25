@@ -82,7 +82,7 @@ onMounted(refresh)
       <button class="secondary" :disabled="busy" @click="refresh"><RefreshCw :size="15" />{{ tr('refresh') }}</button>
     </div>
     <h1 class="text-2xl font-bold">{{ tr('title') }}</h1>
-    <div v-if="state?.visible" class="rounded-2xl border border-blue-500/20 bg-blue-500/10 p-4 text-sm">
+    <div v-if="state?.visible" class="rounded-2xl border border-emerald-500/25 bg-emerald-500/10 p-4 text-sm">
       <strong>{{ tr('demo') }} · {{ tr('demoWallet') }} {{ money(state.wallet) }}</strong>
       <p>{{ tr('demoHint') }}</p>
     </div>
@@ -175,6 +175,6 @@ onMounted(refresh)
 .vc button:disabled{opacity:.45;cursor:not-allowed}
 .vc label:not(.flex){display:block}
 .vc input:not([type=checkbox]),.vc select{display:block;margin-top:6px;width:100%;background:var(--ui-bg-page);padding:11px 14px;border-radius:12px;border:1px solid var(--ui-border);font-size:16px}
-.plastic{isolation:isolate;position:relative;overflow:hidden;aspect-ratio:1.68;padding:6%;color:white;border-radius:20px;display:flex;flex-direction:column;justify-content:space-between;background:radial-gradient(ellipse at top right,#3885fa,transparent 70%),linear-gradient(125deg,#101c50,#2049ab);font-weight:600}
-.plastic:before{content:'';position:absolute;inset:0;z-index:-1;transform:rotate(-28deg) scale(1.55);background:repeating-radial-gradient(ellipse at 85% 94%,transparent 0 6px,#88dfff44 6.5px 7px);mask-image:linear-gradient(110deg,transparent 30%,black)}
+.plastic{isolation:isolate;position:relative;overflow:hidden;aspect-ratio:1.68;padding:6%;color:white;border-radius:20px;display:flex;flex-direction:column;justify-content:space-between;background:radial-gradient(ellipse at top right,#10b981,transparent 70%),linear-gradient(125deg,#0b1c19,#0f5143);font-weight:600}
+.plastic:before{content:'';position:absolute;inset:0;z-index:-1;transform:rotate(-28deg) scale(1.55);background:repeating-radial-gradient(ellipse at 85% 94%,transparent 0 6px,#6ee7b744 6.5px 7px);mask-image:linear-gradient(110deg,transparent 30%,black)}
 </style>

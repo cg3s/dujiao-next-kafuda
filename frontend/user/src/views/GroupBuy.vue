@@ -6,16 +6,16 @@
     </div>
     <section v-else-if="group && group.offer" class="overflow-hidden rounded-[26px] border bg-card shadow-sm">
       <div class="grid lg:grid-cols-2">
-        <div class="relative isolate overflow-hidden bg-gradient-to-br from-indigo-600 via-indigo-700 to-slate-950 p-6 text-white sm:p-9">
+        <div class="relative isolate overflow-hidden bg-gradient-to-br from-emerald-700 via-emerald-900 to-slate-950 p-6 text-white sm:p-9">
           <div aria-hidden="true" class="absolute -right-24 -top-24 -z-10 size-72 rounded-full border-[38px] border-white/5 ring-[38px] ring-white/5" />
           <div class="flex items-center gap-3">
             <GroupFaces :count="group.count" :size="group.size" />
             <span class="text-sm font-medium">{{ t('groupBuy.progress', { count: group.count, size: group.size }) }}</span>
           </div>
-          <p v-if="group.paid_count != null && group.delivered_count != null" class="mt-2 text-xs text-indigo-100">
+          <p v-if="group.paid_count != null && group.delivered_count != null" class="mt-2 text-xs text-emerald-100">
             {{ t('groupBuy.verifiedProgress', { paid: group.paid_count, delivered: group.delivered_count }) }}
           </p>
-          <p class="mt-8 font-semibold text-indigo-100">{{ getLocalizedText(group.offer.names) || group.offer.name }}</p>
+          <p class="mt-8 font-semibold text-emerald-100">{{ getLocalizedText(group.offer.names) || group.offer.name }}</p>
           <h1 class="mt-2 break-words text-3xl font-bold leading-tight tracking-tight text-white sm:text-4xl">
             {{ getLocalizedText(product?.title) || group.offer.product_slug }}
           </h1>
@@ -23,14 +23,14 @@
           <div v-else-if="skus.length" class="mt-5 grid gap-2" role="group" :aria-label="t('groupBuy.plan')">
             <button v-for="sku in skus" :key="sku.id" type="button"
               class="flex min-h-12 flex-wrap items-center justify-between gap-2 rounded-2xl border px-4 py-3 text-left text-sm disabled:opacity-50"
-              :class="sku.id === selectedSkuId ? 'border-white bg-indigo-100 text-indigo-950' : 'border-white/30 bg-white/5'"
+              :class="sku.id === selectedSkuId ? 'border-white bg-emerald-50 text-emerald-950' : 'border-white/30 bg-white/5'"
               :aria-pressed="sku.id === selectedSkuId" :disabled="busy || !isSkuPurchasable(sku)" @click="selectSkuById(sku.id)">
               <span>{{ skuDisplayText(sku) }}{{ isDirect && skuButtonLabel(sku) !== skuDisplayText(sku) ? ' · ' + skuButtonLabel(sku) : '' }}</span>
               <strong class="tabular-nums">{{ formatPrice(skuPrice(sku), siteCurrency) }}</strong>
             </button>
           </div>
           <p v-else class="mt-4 text-sm">{{ t('groupBuy.unavailable') }}</p>
-          <p class="mt-7 text-sm text-indigo-100">{{ t('groupBuy.ends', { date: deadline(group.expires_at) }) }}</p>
+          <p class="mt-7 text-sm text-emerald-100">{{ t('groupBuy.ends', { date: deadline(group.expires_at) }) }}</p>
           <p v-if="joinable" class="mt-1 text-2xl font-semibold tabular-nums">{{ countdown(group.expires_at) }}</p>
         </div>
         <div class="space-y-5 p-6 sm:p-9">
@@ -48,12 +48,12 @@
           <p v-if="error || purchaseWarning" role="alert" class="text-sm text-destructive">{{ error || purchaseWarning }}</p>
           <div v-if="joinable && (registrationAllowed || showLogin)" class="grid gap-2" :class="{ 'sm:grid-cols-2': showLogin && registrationAllowed }">
             <button v-if="showLogin" type="button" :disabled="readOnly || busy" @click="authenticate(false)"
-              class="min-h-12 rounded-full bg-indigo-600 px-4 py-3 font-semibold text-white hover:bg-indigo-700 disabled:opacity-50">
+              class="min-h-12 rounded-full bg-emerald-600 px-4 py-3 font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">
               {{ t('groupBuy.loginJoin') }}
             </button>
             <button v-if="registrationAllowed" type="button"
               class="inline-flex min-h-12 items-center justify-center gap-2 rounded-full px-4 py-3 font-semibold disabled:opacity-50"
-              :class="showLogin ? 'border border-indigo-500 text-indigo-700 hover:bg-indigo-500/10 dark:text-indigo-300' : 'bg-indigo-600 text-white hover:bg-indigo-700'"
+              :class="showLogin ? 'border border-emerald-600 text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-300' : 'bg-emerald-600 text-white hover:bg-emerald-700'"
               :disabled="readOnly || busy || productLoading || !selected || quantity !== 1 || !canPurchase" @click="join">
               {{ t(auth.isAuthenticated ? 'groupBuy.join' : 'groupBuy.register') }}<ArrowRight v-if="!showLogin" class="size-4" />
             </button>
