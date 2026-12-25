@@ -461,3 +461,12 @@ test('mobile sticky buy bars mark .mobile-buy-bar-active and hide script chat wi
   assert.match(vaultBar, /mobile-buy-bar-active/)
   assert.match(globalCss, /@media \(max-width: 1023px\)[\s\S]*body:has\(\.mobile-buy-bar-active\)[\s\S]*#tidio-chat[\s\S]*display: none !important;/)
 })
+
+test('product detail drawer hides floating chat widgets across viewports when open', () => {
+  const detailDrawer = readFileSync(new URL('../src/templates/spotlight/components/SpotlightDetailDrawer.vue', import.meta.url), 'utf8')
+  const globalCss = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8')
+  assert.match(detailDrawer, /sp-detail-panel/)
+  assert.match(detailDrawer, /Tawk_API\?\.hideWidget/)
+  assert.match(globalCss, /body:has\(\.sp-detail-panel\) > div\.widget-visible/)
+  assert.match(globalCss, /body:has\(\.sp-detail-panel\) :is\([\s\S]*#tidio-chat[\s\S]*display: none !important;/)
+})

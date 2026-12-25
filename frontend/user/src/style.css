@@ -815,8 +815,47 @@ input:-webkit-autofill:active {
   transition: background-color 9999s ease-in-out 0s;
 }
 
+/* 商品说明抽屉/弹窗打开时，全端隐藏第三方在线客服挂件，避免遮挡抽屉底部操作按钮 */
+body:has(.sp-detail-panel) > div.widget-visible,
+body:has(.sp-detail-panel) > div:has(> iframe[title*="chat widget" i]),
+body:has(.sp-detail-panel) :is(
+  #tidio-chat,
+  #tidio-chat-iframe,
+  #tidio,
+  .crisp-client,
+  #crisp-chatbox,
+  .woot-widget-bubble,
+  .woot--bubble-holder,
+  .woot-widget-holder,
+  #chat-widget-container,
+  #intercom-container,
+  .intercom-lightweight-app,
+  .tawk-min-container,
+  #tawk-bubble-container,
+  #ss-chat-p,
+  #MEIQIA-BTN-HOLDER,
+  #hubspot-messages-iframe-container,
+  #drift-frame-controller,
+  #fc_frame,
+  #launcher,
+  #chatra,
+  .aurora-floating-support,
+  iframe[title*="Tidio" i],
+  iframe[title*="chat widget" i],
+  iframe[title*="Crisp" i],
+  iframe[title*="Chatwoot" i],
+  iframe[title*="LiveChat" i]
+) {
+  display: none !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
 /* 移动端显示底部悬浮购买栏时隐藏第三方脚本客服挂件，避免遮挡下单按钮 */
 @media (max-width: 1023px) {
+  body:has(.mobile-buy-bar-active) > div.widget-visible,
+  body:has(.mobile-buy-bar-active) > div:has(> iframe[title*="chat widget" i]),
   body:has(.mobile-buy-bar-active) :is(
     #tidio-chat,
     #tidio-chat-iframe,
@@ -837,11 +876,17 @@ input:-webkit-autofill:active {
     #drift-frame-controller,
     #fc_frame,
     #launcher,
+    #chatra,
+    .aurora-floating-support,
     iframe[title*="Tidio" i],
-    iframe[title*="chat widget" i]
+    iframe[title*="chat widget" i],
+    iframe[title*="Crisp" i],
+    iframe[title*="Chatwoot" i],
+    iframe[title*="LiveChat" i]
   ) {
     display: none !important;
     visibility: hidden !important;
+    opacity: 0 !important;
     pointer-events: none !important;
   }
 }

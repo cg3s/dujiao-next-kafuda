@@ -165,7 +165,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted } from 'vue'
+import { computed, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowRight, X } from 'lucide-vue-next'
 import type { SpotlightDetailPanelTab } from '../utils/spotlightShowcase'
@@ -279,11 +279,42 @@ const onKeydown = (event: KeyboardEvent) => {
   }
 }
 
+let hidTawkWidget = false
+
+const syncThirdPartyChatVisibility = (hide: boolean) => {
+  if (typeof window === 'undefined') return
+  const win = window as Window & {
+    Tawk_API?: { hideWidget?: () => void; showWidget?: () => void }
+  }
+  try {
+    if (hide) {
+      if (typeof win.Tawk_API?.hideWidget === 'function') {
+        win.Tawk_API.hideWidget()
+        hidTawkWidget = true
+      }
+    } else if (hidTawkWidget) {
+      win.Tawk_API?.showWidget?.()
+      hidTawkWidget = false
+    }
+  } catch {
+    // Ignore third-party widget runtime errors
+  }
+}
+
+watch(
+  () => props.open,
+  (isOpen) => {
+    syncThirdPartyChatVisibility(isOpen)
+  },
+  { immediate: true },
+)
+
 onMounted(() => {
   window.addEventListener('keydown', onKeydown)
 })
 
 onUnmounted(() => {
   window.removeEventListener('keydown', onKeydown)
+  syncThirdPartyChatVisibility(false)
 })
 </script>
