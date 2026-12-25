@@ -1,6 +1,6 @@
 <template>
-  <div class="relative flex min-h-screen items-center justify-center bg-background text-foreground px-4 py-16 sm:px-6">
-    <div class="relative z-10 w-full max-w-lg">
+  <div class="relative flex min-h-dvh items-center justify-center bg-background text-foreground px-4 py-8 sm:px-6 sm:py-10">
+    <div class="relative z-10 w-full max-w-[472px]">
       <div class="mb-4">
         <router-link to="/" class="theme-pill-link pl-2.5 pr-3.5">
           <ChevronLeft class="h-3.5 w-3.5" aria-hidden="true" />{{ t('auth.login.backHome') }}
@@ -8,12 +8,16 @@
       </div>
 
       <div class="theme-float rounded-[22px] bg-card p-6 sm:rounded-[28px] sm:p-9">
-        <div class="mb-7">
-          <p class="text-[13px] font-semibold text-muted-foreground">{{ brandSiteName }}</p>
-          <h1 class="mt-2 text-[28px] font-bold leading-tight tracking-tight">
+        <div class="mb-6">
+          <div class="inline-flex items-center gap-2">
+            <SiteBrand :name="brandSiteName" image-class="h-7 min-w-0 max-w-[144px] object-contain object-left">
+              <span class="text-sm font-bold tracking-tight text-foreground">{{ brandSiteName }}</span>
+            </SiteBrand>
+          </div>
+          <h1 class="mt-3 text-[28px] font-bold leading-tight tracking-tight">
             {{ step === 'totp' ? t('auth.login.totp.title') : t('auth.login.title') }}
           </h1>
-          <p class="mt-2 text-sm text-muted-foreground">
+          <p class="mt-1.5 text-sm text-muted-foreground">
             {{ step === 'totp' ? t('auth.login.totp.subtitle') : t('auth.login.subtitle') }}
           </p>
         </div>
@@ -199,36 +203,31 @@
             {{ userAuthStore.loading ? t('auth.login.submitting') : t('auth.login.submit') }}
           </Button>
 
-          <div v-if="showThirdPartyLogin" class="space-y-4 pt-1">
+          <div v-if="showThirdPartyLogin" class="space-y-3.5 pt-1">
             <div class="flex items-center gap-3 text-xs text-muted-foreground">
               <span class="h-px flex-1 border-t border-gray-200/80 dark:border-white/10"></span>
               <span>{{ t('auth.login.socialOr') }}</span>
               <span class="h-px flex-1 border-t border-gray-200/80 dark:border-white/10"></span>
             </div>
-            <div class="space-y-3">
-              <div v-if="showTelegramWidget" class="space-y-2">
+            <div class="space-y-2.5">
+              <div v-if="showTelegramWidget" class="flex justify-center">
                 <div ref="telegramWidgetRef" class="flex justify-center"></div>
-                <p class="text-center text-xs text-muted-foreground">
-                  {{ t('auth.login.telegramHint') }}
-                </p>
               </div>
-              <div v-else-if="showTelegramOidc" class="space-y-2">
+              <div v-else-if="showTelegramOidc">
                 <Button type="button" variant="secondary" class="h-11 w-full rounded-full font-semibold" @click="startTelegramOidc">
                   {{ t('auth.login.telegramOidcButton') }}
                 </Button>
-                <p class="text-center text-xs text-muted-foreground">
-                  {{ t('auth.login.telegramOidcHint') }}
-                </p>
               </div>
-              <div v-else-if="showMiniAppLoginHint" class="space-y-2">
+              <div v-else-if="showMiniAppLoginHint">
                 <p class="text-center text-xs text-muted-foreground">
                   {{ attemptingMiniAppLogin ? t('auth.login.telegramMiniAppLoggingIn') : t('auth.login.telegramMiniAppHint') }}
                 </p>
               </div>
-              <div v-if="showGoogleLogin" class="space-y-2">
+              <div v-if="showGoogleLogin">
                 <GoogleIdentityButton
                   :client-id="googleClientID"
                   :locale="googleButtonLocale"
+                  shape="pill"
                   :ux-mode="googleIdentityUXMode"
                   :login-uri="googleRedirectLoginURI"
                   :prepare-redirect="prepareGoogleRedirectLogin"
@@ -237,9 +236,6 @@
                   @credential="handleGoogleCredential"
                   @error="handleGoogleScriptError"
                 />
-                <p class="text-center text-xs text-muted-foreground">
-                  {{ t('auth.login.googleHint') }}
-                </p>
               </div>
             </div>
           </div>
@@ -254,14 +250,20 @@
         </form>
       </div>
 
-      <div v-if="registrationEnabled" class="mt-4 text-center">
+      <div v-if="registrationEnabled" class="mt-4 flex flex-col items-center gap-1.5 text-center">
         <router-link
           :to="registerLink"
-          class="text-sm font-medium text-foreground underline-offset-4 hover:underline"
+          class="inline-flex flex-wrap items-center justify-center gap-2 text-sm font-medium text-foreground underline-offset-4 hover:underline"
         >
-          {{ t('auth.login.noAccount') }}
+          <span>{{ t('auth.login.noAccount') }}</span>
+          <span
+            v-if="pointsBonus"
+            class="rounded-full bg-emerald-500/12 px-2 py-0.5 text-xs font-semibold text-emerald-700 no-underline tabular-nums dark:bg-emerald-500/20 dark:text-emerald-300"
+          >
+            {{ t('points.menuBonus', { n: pointsBonus }) }}
+          </span>
         </router-link>
-        <p v-if="inviteOnlyEnabled" class="mt-1 text-xs text-muted-foreground">{{ t('auth.login.inviteOnlyHint') }}</p>
+        <p v-if="inviteOnlyEnabled" class="text-xs text-muted-foreground">{{ t('auth.login.inviteOnlyHint') }}</p>
       </div>
     </div>
     <InviteCodeDialog @success="continueAfterLogin" />
@@ -269,6 +271,7 @@
 </template>
 
 <script setup lang="ts">
+import SiteBrand from '../../components/SiteBrand.vue'
 import ImageCaptcha from '../../components/captcha/ImageCaptcha.vue'
 import TurnstileCaptcha from '../../components/captcha/TurnstileCaptcha.vue'
 import FormField from '../../components/FormField.vue'
@@ -281,6 +284,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { useLogin } from '../../composables/useLogin'
+import { usePointsSummary } from '../../composables/usePointsSummary'
 
 const { t } = useI18n()
 
@@ -300,6 +304,8 @@ const {
   handleLogin,
 } = useLogin()
 
+const { bonus: pointsBonus } = usePointsSummary(() => registrationEnabled.value)
+
 // 以下三个引用仅通过模板字符串 ref 绑定（相关逻辑在 composable 内），
 // vue-tsc 不将字符串模板 ref 计为使用，这里显式标记避免 noUnusedLocals 误报。
 void imageCaptchaRef
@@ -313,5 +319,17 @@ void telegramWidgetRef
   font-size: 13px;
   letter-spacing: 0;
   text-transform: none;
+}
+
+/* 覆写浏览器自动填充的默认淡蓝底，保持与深浅色输入框一致 */
+:deep(input:-webkit-autofill),
+:deep(input:-webkit-autofill:hover),
+:deep(input:-webkit-autofill:focus),
+:deep(input:-webkit-autofill:active) {
+  -webkit-text-fill-color: var(--ui-text-primary);
+  -webkit-box-shadow: 0 0 0 1000px var(--ui-bg-elevated) inset;
+  box-shadow: 0 0 0 1000px var(--ui-bg-elevated) inset;
+  caret-color: var(--ui-text-primary);
+  transition: background-color 9999s ease-in-out 0s;
 }
 </style>

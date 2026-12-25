@@ -142,15 +142,29 @@
             <ReceiptText class="size-4 text-[var(--sp-ink-2)]" />
             {{ userAuthStore.isAuthenticated ? t('spotlight.nav.myOrders') : t('spotlight.nav.guestOrders') }}
           </RouterLink>
+          <RouterLink
+            v-if="!userAuthStore.isAuthenticated"
+            to="/auth/login"
+            class="hidden min-h-10 items-center gap-1.5 rounded-full bg-foreground px-3.5 text-[13px] font-semibold text-background whitespace-nowrap shadow-[var(--sp-shadow-pill)] transition-opacity hover:opacity-90 lg:inline-flex"
+          >
+            <span>{{ registrationEnabled ? t('spotlight.nav.loginRegister') : t('navbar.login') }}</span>
+            <span
+              v-if="registrationEnabled && pointsBonus"
+              class="rounded-full bg-emerald-500/20 px-1.5 py-0.5 text-[11px] font-semibold leading-none text-emerald-300 tabular-nums dark:bg-emerald-600/20 dark:text-emerald-700"
+            >
+              {{ t('spotlight.nav.headerBonus', { n: pointsBonus }) }}
+            </span>
+          </RouterLink>
           <SpotlightMenuDrawer
             v-model:open="menuOpen"
             :entries="entries"
             :activity-menu="activityMenu"
             :rebate-feed="menuRebateFeed"
             :cart-count="cartCount"
-            :chat-available="chatAvailable"
+            :points-summary="pointsSummary"
+            :points-visible="showPoints"
+            :points-bonus="pointsBonus"
             @update:open="exploreOpen = false"
-            @chat="openChat"
           />
         </div>
       </div>
@@ -249,6 +263,7 @@ import WeChatContact from '@/components/WeChatContact.vue'
 import { useFooterConfig } from '../../../composables/useFooterConfig'
 import { useCookieConsent } from '../../../composables/useCookieConsent'
 import HomeActivityCards from '../../../components/HomeActivityCards.vue'
+import { usePointsSummary } from '../../../composables/usePointsSummary'
 import { useRebateBar } from '../../../composables/useRebateBar'
 import { useHomeActivitiesVisible } from '../../../composables/useHomeActivitiesVisible'
 import { provideLotteryEntry } from '../../../composables/useLotteryEntry'
@@ -258,7 +273,6 @@ import { getFirstImageUrl, getImageUrl } from '../../../utils/image'
 import SpotlightExplorePopover from '../components/SpotlightExplorePopover.vue'
 import SpotlightMenuDrawer from '../components/SpotlightMenuDrawer.vue'
 import { spotlightMenuEntries } from '../utils/spotlightMenu'
-import { useSpotlightChat } from '../utils/useSpotlightChat'
 import { useSpotlightOffers } from '../utils/useSpotlightOffers'
 import {
   ensureSpotlightCatalogLoaded,
@@ -306,7 +320,10 @@ const rebateFeed = useRebateBar({ spotlight: true })
 provide(SPOTLIGHT_REBATE_FEED_KEY, rebateFeed)
 const menuRebateFeed = computed(() => route.name === 'home' && rebateFeed.value?.settings.spotlight?.mode === 'activity' ? rebateFeed.value : null)
 const lotteryChances = provideLotteryEntry(() => userAuthStore.token, lotteryAPI.getEntry)
-const { chatAvailable, openChat } = useSpotlightChat(menuOpen)
+const registrationEnabled = computed(() => appStore.config?.registration_enabled !== false)
+const { summary: pointsSummary, visible: showPoints, bonus: pointsBonus } = usePointsSummary(
+  () => (!userAuthStore.isAuthenticated && desktop.value && registrationEnabled.value) || menuOpen.value,
+)
 const showGlobalBanner = computed(() => route.name !== 'product-detail' && isStorefrontGlobalBannerRoute(route.name, route.path))
 const exploreOpen = ref(false)
 

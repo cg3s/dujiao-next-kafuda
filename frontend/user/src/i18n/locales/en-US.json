@@ -1321,6 +1321,7 @@
       "credits": "Codex Credits"
     },
     "regionTitle": "Choose a region",
+    "regionHint": "Same benefits · pick the lowest if unlocked",
     "channelTitle": "Choose a recharge channel",
     "unknownPlan": "Other plans",
     "deliveryTags": {
@@ -3580,6 +3581,11 @@
       "invoice": "Invoice",
       "guest": "Guest",
       "guestOrders": "Find order",
+      "loginRegister": "Sign in / up",
+      "headerBonus": "+{n} pts",
+      "myTickets": "My Tickets",
+      "walletBalance": "Wallet",
+      "availablePoints": "Points",
       "member": "Member",
       "signOut": "Sign out",
       "languages": {
@@ -3614,7 +3620,7 @@
       "totalHint": "Proceed to checkout & payment",
       "singleRegionLabel": "Region",
       "singleChannelLabel": "Channel",
-      "buyNow": "Continue to checkout",
+      "buyNow": "Buy Now",
       "viewDetails": "Product notes",
       "viewDetailsAndGuide": "Notes & guides",
       "fullPageLink": "Full details",

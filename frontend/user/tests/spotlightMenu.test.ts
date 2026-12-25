@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { isExtraMenuLink, spotlightMenuEntries, spotlightMenuName } from '../src/templates/spotlight/utils/spotlightMenu.ts'
+import { isExtraMenuLink, spotlightMenuEmail, spotlightMenuEntries, spotlightMenuName } from '../src/templates/spotlight/utils/spotlightMenu.ts'
 
-test('menu keeps nicknames and masks numeric logins and email fallbacks', () => {
+test('menu shows the logged-in user nickname or email without masking', () => {
   assert.equal(spotlightMenuName(null), '')
   assert.equal(spotlightMenuName({ display_name: ' Kai ', nickname: 'demo' }), 'Kai')
-  assert.equal(spotlightMenuName({ display_name: ' ', nickname: '123456789' }), '12••••789')
-  assert.equal(spotlightMenuName({ display_name: '+86 138 0000 0000' }), '86••••000')
-  assert.equal(spotlightMenuName({ email: 'demo@example.invalid' }), 'd•••@example.invalid')
+  assert.equal(spotlightMenuName({ display_name: ' ', nickname: '123456789' }), '123456789')
+  assert.equal(spotlightMenuName({ display_name: '+86 138 0000 0000' }), '+86 138 0000 0000')
+  assert.equal(spotlightMenuName({ email: 'demo@example.invalid' }), 'demo@example.invalid')
+  assert.equal(spotlightMenuEmail({ display_name: 'Kai', email: 'demo@example.invalid' }), 'demo@example.invalid')
+  assert.equal(spotlightMenuEmail({ email: 'demo@example.invalid' }), '')
 })
 
 const defaults = {

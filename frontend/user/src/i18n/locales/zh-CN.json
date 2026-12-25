@@ -3005,6 +3005,7 @@
       "credits": "Codex 点数"
     },
     "regionTitle": "选择地区",
+    "regionHint": "权益一致 · 无锁区直选最低价",
     "channelTitle": "选择充值渠道",
     "unknownPlan": "其他套餐",
     "deliveryTags": {
@@ -3580,6 +3581,11 @@
       "invoice": "开票服务",
       "guest": "游客",
       "guestOrders": "游客查单",
+      "loginRegister": "登录 / 注册",
+      "headerBonus": "赠 {n} 积分",
+      "myTickets": "我的工单",
+      "walletBalance": "钱包余额",
+      "availablePoints": "可用积分",
       "member": "会员",
       "signOut": "退出登录",
       "languages": {
@@ -3614,7 +3620,7 @@
       "totalHint": "确认后进入结算与支付",
       "singleRegionLabel": "充值节点",
       "singleChannelLabel": "充值渠道",
-      "buyNow": "确认订单",
+      "buyNow": "立即购买",
       "viewDetails": "商品说明",
       "viewDetailsAndGuide": "商品说明与教程",
       "fullPageLink": "完整详情",

@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { computed, useTemplateRef, watch } from 'vue'
+import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  ArrowRight, ArrowUpRight, ChevronDown, ChevronRight, FileText, Headphones, Languages,
+  ArrowRight, ArrowUpRight, ChevronDown, ChevronRight, FileText, Languages,
   LayoutGrid, LogOut, Menu, MessagesSquare, Moon, ShoppingBag, TicketPercent, X, Zap,
 } from 'lucide-vue-next'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { walletAPI } from '@/api/wallet'
+import type { PointsSummary } from '@/api/points'
 import { useNavConfig } from '../../../composables/useNavConfig'
-import { usePointsSummary } from '@/composables/usePointsSummary'
 import type { RebateBarFeed } from '@/composables/useRebateBar'
 import HomeActivityCards from '@/components/HomeActivityCards.vue'
 import { plazaPath } from '@/utils/groupBuyLink'
@@ -16,23 +17,80 @@ import { useUserAuthStore } from '../../../stores/userAuth'
 import { useTicketStore } from '../../../stores/ticket'
 import { useTheme } from '../../../utils/theme'
 import lotteryGift from '../assets/lottery-gift.svg'
-import { isExtraMenuLink, spotlightMenuName, type spotlightMenuEntries } from '../utils/spotlightMenu'
+import { isExtraMenuLink, spotlightMenuEmail, spotlightMenuName, type spotlightMenuEntries } from '../utils/spotlightMenu'
 
 const props = defineProps<{
   entries: ReturnType<typeof spotlightMenuEntries>
   activityMenu: boolean
   rebateFeed: RebateBarFeed | null
   cartCount: number
-  chatAvailable: boolean
+  pointsSummary?: PointsSummary
+  pointsVisible?: boolean
+  pointsBonus?: number
 }>()
 const open = defineModel<boolean>('open', { required: true })
-const emit = defineEmits<{ chat: [] }>()
 const { t } = useI18n()
 const app = useAppStore()
 const auth = useUserAuthStore()
-const { visible: showPoints, bonus: pointsBonus } = usePointsSummary(() => open.value && !props.activityMenu)
 const tickets = useTicketStore()
-watch(open, (visible) => { if (visible) void tickets.refresh() })
+const walletBalance = ref<string | null>(null)
+let walletSeq = 0
+
+const loadWalletBalance = async () => {
+  const seq = ++walletSeq
+  if (!auth.isAuthenticated) {
+    walletBalance.value = null
+    return
+  }
+  const token = auth.token
+  try {
+    const response = await walletAPI.account()
+    if (seq !== walletSeq || token !== auth.token) return
+    const raw = response.data?.data?.balance
+    walletBalance.value = raw !== undefined && raw !== null ? String(raw) : '0.00'
+  } catch {
+    if (seq === walletSeq && walletBalance.value === null) walletBalance.value = '--'
+  }
+}
+
+watch(open, (visible) => {
+  if (!visible) return
+  void tickets.refresh()
+  if (auth.isAuthenticated) void loadWalletBalance()
+})
+
+watch(() => auth.token, () => {
+  walletBalance.value = null
+  if (open.value && auth.isAuthenticated) void loadWalletBalance()
+})
+
+const currencySymbols: Record<string, string> = {
+  CNY: '¥',
+  RMB: '¥',
+  JPY: '¥',
+  USD: '$',
+  EUR: '€',
+  GBP: '£',
+  HKD: 'HK$',
+  TWD: 'NT$',
+}
+
+const walletBalanceDisplay = computed(() => {
+  if (walletBalance.value === null || walletBalance.value === '--') return walletBalance.value ?? '--'
+  const num = Number(walletBalance.value)
+  const currency = String(app.config?.currency || 'CNY').trim().toUpperCase()
+  const formatted = Number.isFinite(num) ? num.toFixed(2) : walletBalance.value
+  const symbol = currencySymbols[currency]
+  return symbol ? `${symbol}${formatted}` : `${formatted} ${currency}`
+})
+
+const pointsBalanceDisplay = computed(() => {
+  const bal = props.pointsSummary?.balance
+  return typeof bal === 'number' && Number.isFinite(bal) ? bal.toLocaleString() : '--'
+})
+
+const showPoints = computed(() => Boolean(props.pointsVisible))
+const pointsBonus = computed(() => props.pointsBonus ?? 0)
 const { theme, toggleTheme } = useTheme()
 const { secondaryNavItems, showInvoiceMenu } = useNavConfig()
 const links = computed(() => secondaryNavItems.value.filter(item => isExtraMenuLink(item.path, app.smsVerifyPath) && (!props.activityMenu || item.path.replace(/\/+$/, '') !== plazaPath)))
@@ -41,6 +99,7 @@ const languageName = (code: string) => t('spotlight.nav.languages.' + code)
 const accountName = computed(() => auth.isAuthenticated
   ? spotlightMenuName(auth.user) || t('spotlight.nav.member')
   : t('spotlight.nav.guest'))
+const accountEmail = computed(() => auth.isAuthenticated ? spotlightMenuEmail(auth.user) : '')
 const canDraw = computed(() => auth.isAuthenticated && props.entries.menuDraws > 0)
 const lotteryCaption = computed(() => {
   if (!auth.isAuthenticated) return t('lottery.ticket.guest')
@@ -97,14 +156,40 @@ function logout() {
       @open-auto-focus="onOpenFocus"
     >
       <div class="sp-menu-body min-h-0 overflow-y-auto overscroll-contain">
+        <div v-if="auth.isAuthenticated" class="sp-menu-account-card">
+          <RouterLink to="/me" class="sp-menu-account-head" @click="open = false">
+            <span class="sp-menu-avatar" aria-hidden="true" />
+            <span class="min-w-0 flex-1">
+              <span class="block truncate text-sm font-semibold leading-tight">{{ accountName }}</span>
+              <span v-if="accountEmail" class="mt-0.5 block truncate text-[11px] font-normal text-muted-foreground">{{ accountEmail }}</span>
+            </span>
+            <span class="ml-auto shrink-0 text-[13px] font-semibold text-[var(--menu-link)]">
+              {{ t('navbar.personalCenter') }}
+            </span>
+            <ArrowRight class="size-4 shrink-0 text-[var(--menu-link)]" />
+          </RouterLink>
+
+          <div class="sp-menu-assets" :class="{ 'is-single': !showPoints }">
+            <RouterLink to="/me/wallet" class="sp-menu-asset" @click="open = false">
+              <span class="sp-menu-asset-label">{{ t('spotlight.nav.walletBalance') }}</span>
+              <span class="sp-menu-asset-value font-mono tabular-nums">{{ walletBalanceDisplay }}</span>
+            </RouterLink>
+            <RouterLink v-if="showPoints" to="/me/points" class="sp-menu-asset" @click="open = false">
+              <span class="sp-menu-asset-label">{{ t('spotlight.nav.availablePoints') }}</span>
+              <span class="sp-menu-asset-value font-mono tabular-nums">{{ pointsBalanceDisplay }}</span>
+            </RouterLink>
+          </div>
+        </div>
+
         <RouterLink
-          :to="auth.isAuthenticated ? '/me' : '/auth/login'" class="sp-menu-account"
+          v-else
+          to="/auth/login" class="sp-menu-account"
           @click="open = false"
         >
           <span class="sp-menu-avatar" aria-hidden="true" />
           <span class="truncate text-sm font-semibold">{{ accountName }}</span>
           <span class="ml-auto shrink-0 text-[13px] font-semibold text-[var(--menu-link)]">
-            {{ auth.isAuthenticated ? t('navbar.personalCenter') : t('navbar.login') }}
+            {{ t('navbar.login') }}
           </span>
           <ArrowRight class="size-4 shrink-0 text-[var(--menu-link)]" />
         </RouterLink>
@@ -148,13 +233,10 @@ function logout() {
             <ChevronRight />
           </RouterLink>
           <RouterLink v-if="tickets.visible" to="/me/tickets" class="sp-menu-line" @click="open = false">
-            <MessagesSquare />{{ t('tickets.title') }}
+            <MessagesSquare />{{ t('spotlight.nav.myTickets') }}
             <span v-if="tickets.unread" class="sp-menu-count">{{ tickets.unread }}</span>
             <ChevronRight />
           </RouterLink>
-          <button v-if="chatAvailable" type="button" class="sp-menu-line sp-menu-chat" @click="emit('chat')">
-            <Headphones />{{ t('spotlight.nav.support') }}<ChevronRight />
-          </button>
           <template v-for="item in links" :key="item.key">
             <RouterLink v-if="item.type === 'route'" :to="item.path" class="sp-menu-line" @click="open = false">
               <component :is="item.icon" />
@@ -247,19 +329,62 @@ function logout() {
 }
 .dark .sp-menu { --menu-link: #a9bcff; --menu-tint: #27314c; }
 .sp-menu-body { padding: 12px 12px 0; scrollbar-width: thin; }
-.sp-menu-account {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 12px;
+.sp-menu-account,
+.sp-menu-account-card {
   width: 100%;
-  min-height: 64px;
   border-radius: 13px;
   background:
     repeating-radial-gradient(ellipse 74px 62px at 93% -40%, transparent 0 10px, var(--sp-accent-soft) 11px 12px, transparent 13px 15px) right top / 36% 80% no-repeat,
     linear-gradient(120deg, color-mix(in srgb, var(--menu-tint) 55%, var(--sp-bg-surface)), var(--menu-tint));
 }
-.sp-menu-account .sp-menu-avatar { box-shadow: 0 0 0 2px var(--sp-bg-surface); }
+.sp-menu-account {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  min-height: 64px;
+}
+.sp-menu-account-card { overflow: hidden; }
+.sp-menu-account-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 12px 10px;
+  min-height: 58px;
+}
+.sp-menu-account .sp-menu-avatar,
+.sp-menu-account-head .sp-menu-avatar { box-shadow: 0 0 0 2px var(--sp-bg-surface); }
+.sp-menu-assets {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-top: 1px solid color-mix(in srgb, var(--menu-link) 12%, transparent);
+  background: color-mix(in srgb, var(--sp-bg-surface) 45%, transparent);
+}
+.sp-menu-assets.is-single { grid-template-columns: minmax(0, 1fr); }
+.sp-menu-asset {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 12px 10px;
+  transition: background-color 0.15s ease;
+}
+.sp-menu-asset + .sp-menu-asset {
+  border-left: 1px solid color-mix(in srgb, var(--menu-link) 12%, transparent);
+}
+.sp-menu-asset:hover {
+  background: color-mix(in srgb, var(--sp-bg-surface) 65%, transparent);
+}
+.sp-menu-asset-label {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--sp-ink-2);
+}
+.sp-menu-asset-value {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--sp-ink);
+}
 .sp-menu-lottery {
   display: grid;
   grid-template-columns: clamp(52px, 17vw, 66px) minmax(0, 1fr) auto;

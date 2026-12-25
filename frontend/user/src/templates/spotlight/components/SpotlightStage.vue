@@ -248,11 +248,11 @@
       >
         <div class="flex items-start justify-between">
           <div class="flex w-[74px] shrink-0 flex-col items-center gap-1.5 text-center sm:w-[82px]">
-            <span class="grid size-6 place-items-center rounded-full bg-muted-foreground/55 font-mono text-xs font-bold text-white dark:bg-muted-foreground/45">1</span>
-            <span class="text-xs font-medium leading-tight text-muted-foreground">{{ t('spotlight.stage.stepPay') }}</span>
+            <span class="grid size-6 place-items-center rounded-full bg-foreground/85 font-mono text-xs font-bold text-background shadow-xs">1</span>
+            <span class="text-xs font-semibold leading-tight text-foreground/85">{{ t('spotlight.stage.stepPay') }}</span>
           </div>
 
-          <div class="mt-2.5 flex flex-1 items-center px-1 text-muted-foreground/50" aria-hidden="true">
+          <div class="mt-2.5 flex flex-1 items-center px-1 text-foreground/45" aria-hidden="true">
             <span class="h-[1.5px] flex-1 bg-current" />
             <svg class="-ml-1 size-3 shrink-0" viewBox="0 0 12 12" fill="none">
               <path d="M3 2.5L8.5 6L3 9.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
@@ -260,11 +260,11 @@
           </div>
 
           <div class="flex w-[106px] shrink-0 flex-col items-center gap-1.5 text-center sm:w-[118px]">
-            <span class="grid size-6 place-items-center rounded-full bg-muted-foreground/55 font-mono text-xs font-bold text-white dark:bg-muted-foreground/45">2</span>
-            <span class="text-xs font-medium leading-tight text-muted-foreground">{{ t('spotlight.stage.stepAccount') }}</span>
+            <span class="grid size-6 place-items-center rounded-full bg-foreground/85 font-mono text-xs font-bold text-background shadow-xs">2</span>
+            <span class="text-xs font-semibold leading-tight text-foreground/85">{{ t('spotlight.stage.stepAccount') }}</span>
           </div>
 
-          <div class="mt-2.5 flex flex-1 items-center px-1 text-muted-foreground/50" aria-hidden="true">
+          <div class="mt-2.5 flex flex-1 items-center px-1 text-foreground/45" aria-hidden="true">
             <span class="h-[1.5px] flex-1 bg-current" />
             <svg class="-ml-1 size-3 shrink-0" viewBox="0 0 12 12" fill="none">
               <path d="M3 2.5L8.5 6L3 9.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
@@ -272,8 +272,8 @@
           </div>
 
           <div class="flex w-[74px] shrink-0 flex-col items-center gap-1.5 text-center sm:w-[82px]">
-            <span class="grid size-6 place-items-center rounded-full bg-muted-foreground/55 font-mono text-xs font-bold text-white dark:bg-muted-foreground/45">3</span>
-            <span class="text-xs font-medium leading-tight text-muted-foreground">{{ t('spotlight.stage.stepActivate') }}</span>
+            <span class="grid size-6 place-items-center rounded-full bg-foreground/85 font-mono text-xs font-bold text-background shadow-xs">3</span>
+            <span class="text-xs font-semibold leading-tight text-foreground/85">{{ t('spotlight.stage.stepActivate') }}</span>
           </div>
         </div>
       </div>

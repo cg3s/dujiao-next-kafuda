@@ -41,14 +41,15 @@ export function isExtraMenuLink(path: string, smsPath?: string) {
   return !builtInPaths.has(base) && (/[?#]/.test(path) || !isSmsRoutePath(base, smsPath))
 }
 
-// Keep nicknames recognizable without putting an email or numeric login on the menu.
+// Show the logged-in user's own nickname or email directly without masking.
 export function spotlightMenuName(user?: { display_name?: string; nickname?: string; email?: string } | null) {
-  const name = [user?.display_name, user?.nickname, user?.email].map(v => String(v ?? '').trim()).find(Boolean) || ''
-  const at = name.indexOf('@')
-  if (at >= 0) return (at ? Array.from(name)[0] : '') + '•••' + name.slice(at)
-  if (/^\+?[\d ().-]+$/.test(name)) {
-    const digits = name.replace(/\D/g, '')
-    if (digits.length >= 6) return digits.slice(0, 2) + '••••' + digits.slice(-3)
-  }
-  return name
+  return [user?.display_name, user?.nickname, user?.email]
+    .map(v => String(v ?? '').trim())
+    .find(Boolean) || ''
+}
+
+export function spotlightMenuEmail(user?: { display_name?: string; nickname?: string; email?: string } | null) {
+  const primary = spotlightMenuName(user)
+  const email = String(user?.email ?? '').trim()
+  return email && email !== primary ? email : ''
 }

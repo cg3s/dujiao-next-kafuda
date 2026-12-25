@@ -1321,6 +1321,7 @@
       "credits": "Codex 點數"
     },
     "regionTitle": "選擇地區",
+    "regionHint": "權益一致 · 無鎖區直選最低價",
     "channelTitle": "選擇儲值渠道",
     "unknownPlan": "其他方案",
     "deliveryTags": {
@@ -3580,6 +3581,11 @@
       "invoice": "開票服務",
       "guest": "訪客",
       "guestOrders": "訪客查單",
+      "loginRegister": "登入 / 註冊",
+      "headerBonus": "送 {n} 積分",
+      "myTickets": "我的工單",
+      "walletBalance": "錢包餘額",
+      "availablePoints": "可用積分",
       "member": "會員",
       "signOut": "登出",
       "languages": {
@@ -3614,7 +3620,7 @@
       "totalHint": "確認後進入結算與支付",
       "singleRegionLabel": "充值節點",
       "singleChannelLabel": "充值渠道",
-      "buyNow": "確認訂單",
+      "buyNow": "立即購買",
       "viewDetails": "商品說明",
       "viewDetailsAndGuide": "商品說明與教學",
       "fullPageLink": "完整詳情",
