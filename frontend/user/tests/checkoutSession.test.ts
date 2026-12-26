@@ -116,19 +116,49 @@ test('storefront purchase flows use the correct product selection and browser se
     assert.ok(bar.includes(i18n.global.t('spotlight.card.buyNow')))
   })
 
-  await t.test('Spotlight promotion cards pair the rule and deadline with a countdown and a link to the exact offer', async () => {
+  await t.test('Spotlight promotion cards keep the rule and countdown and link directly to the offers list', async () => {
     const { default: Card } = await vite.ssrLoadModule('/src/templates/spotlight/components/SpotlightPromotionCard.vue')
     const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/promotions', component: {} }] })
     const render = (endsAt: number | null) => renderToString(createSSRApp(Card, { promotion: {
-      name: 'Summer', hint: '5% off', count: 1, endsAt, to: { path: '/promotions', query: { offer: '9', sku: '4' } },
+      name: 'Summer', hint: '5% off', count: 1, endsAt,
     } }).use(router).use(i18n))
     const end = Date.now() + 3 * 86_400_000
     const active = await render(end)
     assert.match(active, /Summer[\s\S]*5% off/)
     assert.ok(active.includes(new Date(end).toISOString()))
     assert.match(active, /role="timer"/)
-    assert.ok(active.includes('/promotions?offer=9&amp;sku=4'))
+    assert.ok(active.includes('href="/promotions"'))
     assert.doesNotMatch(await render(null), /<time\b|role="timer"/)
+  })
+
+  await t.test('Spotlight renders the offer list and shopping links even for old detail URLs', async (scenario) => {
+    const { default: Promotions } = await vite.ssrLoadModule('/src/templates/spotlight/Promotions.vue')
+    const { spotlightCatalogState: catalog } = await vite.ssrLoadModule('/src/templates/spotlight/utils/spotlightCatalog.ts')
+    // SSR never unmounts the team offer widget to stop its clock.
+    scenario.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] })
+    const { loaded, products } = catalog
+    Object.assign(browserWindow, { location: { origin: 'https://shop.test' } })
+    scenario.after(() => {
+      Object.assign(catalog, { loaded, products })
+      Reflect.deleteProperty(browserWindow, 'location')
+    })
+    catalog.loaded = true
+    catalog.products = [{
+      slug: 'bundle', promotion_rules: [
+        { id: 1, name: 'Summer', type: 'percent', min_amount: '5', value: '5' },
+        { id: 2, name: 'Winter', type: 'fixed', min_amount: '50', value: '10' },
+      ],
+    }]
+    const router = createRouter({ history: createMemoryHistory(), routes: [
+      { path: '/promotions', component: Promotions }, { path: '/products/:slug?', component: {} },
+    ] })
+    for (const url of ['/promotions', '/promotions?offer=1&product=bundle', '/promotions?from=checkout&product=bundle&sku=4']) {
+      await router.push(url)
+      const html = await renderToString(createSSRApp(Promotions).use(createPinia()).use(router).use(i18n).use(createHead()))
+      assert.ok(html.includes('Summer') && html.includes('Winter'))
+      assert.ok(html.includes('href="/products/bundle'))
+      assert.doesNotMatch(html, /href="[^"]*offer=|offer-detail/)
+    }
   })
 
   await t.test('checkout keeps session guidance and refund rules in separate collapsed disclosures', async () => {

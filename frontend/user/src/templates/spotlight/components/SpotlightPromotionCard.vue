@@ -20,7 +20,7 @@ const deadline = computed(() => {
 
 <template>
   <RouterLink
-    :to="promotion.to"
+    to="/promotions"
     class="group block rounded-[15px] border border-emerald-600/15 bg-[var(--sp-emerald-soft)] px-3 py-2.5 text-emerald-800 transition-colors hover:border-emerald-500/50 dark:text-emerald-300"
   >
     <div class="flex items-center gap-2 sm:gap-3">

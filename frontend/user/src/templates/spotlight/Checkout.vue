@@ -190,7 +190,7 @@
             </div>
             <RouterLink
               v-if="hasPositiveAmount(previewPromotion)"
-              :to="checkoutOfferRoute(cartItems, $route.query)"
+              to="/promotions"
               target="_blank"
               referrerpolicy="same-origin"
               rel="noopener"
@@ -346,7 +346,6 @@ import { Input } from '@/components/ui/input'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { useCheckout } from '../../composables/useCheckout'
-import { checkoutOfferRoute } from './utils/spotlightPromotions'
 
 const { t, locale } = useI18n()
 

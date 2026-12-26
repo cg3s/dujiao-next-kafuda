@@ -831,7 +831,6 @@ const promotionExpired = computed(() => Boolean(activeProduct.value?.promotion_r
 const promotion = computed(() => {
   const offer = currentOffer.value
   if (!offer) return null
-  const { query } = buildSpotlightProductRoute(selectedSlug.value, route.query)
   const hint = offer.rule.type !== 'special_price'
     ? formatPromotionRule({ ...offer.rule, value: String(offer.value / 100) })
     : offer.minimum
@@ -842,13 +841,6 @@ const promotion = computed(() => {
     hint,
     endsAt: offer.endsAt,
     count: offers.value.length,
-    to: {
-      path: '/promotions',
-      query: {
-        ...query, product: selectedSlug.value, sku: selectedSkuId.value || undefined,
-        offer: String(offer.rule.id), qty: quantity.value > 1 ? String(quantity.value) : undefined,
-      },
-    },
   }
 })
 

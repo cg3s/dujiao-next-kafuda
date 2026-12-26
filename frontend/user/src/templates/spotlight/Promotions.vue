@@ -1,36 +1,10 @@
 <template>
-  <div class="sp-stage-container pb-16" :class="detailRequested ? 'offer-detail pt-1 sm:pt-4' : 'pt-4 sm:pt-7'">
-    <nav v-if="detailRequested || fromCheckout" class="mb-1 flex items-center justify-between gap-3 text-xs sm:mb-3 sm:text-sm">
-      <button v-if="fromCheckout" type="button" class="inline-flex min-h-11 items-center gap-1" @click="returnToCheckout">
-        <ChevronLeft class="size-4" />{{ t('spotlight.promotions.backToCheckout') }}
-      </button>
-      <RouterLink v-else-if="sourceProduct" :to="offerProductRoute(sourceProduct.slug, route.query)" class="inline-flex min-h-11 items-center gap-1">
-        <ChevronLeft class="size-4" />{{ t('spotlight.promotions.backToShop') }}
-      </RouterLink>
-      <RouterLink v-if="detailRequested" :to="allOffers" class="inline-flex min-h-11 items-center gap-1 text-[var(--sp-ink-2)] hover:text-foreground">
-        {{ t('spotlight.promotions.all') }}<ArrowUpRight class="size-4" />
-      </RouterLink>
-    </nav>
-    <header v-if="!detailRequested || detail" class="offer-hero relative isolate flex items-center overflow-hidden sm:rounded-[26px] sm:px-10 lg:px-12"
-      :class="detail ? 'rounded-2xl px-4 py-4 sm:min-h-48 sm:py-7' : 'min-h-44 rounded-[26px] px-6 py-8 sm:min-h-52'">
-      <div v-if="detail" class="relative z-10 grid min-w-0 gap-1.5 sm:w-3/5 sm:gap-3">
-        <h1 class="text-lg font-semibold tracking-tight [overflow-wrap:anywhere] sm:text-[32px]">{{ detail.offer.rule.name || t('spotlight.promotions.title') }}</h1>
-        <p class="text-sm font-semibold text-emerald-800 sm:text-xl dark:text-emerald-300">{{ ruleLabel(detail.offer) }}</p>
-        <span class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--sp-ink-2)] sm:text-sm">
-          <time v-if="detail.offer.endsAt" class="inline-flex items-center gap-1" :datetime="detail.offer.rule.ends_at">
-            <Clock3 class="size-3.5 shrink-0" />
-            {{ t('spotlight.promotions.until', { date: date.format(detail.offer.endsAt) }) }}
-          </time>
-          <span v-else>{{ t('spotlight.promotions.ongoing') }}</span>
-          <span v-if="countdown?.digits" class="font-medium tabular-nums" :class="{ 'text-destructive': countdown.lastHour }" role="timer">
-            {{ t('spotlight.promotions.onlyLeft') }} {{ countdown.digits.join(':') }}
-          </span>
-          <span v-else-if="countdown" class="font-medium tabular-nums" role="timer">
-            {{ t('spotlight.promotions.daysLeft', { days: countdown.days, hours: countdown.hours }) }}
-          </span>
-        </span>
-      </div>
-      <div v-else class="relative z-10 min-w-0 w-full sm:w-3/5">
+  <div class="sp-stage-container pb-16 pt-4 sm:pt-7">
+    <button v-if="fromCheckout" type="button" class="mb-1 inline-flex min-h-11 items-center gap-1 text-xs sm:mb-3 sm:text-sm" @click="returnToCheckout">
+      <ChevronLeft class="size-4" />{{ t('spotlight.promotions.backToCheckout') }}
+    </button>
+    <header class="offer-hero relative isolate flex min-h-44 items-center overflow-hidden rounded-[26px] px-6 py-8 sm:min-h-52 sm:px-10 lg:px-12">
+      <div class="relative z-10 min-w-0 w-full sm:w-3/5">
         <h1 class="text-[30px] font-semibold tracking-[-0.04em] sm:text-[40px]">{{ t('spotlight.promotions.title') }}</h1>
         <p class="mt-2 max-w-md text-sm leading-relaxed text-[var(--sp-ink-2)] sm:text-[15px]">{{ t('spotlight.promotions.subtitle') }}</p>
         <GroupOfferHint find-only />
@@ -50,36 +24,18 @@
       <span class="sr-only">{{ t('common.loading') }}</span>
       <div v-for="n in 2" :key="n" class="sp-card h-56 motion-safe:animate-pulse" />
     </div>
-    <section v-else-if="!catalog.loaded || !offers.length || (detailRequested && !detail)" class="flex flex-col items-center px-5 py-16 text-center">
+    <section v-else-if="!catalog.loaded || !offers.length" class="flex flex-col items-center px-5 py-16 text-center">
       <div class="mb-5 grid size-14 place-items-center rounded-2xl bg-secondary text-muted-foreground">
         <TicketPercent v-if="catalog.loaded" class="size-7" />
         <CloudOff v-else class="size-7" />
       </div>
-      <h2 class="text-lg font-semibold">{{ t(!catalog.loaded ? 'spotlight.promotions.failed' : detailRequested ? 'spotlight.promotions.unavailable' : 'spotlight.promotions.empty') }}</h2>
+      <h2 class="text-lg font-semibold">{{ t(catalog.loaded ? 'spotlight.promotions.empty' : 'spotlight.promotions.failed') }}</h2>
       <p class="mt-2 text-sm text-muted-foreground">{{ t(catalog.loaded ? 'spotlight.promotions.emptyHint' : 'spotlight.promotions.retryHint') }}</p>
       <button class="sp-btn-primary mt-6 inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium"
         type="button" :disabled="catalog.loading" @click="refresh">
         <RefreshCw class="size-4" :class="{ 'animate-spin': catalog.loading }" />
         {{ t('spotlight.promotions.refresh') }}
       </button>
-    </section>
-    <section v-else-if="detail" class="mt-2.5 grid items-start gap-2.5 sm:mt-5 sm:gap-5" :class="{ 'md:grid-cols-2': route.query.sku }">
-      <article class="sp-card grid min-w-0 gap-2 p-3 text-xs sm:gap-4 sm:p-6 sm:text-sm">
-        <h2 class="text-[15px] font-semibold sm:text-lg">{{ t('spotlight.promotions.rules') }}</h2>
-        <p class="leading-relaxed text-[var(--sp-ink-2)]">{{ t('spotlight.promotions.autoApply') }}</p>
-        <h2 class="border-t border-border pt-2 text-[15px] font-semibold sm:pt-4 sm:text-lg">{{ t('spotlight.promotions.participants') }}</h2>
-        <div class="grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(min(100%,120px),1fr))]">
-          <RouterLink v-for="product in detail.offer.products" :key="product.slug"
-            :to="offerProductRoute(product.slug, route.query)"
-            class="flex min-h-11 items-center justify-between gap-1.5 rounded-xl border border-border px-2 py-1.5 text-xs font-medium hover:border-[var(--sp-emerald)] sm:px-3 sm:text-sm"
-            @focus="prefetchSpotlightProductDetail(product.slug)" @mouseenter="prefetchSpotlightProductDetail(product.slug)">
-            <span class="min-w-0 [overflow-wrap:anywhere]">{{ productTitle(product) }}</span>
-            <ChevronRight class="size-3.5 shrink-0 text-muted-foreground" />
-          </RouterLink>
-        </div>
-      </article>
-      <SpotlightOfferSelection v-if="detail.selection" :selection="detail.selection" :from-checkout="fromCheckout" @return-to-checkout="returnToCheckout" />
-      <p v-else-if="route.query.sku" class="sp-card p-5 text-sm text-muted-foreground">{{ t('spotlight.promotions.reselect') }}</p>
     </section>
     <template v-else>
       <div class="mb-4 mt-5 flex items-center justify-between gap-2 sm:mb-5 sm:mt-7 sm:gap-3">
@@ -113,14 +69,9 @@
         <article v-for="offer in visibleOffers" :key="offer.rule.id"
           class="sp-card offer min-w-0 overflow-hidden" :class="{ featured: visibleOffers.length === 1 }" :data-kind="offer.rule.type">
           <div class="offer-value flex min-w-0 flex-col justify-between gap-5 p-5 sm:p-6">
-            <RouterLink :to="detailRoute(offer)" class="group flex min-h-10 items-start justify-between gap-3 hover:underline">
-              <h2 class="min-w-0 break-words text-[17px] font-semibold tracking-tight">
-                {{ offer.rule.name || t('spotlight.promotions.title') }}
-              </h2>
-              <span class="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-[var(--offer-color)]">
-                {{ t('spotlight.promotions.viewDetails') }}<ChevronRight class="size-4" />
-              </span>
-            </RouterLink>
+            <h2 class="min-w-0 break-words text-[17px] font-semibold tracking-tight">
+              {{ offer.rule.name || t('spotlight.promotions.title') }}
+            </h2>
             <div>
               <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[var(--offer-color)]">
                 <strong class="break-all text-[36px] font-semibold leading-tight tracking-[-0.045em] tabular-nums sm:text-[42px]">
@@ -178,7 +129,7 @@ import GroupOfferHint from '@/components/groupBuy/GroupOfferHint.vue'
 import { computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { ArrowRight, ArrowUpRight, ChevronLeft, ChevronRight, CircleHelp, Clock3, CloudOff, Percent, RefreshCw, Sparkle, TicketPercent } from 'lucide-vue-next'
+import { ArrowRight, ArrowUpRight, ChevronLeft, CircleHelp, Clock3, CloudOff, Percent, RefreshCw, Sparkle, TicketPercent } from 'lucide-vue-next'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import SmartImage from '../../components/SmartImage.vue'
 import { useLocalized } from '../../composables/useProduct'
@@ -186,9 +137,8 @@ import { usePageSeo } from '../../composables/usePageSeo'
 import { getFirstImageUrl } from '../../utils/image'
 import { ensureSpotlightCatalogLoaded, prefetchSpotlightProductDetail, spotlightCatalogState as catalog } from './utils/spotlightCatalog'
 import { buildSpotlightMonogram, buildSpotlightProductRoute } from './utils/spotlightShowcase'
-import { offerProductRoute, resolveOfferDetail, type OfferProduct, type SpotlightOffer } from './utils/spotlightPromotions'
-import { useSpotlightCountdown, useSpotlightOffers } from './utils/useSpotlightOffers'
-import SpotlightOfferSelection from './components/SpotlightOfferSelection.vue'
+import { offerProductRoute, type OfferProduct } from './utils/spotlightPromotions'
+import { useSpotlightOffers } from './utils/useSpotlightOffers'
 
 const route = useRoute()
 const { t, locale } = useI18n()
@@ -202,28 +152,18 @@ const date = computed(() => new Intl.DateTimeFormat(locale.value, {
 }))
 const productTitle = (product: OfferProduct) => getLocalizedText(product.title) || product.slug
 const offers = useSpotlightOffers(() => catalog.products)
-const detailRequested = computed(() => route.query.offer !== undefined || (route.query.from === 'checkout' && !!route.query.product))
-const detail = computed(() => detailRequested.value ? resolveOfferDetail(offers.value, route.query) : null)
-const sourceProduct = computed(() => catalog.products.find(p => p.slug === route.query.product))
-const countdown = useSpotlightCountdown(() => detail.value?.offer.endsAt ?? null)
 const allOffers = computed(() => ({ path: '/promotions', query: buildSpotlightProductRoute('', route.query).query }))
 // A checkout link opens in a new tab so its payment choice and form remain untouched.
-// Do not offer to close an existing window based on a query parameter alone.
+// Only offer to return from a new tab opened by this storefront’s checkout.
 const referrer = document.referrer ? new URL(document.referrer) : null
-const fromCheckout = computed(() => route.query.from === 'checkout' && referrer?.origin === window.location.origin
+const fromCheckout = computed(() => referrer?.origin === window.location.origin
   && referrer.pathname === '/checkout' && window.history.length === 1)
 const returnToCheckout = () => {
   if (fromCheckout.value && window.history.length === 1) window.close()
 }
-function ruleLabel(offer: SpotlightOffer) {
-  const labels = { percent: 'promotionHintPercent', fixed: 'promotionHintFixed', special_price: 'promotionHintSpecial' }
-  const key = labels[offer.rule.type] + (offer.minimum ? '' : 'NoMin')
-  const value = offer.rule.type === 'percent' ? offer.value / 100 : money.value.format(offer.value / 100)
-  return t('products.' + key, { value, amount: money.value.format(offer.minimum / 100) })
-}
 usePageSeo({
-  title: () => detail.value?.offer.rule.name || t('spotlight.promotions.title'),
-  description: () => detail.value ? ruleLabel(detail.value.offer) : t('spotlight.promotions.subtitle'),
+  title: () => t('spotlight.promotions.title'),
+  description: () => t('spotlight.promotions.subtitle'),
   canonicalPath: () => '/promotions',
 })
 const products = computed(() => [...new Map(offers.value.flatMap(offer =>
@@ -233,13 +173,6 @@ const selected = computed(() => products.value.find(p => p.slug === route.query.
 const visibleOffers = computed(() => selected.value
   ? offers.value.filter(offer => offer.products.some(p => p.slug === selected.value))
   : offers.value)
-const detailRoute = (offer: SpotlightOffer) => ({
-  path: '/promotions',
-  query: {
-    ...allOffers.value.query, offer: String(offer.rule.id), product: selected.value || undefined,
-    sku: selected.value ? route.query.sku : undefined, qty: selected.value ? route.query.qty : undefined,
-  },
-})
 const filters = computed(() => {
   const { product, sku } = route.query
   const all = { name: t('spotlight.promotions.all'), slug: '', count: offers.value.length, to: allOffers.value }
@@ -255,10 +188,6 @@ onMounted(refresh)
 </script>
 
 <style scoped>
-.sp-stage-container.offer-detail { max-width: 940px; }
-.offer-detail .offer-hero {
-  background: linear-gradient(110deg, var(--sp-emerald-soft), color-mix(in srgb, var(--sp-emerald) 18%, var(--sp-bg-surface)));
-}
 .offer-hero {
   background:
     radial-gradient(ellipse 40% 170% at 80% 85%, rgb(44 208 164 / 24%), transparent 80%),
@@ -370,9 +299,5 @@ onMounted(refresh)
   .offer-hero h1 { font-size: 25px; }
   .offer-hero h1, .offer-hero p { padding-right: 72px; }
   .ticket-art { right: -54px; transform: translateY(-44%) scale(.35); }
-}
-@media (max-width: 639px) {
-  .offer-detail .offer-hero h1 { font-size: clamp(18px, 5.6vw, 23px); }
-  .offer-detail .ticket-art { top: 42%; }
 }
 </style>
