@@ -1151,7 +1151,7 @@
   "chatgptBilling": {
     "title": "Proof of payment for reimbursement",
     "description": "Sign in to the ChatGPT account used for this order. Under Billing, find the statement for the relevant period.",
-    "checkoutTitle": "Official ChatGPT billing for reimbursement",
+    "checkoutTitle": "How to download your official billing statement for reimbursement",
     "checkoutDescription": "After recharge, download your statement in ChatGPT under Settings → Billing → View all.",
     "open": "View ChatGPT billing",
     "help": "Can’t find your billing statement?",

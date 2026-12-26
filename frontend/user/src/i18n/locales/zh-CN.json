@@ -2836,7 +2836,7 @@
   "chatgptBilling": {
     "title": "报销凭证",
     "description": "登录本次充值的 ChatGPT 账号，在「账单」中按账期查找报销凭证。",
-    "checkoutTitle": "支持官方账单报销",
+    "checkoutTitle": "如何下载官方账单报销凭证",
     "checkoutDescription": "充值后，在 ChatGPT「设置 → 账单 → 查看全部」下载账单。",
     "open": "查看官方账单",
     "help": "找不到账单？",
