@@ -1,0 +1,200 @@
+package application
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	q "github.com/dujiao-next/internal/modules/quefa/contract"
+	d "github.com/dujiao-next/internal/modules/quefa/domain"
+	"github.com/dujiao-next/internal/shared/money"
+	"github.com/shopspring/decimal"
+)
+
+type refundPollGateway struct {
+	*stubGateway
+	proof *q.RefundEvidence
+	reads int
+}
+
+func (g *refundPollGateway) ReadRefund(_ context.Context, id, receipt string) (*q.RefundEvidence, error) {
+	g.reads++
+	if id != "ord_test" || g.proof == nil || receipt != g.proof.Receipt {
+		return nil, d.ErrInvalidOrderSnapshot
+	}
+	return g.proof, nil
+}
+
+func TestSyncOrderRefundStopsPollingWithoutReplayingFulfillment(t *testing.T) {
+	sale, supply, margin := decimal.NewFromInt(135), decimal.NewFromInt(110), decimal.NewFromInt(25)
+	difference := decimal.NewFromInt(10)
+	for _, tc := range []struct {
+		name            string
+		order           q.OrderSnapshot
+		proof           *q.RefundEvidence
+		procurement     bool
+		groupBuy        bool
+		lateReceipt     bool
+		wantRedemptions int
+		wantRefund      int
+		wantCompletion  int
+	}{
+		{
+			name:       "verified retail refund",
+			order:      q.OrderSnapshot{Status: "refunded", PaymentStatus: "refunded", RefundedAmount: &sale},
+			proof:      &q.RefundEvidence{Receipt: "rf_full", Kind: "full", Amount: sale},
+			wantRefund: 1,
+		},
+		{
+			name:        "unverified refund stops until a receipt arrives by webhook",
+			order:       q.OrderSnapshot{Status: "refunded", PaymentStatus: "refunded", RefundedAmount: &sale},
+			lateReceipt: true,
+		},
+		{
+			name:        "procurement refund is not a buyer refund",
+			order:       q.OrderSnapshot{Status: "refunded", PaymentStatus: "refunded", ProcurementRefundRef: "pr_test"},
+			procurement: true,
+		},
+		{
+			name: "verified group purchase adjustment preserves margin",
+			order: q.OrderSnapshot{Status: "succeeded", PaymentStatus: "partially_refunded", FulfillmentStatus: "succeeded",
+				RefundedAmount: &difference, PriceAdjustmentAmount: &difference},
+			proof:    &q.RefundEvidence{Receipt: "rf_adjustment", Kind: "price_adjustment", Amount: difference},
+			groupBuy: true, wantCompletion: 1,
+		},
+		{
+			name: "ordinary partial refund is not a successful upgrade",
+			order: q.OrderSnapshot{Status: "partially_refunded", PaymentStatus: "partially_refunded",
+				FulfillmentStatus: "cancelled", RefundedAmount: &difference, SyncMark: "cancelled_refunded"},
+			proof: &q.RefundEvidence{Receipt: "rf_partial", Kind: "partial", Amount: difference},
+		},
+		{
+			name:  "refund resolution overrides historical successful attempt on order",
+			order: q.OrderSnapshot{Status: "succeeded", PaymentStatus: "paid", FulfillmentStatus: "succeeded", FulfillmentResolution: "refunded"},
+		},
+		{
+			name:            "refund resolution overrides historical successful attempt on redemption",
+			order:           q.OrderSnapshot{Status: "running", PaymentStatus: "paid", FulfillmentStatus: "running"},
+			wantRedemptions: 1,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			gw := &refundPollGateway{stubGateway: &stubGateway{}, proof: tc.proof}
+			store, cfg, _, svc := setupAppTest(t, gw.stubGateway)
+			config := cfg.Snapshot()
+			config.Gateway = gw
+			cfg.commitSnapshot(config)
+			now := time.Now().UTC().Truncate(time.Second)
+			svc.now = func() time.Time { return now }
+			paid, expires := now.Add(-time.Minute), now.Add(time.Minute)
+			snap := tc.order
+			snap.OrderID, snap.MerchantOrderNo, snap.LatestRedemptionID = "ord_test", "merchant_test", "red_test"
+			snap.Purpose, snap.ProductCode, snap.Quantity, snap.Currency = "subscription", "plus", 1, "CNY"
+			snap.SaleAmount, snap.SupplyAmount, snap.MerchantMargin = &sale, &supply, &margin
+			snap.PaidAt, snap.ExpiresAt = &paid, &expires
+			snap.CollectionMode, snap.PaymentScope = d.CollectionModePlatformCollect, "retail"
+			if tc.procurement {
+				snap.CollectionMode, snap.PaymentScope = d.CollectionModeAgentCollect, "procurement"
+			}
+			if tc.proof != nil {
+				snap.RefundRef = tc.proof.Receipt
+			}
+			record := &d.Order{
+				OrderID: 101, ParentOrderID: 100, ProductID: 1, SKUID: 1, ProductCode: snap.ProductCode,
+				MerchantOrderNo: snap.MerchantOrderNo, UpstreamOrderID: &snap.OrderID, CreateDispatched: true,
+				GroupBuy: tc.groupBuy, CollectionMode: snap.CollectionMode, DeliveryMode: d.DeliveryModeAutoRecharge,
+				SettlementCurrency: snap.Currency, SaleAmount: money.FromDecimal(sale), CostFloorAmount: money.FromDecimal(supply),
+				Stage: d.StageRecharging, CreatedAt: paid, NextPollAt: &paid,
+			}
+			if err := store.CreateOrder(record); err != nil {
+				t.Fatal(err)
+			}
+			var orders, redemptions, refunds, completions, enqueued int
+			gw.getOrderFn = func(context.Context, string) (*q.OrderSnapshot, error) {
+				orders++
+				out := snap
+				return &out, nil
+			}
+			gw.getRedemptionFn = func(context.Context, string) (*q.RedemptionSnapshot, error) {
+				redemptions++
+				return &q.RedemptionSnapshot{OrderID: snap.OrderID, RedemptionID: snap.LatestRedemptionID,
+					Status: "succeeded", FulfillmentResolution: "refunded"}, nil
+			}
+			svc.SetHooks(LifecycleHooks{
+				EnqueueSync: func(_ context.Context, id uint, delay time.Duration) error {
+					enqueued++
+					if id != record.OrderID || delay != 0 {
+						t.Errorf("unexpected webhook job: order=%d delay=%s", id, delay)
+					}
+					return nil
+				},
+				OnPlatformOrderRefunded: func(_ context.Context, _ *d.Order, receipt string) error {
+					refunds++
+					if receipt != "rf_full" {
+						t.Errorf("unverified buyer refund %q", receipt)
+					}
+					return nil
+				},
+				OnOrderSucceeded: func(context.Context, *d.Order) error { completions++; return nil },
+			})
+			// A delayed duplicate job must not query the same historical order again.
+			for range 2 {
+				if err := svc.SyncOrder(ctx, record.OrderID); err != nil {
+					t.Fatal(err)
+				}
+				now = now.Add(14 * 24 * time.Hour)
+			}
+			got, err := store.GetOrderByOrderID(ctx, record.OrderID)
+			if err != nil || got == nil {
+				t.Fatalf("load order: %v", err)
+			}
+			if !got.PollStopped || got.NextPollAt != nil || got.CanSubmitRedemption() {
+				t.Errorf("still active: stage=%s stopped=%v next=%v", got.Stage, got.PollStopped, got.NextPollAt)
+			}
+			wantReceipts := 0
+			if tc.proof != nil {
+				wantReceipts = 1
+			}
+			if orders != 1 || redemptions != tc.wantRedemptions || gw.reads != wantReceipts {
+				t.Errorf("unexpected reads: orders=%d redemptions=%d receipts=%d", orders, redemptions, gw.reads)
+			}
+			if refunds != tc.wantRefund || completions != tc.wantCompletion || (got.Stage == d.StageRefunded) != (tc.wantRefund == 1) ||
+				(got.Stage == d.StageSucceeded) != (tc.wantCompletion == 1) {
+				t.Errorf("stage=%s buyer refunds=%d completions=%d", got.Stage, refunds, completions)
+			}
+			if tc.groupBuy && (got.PaymentEvidenceIssue != "" || got.PaymentVerifiedAt == nil ||
+				got.UpstreamMerchantMargin == nil || !got.UpstreamMerchantMargin.Equal(margin) ||
+				got.PriceAdjustmentAmount == nil || !got.PriceAdjustmentAmount.Equal(difference) || !got.SaleAmount.Equal(sale)) {
+				t.Errorf("incorrect group adjustment: issue=%q margin=%v adjustment=%v sale=%v", got.PaymentEvidenceIssue,
+					got.UpstreamMerchantMargin, got.PriceAdjustmentAmount, got.SaleAmount)
+			}
+			if !tc.lateReceipt {
+				return
+			}
+
+			// The order response still lacks a receipt. Only the new signed event supplies it.
+			gw.proof = &q.RefundEvidence{Receipt: "rf_full", Kind: "full", Amount: sale}
+			event := q.WebhookEnvelope{EventID: "ev_refund", Event: "refund.succeeded", OrderID: snap.OrderID, RefundRef: gw.proof.Receipt}
+			for i := range 2 {
+				duplicate, _, err := svc.RecordWebhookEvent(ctx, event)
+				if err != nil || duplicate != (i > 0) {
+					t.Fatalf("webhook %d: duplicate=%v err=%v", i, duplicate, err)
+				}
+				if i == 0 && (refunds != 0 || gw.reads != 0) {
+					t.Fatal("webhook must enqueue verification, not settle the refund directly")
+				}
+				if err := svc.SyncOrder(ctx, record.OrderID); err != nil {
+					t.Fatal(err)
+				}
+			}
+			got, err = store.GetOrderByOrderID(ctx, record.OrderID)
+			if err != nil || got == nil || got.Stage != d.StageRefunded || !got.PollStopped || enqueued != 1 ||
+				got.NextPollAt != nil || got.WebhookSyncAt != nil || refunds != 1 || completions != 0 ||
+				orders != 2 || gw.reads != 1 || redemptions != 0 {
+				t.Fatalf("late refund verification: jobs=%d orders=%d receipts=%d redemptions=%d refunds=%d completions=%d err=%v",
+					enqueued, orders, gw.reads, redemptions, refunds, completions, err)
+			}
+		})
+	}
+}

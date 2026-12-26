@@ -10,11 +10,12 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-// PollHints carries server-provided rate-limit and polling cadence hints from response headers.
+// PollHints combines server-provided rate limits and cadence from headers and JSON.
 type PollHints struct {
 	RetryAfter         time.Duration
 	PollAfter          time.Duration
 	PollStop           bool
+	PollStopSet        bool // also true for an explicit poll_stop=false
 	RateLimitLimit     int
 	RateLimitRemaining int
 	RateLimitReset     *time.Time
@@ -154,6 +155,7 @@ type RedemptionSnapshot struct {
 	LatestRedemptionID        string     `json:"latest_redemption_id"`
 	LatestAttemptNo           int        `json:"latest_attempt_no"`
 	Status                    string     `json:"status"`
+	PaymentStatus             string     `json:"payment_status"`
 	Paused                    bool       `json:"paused"`
 	FailureCode               string     `json:"failure_code"`
 	ErrorCategory             string     `json:"error_category"`

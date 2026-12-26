@@ -53,6 +53,7 @@ func TestRefundAcceptedThenVerified(t *testing.T) {
 			response = `{"data":{"id":"T1","orderId":"QF1","category":"refund","title":"Refund RF123456789","refundApplication":{"kind":"procurement","requestedAmount":"80.00","status":"requested","amount":"80.00"}}}`
 		}
 		posts := 0
+		order := `{"data":{"order_id":"QF1","merchant_order_no":"M1","sale_amount":"80.00","currency":"CNY","refunded_amount":"80.00","payment_status":"refunded","poll_stop":true}}`
 		c, err := NewForTest("https://tibo.ink", "pt_1", "key_1", "sec_1", &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 			switch r.URL.Path {
 			case path:
@@ -68,7 +69,7 @@ func TestRefundAcceptedThenVerified(t *testing.T) {
 				}
 				return newMockResponse(200, response, nil), nil
 			case "/v1/orders/QF1":
-				return newMockResponse(200, `{"data":{"order_id":"QF1","merchant_order_no":"M1","sale_amount":"80.00","currency":"CNY","refunded_amount":"80.00","payment_status":"refunded"}}`, nil), nil
+				return newMockResponse(200, order, nil), nil
 			}
 			t.Fatalf("unexpected request %v", r.URL)
 			return nil, nil
@@ -86,6 +87,13 @@ func TestRefundAcceptedThenVerified(t *testing.T) {
 		if err != nil || result.State != "succeeded" || posts != 1 {
 			t.Fatal(result, err, posts)
 		}
+		validOrder := order
+		order = strings.Replace(order, `"currency":"CNY"`, `"currency":"USD"`, 1)
+		_, err = c.ReconcileRefund(t.Context(), input)
+		if apiErr, ok := err.(*q.APIError); !ok || !apiErr.Hints.PollStop {
+			t.Fatalf("lost poll stop on conflicting order evidence: %v", err)
+		}
+		order = validOrder
 		response = strings.Replace(response, `"amount":"80.00"`, `"amount":"8.00"`, 1)
 		if _, err = c.ReconcileRefund(t.Context(), input); err == nil || posts != 1 {
 			t.Fatal("accepted partial refund or repeated POST")

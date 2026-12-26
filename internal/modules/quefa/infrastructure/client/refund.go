@@ -131,10 +131,10 @@ func (c *Client) ReconcileRefund(ctx context.Context, in q.RefundInput) (q.Refun
 			(snapshot.CollectionMode != "" && snapshot.CollectionMode != in.Mode) || snapshot.Currency != "CNY" ||
 			snapshot.SaleAmount == nil || !snapshot.SaleAmount.Equal(amount) ||
 			snapshot.FulfillmentStatus == "succeeded" || snapshot.FulfillmentStatus == "completed" {
-			return result, invalidRefund()
+			return result, &q.APIError{Category: "invalid_response", Hints: snapshot.Hints}
 		}
 		if !procurement && (snapshot.PaymentStatus != "refunded" || snapshot.RefundedAmount != nil && !snapshot.RefundedAmount.Equal(amount)) {
-			return result, invalidRefund()
+			return result, &q.APIError{Category: "invalid_response", Hints: snapshot.Hints}
 		}
 	case "requested", "approved", "pending", "processing", "rejected", "cancelled", "failed", "review_required":
 	default:

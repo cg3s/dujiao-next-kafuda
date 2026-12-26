@@ -280,7 +280,7 @@ func TestClientParsesUpgradePriceAdjustmentAndRedemptionCharge(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetOrder failed: %v", err)
 	}
-	if ord.Status != "succeeded" || ord.PriceAdjustmentAmount == nil || ord.PriceAdjustmentAmount.StringFixed(2) != "42.50" || !ord.PollStop {
+	if ord.Status != "succeeded" || ord.PriceAdjustmentAmount == nil || ord.PriceAdjustmentAmount.StringFixed(2) != "42.50" || !ord.PollStop || !ord.Hints.PollStop {
 		t.Fatalf("expected succeeded status with 42.50 price_adjustment_amount, got %+v", ord)
 	}
 	red, err := c.GetRedemption(context.Background(), "ful_upg_1")
@@ -289,5 +289,120 @@ func TestClientParsesUpgradePriceAdjustmentAndRedemptionCharge(t *testing.T) {
 	}
 	if red.ChargeAmountMinor == nil || *red.ChargeAmountMinor != 8650 || red.ChargeCurrency != "USD" || red.CardLastFour != "4242" || red.ResultStage != "upgrade_settled" {
 		t.Fatalf("unexpected redemption charge fields: %+v", red)
+	}
+}
+
+func TestOrderPollHintsCombineHeadersAndBody(t *testing.T) {
+	for _, tc := range []struct {
+		name, body string
+		headers    map[string]string
+		stop, set  bool
+		after      time.Duration
+	}{
+		{"meta", `{"data":{"order_id":"A"},"meta":{"poll_stop":false,"poll_after":17}}`, nil, false, true, 17 * time.Second},
+		{"top level", `{"order_id":"A","poll_stop":true,"poll_after":50}`, nil, true, true, 50 * time.Second},
+		{"header stop", `{"data":{"order_id":"A","poll_stop":false,"poll_after":17}}`, map[string]string{"X-Poll-Stop": "true", "X-Poll-After": "60"}, true, true, 60 * time.Second},
+		{"meta stop", `{"data":{"order_id":"A","poll_stop":false},"meta":{"poll_stop":true,"poll_after":55}}`, map[string]string{"X-Poll-Stop": "false", "X-Poll-After": "7"}, true, true, 55 * time.Second},
+		{"header continue", `{"order_id":"A"}`, map[string]string{"X-Poll-Stop": "false"}, false, true, 0},
+		{"invalid", `{"order_id":"A","poll_stop":null,"poll_after":-5}`, map[string]string{"X-Poll-After": "18446744073709551615"}, false, false, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, err := NewForTest("https://tibo.ink", "p", "k", "s", &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+				return newMockResponse(http.StatusOK, tc.body, tc.headers), nil
+			})})
+			if err != nil {
+				t.Fatal(err)
+			}
+			snap, err := c.GetOrder(t.Context(), "A")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := snap.Hints; got.PollStop != tc.stop || got.PollStopSet != tc.set || got.PollAfter != tc.after {
+				t.Fatalf("unexpected hints: %+v", got)
+			}
+		})
+	}
+}
+
+func TestLookupMergesOnlyMatchedOrderPollHints(t *testing.T) {
+	c, err := NewForTest("https://tibo.ink", "p", "k", "s", &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return newMockResponse(http.StatusOK, `{"data":[{"order_id":"A","merchant_order_no":"first","poll_stop":true,"poll_after":300},{"order_id":"B","merchant_order_no":"second","poll_stop":false,"poll_after":12}],"meta":{"poll_after":10}}`, nil), nil
+	})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := c.LookupOrderByMerchantNo(t.Context(), "first")
+	if err != nil || !first.Hints.PollStop || first.Hints.PollAfter != 300*time.Second {
+		t.Fatalf("first order=%+v err=%v", first, err)
+	}
+	second, err := c.LookupOrderByMerchantNo(t.Context(), "second")
+	if err != nil || second.Hints.PollStop || !second.Hints.PollStopSet || second.Hints.PollAfter != 12*time.Second {
+		t.Fatalf("second order=%+v err=%v", second, err)
+	}
+}
+
+func TestRedemptionPreservesRefundAndPollHints(t *testing.T) {
+	c, err := NewForTest("https://tibo.ink", "p", "k", "s", &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return newMockResponse(http.StatusOK, `{"data":{"redemption_id":"A","status":"succeeded","payment_status":"refunded","fulfillment_resolution":"refunded","poll_stop":true},"meta":{"poll_after":300}}`, nil), nil
+	})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, create := range []bool{false, true} {
+		var snap *quefacontract.RedemptionSnapshot
+		if create {
+			snap, err = c.CreateRedemption(t.Context(), quefacontract.CreateRedemptionRequest{}, "idem")
+		} else {
+			snap, err = c.GetRedemption(t.Context(), "A")
+		}
+		if err != nil || snap.PaymentStatus != "refunded" || snap.FulfillmentResolution != "refunded" || snap.Status != "succeeded" || !snap.Hints.PollStop || snap.Hints.PollAfter != 300*time.Second {
+			t.Fatalf("create=%v snapshot=%+v err=%v", create, snap, err)
+		}
+	}
+}
+
+func TestClient429HonorsErrorHintsAndRateLimitReset(t *testing.T) {
+	now := time.Unix(1700000000, 0).UTC()
+	for _, tc := range []struct {
+		name, body  string
+		headers     map[string]string
+		stop        bool
+		retry, poll time.Duration
+	}{
+		{"error only", `{"error":{"code":"api_poll_too_frequent","retry_after":37,"poll_after":41,"poll_stop":false}}`, nil, false, 37 * time.Second, 41 * time.Second},
+		{"stopped", `{"error":{"code":"api_history_poll_too_frequent","retry_after":45,"poll_stop":true}}`, map[string]string{"Retry-After": "10", "X-Poll-Stop": "false"}, true, 45 * time.Second, 0},
+		{"http date", `{"retry_after":15}`, map[string]string{"Retry-After": now.Add(time.Minute).Format(http.TimeFormat)}, false, time.Minute, 0},
+		{"quota exhausted", `{}`, map[string]string{"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "1700000080", "Retry-After": "7"}, false, 80 * time.Second, 0},
+		{"resource only", `{}`, map[string]string{"X-RateLimit-Remaining": "7", "X-RateLimit-Reset": "1700000080", "Retry-After": "7"}, false, 7 * time.Second, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			requests := 0
+			c, err := NewForTest("https://tibo.ink", "p", "k", "s", &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+				requests++
+				return newMockResponse(http.StatusTooManyRequests, tc.body, tc.headers), nil
+			})})
+			if err != nil {
+				t.Fatal(err)
+			}
+			c.now = func() time.Time { return now }
+			_, err = c.GetOrder(t.Context(), "A")
+			apiErr, ok := err.(*quefacontract.APIError)
+			if !ok || requests != 1 || apiErr.Category != "rate_limited" || apiErr.Hints.PollStop != tc.stop || apiErr.Hints.RetryAfter != tc.retry || apiErr.Hints.PollAfter != tc.poll {
+				t.Fatalf("requests=%d, error=%#v", requests, err)
+			}
+		})
+	}
+}
+
+func TestRefundedErrorStopsPollingWithoutReturningOrderEvidence(t *testing.T) {
+	c, err := NewForTest("https://tibo.ink", "p", "k", "s", &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return newMockResponse(http.StatusConflict, `{"error":{"payment_status":"refunded","next_action":"none"}}`, nil), nil
+	})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, err := c.GetOrder(t.Context(), "A")
+	if apiErr, ok := err.(*quefacontract.APIError); !ok || !apiErr.Hints.PollStop || snap != nil {
+		t.Fatalf("snapshot=%+v err=%#v", snap, err)
 	}
 }

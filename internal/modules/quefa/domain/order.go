@@ -118,6 +118,11 @@ type Order struct {
 	UpdatedAt              time.Time    `gorm:"not null" json:"updated_at"`
 	CompletedAt            *time.Time   `json:"completed_at,omitempty"`
 
+	// A signed event requests a single reconciliation, independent of periodic polling.
+	WebhookSyncAt  *time.Time `gorm:"index" json:"-"`
+	PollLeaseUntil *time.Time `json:"-"`
+	PollRetryAt    *time.Time `json:"-"`
+
 	// Upstream evidence stays private, separate from public payment credentials.
 	GroupBuy                bool          `gorm:"not null;default:false" json:"-"`
 	FirstDispatchAt         *time.Time    `json:"-"`

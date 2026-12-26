@@ -339,7 +339,7 @@ func (c *Client) LookupOrderByMerchantNo(ctx context.Context, merchantOrderNo st
 	if err != nil {
 		return nil, err
 	}
-	snap, err := parseOrderLookupSnapshot(body, no)
+	snap, err := parseOrderLookupSnapshot(body, no, &hints)
 	if err != nil {
 		return nil, &quefacontract.APIError{StatusCode: statusCode, Category: "invalid_response", Hints: hints}
 	}
@@ -430,7 +430,11 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 	}
 	defer resp.Body.Close()
 
-	hints := parsePollHints(resp.Header, c.now())
+	now := c.now()
+	hints := parsePollHints(resp.Header, now)
+	if resp.StatusCode == http.StatusTooManyRequests && hints.RateLimitReset != nil && hints.RateLimitRemaining == 0 {
+		hints.RetryAfter = max(hints.RetryAfter, hints.RateLimitReset.Sub(now))
+	}
 	if resp.StatusCode >= 300 && resp.StatusCode < 400 {
 		loc := sanitizeDiag(resp.Header.Get("Location"))
 		return nil, resp.StatusCode, hints, &quefacontract.APIError{
@@ -443,6 +447,9 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
 	if err != nil || len(data) > maxResponseBytes {
+		if resp.StatusCode == http.StatusTooManyRequests {
+			return nil, resp.StatusCode, hints, classifyError(resp.StatusCode, nil, hints)
+		}
 		msg := "response body too large"
 		if err != nil {
 			msg = sanitizeDiag(err.Error())
@@ -455,28 +462,74 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 		}
 	}
 
+	if path != productsPath || resp.StatusCode >= 400 {
+		mergeBodyPollHints(&hints, data)
+	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil, resp.StatusCode, hints, classifyError(resp.StatusCode, data, hints)
 	}
 	return data, resp.StatusCode, hints, nil
 }
 
+func positiveSeconds(raw string) time.Duration {
+	if raw == "" {
+		return 0
+	}
+	secs, err := strconv.ParseUint(raw, 10, 64)
+	if err != nil || secs > uint64((1<<63-1)/time.Second) {
+		return 0
+	}
+	return time.Duration(secs) * time.Second
+}
+
+// A stop from any source wins. Otherwise never shorten an upstream wait.
+// Arrays are deliberately skipped: only the matching order may affect a lookup.
+func mergeBodyPollHints(hints *quefacontract.PollHints, body []byte) {
+	var top map[string]json.RawMessage
+	if json.Unmarshal(body, &top) != nil {
+		return
+	}
+	merge := func(fields map[string]json.RawMessage) {
+		switch string(fields["poll_stop"]) {
+		case "true":
+			hints.PollStop, hints.PollStopSet = true, true
+		case "false":
+			hints.PollStopSet = true
+		}
+		hints.PollAfter = max(hints.PollAfter, positiveSeconds(readString(fields, "poll_after")))
+		hints.RetryAfter = max(hints.RetryAfter, positiveSeconds(readString(fields, "retry_after")))
+	}
+	merge(top)
+	for _, key := range []string{"meta", "error", "data", "order"} {
+		raw := top[key]
+		if len(raw) > 0 && raw[0] == '{' {
+			var fields map[string]json.RawMessage
+			if json.Unmarshal(raw, &fields) == nil {
+				merge(fields)
+				// A refunded error ends automatic reads. It is not payment evidence.
+				if key == "error" && readString(fields, "payment_status") == "refunded" {
+					hints.PollStop = true
+				}
+			}
+		}
+	}
+}
+
 func parsePollHints(h http.Header, now time.Time) quefacontract.PollHints {
 	var hints quefacontract.PollHints
 	if v := strings.TrimSpace(h.Get("Retry-After")); v != "" {
-		if secs, err := strconv.Atoi(v); err == nil && secs > 0 {
-			hints.RetryAfter = time.Duration(secs) * time.Second
+		if delay := positiveSeconds(v); delay > 0 {
+			hints.RetryAfter = delay
 		} else if t, err := http.ParseTime(v); err == nil && t.After(now) {
 			hints.RetryAfter = t.Sub(now)
 		}
 	}
-	if v := strings.TrimSpace(h.Get("X-Poll-After")); v != "" {
-		if secs, err := strconv.Atoi(v); err == nil && secs > 0 {
-			hints.PollAfter = time.Duration(secs) * time.Second
-		}
-	}
-	if v := strings.ToLower(strings.TrimSpace(h.Get("X-Poll-Stop"))); v == "1" || v == "true" || v == "yes" {
-		hints.PollStop = true
+	hints.PollAfter = positiveSeconds(strings.TrimSpace(h.Get("X-Poll-After")))
+	switch strings.ToLower(strings.TrimSpace(h.Get("X-Poll-Stop"))) {
+	case "1", "true", "yes":
+		hints.PollStop, hints.PollStopSet = true, true
+	case "0", "false", "no":
+		hints.PollStopSet = true
 	}
 	if v, err := strconv.Atoi(strings.TrimSpace(h.Get("X-RateLimit-Limit"))); err == nil && v >= 0 {
 		hints.RateLimitLimit = v
@@ -707,13 +760,13 @@ func parseOrderSnapshot(raw []byte) (*quefacontract.OrderSnapshot, error) {
 	return snap, nil
 }
 
-func parseOrderLookupSnapshot(raw []byte, merchantOrderNo string) (*quefacontract.OrderSnapshot, error) {
+func parseOrderLookupSnapshot(raw []byte, merchantOrderNo string, hints *quefacontract.PollHints) (*quefacontract.OrderSnapshot, error) {
 	trimmed := bytes.TrimSpace(raw)
 	if len(trimmed) == 0 {
 		return nil, fmt.Errorf("empty body")
 	}
 	if trimmed[0] == '[' {
-		return pickMatchingOrder(trimmed, merchantOrderNo)
+		return pickMatchingOrder(trimmed, merchantOrderNo, hints)
 	}
 	var env map[string]json.RawMessage
 	if err := json.Unmarshal(trimmed, &env); err != nil {
@@ -726,14 +779,14 @@ func parseOrderLookupSnapshot(raw []byte, merchantOrderNo string) (*quefacontrac
 		}
 		ct := bytes.TrimSpace(candidate)
 		if ct[0] == '[' {
-			return pickMatchingOrder(ct, merchantOrderNo)
+			return pickMatchingOrder(ct, merchantOrderNo, hints)
 		}
 		if ct[0] == '{' && key == "data" {
 			var inner map[string]json.RawMessage
 			if err := json.Unmarshal(ct, &inner); err == nil {
 				for _, ik := range []string{"orders", "items", "list"} {
 					if ic, ok := inner[ik]; ok && len(bytes.TrimSpace(ic)) > 0 && bytes.TrimSpace(ic)[0] == '[' {
-						return pickMatchingOrder(ic, merchantOrderNo)
+						return pickMatchingOrder(ic, merchantOrderNo, hints)
 					}
 				}
 			}
@@ -742,7 +795,7 @@ func parseOrderLookupSnapshot(raw []byte, merchantOrderNo string) (*quefacontrac
 	return parseOrderSnapshot(trimmed)
 }
 
-func pickMatchingOrder(listJSON []byte, merchantOrderNo string) (*quefacontract.OrderSnapshot, error) {
+func pickMatchingOrder(listJSON []byte, merchantOrderNo string, hints *quefacontract.PollHints) (*quefacontract.OrderSnapshot, error) {
 	var items []json.RawMessage
 	if err := json.Unmarshal(listJSON, &items); err != nil {
 		return nil, err
@@ -753,6 +806,7 @@ func pickMatchingOrder(listJSON []byte, merchantOrderNo string) (*quefacontract.
 			continue
 		}
 		if snap.MerchantOrderNo == "" || strings.EqualFold(snap.MerchantOrderNo, merchantOrderNo) {
+			mergeBodyPollHints(hints, item)
 			return snap, nil
 		}
 	}
@@ -775,6 +829,7 @@ func parseRedemptionSnapshot(raw []byte) (*quefacontract.RedemptionSnapshot, err
 		LatestRedemptionID:        readString(m, "latest_redemption_id"),
 		LatestAttemptNo:           readInt(m, "latest_attempt_no"),
 		Status:                    status,
+		PaymentStatus:             strings.ToLower(readString(m, "payment_status")),
 		Paused:                    readBool(m, "paused"),
 		FailureCode:               readString(m, "failure_code"),
 		ErrorCategory:             strings.ToLower(readString(m, "error_category")),

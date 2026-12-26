@@ -229,10 +229,15 @@ func (s *SelfService) Process(ctx context.Context, id uint, recheck bool) error 
 	defer cancel()
 	var receipt string
 	var done, failed bool
+	var hints q.PollHints
 	upstream := job.Status == d.RefundUpstream
 	if upstream {
 		if s.Upstream != nil {
 			res, e := s.Upstream.ReconcileRefund(call, q.RefundInput{OrderID: job.UpstreamID, MerchantOrderNo: job.MerchantOrder, Mode: job.Collection, Amount: job.UpstreamAmount.Decimal.StringFixed(2), Number: job.Number, Reason: job.Reason, Receipt: job.UpstreamRef})
+			var apiErr *q.APIError
+			if errors.As(e, &apiErr) {
+				hints = apiErr.Hints
+			}
 			receipt = res.Receipt
 			done = e == nil && res.State == "succeeded" && receipt != ""
 			failed = res.State == "rejected" || res.State == "failed" || res.State == "cancelled"
@@ -260,11 +265,15 @@ func (s *SelfService) Process(ctx context.Context, id uint, recheck bool) error 
 		}
 		now := time.Now().UTC()
 		if !done {
-			next := now.Add(time.Duration(min(30*r.Attempts, 600)) * time.Second)
-			r.NextCheck = &next
-			if failed || r.Attempts >= 150 || receipt == "" && r.Attempts >= 5 {
+			// A stop instruction is not proof of a refund. Keep the hold and
+			// receipt for review without scheduling another request.
+			if hints.PollStop || failed || r.Attempts >= 150 || receipt == "" && r.Attempts >= 5 {
 				r.Status = d.RefundException
 				r.NextCheck = nil
+			} else {
+				backoff := time.Duration(min(30*r.Attempts, 600)) * time.Second
+				next := now.Add(max(backoff, hints.RetryAfter, hints.PollAfter))
+				r.NextCheck = &next
 			}
 			return nil
 		}

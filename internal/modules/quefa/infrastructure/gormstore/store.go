@@ -241,6 +241,9 @@ func (s *Store) SaveOrder(order *quefadomain.Order) error {
 		"review_remark":              order.ReviewRemark,
 		"next_poll_at":               order.NextPollAt,
 		"poll_stopped":               order.PollStopped,
+		"webhook_sync_at":            order.WebhookSyncAt,
+		"poll_lease_until":           order.PollLeaseUntil,
+		"poll_retry_at":              order.PollRetryAt,
 		"completion_email_pending":   order.CompletionEmailPending,
 		"completion_email_retry_at":  order.CompletionEmailRetryAt,
 		"updated_at":                 order.UpdatedAt,
@@ -290,9 +293,9 @@ func (s *Store) ListDuePollOrderIDs(ctx context.Context, now time.Time, limit in
 	}
 	var ids []uint
 	err := s.db.WithContext(ctx).Model(&quefadomain.Order{}).
-		Where("poll_stopped = ?", false).
-		Where("stage NOT IN ?", []quefadomain.Stage{quefadomain.StageSucceeded, quefadomain.StageClosed, quefadomain.StageRefunded}).
-		Where("next_poll_at IS NOT NULL AND next_poll_at <= ?", now).
+		Where("refund_hold = ? AND (poll_lease_until IS NULL OR poll_lease_until <= ?) AND (poll_retry_at IS NULL OR poll_retry_at <= ?)", false, now, now).
+		Where("(webhook_sync_at <= ? OR (poll_stopped = ? AND next_poll_at <= ? AND stage NOT IN ?))",
+			now, false, now, []quefadomain.Stage{quefadomain.StageSucceeded, quefadomain.StageClosed, quefadomain.StageRefunded, quefadomain.StageResubmitRequired}).
 		Order("next_poll_at ASC, order_id ASC").
 		Limit(limit).
 		Pluck("order_id", &ids).Error

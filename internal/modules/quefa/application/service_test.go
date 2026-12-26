@@ -265,6 +265,7 @@ func TestPlatformCollectDomainBlockTimeoutRecoveryAndMonotonicCompletion(t *test
 	store, _, _, ordSvc := setupAppTest(t, gw)
 	ctx := context.Background()
 	now := time.Now().UTC()
+	ordSvc.now = func() time.Time { return now }
 
 	var paidCount, successCount int
 	ordSvc.SetHooks(LifecycleHooks{
@@ -339,6 +340,7 @@ func TestPlatformCollectDomainBlockTimeoutRecoveryAndMonotonicCompletion(t *test
 	}
 
 	// Sync paid -> opens fulfillment entry.
+	now = now.Add(time.Minute)
 	sale := decimal.NewFromInt(135)
 	gw.getOrderFn = func(ctx context.Context, id string) (*quefacontract.OrderSnapshot, error) {
 		return &quefacontract.OrderSnapshot{
@@ -361,6 +363,7 @@ func TestPlatformCollectDomainBlockTimeoutRecoveryAndMonotonicCompletion(t *test
 	}
 
 	// Sync succeeded -> triggers completion once; subsequent stale running event must NOT regress!
+	now = now.Add(time.Minute)
 	gw.getOrderFn = func(ctx context.Context, id string) (*quefacontract.OrderSnapshot, error) {
 		return &quefacontract.OrderSnapshot{
 			OrderID:         id,

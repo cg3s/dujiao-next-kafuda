@@ -228,6 +228,64 @@ func TestSelfRefundGuestPendingAndReplay(t *testing.T) {
 		t.Fatal(view, e)
 	}
 }
+
+func TestSelfRefundQuefaWaitAndStopKeepClaimPending(t *testing.T) {
+	s, db, o := setupClaim(t, 0, true)
+	calls := 0
+	s.Upstream = upstreamFunc(func(in q.RefundInput) (q.RefundResult, error) {
+		calls++
+		if calls > 1 && in.Receipt != "rf_held" {
+			t.Fatal("must query the original receipt")
+		}
+		hints := q.PollHints{RetryAfter: 12 * time.Minute, PollAfter: time.Minute}
+		if calls == 2 {
+			hints.RetryAfter, hints.PollAfter = time.Minute, 15*time.Minute
+		} else if calls == 3 {
+			hints.PollStop = true
+		}
+		return q.RefundResult{Receipt: "rf_held"}, fmt.Errorf("lookup: %w", &q.APIError{StatusCode: 429, Hints: hints})
+	})
+	for i, wait := range []time.Duration{12 * time.Minute, 15 * time.Minute, 0} {
+		start := time.Now().UTC()
+		if i == 0 {
+			if _, err := s.Buyer(t.Context(), o, &BuyerInput{Method: d.RefundOriginal, Reason: "delay"}); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			if err := db.Model(&d.SelfRefund{}).Where("order_id = ?", o.ID).Update("next_check", start.Add(-time.Second)).Error; err != nil {
+				t.Fatal(err)
+			}
+			if err := s.Process(t.Context(), o.ID, false); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var row d.SelfRefund
+		if err := db.Where("order_id = ?", o.ID).First(&row).Error; err != nil {
+			t.Fatal(err)
+		}
+		if row.UpstreamDone || row.UpstreamRef != "rf_held" {
+			t.Fatalf("lost or settled unverified receipt: %+v", row)
+		}
+		if wait > 0 {
+			if row.Status != d.RefundUpstream || row.NextCheck == nil || row.NextCheck.Before(start.Add(wait)) || row.NextCheck.After(time.Now().Add(wait)) {
+				t.Fatalf("expected %s backoff, got %+v", wait, row)
+			}
+		} else if row.Status != d.RefundException || row.NextCheck != nil {
+			t.Fatalf("stop must park the claim for review: %+v", row)
+		}
+		if err := s.Process(t.Context(), o.ID, false); err != nil || calls != i+1 {
+			t.Fatalf("unexpected automatic retry, calls=%d err=%v", calls, err)
+		}
+	}
+	var rec qd.Order
+	if err := db.First(&rec).Error; err != nil || !rec.RefundHold || rec.Stage == qd.StageRefunded {
+		t.Fatalf("unverified refund must retain its hold: %+v err=%v", rec, err)
+	}
+	if err := db.First(o, o.ID).Error; err != nil || o.Status != constants.OrderStatusRefundPending {
+		t.Fatalf("shop order status=%s err=%v", o.Status, err)
+	}
+}
+
 func TestSelfRefundManualReceipt(t *testing.T) {
 	s, db, o := setupClaim(t, 0, false)
 	s.Upstream = upstreamFunc(func(in q.RefundInput) (q.RefundResult, error) {
