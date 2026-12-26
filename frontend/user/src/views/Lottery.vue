@@ -578,49 +578,37 @@ onBeforeUnmount(() => {
           <img :src="prizeArt.cdk" alt="" class="w-20 shrink-0" />
         </div>
       </section>
-      <section v-else class="relative overflow-hidden rounded-3xl border border-border bg-card p-6 sm:p-8 shadow-sm">
-        <div class="pointer-events-none absolute -right-24 -top-24 h-64 w-64 rounded-full bg-primary/10 blur-3xl" />
-        <div class="pointer-events-none absolute -bottom-24 -left-24 h-64 w-64 rounded-full bg-amber-400/10 blur-3xl" />
+      <section v-else class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between lg:gap-8">
+        <div class="min-w-0 space-y-2 wrap-anywhere">
+          <h1 class="text-2xl font-extrabold tracking-tight text-balance text-foreground sm:text-3xl">
+            {{ localized(campaign.title) || t('lottery.navLabel') }}
+          </h1>
+          <p v-if="localized(campaign.subtitle)" class="max-w-2xl text-sm leading-relaxed text-ink-secondary">
+            {{ localized(campaign.subtitle) }}
+          </p>
+        </div>
 
-        <div class="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-          <div class="space-y-2">
-            <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
-              <span class="inline-flex items-center gap-1.5 rounded-full border border-primary/25 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
-                <Sparkles class="h-3.5 w-3.5" />
-                {{ t('lottery.badge') }}
-              </span>
-              <PromotionPosterDialog v-if="poster" v-bind="poster" :disabled="spinning"
-                class="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-primary hover:underline disabled:opacity-50" />
-            </div>
-            <h1 class="text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">
-              {{ localized(campaign.title) }}
-            </h1>
-            <p v-if="localized(campaign.subtitle)" class="max-w-2xl text-sm text-muted-foreground">
-              {{ localized(campaign.subtitle) }}
-            </p>
-          </div>
-
-          <!-- Chances Summary Pill -->
-          <div class="shrink-0 rounded-2xl border border-border bg-background/80 px-5 py-3.5 text-center backdrop-blur-xs">
-            <template v-if="userAuthStore.isAuthenticated">
-              <div class="text-xs font-medium text-muted-foreground">{{ t('lottery.remainingChances') }}</div>
-              <div class="mt-0.5 text-2xl font-extrabold text-primary">
+        <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 lg:shrink-0 lg:justify-end">
+          <div v-if="userAuthStore.isAuthenticated" class="lg:text-right" aria-live="polite">
+            <div class="flex flex-wrap items-baseline gap-x-2 text-sm text-ink-secondary lg:justify-end">
+              {{ t('lottery.remainingChances') }}
+              <strong class="text-xl font-bold text-primary tabular-nums">
                 {{ t('lottery.chancesUnit', { count: remainingChances }) }}
-              </div>
-              <div v-if="campaign.daily_draw_limit > 0" class="mt-1 text-[11px] text-muted-foreground">
-                {{ t('lottery.todayProgress', { used: todayDraws, limit: campaign.daily_draw_limit }) }}
-              </div>
-            </template>
-            <template v-else>
-              <div class="text-xs text-muted-foreground">{{ t('lottery.loginToPlay') }}</div>
-              <RouterLink
-                :to="{ path: '/auth/login', query: { redirect: '/lottery' } }"
-                class="mt-2 inline-flex h-8 items-center rounded-full bg-primary px-4 text-xs font-semibold text-primary-foreground"
-              >
-                {{ t('lottery.goLogin') }}
-              </RouterLink>
-            </template>
+              </strong>
+            </div>
+            <div v-if="campaign.daily_draw_limit > 0" class="mt-1 text-xs text-ink-secondary">
+              {{ t('lottery.todayProgress', { used: todayDraws, limit: campaign.daily_draw_limit }) }}
+            </div>
           </div>
+          <RouterLink
+            v-else
+            :to="{ path: '/auth/login', query: { redirect: '/lottery' } }"
+            class="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
+          >
+            {{ t('lottery.loginToPlay') }}
+          </RouterLink>
+          <PromotionPosterDialog v-if="poster" v-bind="poster" :disabled="spinning"
+            class="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-border bg-card px-4 text-sm font-semibold text-foreground shadow-sm transition-colors hover:bg-secondary disabled:opacity-50" />
         </div>
       </section>
 
@@ -1243,7 +1231,6 @@ onBeforeUnmount(() => {
   max-width: 32rem;
   padding: 0 clamp(10px, 4vw, 18px) 2rem;
   color: var(--sp-ink);
-  background: radial-gradient(ellipse 85% 300px at 88% 0, var(--sp-accent-soft), transparent);
 }
 .sp-lucky-chances { color: #0c7c59; }
 .dark .sp-lucky-chances { color: #34d399; }
