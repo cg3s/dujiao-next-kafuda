@@ -773,6 +773,7 @@ const promotion = computed(() => {
   return {
     name: offer.rule.name || t('spotlight.promotions.title'),
     hint: formatPromotionRule({ ...offer.rule, value: String(offer.value / 100) }),
+    endsAt: offer.endsAt,
     count: offers.value.length,
     to: { path: '/promotions', query: { ...query, product: selectedSlug.value, sku: selectedSkuId.value || undefined } },
   }

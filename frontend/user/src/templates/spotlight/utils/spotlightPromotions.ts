@@ -1,3 +1,4 @@
+import type { RouteLocationRaw } from 'vue-router'
 import { amountToCents } from '../../../utils/money.ts'
 import { buildSpotlightProductRoute } from './spotlightShowcase.ts'
 
@@ -25,6 +26,14 @@ export interface SpotlightOffer {
   endsAt: number | null
   minimum: number
   value: number
+}
+
+export interface SpotlightPromotion {
+  name: string
+  hint: string
+  endsAt: number | null
+  count: number
+  to: RouteLocationRaw
 }
 
 // One promotion can cover several products. Only public, active rules are advertised.

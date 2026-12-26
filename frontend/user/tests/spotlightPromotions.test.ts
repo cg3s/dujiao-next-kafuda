@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { effectScope, nextTick, ref } from 'vue'
-import { useSpotlightOffers } from '../src/templates/spotlight/utils/useSpotlightOffers.ts'
+import { useSpotlightCountdown, useSpotlightOffers } from '../src/templates/spotlight/utils/useSpotlightOffers.ts'
 import { featuredOffer, getSpotlightOffers, offerProductRoute } from '../src/templates/spotlight/utils/spotlightPromotions.ts'
 
 const now = Date.parse('2026-08-22T12:00:00+08:00')
@@ -44,6 +44,36 @@ test('the purchase hint follows the highest qualifying threshold for that SKU an
   assert.equal(featuredOffer(offers, '200.00', 1)?.rule.id, 3)
   assert.equal(featuredOffer(offers.filter(o => o.minimum > 0), '0.01', 1)?.rule.id, 1)
   assert.equal(featuredOffer([], '128.00', 1), undefined)
+})
+
+test('the featured countdown switches at 24 hours and one hour and follows changes of offer', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now })
+  const scope = effectScope()
+  t.after(() => scope.stop())
+  const end = ref<number | null>(now + 86_400_500)
+  const countdown = scope.run(() => useSpotlightCountdown(() => end.value))!
+  assert.deepEqual(countdown.value, { days: 1, hours: 0 })
+  t.mock.timers.tick(500)
+  assert.deepEqual(countdown.value?.digits, ['24', '00', '00'])
+  t.mock.timers.tick(1000)
+  assert.deepEqual(countdown.value?.digits, ['23', '59', '59'])
+
+  end.value = Date.now() + 3_600_250
+  await nextTick()
+  assert.equal(countdown.value?.lastHour, false)
+  t.mock.timers.tick(250)
+  assert.deepEqual(countdown.value, { digits: ['01', '00', '00'], lastHour: true })
+  t.mock.timers.tick(3_599_800)
+  assert.deepEqual(countdown.value?.digits, ['00', '00', '01'])
+  t.mock.timers.tick(200)
+  assert.equal(countdown.value, null)
+
+  end.value = Date.now() + 5000
+  await nextTick()
+  end.value = null
+  await nextTick()
+  t.mock.timers.tick(1000)
+  assert.equal(countdown.value, null)
 })
 
 test('the displayed offers expire at the same instant across offsets and stop updating after navigation', async t => {

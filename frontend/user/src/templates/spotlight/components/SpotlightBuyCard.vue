@@ -222,7 +222,7 @@
         <div class="rounded-[18px] border border-border/80 bg-secondary/40 p-3.5">
           <div class="flex flex-col gap-3">
             <div class="flex min-w-0 items-baseline justify-between gap-2 px-0.5">
-              <div class="flex items-center gap-1.5">
+              <div class="flex shrink-0 items-center gap-1.5">
                 <span class="text-xs font-medium text-muted-foreground">{{ t('spotlight.card.totalLabel') }}</span>
                 <span
                   v-if="resolvedPrice.label"
@@ -231,8 +231,8 @@
                   {{ resolvedPrice.label }}
                 </span>
               </div>
-              <div class="flex items-baseline gap-2 font-mono tabular-nums">
-                <span class="text-[24px] font-bold leading-none tracking-[-0.03em] text-foreground">
+              <div class="flex flex-wrap items-baseline justify-end gap-x-2 gap-y-1 font-mono tabular-nums">
+                <span class="text-right text-[18px] font-bold leading-none tracking-[-0.03em] text-foreground sm:text-[24px]">
                   {{ totalDisplay }}
                 </span>
                 <span v-if="totalOriginalDisplay" class="text-xs text-muted-foreground line-through">
@@ -318,7 +318,6 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import type { RouteLocationRaw } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import {
   ArrowRight,
@@ -331,6 +330,7 @@ import {
 import HostedRechargeSkuPicker from '../../../components/HostedRechargeSkuPicker.vue'
 import SpotlightProductHeader from './SpotlightProductHeader.vue'
 import SpotlightPromotionCard from './SpotlightPromotionCard.vue'
+import type { SpotlightPromotion } from '../utils/spotlightPromotions'
 import type { SpotlightProductTag } from '../utils/spotlightProductTags'
 import { isDirectCreditPlanOption, isHostedChannel2Sku, type DirectSkuSpecOption, type HostedSkuChoice } from '../../../utils/directPurchase'
 import { buildPlanMinPriceMap } from '../../../utils/hostedPlanComparison'
@@ -372,7 +372,7 @@ const props = defineProps<{
   totalDisplay: string
   resolvedPrice: { final: any; original?: any; label?: string }
   wholesaleHints?: string[]
-  promotion?: { name: string; hint: string; count: number; to: RouteLocationRaw } | null
+  promotion?: SpotlightPromotion | null
   purchaseWarning?: string
   requiresLogin: boolean
   canPurchase: boolean
