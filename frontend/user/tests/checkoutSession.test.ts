@@ -131,22 +131,27 @@ test('storefront purchase flows use the correct product selection and browser se
     assert.doesNotMatch(await render(null), /<time\b|role="timer"/)
   })
 
-  await t.test('checkout shows session guidance and discloses refund rules inline without a dialog', async () => {
+  await t.test('checkout keeps session guidance and refund rules in separate collapsed disclosures', async () => {
     const { default: Notices } = await vite.ssrLoadModule('/src/templates/spotlight/components/SpotlightRechargeNotices.vue')
     const render = (props: Record<string, unknown>) => renderToString(createSSRApp(Notices, props).use(i18n))
     const hosted = await render({ hosted: true, policy: 'split' })
-    assert.ok(hosted.includes(i18n.global.t('spotlight.card.sessionNotice')))
-    assert.ok(hosted.includes(i18n.global.t('spotlight.card.sessionPrivacy')))
-    assert.match(hosted, /<details\b[^>]*>\s*<summary\b/)
+    const sections = [...hosted.matchAll(/<details\b[^>]*>\s*<summary\b[^>]*>([\s\S]*?)<\/summary>([\s\S]*?)<\/details>/g)]
+    assert.equal(sections.length, 2)
+    assert.ok(sections[0]![1]!.includes(i18n.global.t('spotlight.card.sessionNotice')))
+    assert.ok(sections[0]![2]!.includes(i18n.global.t('spotlight.card.sessionPrivacy')))
+    assert.ok(sections[1]![1]!.includes(i18n.global.t('refundGuidance.title')))
     assert.doesNotMatch(hosted, /<details[^>]*\bopen\b|dialog|quefa/i)
-    for (const key of ['title', 'online.detail', 'balance.detail']) {
-      assert.ok(hosted.includes(i18n.global.t('refundGuidance.' + key)))
+    for (const key of ['online.detail', 'balance.detail']) {
+      assert.ok(sections[1]![2]!.includes(i18n.global.t('refundGuidance.' + key)))
     }
     const direct = await render({ hosted: false, policy: 'shop' })
     assert.ok(direct.includes(i18n.global.t('spotlight.card.authorizationNotice')))
     assert.ok(direct.includes(i18n.global.t('refundGuidance.shop.detail')))
     assert.ok(!direct.includes(i18n.global.t('refundGuidance.online.detail')))
-    assert.doesNotMatch(await render({ hosted: true }), /<details\b/)
+    const sessionOnly = await render({ hosted: true })
+    assert.equal(sessionOnly.match(/<details\b/g)?.length, 1)
+    assert.ok(!sessionOnly.includes(i18n.global.t('refundGuidance.title')))
+    assert.doesNotMatch(await render({ hosted: false }), /<details\b/)
   })
 
   await t.test('Spotlight keeps the configured self-check placement even with multiple regions', async (scenario) => {
