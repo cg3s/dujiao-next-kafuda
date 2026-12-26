@@ -41,6 +41,7 @@ type cachedOfferLookup struct {
 type catalogMemorySnapshot struct {
 	loadedAt       time.Time
 	syncedAt       *time.Time
+	cacheMetadata  *domain.CatalogCacheMetadata
 	items          []contract.CatalogServiceItem
 	publicServices []contract.CatalogServiceItem
 	countriesBySvc map[string][]contract.CatalogCountryOffer
@@ -75,7 +76,7 @@ func (s *CatalogService) InvalidateCache() {
 	s.memMu.Unlock()
 }
 
-func buildMemorySnapshot(items []contract.CatalogServiceItem, syncedAt *time.Time, loadedAt time.Time) *catalogMemorySnapshot {
+func buildMemorySnapshot(items []contract.CatalogServiceItem, metadata *domain.CatalogCacheMetadata, loadedAt time.Time) *catalogMemorySnapshot {
 	pubServices := make([]contract.CatalogServiceItem, 0, len(items))
 	countriesBySvc := make(map[string][]contract.CatalogCountryOffer, len(items))
 	offersByKey := make(map[string]cachedOfferLookup)
@@ -111,13 +112,14 @@ func buildMemorySnapshot(items []contract.CatalogServiceItem, syncedAt *time.Tim
 		}
 	}
 	var syncedCopy *time.Time
-	if syncedAt != nil {
-		t := *syncedAt
+	if metadata != nil && metadata.SyncedAt != nil {
+		t := *metadata.SyncedAt
 		syncedCopy = &t
 	}
 	return &catalogMemorySnapshot{
 		loadedAt:       loadedAt,
 		syncedAt:       syncedCopy,
+		cacheMetadata:  cloneCatalogMetadata(metadata),
 		items:          items,
 		publicServices: pubServices,
 		countriesBySvc: countriesBySvc,
@@ -125,11 +127,11 @@ func buildMemorySnapshot(items []contract.CatalogServiceItem, syncedAt *time.Tim
 	}
 }
 
-func (s *CatalogService) setMemorySnapshot(items []contract.CatalogServiceItem, syncedAt *time.Time) {
+func (s *CatalogService) setMemorySnapshot(items []contract.CatalogServiceItem, metadata *domain.CatalogCacheMetadata) {
 	if s == nil {
 		return
 	}
-	snap := buildMemorySnapshot(items, syncedAt, time.Now())
+	snap := buildMemorySnapshot(items, metadata, time.Now())
 	s.memMu.Lock()
 	s.mem = snap
 	s.memMu.Unlock()
@@ -147,15 +149,65 @@ func (s *CatalogService) getMemorySnapshot() (*catalogMemorySnapshot, error) {
 		return cached, nil
 	}
 
-	items, syncedAt, err := s.loadCachedCatalogFromStore()
+	// Serialize cold loads and TTL checks so concurrent requests cannot all pull
+	// and decode the same large catalog. All other snapshot writers use memMu too.
+	s.memMu.Lock()
+	defer s.memMu.Unlock()
+	cached = s.mem
+	if cached != nil && time.Since(cached.loadedAt) < ttl {
+		return cached, nil
+	}
+	if cached != nil {
+		metadata, err := s.store.GetCatalogCacheMetadata(domain.DefaultProfile)
+		if err != nil {
+			return nil, err
+		}
+		if sameCatalogMetadata(cached.cacheMetadata, metadata) {
+			next := *cached
+			next.loadedAt = time.Now()
+			s.mem = &next
+			return &next, nil
+		}
+		if metadata == nil {
+			s.mem = buildMemorySnapshot([]contract.CatalogServiceItem{}, nil, time.Now())
+			return s.mem, nil
+		}
+	}
+
+	items, metadata, err := s.loadCachedCatalogFromStore()
 	if err != nil {
 		return nil, err
 	}
-	snap := buildMemorySnapshot(items, syncedAt, time.Now())
-	s.memMu.Lock()
+	snap := buildMemorySnapshot(items, metadata, time.Now())
 	s.mem = snap
-	s.memMu.Unlock()
 	return snap, nil
+}
+
+func cloneCatalogMetadata(metadata *domain.CatalogCacheMetadata) *domain.CatalogCacheMetadata {
+	if metadata == nil {
+		return nil
+	}
+	copy := *metadata
+	if metadata.SyncedAt != nil {
+		syncedAt := *metadata.SyncedAt
+		copy.SyncedAt = &syncedAt
+	}
+	return &copy
+}
+
+func sameCatalogMetadata(left, right *domain.CatalogCacheMetadata) bool {
+	if left == nil || right == nil {
+		return left == right
+	}
+	// PostgreSQL stores timestamps at microsecond precision; the write adapter's
+	// in-memory timestamp may still contain nanoseconds until the next DB read.
+	if left.Profile != right.Profile || !left.UpdatedAt.Truncate(time.Microsecond).Equal(right.UpdatedAt.Truncate(time.Microsecond)) {
+		return false
+	}
+	if left.SyncedAt == nil || right.SyncedAt == nil {
+		return left.SyncedAt == right.SyncedAt
+	}
+	return left.SyncedAt.Truncate(time.Microsecond).Equal(right.SyncedAt.Truncate(time.Microsecond))
 }
 
 func computeSalePrice(cost, exchangeRate decimal.Decimal, markupMode string, markupPercent, markupAmount, minPrice decimal.Decimal) decimal.Decimal {
@@ -449,7 +501,7 @@ func (s *CatalogService) persistCatalogCache(
 	availableServices []contract.AdminAvailableService,
 	availableCountries []contract.AdminAvailableCountry,
 	syncedAt *time.Time,
-) error {
+) (*domain.CatalogCacheMetadata, error) {
 	rawCache := make([]cachedRawEntry, 0, len(rawEntries))
 	for _, e := range rawEntries {
 		rawCache = append(rawCache, cachedRawEntry{
@@ -463,21 +515,21 @@ func (s *CatalogService) persistCatalogCache(
 	}
 	itemsGeneric, err := marshalToGenericSlice(items)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	availSvcGeneric, err := marshalToGenericSlice(availableServices)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	availCountryGeneric, err := marshalToGenericSlice(availableCountries)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	rawGeneric, err := marshalToGenericSlice(rawCache)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return s.store.SaveCatalogCache(&domain.CatalogCache{
+	cache := &domain.CatalogCache{
 		Profile: domain.DefaultProfile,
 		ServicesJSON: jsonmap.JSON{
 			"items":               itemsGeneric,
@@ -486,7 +538,11 @@ func (s *CatalogService) persistCatalogCache(
 			"raw_entries":         rawGeneric,
 		},
 		SyncedAt: syncedAt,
-	})
+	}
+	if err := s.store.SaveCatalogCache(cache); err != nil {
+		return nil, err
+	}
+	return &domain.CatalogCacheMetadata{Profile: cache.Profile, SyncedAt: cache.SyncedAt, UpdatedAt: cache.UpdatedAt}, nil
 }
 
 // SyncCatalog fetches offers from upstream, applies currency exchange + markup & allowlists, and persists snapshot.
@@ -502,10 +558,11 @@ func (s *CatalogService) SyncCatalog(ctx context.Context) (*AdminCatalogSnapshot
 
 	items, availableServices, availableCountries := buildSnapshotFromEntries(rawEntries, setting)
 	now := time.Now()
-	if err := s.persistCatalogCache(rawEntries, items, availableServices, availableCountries, &now); err != nil {
+	metadata, err := s.persistCatalogCache(rawEntries, items, availableServices, availableCountries, &now)
+	if err != nil {
 		return nil, err
 	}
-	s.setMemorySnapshot(items, &now)
+	s.setMemorySnapshot(items, metadata)
 	return &AdminCatalogSnapshot{
 		Items:              items,
 		AvailableServices:  availableServices,
@@ -553,10 +610,11 @@ func (s *CatalogService) RecomputeFromCache() (*AdminCatalogSnapshot, error) {
 		return nil, err
 	}
 	items, availableServices, availableCountries := buildSnapshotFromEntries(rawEntries, setting)
-	if err := s.persistCatalogCache(rawEntries, items, availableServices, availableCountries, cache.SyncedAt); err != nil {
+	metadata, err := s.persistCatalogCache(rawEntries, items, availableServices, availableCountries, cache.SyncedAt)
+	if err != nil {
 		return nil, err
 	}
-	s.setMemorySnapshot(items, cache.SyncedAt)
+	s.setMemorySnapshot(items, metadata)
 	return &AdminCatalogSnapshot{
 		Items:              items,
 		AvailableServices:  availableServices,
@@ -584,12 +642,13 @@ func decodeSliceField[T any](m jsonmap.JSON, key string) []T {
 	return out
 }
 
-func (s *CatalogService) loadCachedCatalogFromStore() ([]contract.CatalogServiceItem, *time.Time, error) {
+func (s *CatalogService) loadCachedCatalogFromStore() ([]contract.CatalogServiceItem, *domain.CatalogCacheMetadata, error) {
 	cache, err := s.store.GetCatalogCache(domain.DefaultProfile)
 	if err != nil || cache == nil || cache.ServicesJSON == nil {
 		return []contract.CatalogServiceItem{}, nil, err
 	}
-	return decodeSliceField[contract.CatalogServiceItem](cache.ServicesJSON, "items"), cache.SyncedAt, nil
+	metadata := &domain.CatalogCacheMetadata{Profile: cache.Profile, SyncedAt: cache.SyncedAt, UpdatedAt: cache.UpdatedAt}
+	return decodeSliceField[contract.CatalogServiceItem](cache.ServicesJSON, "items"), metadata, nil
 }
 
 func (s *CatalogService) loadCachedCatalog() ([]contract.CatalogServiceItem, *time.Time, error) {
@@ -624,7 +683,7 @@ func (s *CatalogService) RefreshCatalogIfDue(ctx context.Context) (bool, error) 
 	}
 	interval := time.Duration(intervalSec) * time.Second
 
-	cache, err := s.store.GetCatalogCache(domain.DefaultProfile)
+	cache, err := s.store.GetCatalogCacheMetadata(domain.DefaultProfile)
 	if err != nil {
 		return false, err
 	}

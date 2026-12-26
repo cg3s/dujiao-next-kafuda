@@ -70,6 +70,14 @@ func (CatalogCache) TableName() string {
 	return "sms_verify_catalog_cache"
 }
 
+// CatalogCacheMetadata identifies a persisted snapshot without loading its JSON.
+// UpdatedAt also changes when local pricing is recomputed without an upstream sync.
+type CatalogCacheMetadata struct {
+	Profile   string
+	SyncedAt  *time.Time
+	UpdatedAt time.Time
+}
+
 // ActivationOrder tracks a single SMS verification activation lifecycle.
 type ActivationOrder struct {
 	ID                   uint         `gorm:"primarykey" json:"id"`

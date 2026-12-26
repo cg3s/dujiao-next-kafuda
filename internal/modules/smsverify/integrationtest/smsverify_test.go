@@ -842,12 +842,18 @@ func TestSmsVerifyCouponPreviewConsumeAndRollback(t *testing.T) {
 
 type countingStore struct {
 	smscontract.Store
-	cacheReads int
+	cacheReads    int
+	metadataReads int
 }
 
 func (c *countingStore) GetCatalogCache(profile string) (*smsdomain.CatalogCache, error) {
 	c.cacheReads++
 	return c.Store.GetCatalogCache(profile)
+}
+
+func (c *countingStore) GetCatalogCacheMetadata(profile string) (*smsdomain.CatalogCacheMetadata, error) {
+	c.metadataReads++
+	return c.Store.GetCatalogCacheMetadata(profile)
 }
 
 func TestCatalogMemoryCacheAndScheduledAutoRefresh(t *testing.T) {
@@ -893,9 +899,13 @@ func TestCatalogMemoryCacheAndScheduledAutoRefresh(t *testing.T) {
 	}
 
 	// Second tick immediately after -> skipped because SyncedAt is fresh (< 60s).
+	fullReadsBeforeTick, metadataBeforeTick := store.cacheReads, store.metadataReads
 	refreshed, err = catalogSvc.RefreshCatalogIfDue(context.Background())
 	if err != nil || refreshed {
 		t.Fatalf("expected second RefreshCatalogIfDue to skip fresh catalog, got refreshed=%v err=%v", refreshed, err)
+	}
+	if store.cacheReads != fullReadsBeforeTick || store.metadataReads != metadataBeforeTick+1 {
+		t.Fatalf("scheduled freshness check loaded catalog JSON: full=%d metadata=%d", store.cacheReads-fullReadsBeforeTick, store.metadataReads-metadataBeforeTick)
 	}
 
 	// 3. Public service & country queries hit in-memory cache with zero additional DB reads.

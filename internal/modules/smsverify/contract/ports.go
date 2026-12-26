@@ -173,6 +173,7 @@ type Store interface {
 	GetSetting(profile string) (*domain.Setting, error)
 	SaveSetting(setting *domain.Setting) error
 	GetCatalogCache(profile string) (*domain.CatalogCache, error)
+	GetCatalogCacheMetadata(profile string) (*domain.CatalogCacheMetadata, error)
 	SaveCatalogCache(cache *domain.CatalogCache) error
 	CreateOrder(order *domain.ActivationOrder) error
 	GetOrderByID(id uint) (*domain.ActivationOrder, error)

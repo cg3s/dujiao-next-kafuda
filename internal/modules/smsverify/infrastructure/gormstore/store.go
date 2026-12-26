@@ -60,14 +60,32 @@ func (s *Store) GetCatalogCache(profile string) (*domain.CatalogCache, error) {
 	return &rec, nil
 }
 
+func (s *Store) GetCatalogCacheMetadata(profile string) (*domain.CatalogCacheMetadata, error) {
+	if s == nil || s.db == nil {
+		return nil, nil
+	}
+	var rec domain.CatalogCacheMetadata
+	if err := s.db.Model(&domain.CatalogCache{}).
+		Select("profile", "synced_at", "updated_at").
+		Where("profile = ?", profile).First(&rec).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &rec, nil
+}
+
 func (s *Store) SaveCatalogCache(cache *domain.CatalogCache) error {
 	if cache == nil {
 		return nil
 	}
 	cache.UpdatedAt = time.Now()
 	return s.db.Clauses(clause.OnConflict{
-		Columns:   []clause.Column{{Name: "profile"}},
-		UpdateAll: true,
+		Columns: []clause.Column{{Name: "profile"}},
+		// Keep the saved version identical to cache.UpdatedAt on inserts and
+		// updates; UpdateAll would generate a separate auto-update timestamp.
+		DoUpdates: clause.AssignmentColumns([]string{"services_json", "synced_at", "updated_at"}),
 	}).Create(cache).Error
 }
 
