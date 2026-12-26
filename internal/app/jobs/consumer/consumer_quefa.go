@@ -117,6 +117,17 @@ func (c *Consumer) handleQuefaPollOrders(ctx context.Context, _ *asynq.Task) err
 	now := time.Now().UTC()
 	var aggErr error
 
+	// Catch up stopped refunds and failed local commits without querying Quefa.
+	if c.OrderStore != nil {
+		ids, err := c.Quefa.Store.ListUnappliedPlatformRefunds(ctx, quefaPollBatchSize)
+		aggErr = errors.Join(aggErr, err)
+		for _, childID := range ids {
+			if err := c.Quefa.Orders.ReconcileLocalRefund(ctx, childID); err != nil {
+				logger.Warnw("quefa_local_refund_sync_failed", "child_order_id", childID, "error", err)
+			}
+		}
+	}
+
 	// Dispatch pending completion emails after commit (idempotent claim).
 	if c.orderStatusQueue != nil && c.orderStatusQueue.Enabled() && c.OrderStore != nil {
 		emailIDs, err := c.Quefa.Store.ListPendingCompletionEmails(ctx, now, quefaPollBatchSize)

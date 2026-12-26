@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -23,6 +24,83 @@ func (g *refundPollGateway) ReadRefund(_ context.Context, id, receipt string) (*
 		return nil, d.ErrInvalidOrderSnapshot
 	}
 	return g.proof, nil
+}
+
+func TestStoppedPlatformRefundManualReceiptAndLocalRetry(t *testing.T) {
+	ctx := t.Context()
+	sale := decimal.NewFromInt(627)
+	gw := &refundPollGateway{stubGateway: &stubGateway{}}
+	store, cfg, _, svc := setupAppTest(t, gw.stubGateway)
+	config := cfg.Snapshot()
+	config.Gateway = gw
+	cfg.commitSnapshot(config)
+	snap := q.OrderSnapshot{
+		OrderID: "ord_test", MerchantOrderNo: "merchant_test", ProductCode: "pro", Currency: "CNY",
+		CollectionMode: d.CollectionModePlatformCollect, PaymentScope: "retail",
+		SaleAmount: &sale, RefundedAmount: &sale, PaymentStatus: "refunded", Status: "refunded", PollStop: true,
+	}
+	var queries, holds, credits int
+	gw.getOrderFn = func(context.Context, string) (*q.OrderSnapshot, error) {
+		queries++
+		out := snap
+		return &out, nil
+	}
+	rec := &d.Order{
+		OrderID: 11, ParentOrderID: 10, ProductID: 1, SKUID: 1, ProductCode: snap.ProductCode,
+		MerchantOrderNo: snap.MerchantOrderNo, UpstreamOrderID: &snap.OrderID, CreateDispatched: true,
+		CollectionMode: snap.CollectionMode, DeliveryMode: d.DeliveryModeAutoRecharge, SettlementCurrency: "CNY",
+		SaleAmount: money.FromDecimal(sale), CostFloorAmount: money.FromDecimal(decimal.NewFromInt(600)),
+		Stage: d.StageRecharging, CreatedAt: time.Now().UTC(),
+	}
+	if err := store.CreateOrder(rec); err != nil {
+		t.Fatal(err)
+	}
+	localErr := errors.New("shop transaction rolled back")
+	svc.SetHooks(LifecycleHooks{
+		OnPlatformRefundPending: func(_ context.Context, r *d.Order) error {
+			holds++
+			if !q.PendingPlatformRefund(r) || r.RefundRef != "" {
+				t.Fatal("unverified receipt persisted")
+			}
+			return nil
+		},
+		OnPlatformOrderRefunded: func(_ context.Context, r *d.Order, receipt string) error {
+			credits++
+			if !q.VerifiedPlatformRefund(r) || receipt != "rf_full" {
+				t.Fatal("unverified settlement")
+			}
+			if credits == 1 {
+				return localErr
+			}
+			return nil
+		},
+	})
+	if err := svc.SyncOrder(ctx, rec.OrderID); err != nil || holds != 1 || queries != 1 || credits != 0 {
+		t.Fatalf("missing receipt should hold only: %v, holds=%d queries=%d credits=%d", err, holds, queries, credits)
+	}
+	for _, proof := range []*q.RefundEvidence{
+		nil, {Receipt: "rf_full", Kind: "partial", Amount: sale},
+		{Receipt: "rf_full", Kind: "price_adjustment", Amount: sale},
+		{Receipt: "rf_full", Kind: "full", Amount: sale.Sub(decimal.NewFromInt(1))},
+	} {
+		gw.proof = proof
+		if err := svc.RefreshOrderWithRefundReceipt(ctx, rec.OrderID, "rf_full"); err == nil || credits != 0 {
+			t.Fatalf("accepted invalid receipt: %+v", proof)
+		}
+	}
+	gw.proof = &q.RefundEvidence{Receipt: "rf_full", Kind: "full", Amount: sale}
+	snap.MerchantOrderNo = "different_order"
+	if err := svc.RefreshOrderWithRefundReceipt(ctx, rec.OrderID, "rf_full"); err == nil || credits != 0 {
+		t.Fatal("mismatched merchant order")
+	}
+	snap.MerchantOrderNo = rec.MerchantOrderNo
+	if err := svc.RefreshOrderWithRefundReceipt(ctx, rec.OrderID, "rf_full"); !errors.Is(err, localErr) || credits != 1 {
+		t.Fatalf("expected failed local commit, got %v credits=%d", err, credits)
+	}
+	before, reads := queries, gw.reads
+	if err := svc.ReconcileLocalRefund(ctx, rec.OrderID); err != nil || queries != before || gw.reads != reads || credits != 2 {
+		t.Fatalf("local repair must not contact Quefa: %v queries=%d reads=%d credits=%d", err, queries, gw.reads, credits)
+	}
 }
 
 func TestSyncOrderRefundStopsPollingWithoutReplayingFulfillment(t *testing.T) {
@@ -49,6 +127,11 @@ func TestSyncOrderRefundStopsPollingWithoutReplayingFulfillment(t *testing.T) {
 			name:        "unverified refund stops until a receipt arrives by webhook",
 			order:       q.OrderSnapshot{Status: "refunded", PaymentStatus: "refunded", RefundedAmount: &sale},
 			lateReceipt: true,
+		},
+		{
+			name:  "conflicting refund total is not a full buyer refund",
+			order: q.OrderSnapshot{Status: "refunded", PaymentStatus: "refunded", RefundedAmount: &difference},
+			proof: &q.RefundEvidence{Receipt: "rf_full", Kind: "full", Amount: sale},
 		},
 		{
 			name:        "procurement refund is not a buyer refund",
@@ -151,6 +234,9 @@ func TestSyncOrderRefundStopsPollingWithoutReplayingFulfillment(t *testing.T) {
 			}
 			if !got.PollStopped || got.NextPollAt != nil || got.CanSubmitRedemption() {
 				t.Errorf("still active: stage=%s stopped=%v next=%v", got.Stage, got.PollStopped, got.NextPollAt)
+			}
+			if tc.order.PaymentStatus == "refunded" && q.PendingPlatformRefund(got) != tc.lateReceipt {
+				t.Fatalf("unexpected pending refund: stage=%s exception=%s", got.Stage, got.ExceptionCode)
 			}
 			wantReceipts := 0
 			if tc.proof != nil {

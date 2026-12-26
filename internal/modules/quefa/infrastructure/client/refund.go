@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strings"
 
 	q "github.com/dujiao-next/internal/modules/quefa/contract"
@@ -16,12 +15,10 @@ import (
 var _ q.RefundGateway = (*Client)(nil)
 var _ q.RefundReader = (*Client)(nil)
 
-var refundReceiptPattern = regexp.MustCompile(`^rf_[A-Za-z0-9_-]{1,125}$`)
-
 // ReadRefund is GET only. Quefa v1 binds the currency through the original
 // order, which the caller must verify separately. Reject conflicting values.
 func (c *Client) ReadRefund(ctx context.Context, orderID, receipt string) (*q.RefundEvidence, error) {
-	if orderID == "" || !refundReceiptPattern.MatchString(receipt) {
+	if orderID == "" || !q.ValidRefundReceipt(receipt) {
 		return nil, invalidRefund()
 	}
 	body, status, _, err := c.do(ctx, http.MethodGet, "/v1/refunds/"+url.PathEscape(receipt), nil, nil, "")

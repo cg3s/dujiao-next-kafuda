@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dujiao-next/internal/constants"
 	quefacontract "github.com/dujiao-next/internal/modules/quefa/contract"
 	quefadomain "github.com/dujiao-next/internal/modules/quefa/domain"
 	"gorm.io/gorm"
@@ -299,6 +300,28 @@ func (s *Store) ListDuePollOrderIDs(ctx context.Context, now time.Time, limit in
 		Order("next_poll_at ASC, order_id ASC").
 		Limit(limit).
 		Pluck("order_id", &ids).Error
+	return ids, err
+}
+
+// ListUnappliedPlatformRefunds finds only local state mismatches. Never enqueue
+// these IDs for upstream polling, even if a receipt has not arrived yet.
+func (s *Store) ListUnappliedPlatformRefunds(ctx context.Context, limit int) ([]uint, error) {
+	if limit <= 0 {
+		limit = 100
+	}
+	active := []string{constants.OrderStatusPaid, constants.OrderStatusFulfilling}
+	var ids []uint
+	err := s.db.WithContext(ctx).Table("quefa_orders AS q").
+		Joins("JOIN orders AS p ON p.id = q.parent_order_id AND p.deleted_at IS NULL").
+		Where("q.collection_mode = ? AND q.upstream_status = ? AND q.poll_stopped = ? AND q.refund_hold = ?",
+			quefadomain.CollectionModePlatformCollect, "refunded", true, false).
+		Where("q.completed_at IS NULL AND q.upstream_order_id IS NOT NULL AND q.sale_amount > 0 AND q.settlement_currency = ?", "CNY").
+		Where("p.paid_at IS NOT NULL AND p.refunded_amount = 0").
+		Where(`(q.stage = ? AND p.status IN ? AND COALESCE(q.price_adjustment_amount, 0) = 0
+			AND q.upstream_refund_type IN ('', 'full') AND (q.upstream_refund_amount IS NULL OR q.upstream_refund_amount = q.sale_amount))
+			OR (q.stage = ? AND p.status IN ? AND q.refund_ref <> '' AND q.upstream_refund_type = 'full' AND q.upstream_refund_amount = q.sale_amount)`,
+			quefadomain.StageRefunding, active, quefadomain.StageRefunded, append(active, constants.OrderStatusRefundPending)).
+		Order("q.updated_at, q.order_id").Limit(limit).Pluck("q.order_id", &ids).Error
 	return ids, err
 }
 

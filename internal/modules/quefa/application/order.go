@@ -23,6 +23,8 @@ type LifecycleHooks struct {
 	OnPlatformOrderPaid func(ctx context.Context, record *quefadomain.Order, snap *quefacontract.OrderSnapshot) error
 	// OnOrderSucceeded atomically records fulfillment delivery and transitions child/parent order to completed.
 	OnOrderSucceeded func(ctx context.Context, record *quefadomain.Order) error
+	// OnPlatformRefundPending suspends a paid sale without recording a refund.
+	OnPlatformRefundPending func(ctx context.Context, record *quefadomain.Order) error
 	// OnPlatformOrderRefunded records a verified platform_collect buyer refund (refund.succeeded).
 	OnPlatformOrderRefunded func(ctx context.Context, record *quefadomain.Order, refundRef string) error
 	// OnOrderClosed closes an unpaid platform_collect order after upstream confirmed expired/closed.
@@ -518,16 +520,58 @@ func (s *OrderService) CreateAgentCollectProcurement(ctx context.Context, childO
 // SyncOrder queries the latest Quefa order (and latest redemption if present) outside DB transactions
 // and applies monotonic state updates + side-effect hooks.
 func (s *OrderService) SyncOrder(ctx context.Context, childOrderID uint) error {
-	return s.syncOrder(ctx, childOrderID, scheduledPoll)
+	return s.syncOrder(ctx, childOrderID, scheduledPoll, "")
 }
 
 // RefreshOrder explicitly refreshes an order (including succeeded orders) from upstream so operators
 // can pull post-completion price adjustments, refund evidence, and redemption charge details.
 func (s *OrderService) RefreshOrder(ctx context.Context, childOrderID uint) error {
-	return s.syncOrder(ctx, childOrderID, operatorPoll)
+	return s.syncOrder(ctx, childOrderID, operatorPoll, "")
 }
 
-func (s *OrderService) syncOrder(ctx context.Context, childOrderID uint, source pollSource) error {
+// The operator's receipt is only a lookup hint, never an application or proof.
+func (s *OrderService) RefreshOrderWithRefundReceipt(ctx context.Context, childOrderID uint, receipt string) error {
+	if !quefacontract.ValidRefundReceipt(receipt) {
+		return quefadomain.ErrInvalidOrderSnapshot
+	}
+	return s.syncOrder(ctx, childOrderID, operatorPoll, receipt)
+}
+
+// ReconcileLocalRefund repairs a missed post-commit hook without any upstream I/O.
+func (s *OrderService) ReconcileLocalRefund(ctx context.Context, childOrderID uint) error {
+	record, err := s.store.GetOrderByOrderID(ctx, childOrderID)
+	if err != nil {
+		return err
+	}
+	return s.applyLocalRefund(ctx, record)
+}
+
+func (s *OrderService) applyLocalRefund(ctx context.Context, record *quefadomain.Order) error {
+	hooks := s.getHooks()
+	if quefacontract.VerifiedPlatformRefund(record) && hooks.OnPlatformOrderRefunded != nil {
+		return hooks.OnPlatformOrderRefunded(ctx, record, record.RefundRef)
+	}
+	if quefacontract.PendingPlatformRefund(record) && hooks.OnPlatformRefundPending != nil {
+		return hooks.OnPlatformRefundPending(ctx, record)
+	}
+	return nil
+}
+
+func (s *OrderService) syncOrder(ctx context.Context, childOrderID uint, source pollSource, receiptHint string) error {
+	if source == operatorPoll {
+		record, err := s.store.GetOrderByOrderID(ctx, childOrderID)
+		if err != nil {
+			return err
+		}
+		if receiptHint != "" && !quefacontract.PendingPlatformRefund(record) {
+			return quefadomain.ErrInvalidOrderSnapshot
+		}
+		if quefacontract.VerifiedPlatformRefund(record) || quefacontract.PendingPlatformRefund(record) {
+			if err := s.applyLocalRefund(ctx, record); err != nil || record.Stage == quefadomain.StageRefunded {
+				return err
+			}
+		}
+	}
 	if s.configSvc != nil {
 		s.configSvc.RefreshIfStale(ctx)
 	}
@@ -538,9 +582,15 @@ func (s *OrderService) syncOrder(ctx context.Context, childOrderID uint, source 
 
 	record, err := s.claimPoll(ctx, childOrderID, source)
 	if err != nil || record == nil {
+		if err == nil && receiptHint != "" {
+			return quefadomain.ErrInvalidOrderSnapshot
+		}
 		return err
 	}
 	defer s.releasePoll(ctx, record)
+	if receiptHint != "" && !quefacontract.PendingPlatformRefund(record) {
+		return quefadomain.ErrInvalidOrderSnapshot
+	}
 
 	// If agent_collect procurement never succeeded yet and no upstream order exists, check merchant_order_no or retry create.
 	if record.UpstreamOrderID == nil || *record.UpstreamOrderID == "" {
@@ -595,9 +645,19 @@ func (s *OrderService) syncOrder(ctx context.Context, childOrderID uint, source 
 		return quefadomain.ErrInvalidOrderSnapshot
 	}
 	orderSnap.DetailResponse = true
+	if quefacontract.PendingPlatformRefund(record) && orderSnap.PaymentStatus != "refunded" {
+		// A stale paid/queued lookup must not reactivate fulfillment after a refund.
+		return quefadomain.ErrInvalidOrderSnapshot
+	}
 	if record.CollectionMode == quefadomain.CollectionModePlatformCollect && !record.RefundHold &&
 		(orderSnap.PaymentStatus == "refunded" || orderSnap.PaymentStatus == "partially_refunded" || record.PaymentEvidenceIssue == "refund_verify") {
 		receipt := strings.TrimSpace(orderSnap.RefundRef)
+		if receiptHint != "" {
+			if receipt != "" && receiptHint != receipt {
+				return quefadomain.ErrInvalidOrderSnapshot
+			}
+			receipt = receiptHint
+		}
 		if receipt == "" {
 			receipt = record.RefundRef
 		}
@@ -606,21 +666,34 @@ func (s *OrderService) syncOrder(ctx context.Context, childOrderID uint, source 
 			orderSnap.SaleAmount.Equal(record.SaleAmount.Decimal) && (orderSnap.CollectionMode == "" || orderSnap.CollectionMode == record.CollectionMode) {
 			verified, err := gateway.ReadRefund(ctx, orderSnap.OrderID, receipt)
 			if err != nil {
+				s.handlePollError(ctx, record, err, cfgSnap.Config, orderPollHints(orderSnap))
+				if receiptHint != "" {
+					return err
+				}
 				// A receipt lookup failure cannot make a refunded order active again.
-				if orderSnap.PaymentStatus == "refunded" || orderSnap.PaymentStatus == "partially_refunded" || orderSnap.FulfillmentResolution == "refunded" {
+				if orderSnap.PaymentStatus == "refunded" && !record.Stage.IsTerminal() {
+					if applyErr := s.applyOrderSnapshot(ctx, childOrderID, orderSnap, cfgSnap.Config); applyErr != nil {
+						return applyErr
+					}
+				} else if orderSnap.PaymentStatus == "partially_refunded" || orderSnap.FulfillmentResolution == "refunded" {
 					_ = s.markException(ctx, childOrderID, "refund_verify", true)
 				}
-				s.handlePollError(ctx, record, err, cfgSnap.Config, orderPollHints(orderSnap))
 				return err
 			}
 			if verified != nil && verified.Receipt == receipt && verified.Amount.IsPositive() && !verified.Amount.GreaterThan(record.SaleAmount.Decimal) {
 				orderSnap.RefundEvidence = verified
 				orderSnap.RefundRef = receipt
-				orderSnap.VerifiedRefund = verified.Kind == "full" && verified.Amount.Equal(record.SaleAmount.Decimal) &&
+				orderSnap.VerifiedRefund = quefacontract.ValidRefundReceipt(receipt) && verified.Kind == "full" && verified.Amount.Equal(record.SaleAmount.Decimal) &&
 					orderSnap.PaymentStatus == "refunded" && (orderSnap.RefundedAmount == nil || orderSnap.RefundedAmount.Equal(verified.Amount)) &&
+					(orderSnap.ProductCode == "" || orderSnap.ProductCode == record.ProductCode) &&
+					(orderSnap.PaymentScope == "" || orderSnap.PaymentScope == "retail") &&
+					(orderSnap.PriceAdjustmentAmount == nil || orderSnap.PriceAdjustmentAmount.IsZero()) &&
 					orderSnap.FulfillmentStatus != "succeeded" && orderSnap.FulfillmentStatus != "completed"
 			}
 		}
+	}
+	if receiptHint != "" && !orderSnap.VerifiedRefund {
+		return quefadomain.ErrInvalidOrderSnapshot
 	}
 	if err := s.applyOrderSnapshot(ctx, childOrderID, orderSnap, cfgSnap.Config); err != nil {
 		return err
@@ -1302,11 +1375,11 @@ func (s *OrderService) applyOrderSnapshot(ctx context.Context, childOrderID uint
 	}
 	now := s.now().UTC()
 	var (
-		triggerPaid     bool
-		triggerSuccess  bool
-		triggerRefunded bool
-		triggerClosed   bool
-		snapshotCopy    *quefadomain.Order
+		triggerPaid       bool
+		triggerSuccess    bool
+		triggerRefundSync bool
+		triggerClosed     bool
+		snapshotCopy      *quefadomain.Order
 	)
 
 	err := s.store.WithinTransaction(ctx, func(tx quefacontract.Transaction) error {
@@ -1408,7 +1481,7 @@ func (s *OrderService) applyOrderSnapshot(ctx context.Context, childOrderID uint
 
 		// Verify amount & currency for platform_collect before acknowledging paid.
 		amountMismatch := false
-		if record.CollectionMode == quefadomain.CollectionModePlatformCollect && isPaidOrBeyond(status) {
+		if record.CollectionMode == quefadomain.CollectionModePlatformCollect && (isPaidOrBeyond(status) || status == "refunded") {
 			if snap.Currency != "" && !strings.EqualFold(snap.Currency, record.SettlementCurrency) {
 				amountMismatch = true
 			}
@@ -1419,6 +1492,18 @@ func (s *OrderService) applyOrderSnapshot(ctx context.Context, childOrderID uint
 			if checkAmt != nil && !checkAmt.Round(2).Equal(record.SaleAmount.Decimal.Round(2)) {
 				amountMismatch = true
 			}
+		}
+		if status == "refunded" && record.CollectionMode == quefadomain.CollectionModePlatformCollect &&
+			(snap.RefundedAmount != nil && !snap.RefundedAmount.Equal(record.SaleAmount.Decimal) ||
+				snap.SaleAmount != nil && !snap.SaleAmount.Equal(record.SaleAmount.Decimal) ||
+				snap.PaymentStatus == "partially_refunded" || snap.PaymentScope != "" && snap.PaymentScope != "retail" ||
+				snap.CollectionMode != "" && snap.CollectionMode != record.CollectionMode ||
+				snap.ProductCode != "" && snap.ProductCode != record.ProductCode) {
+			record.Stage, record.ExceptionCode = quefadomain.StageManualReview, "refund_verify"
+			record.RetryAllowed = false
+			stopPolling(record)
+			record.UpdatedAt = now
+			return tx.SaveOrder(record)
 		}
 
 		if amountMismatch {
@@ -1445,7 +1530,7 @@ func (s *OrderService) applyOrderSnapshot(ctx context.Context, childOrderID uint
 				record.RefundRef = strings.TrimSpace(snap.RefundRef)
 			}
 			if record.CollectionMode == quefadomain.CollectionModePlatformCollect {
-				triggerRefunded = true
+				triggerRefundSync = true
 			}
 		case status == "partially_refunded":
 			record.Stage = quefadomain.StageManualReview
@@ -1457,6 +1542,7 @@ func (s *OrderService) applyOrderSnapshot(ctx context.Context, childOrderID uint
 			record.Stage = quefadomain.StageRefunding
 			record.RetryAllowed = false
 			stopPolling(record)
+			triggerRefundSync = true
 		case snap.RecoveryAction == "refund":
 			record.Stage = quefadomain.StageRefunding
 			record.RetryAllowed = false
@@ -1534,8 +1620,8 @@ func (s *OrderService) applyOrderSnapshot(ctx context.Context, childOrderID uint
 			return err
 		}
 	}
-	if triggerRefunded && hooks.OnPlatformOrderRefunded != nil && snapshotCopy != nil {
-		if err := hooks.OnPlatformOrderRefunded(ctx, snapshotCopy, snapshotCopy.RefundRef); err != nil {
+	if triggerRefundSync {
+		if err := s.applyLocalRefund(ctx, snapshotCopy); err != nil {
 			return err
 		}
 	}

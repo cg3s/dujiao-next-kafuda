@@ -167,6 +167,41 @@ func ApplyPlatformCollectPaid(_ context.Context, paymentSvc *paymentapp.PaymentS
 	return err
 }
 
+// ApplyPlatformRefundPending mirrors a stopped upstream refund on the parent
+// and its single child. It never issues a refund, writes a ledger or credits a wallet.
+func ApplyPlatformRefundPending(orderStore ordercontract.Store, record *quefadomain.Order) error {
+	if orderStore == nil || !quefacontract.PendingPlatformRefund(record) {
+		return nil
+	}
+	return orderStore.WithinTransaction(func(tx ordercontract.Transaction) error {
+		orders := tx.Orders()
+		parent, err := orders.GetByIDForUpdateWithChildren(record.ParentOrderID)
+		if err != nil || parent == nil || parent.PaidAt == nil || !parent.RefundedAmount.IsZero() ||
+			(parent.Status != constants.OrderStatusPaid && parent.Status != constants.OrderStatusFulfilling) ||
+			len(parent.Children) != 1 || parent.Children[0].ID != record.OrderID {
+			return err
+		}
+		child := &parent.Children[0]
+		if (child.Status != constants.OrderStatusPaid && child.Status != constants.OrderStatusFulfilling) ||
+			!child.RefundedAmount.IsZero() || child.PaidAt == nil {
+			return nil
+		}
+		// Re-read under the same locks as a self-refund before suspending fulfillment.
+		current, err := tx.Quefa().GetOrderByOrderIDForUpdate(child.ID)
+		if err != nil || !quefacontract.PendingPlatformRefund(current) || current.ParentOrderID != parent.ID ||
+			current.MerchantOrderNo != child.OrderNo || current.SettlementCurrency != parent.Currency {
+			return err
+		}
+		now := time.Now().UTC()
+		for _, id := range []uint{parent.ID, child.ID} {
+			if err := orders.UpdateStatus(id, constants.OrderStatusRefundPending, map[string]any{"updated_at": now}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 // ApplyPlatformCollectRefunded records a verified Quefa platform_collect refund (refund.succeeded),
 // refunds any mixed-payment wallet allocation back to the user's wallet, and marks the order refunded.
 func ApplyPlatformCollectRefunded(orderStore ordercontract.Store, walletSvc *walletapp.Service, record *quefadomain.Order, refundRef string) error {
@@ -180,7 +215,7 @@ func ApplyPlatformCollectRefunded(orderStore ordercontract.Store, walletSvc *wal
 		if err != nil || parent == nil {
 			return err
 		}
-		if parent.Status == constants.OrderStatusRefundPending || !parent.RefundedAmount.IsZero() || parent.Status == constants.OrderStatusRefunded {
+		if !parent.RefundedAmount.IsZero() || parent.Status == constants.OrderStatusRefunded {
 			return nil
 		}
 		if parent.PaidAt == nil {
@@ -190,8 +225,28 @@ func ApplyPlatformCollectRefunded(orderStore ordercontract.Store, walletSvc *wal
 		if err != nil || child == nil {
 			return err
 		}
-		if child.Status == constants.OrderStatusCompleted {
+		if child.Status == constants.OrderStatusCompleted || child.ParentID == nil || *child.ParentID != parent.ID || !child.RefundedAmount.IsZero() {
 			return orderapp.ErrOrderStatusInvalid
+		}
+		if parent.Status == constants.OrderStatusRefundPending || child.Status == constants.OrderStatusRefundPending {
+			// Pending can also belong to a customer-initiated refund. Only settle
+			// the external hold with a matching, freshly locked full receipt.
+			claim, err := orders.SelfRefund(parent.ID, true)
+			if err != nil {
+				return err
+			}
+			if claim != nil && claim.Status != orderdomain.RefundRejected {
+				return orderapp.ErrOrderStatusInvalid
+			}
+			current, err := tx.Quefa().GetOrderByOrderIDForUpdate(child.ID)
+			if err != nil {
+				return err
+			}
+			if !quefacontract.VerifiedPlatformRefund(current) || current.RefundRef != refundRef ||
+				current.ParentOrderID != parent.ID || current.MerchantOrderNo != child.OrderNo || current.SettlementCurrency != parent.Currency ||
+				parent.Status != constants.OrderStatusRefundPending || child.Status != constants.OrderStatusRefundPending {
+				return orderapp.ErrOrderStatusInvalid
+			}
 		}
 
 		buyerID := parent.PurchaseUserID()
@@ -222,6 +277,9 @@ func ApplyPlatformCollectRefunded(orderStore ordercontract.Store, walletSvc *wal
 
 		// Refund mixed-payment wallet allocation back to member wallet if present.
 		walletRefund := parent.WalletPaidAmount.Decimal.Round(2)
+		if walletRefund.IsPositive() && (buyerID == 0 || walletSvc == nil) {
+			return orderapp.ErrOrderStatusInvalid
+		}
 		if walletRefund.GreaterThan(decimal.Zero) && buyerID > 0 && walletSvc != nil {
 			orderID := parent.ID
 			if _, _, err := walletSvc.CreditInTransaction(tx.Wallets(), walletcontract.CreditInput{
@@ -266,7 +324,7 @@ func ApplyPlatformCollectRefunded(orderStore ordercontract.Store, walletSvc *wal
 			return err
 		}
 		if buyerID > 0 {
-			_ = orders.ApplyOrderRefund(buyerID, refundedTotal.Decimal)
+			return orders.ApplyOrderRefund(buyerID, refundedTotal.Decimal)
 		}
 		return nil
 	})

@@ -99,6 +99,7 @@ type Store interface {
 	GetOrderByUpstreamID(ctx context.Context, upstreamOrderID string) (*quefadomain.Order, error)
 	GetOrderByMerchantNo(ctx context.Context, merchantOrderNo string) (*quefadomain.Order, error)
 	ListDuePollOrderIDs(ctx context.Context, now time.Time, limit int) ([]uint, error)
+	ListUnappliedPlatformRefunds(ctx context.Context, limit int) ([]uint, error)
 	ListPendingCompletionEmails(ctx context.Context, now time.Time, limit int) ([]uint, error)
 	ClaimCompletionEmail(ctx context.Context, orderID uint, now, retryAt time.Time) (bool, error)
 	ClearCompletionEmail(ctx context.Context, orderID uint) error

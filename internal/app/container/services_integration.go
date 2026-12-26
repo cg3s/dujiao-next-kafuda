@@ -294,6 +294,9 @@ func (c *Container) wireQuefaLifecycle() {
 			}
 			return nil
 		},
+		OnPlatformRefundPending: func(_ context.Context, record *quefadomain.Order) error {
+			return quefaworkflow.ApplyPlatformRefundPending(c.OrderStore, record)
+		},
 		OnPlatformOrderRefunded: func(_ context.Context, record *quefadomain.Order, refundRef string) error {
 			if err := quefaworkflow.ApplyPlatformCollectRefunded(c.OrderStore, c.WalletService, record, refundRef); err != nil {
 				return err

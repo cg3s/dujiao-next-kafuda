@@ -15,6 +15,7 @@ import (
 
 	"github.com/dujiao-next/internal/constants"
 	fulfillmentdomain "github.com/dujiao-next/internal/modules/fulfillment/domain"
+	userdomain "github.com/dujiao-next/internal/modules/identity/user/domain"
 	orderapp "github.com/dujiao-next/internal/modules/order/application"
 	ordercontract "github.com/dujiao-next/internal/modules/order/contract"
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
@@ -34,6 +35,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
 	"github.com/shopspring/decimal"
+	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 )
 
@@ -45,10 +47,13 @@ func openIntegrationDB(t *testing.T) *gorm.DB {
 	}
 	sqlDB, _ := db.DB()
 	sqlDB.SetMaxOpenConns(1)
+	t.Cleanup(func() { sqlDB.Close() })
 	if err := db.AutoMigrate(
 		&orderdomain.Order{},
 		&orderdomain.OrderItem{},
 		&orderdomain.OrderRefundRecord{},
+		&orderdomain.SelfRefund{},
+		&userdomain.User{},
 		&fulfillmentdomain.Fulfillment{},
 		&walletdomain.Account{},
 		&walletdomain.Transaction{},
@@ -62,37 +67,9 @@ func openIntegrationDB(t *testing.T) *gorm.DB {
 	return db
 }
 
-func TestWebhookHTTPVerificationDedupAndMixedPaymentRefundWorkflow(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	db := openIntegrationDB(t)
-	now := time.Now().UTC().Truncate(time.Second)
-
-	orderStore := ordergormstore.New(db, "guest-test-secret")
-	walletStore := walletgormstore.New(db)
-	walletSvc := walletapp.NewService(walletapp.Options{
-		Repository:   walletStore,
-		Transactions: walletStore,
-	})
-	qStore := quefagormstore.New(db)
-
-	cfgSvc := quefaapp.NewConfigService(context.Background(), quefaapp.ConfigServiceOptions{
-		Store:        qStore,
-		Profile:      quefadomain.DefaultProfile,
-		AppSecretKey: "test-secret-key-for-quefa-e2e!!!",
-		Fallback: quefaapp.RuntimeConfig{
-			APIBaseURL:            "https://tibo.ink",
-			PartnerID:             "partner_e2e",
-			KeyID:                 "key_e2e",
-			ClientSecret:          "csec_e2e",
-			WebhookSecret:         "whsec_e2e",
-			CollectionMode:        quefadomain.CollectionModePlatformCollect,
-			SalesEnabled:          true,
-			AllowedPayDomains:     []string{"pay.mybrand.com"},
-			WebhookMaxSkewSeconds: 300,
-		},
-	})
-	ordSvc := quefaapp.NewOrderService(qStore, cfgSvc)
-
+func seedPaidQuefaOrder(t *testing.T, db *gorm.DB, orderStore ordercontract.Store, qStore *quefagormstore.Store, now time.Time) (*orderdomain.Order, *orderdomain.Order) {
+	t.Helper()
+	require.NoError(t, db.Create(&userdomain.User{ID: 77, Email: "buyer@example.com", TotalSpent: money.FromDecimal(decimal.NewFromInt(200))}).Error)
 	// Seed paid parent + child order (mixed payment: 30 wallet + 110 online = 140 total, cost floor 110).
 	paidAt := now
 	parent := &orderdomain.Order{
@@ -151,6 +128,40 @@ func TestWebhookHTTPVerificationDedupAndMixedPaymentRefundWorkflow(t *testing.T)
 	}); err != nil {
 		t.Fatalf("create quefa checkout: %v", err)
 	}
+	return parent, child
+}
+
+func TestWebhookHTTPVerificationDedupAndMixedPaymentRefundWorkflow(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	db := openIntegrationDB(t)
+	now := time.Now().UTC().Truncate(time.Second)
+
+	orderStore := ordergormstore.New(db, "guest-test-secret")
+	walletStore := walletgormstore.New(db)
+	walletSvc := walletapp.NewService(walletapp.Options{
+		Repository:   walletStore,
+		Transactions: walletStore,
+	})
+	qStore := quefagormstore.New(db)
+
+	cfgSvc := quefaapp.NewConfigService(context.Background(), quefaapp.ConfigServiceOptions{
+		Store:        qStore,
+		Profile:      quefadomain.DefaultProfile,
+		AppSecretKey: "test-secret-key-for-quefa-e2e!!!",
+		Fallback: quefaapp.RuntimeConfig{
+			APIBaseURL:            "https://tibo.ink",
+			PartnerID:             "partner_e2e",
+			KeyID:                 "key_e2e",
+			ClientSecret:          "csec_e2e",
+			WebhookSecret:         "whsec_e2e",
+			CollectionMode:        quefadomain.CollectionModePlatformCollect,
+			SalesEnabled:          true,
+			AllowedPayDomains:     []string{"pay.mybrand.com"},
+			WebhookMaxSkewSeconds: 300,
+		},
+	})
+	ordSvc := quefaapp.NewOrderService(qStore, cfgSvc)
+	parent, child := seedPaidQuefaOrder(t, db, orderStore, qStore, now)
 
 	// 1. Test Webhook HTTP handler (reject bad signature, accept valid signature, dedup second delivery).
 	r := gin.New()
@@ -223,6 +234,105 @@ func TestWebhookHTTPVerificationDedupAndMixedPaymentRefundWorkflow(t *testing.T)
 	if err != nil || acct == nil || acct.Balance.Decimal.StringFixed(2) != "30.00" {
 		t.Fatalf("expected 30.00 wallet portion credited back once, got acct=%+v err=%v", acct, err)
 	}
+}
+
+func TestStoppedPlatformRefundWaitsForReceiptAndSettlesOnce(t *testing.T) {
+	db := openIntegrationDB(t)
+	orders := ordergormstore.New(db, "guest-test-secret")
+	wallets := walletgormstore.New(db)
+	walletSvc := walletapp.NewService(walletapp.Options{Repository: wallets, Transactions: wallets})
+	qStore := quefagormstore.New(db)
+	svc := quefaapp.NewOrderService(qStore, nil) // Local repair must work without a gateway.
+	svc.SetHooks(quefaapp.LifecycleHooks{
+		OnPlatformRefundPending: func(_ context.Context, row *quefadomain.Order) error {
+			return quefaworkflow.ApplyPlatformRefundPending(orders, row)
+		},
+		OnPlatformOrderRefunded: func(_ context.Context, row *quefadomain.Order, receipt string) error {
+			return quefaworkflow.ApplyPlatformCollectRefunded(orders, walletSvc, row, receipt)
+		},
+	})
+	now := time.Now().UTC()
+	parent, child := seedPaidQuefaOrder(t, db, orders, qStore, now)
+	rec, err := qStore.GetOrderByOrderID(t.Context(), child.ID)
+	require.NoError(t, err)
+	require.NotNil(t, rec)
+	upstreamID := "QF_REFUND_TEST"
+	rec.CreateDispatched, rec.UpstreamOrderID, rec.SaleAmount = true, &upstreamID, parent.OnlinePaidAmount
+	rec.Stage, rec.UpstreamStatus, rec.PollStopped = quefadomain.StageRefunding, "refunded", true
+
+	checkBacklog := func(want ...uint) {
+		t.Helper()
+		ids, err := qStore.ListUnappliedPlatformRefunds(t.Context(), 10)
+		require.NoError(t, err)
+		require.ElementsMatch(t, want, ids)
+		due, err := qStore.ListDuePollOrderIDs(t.Context(), now.Add(24*time.Hour), 10)
+		require.NoError(t, err)
+		require.Empty(t, due, "local reconciliation must not restart upstream polling")
+	}
+	checkState := func(status, refunded, spent string, walletTxs int64) {
+		t.Helper()
+		for _, id := range []uint{parent.ID, child.ID} {
+			row, err := orders.GetByID(id)
+			require.NoError(t, err)
+			require.NotNil(t, row)
+			require.Equal(t, status, row.Status)
+			require.Equal(t, refunded, row.RefundedAmount.StringFixed(2))
+		}
+		var user userdomain.User
+		require.NoError(t, db.First(&user, parent.UserID).Error)
+		require.Equal(t, spent, user.TotalSpent.StringFixed(2))
+		var count int64
+		require.NoError(t, db.Model(&walletdomain.Transaction{}).Count(&count).Error)
+		require.Equal(t, walletTxs, count)
+	}
+
+	// An active self-refund owns its own settlement and cannot be picked up here.
+	rec.RefundHold = true
+	require.NoError(t, qStore.SaveOrder(rec))
+	checkBacklog()
+	require.NoError(t, svc.ReconcileLocalRefund(t.Context(), child.ID))
+	checkState(constants.OrderStatusPaid, "0.00", "200.00", 0)
+	rec.RefundHold = false
+	adjustment := money.FromDecimal(decimal.NewFromInt(10))
+	rec.PriceAdjustmentAmount = &adjustment
+	require.NoError(t, qStore.SaveOrder(rec))
+	checkBacklog()
+	require.NoError(t, svc.ReconcileLocalRefund(t.Context(), child.ID))
+	checkState(constants.OrderStatusPaid, "0.00", "200.00", 0)
+	rec.PriceAdjustmentAmount = nil
+	require.NoError(t, qStore.SaveOrder(rec))
+	checkBacklog(child.ID)
+	for range 2 {
+		require.NoError(t, svc.ReconcileLocalRefund(t.Context(), child.ID))
+		checkState(constants.OrderStatusRefundPending, "0.00", "200.00", 0)
+		checkBacklog()
+	}
+	records, err := orders.ListRefundRecordsByOrderIDs([]uint{parent.ID, child.ID})
+	require.NoError(t, err)
+	require.Empty(t, records)
+
+	// Simulate a verified receipt committed before the local refund hook ran.
+	rec.Stage, rec.RefundRef = quefadomain.StageRefunded, "rf_full"
+	rec.UpstreamRefundType, rec.UpstreamRefundAmount = "full", &rec.SaleAmount
+	require.NoError(t, qStore.SaveOrder(rec))
+	checkBacklog(child.ID)
+	for range 2 {
+		require.NoError(t, svc.ReconcileLocalRefund(t.Context(), child.ID))
+		checkState(constants.OrderStatusRefunded, "140.00", "60.00", 1)
+		checkBacklog()
+	}
+	records, err = orders.ListRefundRecordsByOrderIDs([]uint{parent.ID, child.ID})
+	require.NoError(t, err)
+	require.Len(t, records, 2)
+	amounts := make(map[string]string)
+	for _, row := range records {
+		amounts[row.Type] = row.Amount.StringFixed(2)
+	}
+	require.Equal(t, map[string]string{constants.OrderRefundTypeManual: "110.00", constants.OrderRefundTypeWallet: "30.00"}, amounts)
+	acct, err := wallets.GetAccountByUserID(parent.UserID)
+	require.NoError(t, err)
+	require.NotNil(t, acct)
+	require.Equal(t, "30.00", acct.Balance.StringFixed(2))
 }
 
 func TestAtomicCompletionProducesSingleDelivery(t *testing.T) {

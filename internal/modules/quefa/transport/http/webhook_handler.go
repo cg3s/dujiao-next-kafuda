@@ -61,7 +61,8 @@ func (h *WebhookHandler) Handle(c *gin.Context) {
 
 	var rawPayload struct {
 		quefacontract.WebhookEnvelope
-		Data struct {
+		RefundID string `json:"refund_id"`
+		Data     struct {
 			Event           string `json:"event"`
 			OrderID         string `json:"order_id"`
 			MerchantOrderNo string `json:"merchant_order_no"`
@@ -97,11 +98,18 @@ func (h *WebhookHandler) Handle(c *gin.Context) {
 	if strings.TrimSpace(env.RedemptionID) == "" {
 		env.RedemptionID = strings.TrimSpace(rawPayload.Data.FulfillmentID)
 	}
-	if strings.TrimSpace(env.RefundRef) == "" {
-		env.RefundRef = strings.TrimSpace(rawPayload.Data.RefundRef)
-	}
-	if strings.TrimSpace(env.RefundRef) == "" {
-		env.RefundRef = strings.TrimSpace(rawPayload.Data.RefundID)
+	// The signed receipt is only a lookup hint. Don't enqueue an ambiguous hint.
+	env.RefundRef = strings.TrimSpace(env.RefundRef)
+	for _, ref := range []string{rawPayload.RefundID, rawPayload.Data.RefundRef, rawPayload.Data.RefundID} {
+		ref = strings.TrimSpace(ref)
+		if ref == "" {
+			continue
+		}
+		if env.RefundRef != "" && env.RefundRef != ref {
+			c.JSON(http.StatusBadRequest, gin.H{"ok": false, "error": "invalid_event_payload"})
+			return
+		}
+		env.RefundRef = ref
 	}
 	if strings.TrimSpace(env.EventID) == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"ok": false, "error": "invalid_event_payload"})
