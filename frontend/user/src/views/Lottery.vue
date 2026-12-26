@@ -6,7 +6,7 @@ import { lotteryGrid, lotteryPromotion } from '@/utils/lotteryPromotion'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
-import { useMediaQuery } from '@vueuse/core'
+import { createReusableTemplate, useMediaQuery } from '@vueuse/core'
 import {
   Check,
   ChevronDown,
@@ -72,9 +72,15 @@ const todayDraws = ref(0)
 const totalDraws = ref(0)
 const myRecords = ref<LotteryRecordItem[]>([])
 const myGrants = ref<LotteryGrantItem[]>([])
-const activeHistoryTab = ref<'winners' | 'records' | 'grants'>('winners')
+const activeHistoryTab = ref<'winners' | 'records' | 'grants'>(mobileSpotlight.value ? 'winners' : 'records')
 const rulesExpanded = ref(false)
-const winnersSection = ref<HTMLElement | null>(null)
+const winnersDialog = ref<HTMLDialogElement | null>(null)
+const [DefineWinners, WinnersList] = createReusableTemplate()
+
+watch(mobileSpotlight, mobile => {
+  if (!mobile && activeHistoryTab.value === 'winners') activeHistoryTab.value = 'records'
+  if (mobile && !userAuthStore.isAuthenticated) activeHistoryTab.value = 'winners'
+})
 
 const sideWinnerMode = ref<'all' | 'highlight'>('all')
 const sideHighlightWinners = ref<LotteryWinnerTickerItem[]>([])
@@ -274,11 +280,6 @@ const selectWinnerFilter = (filter: WinnerFilterKey) => {
   void loadPublicWinners(true)
 }
 
-const scrollToWinnersWall = () => {
-  activeHistoryTab.value = 'winners'
-  winnersSection.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-}
-
 const refreshPublicWinnersAfterDraw = async () => {
   if (!campaign.value) return
   try {
@@ -338,9 +339,7 @@ const loadCampaign = async () => {
     totalDraws.value = 0
     myRecords.value = []
     myGrants.value = []
-    if (activeHistoryTab.value !== 'winners') {
-      activeHistoryTab.value = 'winners'
-    }
+    activeHistoryTab.value = mobileSpotlight.value ? 'winners' : 'records'
     seedWinnersFromCampaign(data)
   } catch (err: any) {
     errorBanner.value = err?.message || ''
@@ -898,54 +897,18 @@ onBeforeUnmount(() => {
               <button
                 type="button"
                 class="font-medium text-foreground transition-colors hover:text-primary"
-                @click="scrollToWinnersWall"
+                aria-haspopup="dialog"
+                @click="winnersDialog?.showModal()"
               >
-                {{ t('lottery.winnersViewAll') }} ↓
+                {{ t('lottery.winnersViewAll') }}
               </button>
             </div>
           </div>
         </component>
       </div>
 
-      <!-- Bottom Unified Records Section (Public Winners Wall + Personal History) -->
-      <section
-        ref="winnersSection"
-        :class="mobileSpotlight ? 'sp-lucky-history space-y-3' : 'rounded-3xl border border-border bg-card p-5 sm:p-6 space-y-5'"
-      >
-        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3.5">
-          <div class="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              class="rounded-full px-4 py-1.5 text-xs font-semibold transition-colors"
-              :class="activeHistoryTab === 'winners' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
-              @click="activeHistoryTab = 'winners'"
-            >
-              {{ t('lottery.winnersTabAll') }} ({{ winnerSummary.total_count }})
-            </button>
-            <button
-              v-if="userAuthStore.isAuthenticated"
-              type="button"
-              class="rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors"
-              :class="activeHistoryTab === 'records' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
-              @click="activeHistoryTab = 'records'"
-            >
-              {{ t('lottery.tabRecords') }} ({{ myRecords.length }})
-            </button>
-            <button
-              v-if="userAuthStore.isAuthenticated"
-              type="button"
-              class="rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors"
-              :class="activeHistoryTab === 'grants' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
-              @click="activeHistoryTab = 'grants'"
-            >
-              {{ t('lottery.tabGrants') }} ({{ myGrants.length }})
-            </button>
-          </div>
-          <TicketServiceAction v-if="userAuthStore.isAuthenticated" business="lottery" />
-        </div>
-
-        <!-- All Public Winners Ledger (Browsable & Filterable) -->
-        <div v-if="activeHistoryTab === 'winners'" class="space-y-4">
+      <DefineWinners>
+        <div class="space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="flex flex-wrap items-center gap-1.5 text-xs">
               <button
@@ -1051,6 +1014,61 @@ onBeforeUnmount(() => {
             </span>
           </div>
         </div>
+      </DefineWinners>
+
+      <dialog
+        v-if="!mobileSpotlight"
+        ref="winnersDialog"
+        :aria-label="t('lottery.winnersTabAll')"
+        class="m-auto max-h-[85dvh] w-[calc(100%-2rem)] max-w-3xl overflow-y-auto overscroll-contain rounded-3xl border border-border bg-card px-5 pb-5 text-foreground shadow-xl backdrop:bg-black/50"
+      >
+        <div class="sticky top-0 z-10 flex items-center justify-between bg-card py-2">
+          <h2 class="text-sm font-bold">{{ t('lottery.winnersTabAll') }}</h2>
+          <button type="button" class="grid size-11 place-items-center" :aria-label="t('common.close')" @click="winnersDialog?.close()">
+            <X class="size-5" />
+          </button>
+        </div>
+        <WinnersList />
+      </dialog>
+
+      <section
+        v-if="mobileSpotlight || userAuthStore.isAuthenticated"
+        :class="mobileSpotlight ? 'sp-lucky-history space-y-3' : 'rounded-3xl border border-border bg-card p-5 sm:p-6 space-y-5'"
+      >
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3.5">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button
+              v-if="mobileSpotlight"
+              type="button"
+              class="rounded-full px-4 py-1.5 text-xs font-semibold transition-colors"
+              :class="activeHistoryTab === 'winners' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
+              @click="activeHistoryTab = 'winners'"
+            >
+              {{ t('lottery.winnersTabAll') }} ({{ winnerSummary.total_count }})
+            </button>
+            <button
+              v-if="userAuthStore.isAuthenticated"
+              type="button"
+              class="rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors"
+              :class="activeHistoryTab === 'records' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
+              @click="activeHistoryTab = 'records'"
+            >
+              {{ t('lottery.tabRecords') }} ({{ myRecords.length }})
+            </button>
+            <button
+              v-if="userAuthStore.isAuthenticated"
+              type="button"
+              class="rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors"
+              :class="activeHistoryTab === 'grants' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
+              @click="activeHistoryTab = 'grants'"
+            >
+              {{ t('lottery.tabGrants') }} ({{ myGrants.length }})
+            </button>
+          </div>
+          <TicketServiceAction v-if="userAuthStore.isAuthenticated" business="lottery" />
+        </div>
+
+        <WinnersList v-if="mobileSpotlight && activeHistoryTab === 'winners'" />
 
         <!-- My Records -->
         <div v-else-if="activeHistoryTab === 'records'" class="space-y-2.5">
