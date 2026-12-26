@@ -39,6 +39,8 @@ import { useUserAuthStore } from '../stores/userAuth'
 import { useLotteryEntry } from '../composables/useLotteryEntry'
 import { getActiveTemplate } from '../templates/registry'
 import giftArt from '../templates/spotlight/assets/lottery-gift.svg'
+import mintGiftArt from '../templates/spotlight/assets/lottery-gift-mint.svg'
+import thanksArt from '../templates/spotlight/assets/lottery-thanks.svg'
 import coinArt from '../templates/spotlight/assets/lottery-coin.svg'
 import couponArt from '../templates/spotlight/assets/lottery-coupon.svg'
 
@@ -48,9 +50,15 @@ const appStore = useAppStore()
 const userAuthStore = useUserAuthStore()
 const lotteryEntry = useLotteryEntry()
 const narrow = useMediaQuery('(max-width: 1023px)')
-const mobileSpotlight = computed(() => narrow.value && getActiveTemplate() === 'spotlight')
+const spotlight = computed(() => getActiveTemplate() === 'spotlight')
+const mobileSpotlight = computed(() => narrow.value && spotlight.value)
 const rulesDialog = ref<HTMLDialogElement | null>(null)
-const prizeArt = { wallet_balance: coinArt, coupon: couponArt, cdk: giftArt, thanks: giftArt }
+const prizeArt = computed(() => ({
+  wallet_balance: coinArt,
+  coupon: couponArt,
+  cdk: spotlight.value ? mintGiftArt : giftArt,
+  thanks: spotlight.value ? thanksArt : giftArt,
+}))
 
 function goBack() {
   if (window.history.state?.back) router.back()
@@ -99,7 +107,10 @@ const localized = (map?: Record<string, string> | null) => {
 const poster = computed(() => {
   if (!campaign.value || isMemberView() || appStore.isResellerTenant || typeof window === 'undefined') return
   const data = lotteryPromotion(campaign.value, window.location.origin, String(appStore.config?.brand?.site_name || ''), localized, t)
+  const isSpotlight = spotlight.value
+  const art = prizeArt.value
   return {
+    largePreview: isSpotlight,
     label: t('lottery.poster'),
     hint: t('lottery.posterHint'),
     filename: 'lottery-' + campaign.value.id + '.png',
@@ -107,7 +118,7 @@ const poster = computed(() => {
     url: data.url,
     generate: async () => {
       const { lotteryPoster } = await import('@/utils/lotteryPoster')
-      return lotteryPoster(data, prizeArt)
+      return lotteryPoster(data, art, isSpotlight)
     },
   }
 })
@@ -565,7 +576,7 @@ onBeforeUnmount(() => {
               <template v-else>{{ t('lottery.ticket.empty') }}</template>
             </p>
           </div>
-          <img :src="giftArt" alt="" class="w-20 shrink-0" />
+          <img :src="prizeArt.cdk" alt="" class="w-20 shrink-0" />
         </div>
       </section>
       <section v-else class="relative overflow-hidden rounded-3xl border border-border bg-card p-6 sm:p-8 shadow-sm">

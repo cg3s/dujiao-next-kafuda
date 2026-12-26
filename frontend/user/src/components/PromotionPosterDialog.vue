@@ -15,6 +15,7 @@ const props = defineProps<{
   title: string
   filename: string
   hint: string
+  largePreview?: boolean
   generate: () => Promise<string>
 }>()
 const { t } = useI18n()
@@ -69,7 +70,8 @@ async function copy() {
           </DialogClose>
         </div>
         <img v-if="image" :src="image" :alt="t('plazaShare.alt', { name: title })"
-          class="mx-auto max-h-[49dvh] max-w-full rounded-2xl object-contain [-webkit-touch-callout:default]" />
+          class="mx-auto max-w-full rounded-2xl object-contain [-webkit-touch-callout:default]"
+          :class="largePreview ? 'max-h-[clamp(280px,calc(92dvh-216px),60dvh)]' : 'max-h-[49dvh]'" />
         <div v-else-if="failed" role="alert" class="rounded-2xl bg-secondary p-4 text-center text-sm">
           <p>{{ t('plazaShare.failed') }}</p>
           <button type="button" class="min-h-11 font-medium underline" @click="retry++">{{ t('errorBoundary.retry') }}</button>
