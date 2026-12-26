@@ -67,6 +67,14 @@ test('checkout invoice details and order invoice downloads', { timeout: 90_000 }
   const { default: i18n } = await vite.ssrLoadModule('/src/i18n/index.ts')
 
   const { useOrderRechargePanel } = await vite.ssrLoadModule('/src/composables/useOrderRechargePanel.ts')
+  await t.test('checkout shows the billing instructions without an order link', async () => {
+    const { default: BillingEntry } = await vite.ssrLoadModule('/src/components/ChatGPTBillingEntry.vue')
+    const html = await renderToString(createSSRApp(BillingEntry, { mode: 'checkout' }).use(i18n))
+    assert.match(html, /如何下载官方账单报销凭证/)
+    assert.match(html, /设置 → 账单 → 查看全部/)
+    assert.doesNotMatch(html, /<details|settings\/billing/)
+  })
+
   const rechargeOrder = (fulfillment_type: string) => ref({
     order_no: 'ORDER-1', status: 'paid', children: [{ items: [{ fulfillment_type }] }],
   })
@@ -115,8 +123,10 @@ test('checkout invoice details and order invoice downloads', { timeout: 90_000 }
       const html = await render(success, true)
       assert.match(html, /success-banner/)
       if (direct) assert.match(html, /自动续费未取消/)
-      assert.match(html, /报销凭证/)
-      assert.match(html, /找不到账单？/)
+      assert.match(html, /如何下载官方账单报销凭证/)
+      assert.match(html, /设置 → 账单 → 查看全部/)
+      assert.match(html, /查看官方账单/)
+      assert.doesNotMatch(html, /找不到账单？/)
       assert.doesNotMatch(html, /发票/)
       assert.match(html, /href="https:\/\/chatgpt\.com\/settings\/billing"[^>]*target="_blank"[^>]*rel="noopener noreferrer"/)
       assert.doesNotMatch(await render(success, false), /settings\/billing/)

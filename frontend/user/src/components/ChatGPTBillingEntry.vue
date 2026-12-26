@@ -9,19 +9,11 @@
       </div>
       <div>
         <h3 class="text-sm font-semibold">
-          {{ t(mode === 'checkout' ? 'chatgptBilling.checkoutTitle' : 'chatgptBilling.title') }}
+          {{ t('chatgptBilling.title') }}
         </h3>
         <p class="mt-1 text-sm leading-relaxed text-muted-foreground">
-          {{ t(mode === 'checkout' ? 'chatgptBilling.checkoutDescription' : 'chatgptBilling.description') }}
+          {{ t('chatgptBilling.description') }}
         </p>
-        <details v-if="mode === 'order'" class="mt-1 text-sm">
-          <summary class="w-fit cursor-pointer py-1 text-emerald-700 hover:underline dark:text-emerald-400">
-            {{ t('chatgptBilling.help') }}
-          </summary>
-          <p class="leading-relaxed text-muted-foreground">
-            {{ t('chatgptBilling.hint') }}
-          </p>
-        </details>
       </div>
       <Button v-if="mode === 'order'" as-child variant="outline" class="col-span-2 h-11 rounded-full @lg:col-span-1">
         <a href="https://chatgpt.com/settings/billing" target="_blank" rel="noopener noreferrer">
