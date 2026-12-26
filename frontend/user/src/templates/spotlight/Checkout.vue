@@ -315,7 +315,6 @@
             <span>{{ submitting ? t('checkout.submitting') : groupConfirmed ? t('groupBuy.pay', { amount: expectedOnlinePayDisplay }) : t('checkout.submitButton') }}</span>
             <ArrowRight v-if="!submitting" class="h-4 w-4" />
           </button>
-          <p class="text-[11px] leading-relaxed text-muted-foreground">{{ t('checkout.submitHint') }}</p>
         </aside>
       </div>
     </div>
