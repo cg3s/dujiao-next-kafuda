@@ -1,5 +1,5 @@
 <template>
-  <div class="mx-auto w-full max-w-[860px] px-6 pb-10 pt-2">
+  <div class="mx-auto w-full pb-10 pt-2" :class="post?.type === 'notice' ? 'max-w-[860px] px-6' : 'max-w-[1180px] px-4 sm:px-6'">
     <!-- Loading -->
     <div v-if="loading" class="grid gap-4 pt-6">
       <div class="h-6 w-2/5 rounded-md border bg-card"></div>
@@ -9,12 +9,12 @@
 
     <!-- Post -->
     <article v-else-if="post">
-      <nav class="flex flex-wrap items-center gap-1.5 py-[18px] text-sm font-semibold text-muted-foreground">
+      <nav class="flex items-center gap-1.5 whitespace-nowrap py-[18px] text-sm font-semibold text-muted-foreground">
         <RouterLink to="/" class="hover:text-primary">{{ t('nav.home') }}</RouterLink>
         <ChevronRight class="h-4 w-4 flex-none" />
         <RouterLink :to="backLink" class="hover:text-primary">{{ backText }}</RouterLink>
         <ChevronRight class="h-4 w-4 flex-none" />
-        <span class="max-w-[240px] truncate text-foreground">{{ getLocalizedText(post.title) }}</span>
+        <span class="min-w-0 truncate text-foreground">{{ getLocalizedText(post.title) }}</span>
       </nav>
 
       <Card class="p-[30px]">

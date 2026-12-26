@@ -1,13 +1,13 @@
 <template>
   <div class="min-h-screen bg-background pb-16 pt-24 text-foreground">
-    <div class="container mx-auto max-w-3xl px-4">
+    <div :class="contentContainer">
       <div v-if="loading" class="space-y-5">
         <div class="theme-skeleton h-5 w-1/3 rounded"></div>
         <div class="theme-skeleton h-96 rounded-[22px]"></div>
       </div>
 
       <article v-else-if="post">
-        <nav class="mb-4 flex items-center gap-2 text-sm text-muted-foreground">
+        <nav class="mb-4 flex items-center gap-2 whitespace-nowrap text-sm text-muted-foreground">
           <router-link to="/" class="transition-colors hover:text-foreground">{{ t('nav.home') }}</router-link>
           <span aria-hidden="true">/</span>
           <router-link :to="backLink" class="transition-colors hover:text-foreground">{{ post.type === 'blog' ? t('nav.blog') : t('nav.notice') }}</router-link>
@@ -78,18 +78,29 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { AlertCircle, ChevronLeft, ChevronRight } from 'lucide-vue-next'
 import { getImageUrl } from '../utils/image'
 import { processHtmlForDisplay } from '../utils/content'
 import { Button } from '@/components/ui/button'
 import { useBlogDetail } from '../composables/useBlogDetail'
+import { getActiveTemplate } from '../templates/registry'
 
 const { t } = useI18n()
 
 const {
   loading, post, relatedProducts, getLocalizedText, formatDate, formatPrice, backLink, backText,
 } = useBlogDetail()
+
+const contentContainer = computed(() => {
+  if (post.value?.type === 'notice') return 'container mx-auto max-w-3xl px-4'
+  switch (getActiveTemplate()) {
+    case 'spotlight': return 'sp-stage-container'
+    case 'aurora': return 'au-container'
+    default: return 'container mx-auto px-4'
+  }
+})
 </script>
 
 <style scoped>

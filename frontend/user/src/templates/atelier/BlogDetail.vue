@@ -1,13 +1,13 @@
 <template>
   <div class="min-h-screen pb-16 pt-[88px] text-foreground">
-    <div class="mx-auto w-full max-w-3xl px-4 sm:px-6">
+    <div class="mx-auto w-full px-4 sm:px-6" :class="post?.type === 'notice' ? 'max-w-3xl' : 'max-w-[1240px]'">
       <div v-if="loading" class="space-y-5">
         <div class="theme-skeleton h-5 w-1/3 rounded"></div>
         <div class="theme-skeleton h-96 rounded-[16px]"></div>
       </div>
 
       <article v-else-if="post">
-        <nav class="mb-5 flex items-center gap-2 text-[13px] text-muted-foreground">
+        <nav class="mb-5 flex items-center gap-2 whitespace-nowrap text-[13px] text-muted-foreground">
           <RouterLink to="/" class="transition-colors hover:text-foreground">{{ t('nav.home') }}</RouterLink>
           <span aria-hidden="true">/</span>
           <RouterLink :to="backLink" class="transition-colors hover:text-foreground">
