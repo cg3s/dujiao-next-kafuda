@@ -517,7 +517,7 @@
       "safety": "Cover private details in screenshots. Never send passwords, verification codes, ChatGPT sessions, tokens, keys or full card numbers."
     },
     "noCategory": "Choose another item or the entire order to see available topics.",
-    "title": "Support center",
+    "title": "My Tickets",
     "subtitle": "Track your tickets, reply to support or report an issue.",
     "create": "After-sales help",
     "orderInquiry": "Order inquiry",
