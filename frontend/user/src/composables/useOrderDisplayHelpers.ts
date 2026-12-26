@@ -121,6 +121,9 @@ export function useOrderDisplayHelpers(order: Ref<any>) {
 
   const refundReasonText = (remark?: string) => {
     const value = String(remark || '').trim()
+    if (/^quefa refund confirmed\b/i.test(value)) {
+      return /\(wallet portion\)$/i.test(value) ? t('selfRefund.wallet') : t('selfRefund.original')
+    }
     return value || t('orderDetail.refundRecordReasonEmpty')
   }
 

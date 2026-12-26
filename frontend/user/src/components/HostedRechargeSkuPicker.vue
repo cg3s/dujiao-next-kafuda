@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowRight, Check, ChevronRight, Compass, Sparkles, X, Zap } from 'lucide-vue-next'
 import { Badge } from '@/components/ui/badge'
+import SmsCountryFlag from './sms/SmsCountryFlag.vue'
 import { formatDirectCreditPlanLabel, isDirectCreditPlanOption, type DirectSkuSpecOption, type HostedSkuChoice } from '@/utils/directPurchase'
 import {
   buildHostedPlanComparisonModel,
@@ -27,6 +28,7 @@ const props = defineProps<{
   regions: HostedSkuChoice[]
   channels: HostedSkuChoice[]
   compactSingleOption?: boolean
+  compactStorefront?: boolean
   tabbedGroups?: boolean
   groupTabStyle?: PlanGroupTabStyle | string | null
   hideGroupTabs?: boolean
@@ -59,6 +61,8 @@ const selfCheckSettings = computed(() => {
 })
 
 const canShowSelfCheck = computed(() => selfCheckSettings.value.enabled && props.plans.length > 0)
+const selfCheckByRegion = computed(() => props.compactStorefront && canShowSelfCheck.value
+  && selfCheckSettings.value.entryPosition === 'bottom_actions' && props.regions.length > 1)
 
 function maybeAutoOpenSelfCheck() {
   if (typeof window === 'undefined' || isMemberView()) return
@@ -147,18 +151,31 @@ const comparisonModel = computed(() =>
 const activeTierChips = computed(() => {
   const tier = comparisonModel.value.activeTier
   if (!tier) return []
-  return CHATGPT_TIER_CHIP_KEYS[tier.tierKey] ?? []
+  const chips = CHATGPT_TIER_CHIP_KEYS[tier.tierKey] ?? []
+  if (!props.compactStorefront) return chips
+  return tier.tierKey === 'plus' ? chips.filter(key => !['dotsAssistant', 'noAds'].includes(key)) : chips.slice(0, 3)
 })
 </script>
 
 <template>
-  <div class="flex flex-col gap-4">
-    <div class="space-y-3">
+  <div class="flex flex-col" :class="compactStorefront ? 'gap-2.5 lg:gap-4' : 'gap-4'">
+    <div :class="compactStorefront ? 'flex flex-col gap-2 lg:gap-2.5' : 'space-y-3'">
       <!-- Header Row: Plan Title + Optional Inline Pill (Scheme 4 fallback) + Self-Check Entry -->
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <h2 class="text-sm font-semibold">{{ t('hostedRecharge.planTitle') }}</h2>
+        <h2 class="text-sm font-semibold">
+          {{ t(!compactStorefront ? 'hostedRecharge.planTitle' : activePlanGroupKey === 'credits' ? 'spotlight.card.selectCredits' : 'spotlight.card.selectPlan') }}
+        </h2>
 
         <div class="flex flex-wrap items-center gap-2">
+          <button
+            v-if="compactStorefront && comparisonModel.activeTier && comparisonModel.canCompare"
+            type="button"
+            class="inline-flex min-h-7 items-center gap-0.5 text-xs font-semibold text-emerald-700 hover:underline dark:text-emerald-300"
+            @click="planCompareOpen = true"
+          >
+            {{ t('spotlight.card.comparePlans') }}
+            <ChevronRight class="size-3.5" aria-hidden="true" />
+          </button>
           <!-- Style 4 (standalone fallback when not rendered in SpotlightProductHeader) -->
           <div
             v-if="showGroupTabs && resolvedGroupTabStyle === 'header_pill'"
@@ -195,15 +212,35 @@ const activeTierChips = computed(() => {
             @click="selfCheckOpen = true"
           >
             <Compass class="size-3.5 shrink-0" aria-hidden="true" />
-            <span>{{ t('hostedRecharge.selfCheck.trigger') }}</span>
+            <span>{{ t(compactStorefront ? 'spotlight.card.checkAccount' : 'hostedRecharge.selfCheck.trigger') }}</span>
             <ArrowRight class="size-3 shrink-0 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
           </button>
         </div>
       </div>
 
-      <!-- Style 1: Dual Mode Cards (Recommended Default) -->
       <div
-        v-if="showGroupTabs && resolvedGroupTabStyle === 'cards'"
+        v-if="compactStorefront && showGroupTabs && (resolvedGroupTabStyle === 'cards' || resolvedGroupTabStyle === 'segmented')"
+        class="order-first grid grid-cols-2 gap-1 rounded-xl bg-secondary p-1"
+        role="group"
+        :aria-label="t('hostedRecharge.planTitle')"
+      >
+        <button
+          v-for="group in planGroups"
+          :key="group.key"
+          type="button"
+          :aria-pressed="group.key === activePlanGroupKey"
+          class="inline-flex min-h-9 min-w-0 items-center justify-center gap-1.5 rounded-[9px] px-1 text-[13px] font-semibold transition-colors sm:min-h-10 sm:text-sm"
+          :class="group.key === activePlanGroupKey ? 'bg-card text-emerald-700 shadow-sm dark:text-emerald-300' : 'text-muted-foreground hover:text-foreground'"
+          @click="switchPlanGroup(group.key)"
+        >
+          <Zap v-if="group.key === 'credits'" class="size-4 shrink-0" aria-hidden="true" />
+          <Sparkles v-else class="size-4 shrink-0" aria-hidden="true" />
+          <span class="min-w-0 [overflow-wrap:anywhere]">{{ t(`hostedRecharge.${group.key}`) }}</span>
+        </button>
+      </div>
+
+      <div
+        v-else-if="showGroupTabs && resolvedGroupTabStyle === 'cards'"
         role="tablist"
         :aria-label="t('hostedRecharge.planTitle')"
         class="grid grid-cols-2 gap-2"
@@ -340,7 +377,7 @@ const activeTierChips = computed(() => {
         role="status"
         class="flex items-center justify-between gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-800 dark:text-emerald-200"
       >
-        <span class="truncate">{{ t('hostedRecharge.selfCheck.appliedTip', { label: appliedSummary }) }}</span>
+        <span class="min-w-0 [overflow-wrap:anywhere]">{{ t('hostedRecharge.selfCheck.appliedTip', { label: appliedSummary }) }}</span>
         <button type="button" class="shrink-0 opacity-70 hover:opacity-100" :aria-label="t('hostedRecharge.selfCheck.close')" @click="appliedSummary = ''">
           <X class="size-3.5" aria-hidden="true" />
         </button>
@@ -369,9 +406,9 @@ const activeTierChips = computed(() => {
       <!-- Inline Active Plan Benefits Summary (zero duplication, updates in place) -->
       <div
         v-if="comparisonModel.activeTier"
-        class="rounded-2xl border border-emerald-500/20 bg-emerald-500/[0.045] px-3 py-2.5 space-y-2 dark:bg-emerald-500/[0.08]"
+        :class="compactStorefront ? '' : 'rounded-2xl border border-emerald-500/20 bg-emerald-500/[0.045] px-3 py-2.5 space-y-2 dark:bg-emerald-500/[0.08]'"
       >
-        <div class="flex items-center justify-between gap-2">
+        <div v-if="!compactStorefront" class="flex items-center justify-between gap-2">
           <div class="flex min-w-0 items-center gap-1.5">
             <span class="shrink-0 rounded-md bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold leading-tight text-white">
               {{ comparisonModel.activeTier.label }}
@@ -391,11 +428,12 @@ const activeTierChips = computed(() => {
           </button>
         </div>
 
-        <div class="flex flex-wrap gap-1 sm:gap-1.5">
+        <div class="flex flex-wrap" :class="compactStorefront ? 'gap-x-2.5 gap-y-1 lg:gap-x-4' : 'gap-1 sm:gap-1.5'">
           <span
             v-for="chipKey in activeTierChips"
             :key="chipKey"
-            class="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-emerald-500/20 bg-card/95 px-1.5 py-0.5 text-[11px] font-medium text-foreground/85"
+            class="inline-flex items-center gap-1 text-[11px] font-medium text-foreground/85"
+            :class="compactStorefront ? 'lg:text-xs' : 'whitespace-nowrap rounded-md border border-emerald-500/20 bg-card/95 px-1.5 py-0.5'"
           >
             <Check class="size-3 shrink-0 text-emerald-600 dark:text-emerald-400" :stroke-width="2.6" aria-hidden="true" />
             <span>{{ t(`hostedRecharge.planCompare.chips.${chipKey}`) }}</span>
@@ -414,23 +452,36 @@ const activeTierChips = computed(() => {
         </span>
         <span class="inline-flex min-w-0 items-center gap-1.5 font-semibold text-foreground">
           <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" aria-hidden="true" />
-          <span class="truncate">{{ group.options[0].label }}</span>
+          <span class="text-right [overflow-wrap:anywhere]">{{ group.options[0].label }}</span>
         </span>
       </div>
 
       <fieldset v-else class="min-w-0">
         <legend class="sr-only">{{ t(`hostedRecharge.${group.key}`) }}</legend>
         <div class="mb-2 flex min-w-0 items-center gap-2">
-          <span class="shrink-0 text-xs font-semibold text-foreground">{{ t(`hostedRecharge.${group.key}`) }}</span>
-          <span class="h-px min-w-3 flex-1 bg-border/70" aria-hidden="true" />
+          <span class="font-semibold text-foreground" :class="compactStorefront ? 'text-sm' : 'shrink-0 text-xs'">{{ t(`hostedRecharge.${group.key}`) }}</span>
+          <span class="min-w-1 flex-1" :class="{ 'h-px bg-border/70': !compactStorefront }" aria-hidden="true" />
+          <button
+            v-if="group.key === 'regionTitle' && selfCheckByRegion"
+            type="button"
+            class="inline-flex min-h-7 items-center gap-1 text-xs font-semibold text-emerald-700 hover:underline dark:text-emerald-300"
+            @click="selfCheckOpen = true"
+          >
+            <Compass class="size-3.5 shrink-0" aria-hidden="true" />
+            {{ t('spotlight.card.checkAccount') }}
+            <ChevronRight class="size-3.5 shrink-0" aria-hidden="true" />
+          </button>
           <span
-            v-if="group.key === 'regionTitle' && group.options.length > 1"
+            v-if="!compactStorefront && group.key === 'regionTitle' && group.options.length > 1"
             class="min-w-0 truncate text-[11px] font-normal text-muted-foreground sm:shrink-0"
             :title="t('hostedRecharge.regionHint')"
           >
             {{ t('hostedRecharge.regionHint') }}
           </span>
         </div>
+        <p v-if="compactStorefront && group.key === 'regionTitle' && group.options.length > 1" class="mb-2 text-xs leading-relaxed text-muted-foreground">
+          {{ t(activePlanGroupKey === 'credits' ? 'spotlight.card.creditRegionHint' : 'spotlight.card.regionHint') }}
+        </p>
         <div
           class="recharge-choice-grid grid gap-2"
           :class="group.options.length === 3 ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2'"
@@ -446,22 +497,36 @@ const activeTierChips = computed(() => {
             :disabled="!option.available"
             @click="!option.selected && emit('selectSku', option.id)"
           >
-            <span class="flex w-full items-center justify-between gap-1">
-              <span class="min-w-0 truncate text-xs font-bold leading-tight sm:text-[13px]">{{ option.label }}</span>
-              <Badge v-if="option.lowest" variant="success" size="xs">{{ t('directPurchase.lowestPriceTag') }}</Badge>
-              <Check v-else-if="option.selected" class="size-3.5 shrink-0 text-primary" aria-hidden="true" />
-            </span>
-            <span class="w-full truncate font-mono text-[11px] font-semibold tabular-nums text-muted-foreground sm:text-xs">
-              {{ option.available ? option.price : t('directPurchase.unavailable') }}
-            </span>
+            <template v-if="compactStorefront">
+              <span class="flex w-full min-w-0 items-center gap-1 text-xs font-semibold leading-tight sm:text-[13px]">
+                <SmsCountryFlag v-if="option.region && /^[a-z]{2}$/i.test(option.region)" :country-code="option.region" size="xs" />
+                <span class="recharge-choice-label min-w-0 [overflow-wrap:anywhere]">{{ option.label }}</span>
+                <Check v-if="option.selected" class="ml-auto size-3.5 shrink-0 text-emerald-700 dark:text-emerald-300" :stroke-width="2.6" aria-hidden="true" />
+                <span v-if="option.lowest" class="sr-only">{{ t('directPurchase.lowestPriceTag') }}</span>
+              </span>
+              <span class="text-sm font-bold tabular-nums [overflow-wrap:anywhere]" :class="{ 'text-emerald-700 dark:text-emerald-300': option.selected }">
+                {{ option.available ? option.price : t('directPurchase.unavailable') }}
+              </span>
+            </template>
+            <template v-else>
+              <span class="flex w-full items-center justify-between gap-1">
+                <span class="min-w-0 truncate text-xs font-bold leading-tight sm:text-[13px]">{{ option.label }}</span>
+                <Badge v-if="option.lowest" variant="success" size="xs">{{ t('directPurchase.lowestPriceTag') }}</Badge>
+                <Check v-else-if="option.selected" class="size-3.5 shrink-0 text-primary" aria-hidden="true" />
+              </span>
+              <span class="w-full truncate font-mono text-[11px] font-semibold tabular-nums text-muted-foreground sm:text-xs">
+                {{ option.available ? option.price : t('directPurchase.unavailable') }}
+              </span>
+            </template>
           </button>
         </div>
       </fieldset>
     </template>
 
-    <div v-if="canShowSelfCheck && selfCheckSettings.entryPosition === 'bottom_actions'" class="mt-auto space-y-2.5 border-t border-border/60 pt-5 sm:pt-7">
+    <div v-if="canShowSelfCheck && selfCheckSettings.entryPosition === 'bottom_actions'" :class="compactStorefront ? 'space-y-2' : 'mt-auto space-y-2.5 border-t border-border/60 pt-5 sm:pt-7'">
       <slot name="before-bottom-actions" />
       <button
+        v-if="!selfCheckByRegion"
         type="button"
         class="group flex w-full items-center justify-between gap-2 rounded-xl border border-dashed border-border bg-secondary/45 px-3 py-2 text-left text-xs font-medium text-muted-foreground transition-colors hover:border-emerald-500/50 hover:bg-emerald-500/8 hover:text-emerald-700 dark:hover:text-emerald-300"
         @click="selfCheckOpen = true"

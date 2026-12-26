@@ -30,12 +30,12 @@ test('catalog deduplicates requests, follows pagination, and upgrades summaries 
   assert.equal(cache.resolveSpotlightSeedProduct('item-2').price, 2)
 })
 
-test('refreshing details clears omitted promotion fields and replaces stale SKU prices', async () => {
+test('refreshing details clears omitted payment channels, promotions and stale SKU prices', async () => {
   const offer = {
     promotion_id: 8, promotion_name: 'Winter', promotion_type: 'fixed', promotion_price_amount: '90.00',
     promotion_rules: [{ id: 8, type: 'fixed', value: '10.00' }],
   }
-  const summary = { slug: 'item', title: 'Item', ...offer, skus: [{ id: 1, promotion_price_amount: '90.00' }] }
+  const summary = { slug: 'item', title: 'Item', payment_channel_ids: [11], ...offer, skus: [{ id: 1, promotion_price_amount: '90.00' }] }
   const fullPrice = { slug: 'item', skus: [{ id: 1, price_amount: '100.00' }] }
   let detail: object = fullPrice
   const cache = createSpotlightCatalog({

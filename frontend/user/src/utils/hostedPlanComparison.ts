@@ -166,6 +166,7 @@ export function buildPlanMinPriceMap<T extends {
   options: {
     isHostedRecharge: boolean
     getSpecName: (sku: T) => string
+    getPriceCents?: (sku: T) => number | null
     formatPrice: (amount: number) => string
   },
 ): Record<string, string> {
@@ -175,7 +176,7 @@ export function buildPlanMinPriceMap<T extends {
       ? getHostedRechargeSkuPlan(sku)
       : options.getSpecName(sku).trim()
     if (!planKey) continue
-    const cents = amountToCents(sku.price_amount)
+    const cents = options.getPriceCents ? options.getPriceCents(sku) : amountToCents(sku.price_amount)
     if (cents === null || cents < 0) continue
     const available = isDirectSkuAvailable(sku)
     const existing = minByPlan.get(planKey)

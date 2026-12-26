@@ -82,9 +82,9 @@ export function createSpotlightCatalog(
         const index = state.products.findIndex((row) => keyOf(row.slug) === key)
         if (index >= 0) {
           const refreshed = { ...state.products[index], ...product }
-          // The public API omits inactive offers and empty SKU lists, including their prices.
+          // Empty channel restrictions, inactive offers and empty SKU lists can be omitted.
           for (const field of Object.keys(refreshed)) {
-            if ((field.startsWith('promotion_') || field === 'skus') && !(field in product)) delete refreshed[field]
+            if ((field.startsWith('promotion_') || field === 'skus' || field === 'payment_channel_ids') && !(field in product)) delete refreshed[field]
           }
           state.products[index] = refreshed
         }

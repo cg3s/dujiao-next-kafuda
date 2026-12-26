@@ -66,6 +66,25 @@ test('buildPlanMinPriceMap picks lowest available SKU price per plan and falls b
   })
 })
 
+test('plan comparison uses the same discounted prices as region choices for both direct modes', () => {
+  const skus = [
+    { id: 1, is_active: true, stock_status: 'in_stock', price_amount: '120.00', payable: 12000, spec_values: { plan: 'plus_1m' } },
+    { id: 2, is_active: true, stock_status: 'in_stock', price_amount: '125.00', payable: 11875, spec_values: { plan: 'plus_1m' } },
+    { id: 3, is_active: true, stock_status: 'out_of_stock', price_amount: '110.00', payable: 10000, spec_values: { plan: 'plus_1m' } },
+    { id: 4, is_active: true, stock_status: 'in_stock', price_amount: '630.00', payable: 56000, spec_values: { plan: 'pro_5x_1m' } },
+    { id: 5, is_active: true, stock_status: 'in_stock', price_amount: '5.00', payable: null, spec_values: { plan: 'pro_5x_1m' } },
+  ]
+  for (const isHostedRecharge of [true, false]) {
+    const prices = buildPlanMinPriceMap(skus, {
+      isHostedRecharge,
+      getSpecName: sku => sku.spec_values.plan,
+      getPriceCents: sku => sku.payable,
+      formatPrice: amount => amount.toFixed(2),
+    })
+    assert.deepEqual(prices, { plus_1m: '118.75', pro_5x_1m: '560.00' })
+  }
+})
+
 test('all 3 locales define complete hostedRecharge.planCompare copy for every tier, chip, and row', () => {
   const tiers: ChatGptPlanTierKey[] = ['go', 'plus', 'pro100', 'pro200', 'pro500']
   for (const locale of ['zh-CN', 'zh-TW', 'en-US']) {

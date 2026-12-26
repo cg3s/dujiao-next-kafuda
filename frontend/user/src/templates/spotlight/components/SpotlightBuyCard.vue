@@ -13,12 +13,14 @@
       <div class="h-12 w-full rounded-xl bg-secondary" />
     </div>
 
-    <div v-else-if="product" class="flex flex-1 flex-col gap-3.5 sm:gap-4">
+    <div v-else-if="product" class="flex flex-1 flex-col" :class="isDirect ? 'gap-2 lg:gap-4' : 'gap-3.5 sm:gap-4'">
       <SpotlightProductHeader
         :key="product.slug"
         :product-id="product.id"
         :tags="tags"
         :title="title"
+        :compact="isDirect"
+        :subtitle="isDirect ? [t('spotlight.stage.recharge'), periodLabel].filter(Boolean).join(' · ') : undefined"
         :stock-label="visibility.showStockPill ? stockLabel : undefined"
         :sold-out="stockStatus === 'out_of_stock'"
         :copy-affiliate-link="copyAffiliateLink"
@@ -57,7 +59,7 @@
       <!-- Direct / Hosted Recharge Grouped SKU Picker (single region/channel collapses inline) -->
       <HostedRechargeSkuPicker
         v-if="isHostedRecharge || isDirect"
-        class="flex-1"
+        :compact-storefront="true"
         :plans="directSkuSpecs"
         :active-plan="activeSkuSpec"
         :regions="hostedRegionOptions"
@@ -203,12 +205,14 @@
 
       <div
         class="mt-auto space-y-2"
-        :class="hasBottomSelfCheck ? '' : 'border-t border-border/60 pt-5 sm:pt-7'"
+        :class="isDirect || hasBottomSelfCheck ? '' : 'border-t border-border/60 pt-5 sm:pt-7'"
       >
         <SpotlightPromotionCard v-if="promotion && !hasBottomSelfCheck" :promotion="promotion" />
 
         <GroupOfferHint v-if="!hasBottomSelfCheck && canPurchase && effectiveQty === 1" :product-id="product.id" :sku-id="selectedSkuId"
           :variant-label="groupVariantLabel" />
+
+        <SpotlightRechargeNotices v-if="isDirect" :key="product.id" :product="product" />
 
         <!-- Validation / Stock Warning -->
         <div
@@ -218,11 +222,14 @@
           {{ purchaseWarning }}
         </div>
 
-        <!-- Vertical Checkout Dock: Total on top, Taobao-style joined Cart+ & Confirm bar below -->
-        <div class="rounded-[18px] border border-border/80 bg-secondary/40 p-3.5">
+        <div :class="isDirect ? 'hidden border-t border-border pt-4 lg:block' : 'rounded-[18px] border border-border/80 bg-secondary/40 p-3.5'">
           <div class="flex flex-col gap-3">
-            <div class="flex min-w-0 items-baseline justify-between gap-2 px-0.5">
-              <div class="flex shrink-0 items-center gap-1.5">
+            <div class="flex min-w-0 flex-wrap items-center justify-between gap-2 px-0.5">
+              <div v-if="isDirect && selectionLabel" class="min-w-0 flex-1 space-y-1 [overflow-wrap:anywhere]">
+                <div class="text-sm font-semibold text-foreground">{{ selectionLabel }}</div>
+                <div class="text-xs text-muted-foreground">{{ t('checkout.previewTotal') }}</div>
+              </div>
+              <div v-else class="flex shrink-0 items-center gap-1.5">
                 <span class="text-xs font-medium text-muted-foreground">{{ t('spotlight.card.totalLabel') }}</span>
                 <span
                   v-if="resolvedPrice.label"
@@ -231,27 +238,29 @@
                   {{ resolvedPrice.label }}
                 </span>
               </div>
-              <div class="flex flex-wrap items-baseline justify-end gap-x-2 gap-y-1 font-mono tabular-nums">
+              <div class="flex flex-wrap items-baseline justify-end gap-x-2 gap-y-1 tabular-nums" :class="{ 'font-mono': !isDirect }" aria-live="polite">
                 <span class="text-right text-[18px] font-bold leading-none tracking-[-0.03em] text-foreground sm:text-[24px]">
                   {{ totalDisplay }}
                 </span>
-                <span v-if="totalOriginalDisplay" class="text-xs text-muted-foreground line-through">
+                <span v-if="totalOriginalDisplay && (!promotion?.saving || !isDirect)" class="text-xs text-muted-foreground line-through">
                   {{ totalOriginalDisplay }}
                 </span>
               </div>
             </div>
 
-            <div class="flex w-full min-w-0 items-stretch overflow-hidden rounded-xl">
+            <div class="flex w-full min-w-0 items-stretch" :class="isDirect ? 'gap-2.5' : 'overflow-hidden rounded-xl'">
               <button
                 v-if="showAddToCart"
                 type="button"
                 :disabled="!canPurchase"
                 :title="t('productDetail.addToCart')"
                 :aria-label="t('productDetail.addToCart')"
-                class="sp-btn-primary grid h-11 w-[76px] shrink-0 place-items-center !rounded-l-xl !rounded-r-none border-r border-white/15 active:!scale-100 dark:border-black/15 sm:w-[88px]"
+                class="grid h-11 shrink-0 place-items-center"
+                :class="isDirect ? 'w-14 rounded-xl border border-border bg-card hover:bg-secondary' : 'sp-btn-primary w-[76px] !rounded-l-xl !rounded-r-none border-r border-white/15 active:!scale-100 dark:border-black/15 sm:w-[88px]'"
                 @click="emit('addToCart')"
               >
-                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <ShoppingBag v-if="isDirect" class="size-5" aria-hidden="true" />
+                <svg v-else class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M2.5 4h2.6l2.1 10.2a1.8 1.8 0 0 0 1.8 1.4h8.6a1.8 1.8 0 0 0 1.75-1.38L21 7.5H6.2" />
                   <circle cx="9.5" cy="19.5" r="1.4" fill="currentColor" stroke="none" />
                   <circle cx="17.2" cy="19.5" r="1.4" fill="currentColor" stroke="none" />
@@ -276,7 +285,7 @@
                 :disabled="!canPurchase"
                 ref="ctaSentinelRef"
                 class="sp-btn-primary inline-flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 px-4 text-sm font-semibold"
-                :class="showAddToCart ? '!rounded-l-none !rounded-r-xl active:!scale-100' : '!rounded-xl'"
+                :class="showAddToCart && !isDirect ? '!rounded-l-none !rounded-r-xl active:!scale-100' : '!rounded-xl'"
                 @click="emit('buyNow')"
               >
                 <span class="truncate">{{ canPurchase ? t('spotlight.card.buyNow') : (cannotPurchaseReason || t('products.stockStatus.outOfStock')) }}</span>
@@ -326,7 +335,9 @@ import {
   FileText,
   Minus,
   Plus,
+  ShoppingBag,
 } from 'lucide-vue-next'
+import SpotlightRechargeNotices from './SpotlightRechargeNotices.vue'
 import HostedRechargeSkuPicker from '../../../components/HostedRechargeSkuPicker.vue'
 import SpotlightProductHeader from './SpotlightProductHeader.vue'
 import SpotlightPromotionCard from './SpotlightPromotionCard.vue'
@@ -348,6 +359,8 @@ const props = defineProps<{
   loading?: boolean
   product: any
   title: string
+  periodLabel?: string
+  selectionLabel?: string
   tags: SpotlightProductTag[]
   subtitle?: string
   fulfillmentLabel?: string
@@ -366,6 +379,7 @@ const props = defineProps<{
   hostedChannelOptions: HostedSkuChoice[]
   isSkuPurchasable: (sku: any) => boolean
   skuDisplayText: (sku: any) => string
+  getSkuComparablePriceCents: (sku: any) => number | null
   quantity: number
   quantityEffectiveMin: number
   quantityEffectiveLimit: number | null
@@ -517,6 +531,7 @@ const hostedPlanMinPrices = computed(() => {
   return buildPlanMinPriceMap(props.activeSkus, {
     isHostedRecharge: props.isHostedRecharge,
     getSpecName: (sku) => props.skuDisplayText(sku),
+    getPriceCents: props.getSkuComparablePriceCents,
     formatPrice: (amount) => props.formatPrice(amount, props.siteCurrency),
   })
 })

@@ -173,6 +173,7 @@
                 :format-discount-money="formatDiscountMoney"
                 :has-discount-amount="hasDiscountAmount"
               />
+              <RefundGuidance v-if="refundPolicy" :policy="refundPolicy" />
               <div v-if="paymentResult.expires_at"
                 class="rounded-2xl bg-secondary/60 p-4 text-xs text-muted-foreground">
                 {{ t('payment.expiresAt') }}：{{ formatDate(paymentResult.expires_at) }}
@@ -241,14 +242,16 @@
                   <span class="text-muted-foreground">{{ t('orderDetail.amountTotal') }}</span>
                   <span class="font-semibold text-foreground">{{ formatMoney(order.total_amount, order.currency) }}</span>
                 </div>
-                <div v-if="showBalanceOption && useBalance" class="flex items-center justify-between gap-4">
-                  <span class="text-muted-foreground">{{ t('payment.walletDeductLabel') }}</span>
-                  <span class="font-medium text-foreground">{{ expectedWalletPaidDisplay }}</span>
-                </div>
-                <div v-if="showBalanceOption && useBalance" class="flex items-center justify-between gap-4">
-                  <span class="text-muted-foreground">{{ t('payment.onlinePayLabel') }}</span>
-                  <span class="font-medium text-foreground">{{ expectedOnlinePayDisplay }}</span>
-                </div>
+                <template v-if="showBalanceOption && useBalance && (!isHostedRecharge || order.group_buy)">
+                  <div class="flex items-center justify-between gap-4">
+                    <span class="text-muted-foreground">{{ t('payment.walletDeductLabel') }}</span>
+                    <span class="font-medium text-foreground">{{ expectedWalletPaidDisplay }}</span>
+                  </div>
+                  <div class="flex items-center justify-between gap-4">
+                    <span class="text-muted-foreground">{{ t('payment.onlinePayLabel') }}</span>
+                    <span class="font-medium text-foreground">{{ expectedOnlinePayDisplay }}</span>
+                  </div>
+                </template>
               </div>
               <div class="mt-4 border-t pt-3 text-xs">
                 <div class="flex items-center justify-between gap-4">
@@ -351,7 +354,10 @@
                 <div v-if="walletOnlyPayment" class="mt-3 text-xs text-warning">
                   {{ t('payment.walletOnlyHint') }}
                 </div>
-                <div v-if="useBalance" class="mt-3 space-y-1 text-xs text-muted-foreground">
+                <div v-if="useBalance && isHostedRecharge && !order.group_buy" class="mt-3 text-xs leading-relaxed text-muted-foreground">
+                  {{ t('refundGuidance.deductionHint') }}
+                </div>
+                <div v-else-if="useBalance" class="mt-3 space-y-1 text-xs text-muted-foreground">
                   <div>{{ t('payment.walletDeductLabel') }}：{{ expectedWalletPaidDisplay }}</div>
                   <div v-if="!walletOnlyPayment">{{ t('payment.onlinePayLabel') }}：{{ expectedOnlinePayDisplay }}</div>
                   <div v-if="walletOnlyPayment && expectedOnlinePayCents > 0" class="text-warning">
@@ -495,6 +501,7 @@
             {{ t('payment.selectChannelError') }}
           </div>
 
+          <RefundGuidance v-if="refundPolicy" :policy="refundPolicy" class="mb-3" />
           <Button class="h-12 w-full rounded-full bg-foreground font-semibold text-background hover:bg-foreground/85" :disabled="!canSubmitPayment" @click="handlePayment">
             {{ submitting ? t('payment.submitting') : t('payment.submitButton') }}
           </Button>
@@ -513,6 +520,7 @@ import { ChevronRight, Copy, ExternalLink } from 'lucide-vue-next'
 import { pageAlertVariant, pageAlertToneClass } from '../utils/alerts'
 import PaymentAmountBreakdown from '../components/payment/PaymentAmountBreakdown.vue'
 import PaymentChannelSelector from '../components/payment/PaymentChannelSelector.vue'
+import RefundGuidance from '@/components/RefundGuidance.vue'
 import EmptyState from '../components/EmptyState.vue'
 import CheckoutSteps from '../components/checkout/CheckoutSteps.vue'
 import { Input } from '@/components/ui/input'
@@ -537,6 +545,7 @@ const {
   orderExpired, orderCanceled, reviewPending, paymentSucceeded, paymentAlert, countdownExpired, countdownText, showCountdown, showResultView, pollingActive, orderItems,
   customerFeeApplied, customerFeeAmountDisplay, payableAmountDisplay, walletBalanceDisplay,
   expectedWalletPaidDisplay, expectedOnlinePayDisplay, expectedOnlinePayCents, requiresOnlineChannel,
+  refundPolicy, isHostedRecharge,
   paymentWalletPaidDisplay, paymentOnlinePayDisplay, isChannelDisabledForAmount, channelAmountLimitHint, canSubmitPayment,
   formatDate, statusLabel, formatMoney, hasDiscountAmount, formatDiscountMoney, getLocalizedText, orderItemSkuText, fulfillmentTypeLabelText,
   handleCopyPayLink, handleCopyWalletAddress, handleOpenPayLink, restoreCachedPayment, handleChangePaymentMethod,

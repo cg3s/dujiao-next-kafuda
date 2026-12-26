@@ -2,6 +2,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useInvoiceForm } from './useInvoiceForm'
 import { showCheckoutChatGPTBilling } from '../utils/orderPresentation'
+import { paymentRefundPolicy } from '../utils/refundGuidance'
 import { useI18n } from 'vue-i18n'
 import { cartCheckoutItems, cartIdentity as cartItemKey, useCartStore, type CartItem } from '../stores/cart'
 import { useBuyNowStore } from '../stores/buyNow'
@@ -366,6 +367,17 @@ export function useCheckout() {
   const selectedPaymentChannel = computed(() => selectedChannelId.value
     ? paymentChannels.value.find((channel: any) => Number(channel?.id) === selectedChannelId.value)
     : undefined)
+
+  const refundPolicy = computed(() => {
+    if (!hasDirectItems.value || (walletOnlyPayment.value && hasHostedRechargeItems.value)) return
+    const selected = selectedPaymentChannel.value
+    if (requiresOnlineChannel.value && !paymentChannels.value.length) return
+    return paymentRefundPolicy({
+      channel: isChannelDisabledForAmount(selected) ? null : selected,
+      requiresOnline: requiresOnlineChannel.value,
+      walletCents: expectedWalletPaidCents.value,
+    })
+  })
 
   const selectedChannelAmountHint = computed(() => {
     const channel = selectedPaymentChannel.value
@@ -1509,6 +1521,8 @@ export function useCheckout() {
     expectedOnlinePayDisplay,
     expectedOnlinePayCents,
     // payment channels
+    refundPolicy,
+    hasHostedRechargeItems,
     requiresOnlineChannel,
     paymentChannels,
     selectedChannelId,

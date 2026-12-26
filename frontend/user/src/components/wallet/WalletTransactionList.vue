@@ -129,6 +129,7 @@ const transactionTypeLabel = (type?: string) => {
 const formatRemark = (remark?: string) => {
   const text = String(remark || '').trim()
   if (!text) return '-'
+  if (/^quefa refund confirmed\b/i.test(text)) return t('selfRefund.wallet')
   const refundMatch = /^SMS Verification Refund\s+(\S+)$/i.exec(text)
   if (refundMatch) {
     return t('personalCenter.wallet.remarks.smsVerifyRefund', { orderNo: refundMatch[1] })

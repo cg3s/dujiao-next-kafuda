@@ -1199,6 +1199,37 @@
     "loginRequired": "請先登入，再繼續直充結帳。",
     "checkoutRestricted": "請在主站選擇一個直充規格單獨結帳，每筆訂單限購 1 件。"
   },
+  "refundGuidance": {
+    "title": "退款規則",
+    "pending": {
+      "label": "退款方式依結帳時選擇的付款方式而定",
+      "detail": "不同付款方式的退款去向可能不同。請在結帳頁選擇付款方式後查看對應說明。"
+    },
+    "choose": {
+      "label": "選擇付款方式後查看退款去向",
+      "detail": "選擇付款方式後，頁面會顯示對應的退款說明。"
+    },
+    "shop": {
+      "label": "本站收款，退款方式以訂單可選項目為準",
+      "detail": "如需退款，請在訂單詳情中查看這筆訂單支援的退款方式。如有疑問，請聯絡客服。"
+    },
+    "balance": {
+      "label": "餘額付款退回帳戶餘額",
+      "detail": "如使用帳戶餘額折抵，實際折抵的部分由本站退回帳戶餘額。"
+    },
+    "online": {
+      "label": "線上付款由儲值服務商原路退回",
+      "detail": "線上付款部分由儲值服務商收取。退款時，服務商會將這部分金額退回原付款帳戶。"
+    },
+    "split": {
+      "label": "線上付款原路退回，餘額付款退回帳戶餘額"
+    },
+    "unknown": {
+      "label": "退款方式以訂單詳情為準",
+      "detail": "暫時無法確認退款去向。請查看訂單詳情或聯絡客服。"
+    },
+    "deductionHint": "餘額折抵有上限，請在付款前確認實際折抵和線上付款金額。"
+  },
   "hostedRecharge": {
     "label": "自動直充",
     "notice": "每筆訂單限購 1 件。付款後可直接在訂單詳情頁提交 ChatGPT Session JSON 自動直充，即時查看進度，無需手動兌換卡密。",
@@ -1211,7 +1242,7 @@
       "title": "如何選擇規格和地區",
       "back": "上一步",
       "close": "關閉",
-      "footer": "免密碼 · 自動關續訂 · 失敗全額退餘額",
+      "footer": "付款前請核對帳號狀態和帳單地區",
       "stepResult": "結論",
       "qGoal": "這次想買什麼？",
       "goalSub": "買新會員 / 到期續費",
@@ -1262,7 +1293,7 @@
       "resCheapTitle": "直接買最低價地區",
       "resCheapDesc": "各區權益 100% 一致，開通後自動關續訂防鎖卡",
       "resLockedTitle": "優先選原地區，或換新號買最低價",
-      "resLockedDesc": "跨區若被鎖區攔截，可免費換號或全額退餘額",
+      "resLockedDesc": "若因鎖區無法開通，請在訂單詳情中查看重試或退款選項。",
       "resActiveTitle": "暫勿下單，等徹底到期再續",
       "resActiveDesc": "不可提前疊充，等恢復 Free 狀態後再來續費",
       "resStoreTitle": "先在應用商店取消訂閱",
@@ -1291,7 +1322,7 @@
       "resUpNewTitle": "換新號（或等到期）買低價高檔方案",
       "resUpNewDesc": "避開同區差價，直接享有最低價地區",
       "resCodexTitle": "選與目前訂閱一致的地區",
-      "resCodexDesc": "只增點數不延訂閱；鎖區/無資格攔截全額退餘額",
+      "resCodexDesc": "點數不會延長訂閱。若因地區或資格限制無法到帳，請查看訂單中的退款選項。",
       "resCodexNoTitle": "建議先開通 Plus / Pro",
       "resCodexNoDesc": "加購點數通常需帳號已有有效訂閱",
       "pickerPlan": "規格",
@@ -3679,6 +3710,7 @@
       "live": "{count} 項活動進行中",
       "how": "優惠怎麼算？",
       "thresholdHelp": "按同一商品、同一規格的原價小計判斷門檻。同時符合多項活動時，依達到的最高門檻計算。",
+      "autoApply": "同一商品同一規格按原價小計，自動套用符合條件的最高級距優惠，無需領券。",
       "priceHelp": "無需領券。不同方案可享的優惠可能不同，請在付款前確認結帳明細。",
       "fixed": "每件現折",
       "percent": "每件折扣",
@@ -3696,7 +3728,24 @@
       "emptyHint": "新活動上線後會顯示在這裡。",
       "failed": "無法載入活動清單",
       "retryHint": "請檢查網路連線後重試。",
-      "refresh": "重新整理"
+      "refresh": "重新整理",
+      "saved": "已折抵 {amount}",
+      "viewDetails": "活動詳情",
+      "backToShop": "返回選購",
+      "backToCheckout": "返回結帳",
+      "rules": "活動規則",
+      "participants": "參與商品",
+      "selection": "目前選擇",
+      "applied": "已享優惠",
+      "below": "未達門檻",
+      "gap": "距門檻尚差",
+      "noMatch": "目前規格未享有此優惠",
+      "original": "商品原價",
+      "discount": "活動優惠",
+      "additional": "其他優惠",
+      "estimate": "預估小計",
+      "unavailable": "此活動已結束或暫時無法使用",
+      "reselect": "所選規格暫時無法使用，請返回商品頁重新選擇。"
     },
     "nav": {
       "allProducts": "全部商品",
@@ -3728,12 +3777,29 @@
       "switchImage": "查看第 {n} 張圖片",
       "prevSpec": "上一個規格",
       "nextSpec": "下一個規格",
-      "stepPay": "下單付款",
-      "stepAccount": "提交資料(免密碼)",
-      "stepActivate": "自動履約交付"
+      "stepPay": "確認訂單",
+      "stepAccount": "帳號授權",
+      "stepActivate": "自動到帳",
+      "expandCard": "展開商品卡",
+      "collapseCard": "收起商品卡",
+      "recharge": "原帳號直充",
+      "duration": {
+        "month": "1個月",
+        "quarter": "3個月",
+        "half_year": "6個月",
+        "year": "1年"
+      }
     },
     "card": {
       "selectPlan": "選擇方案",
+      "selectCredits": "選擇點數",
+      "comparePlans": "權益比較",
+      "checkAccount": "帳號自檢",
+      "regionHint": "新購未鎖區可選低價，升級請選原帳單地區。",
+      "creditRegionHint": "請核對帳號的帳單地區後再選擇。",
+      "sessionNotice": "付款後需提交 Session JSON",
+      "authorizationNotice": "付款後需完成帳號授權",
+      "authorizationPrivacy": "登入工作階段含有敏感資訊，可能允許他人存取帳號。付款前請確認授權範圍和風險，切勿將登入資訊傳給客服或其他人。",
       "quantityHint": "{min} 件起購",
       "maxHint": "每單最多 {max} 件",
       "decreaseQty": "減少數量",

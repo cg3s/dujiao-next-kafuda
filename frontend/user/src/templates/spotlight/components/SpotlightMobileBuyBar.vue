@@ -9,14 +9,14 @@
   >
     <div
       v-if="visible"
-      class="mobile-buy-bar-active fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 px-4 py-3 pb-[calc(env(safe-area-inset-bottom,0px)+12px)] shadow-[var(--sp-shadow-float)] backdrop-blur-md lg:hidden"
+      class="mobile-buy-bar-active fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card px-3 pt-2.5 pb-[calc(env(safe-area-inset-bottom,0px)+12px)] shadow-[var(--sp-shadow-float)] lg:hidden"
     >
-      <div class="mx-auto flex max-w-lg items-center justify-between gap-3">
-        <div class="min-w-0">
-          <div class="truncate text-xs font-medium text-muted-foreground">
+      <div class="mx-auto flex max-w-lg items-center justify-between gap-2">
+        <div class="min-w-0 flex-1 [overflow-wrap:anywhere]" aria-live="polite" aria-atomic="true">
+          <div class="text-[11.5px] font-medium leading-tight text-foreground sm:text-xs" :class="{ 'line-clamp-2': !direct }">
             {{ summaryLabel }}
           </div>
-          <div class="mt-0.5 truncate font-mono text-base font-bold leading-none tabular-nums text-foreground">
+          <div class="mt-1 text-[20px] font-bold leading-none tracking-tight tabular-nums text-foreground">
             {{ priceDisplay }}
           </div>
         </div>
@@ -24,31 +24,31 @@
         <button
           v-if="requiresLogin"
           type="button"
-          class="sp-btn-primary inline-flex h-10 shrink-0 items-center gap-1.5 px-3 text-xs font-semibold"
+          class="sp-btn-primary inline-flex min-h-11 max-w-[52%] items-center justify-center gap-1.5 rounded-xl px-3 text-[13px] font-semibold"
           @click="emit('goLogin')"
         >
           <span>{{ t('productDetail.loginToBuy') }}</span>
           <ArrowRight class="h-3.5 w-3.5" />
         </button>
-        <div v-else class="flex shrink-0 items-center gap-2">
+        <div v-else class="flex max-w-[56%] shrink-0 items-center gap-2">
           <button
             v-if="canPurchase"
             type="button"
-            class="grid h-10 w-10 place-items-center rounded-full border border-border bg-secondary text-foreground"
+            class="grid size-11 shrink-0 place-items-center rounded-xl border border-border bg-card text-foreground transition-colors hover:bg-secondary"
             :aria-label="t('productDetail.addToCart')"
             :title="t('productDetail.addToCart')"
             @click="emit('addToCart')"
           >
-            <ShoppingBag class="h-4 w-4" />
+            <ShoppingBag class="size-[18px]" />
           </button>
           <button
             type="button"
             :disabled="!canPurchase"
-            class="sp-btn-primary inline-flex h-10 items-center gap-1.5 px-3 text-xs font-semibold"
+            class="sp-btn-primary inline-flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-xl px-3 text-[13px] font-semibold"
             @click="emit('buyNow')"
           >
             <span>{{ canPurchase ? t('spotlight.card.buyNow') : (cannotPurchaseReason || t('products.stockStatus.outOfStock')) }}</span>
-            <ArrowRight v-if="canPurchase" class="h-3.5 w-3.5" />
+            <ArrowRight v-if="canPurchase" class="size-3.5 shrink-0" />
           </button>
         </div>
       </div>
@@ -65,6 +65,7 @@ const props = defineProps<{
   visible: boolean
   productTitle: string
   specLabel?: string
+  direct?: boolean
   priceDisplay: string
   requiresLogin: boolean
   canPurchase: boolean
@@ -81,6 +82,7 @@ const { t } = useI18n()
 
 const summaryLabel = computed(() => {
   const spec = String(props.specLabel || '').trim()
+  if (props.direct) return spec || props.productTitle
   if (spec && spec.toLowerCase() !== props.productTitle.toLowerCase()) {
     return `${props.productTitle} · ${spec}`
   }

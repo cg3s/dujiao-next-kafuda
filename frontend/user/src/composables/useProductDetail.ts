@@ -53,6 +53,8 @@ export function useProductDetail(options: {
   manageAffiliate?: boolean
   initialProduct?: MaybeRefOrGetter<any>
   fetchDetail?: (slug: string) => Promise<any>
+  formatChoicePrice?: (amount: number, currency: string) => string
+  resolvePromotionPrice?: (sku: any, quantity: number) => string | null
 } = {}) {
   const route = useRoute()
   const router = useRouter()
@@ -180,9 +182,7 @@ export function useProductDetail(options: {
 
   const hasSelectedSkuWholesalePrice = computed(() => {
     if (!selectedSku.value || !selectedSkuWholesalePrice.value) return false
-    const comparisonPrice = hasSkuPromotionPrice(selectedSku.value)
-      ? Number(getSkuPromotionPriceAmount(selectedSku.value))
-      : Number(selectedSku.value.price_amount || 0)
+    const comparisonPrice = Number(selectedSkuPromotionPrice.value ?? selectedSku.value.price_amount)
     return Number(selectedSkuWholesalePrice.value) < comparisonPrice
   })
 
@@ -203,8 +203,9 @@ export function useProductDetail(options: {
   })
 
   const selectedSkuPromotionPrice = computed(() => {
-    if (!selectedSku.value || !hasSkuPromotionPrice(selectedSku.value)) return null
-    return getSkuPromotionPriceAmount(selectedSku.value)
+    if (!selectedSku.value) return null
+    if (options.resolvePromotionPrice) return options.resolvePromotionPrice(selectedSku.value, quantity.value)
+    return hasSkuPromotionPrice(selectedSku.value) ? getSkuPromotionPriceAmount(selectedSku.value) : null
   })
 
   const selectedSkuPromotionMemberPrice = computed(() => {
@@ -224,7 +225,7 @@ export function useProductDetail(options: {
   const showSelectedSkuMemberBadge = computed(() => {
     if (!selectedSku.value) return false
     if (hasSelectedSkuWholesalePrice.value) return selectedSkuWholesaleFinalIsMember.value
-    if (hasSkuPromotionPrice(selectedSku.value)) return selectedSkuPromotionFinalIsMember.value
+    if (selectedSkuPromotionPrice.value !== null) return selectedSkuPromotionFinalIsMember.value
     return hasMemberPrice.value
   })
 
@@ -501,7 +502,7 @@ export function useProductDetail(options: {
 
   const hostedSkuPriceText = (sku: any) => {
     const cents = getSkuComparablePriceCents(sku)
-    return cents === null ? '' : formatPrice(cents / 100, siteCurrency.value)
+    return cents === null ? '' : (options.formatChoicePrice ?? formatPrice)(cents / 100, siteCurrency.value)
   }
 
   const hostedRegionGroups = computed(() => {

@@ -105,13 +105,15 @@
       />
 
       <div v-else class="order-4 space-y-12">
-        <div class="sp-home-showcase grid grid-cols-1" :style="showcaseSplitStyle">
+        <div class="sp-home-showcase grid grid-cols-1" :class="{ 'sp-direct-showcase': isDirect }" :style="showcaseSplitStyle">
           <SpotlightStage
             :stage-key="activeStageKey"
             :product-title="activeTitle"
             :brand-name="activeBrandName"
             :spec-title="activeSkuSlide.specTitle"
             :sublabel="activeSkuSlide.sublabel"
+            :period="activeSkuSlide.period"
+            :credit="isCreditSlide"
             :region-label="activeRegionLabel"
             :price-label="stagePriceDisplay"
             :logo-src="stageLogoSrc"
@@ -131,7 +133,9 @@
             ref="buyCardRef"
             :loading="false"
             :product="activeProduct"
-            :title="activeTitle"
+            :title="selectionTitle"
+            :period-label="periodLabel"
+            :selection-label="selectionLabel"
             :subtitle="activeSubtitle"
             :tags="[]"
             :fulfillment-label="activeProduct ? getFulfillmentTypeLabel(activeProduct.fulfillment_type) : ''"
@@ -144,12 +148,13 @@
             :is-hosted-recharge="isHostedRecharge"
             :active-skus="activeSkus"
             :selected-sku-id="selectedSkuId"
-            :direct-sku-specs="directSkuSpecs"
+            :direct-sku-specs="pickerPlans"
             :active-sku-spec="activeSkuSpec"
             :hosted-region-options="hostedRegionOptions"
             :hosted-channel-options="hostedChannelOptions"
             :is-sku-purchasable="isSkuPurchasable"
             :sku-display-text="skuDisplayText"
+            :get-sku-comparable-price-cents="getSkuComparablePriceCents"
             :quantity="quantity"
             :quantity-effective-min="quantityEffectiveMin"
             :quantity-effective-limit="quantityEffectiveLimit"
@@ -230,6 +235,7 @@
 
             <div class="px-5 py-5 sm:px-8 sm:py-6">
               <template v-if="resolvedBelowCardTab === 'details'">
+                <SpotlightRechargeNotices v-if="isDirect" :product="activeProduct" class="mb-4" />
                 <div v-if="sanitizedContent" class="prose prose-sm max-w-none dark:prose-invert" v-html="sanitizedContent" />
                 <p v-else class="whitespace-pre-line text-sm leading-relaxed text-muted-foreground">{{ activeDescription }}</p>
               </template>
@@ -269,6 +275,7 @@
             <h2 class="mb-5 border-b border-border pb-3.5 text-base font-semibold tracking-[-0.02em] text-foreground">
               {{ t('productDetail.details') }}
             </h2>
+            <SpotlightRechargeNotices v-if="isDirect" :product="activeProduct" class="mb-4" />
             <div v-if="sanitizedContent" class="prose prose-sm max-w-none dark:prose-invert" v-html="sanitizedContent" />
             <p v-else class="whitespace-pre-line text-sm leading-relaxed">{{ activeDescription }}</p>
           </section>
@@ -315,7 +322,7 @@
       :position="drawerPosition"
       :active-tab="detailDrawerTab || 'details'"
       :product-title="activeTitle"
-      :spec-label="activeSkuSlide.dotLabel"
+      :spec-label="selectionLabel"
       :price-display="buyCardTotalDisplay"
       :sanitized-content="sanitizedContent"
       :description="activeDescription"
@@ -330,14 +337,19 @@
       @update:active-tab="syncPanelQuery"
       @buy-now="buyNow"
       @go-login="goLogin"
-    />
+    >
+      <template #notices>
+        <SpotlightRechargeNotices v-if="isDirect" :product="activeProduct" class="mb-4" />
+      </template>
+    </SpotlightDetailDrawer>
 
     <!-- Mobile Sticky Quick-Buy Bar (appears when main CTA scrolls off screen) -->
     <SpotlightMobileBuyBar
       v-if="activeProduct"
-      :visible="mobileStickyBarVisible"
+      :visible="isDirect || mobileStickyBarVisible"
       :product-title="activeTitle"
-      :spec-label="activeSkuSlide.dotLabel"
+      :spec-label="selectionLabel"
+      :direct="isDirect"
       :price-display="buyCardTotalDisplay"
       :requires-login="requiresLogin"
       :can-purchase="canPurchase"
@@ -370,7 +382,7 @@ import { usePageSeo } from '../../composables/usePageSeo'
 import { getFirstImageUrl, getImageUrl } from '../../utils/image'
 import { formatDirectCreditPlanLabel } from '../../utils/directPurchase'
 import { resolveDetailPrice } from '../../utils/detailPrice'
-import { featuredOffer } from './utils/spotlightPromotions'
+import { featuredOffer, offerUnitPrice } from './utils/spotlightPromotions'
 import { useSpotlightOffers } from './utils/useSpotlightOffers'
 import { resolveSpotlightTags } from './utils/spotlightProductTags'
 import AnnouncementModal from '../../components/AnnouncementModal.vue'
@@ -383,6 +395,7 @@ import { useRebateBar } from '../../composables/useRebateBar'
 import SpotlightRebateDock from './components/SpotlightRebateDock.vue'
 import SpotlightStage from './components/SpotlightStage.vue'
 import SpotlightBuyCard from './components/SpotlightBuyCard.vue'
+import SpotlightRechargeNotices from './components/SpotlightRechargeNotices.vue'
 import SpotlightDetailDrawer, { type SpotlightDetailDrawerPosition } from './components/SpotlightDetailDrawer.vue'
 import SpotlightTutorialCard, { type SpotlightTutorialEntry } from './components/SpotlightTutorialCard.vue'
 import SpotlightMobileBuyBar from './components/SpotlightMobileBuyBar.vue'
@@ -463,7 +476,7 @@ const {
   getLocalizedText, siteCurrency, formatPrice,
   getFulfillmentTypeLabel, getStockStatusLabel,
   hasPromotionPrice, getPromotionPriceAmount, getPromotionSaveAmount,
-  hasSkuPromotionPrice, getSkuPromotionSaveAmount,
+  getSkuPromotionSaveAmount,
   formatPromotionRule, formatWholesaleTier, formatRelatedPostDate,
   selectSkuById,
   loading: detailLoading, product: detailProduct, isDirect, isHostedRecharge, relatedPosts,
@@ -473,7 +486,7 @@ const {
   hasSelectedSkuWholesalePrice, selectedSkuWholesaleFinalIsMember, selectedSkuWholesaleFinalPrice,
   selectedSkuWholesaleRules,
   selectedSkuPromotionPrice, selectedSkuPromotionFinalIsMember, selectedSkuPromotionFinalPrice,
-  isSkuPurchasable, skuDisplayText, selectSkuSpec,
+  isSkuPurchasable, skuDisplayText, selectSkuSpec, getSkuComparablePriceCents,
   quantityEffectiveLimit, quantityEffectiveMin, handleQuantityInput,
   requiresLogin, canPurchase, cannotPurchaseReason,
   categoryName, images,
@@ -484,6 +497,8 @@ const {
   manageSeo: false,
   initialProduct: seedProductForSlug,
   fetchDetail: loadSpotlightProductDetail,
+  formatChoicePrice: formatSpotlightCardPrice,
+  resolvePromotionPrice: (sku, qty) => offerUnitPrice(currentOffer.value, sku, qty),
 })
 
 watch(() => spotlightCatalogState.loaded, (loaded, previouslyLoaded) => {
@@ -491,10 +506,17 @@ watch(() => spotlightCatalogState.loaded, (loaded, previouslyLoaded) => {
   if (loaded && !selectedSlug.value && route.name === 'home') applyDefaultOrRouteSelection()
 })
 
-watch([() => route.query.sku, detailProduct], ([raw, product]) => {
+watch([() => route.query.sku, () => route.query.qty, detailProduct], async ([raw, qty, product]) => {
   if (!product || String(product.slug).toLowerCase() !== selectedSlug.value.toLowerCase()) return
   const id = Number(raw)
-  if (Number.isSafeInteger(id) && id > 0) selectSkuById(id)
+  if (!Number.isSafeInteger(id) || id <= 0) return
+  selectSkuById(id)
+  if (isDirect.value || typeof qty !== 'string' || !/^[1-9]\d*$/.test(qty)) return
+  // Selecting a different SKU resets the stepper to its minimum first.
+  await nextTick()
+  const count = Number(qty)
+  if (product !== detailProduct.value || selectedSkuId.value !== id || !Number.isSafeInteger(count)) return
+  if (count >= quantityEffectiveMin.value && count <= (quantityEffectiveLimit.value ?? Infinity)) quantity.value = count
 })
 
 const headerMaxProducts = computed(() => {
@@ -551,7 +573,7 @@ const showcaseSplitStyle = computed(() => {
   )
   const left = Number.isFinite(raw) && raw > 0
     ? Math.min(65, Math.max(30, Math.round(raw)))
-    : 42
+    : (isDirect.value ? 48 : 42)
   return {
     '--sp-split-left': `${left}fr`,
     '--sp-split-right': `${100 - left}fr`,
@@ -596,10 +618,10 @@ const resolvedPrice = computed(() => {
     wholesale: sku && hasSelectedSkuWholesalePrice.value
       ? { final: selectedSkuWholesaleFinalPrice.value, isMember: selectedSkuWholesaleFinalIsMember.value }
       : undefined,
-    skuPromotion: sku && hasSkuPromotionPrice(sku)
+    skuPromotion: sku && selectedSkuPromotionPrice.value !== null
       ? {
           price: selectedSkuPromotionPrice.value,
-          save: getSkuPromotionSaveAmount(sku),
+          save: getSkuPromotionSaveAmount({ price_amount: sku.price_amount, promotion_price_amount: selectedSkuPromotionPrice.value }),
           memberFinal: selectedSkuPromotionFinalIsMember.value ? selectedSkuPromotionFinalPrice.value : undefined,
         }
       : undefined,
@@ -615,12 +637,13 @@ const resolvedPrice = computed(() => {
     promotion: t('products.promotionTag'),
   }
   const kindLabel = resolved.kind ? (kindLabels[String(resolved.kind)] || '') : ''
-  return { final: resolved.final, original: resolved.original, label: kindLabel }
+  return { ...resolved, label: kindLabel }
 })
 
 const buyCardTotalDisplay = computed(() => {
   if (!activeProduct.value) return ''
-  const qty = isDirect.value || isHostedRecharge.value ? 1 : Math.max(1, quantity.value)
+  if (isDirect.value) return formatSpotlightCardPrice(resolvedPrice.value.final, siteCurrency.value) || formatPrice(resolvedPrice.value.final)
+  const qty = Math.max(1, quantity.value)
   return formatPrice(spotlightLineTotal(resolvedPrice.value.final, qty), siteCurrency.value)
 })
 
@@ -672,6 +695,26 @@ const activeSkuSlide = computed(() => {
 })
 
 const activeSlideAccent = computed(() => activeSkuSlide.value.accent || activeAccent.value)
+const isCreditSlide = computed(() => skuSlides.value[activeSkuSlideIndex.value]?.group === 'credits')
+const periodLabel = computed(() => activeSkuSlide.value.period ? t(`spotlight.stage.duration.${activeSkuSlide.value.period}`) : '')
+const selectionTitle = computed(() => {
+  if (!isDirect.value || !directSkuSpecs.value.length) return activeTitle.value
+  if (isCreditSlide.value) return t('hostedRecharge.credits')
+  const spec = activeSkuSlide.value.specTitle
+  return spec.toLowerCase().includes(activeTitle.value.toLowerCase()) ? spec : `${activeTitle.value} ${spec}`
+})
+
+// Omit a shared period only when that leaves an unambiguous label for every plan.
+const pickerPlans = computed(() => {
+  const slides = skuSlides.value.filter(slide => slide.group === 'subscriptions')
+  if (!slides.length || !slides[0]?.period || slides.some(slide => slide.period !== slides[0]?.period)
+    || new Set(slides.map(slide => slide.specTitle)).size !== slides.length) return directSkuSpecs.value
+  const labels = new Map(slides.map(slide => [slide.planValue, slide.specTitle]))
+  return directSkuSpecs.value.map(plan => {
+    const label = labels.get(plan.value)
+    return label && label !== plan.label ? { ...plan, label, defaultLabel: plan.defaultLabel || plan.label } : plan
+  })
+})
 const activeStageKey = computed(() => `${activeProduct.value?.slug || selectedSlug.value}::${activeSkuSlide.value.key}`)
 const activeBrandName = computed(() => {
   if (activeSkuSlide.value.specTitle.toLowerCase() === activeTitle.value.toLowerCase()) {
@@ -683,7 +726,14 @@ const activeBrandName = computed(() => {
 const activeRegionLabel = computed(() => {
   if (!isDirect.value && !isHostedRecharge.value) return ''
   const selected = hostedRegionOptions.value.find((opt) => opt.selected)
-  return selected?.label || ''
+  return selected?.region ? selected.label : ''
+})
+
+const selectionLabel = computed(() => {
+  if (!isDirect.value) return activeSkuSlide.value.dotLabel
+  const spec = activeSkuSlide.value.specTitle
+  const plan = isCreditSlide.value && !/codex/i.test(spec) ? `${t('hostedRecharge.credits')} ${spec}` : spec
+  return [plan, activeRegionLabel.value, periodLabel.value].filter(Boolean).join(' · ')
 })
 
 const stagePriceDisplay = computed(() => {
@@ -766,16 +816,24 @@ const wholesaleHints = computed(() =>
 const offers = useSpotlightOffers(() => activeProduct.value ? [activeProduct.value] : [], () => {
   if (activeProduct.value && !detailLoading.value) void loadProduct()
 })
+const currentOffer = computed(() => featuredOffer(offers.value, selectedSku.value?.price_amount ?? activeProduct.value?.price_amount, quantity.value))
 const promotion = computed(() => {
-  const offer = featuredOffer(offers.value, selectedSku.value?.price_amount ?? activeProduct.value?.price_amount, quantity.value)
+  const offer = currentOffer.value
   if (!offer) return null
   const { query } = buildSpotlightProductRoute(selectedSlug.value, route.query)
   return {
     name: offer.rule.name || t('spotlight.promotions.title'),
     hint: formatPromotionRule({ ...offer.rule, value: String(offer.value / 100) }),
-    endsAt: offer.endsAt,
-    count: offers.value.length,
-    to: { path: '/promotions', query: { ...query, product: selectedSlug.value, sku: selectedSkuId.value || undefined } },
+    saving: selectedSku.value && resolvedPrice.value.kind === 'promotion'
+      ? formatSpotlightCardPrice(spotlightLineTotal(resolvedPrice.value.saved, quantity.value), siteCurrency.value)
+      : undefined,
+    to: {
+      path: '/promotions',
+      query: {
+        ...query, product: selectedSlug.value, sku: selectedSkuId.value || undefined,
+        offer: String(offer.rule.id), qty: quantity.value > 1 ? String(quantity.value) : undefined,
+      },
+    },
   }
 })
 

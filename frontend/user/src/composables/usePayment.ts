@@ -7,6 +7,9 @@ import { useTelegramMiniAppStore } from '../stores/telegramMiniApp'
 import { orderStatusLabel } from '../utils/status'
 import { fulfillmentTypeLabel } from '../utils/fulfillment'
 import { isHostedRechargeOrder } from '../utils/hostedRechargeStatus'
+import { isSingleItemDirectType } from '../utils/directPurchase'
+import { rechargeSelectionLabel, type OrderDisplayItem } from '../utils/orderPresentation'
+import { paymentMethodName, paymentRefundPolicy } from '../utils/refundGuidance'
 import { debounceAsync } from '../utils/debounce'
 import { copyText } from '../utils/clipboard'
 import { amountToCents, centsToAmount } from '../utils/money'
@@ -405,7 +408,7 @@ export function usePayment() {
   const pollingActive = computed(() => pollTimer.value !== null)
   const orderItems = computed(() => (Array.isArray(order.value?.items) ? order.value.items : []))
   const customerFeeApplied = computed(() => isCustomerSurchargePayment(paymentResult.value) && (amountToCents(paymentResult.value?.fee_amount) || 0) > 0)
-  // payable_amount/amount/online_pay_amount 均为 payment.Amount 或其派生值——换汇渠道
+  // payable_amount/amount 对应 payment.Amount。换汇渠道
   // （如 Stripe 配置了 target_currency+exchange_rate）下这是结算币种数值（如 GBP），
   // 不是订单币种（CNY）。展示时必须搭配后端返回的 paymentResult.currency，不能直接
   // 套用 order.currency，否则会把结算币种数值显示成订单币种。
@@ -430,7 +433,7 @@ export function usePayment() {
       return formatMoney(String(paymentResult.value.amount), payableAmountCurrency.value)
     }
     if (paymentResult.value?.online_pay_amount !== undefined && paymentResult.value?.online_pay_amount !== null && paymentResult.value?.online_pay_amount !== '') {
-      return formatMoney(String(paymentResult.value.online_pay_amount), payableAmountCurrency.value)
+      return formatMoney(String(paymentResult.value.online_pay_amount), order.value?.currency)
     }
     return formatMoney(String(order.value?.total_amount ?? ''), order.value?.currency)
   })
@@ -520,6 +523,19 @@ export function usePayment() {
     if (!isChannelDisabledForAmount(channel)) return ''
     return channelAmountLimitHint(channel)
   })
+  const refundPolicy = computed(() => {
+    const hasRecharge = (item: OrderDisplayItem) => isSingleItemDirectType(item.fulfillment_type)
+    if (!orderItems.value.some(hasRecharge) && !order.value?.children?.some((child: { items?: OrderDisplayItem[] }) =>
+      child.items?.some(hasRecharge))) return
+    if (!paymentResult.value && requiresOnlineChannel.value && (walletOnlyPayment.value || !channels.value.length)) return
+    return paymentRefundPolicy({
+      channel: selectedChannelAmountHint.value ? null : selectedChannel.value,
+      requiresOnline: requiresOnlineChannel.value,
+      walletCents: expectedWalletPaidCents.value,
+      payment: paymentResult.value,
+      orderWalletAmount: order.value?.wallet_paid_amount,
+    })
+  })
   const validGroupPayment = computed(() => {
     const saved = groupPayment.value
     if (!saved) return true
@@ -537,18 +553,15 @@ export function usePayment() {
     if (orderExpired.value || orderCanceled.value) return false
     return true
   })
-  const paymentWalletPaidDisplay = computed(() => {
-    if (paymentResult.value?.wallet_paid_amount === undefined || paymentResult.value?.wallet_paid_amount === null || paymentResult.value?.wallet_paid_amount === '') {
-      return '-'
-    }
-    return formatMoney(String(paymentResult.value.wallet_paid_amount), order.value?.currency)
-  })
-  const paymentOnlinePayDisplay = computed(() => {
-    if (paymentResult.value?.online_pay_amount === undefined || paymentResult.value?.online_pay_amount === null || paymentResult.value?.online_pay_amount === '') {
-      return '-'
-    }
-    return formatMoney(String(paymentResult.value.online_pay_amount), order.value?.currency)
-  })
+  // 最新支付记录不含抵扣明细，改从订单读取实际分摊。两项都使用订单币种。
+  const paymentPortionDisplay = (paymentAmount: unknown, orderAmount: unknown) => {
+    const amount = paymentAmount ?? orderAmount
+    return amountToCents(amount) === null ? '' : formatMoney(String(amount), order.value?.currency)
+  }
+  const paymentWalletPaidDisplay = computed(() =>
+    paymentPortionDisplay(paymentResult.value?.wallet_paid_amount, order.value?.wallet_paid_amount))
+  const paymentOnlinePayDisplay = computed(() =>
+    paymentPortionDisplay(paymentResult.value?.online_pay_amount, order.value?.online_paid_amount))
 
   const loadOrderPaymentChannels = async () => {
     const isCurrent = capturePaymentContext()
@@ -569,9 +582,12 @@ export function usePayment() {
       orderPaymentChannelsLoaded.value = true
       return
     }
-    const amount = centsToAmount(expectedOnlinePayCents.value)
-    const amountCents = amountToCents(amount)
-    if (amountCents === null || amountCents <= 0) {
+    // The server caps wallet deductions for hosted recharges. As in checkout,
+    // a zero estimate still needs an online method, not an empty channel list.
+    const amountCents = isHostedRecharge.value && expectedOnlinePayCents.value === 0
+      ? amountToCents(order.value?.total_amount) ?? 0
+      : expectedOnlinePayCents.value
+    if (amountCents <= 0) {
       orderPaymentChannels.value = []
       orderPaymentChannelsLoaded.value = true
       return
@@ -580,7 +596,7 @@ export function usePayment() {
     try {
       const response = await userOrderAPI.getPaymentChannels({
         order_no: orderNoResolved.value,
-        amount,
+        amount: centsToAmount(amountCents),
       })
       if (!isCurrent() || requestID !== orderPaymentChannelsRequestId.value) return
       const channels = response.data.data
@@ -1281,6 +1297,9 @@ export function usePayment() {
   }
 
   const orderItemSkuText = (item: any) => {
+    if (isSingleItemDirectType(item?.fulfillment_type)) {
+      return rechargeSelectionLabel(item, appStore.locale, t('hostedRecharge.oneMonth')) || t('productDetail.skuFallback')
+    }
     return buildSkuDisplayTextFromSnapshot(item?.sku_snapshot, {
       locale: appStore.locale,
       fallback: t('productDetail.skuFallback'),
@@ -1307,10 +1326,9 @@ export function usePayment() {
   }
 
   const resolveChannelName = (channel?: any, fallbackChannelType?: unknown, apiChannelName?: unknown) => {
-    if (channel?.name) return channel.name
-    const name = String(apiChannelName || '').trim()
-    if (name) return name
-    const channelType = String(fallbackChannelType || '').trim()
+    const name = String(channel?.name || apiChannelName || '').trim()
+    const channelType = String(channel?.channel_type || fallbackChannelType || '').trim()
+    if (name || /quefa/i.test(channelType)) return paymentMethodName({ name, channel_type: channelType }, t)
     if (channelType) return channelTypeLabel(channelType)
     return '-'
   }
@@ -1505,6 +1523,8 @@ export function usePayment() {
     payableAmountDisplay,
     walletBalanceDisplay,
     expectedWalletPaidDisplay,
+    refundPolicy,
+    isHostedRecharge,
     expectedOnlinePayDisplay,
     expectedOnlinePayCents,
     requiresOnlineChannel,

@@ -171,6 +171,21 @@ export function orderRechargeRegion(item: OrderDisplayItem, locale: string): str
   return region.toLowerCase() === UNKNOWN_DIRECT_SKU_REGION ? '' : formatDirectSkuRegionLabel(region, locale, '')
 }
 
+// Display the actual selection. Merchant labels may omit the period, and a
+// delivery channel marker is not part of the subscription the buyer receives.
+export function rechargeSelectionLabel(item: OrderDisplayItem, locale: string, oneMonth: string): string {
+  const sku = item.sku_snapshot
+  if (!sku || !isSingleItemDirectType(item.fulfillment_type)) return ''
+  const label = orderPlanLabel(item, locale, oneMonth)
+  const region = orderRechargeRegion(item, locale)
+  const monthly = /(?:^|_)1m$/.test(getHostedRechargeSkuPlan(sku)) && !isDirectCreditSku(sku, label)
+  const period = monthly ? oneMonth : ''
+  const parts = label.split(/\s+·\s+/).filter(part => part !== region && !/^(?:渠道|通道|通路|channel)\s*[a-z\d一二三四五六七八九十]+$|^(?:免预检|免預檢)$/i.test(part))
+  const name = parts.join(' · ').replace(/(?:\s+·)?\s+(?:1\s*(?:[个個]月|month|m)|一[个個]月)$/i, match => monthly ? '' : match)
+  const hasPeriod = /[月季年]|\b(?:month|monthly|year|yearly|\d+[my])\b/i.test(name)
+  return [name, region, !hasPeriod && period].filter(Boolean).join(' · ')
+}
+
 export function hostedRechargeTier(item: OrderDisplayItem | undefined, locale: string): HostedRechargeTier {
   return isHostedRechargeType(item?.fulfillment_type) ? rechargeTier(item, locale) : ''
 }

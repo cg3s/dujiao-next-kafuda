@@ -1,6 +1,6 @@
 <template>
   <div
-    class="sp-stage-visual group/stage relative flex flex-col items-center justify-center py-2 sm:py-5 lg:py-10"
+    class="sp-stage-visual relative flex flex-col items-center justify-center py-2 sm:py-5 lg:py-10"
     :class="{
       'is-mobile-compressed': isMobileCompressed,
       'is-mobile-animating': mobileTransitionPhase !== 'idle',
@@ -61,7 +61,7 @@
 
     <!-- Centered Card Deck + Pagination -->
     <div class="relative z-10 my-auto flex w-full flex-col items-center">
-      <!-- Card Deck Area with Subtle Prev/Next Controls -->
+      <!-- Navigation lives below the card, leaving the full card width for the SKU. -->
       <div class="sp-card-deck relative z-10 flex w-full items-center justify-center">
         <!-- Scheme 2: Concentric Water Ripples -->
         <template v-if="resolvedMobileCardTransition === 'droplet_ripple'">
@@ -81,16 +81,6 @@
           <div class="sp-goo-drop sp-goo-drop-3" />
         </div>
 
-        <button
-          v-if="hasMultipleSlides"
-          type="button"
-          class="mr-2 hidden h-8 w-8 shrink-0 place-items-center rounded-full border border-border bg-card/85 text-muted-foreground shadow-[var(--sp-shadow-pill)] backdrop-blur-md transition-all hover:border-hairline-strong hover:text-foreground focus-visible:opacity-100 sm:grid sm:opacity-0 sm:group-hover/stage:opacity-100"
-          :aria-label="t('spotlight.stage.prevSpec')"
-          @click="emit('prev')"
-        >
-          <ChevronLeft class="h-4 w-4" />
-        </button>
-
       <!-- Bank-Card Ratio (1.586:1) Brushed Metallic SKU Card -->
       <Transition name="sp-stage-fade">
         <div
@@ -100,7 +90,6 @@
             background: accent.cardGradient,
             color: accent.cardInk,
           }"
-          @click="handleCardClick"
         >
           <!-- Liquid Specular Sheen Sweep (Droplet Schemes 1, 2, 3) -->
           <div
@@ -153,7 +142,7 @@
           </template>
 
           <!-- Expanded Card Face: Top Row + Bottom Row -->
-          <div class="sp-pass-face-full relative z-10 flex flex-1 flex-col justify-between">
+          <div class="sp-pass-face-full relative z-10 flex flex-1 flex-col justify-between gap-2" :inert="isMobileCompressed">
             <!-- Top Row: Contrast-Protected Brand Logo (Left) + Optional Region Chip (Right) -->
             <div class="flex items-start justify-between gap-3">
               <div
@@ -179,17 +168,30 @@
                 {{ monogram }}
               </div>
 
-              <span
-                v-if="regionLabel"
-                class="rounded-full px-2.5 py-1 text-[11px] font-medium backdrop-blur-xs"
-                :style="{ background: accent.cardBadgeBg, color: accent.cardMuted }"
-              >
-                {{ regionLabel }}
-              </span>
+              <div class="flex items-center gap-1.5">
+                <span
+                  v-if="regionLabel"
+                  class="rounded-full px-2.5 py-1 text-[11px] font-medium backdrop-blur-xs"
+                  :style="{ background: accent.cardBadgeBg, color: accent.cardMuted }"
+                >
+                  {{ regionLabel }}
+                </span>
+                <button
+                  ref="collapseButton"
+                  type="button"
+                  class="grid size-10 shrink-0 place-items-center rounded-full lg:hidden"
+                  :style="{ background: accent.cardBadgeBg }"
+                  :aria-label="t('spotlight.stage.collapseCard')"
+                  aria-expanded="true"
+                  @click="toggleMobileCard"
+                >
+                  <ChevronUp class="size-4" aria-hidden="true" />
+                </button>
+              </div>
             </div>
 
             <!-- Bottom Row: Deduplicated Brand + Big Bold Spec + Period (Left) | Live Price (Right) -->
-            <div class="flex items-end justify-between gap-4">
+            <div class="flex flex-wrap items-end justify-between gap-x-2 gap-y-1.5">
               <div class="min-w-0">
                 <div
                   v-if="showBrandAboveSpec"
@@ -198,7 +200,7 @@
                   {{ brandLabel }}
                 </div>
                 <div
-                  class="mt-0.5 line-clamp-1 font-bold leading-[1.06] tracking-[-0.035em]"
+                  class="mt-0.5 font-bold leading-[1.06] tracking-[-0.035em] [overflow-wrap:anywhere]"
                   :class="specTitleSizeClass"
                 >
                   {{ specTitle }}
@@ -214,7 +216,7 @@
 
               <div
                 v-if="priceLabel"
-                class="shrink-0 whitespace-nowrap font-mono text-[18px] font-bold leading-none tracking-[-0.025em] tabular-nums sm:text-[22px]"
+                class="ml-auto text-[17px] font-bold leading-tight tracking-[-0.025em] tabular-nums sm:text-[21px]"
                 :style="{ color: accent.cardPriceInk || accent.cardInk }"
               >
                 {{ priceLabel }}
@@ -222,119 +224,104 @@
             </div>
           </div>
 
-          <!-- Mobile Compressed Card Face (no price; keeps essential brand, spec, region & quick switcher) -->
-          <div
-            class="sp-pass-face-compact relative z-10"
-            :aria-hidden="isMobileCompressed ? undefined : 'true'"
+          <!-- On small screens the whole summary is a single expandable control. -->
+          <button
+            ref="expandButton"
+            type="button"
+            class="sp-pass-face-compact relative z-10 w-full text-left focus-visible:-outline-offset-4"
+            :inert="!isMobileCompressed"
+            :aria-label="[t('spotlight.stage.expandCard'), compactCardTitle, compactSublabel, regionLabel].filter(Boolean).join(' · ')"
+            aria-expanded="false"
+            @click="toggleMobileCard"
           >
-            <div class="flex min-w-0 flex-1 items-center gap-2.5">
-              <div
+              <span
                 v-if="shownLogo"
                 class="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-[8px]"
                 :class="logoTone === 'opaque' ? 'ring-1 ring-white/20' : (needsFrostedBackdrop ? 'bg-white/92 p-1' : '')"
               >
                 <img
                   :src="shownLogo"
-                  :alt="brandLabel"
+                  alt=""
                   :class="logoImageClass"
                 />
-              </div>
-              <div
+              </span>
+              <span
                 v-else
                 class="grid h-7 w-7 shrink-0 place-items-center rounded-[8px] text-[11px] font-bold"
                 :style="{ background: accent.cardBadgeBg }"
               >
                 {{ monogram }}
-              </div>
-
-              <div class="min-w-0">
-                <div class="flex items-center gap-1.5">
-                  <span class="truncate text-sm font-bold leading-tight tracking-[-0.015em]">
-                    {{ compactCardTitle }}
-                  </span>
-                  <span
-                    v-if="regionLabel"
-                    class="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none backdrop-blur-xs"
-                    :style="{ background: accent.cardBadgeBg, color: accent.cardMuted }"
-                  >
-                    {{ regionLabel }}
-                  </span>
-                </div>
-                <div
-                  v-if="displaySublabel"
-                  class="mt-0.5 truncate text-[10.5px] leading-tight opacity-70"
+              </span>
+              <span class="grid min-w-0 flex-1 gap-1 [overflow-wrap:anywhere]">
+                <span class="text-[15px] font-bold leading-tight tracking-[-0.015em] min-[360px]:text-base">
+                  {{ compactCardTitle }}
+                </span>
+                <span
+                  v-if="compactSublabel"
+                  class="text-[11.5px] leading-tight"
                   :style="{ color: accent.cardMuted }"
                 >
-                  {{ displaySublabel }}
-                </div>
-              </div>
-            </div>
-
-            <div class="flex shrink-0 items-center gap-1.5">
-              <div
-                v-if="hasMultipleSlides"
-                class="inline-flex items-center overflow-hidden rounded-lg border border-current/15"
-                :style="{ background: accent.cardBadgeBg }"
-                @click.stop
+                  {{ compactSublabel }}
+                </span>
+              </span>
+              <span
+                v-if="regionLabel"
+                class="max-w-[32%] rounded-2xl border border-current/10 px-2 py-1 text-center text-[11px] font-medium leading-tight [overflow-wrap:anywhere]"
+                :style="{ background: accent.cardBadgeBg, color: accent.cardMuted }"
               >
-                <button
-                  type="button"
-                  class="grid h-7 w-6 place-items-center opacity-85 transition-opacity hover:opacity-100"
-                  :aria-label="t('spotlight.stage.prevSpec')"
-                  @click="emit('prev')"
-                >
-                  <ChevronLeft class="h-3.5 w-3.5" />
-                </button>
-                <button
-                  type="button"
-                  class="grid h-7 w-6 place-items-center border-l border-current/15 opacity-85 transition-opacity hover:opacity-100"
-                  :aria-label="t('spotlight.stage.nextSpec')"
-                  @click="emit('next')"
-                >
-                  <ChevronRight class="h-3.5 w-3.5" />
-                </button>
-              </div>
-              <ChevronDown class="h-4 w-4 shrink-0 opacity-65" aria-hidden="true" />
-            </div>
-          </div>
+                {{ regionLabel }}
+              </span>
+              <ChevronDown class="size-4 shrink-0 opacity-85" aria-hidden="true" />
+          </button>
         </div>
       </Transition>
 
-      <button
-        v-if="hasMultipleSlides"
-        type="button"
-        class="ml-2 hidden h-8 w-8 shrink-0 place-items-center rounded-full border border-border bg-card/85 text-muted-foreground shadow-[var(--sp-shadow-pill)] backdrop-blur-md transition-all hover:border-hairline-strong hover:text-foreground focus-visible:opacity-100 sm:grid sm:opacity-0 sm:group-hover/stage:opacity-100"
-        :aria-label="t('spotlight.stage.nextSpec')"
-        @click="emit('next')"
-      >
-        <ChevronRight class="h-4 w-4" />
-      </button>
     </div>
 
     <!-- Below Card: Compact Grouped Spec Pagination (collapses cleanly when mobile card compresses) -->
     <div
       v-if="hasMultipleSlides && pagination"
-      class="sp-stage-collapse relative z-10 mt-3.5 w-full sm:mt-8"
+      class="sp-stage-collapse relative z-10 mt-3 w-full sm:mt-7"
+      :inert="isMobileCompressed"
     >
-      <div class="flex flex-col items-center gap-1 sm:gap-2">
-      <div class="inline-flex items-center gap-2 rounded-full border border-border bg-card/90 px-3 py-1 text-xs text-muted-foreground shadow-[var(--sp-shadow-pill)]">
+      <div class="flex items-center justify-center gap-2.5 px-2 sm:gap-3">
         <button
           type="button"
-          class="grid h-5 w-5 place-items-center rounded-full transition-colors hover:bg-secondary hover:text-foreground"
+          class="grid size-10 shrink-0 place-items-center rounded-full border border-border bg-card text-foreground shadow-[var(--sp-shadow-pill)] transition-colors hover:bg-secondary lg:size-8"
           :aria-label="t('spotlight.stage.prevSpec')"
           @click="emit('prev')"
         >
           <ChevronLeft class="h-3.5 w-3.5" />
         </button>
-        <span class="max-w-[160px] truncate font-medium text-foreground">
-          {{ totalSlides > 5 ? pagination.groupLabel || specTitle : specTitle }}
-        </span>
-        <span v-if="totalSlides > 5" class="font-mono text-[11px] tabular-nums opacity-70">
-          {{ pagination.positionInGroup }} / {{ pagination.groupSize }}
-        </span>
+        <div
+          class="flex min-w-0 flex-wrap items-center justify-center"
+          role="group"
+          :aria-label="t('spotlight.card.selectPlan')"
+        >
+          <button
+            v-for="dot in pagination.dots"
+            :key="dot.key"
+            type="button"
+            :aria-pressed="dot.active"
+            :aria-label="dot.label"
+            :title="dot.label"
+            class="group px-1 py-3 focus-visible:rounded-full"
+            @click="emit('selectDot', dot.slideIndex)"
+          >
+            <span
+              class="block h-1.5 rounded-full transition-all duration-200"
+              :class="[
+                dot.active
+                  ? 'w-5 bg-[var(--stage-color)]'
+                  : 'w-1.5 bg-foreground/25 group-hover:bg-foreground/50',
+                dot.available === false && !dot.active ? 'opacity-45' : '',
+              ]"
+            />
+          </button>
+        </div>
         <button
           type="button"
-          class="grid h-5 w-5 place-items-center rounded-full transition-colors hover:bg-secondary hover:text-foreground"
+          class="grid size-10 shrink-0 place-items-center rounded-full border border-border bg-card text-foreground shadow-[var(--sp-shadow-pill)] transition-colors hover:bg-secondary lg:size-8"
           :aria-label="t('spotlight.stage.nextSpec')"
           @click="emit('next')"
         >
@@ -342,42 +329,14 @@
         </button>
       </div>
 
-      <div
-        v-if="pagination.dots.length > 1"
-        class="flex flex-wrap items-center justify-center gap-1.5"
-        role="tablist"
-        :aria-label="t('spotlight.card.selectPlan')"
-      >
-        <button
-          v-for="dot in pagination.dots"
-          :key="dot.key"
-          type="button"
-          role="tab"
-          :aria-selected="dot.active"
-          :aria-label="dot.label"
-          :title="dot.label"
-          class="group py-1 focus-visible:outline-none"
-          @click="emit('selectDot', dot.slideIndex)"
-        >
-          <span
-            class="block h-[6px] rounded-full transition-all duration-200"
-            :class="[
-              dot.active
-                ? 'w-6 bg-foreground/65'
-                : 'w-[6px] bg-foreground/20 group-hover:bg-foreground/45',
-              dot.available === false && !dot.active ? 'opacity-45' : '',
-            ]"
-          />
-        </button>
-      </div>
-      </div>
     </div>
     </div>
 
-    <!-- Stage Bottom: Dynamic Product Trust Tags & 3-Step Arrow Flow (collapses cleanly on mobile compression) -->
+    <!-- Stage Bottom: Dynamic Product Trust Tags & 3-Step Flow -->
     <div
       v-if="hasFooterContent"
       class="sp-stage-collapse relative z-10 mt-3.5 w-full max-w-[430px] sm:mt-5"
+      :inert="isMobileCompressed"
     >
       <div
         class="flex w-full flex-col items-center gap-2.5 px-3 sm:px-4"
@@ -395,45 +354,18 @@
           class="w-full"
           :class="isFlipCardMode ? ['sp-footer-card-track', { 'is-flipped': activeFooterIndex === 1 }] : (shouldRotateFooter ? 'contents' : 'contents')"
         >
-          <!-- Panel 0: 3-Step Direct/Hosted Recharge Progress Flow with Arrow Connectors -->
+          <!-- Panel 0: Direct/Hosted Recharge Progress Flow -->
           <div
             v-if="showFulfillmentSteps"
             class="flex w-full justify-center"
             :class="footerPanelClass(0)"
             :aria-hidden="shouldRotateFooter && activeFooterIndex !== 0 ? 'true' : undefined"
           >
-            <div class="w-full max-w-[380px] py-1">
-              <div class="flex items-start justify-between">
-                <div class="flex w-[74px] shrink-0 flex-col items-center gap-1.5 text-center sm:w-[82px]">
-                  <span class="grid size-6 place-items-center rounded-full bg-foreground/85 font-mono text-xs font-bold text-background shadow-xs">1</span>
-                  <span class="text-xs font-semibold leading-tight text-foreground/85">{{ t('spotlight.stage.stepPay') }}</span>
-                </div>
-
-                <div class="mt-2.5 flex flex-1 items-center px-1 text-foreground/45" aria-hidden="true">
-                  <span class="h-[1.5px] flex-1 bg-current" />
-                  <svg class="-ml-1 size-3 shrink-0" viewBox="0 0 12 12" fill="none">
-                    <path d="M3 2.5L8.5 6L3 9.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
-                  </svg>
-                </div>
-
-                <div class="flex w-[106px] shrink-0 flex-col items-center gap-1.5 text-center sm:w-[118px]">
-                  <span class="grid size-6 place-items-center rounded-full bg-foreground/85 font-mono text-xs font-bold text-background shadow-xs">2</span>
-                  <span class="text-xs font-semibold leading-tight text-foreground/85">{{ t('spotlight.stage.stepAccount') }}</span>
-                </div>
-
-                <div class="mt-2.5 flex flex-1 items-center px-1 text-foreground/45" aria-hidden="true">
-                  <span class="h-[1.5px] flex-1 bg-current" />
-                  <svg class="-ml-1 size-3 shrink-0" viewBox="0 0 12 12" fill="none">
-                    <path d="M3 2.5L8.5 6L3 9.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
-                  </svg>
-                </div>
-
-                <div class="flex w-[84px] shrink-0 flex-col items-center gap-1.5 text-center sm:w-[92px]">
-                  <span class="grid size-6 place-items-center rounded-full bg-foreground/85 font-mono text-xs font-bold text-background shadow-xs">3</span>
-                  <span class="text-xs font-semibold leading-tight text-foreground/85">{{ t('spotlight.stage.stepActivate') }}</span>
-                </div>
-              </div>
-            </div>
+            <ol class="sp-delivery-steps flex w-full items-center justify-between gap-2 py-1 text-center text-xs font-semibold text-foreground">
+              <li><ReceiptText aria-hidden="true" />{{ t('spotlight.stage.stepPay') }}</li>
+              <li><KeyRound aria-hidden="true" />{{ t('spotlight.stage.stepAccount') }}</li>
+              <li><CheckCircle2 aria-hidden="true" />{{ t('spotlight.stage.stepActivate') }}</li>
+            </ol>
           </div>
 
           <!-- Panel 1: Dynamic Product Trust Tags (Feature bar + Pill tags) -->
@@ -550,18 +482,21 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   CheckCircle2,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Crown,
   Flame,
   Headphones,
   Info,
+  KeyRound,
   Lock,
+  ReceiptText,
   ShieldCheck,
   Sparkles,
   Tag,
@@ -581,6 +516,7 @@ import {
   normalizeSpotlightMobileCardTransition,
   normalizeSpotlightStageFooterConfig,
   type SpotlightAccentTheme,
+  type SpotlightBillingPeriod,
   type SpotlightMobileCardTransition,
   type SpotlightStageFooterConfig,
   type SpotlightStagePagination,
@@ -592,6 +528,8 @@ const props = defineProps<{
   brandName?: string
   specTitle: string
   sublabel?: string
+  period?: SpotlightBillingPeriod
+  credit?: boolean
   regionLabel?: string
   priceLabel: string
   logoSrc?: string
@@ -694,7 +632,10 @@ watch(
 const resolvedMobileCardTransition = computed(() =>
   normalizeSpotlightMobileCardTransition(props.mobileCardTransition),
 )
-const isMobileCompressed = ref(false)
+let mobileViewport = isMobileViewport()
+const isMobileCompressed = ref(mobileViewport && Boolean(props.showFulfillmentSteps))
+const expandButton = ref<HTMLButtonElement | null>(null)
+const collapseButton = ref<HTMLButtonElement | null>(null)
 const mobileTransitionPhase = ref<'idle' | 'compress' | 'expand'>('idle')
 let mobilePhaseTimer: number | null = null
 let mobileAnimLockedUntil = 0
@@ -709,7 +650,7 @@ function clearMobilePhaseTimer() {
 }
 
 function isMobileViewport(): boolean {
-  return typeof window !== 'undefined' && window.matchMedia('(max-width: 1023px)').matches
+  return typeof window !== 'undefined' && Boolean(window.matchMedia?.('(max-width: 1023px)').matches)
 }
 
 function hasOpenModal(): boolean {
@@ -742,10 +683,11 @@ function setMobileCompressed(next: boolean, scrollToTop = false) {
   }
 }
 
-function handleCardClick() {
-  if (isMobileCompressed.value) {
-    setMobileCompressed(false, true)
-  }
+async function toggleMobileCard() {
+  setMobileCompressed(!isMobileCompressed.value)
+  await nextTick()
+  const button = isMobileCompressed.value ? expandButton.value : collapseButton.value
+  button?.focus({ preventScroll: true })
 }
 
 function onWindowScroll() {
@@ -758,7 +700,7 @@ function onWindowScroll() {
   if (Date.now() < mobileAnimLockedUntil) return
   if (!isMobileCompressed.value && scrollingDown && y > 24) {
     setMobileCompressed(true)
-  } else if (isMobileCompressed.value && scrollingUp && y <= 4) {
+  } else if (!props.showFulfillmentSteps && isMobileCompressed.value && scrollingUp && y <= 4) {
     setMobileCompressed(false)
   }
 }
@@ -768,7 +710,7 @@ function onWindowWheel(event: WheelEvent) {
   const y = window.scrollY || document.documentElement.scrollTop || 0
   if (!isMobileCompressed.value && event.deltaY > 14 && y >= 0) {
     setMobileCompressed(true)
-  } else if (isMobileCompressed.value && event.deltaY < -14 && y <= 2) {
+  } else if (!props.showFulfillmentSteps && isMobileCompressed.value && event.deltaY < -14 && y <= 2) {
     setMobileCompressed(false, true)
   }
 }
@@ -784,18 +726,23 @@ function onWindowTouchMove(event: TouchEvent) {
   const y = window.scrollY || document.documentElement.scrollTop || 0
   if (!isMobileCompressed.value && dy > 24) {
     setMobileCompressed(true)
-  } else if (isMobileCompressed.value && dy < -28 && y <= 2) {
+  } else if (!props.showFulfillmentSteps && isMobileCompressed.value && dy < -28 && y <= 2) {
     setMobileCompressed(false, true)
   }
 }
 
 function onWindowResize() {
-  if (!isMobileViewport()) {
-    isMobileCompressed.value = false
-    mobileTransitionPhase.value = 'idle'
-    clearMobilePhaseTimer()
-  }
+  const next = isMobileViewport()
+  if (next === mobileViewport) return
+  mobileViewport = next
+  isMobileCompressed.value = next && Boolean(props.showFulfillmentSteps)
+  mobileTransitionPhase.value = 'idle'
+  clearMobilePhaseTimer()
 }
+
+watch(() => props.showFulfillmentSteps, (direct) => {
+  isMobileCompressed.value = mobileViewport && Boolean(direct)
+})
 
 onMounted(() => {
   if (shouldRotateFooter.value) restartFooterTimer()
@@ -997,18 +944,32 @@ const showBrandAboveSpec = computed(() => {
   const spec = String(props.specTitle || '').trim().toLowerCase()
   return Boolean(brand) && brand !== spec
 })
-const compactCardTitle = computed(() =>
-  showBrandAboveSpec.value ? `${brandLabel.value} ${props.specTitle}`.trim() : String(props.specTitle || brandLabel.value).trim(),
-)
+const compactCardTitle = computed(() => {
+  const spec = props.specTitle.trim()
+  if (props.credit) return /codex/i.test(spec) ? spec : `${t('hostedRecharge.credits')} ${spec}`.trim()
+  const product = props.productTitle.trim()
+  return spec.toLowerCase().includes(product.toLowerCase()) ? spec : `${product} ${spec}`.trim()
+})
 
 // Deduplicate sublabel when it matches brandLabel or specTitle (e.g. "增值服务" above & below Codex接码)
 const displaySublabel = computed(() => {
+  if (props.credit) return t('hostedRecharge.credits')
+  if (props.period) return t(`spotlight.stage.duration.${props.period}`)
   const raw = String(props.sublabel || '').trim()
   if (!raw) return ''
   const norm = raw.toLowerCase()
   if (showBrandAboveSpec.value && norm === brandLabel.value.toLowerCase()) return ''
   if (norm === String(props.specTitle || '').trim().toLowerCase()) return ''
   return raw
+})
+
+const compactSublabel = computed(() => {
+  if (props.credit) {
+    const product = compactCardTitle.value.toLowerCase().includes(props.productTitle.toLowerCase()) ? '' : props.productTitle
+    return [product, t('hostedRecharge.groupSubtitles.credits')].filter(Boolean).join(' · ')
+  }
+  if (!props.showFulfillmentSteps) return displaySublabel.value
+  return [t('spotlight.stage.recharge'), props.period && displaySublabel.value].filter(Boolean).join(' · ')
 })
 
 const specTitleSizeClass = computed(() => {
@@ -1027,19 +988,82 @@ const monogram = computed(() => buildSpotlightMonogram(props.productTitle))
 const hasMultipleSlides = computed(() => props.totalSlides > 1)
 
 let touchStartX = 0
+let touchStartY = 0
 const onTouchStart = (event: TouchEvent) => {
   touchStartX = event.touches[0]?.clientX ?? 0
+  touchStartY = event.touches[0]?.clientY ?? 0
 }
 const onTouchEnd = (event: TouchEvent) => {
   const endX = event.changedTouches[0]?.clientX ?? 0
   const delta = touchStartX - endX
-  if (Math.abs(delta) < 44) return
+  const vertical = Math.abs(touchStartY - (event.changedTouches[0]?.clientY ?? 0))
+  if (!hasMultipleSlides.value || Math.abs(delta) < Math.max(44, vertical)) return
   if (delta > 0) emit('next')
   else emit('prev')
 }
 </script>
 
 <style scoped>
+.sp-delivery-steps li {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+}
+
+.sp-delivery-steps svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  color: var(--stage-color);
+}
+
+.sp-delivery-steps li + li::before {
+  content: '';
+  width: clamp(8px, 3cqw, 24px);
+  height: 1px;
+  background: color-mix(in srgb, var(--stage-color) 35%, transparent);
+}
+
+@container pass-stage (max-width: 360px) {
+  .sp-delivery-steps li { flex-direction: column; }
+  .sp-delivery-steps li + li::before { display: none; }
+}
+
+@media (max-width: 1023px) {
+  .sp-stage-visual[data-mobile-transition].is-mobile-compressed {
+    padding: 4px 13px 6px;
+    border-radius: 16px;
+    background: var(--sp-bg-surface);
+    box-shadow: none;
+  }
+
+  .is-mobile-compressed :is(.sp-stage-halo, .sp-stage-orbits) {
+    visibility: hidden;
+  }
+
+  .sp-stage-visual.is-mobile-compressed .sp-card-deck .sp-pass-card {
+    height: auto;
+    border-radius: 14px;
+  }
+
+  .sp-stage-visual.is-mobile-compressed .sp-pass-face-full {
+    position: absolute;
+    inset: 0;
+  }
+
+  .sp-stage-visual.is-mobile-compressed .sp-pass-face-compact {
+    position: relative;
+    min-height: 66px;
+    padding: 10px 13px;
+  }
+}
+
+@media (max-width: 420px) {
+  .sp-delivery-steps li { flex-direction: column; }
+  .sp-delivery-steps li + li::before { display: none; }
+}
+
 /* Zero-shift stage footer rotator: both panels share [grid-area:1/1] so height stays locked at max(panel0, panel1). */
 .sp-footer-rotator {
   display: grid;

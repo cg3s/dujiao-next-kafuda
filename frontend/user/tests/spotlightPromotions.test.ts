@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { effectScope, nextTick, ref } from 'vue'
 import { useSpotlightCountdown, useSpotlightOffers } from '../src/templates/spotlight/utils/useSpotlightOffers.ts'
-import { featuredOffer, getSpotlightOffers, offerProductRoute } from '../src/templates/spotlight/utils/spotlightPromotions.ts'
+import { checkoutOfferRoute, featuredOffer, getSpotlightOffers, offerProductRoute, offerUnitPrice, resolveOfferDetail } from '../src/templates/spotlight/utils/spotlightPromotions.ts'
 
 const now = Date.parse('2026-08-22T12:00:00+08:00')
 const fixed = { id: 1, name: 'Summer', type: 'fixed' as const, value: '12.50', min_amount: '99.90' }
@@ -44,6 +44,12 @@ test('the purchase hint follows the highest qualifying threshold for that SKU an
   assert.equal(featuredOffer(offers, '200.00', 1)?.rule.id, 3)
   assert.equal(featuredOffer(offers.filter(o => o.minimum > 0), '0.01', 1)?.rule.id, 1)
   assert.equal(featuredOffer([], '128.00', 1), undefined)
+})
+
+test('equal thresholds follow the last active rule from the product, independent of the display deadline', () => {
+  const rules = [percent, { ...fixed, min_amount: '0' }]
+  const offers = getSpotlightOffers([{ slug: 'p', promotion_rules: rules }], now)
+  assert.equal(featuredOffer(offers, '100', 1)?.rule.id, fixed.id)
 })
 
 test('the featured countdown switches at 24 hours and one hour and follows changes of offer', async t => {
@@ -101,6 +107,75 @@ test('return to the same plan only on the original product and discard other rou
   assert.deepEqual(offerProductRoute('a', query), { path: '/products/a', query: { aff: 'abc', sku: '9' } })
   assert.deepEqual(offerProductRoute('b', query), { path: '/products/b', query: { aff: 'abc' } })
   assert.deepEqual(offerProductRoute('a', { ...query, sku: '-1' }).query, { aff: 'abc' })
+  assert.deepEqual(offerProductRoute('a', { ...query, qty: '2' }).query, { aff: 'abc', sku: '9', qty: '2' })
+  assert.deepEqual(offerProductRoute('b', { ...query, qty: '2' }).query, { aff: 'abc' })
+  assert.deepEqual(offerProductRoute('a', { ...query, qty: '0' }).query, { aff: 'abc', sku: '9' })
+})
+
+test('a promotion deep link resolves the chosen live SKU without trusting URL prices or stale IDs', () => {
+  const offers = getSpotlightOffers([{
+    slug: 'selected', fulfillment_type: 'hosted_recharge', promotion_rules: [percent, fixed],
+    skus: [
+      { id: 1, price_amount: '80.00', promotion_price_amount: '73.20', is_active: true, stock_status: 'in_stock' },
+      { id: 2, price_amount: '125.00', promotion_price_amount: '112.50', is_active: true, stock_status: 'in_stock' },
+      { id: 3, price_amount: '80.00', is_active: false, stock_status: 'in_stock' },
+    ],
+  }, { slug: 'other', promotion_rules: [special] }], now)
+  const query = { offer: '1', product: 'selected', sku: '2', price: '0.01' }
+  const detail = resolveOfferDetail(offers, query)
+  assert.equal(detail?.selection?.original, 12500)
+  assert.equal(detail?.selection?.promotional, 11250)
+  assert.equal(detail?.selection?.missing, 0)
+  const below = resolveOfferDetail(offers, { ...query, sku: '1' })
+  assert.equal(below?.selection?.missing, 1990)
+  assert.equal(below?.selection?.promotional, 8000)
+  assert.equal(resolveOfferDetail(offers, { ...query, offer: '3' }), null)
+  assert.equal(resolveOfferDetail(offers, { ...query, offer: 'bad' }), null)
+  assert.equal(resolveOfferDetail(offers, { ...query, qty: '2' })?.selection, null)
+  for (const sku of ['3', '999', '-1', '1.0', '1e0', ['2']]) {
+    assert.equal(resolveOfferDetail(offers, { ...query, sku })?.selection, null)
+  }
+  assert.equal(resolveOfferDetail(offers, { offer: '1' })?.offer.rule.id, 1)
+})
+
+test('checkout links retain only the product selection and storefront attribution', () => {
+  const item = { slug: 'a', skuId: 4, quantity: 2 }
+  const source = { aff: 'visitor', template: 'spotlight', mode: 'buynow', sku: '8', token: 'secret' }
+  const link = checkoutOfferRoute([item], source)
+  assert.deepEqual(link, {
+    path: '/promotions', query: { product: 'a', sku: '4', qty: '2', from: 'checkout', aff: 'visitor', template: 'spotlight' },
+  })
+  assert.deepEqual(checkoutOfferRoute([item, item]), { path: '/promotions', query: { from: 'checkout' } })
+  assert.deepEqual(checkoutOfferRoute([{ slug: 'p', quantity: 1 }]), { path: '/promotions', query: { from: 'checkout' } })
+  const offers = getSpotlightOffers([{
+    slug: 'a', promotion_rules: [fixed, special, percent],
+    skus: [{ id: 4, price_amount: '50.00', is_active: true }],
+  }], now)
+  const detail = resolveOfferDetail(offers, link.query)
+  assert.equal(detail?.offer.rule.id, 1)
+  assert.equal(detail?.selection?.promotional, 3750)
+  assert.equal(detail?.selection?.original, 10000)
+})
+
+test('a quantity tier replaces the one-item price only when the line reaches its threshold', () => {
+  const sku = { price_amount: '60.00', promotion_price_amount: '54.90' }
+  const tiers = getSpotlightOffers([{ slug: 'item', promotion_rules: [percent, fixed] }], now)
+  const price = (qty: number) => offerUnitPrice(featuredOffer(tiers, sku.price_amount, qty), sku, qty)
+  assert.equal(price(1), '54.90')
+  assert.equal(price(2), '47.50')
+  assert.equal(offerUnitPrice(tiers.find(t => t.rule.id === fixed.id), sku, 1), null)
+  assert.equal(price(Number.MAX_SAFE_INTEGER), null)
+})
+
+test('quantity-based offer estimates round discounted units before multiplying', () => {
+  const product = { slug: 'x', skus: [{ id: 1, price_amount: '100.10', is_active: true }] }
+  const resolve = (rule: typeof fixed | typeof special | typeof percent) =>
+    resolveOfferDetail(getSpotlightOffers([{ ...product, promotion_rules: [rule] }], now),
+      { product: 'x', sku: '1', qty: '2', offer: String(rule.id) })?.selection
+  assert.equal(resolve({ ...percent, value: '5' })?.promotional, 9510)
+  assert.equal(resolve({ ...special, value: '88.88' })?.promotional, 8888)
+  // Checkout rejects zero-price lines. Do not advertise them as free.
+  assert.equal(resolve({ ...fixed, value: '125.00' })?.promotional, 10010)
 })
 
 test('Spotlight promotions have matching strings in all storefront languages', () => {

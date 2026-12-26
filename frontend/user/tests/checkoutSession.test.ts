@@ -81,6 +81,38 @@ test('storefront purchase flows use the correct product selection and browser se
     assert.ok(firstStep >= 0 && lastStep > firstStep && tag > lastStep)
   })
 
+  await t.test('Spotlight starts mobile direct purchases with the selected plan, region and real billing period', async (scenario) => {
+    Object.assign(browserWindow, { matchMedia: () => ({ matches: true }) })
+    scenario.after(() => { Reflect.deleteProperty(browserWindow, 'matchMedia') })
+    const { default: Stage } = await vite.ssrLoadModule('/src/templates/spotlight/components/SpotlightStage.vue')
+    const { default: BuyBar } = await vite.ssrLoadModule('/src/templates/spotlight/components/SpotlightMobileBuyBar.vue')
+    const { resolveSpotlightProductAccent } = await vite.ssrLoadModule('/src/templates/spotlight/utils/spotlightShowcase.ts')
+    const props = {
+      stageKey: 'monthly', productTitle: 'ChatGPT', specTitle: 'Pro 100', priceLabel: '¥300',
+      period: 'month', regionLabel: '菲律宾', showFulfillmentSteps: true,
+      accent: resolveSpotlightProductAccent('fixture'), totalSlides: 1,
+    }
+    const renderStage = (overrides = {}) => renderToString(createSSRApp(Stage, { ...props, ...overrides }).use(i18n))
+    const monthly = await renderStage()
+    assert.match(monthly, /is-mobile-compressed/)
+    assert.match(monthly, /ChatGPT Pro 100 · 原号直充 · 1个月 · 菲律宾/)
+    const yearly = await renderStage({ period: 'year' })
+    assert.match(yearly, /原号直充 · 1年/)
+    const pack = await renderStage({ specTitle: '250', period: null, regionLabel: '', credit: true })
+    assert.match(pack, /Codex 点数/)
+    assert.doesNotMatch(pack, /1个月|原号直充/)
+    assert.doesNotMatch(await renderStage({ showFulfillmentSteps: false }), /is-mobile-compressed/)
+    const summary = 'Pro 100 · 菲律宾 · 1个月'
+    const bar = await renderToString(createSSRApp(BuyBar, {
+      visible: true, productTitle: props.productTitle, direct: true, specLabel: summary,
+      priceDisplay: props.priceLabel, requiresLogin: false, canPurchase: true,
+    }).use(i18n))
+    assert.ok(bar.includes(summary) && bar.includes(props.priceLabel))
+    assert.doesNotMatch(bar, /ChatGPT · Pro/)
+    assert.ok(bar.includes(i18n.global.t('productDetail.addToCart')))
+    assert.ok(bar.includes(i18n.global.t('spotlight.card.buyNow')))
+  })
+
   await t.test('team rules explain each existing-account policy and preserve custom campaign terms', async () => {
     const { default: GroupRules } = await vite.ssrLoadModule('/src/components/groupBuy/GroupRules.vue')
     const policies = [
@@ -881,6 +913,24 @@ test('storefront purchase flows use the correct product selection and browser se
     assert.equal(Object.hasOwn(page.previewRequests.at(-1) as object, 'group_buy_intent'), false)
   })
 
+  await t.test('checkout refund guidance updates on payment method switches and eligibility changes', async scenario => {
+    const { checkout, channel } = await mountCheckout(scenario, { cartRoute: '/checkout?direct=3:7', guest: true })
+    assert.equal(checkout.refundPolicy.value, 'shop')
+    const partner = { ...channel, id: 11, provider_type: 'quefa' }
+    const config = useAppStore().config
+    config.payment_channels = [partner, channel]
+    checkout.handleSelectChannel(partner)
+    assert.equal(checkout.refundPolicy.value, 'online')
+    checkout.handleSelectChannel(channel)
+    assert.equal(checkout.refundPolicy.value, 'shop')
+    checkout.handleSelectChannel(partner)
+    config.payment_channels = [channel]
+    await nextTick()
+    assert.equal(checkout.refundPolicy.value, 'choose')
+    config.payment_channels = []
+    assert.equal(checkout.refundPolicy.value, undefined)
+  })
+
   for (const [cartRoute, productId, expectedType, count, remaining] of [
     ['/checkout?direct=1:7', 1, 'gpt_direct', 1, ['1:8', '2:7', '3:7']],
     ['/checkout?direct=3:7', 3, 'hosted_recharge', 1, ['1:7', '1:8', '2:7']],
@@ -1149,6 +1199,69 @@ test('storefront purchase flows use the correct product selection and browser se
     assert.equal(page.orderRequests.length, 1)
   })
 
+  await t.test('hosted payment keeps its online channel when wallet funds exceed the order total', async scenario => {
+    const { usePayment } = await vite.ssrLoadModule('/src/composables/usePayment.ts')
+    Object.assign(globalThis, { localStorage: memoryStorage(), sessionStorage: memoryStorage() })
+    Object.assign(browserWindow, { localStorage, sessionStorage, setInterval, clearInterval, location: { origin: 'https://shop.test' } })
+    localStorage.setItem('user_token', 'test-member')
+    const requested: string[] = []
+    scenario.mock.method(globalThis, 'fetch', async (input: string, options: RequestInit) => {
+      const path = new URL(input, 'https://shop.test').pathname
+      const ok = (data: unknown) => Response.json({ status_code: 0, data })
+      if (path === '/api/v1/orders/HOSTED') return ok({
+        order_no: 'HOSTED', status: 'pending_payment', total_amount: '118.75', currency: 'CNY',
+        children: [{ items: [{ fulfillment_type: 'hosted_recharge' }] }],
+        allowed_payment_channel_ids: [11],
+      })
+      if (path === '/api/v1/payments/latest') return ok(null)
+      if (path === '/api/v1/wallet') return ok({ balance: '200.00' })
+      if (path === '/api/v1/order/payment-channels') {
+        requested.push(JSON.parse(String(options.body)).amount)
+        return ok([{ id: 11, provider_type: 'quefa', channel_type: 'alipay' }])
+      }
+      assert.fail('Unexpected request ' + path)
+    })
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ name: 'payment', path: '/pay', component: {} }] })
+    await router.push('/pay?order_no=HOSTED')
+    let payment!: ReturnType<typeof PaymentFactory>
+    const app = renderer.createApp({ setup() {
+      useAppStore().config = { site_currency: 'CNY', payment_channels: [] }
+      payment = usePayment()
+      return () => h('div')
+    } })
+    app.use(createPinia()).use(router).use(i18n).use(createHead()).mount({})
+    scenario.after(() => app.unmount())
+    for (let i = 0; !payment.channels.value.length && i < 200; i++) await delay(10)
+    assert.equal(payment.refundPolicy.value, 'choose')
+    payment.selectedChannelId.value = 11
+    assert.equal(payment.refundPolicy.value, 'online')
+    const initial = requested.length
+    payment.useBalance.value = true
+    for (let i = 0; requested.length === initial && i < 200; i++) await delay(10)
+    assert.deepEqual(requested.slice(initial), ['118.75'])
+    assert.equal(payment.channels.value.length, 1)
+    assert.equal(payment.refundPolicy.value, 'split')
+    Object.assign(payment.order.value, { wallet_paid_amount: '18.75', online_paid_amount: '100.00' })
+    assert.equal(payment.payableAmountDisplay.value, '118.75 CNY')
+    // LatestPaymentResp omits the split. A converted payable amount must not
+    // change the currency of the two order portions.
+    payment.paymentResult.value = { provider_type: 'quefa', payable_amount: '10.50', currency: 'GBP' }
+    assert.equal(payment.refundPolicy.value, 'split')
+    const { default: Breakdown } = await vite.ssrLoadModule('/src/components/payment/PaymentAmountBreakdown.vue')
+    const html = await renderToString(createSSRApp(Breakdown, {
+      order: payment.order.value, paymentResult: payment.paymentResult.value,
+      customerFeeApplied: false, customerFeeAmountDisplay: '', payableAmountDisplay: payment.payableAmountDisplay.value,
+      walletPaidDisplay: payment.paymentWalletPaidDisplay.value, onlinePayDisplay: payment.paymentOnlinePayDisplay.value,
+      showCountdown: false, countdownText: '', pollingActive: false, formatMoney: payment.formatMoney,
+      formatDiscountMoney: payment.formatDiscountMoney, hasDiscountAmount: payment.hasDiscountAmount,
+    }).use(i18n))
+    for (const amount of ['18.75 CNY', '100.00 CNY', '10.50 GBP']) assert.ok(html.includes(amount))
+    payment.paymentResult.value = { provider_type: 'quefa', wallet_paid_amount: '0.00', online_pay_amount: '118.75' }
+    assert.equal(payment.refundPolicy.value, 'online')
+    assert.equal(payment.paymentWalletPaidDisplay.value, '0.00 CNY')
+    assert.equal(payment.paymentOnlinePayDisplay.value, '118.75 CNY')
+  })
+
   for (const buyer of ['member', 'guest', 'team'] as const) {
     const guest = buyer === 'guest'
     await t.test(`pending collection blocks another payment for a ${buyer}`, async scenario => {
@@ -1252,6 +1365,24 @@ test('storefront purchase flows use the correct product selection and browser se
     }
     return { detail, requests, router, originalPath, setVisibility, setOnline, receivePayment: () => refreshed.resolve(response({ ...order, status: 'paid' })) }
   }
+
+  await t.test('system refund remarks show the destination and omit internal identifiers', async scenario => {
+    const { detail } = await mountOrderDetail(scenario, false)
+    const remark = 'Quefa refund confirmed (example-ref)'
+    assert.equal(detail.refundReasonText(remark), i18n.global.t('selfRefund.original'))
+    assert.equal(detail.refundReasonText(remark + ' (wallet portion)'), i18n.global.t('selfRefund.wallet'))
+    assert.equal(detail.refundReasonText('Manual refund'), 'Manual refund')
+    const { default: WalletList } = await vite.ssrLoadModule('/src/components/wallet/WalletTransactionList.vue')
+    const html = await renderToString(createSSRApp(WalletList, {
+      loading: false, currentPage: 1, totalPages: 1,
+      transactions: [{
+        id: 1, created_at: '2026-01-01', type: 'order_refund', direction: 'in',
+        amount: '18.75', currency: 'CNY', balance_after: '50.00', remark,
+      }],
+    }).use(i18n))
+    assert.ok(html.includes(i18n.global.t('selfRefund.wallet')))
+    assert.doesNotMatch(html, /quefa|example-ref/i)
+  })
 
   await t.test('route rebate feeds discard late responses, reset pagination and skip unconfigured pages', async (scenario) => {
     const { useRebateBar } = await vite.ssrLoadModule('/src/composables/useRebateBar.ts')

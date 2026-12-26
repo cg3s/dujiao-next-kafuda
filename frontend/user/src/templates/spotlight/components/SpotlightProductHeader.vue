@@ -9,6 +9,7 @@ import ProductReviews from '../../../components/review/ProductReviews.vue'
 const props = defineProps<{
   productId: number
   title: string
+  compact?: boolean
   subtitle?: string
   fulfillmentLabel?: string
   stockLabel?: string
@@ -88,7 +89,7 @@ async function copyLink() {
     </div>
 
     <div class="product-flags flex flex-wrap items-center gap-x-3 gap-y-1.5">
-      <h1 :title="title" class="truncate text-[26px] font-semibold leading-[1.12] tracking-[-0.035em] text-foreground sm:text-[32px]">
+      <h1 :title="title" class="min-w-0 text-[26px] font-semibold leading-[1.12] tracking-[-0.035em] text-foreground sm:text-[32px]" :class="compact ? 'max-lg:sr-only [overflow-wrap:anywhere]' : 'truncate'">
         {{ title }}
       </h1>
       <span v-if="fulfillmentLabel" class="mt-0.5 inline-flex items-center gap-1.5 rounded-full bg-[var(--sp-bg-subtle)] px-2 py-1 text-xs font-medium leading-tight text-[var(--sp-ink-2)]">
@@ -127,7 +128,7 @@ async function copyLink() {
       <span v-if="!tags.length" class="sr-only" role="status">{{ copied ? t('spotlight.productHeader.copied') : '' }}</span>
     </div>
     <ProductReviews :product-id="productId" :title="title" />
-    <p v-if="subtitle" :title="subtitle" class="mt-1.5 truncate text-[14px] leading-relaxed text-[var(--sp-ink-2)]">
+    <p v-if="subtitle" :title="subtitle" class="mt-1.5 text-[13px] leading-relaxed text-[var(--sp-ink-2)]" :class="{ 'max-lg:hidden': compact }">
       {{ subtitle }}
     </p>
     <div v-show="activeTag" :id="noteId" class="tag-note mt-3 flex items-start gap-2 rounded-xl border p-2.5 text-[13px] leading-5 [overflow-wrap:anywhere]" :class="activeTag?.style">

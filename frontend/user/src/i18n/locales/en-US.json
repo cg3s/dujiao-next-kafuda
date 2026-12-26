@@ -1199,6 +1199,37 @@
     "loginRequired": "Sign in to continue to direct recharge checkout.",
     "checkoutRestricted": "Check out one direct recharge at a time on the main storefront. Limit one per order."
   },
+  "refundGuidance": {
+    "title": "Refund details",
+    "pending": {
+      "label": "Refunds depend on your payment method at checkout",
+      "detail": "Choose a payment method at checkout to see where your refund would go."
+    },
+    "choose": {
+      "label": "Select a payment method to see refund details",
+      "detail": "Once you select a payment method, this page will show where your refund would go."
+    },
+    "shop": {
+      "label": "Paid to this store. See your order for refund options.",
+      "detail": "To request a refund, open your order details to see the available options. Contact support if you need help."
+    },
+    "balance": {
+      "label": "Balance payments return to your account balance",
+      "detail": "If you use your account balance, the store will credit the amount deducted back to your balance."
+    },
+    "online": {
+      "label": "The provider refunds your original payment method",
+      "detail": "The recharge provider collects the online payment and refunds that amount to your original payment method."
+    },
+    "split": {
+      "label": "Online payments return to the original method. Balance payments return to your balance."
+    },
+    "unknown": {
+      "label": "See order details for refund options",
+      "detail": "We cannot confirm the refund method yet. Check your order details or contact support."
+    },
+    "deductionHint": "A limit applies to balance payments. Confirm the final balance deduction and online amount before paying."
+  },
   "hostedRecharge": {
     "label": "Auto Direct Recharge",
     "notice": "Limit 1 item per order. After payment, submit your ChatGPT Session JSON directly on the order detail page to start automated recharge with live status updates.",
@@ -1211,7 +1242,7 @@
       "title": "How to choose plan & region",
       "back": "Back",
       "close": "Close",
-      "footer": "No password · Auto-renew off · Full store credit on failure",
+      "footer": "Check your account status and billing region before paying.",
       "stepResult": "Result",
       "qGoal": "What do you need?",
       "goalSub": "New plan or expired renewal",
@@ -1262,7 +1293,7 @@
       "resCheapTitle": "Pick the lowest-priced region",
       "resCheapDesc": "Same benefits across all regions; auto-renew turns off automatically",
       "resLockedTitle": "Pick prior region, or use a new account",
-      "resLockedDesc": "If blocked by region lock, retry free or get full store credit",
+      "resLockedDesc": "If a region lock prevents activation, check your order for retry or refund options.",
       "resActiveTitle": "Wait until current plan expires",
       "resActiveDesc": "No early stacking — reorder once the account returns to Free",
       "resStoreTitle": "Cancel in App Store / Google Play first",
@@ -1291,7 +1322,7 @@
       "resUpNewTitle": "Use a new account (or wait) for lowest price",
       "resUpNewDesc": "Skip same-region proration and pick the lowest-priced region",
       "resCodexTitle": "Match your current plan's region",
-      "resCodexDesc": "Credits only; region or eligibility blocks refund to store credit",
+      "resCodexDesc": "Credits do not extend your plan. Check your order for refund options if region or eligibility limits prevent delivery.",
       "resCodexNoTitle": "Activate Plus or Pro first",
       "resCodexNoDesc": "Codex credits typically require an active subscription",
       "pickerPlan": "Plan",
@@ -3679,6 +3710,7 @@
       "live": "Active offers ({count})",
       "how": "How do offers work?",
       "thresholdHelp": "The minimum is based on the original subtotal for a single product variant. If several tiers qualify, the highest qualifying threshold applies.",
+      "autoApply": "The original subtotal for each product variant determines the highest qualifying tier. The discount applies automatically, no code needed.",
       "priceHelp": "No code needed. Offers can vary by plan. Check your order summary before you pay.",
       "fixed": "off each",
       "percent": "off each",
@@ -3696,7 +3728,24 @@
       "emptyHint": "New offers will appear here as they launch.",
       "failed": "Couldn’t load offers",
       "retryHint": "Check your connection and try again.",
-      "refresh": "Refresh offers"
+      "refresh": "Refresh offers",
+      "saved": "Save {amount}",
+      "viewDetails": "Offer details",
+      "backToShop": "Back to product",
+      "backToCheckout": "Back to checkout",
+      "rules": "How it works",
+      "participants": "Eligible products",
+      "selection": "Your selection",
+      "applied": "Applied",
+      "below": "Below minimum",
+      "gap": "Amount still needed",
+      "noMatch": "This offer does not apply to your selection",
+      "original": "Original price",
+      "discount": "Offer discount",
+      "additional": "Other savings",
+      "estimate": "Estimated subtotal",
+      "unavailable": "This offer has ended or is unavailable",
+      "reselect": "This option is unavailable. Go back to the product and select another option."
     },
     "nav": {
       "allProducts": "All Products",
@@ -3728,12 +3777,29 @@
       "switchImage": "View image {n}",
       "prevSpec": "Previous plan",
       "nextSpec": "Next plan",
-      "stepPay": "Checkout",
-      "stepAccount": "Submit info (no password)",
-      "stepActivate": "Auto fulfillment"
+      "stepPay": "Confirm order",
+      "stepAccount": "Authorize account",
+      "stepActivate": "Auto delivery",
+      "expandCard": "Expand product card",
+      "collapseCard": "Collapse product card",
+      "recharge": "Direct top-up",
+      "duration": {
+        "month": "1 month",
+        "quarter": "3 months",
+        "half_year": "6 months",
+        "year": "1 year"
+      }
     },
     "card": {
       "selectPlan": "Select plan",
+      "selectCredits": "Select credits",
+      "comparePlans": "Compare benefits",
+      "checkAccount": "Check eligibility",
+      "regionHint": "If your first purchase is region-free, choose the lowest price. Use your current billing region for upgrades.",
+      "creditRegionHint": "Check your billing region before selecting one.",
+      "sessionNotice": "Session JSON required after payment",
+      "authorizationNotice": "Account authorization required after payment",
+      "authorizationPrivacy": "Session data is sensitive and can give others access to your account. Review the permissions and risks before paying. Never send your login details to support or anyone else.",
       "quantityHint": "Min {min}",
       "maxHint": "Max {max} per order",
       "decreaseQty": "Decrease quantity",
