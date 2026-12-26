@@ -1152,11 +1152,10 @@
     "title": "Proof of payment for reimbursement",
     "description": "Sign in to the ChatGPT account used for this order. Under Billing, find the statement for the relevant period.",
     "checkoutTitle": "Official ChatGPT billing for reimbursement",
-    "checkoutDescription": "Once recharged, sign in to the recharged ChatGPT account and open Billing to view and download the official statement for reimbursement.",
+    "checkoutDescription": "After recharge, download your statement in ChatGPT under Settings → Billing → View all.",
     "open": "View ChatGPT billing",
     "help": "Can’t find your billing statement?",
-    "hint": "Check that you’re signed in to the right account and select View all. For Apple App Store or Google Play subscriptions, check your purchase history in that store.",
-    "checkoutHint": "After activation, sign in to the matching ChatGPT account, open Settings → Billing, and select View all to find and download your statement by billing period."
+    "hint": "Check that you’re signed in to the right account and select View all. For Apple App Store or Google Play subscriptions, check your purchase history in that store."
   },
   "directPurchase": {
     "authorization": {

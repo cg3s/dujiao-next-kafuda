@@ -14,12 +14,12 @@
         <p class="mt-1 text-sm leading-relaxed text-muted-foreground">
           {{ t(mode === 'checkout' ? 'chatgptBilling.checkoutDescription' : 'chatgptBilling.description') }}
         </p>
-        <details class="mt-1 text-sm">
+        <details v-if="mode === 'order'" class="mt-1 text-sm">
           <summary class="w-fit cursor-pointer py-1 text-emerald-700 hover:underline dark:text-emerald-400">
             {{ t('chatgptBilling.help') }}
           </summary>
           <p class="leading-relaxed text-muted-foreground">
-            {{ t(mode === 'checkout' ? 'chatgptBilling.checkoutHint' : 'chatgptBilling.hint') }}
+            {{ t('chatgptBilling.hint') }}
           </p>
         </details>
       </div>

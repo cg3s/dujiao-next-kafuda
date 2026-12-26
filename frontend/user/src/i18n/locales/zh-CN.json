@@ -2837,11 +2837,10 @@
     "title": "报销凭证",
     "description": "登录本次充值的 ChatGPT 账号，在「账单」中按账期查找报销凭证。",
     "checkoutTitle": "支持官方账单报销",
-    "checkoutDescription": "本套餐充值完成后，可登录所充值的 ChatGPT 账号，在「账单」中查看并下载官方账单用于报销。",
+    "checkoutDescription": "充值后，在 ChatGPT「设置 → 账单 → 查看全部」下载账单。",
     "open": "查看官方账单",
     "help": "找不到账单？",
-    "hint": "请先核对登录账号，再点「查看全部」。如果通过 Apple App Store 或 Google Play 订阅，请在对应商店查看购买记录。",
-    "checkoutHint": "充值生效后，登录对应 ChatGPT 账号进入「设置 → 账单」点「查看全部」即可按账期查找并下载官方账单凭证。"
+    "hint": "请先核对登录账号，再点「查看全部」。如果通过 Apple App Store 或 Google Play 订阅，请在对应商店查看购买记录。"
   },
   "directPurchase": {
     "authorization": {
