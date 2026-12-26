@@ -212,8 +212,6 @@
         <GroupOfferHint v-if="!hasBottomSelfCheck && canPurchase && effectiveQty === 1" :product-id="product.id" :sku-id="selectedSkuId"
           :variant-label="groupVariantLabel" />
 
-        <SpotlightRechargeNotices v-if="isDirect" :key="product.id" :product="product" />
-
         <!-- Validation / Stock Warning -->
         <div
           v-if="purchaseWarning"
@@ -227,23 +225,23 @@
             <div class="flex min-w-0 flex-wrap items-center justify-between gap-2 px-0.5">
               <div v-if="isDirect && selectionLabel" class="min-w-0 flex-1 space-y-1 [overflow-wrap:anywhere]">
                 <div class="text-sm font-semibold text-foreground">{{ selectionLabel }}</div>
-                <div class="text-xs text-muted-foreground">{{ t('checkout.previewTotal') }}</div>
+                <div v-if="totalDisplay" class="text-xs text-muted-foreground">{{ t('payment.payableAmountLabel') }}</div>
               </div>
               <div v-else class="flex shrink-0 items-center gap-1.5">
                 <span class="text-xs font-medium text-muted-foreground">{{ t('spotlight.card.totalLabel') }}</span>
                 <span
-                  v-if="resolvedPrice.label"
+                  v-if="priceLabel"
                   class="rounded-full bg-[var(--sp-card-accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--sp-card-accent)]"
                 >
-                  {{ resolvedPrice.label }}
+                  {{ priceLabel }}
                 </span>
               </div>
               <div class="flex flex-wrap items-baseline justify-end gap-x-2 gap-y-1 tabular-nums" :class="{ 'font-mono': !isDirect }" aria-live="polite">
                 <span class="text-right text-[18px] font-bold leading-none tracking-[-0.03em] text-foreground sm:text-[24px]">
                   {{ totalDisplay }}
                 </span>
-                <span v-if="totalOriginalDisplay && (!promotion?.saving || !isDirect)" class="text-xs text-muted-foreground line-through">
-                  {{ totalOriginalDisplay }}
+                <span v-if="originalDisplay" class="text-xs text-muted-foreground line-through" :aria-label="t('products.originalPriceAria', { price: originalDisplay })">
+                  {{ originalDisplay }}
                 </span>
               </div>
             </div>
@@ -337,7 +335,6 @@ import {
   Plus,
   ShoppingBag,
 } from 'lucide-vue-next'
-import SpotlightRechargeNotices from './SpotlightRechargeNotices.vue'
 import HostedRechargeSkuPicker from '../../../components/HostedRechargeSkuPicker.vue'
 import SpotlightProductHeader from './SpotlightProductHeader.vue'
 import SpotlightPromotionCard from './SpotlightPromotionCard.vue'
@@ -351,7 +348,6 @@ import { normalizeSkuId } from '../../../utils/sku'
 import { useTheme } from '../../../utils/theme'
 import {
   resolveSpotlightBuyCardVisibility,
-  spotlightLineTotal,
   type SpotlightAccentTheme,
 } from '../utils/spotlightShowcase'
 
@@ -384,7 +380,8 @@ const props = defineProps<{
   quantityEffectiveMin: number
   quantityEffectiveLimit: number | null
   totalDisplay: string
-  resolvedPrice: { final: any; original?: any; label?: string }
+  originalDisplay: string
+  priceLabel?: string
   wholesaleHints?: string[]
   promotion?: SpotlightPromotion | null
   purchaseWarning?: string
@@ -466,14 +463,6 @@ const quantityHintText = computed(() => {
 })
 
 const effectiveQty = computed(() => (props.isDirect || props.isHostedRecharge ? 1 : Math.max(1, props.quantity)))
-
-const totalOriginalDisplay = computed(() => {
-  if (!props.resolvedPrice.original) return ''
-  const orig = Number(props.resolvedPrice.original)
-  const final = Number(props.resolvedPrice.final || 0)
-  if (!Number.isFinite(orig) || orig <= final) return ''
-  return props.formatPrice(spotlightLineTotal(orig, effectiveQty.value), props.siteCurrency)
-})
 
 const showAddToCart = computed(() => !props.requiresLogin)
 

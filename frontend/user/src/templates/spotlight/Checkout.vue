@@ -196,7 +196,7 @@
               rel="noopener"
               class="flex min-h-8 items-center justify-between gap-2 text-emerald-700 hover:underline dark:text-emerald-400"
             >
-              <span class="inline-flex items-center gap-1">{{ t('checkout.previewPromotion') }} <ArrowRight class="size-3.5" aria-hidden="true" /></span>
+              <span class="inline-flex items-center gap-1">{{ t('spotlight.promotions.discount') }} <ArrowRight class="size-3.5" aria-hidden="true" /></span>
               <span class="font-mono tabular-nums">{{ formatDiscountPrice(previewPromotion, previewCurrency) }}</span>
             </RouterLink>
             <div v-if="hasPositiveAmount(previewWholesale)" class="flex justify-between text-emerald-600 dark:text-emerald-400">
@@ -217,7 +217,7 @@
             </div>
 
             <div class="flex items-baseline justify-between border-t border-border/80 pt-3.5">
-              <span class="text-sm font-semibold text-foreground">{{ t('checkout.previewTotal') }}</span>
+              <span class="text-sm font-semibold text-foreground">{{ t('payment.payableAmountLabel') }}</span>
               <span class="font-mono text-[26px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-foreground">
                 {{ formatPrice(previewTotal, previewCurrency) }}
               </span>
@@ -298,7 +298,7 @@
 
           <SpotlightRechargeNotices
             v-if="hasDirectItems"
-            :fulfillment-type="cartItems[0]?.fulfillmentType"
+            :hosted="hasHostedRechargeItems"
             :policy="refundPolicy"
             class="border-t border-border/70 pt-1.5"
           />

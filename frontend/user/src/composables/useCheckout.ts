@@ -2,7 +2,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useInvoiceForm } from './useInvoiceForm'
 import { showCheckoutChatGPTBilling } from '../utils/orderPresentation'
-import { paymentRefundPolicy } from '../utils/refundGuidance'
+import { paymentRefundPolicy, productRefundPolicy } from '../utils/refundGuidance'
 import { useI18n } from 'vue-i18n'
 import { cartCheckoutItems, cartIdentity as cartItemKey, useCartStore, type CartItem } from '../stores/cart'
 import { useBuyNowStore } from '../stores/buyNow'
@@ -372,6 +372,15 @@ export function useCheckout() {
     if (!hasDirectItems.value || (walletOnlyPayment.value && hasHostedRechargeItems.value)) return
     const selected = selectedPaymentChannel.value
     if (requiresOnlineChannel.value && !paymentChannels.value.length) return
+    // Before a choice, only describe a rule shared by every configured method.
+    if (requiresOnlineChannel.value && !selected && cartItems.value.length === 1) {
+      const item = cartItems.value[0]!
+      const rule = productRefundPolicy({
+        fulfillment_type: item.fulfillmentType,
+        payment_channel_ids: item.paymentChannelIds,
+      }, paymentChannels.value.filter(channel => !isChannelDisabledForAmount(channel)))
+      if (rule !== 'pending') return rule
+    }
     return paymentRefundPolicy({
       channel: isChannelDisabledForAmount(selected) ? null : selected,
       requiresOnline: requiresOnlineChannel.value,

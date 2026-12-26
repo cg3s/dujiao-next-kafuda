@@ -57,7 +57,8 @@ export interface SpotlightOffer {
 export interface SpotlightPromotion {
   name: string
   hint: string
-  saving?: string
+  endsAt: number | null
+  count: number
   to: RouteLocationRaw
 }
 

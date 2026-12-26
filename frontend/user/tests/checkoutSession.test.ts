@@ -105,39 +105,106 @@ test('storefront purchase flows use the correct product selection and browser se
     const summary = 'Pro 100 · 菲律宾 · 1个月'
     const bar = await renderToString(createSSRApp(BuyBar, {
       visible: true, productTitle: props.productTitle, direct: true, specLabel: summary,
-      priceDisplay: props.priceLabel, requiresLogin: false, canPurchase: true,
+      priceDisplay: '¥95', originalDisplay: props.priceLabel, priceLabel: i18n.global.t('products.promotionTag'),
+      requiresLogin: false, canPurchase: true,
     }).use(i18n))
-    assert.ok(bar.includes(summary) && bar.includes(props.priceLabel))
+    assert.ok(bar.includes(summary) && bar.includes(props.priceLabel) && bar.includes('¥95'))
+    assert.ok(bar.includes(i18n.global.t('products.promotionTag')))
+    assert.ok(bar.includes(i18n.global.t('payment.payableAmountLabel')))
     assert.doesNotMatch(bar, /ChatGPT · Pro/)
     assert.ok(bar.includes(i18n.global.t('productDetail.addToCart')))
     assert.ok(bar.includes(i18n.global.t('spotlight.card.buyNow')))
   })
 
-  await t.test('recharge notices show a visible title and the applicable summary in each dialog trigger', async () => {
+  await t.test('Spotlight promotion cards pair the rule and deadline with a countdown and a link to the exact offer', async () => {
+    const { default: Card } = await vite.ssrLoadModule('/src/templates/spotlight/components/SpotlightPromotionCard.vue')
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/promotions', component: {} }] })
+    const render = (endsAt: number | null) => renderToString(createSSRApp(Card, { promotion: {
+      name: 'Summer', hint: '5% off', count: 1, endsAt, to: { path: '/promotions', query: { offer: '9', sku: '4' } },
+    } }).use(router).use(i18n))
+    const end = Date.now() + 3 * 86_400_000
+    const active = await render(end)
+    assert.match(active, /Summer[\s\S]*5% off/)
+    assert.ok(active.includes(new Date(end).toISOString()))
+    assert.match(active, /role="timer"/)
+    assert.ok(active.includes('/promotions?offer=9&amp;sku=4'))
+    assert.doesNotMatch(await render(null), /<time\b|role="timer"/)
+  })
+
+  await t.test('checkout shows session guidance and discloses refund rules inline without a dialog', async () => {
     const { default: Notices } = await vite.ssrLoadModule('/src/templates/spotlight/components/SpotlightRechargeNotices.vue')
-    const render = (props: Record<string, unknown>) => renderToString(createSSRApp({
-      setup() {
-        useAppStore().config = { payment_channels: [{ id: 12, provider_type: 'quefa' }] }
-        return () => h(Notices, props)
-      },
-    }).use(createPinia()).use(i18n).use(createHead()))
-    const hosted = await render({ product: { fulfillment_type: 'hosted_recharge', payment_channel_ids: [12] } })
-    const triggers = hosted.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) ?? []
-    assert.equal(triggers.length, 2)
-    for (const [index, title, summary] of [
-      [0, 'spotlight.card.rechargeReminder', 'spotlight.card.sessionNotice'],
-      [1, 'refundGuidance.title', 'refundGuidance.split.label'],
-    ] as const) {
-      const button = triggers[index]!
-      assert.match(button, /aria-haspopup="dialog"/)
-      assert.ok(button.includes('>' + i18n.global.t(title) + '</strong>'))
-      assert.ok(button.includes(i18n.global.t(summary)))
-      assert.doesNotMatch(button, /sr-only|line-clamp|truncate|quefa/i)
+    const render = (props: Record<string, unknown>) => renderToString(createSSRApp(Notices, props).use(i18n))
+    const hosted = await render({ hosted: true, policy: 'split' })
+    assert.ok(hosted.includes(i18n.global.t('spotlight.card.sessionNotice')))
+    assert.ok(hosted.includes(i18n.global.t('spotlight.card.sessionPrivacy')))
+    assert.match(hosted, /<details\b[^>]*>\s*<summary\b/)
+    assert.doesNotMatch(hosted, /<details[^>]*\bopen\b|dialog|quefa/i)
+    for (const key of ['title', 'online.detail', 'balance.detail']) {
+      assert.ok(hosted.includes(i18n.global.t('refundGuidance.' + key)))
     }
-    const checkout = await render({ fulfillmentType: 'gpt_direct', policy: 'shop' })
-    assert.ok(checkout.includes(i18n.global.t('spotlight.card.authorizationNotice')))
-    assert.ok(checkout.includes(i18n.global.t('refundGuidance.shop.label')))
-    assert.ok(!checkout.includes(i18n.global.t('refundGuidance.split.label')))
+    const direct = await render({ hosted: false, policy: 'shop' })
+    assert.ok(direct.includes(i18n.global.t('spotlight.card.authorizationNotice')))
+    assert.ok(direct.includes(i18n.global.t('refundGuidance.shop.detail')))
+    assert.ok(!direct.includes(i18n.global.t('refundGuidance.online.detail')))
+    assert.doesNotMatch(await render({ hosted: true }), /<details\b/)
+  })
+
+  await t.test('Spotlight keeps the configured self-check placement even with multiple regions', async (scenario) => {
+    Object.assign(browserDocument, { body: { style: {} } })
+    scenario.after(() => { Reflect.deleteProperty(browserDocument, 'body') })
+    const { default: Picker } = await vite.ssrLoadModule('/src/components/HostedRechargeSkuPicker.vue')
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: {} }] })
+    await router.push('/')
+    const render = (selfCheck: Record<string, unknown>) => renderToString(createSSRApp(Picker, {
+      compactStorefront: true, plans: [{ value: 'plus_1m', label: 'Plus', available: true }],
+      activePlan: 'plus_1m', channels: [], selfCheck,
+      regions: ['PH', 'CL'].map((region, index) => ({
+        id: index + 1, region, label: region, price: '125.00', available: true, selected: !index,
+      })),
+    }).use(createPinia()).use(router).use(i18n).use(createHead()))
+    const header = await render({ enabled: true, entry_position: 'plan_header' })
+    const bottom = await render({ enabled: true, entry_position: 'bottom_actions' })
+    const disabled = await render({ enabled: false, entry_position: 'bottom_actions' })
+    for (const key of ['trigger', 'triggerHint', 'triggerAction']) {
+      const text = i18n.global.t('hostedRecharge.selfCheck.' + key)
+      assert.equal(header.includes(text), key === 'trigger')
+      assert.equal(bottom.includes(text), key !== 'trigger')
+      assert.ok(!disabled.includes(text))
+    }
+  })
+
+  await t.test('Spotlight orders regions by list price and keeps promotion prices for the purchase total', async (scenario) => {
+    const { useProductDetail } = await vite.ssrLoadModule('/src/composables/useProductDetail.ts')
+    const product = {
+      id: 1, slug: 'regional-prices', stock_status: 'in_stock', purchase_type: 'guest',
+      fulfillment_type: 'hosted_recharge', price_amount: '125.00',
+      skus: ['PH', 'CL'].map((country, index) => ({
+        id: index + 1, sku_code: 'chatgpt_plus_' + country + '_direct_1m', spec_values: { country },
+        price_amount: index ? '138.00' : '125.00', promotion_price_amount: index ? '99.00' : '118.75',
+        is_active: true, stock_status: 'in_stock',
+      })),
+    }
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: {} }] })
+    await router.push('/')
+    let detail!: ReturnType<typeof ProductDetailFactory>
+    const app = renderer.createApp({ setup() {
+      detail = useProductDetail({
+        slug: product.slug, fetchDetail: async () => product, useOriginalChoicePrices: true,
+        manageSeo: false, manageAffiliate: false,
+      })
+      return () => h('div')
+    } })
+    app.use(createPinia()).use(router).use(i18n).use(createHead()).mount({})
+    scenario.after(() => app.unmount())
+    await nextTick()
+    assert.deepEqual(detail.hostedRegionOptions.value.map(({ id, price }) => [id, price]), [
+      [1, '125.00 CNY'], [2, '138.00 CNY'],
+    ])
+    assert.equal(detail.selectedSkuId.value, 1)
+    assert.equal(detail.selectedSkuPromotionFinalPrice.value, '118.75')
+    detail.selectedSkuId.value = 2
+    assert.equal(detail.selectedSkuPromotionFinalPrice.value, '99.00')
+    assert.equal(detail.hostedRegionOptions.value.find(region => region.selected)?.price, '138.00 CNY')
   })
 
   await t.test('team rules explain each existing-account policy and preserve custom campaign terms', async () => {

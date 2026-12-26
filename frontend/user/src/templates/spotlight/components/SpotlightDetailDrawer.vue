@@ -75,7 +75,6 @@
           <div class="flex-1 overflow-y-auto px-6 py-5">
             <!-- Tab 1: Product Notes / Rich Content -->
             <template v-if="resolvedActiveTab === 'details'">
-              <slot name="notices" />
               <div
                 v-if="sanitizedContent"
                 class="prose prose-sm max-w-none dark:prose-invert"
@@ -276,8 +275,6 @@ const handleAction = () => {
 
 const onKeydown = (event: KeyboardEvent) => {
   if (props.open && event.key === 'Escape') {
-    // A notice opened from this drawer owns Escape until it closes.
-    if (event.target instanceof Element && event.target.closest('[role="dialog"]:not(.sp-detail-panel)')) return
     emit('close')
   }
 }

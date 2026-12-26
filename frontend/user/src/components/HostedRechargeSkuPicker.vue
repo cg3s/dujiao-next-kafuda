@@ -61,8 +61,6 @@ const selfCheckSettings = computed(() => {
 })
 
 const canShowSelfCheck = computed(() => selfCheckSettings.value.enabled && props.plans.length > 0)
-const selfCheckByRegion = computed(() => props.compactStorefront && canShowSelfCheck.value
-  && selfCheckSettings.value.entryPosition === 'bottom_actions' && props.regions.length > 1)
 
 function maybeAutoOpenSelfCheck() {
   if (typeof window === 'undefined' || isMemberView()) return
@@ -161,12 +159,12 @@ const activeTierChips = computed(() => {
   <div class="flex flex-col" :class="compactStorefront ? 'gap-2.5 lg:gap-4' : 'gap-4'">
     <div :class="compactStorefront ? 'flex flex-col gap-2 lg:gap-2.5' : 'space-y-3'">
       <!-- Header Row: Plan Title + Optional Inline Pill (Scheme 4 fallback) + Self-Check Entry -->
-      <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex flex-wrap items-center justify-between gap-1 sm:gap-2">
         <h2 class="text-sm font-semibold">
           {{ t(!compactStorefront ? 'hostedRecharge.planTitle' : activePlanGroupKey === 'credits' ? 'spotlight.card.selectCredits' : 'spotlight.card.selectPlan') }}
         </h2>
 
-        <div class="flex flex-wrap items-center gap-2">
+        <div class="flex min-w-0 flex-wrap items-center justify-end gap-1 sm:gap-2">
           <button
             v-if="compactStorefront && comparisonModel.activeTier && comparisonModel.canCompare"
             type="button"
@@ -208,11 +206,11 @@ const activeTierChips = computed(() => {
           <button
             v-if="canShowSelfCheck && selfCheckSettings.entryPosition === 'plan_header'"
             type="button"
-            class="group inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 text-xs font-semibold text-emerald-700 transition-colors hover:border-emerald-500 hover:bg-emerald-500/15 dark:text-emerald-300"
+            class="group inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-1.5 py-1 text-xs font-semibold text-emerald-700 transition-colors hover:border-emerald-500 hover:bg-emerald-500/15 sm:px-2.5 dark:text-emerald-300"
             @click="selfCheckOpen = true"
           >
             <Compass class="size-3.5 shrink-0" aria-hidden="true" />
-            <span>{{ t(compactStorefront ? 'spotlight.card.checkAccount' : 'hostedRecharge.selfCheck.trigger') }}</span>
+            <span>{{ t('hostedRecharge.selfCheck.trigger') }}</span>
             <ArrowRight class="size-3 shrink-0 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
           </button>
         </div>
@@ -453,6 +451,9 @@ const activeTierChips = computed(() => {
         <span class="inline-flex min-w-0 items-center gap-1.5 font-semibold text-foreground">
           <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" aria-hidden="true" />
           <span class="text-right [overflow-wrap:anywhere]">{{ group.options[0].label }}</span>
+          <span v-if="compactStorefront" class="shrink-0 tabular-nums">
+            {{ group.options[0].available ? group.options[0].price : t('directPurchase.unavailable') }}
+          </span>
         </span>
       </div>
 
@@ -461,16 +462,6 @@ const activeTierChips = computed(() => {
         <div class="mb-2 flex min-w-0 items-center gap-2">
           <span class="font-semibold text-foreground" :class="compactStorefront ? 'text-sm' : 'shrink-0 text-xs'">{{ t(`hostedRecharge.${group.key}`) }}</span>
           <span class="min-w-1 flex-1" :class="{ 'h-px bg-border/70': !compactStorefront }" aria-hidden="true" />
-          <button
-            v-if="group.key === 'regionTitle' && selfCheckByRegion"
-            type="button"
-            class="inline-flex min-h-7 items-center gap-1 text-xs font-semibold text-emerald-700 hover:underline dark:text-emerald-300"
-            @click="selfCheckOpen = true"
-          >
-            <Compass class="size-3.5 shrink-0" aria-hidden="true" />
-            {{ t('spotlight.card.checkAccount') }}
-            <ChevronRight class="size-3.5 shrink-0" aria-hidden="true" />
-          </button>
           <span
             v-if="!compactStorefront && group.key === 'regionTitle' && group.options.length > 1"
             class="min-w-0 truncate text-[11px] font-normal text-muted-foreground sm:shrink-0"
@@ -526,14 +517,13 @@ const activeTierChips = computed(() => {
     <div v-if="canShowSelfCheck && selfCheckSettings.entryPosition === 'bottom_actions'" :class="compactStorefront ? 'space-y-2' : 'mt-auto space-y-2.5 border-t border-border/60 pt-5 sm:pt-7'">
       <slot name="before-bottom-actions" />
       <button
-        v-if="!selfCheckByRegion"
         type="button"
-        class="group flex w-full items-center justify-between gap-2 rounded-xl border border-dashed border-border bg-secondary/45 px-3 py-2 text-left text-xs font-medium text-muted-foreground transition-colors hover:border-emerald-500/50 hover:bg-emerald-500/8 hover:text-emerald-700 dark:hover:text-emerald-300"
+        class="group flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-dashed border-border bg-secondary/45 px-3 py-2 text-left text-xs font-medium text-muted-foreground transition-colors hover:border-emerald-500/50 hover:bg-emerald-500/8 hover:text-emerald-700 sm:min-h-0 dark:hover:text-emerald-300"
         @click="selfCheckOpen = true"
       >
         <span class="flex min-w-0 items-center gap-1.5">
           <Compass class="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-          <span class="truncate">{{ t('hostedRecharge.selfCheck.triggerHint') }}</span>
+          <span class="min-w-0 text-balance [overflow-wrap:anywhere]">{{ t('hostedRecharge.selfCheck.triggerHint') }}</span>
         </span>
         <span class="inline-flex shrink-0 items-center gap-0.5 font-semibold text-emerald-700 dark:text-emerald-300">
           <span>{{ t('hostedRecharge.selfCheck.triggerAction') }}</span>

@@ -1200,32 +1200,23 @@
     "checkoutRestricted": "Check out one direct recharge at a time on the main storefront. Limit one per order."
   },
   "refundGuidance": {
-    "title": "Refunds for failed top-ups",
+    "title": "Refunds if your top-up fails",
     "pending": {
-      "label": "Refunds depend on your payment method at checkout",
       "detail": "Choose a payment method at checkout to see where your refund would go."
     },
     "choose": {
-      "label": "Select a payment method to see refund details",
       "detail": "Once you select a payment method, this page will show where your refund would go."
     },
     "shop": {
-      "label": "Paid to this store. See your order for refund options.",
       "detail": "To request a refund, open your order details to see the available options. Contact support if you need help."
     },
     "balance": {
-      "label": "Balance payments return to your account balance",
       "detail": "If you use your account balance, the store will credit the amount deducted back to your balance."
     },
     "online": {
-      "label": "The provider refunds your original payment method",
       "detail": "The recharge provider collects the online payment and refunds that amount to your original payment method."
     },
-    "split": {
-      "label": "Online payments return to the original method. Balance payments return to your balance."
-    },
     "unknown": {
-      "label": "See order details for refund options",
       "detail": "We cannot confirm the refund method yet. Check your order details or contact support."
     },
     "deductionHint": "A limit applies to balance payments. Confirm the final balance deduction and online amount before paying."
@@ -3716,6 +3707,7 @@
       "percent": "off each",
       "special_price": "per item",
       "minimum": "Spend {amount} on one variant",
+      "specialHint": "Spend {amount} on one variant for the promo price",
       "noMinimum": "No minimum spend",
       "until": "Ends {date}",
       "deadline": "Ends {date}",
@@ -3729,7 +3721,6 @@
       "failed": "Couldn’t load offers",
       "retryHint": "Check your connection and try again.",
       "refresh": "Refresh offers",
-      "saved": "Save {amount}",
       "viewDetails": "Offer details",
       "backToShop": "Back to product",
       "backToCheckout": "Back to checkout",
@@ -3743,7 +3734,6 @@
       "original": "Original price",
       "discount": "Offer discount",
       "additional": "Other savings",
-      "estimate": "Estimated subtotal",
       "unavailable": "This offer has ended or is unavailable",
       "reselect": "This option is unavailable. Go back to the product and select another option."
     },
@@ -3794,11 +3784,10 @@
       "selectPlan": "Select plan",
       "selectCredits": "Select credits",
       "comparePlans": "Compare benefits",
-      "checkAccount": "Check eligibility",
       "regionHint": "If your first purchase is region-free, choose the lowest price. Use your current billing region for upgrades.",
       "creditRegionHint": "Check your billing region before selecting one.",
-      "rechargeReminder": "Top-up reminder",
       "sessionNotice": "Session JSON required after payment",
+      "sessionPrivacy": "Your login session contains sensitive information that may give others access to your account. We send it to the top-up provider only to process this top-up. The session may remain valid afterward. Do not share it with anyone else.",
       "authorizationNotice": "Account authorization required after payment",
       "authorizationPrivacy": "Session data is sensitive and can give others access to your account. Review the permissions and risks before paying. Never send your login details to support or anyone else.",
       "quantityHint": "Min {min}",

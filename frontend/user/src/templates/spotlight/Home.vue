@@ -158,8 +158,9 @@
             :quantity="quantity"
             :quantity-effective-min="quantityEffectiveMin"
             :quantity-effective-limit="quantityEffectiveLimit"
-            :resolved-price="resolvedPrice"
-            :total-display="buyCardTotalDisplay"
+            :price-label="resolvedPrice.label"
+            :original-display="resolvedPrice.original"
+            :total-display="resolvedPrice.total"
             :wholesale-hints="wholesaleHints"
             :promotion="promotion"
             :purchase-warning="purchaseWarning"
@@ -235,7 +236,6 @@
 
             <div class="px-5 py-5 sm:px-8 sm:py-6">
               <template v-if="resolvedBelowCardTab === 'details'">
-                <SpotlightRechargeNotices v-if="isDirect" :product="activeProduct" class="mb-4" />
                 <div v-if="sanitizedContent" class="prose prose-sm max-w-none dark:prose-invert" v-html="sanitizedContent" />
                 <p v-else class="whitespace-pre-line text-sm leading-relaxed text-muted-foreground">{{ activeDescription }}</p>
               </template>
@@ -275,7 +275,6 @@
             <h2 class="mb-5 border-b border-border pb-3.5 text-base font-semibold tracking-[-0.02em] text-foreground">
               {{ t('productDetail.details') }}
             </h2>
-            <SpotlightRechargeNotices v-if="isDirect" :product="activeProduct" class="mb-4" />
             <div v-if="sanitizedContent" class="prose prose-sm max-w-none dark:prose-invert" v-html="sanitizedContent" />
             <p v-else class="whitespace-pre-line text-sm leading-relaxed">{{ activeDescription }}</p>
           </section>
@@ -323,7 +322,7 @@
       :active-tab="detailDrawerTab || 'details'"
       :product-title="activeTitle"
       :spec-label="selectionLabel"
-      :price-display="buyCardTotalDisplay"
+      :price-display="originalTotalDisplay"
       :sanitized-content="sanitizedContent"
       :description="activeDescription"
       :has-notes="hasExpandableNotes"
@@ -337,11 +336,7 @@
       @update:active-tab="syncPanelQuery"
       @buy-now="buyNow"
       @go-login="goLogin"
-    >
-      <template #notices>
-        <SpotlightRechargeNotices v-if="isDirect" :product="activeProduct" class="mb-4" />
-      </template>
-    </SpotlightDetailDrawer>
+    />
 
     <!-- Mobile Sticky Quick-Buy Bar (appears when main CTA scrolls off screen) -->
     <SpotlightMobileBuyBar
@@ -350,7 +345,9 @@
       :product-title="activeTitle"
       :spec-label="selectionLabel"
       :direct="isDirect"
-      :price-display="buyCardTotalDisplay"
+      :price-display="resolvedPrice.total"
+      :price-label="resolvedPrice.label"
+      :original-display="resolvedPrice.original"
       :requires-login="requiresLogin"
       :can-purchase="canPurchase"
       :cannot-purchase-reason="cannotPurchaseReason"
@@ -395,7 +392,6 @@ import { useRebateBar } from '../../composables/useRebateBar'
 import SpotlightRebateDock from './components/SpotlightRebateDock.vue'
 import SpotlightStage from './components/SpotlightStage.vue'
 import SpotlightBuyCard from './components/SpotlightBuyCard.vue'
-import SpotlightRechargeNotices from './components/SpotlightRechargeNotices.vue'
 import SpotlightDetailDrawer, { type SpotlightDetailDrawerPosition } from './components/SpotlightDetailDrawer.vue'
 import SpotlightTutorialCard, { type SpotlightTutorialEntry } from './components/SpotlightTutorialCard.vue'
 import SpotlightMobileBuyBar from './components/SpotlightMobileBuyBar.vue'
@@ -497,8 +493,9 @@ const {
   manageSeo: false,
   initialProduct: seedProductForSlug,
   fetchDetail: loadSpotlightProductDetail,
+  useOriginalChoicePrices: true,
   formatChoicePrice: formatSpotlightCardPrice,
-  resolvePromotionPrice: (sku, qty) => offerUnitPrice(currentOffer.value, sku, qty),
+  resolvePromotionPrice: (sku, qty) => promotionExpired.value ? null : offerUnitPrice(currentOffer.value, sku, qty),
 })
 
 watch(() => spotlightCatalogState.loaded, (loaded, previouslyLoaded) => {
@@ -610,7 +607,22 @@ const activeTags = computed(() => resolveSpotlightTags(
   activeDescription.value,
 ))
 
+// Product-level prices may belong to a different SKU when the selected plan is sold out.
+const originalUnitPrice = computed(() => {
+  if (isDirect.value && !canPurchase.value) return null
+  if (selectedSku.value) return selectedSku.value.price_amount
+  return activeSkus.value.length ? null : activeProduct.value?.price_amount
+})
+
+const formatSelectionTotal = (price: unknown) => {
+  if (price == null) return ''
+  if (isDirect.value) return formatSpotlightCardPrice(price, siteCurrency.value) || formatPrice(price, siteCurrency.value)
+  return formatPrice(spotlightLineTotal(price, Math.max(1, quantity.value)), siteCurrency.value)
+}
+const originalTotalDisplay = computed(() => formatSelectionTotal(originalUnitPrice.value))
+
 const resolvedPrice = computed(() => {
+  if (originalUnitPrice.value == null) return { total: '', label: '', original: '' }
   const sku = selectedSku.value
   const item = activeProduct.value
   const resolved = resolveDetailPrice({
@@ -627,7 +639,7 @@ const resolvedPrice = computed(() => {
       : undefined,
     memberPrice: hasMemberPrice.value ? selectedSkuMemberPrice.value : undefined,
     productPrice: item?.price_amount,
-    productPromotion: hasPromotionPrice(item)
+    productPromotion: !promotionExpired.value && hasPromotionPrice(item)
       ? { price: getPromotionPriceAmount(item), save: getPromotionSaveAmount(item) }
       : undefined,
   })
@@ -636,15 +648,12 @@ const resolvedPrice = computed(() => {
     wholesale: t('products.wholesaleTag'),
     promotion: t('products.promotionTag'),
   }
-  const kindLabel = resolved.kind ? (kindLabels[String(resolved.kind)] || '') : ''
-  return { ...resolved, label: kindLabel }
-})
-
-const buyCardTotalDisplay = computed(() => {
-  if (!activeProduct.value) return ''
-  if (isDirect.value) return formatSpotlightCardPrice(resolvedPrice.value.final, siteCurrency.value) || formatPrice(resolvedPrice.value.final)
-  const qty = Math.max(1, quantity.value)
-  return formatPrice(spotlightLineTotal(resolvedPrice.value.final, qty), siteCurrency.value)
+  const discounted = resolved.kind && Number(resolved.final) < Number(originalUnitPrice.value)
+  return {
+    total: formatSelectionTotal(resolved.final),
+    label: discounted ? kindLabels[resolved.kind] : '',
+    original: discounted ? originalTotalDisplay.value : '',
+  }
 })
 
 const skuSlides = computed(() =>
@@ -737,14 +746,14 @@ const selectionLabel = computed(() => {
 })
 
 const stagePriceDisplay = computed(() => {
-  if (!activeProduct.value) return ''
+  if (originalUnitPrice.value == null) return ''
   return (
     formatSpotlightCardPrice(
-      resolvedPrice.value.final,
+      originalUnitPrice.value,
       siteCurrency.value,
       activeSkuSlide.value.period,
       appStore.locale,
-    ) || formatPrice(resolvedPrice.value.final, siteCurrency.value)
+    ) || formatPrice(originalUnitPrice.value, siteCurrency.value)
   )
 })
 
@@ -816,17 +825,23 @@ const wholesaleHints = computed(() =>
 const offers = useSpotlightOffers(() => activeProduct.value ? [activeProduct.value] : [], () => {
   if (activeProduct.value && !detailLoading.value) void loadProduct()
 })
-const currentOffer = computed(() => featuredOffer(offers.value, selectedSku.value?.price_amount ?? activeProduct.value?.price_amount, quantity.value))
+const currentOffer = computed(() => featuredOffer(offers.value, originalUnitPrice.value, quantity.value))
+// Ignore the previous quote while refreshing a catalog whose last offer just expired.
+const promotionExpired = computed(() => Boolean(activeProduct.value?.promotion_rules?.length && !offers.value.length))
 const promotion = computed(() => {
   const offer = currentOffer.value
   if (!offer) return null
   const { query } = buildSpotlightProductRoute(selectedSlug.value, route.query)
+  const hint = offer.rule.type !== 'special_price'
+    ? formatPromotionRule({ ...offer.rule, value: String(offer.value / 100) })
+    : offer.minimum
+      ? t('spotlight.promotions.specialHint', { amount: formatPrice(offer.rule.min_amount, siteCurrency.value) })
+      : t('spotlight.promotions.noMinimum')
   return {
     name: offer.rule.name || t('spotlight.promotions.title'),
-    hint: formatPromotionRule({ ...offer.rule, value: String(offer.value / 100) }),
-    saving: selectedSku.value && resolvedPrice.value.kind === 'promotion'
-      ? formatSpotlightCardPrice(spotlightLineTotal(resolvedPrice.value.saved, quantity.value), siteCurrency.value)
-      : undefined,
+    hint,
+    endsAt: offer.endsAt,
+    count: offers.value.length,
     to: {
       path: '/promotions',
       query: {

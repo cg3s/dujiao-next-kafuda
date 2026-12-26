@@ -53,6 +53,7 @@ export function useProductDetail(options: {
   manageAffiliate?: boolean
   initialProduct?: MaybeRefOrGetter<any>
   fetchDetail?: (slug: string) => Promise<any>
+  useOriginalChoicePrices?: boolean
   formatChoicePrice?: (amount: number, currency: string) => string
   resolvePromotionPrice?: (sku: any, quantity: number) => string | null
 } = {}) {
@@ -443,6 +444,8 @@ export function useProductDetail(options: {
 
   const getSkuComparablePriceCents = (sku: any): number | null => {
     if (!sku) return null
+    // Keep the displayed options, their order and the default selection on the same price basis.
+    if (options.useOriginalChoicePrices) return amountToCents(sku.price_amount)
     const skuId = normalizeSkuId(sku.id)
     if (hasSkuPromotionPrice(sku)) {
       const promoPrice = getSkuPromotionPriceAmount(sku)

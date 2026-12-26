@@ -173,7 +173,6 @@
                 :format-discount-money="formatDiscountMoney"
                 :has-discount-amount="hasDiscountAmount"
               />
-              <RefundGuidance v-if="refundPolicy" :policy="refundPolicy" />
               <div v-if="paymentResult.expires_at"
                 class="rounded-2xl bg-secondary/60 p-4 text-xs text-muted-foreground">
                 {{ t('payment.expiresAt') }}：{{ formatDate(paymentResult.expires_at) }}
@@ -501,7 +500,6 @@
             {{ t('payment.selectChannelError') }}
           </div>
 
-          <RefundGuidance v-if="refundPolicy" :policy="refundPolicy" class="mb-3" />
           <Button class="h-12 w-full rounded-full bg-foreground font-semibold text-background hover:bg-foreground/85" :disabled="!canSubmitPayment" @click="handlePayment">
             {{ submitting ? t('payment.submitting') : t('payment.submitButton') }}
           </Button>
@@ -520,7 +518,6 @@ import { ChevronRight, Copy, ExternalLink } from 'lucide-vue-next'
 import { pageAlertVariant, pageAlertToneClass } from '../utils/alerts'
 import PaymentAmountBreakdown from '../components/payment/PaymentAmountBreakdown.vue'
 import PaymentChannelSelector from '../components/payment/PaymentChannelSelector.vue'
-import RefundGuidance from '@/components/RefundGuidance.vue'
 import EmptyState from '../components/EmptyState.vue'
 import CheckoutSteps from '../components/checkout/CheckoutSteps.vue'
 import { Input } from '@/components/ui/input'
@@ -545,7 +542,7 @@ const {
   orderExpired, orderCanceled, reviewPending, paymentSucceeded, paymentAlert, countdownExpired, countdownText, showCountdown, showResultView, pollingActive, orderItems,
   customerFeeApplied, customerFeeAmountDisplay, payableAmountDisplay, walletBalanceDisplay,
   expectedWalletPaidDisplay, expectedOnlinePayDisplay, expectedOnlinePayCents, requiresOnlineChannel,
-  refundPolicy, isHostedRecharge,
+  isHostedRecharge,
   paymentWalletPaidDisplay, paymentOnlinePayDisplay, isChannelDisabledForAmount, channelAmountLimitHint, canSubmitPayment,
   formatDate, statusLabel, formatMoney, hasDiscountAmount, formatDiscountMoney, getLocalizedText, orderItemSkuText, fulfillmentTypeLabelText,
   handleCopyPayLink, handleCopyWalletAddress, handleOpenPayLink, restoreCachedPayment, handleChangePaymentMethod,

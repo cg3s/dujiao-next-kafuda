@@ -84,7 +84,7 @@ const quote = computed(() => {
       <p v-else-if="!selection.missing" class="text-muted-foreground">{{ t('spotlight.promotions.noMatch') }}</p>
     </div>
     <div class="flex flex-wrap items-center justify-between gap-2 border-t border-dashed border-border pt-2.5 sm:pt-4">
-      <b>{{ t('spotlight.promotions.estimate') }}</b>
+      <b>{{ t('payment.payableAmountLabel') }}</b>
       <strong class="text-xl font-bold tabular-nums sm:text-2xl">{{ money(quote.total) }}</strong>
     </div>
     <button v-if="fromCheckout" type="button" class="sp-btn-primary inline-flex min-h-11 items-center justify-center gap-1.5 font-semibold"

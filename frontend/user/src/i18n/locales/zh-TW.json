@@ -1200,32 +1200,23 @@
     "checkoutRestricted": "請在主站選擇一個直充規格單獨結帳，每筆訂單限購 1 件。"
   },
   "refundGuidance": {
-    "title": "失敗退款規則",
+    "title": "儲值失敗後的退款規則",
     "pending": {
-      "label": "退款方式依結帳時選擇的付款方式而定",
       "detail": "不同付款方式的退款去向可能不同。請在結帳頁選擇付款方式後查看對應說明。"
     },
     "choose": {
-      "label": "選擇付款方式後查看退款去向",
       "detail": "選擇付款方式後，頁面會顯示對應的退款說明。"
     },
     "shop": {
-      "label": "本站收款，退款方式以訂單可選項目為準",
       "detail": "如需退款，請在訂單詳情中查看這筆訂單支援的退款方式。如有疑問，請聯絡客服。"
     },
     "balance": {
-      "label": "餘額付款退回帳戶餘額",
       "detail": "如使用帳戶餘額折抵，實際折抵的部分由本站退回帳戶餘額。"
     },
     "online": {
-      "label": "線上付款由儲值服務商原路退回",
       "detail": "線上付款部分由儲值服務商收取。退款時，服務商會將這部分金額退回原付款帳戶。"
     },
-    "split": {
-      "label": "線上付款原路退回，餘額付款退回帳戶餘額"
-    },
     "unknown": {
-      "label": "退款方式以訂單詳情為準",
       "detail": "暫時無法確認退款去向。請查看訂單詳情或聯絡客服。"
     },
     "deductionHint": "餘額折抵有上限，請在付款前確認實際折抵和線上付款金額。"
@@ -3716,6 +3707,7 @@
       "percent": "每件折扣",
       "special_price": "活動單價",
       "minimum": "同一規格滿 {amount} 可享",
+      "specialHint": "同一規格滿 {amount} 可享活動價",
       "noMinimum": "不限金額",
       "until": "截止至 {date}",
       "deadline": "{date} 截止",
@@ -3729,7 +3721,6 @@
       "failed": "無法載入活動清單",
       "retryHint": "請檢查網路連線後重試。",
       "refresh": "重新整理",
-      "saved": "已折抵 {amount}",
       "viewDetails": "活動詳情",
       "backToShop": "返回選購",
       "backToCheckout": "返回結帳",
@@ -3743,7 +3734,6 @@
       "original": "商品原價",
       "discount": "活動優惠",
       "additional": "其他優惠",
-      "estimate": "預估小計",
       "unavailable": "此活動已結束或暫時無法使用",
       "reselect": "所選規格暫時無法使用，請返回商品頁重新選擇。"
     },
@@ -3794,11 +3784,10 @@
       "selectPlan": "選擇方案",
       "selectCredits": "選擇點數",
       "comparePlans": "權益比較",
-      "checkAccount": "帳號自檢",
       "regionHint": "新購未鎖區可選低價，升級請選原帳單地區。",
       "creditRegionHint": "請核對帳號的帳單地區後再選擇。",
-      "rechargeReminder": "儲值提醒",
       "sessionNotice": "付款後需提交 Session JSON",
+      "sessionPrivacy": "登入工作階段含有敏感資訊，可能允許他人存取帳號。本站僅為本次儲值將該資訊傳送給儲值服務商。儲值完成後，工作階段仍可能有效，請勿與他人分享。",
       "authorizationNotice": "付款後需完成帳號授權",
       "authorizationPrivacy": "登入工作階段含有敏感資訊，可能允許他人存取帳號。付款前請確認授權範圍和風險，切勿將登入資訊傳給客服或其他人。",
       "quantityHint": "{min} 件起購",

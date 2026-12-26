@@ -25,6 +25,9 @@
           <span v-if="countdown?.digits" class="font-medium tabular-nums" :class="{ 'text-destructive': countdown.lastHour }" role="timer">
             {{ t('spotlight.promotions.onlyLeft') }} {{ countdown.digits.join(':') }}
           </span>
+          <span v-else-if="countdown" class="font-medium tabular-nums" role="timer">
+            {{ t('spotlight.promotions.daysLeft', { days: countdown.days, hours: countdown.hours }) }}
+          </span>
         </span>
       </div>
       <div v-else class="relative z-10 min-w-0 w-full sm:w-3/5">

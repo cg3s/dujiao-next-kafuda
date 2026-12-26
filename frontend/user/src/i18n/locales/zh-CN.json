@@ -2885,32 +2885,23 @@
     "checkoutRestricted": "请在主站选择一个直充规格单独结算，每单限购 1 件。"
   },
   "refundGuidance": {
-    "title": "失败退款规则",
+    "title": "充值失败后的退款规则",
     "pending": {
-      "label": "退款方式以结算时选择的支付方式为准",
       "detail": "不同支付方式的退款去向可能不同。请在结算页选择支付方式后查看对应说明。"
     },
     "choose": {
-      "label": "选择支付方式后查看退款去向",
       "detail": "选择支付方式后，页面会显示对应的退款说明。"
     },
     "shop": {
-      "label": "本站收款，退款方式以订单可选项为准",
       "detail": "如需退款，请在订单详情中查看这笔订单支持的退款方式。如有疑问，请联系客服。"
     },
     "balance": {
-      "label": "余额支付退回账号余额",
       "detail": "如使用账号余额抵扣，实际抵扣的部分由本站退回账号余额。"
     },
     "online": {
-      "label": "在线支付由充值服务商原路退回",
       "detail": "在线支付部分由充值服务商收取。退款时，服务商会将这部分金额原路退回。"
     },
-    "split": {
-      "label": "在线支付原路退回，余额支付退回账号余额"
-    },
     "unknown": {
-      "label": "退款方式以订单详情为准",
       "detail": "暂时无法确认退款去向。请查看订单详情或联系客服。"
     },
     "deductionHint": "余额抵扣有上限，实际抵扣和在线支付金额请在付款前确认。"
@@ -3716,6 +3707,7 @@
       "percent": "每件优惠",
       "special_price": "活动单价",
       "minimum": "同一规格满 {amount} 可享",
+      "specialHint": "同一规格满 {amount} 可享活动价",
       "noMinimum": "不限金额",
       "until": "截止至 {date}",
       "deadline": "{date} 截止",
@@ -3729,7 +3721,6 @@
       "failed": "活动列表加载失败",
       "retryHint": "请检查网络连接后重试。",
       "refresh": "刷新活动",
-      "saved": "已减 {amount}",
       "viewDetails": "活动详情",
       "backToShop": "返回选购",
       "backToCheckout": "返回结算",
@@ -3743,7 +3734,6 @@
       "original": "商品原价",
       "discount": "活动优惠",
       "additional": "其他优惠",
-      "estimate": "预估小计",
       "unavailable": "该活动已结束或暂不可用",
       "reselect": "所选规格暂不可用，请返回商品页重新选择。"
     },
@@ -3794,11 +3784,10 @@
       "selectPlan": "选择套餐",
       "selectCredits": "选择点数",
       "comparePlans": "权益对比",
-      "checkAccount": "账号自检",
       "regionHint": "新购未锁区可选低价，升级请选原账单地区。",
       "creditRegionHint": "请核对账号的账单地区后再选择。",
-      "rechargeReminder": "充值提醒",
       "sessionNotice": "付款后需提交 Session JSON",
+      "sessionPrivacy": "登录会话属于敏感信息，可能允许他人访问账号。本站仅为本次充值将该信息发送给充值服务商。充值完成后，会话仍可能有效，请勿向他人分享。",
       "authorizationNotice": "付款后需完成账号授权",
       "authorizationPrivacy": "登录会话属于敏感信息，可能允许他人访问账号。请在付款前确认授权范围和风险，不要将登录信息发给客服或其他人。",
       "quantityHint": "{min} 件起购",
