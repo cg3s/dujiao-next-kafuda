@@ -276,6 +276,8 @@ const handleAction = () => {
 
 const onKeydown = (event: KeyboardEvent) => {
   if (props.open && event.key === 'Escape') {
+    // A notice opened from this drawer owns Escape until it closes.
+    if (event.target instanceof Element && event.target.closest('[role="dialog"]:not(.sp-detail-panel)')) return
     emit('close')
   }
 }

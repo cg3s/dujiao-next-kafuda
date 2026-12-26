@@ -1200,7 +1200,7 @@
     "checkoutRestricted": "請在主站選擇一個直充規格單獨結帳，每筆訂單限購 1 件。"
   },
   "refundGuidance": {
-    "title": "退款規則",
+    "title": "失敗退款規則",
     "pending": {
       "label": "退款方式依結帳時選擇的付款方式而定",
       "detail": "不同付款方式的退款去向可能不同。請在結帳頁選擇付款方式後查看對應說明。"
@@ -3797,6 +3797,7 @@
       "checkAccount": "帳號自檢",
       "regionHint": "新購未鎖區可選低價，升級請選原帳單地區。",
       "creditRegionHint": "請核對帳號的帳單地區後再選擇。",
+      "rechargeReminder": "儲值提醒",
       "sessionNotice": "付款後需提交 Session JSON",
       "authorizationNotice": "付款後需完成帳號授權",
       "authorizationPrivacy": "登入工作階段含有敏感資訊，可能允許他人存取帳號。付款前請確認授權範圍和風險，切勿將登入資訊傳給客服或其他人。",

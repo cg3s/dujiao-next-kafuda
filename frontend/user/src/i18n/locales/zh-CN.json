@@ -2885,7 +2885,7 @@
     "checkoutRestricted": "请在主站选择一个直充规格单独结算，每单限购 1 件。"
   },
   "refundGuidance": {
-    "title": "退款规则",
+    "title": "失败退款规则",
     "pending": {
       "label": "退款方式以结算时选择的支付方式为准",
       "detail": "不同支付方式的退款去向可能不同。请在结算页选择支付方式后查看对应说明。"
@@ -3797,6 +3797,7 @@
       "checkAccount": "账号自检",
       "regionHint": "新购未锁区可选低价，升级请选原账单地区。",
       "creditRegionHint": "请核对账号的账单地区后再选择。",
+      "rechargeReminder": "充值提醒",
       "sessionNotice": "付款后需提交 Session JSON",
       "authorizationNotice": "付款后需完成账号授权",
       "authorizationPrivacy": "登录会话属于敏感信息，可能允许他人访问账号。请在付款前确认授权范围和风险，不要将登录信息发给客服或其他人。",

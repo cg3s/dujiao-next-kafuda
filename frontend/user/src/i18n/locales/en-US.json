@@ -1200,7 +1200,7 @@
     "checkoutRestricted": "Check out one direct recharge at a time on the main storefront. Limit one per order."
   },
   "refundGuidance": {
-    "title": "Refund details",
+    "title": "Refunds for failed top-ups",
     "pending": {
       "label": "Refunds depend on your payment method at checkout",
       "detail": "Choose a payment method at checkout to see where your refund would go."
@@ -3797,6 +3797,7 @@
       "checkAccount": "Check eligibility",
       "regionHint": "If your first purchase is region-free, choose the lowest price. Use your current billing region for upgrades.",
       "creditRegionHint": "Check your billing region before selecting one.",
+      "rechargeReminder": "Top-up reminder",
       "sessionNotice": "Session JSON required after payment",
       "authorizationNotice": "Account authorization required after payment",
       "authorizationPrivacy": "Session data is sensitive and can give others access to your account. Review the permissions and risks before paying. Never send your login details to support or anyone else.",

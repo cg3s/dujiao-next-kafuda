@@ -113,6 +113,33 @@ test('storefront purchase flows use the correct product selection and browser se
     assert.ok(bar.includes(i18n.global.t('spotlight.card.buyNow')))
   })
 
+  await t.test('recharge notices show a visible title and the applicable summary in each dialog trigger', async () => {
+    const { default: Notices } = await vite.ssrLoadModule('/src/templates/spotlight/components/SpotlightRechargeNotices.vue')
+    const render = (props: Record<string, unknown>) => renderToString(createSSRApp({
+      setup() {
+        useAppStore().config = { payment_channels: [{ id: 12, provider_type: 'quefa' }] }
+        return () => h(Notices, props)
+      },
+    }).use(createPinia()).use(i18n).use(createHead()))
+    const hosted = await render({ product: { fulfillment_type: 'hosted_recharge', payment_channel_ids: [12] } })
+    const triggers = hosted.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) ?? []
+    assert.equal(triggers.length, 2)
+    for (const [index, title, summary] of [
+      [0, 'spotlight.card.rechargeReminder', 'spotlight.card.sessionNotice'],
+      [1, 'refundGuidance.title', 'refundGuidance.split.label'],
+    ] as const) {
+      const button = triggers[index]!
+      assert.match(button, /aria-haspopup="dialog"/)
+      assert.ok(button.includes('>' + i18n.global.t(title) + '</strong>'))
+      assert.ok(button.includes(i18n.global.t(summary)))
+      assert.doesNotMatch(button, /sr-only|line-clamp|truncate|quefa/i)
+    }
+    const checkout = await render({ fulfillmentType: 'gpt_direct', policy: 'shop' })
+    assert.ok(checkout.includes(i18n.global.t('spotlight.card.authorizationNotice')))
+    assert.ok(checkout.includes(i18n.global.t('refundGuidance.shop.label')))
+    assert.ok(!checkout.includes(i18n.global.t('refundGuidance.split.label')))
+  })
+
   await t.test('team rules explain each existing-account policy and preserve custom campaign terms', async () => {
     const { default: GroupRules } = await vite.ssrLoadModule('/src/components/groupBuy/GroupRules.vue')
     const policies = [
