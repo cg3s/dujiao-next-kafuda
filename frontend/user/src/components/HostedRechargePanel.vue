@@ -73,24 +73,6 @@
 
     <template v-if="status && succeeded">
       <HostedRechargeSuccess :tier="tier" />
-      <div
-        v-if="status.price_adjustment_amount"
-        class="rounded-xl border border-emerald-200/90 bg-emerald-50/75 px-4 py-3 text-xs dark:border-emerald-800/60 dark:bg-emerald-950/30"
-        data-testid="hosted-price-adjustment"
-      >
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="inline-flex items-center gap-1.5 font-semibold text-emerald-800 dark:text-emerald-200">
-            <CheckCircle2 class="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-            <span>{{ t('hostedRecharge.summary.priceAdjustmentTitle') }}</span>
-          </div>
-          <span class="rounded-full bg-emerald-600/12 px-2.5 py-0.5 font-mono text-sm font-bold text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">
-            {{ status.price_adjustment_amount }} {{ status.price_adjustment_currency || 'CNY' }}
-          </span>
-        </div>
-        <p class="mt-1.5 leading-relaxed text-emerald-800/85 dark:text-emerald-200/85">
-          {{ t('hostedRecharge.summary.priceAdjustmentDesc') }}
-        </p>
-      </div>
       <p v-if="mode === 'direct'" class="text-xs text-muted-foreground">
         {{ t('directPurchase.progress.updated', { time: formatDate(status.updated_at) }) }}
         <span v-if="status.renewal_cancelled !== undefined" class="ms-2">

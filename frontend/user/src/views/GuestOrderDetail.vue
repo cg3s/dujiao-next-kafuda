@@ -43,7 +43,7 @@
 
       <div v-else-if="viewState === 'detail' && order" class="space-y-6">
         <OrderDetailOverview :key="order.order_no" :order="order" :downloading="fulfillmentDownloading"
-          :invoice-downloading="invoiceDownloading"
+          :invoice-downloading="invoiceDownloading" :price-adjustment="priceAdjustment"
           @download="handleDownloadFulfillment" guest @download-invoice="handleDownloadInvoice" @refresh-invoice="debouncedLoadOrder()">
           <template #actions>
             <OrderPaymentNotice v-if="paymentWindow" :payment="paymentWindow" guest />
@@ -119,7 +119,7 @@ const ticketAction = useTemplateRef<InstanceType<typeof OrderTicketAction>>('tic
 
 const {
   paymentWindow, standardPaymentActions,
-  order, rechargePanel, deliveryPanel, panelTier, chatGPTBilling,
+  order, rechargePanel, deliveryPanel, priceAdjustment, panelTier, chatGPTBilling,
   authError, auth, viewState, handleAuthSubmit, clearAuth,
   fulfillmentDownloading, handleDownloadFulfillment,
   invoiceDownloading, handleDownloadInvoice, debouncedLoadOrder,

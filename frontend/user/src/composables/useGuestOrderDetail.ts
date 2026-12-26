@@ -35,7 +35,7 @@ export function useGuestOrderDetail() {
   const orderNo = computed(() => String(route.params.order_no || '').trim())
   const currentOrder = computed(() => order.value?.order_no === orderNo.value ? order.value : null)
   const {
-    rechargePanel, deliveryPanel,
+    rechargePanel, deliveryPanel, priceAdjustment,
     directOrderNo, directStatus, directStatusRefresh, directStatusUnavailable,
     hostedRechargeOrderNo, hostedRechargeStatus, hostedRechargeRefresh, hostedRechargeUnavailable,
   } = useOrderRechargePanel(currentOrder, { guestAuth: auth })
@@ -257,7 +257,7 @@ export function useGuestOrderDetail() {
   return {
     loading,
     order,
-    rechargePanel, deliveryPanel,
+    rechargePanel, deliveryPanel, priceAdjustment,
     directOrderNo,
     directStatus,
     hostedRechargeStatus,

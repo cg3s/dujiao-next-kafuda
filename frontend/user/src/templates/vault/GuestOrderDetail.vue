@@ -42,7 +42,8 @@
           <div class="mt-1 font-bold">{{ order.order_no }}</div>
           <div class="mt-1.5 text-[13px] text-muted-foreground">{{ t('orderDetail.createdAtLabel') }}：{{ formatDate(order.created_at) }}</div>
         </div>
-        <div>
+        <OrderUpgradeAmounts v-if="priceAdjustment" :key="order.order_no" :order="order" :adjustment="priceAdjustment" />
+        <div v-else>
           <div class="text-[11px] uppercase tracking-[0.06em] text-muted-foreground">{{ t('orderDetail.amountTotal') }}</div>
           <div class="mt-1 text-2xl font-extrabold tabular-nums">{{ formatMoney(order.total_amount, order.currency) }}</div>
         </div>
@@ -90,6 +91,7 @@ import GuestOrderClaim from '@/components/GuestOrderClaim.vue'
 import OrderReviews from '@/components/review/OrderReviews.vue'
 import OrderRefundAction from '@/components/OrderRefundAction.vue'
 import OrderPaymentNotice from '@/components/OrderPaymentNotice.vue'
+import OrderUpgradeAmounts from '@/components/OrderUpgradeAmounts.vue'
 import OrderTicketAction from '@/components/ticket/OrderTicketAction.vue'
 import { useI18n } from 'vue-i18n'
 import { AlertCircle } from 'lucide-vue-next'
@@ -107,7 +109,7 @@ const ticketAction = useTemplateRef<InstanceType<typeof OrderTicketAction>>('tic
 const {
   paymentWindow, standardPaymentActions,
   invoiceDownloading, handleDownloadInvoice, debouncedLoadOrder,
-  order, rechargePanel, deliveryPanel, panelTier, chatGPTBilling,
+  order, rechargePanel, deliveryPanel, panelTier, chatGPTBilling, priceAdjustment,
   authError, auth, viewState, handleAuthSubmit, clearAuth,
   fulfillmentDownloading, handleDownloadFulfillment,
   statusLabel, statusVariant, formatDate, formatMoney,

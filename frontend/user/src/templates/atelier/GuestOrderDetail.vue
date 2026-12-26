@@ -41,7 +41,7 @@
 
       <div v-else-if="viewState === 'detail' && order" class="space-y-5">
         <section class="atelier-card rounded-[16px] bg-card p-5 md:p-6">
-          <div class="flex flex-col justify-between gap-4 md:flex-row md:items-center">
+          <div class="flex flex-col justify-between gap-4 md:flex-row md:items-center" :class="{ 'md:flex-wrap': priceAdjustment }">
             <div>
               <div class="text-xs text-muted-foreground">{{ t('orders.orderNo') }}</div>
               <div class="mt-1 font-mono text-sm font-semibold text-foreground">{{ order.order_no }}</div>
@@ -49,7 +49,8 @@
                 {{ t('orderDetail.createdAtLabel') }}：<span class="font-mono">{{ formatDate(order.created_at) }}</span>
               </div>
             </div>
-            <div class="flex flex-col items-start gap-1 md:items-end">
+            <OrderUpgradeAmounts v-if="priceAdjustment" :key="order.order_no" :order="order" :adjustment="priceAdjustment" />
+            <div v-else class="flex flex-col items-start gap-1 md:items-end">
               <div class="text-xs text-muted-foreground">{{ t('orderDetail.amountTotal') }}</div>
               <div class="text-2xl font-bold leading-none tracking-[-0.025em] tabular-nums text-foreground">
                 {{ formatMoney(order.total_amount, order.currency) }}
@@ -134,6 +135,7 @@ import GuestOrderClaim from '@/components/GuestOrderClaim.vue'
 import OrderReviews from '@/components/review/OrderReviews.vue'
 import OrderRefundAction from '@/components/OrderRefundAction.vue'
 import OrderPaymentNotice from '@/components/OrderPaymentNotice.vue'
+import OrderUpgradeAmounts from '@/components/OrderUpgradeAmounts.vue'
 import OrderTicketAction from '@/components/ticket/OrderTicketAction.vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronLeft } from 'lucide-vue-next'
@@ -153,7 +155,7 @@ const ticketAction = useTemplateRef<InstanceType<typeof OrderTicketAction>>('tic
 const {
   paymentWindow, standardPaymentActions,
   invoiceDownloading, handleDownloadInvoice, debouncedLoadOrder,
-  rechargePanel, deliveryPanel, panelTier, chatGPTBilling,
+  rechargePanel, deliveryPanel, panelTier, chatGPTBilling, priceAdjustment,
   order, authError, auth, viewState, handleAuthSubmit, clearAuth,
   fulfillmentDownloading, handleDownloadFulfillment,
   statusLabel, statusVariant, fulfillmentTypeLabelText, fulfillmentStatusLabelText,

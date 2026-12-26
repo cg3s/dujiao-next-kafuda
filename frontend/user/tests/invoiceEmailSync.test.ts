@@ -180,12 +180,53 @@ test('checkout invoice details and order invoice downloads', { timeout: 90_000 }
     }
   })
 
+  const { default: Overview } = await vite.ssrLoadModule('/src/components/OrderDetailOverview.vue')
+  await t.test('a successful hosted upgrade shows one adjustment in the receipt, separate from payment and refunds', async () => {
+    const { parseHostedRechargeStatus } = await vite.ssrLoadModule('/src/utils/hostedRechargeStatus.ts')
+    const order = ref({
+      order_no: 'ORDER-1', status: 'completed', total_amount: '658.35', currency: 'USD', refunded_amount: '3.00',
+      children: [{ items: [{ fulfillment_type: 'hosted_recharge', quantity: 1 }] }],
+    })
+    const state = useOrderRechargePanel(order, { adminAssist: ref(false) })
+    const status = (stage: string, amount: string) => parseHostedRechargeStatus({
+      stage, updated_at: '2026-12-24T08:05:00Z', price_adjustment_amount: amount, price_adjustment_currency: 'cny',
+    })
+    const render = () => renderToString(createSSRApp({
+      render: () => h(Overview, {
+        order: order.value, downloading: false, invoiceDownloading: false, priceAdjustment: state.priceAdjustment.value,
+      }, {
+        progress: () => h(state.deliveryPanel.value, {
+          ...state.rechargePanel.value, tier: 'Pro', formatDate: String, chatgptBilling: false,
+        }),
+      }),
+    }).use(createPinia()).use(i18n).use(createHead()))
+
+    for (const [stage, amount] of [['manual_review', '91.00'], ['succeeded', '0.00'], ['succeeded', '-1.00']] as const) {
+      state.hostedRechargeStatus.value = status(stage, amount)
+      assert.equal(state.priceAdjustment.value, null)
+    }
+    assert.doesNotMatch(await render(), /hosted-price-adjustment|升级退差额/)
+    state.hostedRechargeStatus.value = status('succeeded', '91.00')
+    const html = await render()
+    const header = html.split('</section>')[0]!
+    const text = header.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')
+    assert.match(header, /data-testid="hosted-price-adjustment"/)
+    assert.match(text, /实付金额 658\.35 USD/)
+    assert.match(text, /升级退差额.*已同步.*91\.00 CNY/)
+    assert.match(text, /已退款金额 3\.00 USD/)
+    assert.equal(html.replace(/<[^>]*>/g, ' ').match(/91\.00/g)?.length, 1)
+    order.value.status = 'refund_pending'
+    assert.equal(state.priceAdjustment.value, null)
+    order.value.status = 'completed'
+    order.value.children[0]!.items[0]!.fulfillment_type = 'gpt_direct'
+    assert.equal(state.priceAdjustment.value, null)
+  })
+
   const issued = {
     order_no: 'ORDER-1', status: 'completed', invoice_requested: true, invoice_status: 'issued',
     invoice_info: { has_file: true, file_name: '电子发票.pdf' },
   }
   await t.test('the order header offers one download only for issued invoices with a file', async () => {
-    const { default: Overview } = await vite.ssrLoadModule('/src/components/OrderDetailOverview.vue')
     const render = (order: object, adminAssist = false, invoiceDownloading = false) =>
       renderToString(createSSRApp(Overview, { order, adminAssist, downloading: false, invoiceDownloading })
         .use(createPinia()).use(i18n).use(createHead()))

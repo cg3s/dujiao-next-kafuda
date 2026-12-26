@@ -17,6 +17,7 @@ const directStages: Record<DirectOrderStage, HostedRechargeStage> = {
 }
 
 export type RechargePanelStatus = HostedRechargeStatus & { renewal_cancelled?: boolean }
+export type OrderPriceAdjustment = { amount: string; currency: string }
 
 // Only translate for display. The pollers still see their own stages and terminal states.
 function directPanelStatus(status: DirectOrderStatus | null): RechargePanelStatus | null {
@@ -89,8 +90,16 @@ export function useOrderRechargePanel(order: Readonly<Ref<OrderDisplayData | nul
     }
   })
 
+  // A synced upgrade adjustment does not change the original payment or the store's refund total.
+  const priceAdjustment = computed<OrderPriceAdjustment | null>(() => {
+    const panel = rechargePanel.value
+    if (panel?.mode !== 'hosted' || panel.status?.stage !== 'succeeded') return null
+    const { price_adjustment_amount: amount, price_adjustment_currency: currency } = panel.status
+    return amount && currency ? { amount, currency } : null
+  })
+
   return {
-    rechargePanel, deliveryPanel,
+    rechargePanel, deliveryPanel, priceAdjustment,
     directOrderNo, directStatus, directStatusRefresh, directStatusUnavailable,
     hostedRechargeOrderNo, hostedRechargeStatus, hostedRechargeRefresh, hostedRechargeUnavailable,
   }

@@ -63,7 +63,7 @@
         <slot v-if="paymentSucceeded" name="order-reward" :order="order" :admin-assist="adminAssist" />
         <GroupOrderCard v-if="paymentSucceeded" :order="order" />
         <OrderDetailOverview :key="order.order_no" :order="order" :downloading="fulfillmentDownloading"
-          :invoice-downloading="invoiceDownloading" :admin-assist="adminAssist"
+          :invoice-downloading="invoiceDownloading" :admin-assist="adminAssist" :price-adjustment="priceAdjustment"
           @download="handleDownloadFulfillment" @download-invoice="handleDownloadInvoice" @refresh-invoice="debouncedLoadOrder()">
           <template #actions>
             <OrderPaymentNotice v-if="paymentWindow" :payment="paymentWindow" :admin-assist="adminAssist" />
@@ -152,6 +152,6 @@ const {
   formatDate, formatMoney, refundReasonText, showRefundRecordsCard, refundRecords,
   invoiceDownloading, handleDownloadInvoice,
   fulfillmentDownloading, handleDownloadFulfillment,
-  rechargePanel, deliveryPanel, panelTier, chatGPTBilling,
+  rechargePanel, deliveryPanel, priceAdjustment, panelTier, chatGPTBilling,
 } = useOrderDetail()
 </script>

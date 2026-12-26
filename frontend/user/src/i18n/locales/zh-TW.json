@@ -1517,8 +1517,8 @@
       "attempt": "第 {count} 次嘗試",
       "pausedNotice": "目前任務已暫停自動處理，正在核對原任務，請勿重複下單或重複提交。",
       "priceAdjustmentTitle": "升級退差額",
-      "priceAdjustmentLabel": "本次退差額度",
-      "priceAdjustmentDesc": "本次方案升級觸發官方原訂閱差價折抵，系統已同步退差額度，具體退款入帳或結算說明可洽詢客服。"
+      "priceAdjustmentSynced": "已同步",
+      "priceAdjustmentDesc": "升級時已折抵原訂閱的剩餘價值，退差金額已同步。實際入帳請以收款紀錄為準，如有疑問可申請售後服務。"
     },
     "progress": {
       "title": "自動直充進度",

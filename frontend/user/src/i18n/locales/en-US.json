@@ -1516,9 +1516,9 @@
       "orderNoCopied": "Copied",
       "attempt": "Attempt #{count}",
       "pausedNotice": "Automated processing is currently paused for verification. Do not reorder or resubmit.",
-      "priceAdjustmentTitle": "Upgrade Price Adjustment",
-      "priceAdjustmentLabel": "Refundable Difference",
-      "priceAdjustmentDesc": "Your plan upgrade qualified for an official proration difference. The synced adjustment amount is shown above; contact support if you have questions about settlement."
+      "priceAdjustmentTitle": "Upgrade adjustment",
+      "priceAdjustmentSynced": "Synced",
+      "priceAdjustmentDesc": "The unused portion of your previous subscription reduced the upgrade cost. The adjustment amount has been synced. Check your payment account to confirm receipt or contact support for help."
     },
     "progress": {
       "title": "Auto Recharge Progress",

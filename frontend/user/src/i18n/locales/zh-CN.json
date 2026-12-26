@@ -3202,8 +3202,8 @@
       "attempt": "第 {count} 次尝试",
       "pausedNotice": "当前任务已暂停自动处理，正在核对原任务，请勿重复下单或重复提交。",
       "priceAdjustmentTitle": "升级退差额",
-      "priceAdjustmentLabel": "本次退差额度",
-      "priceAdjustmentDesc": "本次套餐升级触发官方原订阅差价折抵，系统已同步退差额度，具体退款到账或结算说明可咨询客服。"
+      "priceAdjustmentSynced": "已同步",
+      "priceAdjustmentDesc": "升级时抵扣了原订阅的剩余价值，退差金额已同步。实际到账请以收款记录为准，如有疑问可申请售后。"
     },
     "progress": {
       "title": "自动直充进度",

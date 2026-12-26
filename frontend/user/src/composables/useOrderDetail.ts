@@ -52,7 +52,7 @@ export function useOrderDetail() {
   const paymentSucceeded = computed(() => fromPayment.value && !adminAssist.value && !readOnly
     && isPaidOrderStatus(currentOrder.value?.status))
   const {
-    rechargePanel, deliveryPanel,
+    rechargePanel, deliveryPanel, priceAdjustment,
     directOrderNo, directStatus, directStatusRefresh, directStatusUnavailable,
     hostedRechargeOrderNo, hostedRechargeStatus, hostedRechargeRefresh, hostedRechargeUnavailable,
   } = useOrderRechargePanel(currentOrder, { adminAssist })
@@ -417,7 +417,7 @@ export function useOrderDetail() {
     order,
     orderOffline,
     orderLoadFailed,
-    rechargePanel, deliveryPanel,
+    rechargePanel, deliveryPanel, priceAdjustment,
     directOrderNo,
     directStatus,
     hostedRechargeStatus,

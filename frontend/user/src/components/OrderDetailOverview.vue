@@ -34,12 +34,14 @@
           </div>
         </div>
       </div>
-      <div class="space-y-1">
-        <div class="flex flex-wrap items-baseline gap-x-2" :class="{ 'min-[360px]:max-sm:flex-col min-[360px]:max-sm:items-end': summaryItem }">
+      <div :class="priceAdjustment ? 'contents' : 'space-y-1'">
+        <OrderUpgradeAmounts v-if="priceAdjustment" class="contents" :order="order" :adjustment="priceAdjustment" />
+        <div v-else class="flex flex-wrap items-baseline gap-x-2" :class="{ 'min-[360px]:max-sm:flex-col min-[360px]:max-sm:items-end': summaryItem }">
           <span class="text-xs text-muted-foreground">{{ t(amountLabel) }}</span>
           <span class="font-bold tabular-nums sm:text-lg">{{ formatMoney(order.total_amount, order.currency) }}</span>
         </div>
-        <div v-if="hasDiscountAmount(order.refunded_amount)" class="text-xs font-medium text-amber-700 dark:text-amber-400">
+        <div v-if="hasDiscountAmount(order.refunded_amount)" class="text-xs font-medium text-amber-700 dark:text-amber-400"
+          :class="{ 'basis-full sm:text-right': priceAdjustment }">
           {{ t('orderDetail.amountRefunded') }} {{ formatMoney(order.refunded_amount, order.currency) }}
         </div>
       </div>
@@ -180,12 +182,15 @@ import GroupOrderBadge from './groupBuy/GroupOrderBadge.vue'
 import OrderInvoicePanel from './OrderInvoicePanel.vue'
 import OrderInvoiceDownload from './OrderInvoiceDownload.vue'
 import OrderItemTitle from './OrderItemTitle.vue'
+import OrderUpgradeAmounts from './OrderUpgradeAmounts.vue'
 import SmartImage from './SmartImage.vue'
+import type { OrderPriceAdjustment } from '../composables/useOrderRechargePanel'
 import { useOrderDisplayHelpers } from '../composables/useOrderDisplayHelpers'
 import { orderPlanLabel, orderReceipt, type OrderDisplayData } from '../utils/orderPresentation'
 
 const props = defineProps<{
   order: OrderDisplayData
+  priceAdjustment?: OrderPriceAdjustment | null
   downloading: boolean
   invoiceDownloading: boolean
   adminAssist?: boolean
