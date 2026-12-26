@@ -78,6 +78,7 @@ import MemberViewBanner from './components/MemberViewBanner.vue'
 import CookieConsentBanner from './components/CookieConsentBanner.vue'
 import { isMemberView, memberViewState } from './utils/memberView'
 import { useCartStore } from './stores/cart'
+import { useStorefrontColor } from './utils/theme'
 import { userApi } from './api/client'
 
 // 独立模板外壳按需加载，classic 用户不会拉取其 chunk/样式
@@ -101,6 +102,7 @@ const isAdminPreview = computed(() => {
   return page.name === 'admin-user-view' || page.name === 'avanfinity-preview'
 })
 const isResellerConsole = computed(() => route.meta.resellerConsole === true)
+useStorefrontColor(() => showStorefront.value && !isResellerConsole.value && appStore.config?.storefront_theme_color)
 // getActiveTemplate 读取 appStore.config（响应式），config 加载后会重新计算
 const activeTemplate = computed(() => getActiveTemplate())
 

@@ -129,7 +129,7 @@
               <span
                 class="grid h-4.5 w-4.5 shrink-0 place-items-center rounded-full border transition-colors"
                 :class="normalizeSkuId(sku.id) === selectedSkuId
-                  ? 'border-[var(--sp-card-accent)] bg-[var(--sp-card-accent)] text-white'
+                  ? 'border-[var(--sp-card-accent)] bg-[var(--sp-card-accent)] text-[color:var(--storefront-accent-ink,white)]'
                   : 'border-hairline-strong bg-card'"
               >
                 <Check v-if="normalizeSkuId(sku.id) === selectedSkuId" class="h-3 w-3" :stroke-width="3" />
@@ -441,8 +441,8 @@ const visibility = computed(() =>
 
 const cardAccentStyle = computed(() => {
   const isDark = theme.value === 'dark'
-  const accent = isDark ? props.accent.accentDark : props.accent.accent
-  const accentSoft = isDark ? props.accent.accentSoftDark : props.accent.accentSoft
+  const accent = `var(--storefront-accent, ${isDark ? props.accent.accentDark : props.accent.accent})`
+  const accentSoft = `var(--storefront-soft, ${isDark ? props.accent.accentSoftDark : props.accent.accentSoft})`
   return {
     '--sp-card-accent': accent,
     '--sp-card-accent-soft': accentSoft,

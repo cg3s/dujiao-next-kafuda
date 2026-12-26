@@ -26,14 +26,15 @@ vi.mock('vue-router', async (original) => ({
   ...await original<typeof import('vue-router')>(),
   RouterLink: { render: () => null },
 }))
-// Only mount the basic settings tab, without fetching unrelated panels.
+// Skip unrelated panels and their API requests.
+let mountedTab = 'basic'
 vi.mock('@/components/ui/tabs', async (original) => {
   const { defineComponent, h } = await import('vue')
   return {
     ...await original<typeof import('@/components/ui/tabs')>(),
     TabsContent: defineComponent({
       props: { value: String },
-      setup: (props, { slots }) => () => h('section', props.value === 'basic' || props.value === 'legal' ? slots.default?.() : []),
+      setup: (props, { slots }) => () => h('section', props.value === mountedTab || props.value === 'legal' ? slots.default?.() : []),
     }),
   }
 })
@@ -41,9 +42,10 @@ vi.mock('@/components/ui/tabs', async (original) => {
 let app: App
 const host = document.createElement('div')
 const flush = () => new Promise<void>(resolve => setTimeout(resolve, 0))
-const mountSettings = async (contact: Record<string, string>, logoSettings = {}, invoiceConfig?: Record<string, unknown>) => {
+const mountSettings = async (contact: Record<string, string>, logoSettings = {}, invoiceConfig?: Record<string, unknown>, template?: Record<string, unknown>) => {
+  mountedTab = template ? 'template' : 'basic'
   const brand = { site_logo: '/uploads/logo.png', site_icon: '/uploads/favicon.png', ...logoSettings }
-  api.getSettings.mockImplementation(({ key }) => ({ data: { data: key === 'site_config' ? { brand, contact, invoice_config: invoiceConfig } : null } }))
+  api.getSettings.mockImplementation(({ key }) => ({ data: { data: key === 'site_config' ? { brand, contact, invoice_config: invoiceConfig, ...template } : null } }))
   api.getMedia.mockResolvedValue({ data: { data: { items: [{ id: 1, name: 'group.png', path: '/uploads/group.png' }] } } })
   document.body.append(host)
   app = createApp(Settings).use(createPinia())
@@ -70,6 +72,59 @@ const fillWechat = async (value: string) => {
   await nextTick()
 }
 const sitePayload = () => api.updateSettings.mock.calls.find(([payload]) => payload.key === 'site_config')?.[0].value
+
+it('previews storefront presets in both modes, saves custom colors and restores the template palette', async () => {
+  const theme = { primary: '#225588', secondary: '#443355', preset: 'custom' }
+  await mountSettings({}, {}, undefined, {
+    storefront_template: 'aurora', default_theme: 'system', aurora_config: { theme }, storefront_theme_color: ' #047857 ',
+  })
+  const panel = host.querySelector('section[aria-labelledby="storefront-theme-title"]')!
+  const hex = panel.querySelector<HTMLInputElement>('#storefront-theme-color')!
+  const picker = panel.querySelector<HTMLInputElement>('input[type="color"]')!
+  const selected = () => panel.querySelector('[aria-pressed="true"]')?.textContent?.trim()
+  expect(selected()).toBe('admin.settings.template.color.emerald')
+  expect(panel.querySelectorAll('[aria-pressed]')).toHaveLength(8)
+  await click('admin.settings.template.color.blue')
+  expect(hex.value).toBe('#2563EB')
+  expect(picker.value).toBe('#2563eb')
+  expect(panel.textContent?.match(/admin.settings.template.color.buy/g)).toHaveLength(2)
+  await click('admin.settings.actions.save')
+  expect(sitePayload()).toMatchObject({
+    storefront_template: 'aurora', default_theme: 'system', aurora_config: { theme }, storefront_theme_color: '#2563EB',
+  })
+  api.updateSettings.mockClear()
+  picker.value = '#a1c2e3'
+  picker.dispatchEvent(new Event('input', { bubbles: true }))
+  await nextTick()
+  expect(selected()).toBeUndefined()
+  expect(hex.value).toBe('#A1C2E3')
+  hex.value = ' #b2c3d4 '
+  hex.dispatchEvent(new Event('input', { bubbles: true }))
+  await nextTick()
+  await click('admin.settings.actions.save')
+  expect(sitePayload().storefront_theme_color).toBe('#B2C3D4')
+  expect(hex.value).toBe('#B2C3D4')
+  api.updateSettings.mockClear()
+  await click('admin.settings.template.color.reset')
+  expect(hex.value).toBe('')
+  await click('admin.settings.actions.save')
+  expect(sitePayload()).toMatchObject({ storefront_theme_color: '', aurora_config: { theme } })
+})
+
+it('falls back for malformed stored colors and blocks invalid input before writing any settings', async () => {
+  await mountSettings({}, {}, undefined, { storefront_theme_color: 'url(ignored)' })
+  const input = host.querySelector<HTMLInputElement>('#storefront-theme-color')!
+  expect(input.value).toBe('')
+  for (const color of ['#123', 'aabbcc', '#zzzzzz', '#11223344', 'var(--other)']) {
+    input.value = color
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await nextTick()
+    await click('admin.settings.actions.save')
+    expect(input.getAttribute('aria-invalid')).toBe('true')
+    expect(notifyError).toHaveBeenCalledWith('admin.settings.template.color.invalid')
+    expect(api.updateSettings).not.toHaveBeenCalled()
+  }
+})
 
 it('previews a single logo on both backgrounds and saves its display settings independently of the favicon', async () => {
   await mountSettings({}, { logo_adapt_dark: true, show_site_name: false, site_name: 'Example' })

@@ -6,6 +6,16 @@
    Scoped strictly to .spotlight-scope / body.spotlight-tokens.
    ========================================================================= */
 
+:root.storefront-themed :is(.spotlight-scope, body.spotlight-tokens) {
+  --sp-accent: var(--storefront-accent);
+  --sp-accent-hover: var(--storefront-accent-hover);
+  --sp-accent-soft: var(--storefront-soft);
+  --sp-accent-ring: var(--ui-focus-ring);
+  --sp-cta-bg: var(--storefront-primary);
+  --sp-cta-hover: var(--storefront-hover);
+  --sp-cta-ink: var(--storefront-foreground);
+}
+
 .spotlight-scope,
 body.spotlight-tokens {
   --sp-font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Helvetica Neue", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;

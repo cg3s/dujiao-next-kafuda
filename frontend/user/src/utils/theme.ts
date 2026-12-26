@@ -1,4 +1,5 @@
-import { ref, watch } from 'vue'
+import { ref, watch, watchEffect } from 'vue'
+import { storefrontPalette } from '../../../shared/storefrontTheme.ts'
 import { preferenceStorage } from './memberView'
 
 // 用户主动点击切换后的选择。站点默认主题单独缓存，避免把默认值当成用户偏好。
@@ -72,6 +73,31 @@ export const initTheme = (mode?: unknown) => {
 }
 
 watch(theme, applyTheme, { immediate: true })
+
+// The document root covers both the active layout and dialogs teleported to body.
+// Only own the storefront variables so clearing the choice restores template defaults.
+export function useStorefrontColor(getColor: () => unknown) {
+    watchEffect((onCleanup) => {
+        const palette = storefrontPalette(getColor(), theme.value === 'dark')
+        if (!palette || typeof document === 'undefined') return
+        const root = document.documentElement
+        const vars = {
+            '--storefront-primary': palette.primary,
+            '--storefront-foreground': palette.foreground,
+            '--storefront-hover': palette.hover,
+            '--storefront-accent': palette.accent,
+            '--storefront-accent-hover': palette.accentHover,
+            '--storefront-accent-ink': theme.value === 'dark' ? '#0b1020' : '#ffffff',
+            '--storefront-soft': palette.soft,
+        }
+        for (const [key, value] of Object.entries(vars)) root.style.setProperty(key, value)
+        root.classList.add('storefront-themed')
+        onCleanup(() => {
+            root.classList.remove('storefront-themed')
+            for (const key of Object.keys(vars)) root.style.removeProperty(key)
+        })
+    })
+}
 
 export const useTheme = () => {
     const toggleTheme = () => {

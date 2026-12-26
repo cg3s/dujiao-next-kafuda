@@ -527,7 +527,9 @@ const navItems = computed(() => {
 })
 
 const auroraCfg = computed(() => readAuroraConfig(appStore.config))
-const auroraThemeVars = computed(() => buildAuroraThemeVars(auroraCfg.value.theme, theme.value === 'dark'))
+const auroraThemeVars = computed(() => buildAuroraThemeVars(
+  auroraCfg.value.theme, theme.value === 'dark', appStore.config?.storefront_theme_color,
+))
 
 let appliedBodyVarKeys: string[] = []
 const syncBodyThemeVars = (vars: Record<string, string>) => {

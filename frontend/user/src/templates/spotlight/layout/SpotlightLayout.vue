@@ -121,7 +121,7 @@
           >
             <Gift class="size-[18px] text-[var(--sp-accent)]" aria-hidden="true" />
             {{ t('lottery.navLabel') }}
-            <span v-if="entries.lotteryBadge" class="min-w-4 rounded-full bg-[var(--sp-accent)] px-1 text-center text-[11px] font-semibold leading-4 text-white tabular-nums">
+            <span v-if="entries.lotteryBadge" class="min-w-4 rounded-full bg-[var(--sp-accent)] px-1 text-center text-[11px] font-semibold leading-4 text-[color:var(--storefront-accent-ink,white)] tabular-nums">
               <span class="sr-only">{{ t('lottery.remainingChances') }}</span>{{ entries.lotteryBadge }}
             </span>
           </RouterLink>

@@ -8,6 +8,14 @@
    ========================================================================= */
 
 /* ---------- Tokens: 亮色（冰川极净浅灰） ---------- */
+:root.storefront-themed :is(.atelier-scope, body.atelier-tokens) {
+  --at-brand: var(--storefront-accent);
+  --at-brand-hover: var(--storefront-accent-hover);
+  --at-brand-soft: var(--storefront-soft);
+  --at-brand-glow: color-mix(in srgb, var(--at-brand) 16%, transparent);
+  --at-line-hi: color-mix(in srgb, var(--at-brand) 42%, transparent);
+}
+
 .atelier-scope,
 body.atelier-tokens {
   --at-bg-page: #f8fafc;
@@ -223,7 +231,7 @@ body.atelier-tokens {
 .atelier-scope .theme-pill-link:hover {
   border-color: var(--at-line-hi);
   background-color: var(--at-brand);
-  color: #ffffff;
+  color: var(--storefront-accent-ink, #ffffff);
 }
 
 /* Teleport 到 body 的弹窗（QuickBuy / ConfirmDialog / AnnouncementModal）继承 Prism 质感 */

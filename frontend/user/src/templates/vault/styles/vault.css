@@ -21,6 +21,14 @@
    ========================================================================= */
 
 /* ---------- Tokens: 亮色（默认） ---------- */
+:root.storefront-themed :is(.vault-scope, body.vault-tokens) {
+  --red: var(--storefront-accent);
+  --red-strong: var(--storefront-accent-hover);
+  --red-soft: var(--storefront-soft);
+  --on-red: var(--storefront-accent-ink);
+  --ring: 0 0 0 4px var(--ui-focus-ring);
+}
+
 .vault-scope,
 body.vault-tokens {
   --font-head: "Rubik", system-ui, -apple-system, "Segoe UI", sans-serif;

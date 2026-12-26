@@ -26,6 +26,8 @@ import SettingsHomeAnnouncementTab from './components/SettingsHomeAnnouncementTa
 import SettingsUpstreamSyncTab from './components/SettingsUpstreamSyncTab.vue'
 import AuroraSettingsPanel from './components/AuroraSettingsPanel.vue'
 import SpotlightSettingsPanel from './components/SpotlightSettingsPanel.vue'
+import StorefrontThemeColor from './components/StorefrontThemeColor.vue'
+import { normalizeStorefrontColor } from '../../../../shared/storefrontTheme'
 
 const { t } = useI18n()
 const site = useSiteBrandStore()
@@ -232,6 +234,7 @@ const form = reactive({
   scripts: [] as SiteScriptItem[],
   footer_links: [] as FooterLinkItem[],
   storefront_template: 'classic' as 'classic' | 'vault' | 'atelier' | 'aurora' | 'spotlight',
+  storefront_theme_color: '',
   template_mode: 'card' as 'card' | 'list',
   default_theme: 'light' as 'light' | 'dark' | 'system',
   aurora_config: {} as Record<string, unknown>,
@@ -496,6 +499,7 @@ const fetchSettings = async () => {
       form.storefront_template = rawStorefrontTemplate === 'vault' || rawStorefrontTemplate === 'atelier' || rawStorefrontTemplate === 'aurora' || rawStorefrontTemplate === 'spotlight'
         ? rawStorefrontTemplate
         : 'classic'
+      form.storefront_theme_color = normalizeStorefrontColor(data.storefront_theme_color)
 
       const rawDefaultTheme = String(data.default_theme || 'light').trim()
       form.default_theme = rawDefaultTheme === 'dark' || rawDefaultTheme === 'system'
@@ -694,7 +698,7 @@ const invalidWechat = computed(() => {
   return Array.from(id).length > 64 || /[\s\p{Cc}]/u.test(id)
 })
 
-const saveSiteSettings = async (contact: typeof form.contact) => {
+const saveSiteSettings = async (contact: typeof form.contact, themeColor: string) => {
   const payload = {
     key: 'site_config',
     value: {
@@ -707,6 +711,7 @@ const saveSiteSettings = async (contact: typeof form.contact) => {
       scripts: form.scripts,
       footer_links: form.footer_links,
       storefront_template: form.storefront_template,
+      storefront_theme_color: themeColor,
       template_mode: form.template_mode,
       default_theme: form.default_theme,
       aurora_config: auroraPanelRef.value ? auroraPanelRef.value.buildAuroraPayload() : form.aurora_config,
@@ -973,10 +978,17 @@ const saveSettings = async () => {
         notifyError(t('admin.settings.contact.wechatInvalid'))
         return
       }
+      const themeColor = normalizeStorefrontColor(form.storefront_theme_color)
+      if (form.storefront_theme_color.trim() && !themeColor) {
+        currentTab.value = 'template'
+        notifyError(t('admin.settings.template.color.invalid'))
+        return
+      }
+      form.storefront_theme_color = themeColor
       const contact = { ...form.contact, wechat: form.contact.wechat.trim() }
       await saveRegistrationSettings()
       await saveOrderSettings()
-      await saveSiteSettings(contact)
+      await saveSiteSettings(contact, themeColor)
     }
     notifySuccess(t('admin.settings.alerts.saveSuccess'))
   } catch (err) {
@@ -1681,6 +1693,8 @@ onMounted(() => {
           </RadioGroup>
         </div>
       </div>
+
+      <StorefrontThemeColor v-model="form.storefront_theme_color" />
 
       <!-- Default theme: system / light / dark -->
       <div class="rounded-xl border border-border bg-card">

@@ -794,6 +794,27 @@ body:not(.vault-tokens):not(.atelier-tokens) [data-slot='button'].bg-primary {
   border-radius: 9999px;
 }
 
+/* Each layout and the classic dialogs redeclare their tokens locally. Keep the
+   readable accent separate from the exact button fill selected by the store. */
+:root.storefront-themed :is(body, .spotlight-scope, .vault-scope, .atelier-scope, .aurora-scope),
+:root.storefront-themed body :is(.pc-panels, [role='dialog'], [role='alertdialog'], [data-slot='checkbox'], [data-slot='switch'], [data-slot='button'].bg-primary) {
+  --ui-accent: var(--storefront-accent);
+  --ui-accent-hover: var(--storefront-accent-hover);
+  --ui-accent-soft: var(--storefront-soft);
+  --ui-text-on-accent: var(--storefront-accent-ink);
+  --ui-focus-ring: color-mix(in srgb, var(--storefront-accent) 28%, transparent);
+  --ui-info: var(--storefront-accent);
+  --ui-info-soft: var(--storefront-soft);
+}
+
+:root.storefront-themed :is(button, a, [data-slot='button']):is(.bg-primary, .bg-foreground.text-background) {
+  background-color: var(--storefront-primary);
+  color: var(--storefront-foreground);
+}
+:root.storefront-themed :is(button, a, [data-slot='button']):is(.bg-primary, .bg-foreground.text-background):hover:not(:disabled) {
+  background-color: var(--storefront-hover);
+}
+
 /* 透明底纯黑 / 纯白单色图标在亮暗主题切换时自动反相，彩色与实色底图不受影响 */
 .dark img.is-mono-dark {
   filter: invert(1);

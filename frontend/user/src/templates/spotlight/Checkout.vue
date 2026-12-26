@@ -283,7 +283,7 @@
                 <span
                   class="grid h-4.5 w-4.5 shrink-0 place-items-center rounded-full border transition-colors"
                   :class="selectedChannelId === channel.id && !isChannelDisabledForAmount(channel)
-                    ? 'border-[var(--sp-accent)] bg-[var(--sp-accent)] text-white'
+                    ? 'border-[var(--sp-accent)] bg-[var(--sp-accent)] text-[color:var(--storefront-accent-ink,white)]'
                     : 'border-hairline-strong bg-card'"
                 >
                   <Check v-if="selectedChannelId === channel.id && !isChannelDisabledForAmount(channel)" class="h-3 w-3" :stroke-width="3" />

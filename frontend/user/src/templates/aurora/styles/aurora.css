@@ -8,6 +8,19 @@
    remain untouched.
    ========================================================================= */
 
+:root.storefront-themed :is(.aurora-scope, body.aurora-tokens) {
+  --au-brand: var(--storefront-accent);
+  --au-brand-2: var(--storefront-accent-hover);
+  --au-brand-hover: var(--storefront-accent-hover);
+  --au-brand-soft: var(--storefront-soft);
+  --au-brand-glow: color-mix(in srgb, var(--au-brand) 16%, transparent);
+  --au-line-accent: color-mix(in srgb, var(--au-brand) 35%, transparent);
+  --au-grid-line: color-mix(in srgb, var(--au-brand) 7%, transparent);
+  --au-btn-from: var(--storefront-primary);
+  --au-btn-to: var(--storefront-hover);
+  --au-brand-shadow: color-mix(in srgb, var(--au-btn-from) 50%, transparent);
+}
+
 .aurora-scope,
 body.aurora-tokens {
   --au-bg-page: #f4f6fb;
@@ -201,7 +214,7 @@ body.aurora-tokens {
 
 .au-btn-gradient {
   background: linear-gradient(135deg, var(--au-btn-from, #4f46e5) 0%, var(--au-btn-to, #7c3aed) 100%);
-  color: #ffffff;
+  color: var(--storefront-foreground, #ffffff);
   transition: opacity 150ms ease, transform 150ms ease, box-shadow 150ms ease;
 }
 
@@ -223,6 +236,18 @@ body.aurora-tokens {
   background: linear-gradient(135deg, var(--au-btn-from, #4f46e5) 0%, var(--au-btn-to, #7c3aed) 100%);
   border-radius: 20px;
   box-shadow: 0 20px 44px -22px var(--au-brand-shadow, rgba(79, 70, 229, 0.55));
+}
+
+:root.storefront-themed .au-cta-banner {
+  background: linear-gradient(135deg, var(--storefront-accent), var(--storefront-accent-hover));
+  color: var(--storefront-accent-ink);
+}
+:root.storefront-themed .au-cta-banner :is(p, a:not(.bg-white)) {
+  color: inherit;
+}
+:root.storefront-themed .au-cta-banner a.bg-white {
+  color: var(--storefront-accent);
+  background-color: var(--storefront-accent-ink);
 }
 
 .au-footer-dark {

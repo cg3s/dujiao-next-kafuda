@@ -430,7 +430,7 @@ const handleImageError = () => {
   .prism-pcard:hover .prism-buy-btn:not(:disabled) {
     border-color: var(--at-brand);
     background-color: var(--at-brand);
-    color: #ffffff;
+    color: var(--storefront-accent-ink, #ffffff);
   }
 }
 
