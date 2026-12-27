@@ -2,7 +2,7 @@
 import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  ArrowRight, ArrowUpRight, ChevronDown, ChevronRight, FileText, Languages,
+  ArrowRight, ArrowUpRight, BookOpen, ChevronDown, ChevronRight, FileText, Languages,
   LayoutGrid, LogOut, Menu, MessagesSquare, Moon, ShoppingBag, TicketPercent, X, Zap,
 } from 'lucide-vue-next'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -21,6 +21,7 @@ import { isExtraMenuLink, spotlightMenuEmail, spotlightMenuName, type spotlightM
 
 const props = defineProps<{
   entries: ReturnType<typeof spotlightMenuEntries>
+  blogActive: boolean
   activityMenu: boolean
   rebateFeed: RebateBarFeed | null
   cartCount: number
@@ -209,6 +210,14 @@ function logout() {
         <HomeActivityCards v-if="activityMenu && !entries.desktop" variant="menu" :rebate-feed="rebateFeed" @navigate="open = false" />
 
         <nav :aria-label="t('spotlight.nav.groupServices')">
+          <RouterLink
+            v-if="entries.menuBlog" to="/blog" class="sp-menu-line"
+            :class="{ 'sp-blog-current': blogActive }"
+            :aria-current="blogActive ? 'page' : undefined"
+            @click="open = false"
+          >
+            <BookOpen aria-hidden="true" />{{ t('nav.blog') }}<ChevronRight aria-hidden="true" />
+          </RouterLink>
           <RouterLink v-if="entries.menuProducts" to="/products" class="sp-menu-line" @click="open = false">
             <LayoutGrid />{{ t('spotlight.nav.allProducts') }}<ChevronRight />
           </RouterLink>

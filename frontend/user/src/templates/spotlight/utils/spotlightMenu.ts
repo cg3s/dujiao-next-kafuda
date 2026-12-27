@@ -2,6 +2,7 @@ import { isSmsRoutePath } from '../../../utils/smsRoute.ts'
 
 interface MenuContext {
   desktop: boolean
+  blogEnabled: boolean
   hasOffers: boolean
   hasHomeActivities?: boolean
   activityMenu?: boolean
@@ -18,6 +19,8 @@ export function spotlightMenuEntries(ctx: MenuContext) {
   const menuLottery = mobileLottery && !ctx.activityMenu
   return {
     desktop: ctx.desktop,
+    headerBlog: ctx.desktop && ctx.blogEnabled,
+    menuBlog: !ctx.desktop && ctx.blogEnabled,
     headerCart: ctx.desktop && ctx.cartCount > 0,
     headerOffers: ctx.desktop && ctx.hasOffers,
     headerLottery: ctx.desktop && !ctx.hasHomeActivities && !ctx.activityMenu && ctx.lotteryChances != null,
@@ -32,7 +35,7 @@ export function spotlightMenuEntries(ctx: MenuContext) {
 
 // Custom campaign links with parameters still have their own destination.
 const builtInPaths = new Set([
-  '/invoice', '/cart', '/products', '/promotions', '/lottery', '/guest/orders', '/me/orders',
+  '/blog', '/invoice', '/cart', '/products', '/promotions', '/lottery', '/guest/orders', '/me/orders',
   '/auth/login', '/auth/register', '/me', '/me/tickets', '/me/points', '/promotions/points',
 ])
 

@@ -21,16 +21,6 @@
           </SiteBrand>
         </RouterLink>
 
-        <RouterLink
-          v-if="blogEnabled"
-          to="/blog"
-          class="ml-2 hidden h-9 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-semibold transition-colors hover:bg-secondary lg:inline-flex"
-          :class="route.name === 'blog' || route.name === 'blog-detail' ? 'bg-secondary text-foreground' : 'text-muted-foreground'"
-        >
-          <BookOpen class="size-4" aria-hidden="true" />
-          {{ t('nav.blog') }}
-        </RouterLink>
-
         <div id="sp-rebate-anchor" class="mr-auto shrink-0 empty:hidden lg:hidden" />
 
         <!-- Center (Desktop): Persistent Guided Product + Explore Pill -->
@@ -114,6 +104,15 @@
 
         <div class="ml-auto flex shrink-0 items-center gap-1.5">
           <RouterLink
+            v-if="entries.headerBlog" to="/blog"
+            class="inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[13px] font-medium transition-colors hover:bg-secondary"
+            :class="{ 'sp-blog-current': blogActive }"
+            :aria-current="blogActive ? 'page' : undefined"
+          >
+            <BookOpen class="size-[18px]" aria-hidden="true" />
+            {{ t('nav.blog') }}
+          </RouterLink>
+          <RouterLink
             v-if="entries.headerOffers" to="/promotions"
             class="inline-flex h-10 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-medium transition-colors hover:bg-secondary"
             active-class="bg-secondary" :aria-label="t('spotlight.promotions.title')"
@@ -155,6 +154,7 @@
           <SpotlightMenuDrawer
             v-model:open="menuOpen"
             :entries="entries"
+            :blog-active="blogActive"
             :activity-menu="activityMenu"
             :rebate-feed="menuRebateFeed"
             :cart-count="cartCount"
@@ -259,6 +259,7 @@ import { useLocalized } from '../../../composables/useProduct'
 import WeChatContact from '@/components/WeChatContact.vue'
 import { useFooterConfig } from '../../../composables/useFooterConfig'
 import { useNavConfig } from '../../../composables/useNavConfig'
+import { ACTIVE_BLOG_PATH } from '../../../utils/blog'
 import { useCookieConsent } from '../../../composables/useCookieConsent'
 import HomeActivityCards from '../../../components/HomeActivityCards.vue'
 import { usePointsSummary } from '../../../composables/usePointsSummary'
@@ -303,6 +304,9 @@ const cartStore = useCartStore()
 const userAuthStore = useUserAuthStore()
 const { getLocalizedText } = useLocalized()
 const { blogEnabled } = useNavConfig()
+const activeBlogPath = ref('')
+provide(ACTIVE_BLOG_PATH, activeBlogPath)
+const blogActive = computed(() => route.name === 'blog' || route.path === activeBlogPath.value)
 const {
   currentYear,
   brandSiteName,
@@ -437,6 +441,7 @@ const hasCartableProducts = computed(() => {
 })
 const entries = computed(() => spotlightMenuEntries({
   desktop: desktop.value,
+  blogEnabled: blogEnabled.value,
   hasOffers: hasOffers.value,
   hasHomeActivities: homeActivities.value,
   activityMenu: activityMenu.value,

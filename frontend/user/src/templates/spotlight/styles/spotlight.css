@@ -480,6 +480,17 @@ body.spotlight-tokens {
   -webkit-backdrop-filter: blur(18px) saturate(160%);
 }
 
+.sp-header .sp-blog-current,
+.sp-menu .sp-menu-line.sp-blog-current {
+  background: var(--sp-emerald-soft);
+  color: color-mix(in srgb, var(--sp-emerald) 72%, var(--sp-ink));
+  font-weight: 600;
+}
+
+.sp-menu .sp-menu-line.sp-blog-current svg {
+  color: inherit;
+}
+
 .sp-checkout-steps,
 .sp-payment .payment-steps,
 .sp-pill-rail {

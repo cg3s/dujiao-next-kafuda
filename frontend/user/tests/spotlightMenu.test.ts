@@ -13,8 +13,27 @@ test('menu shows the logged-in user nickname or email without masking', () => {
 })
 
 const defaults = {
-  desktop: true, hasOffers: true, cartCount: 2, hasCartableProducts: true, showAll: true, hasProductNav: true,
+  desktop: true, blogEnabled: true, hasOffers: true, cartCount: 2, hasCartableProducts: true, showAll: true, hasProductNav: true,
 }
+
+test('blog follows its own switch and has one entry regardless of promotions', () => {
+  for (const desktop of [true, false]) {
+    for (const blogEnabled of [true, false]) {
+      for (const hasOffers of [true, false]) {
+        const entries = spotlightMenuEntries({ ...defaults, desktop, blogEnabled, hasOffers })
+        assert.equal(entries.headerBlog, desktop && blogEnabled)
+        assert.equal(entries.menuBlog, !desktop && blogEnabled)
+      }
+    }
+  }
+})
+
+test('blog index links are handled by the built-in entry, preserving specific destinations', () => {
+  for (const path of ['/blog', '/blog/']) assert.equal(isExtraMenuLink(path), false)
+  for (const path of ['/blog?tags=claude', '/blog/guide', '/blog#latest', '/notice']) {
+    assert.equal(isExtraMenuLink(path), true)
+  }
+})
 
 test('cart and offers have a single home on each viewport', () => {
   for (const desktop of [true, false]) {

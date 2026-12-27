@@ -73,13 +73,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, inject, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter, useRoute } from 'vue-router'
 import { useMediaQuery } from '@vueuse/core'
 import { ArrowLeft, ChevronRight } from 'lucide-vue-next'
 import { useLocalized } from '../../composables/useProduct'
-import { blogLocale, blogText, type BlogPost } from '../../utils/blog'
+import { ACTIVE_BLOG_PATH, blogLocale, blogText, type BlogPost } from '../../utils/blog'
 import { processHtmlForDisplay } from '../../utils/content'
 import { getImageUrl } from '../../utils/image'
 import BlogMeta from './BlogMeta.vue'
@@ -90,6 +90,13 @@ const { t, locale } = useI18n()
 const { getLocalizedText, formatPrice } = useLocalized()
 const route = useRoute()
 const articlePath = route.path
+const activeBlogPath = inject(ACTIVE_BLOG_PATH, null)
+if (activeBlogPath) {
+  activeBlogPath.value = articlePath
+  onBeforeUnmount(() => {
+    if (activeBlogPath.value === articlePath) activeBlogPath.value = ''
+  })
+}
 const router = useRouter()
 const desktop = useMediaQuery('(min-width: 821px)')
 const language = computed(() => blogLocale(props.post, locale.value))

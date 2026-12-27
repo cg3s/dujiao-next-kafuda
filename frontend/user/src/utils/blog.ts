@@ -1,4 +1,8 @@
+import type { InjectionKey, Ref } from 'vue'
 import type { LocationQuery } from 'vue-router'
+
+// 博客与公告共用详情路由，仅在博客阅读器实际展示时标记对应路径。
+export const ACTIVE_BLOG_PATH: InjectionKey<Ref<string>> = Symbol('active-blog-path')
 
 type TextMap = Record<string, string>
 
