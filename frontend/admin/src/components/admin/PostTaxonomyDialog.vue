@@ -72,7 +72,7 @@ async function submit() {
               <SelectItem value="keep">{{ currentCategory }}</SelectItem>
               <SelectItem v-if="!single || first.category_id" value="none">{{ t('admin.posts.form.noCategory') }}</SelectItem>
               <SelectItem v-for="item in categories.filter(c => !single || c.category.id !== first.category_id)"
-                :key="item.category.id" :value="String(item.category.id)" :disabled="!item.selectable" :class="item.depth && 'pl-6'">
+                :key="item.category.id" :value="String(item.category.id)" :disabled="!item.selectable" :class="{ 'pl-6': item.depth > 0 }">
                 {{ getLocalizedText(item.category.name) }}
               </SelectItem>
             </SelectContent>
