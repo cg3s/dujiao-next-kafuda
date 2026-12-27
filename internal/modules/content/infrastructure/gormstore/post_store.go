@@ -3,15 +3,18 @@ package gormstore
 import (
 	"context"
 	"errors"
-	"github.com/dujiao-next/internal/persistence/gormutil"
 	"strconv"
 	"strings"
+	"time"
+
+	"github.com/dujiao-next/internal/persistence/gormutil"
 
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
 
 	"github.com/dujiao-next/internal/modules/content/contract"
 	"github.com/dujiao-next/internal/modules/content/domain"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // PostStore 使用 GORM 持久化文章和文章商品关联。
@@ -63,9 +66,9 @@ func (s *PostStore) List(ctx context.Context, query contract.PostQuery) ([]domai
 	}
 
 	statement = gormutil.ApplyPagination(statement, query.Page, query.PageSize)
-	orderBy := "created_at DESC"
+	orderBy := "created_at DESC, id DESC"
 	if query.Order == contract.PostOrderPublishedDesc {
-		orderBy = "published_at DESC, created_at DESC"
+		orderBy = "published_at DESC, created_at DESC, id DESC"
 	}
 	if err := statement.Order(orderBy).Find(&posts).Error; err != nil {
 		return nil, 0, err
@@ -105,11 +108,25 @@ func (s *PostStore) GetByID(ctx context.Context, id string) (*domain.Post, error
 }
 
 func (s *PostStore) Create(ctx context.Context, post *domain.Post) error {
+	post.UpdatedAt = s.db.NowFunc().UTC().Truncate(time.Microsecond)
 	return withContext(s.db, ctx).Create(post).Error
 }
 
 func (s *PostStore) Update(ctx context.Context, post *domain.Post) error {
-	return withContext(s.db, ctx).Save(post).Error
+	db := withContext(s.db, ctx)
+	var current domain.Post
+	if err := db.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "updated_at").
+		Where("id = ? AND deleted_at IS NULL", post.ID).First(&current).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return contract.ErrNotFound
+		}
+		return err
+	}
+	if !current.UpdatedAt.Equal(post.UpdatedAt) {
+		return contract.ErrPostConflict
+	}
+	post.UpdatedAt = nextVersion(db, current.UpdatedAt)
+	return db.Model(post).Select("*").Omit("id", "created_at", "deleted_at").Updates(post).Error
 }
 
 func (s *PostStore) Delete(ctx context.Context, id string) error {

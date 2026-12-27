@@ -1,33 +1,27 @@
-import { ref, onMounted, onUnmounted, computed } from 'vue'
+import { ref, shallowRef, watch, computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '../stores/app'
 import { postAPI } from '../api'
-import { debounceAsync } from '../utils/debounce'
+import { ApiRequestError } from '../api/client'
+import { blogLocale, blogText, type BlogPost } from '../utils/blog'
 import { useLocalized } from './useProduct'
 import { usePageSeo } from './usePageSeo'
 
-/**
- * 文章/公告详情共享逻辑（classic + vault 双模板共用）。
- * 完整保留原 views/BlogDetail.vue 的行为，仅抽离为 composable。
- */
+/** 文章与公告共用详情路由，切换 slug 时无需重新挂载页面。 */
 export function useBlogDetail() {
   const route = useRoute()
   const { t } = useI18n()
   const appStore = useAppStore()
-  const { formatPrice } = useLocalized()
+  const { formatPrice, getLocalizedText } = useLocalized()
 
   const loading = ref(true)
-  const post = ref<any>(null)
-  const relatedProducts = computed<any[]>(() => post.value?.related_products || [])
+  const post = shallowRef<BlogPost | null>(null)
+  const failed = ref(false)
+  const relatedProducts = computed(() => post.value?.related_products || [])
+  const language = computed(() => post.value ? blogLocale(post.value, appStore.locale) : appStore.locale)
 
-  const getLocalizedText = (jsonData: any) => {
-    if (!jsonData) return ''
-    const locale = appStore.locale
-    return jsonData[locale] || jsonData['zh-CN'] || jsonData['en-US'] || ''
-  }
-
-  const formatDate = (dateString: string) => {
+  const formatDate = (dateString?: string) => {
     if (!dateString) return ''
     const date = new Date(dateString)
     return date.toLocaleDateString(appStore.locale, {
@@ -38,10 +32,10 @@ export function useBlogDetail() {
   }
 
   usePageSeo({
-    title: () => post.value ? getLocalizedText(post.value.title) : '',
-    description: () => post.value ? getLocalizedText(post.value.summary) : '',
+    title: () => blogText(post.value?.title, language.value),
+    description: () => blogText(post.value?.summary, language.value),
     image: () => post.value?.thumbnail || '',
-    canonicalPath: () => `/blog/${(route.params.slug as string) || ''}`,
+    canonicalPath: () => route.path,
     type: () => 'article',
   })
 
@@ -55,32 +49,32 @@ export function useBlogDetail() {
     return post.value.type === 'notice' ? t('blogDetail.backToNotice') : t('blogDetail.backToBlog')
   })
 
+  let requestId = 0
   const loadPost = async () => {
+    const id = ++requestId
+    const slug = String(route.params.slug || '')
     loading.value = true
+    failed.value = false
+    post.value = null
     try {
-      const slug = route.params.slug as string
       const response = await postAPI.detail(slug)
-      post.value = response.data.data || null
+      if (id === requestId) post.value = response.data.data || null
     } catch (error) {
-      console.error('Failed to load post:', error)
-      post.value = null
+      if (id === requestId) failed.value = !(error instanceof ApiRequestError && error.status === 404)
     } finally {
-      loading.value = false
+      if (id === requestId) loading.value = false
     }
   }
 
-  const debouncedLoadPost = debounceAsync(loadPost, 300)
-
-  onMounted(() => {
-    loadPost()
-  })
-
-  onUnmounted(() => {
-    debouncedLoadPost.cancel()
-  })
+  watch(() => route.name === 'blog-detail' && route.params.slug, (slug, _, onCleanup) => {
+    if (slug) void loadPost()
+    onCleanup(() => { requestId++ })
+  }, { immediate: true })
 
   return {
     loading,
+    failed,
+    loadPost,
     post,
     relatedProducts,
     getLocalizedText,

@@ -6,9 +6,7 @@ import { debounceAsync } from '../utils/debounce'
 import { usePageSeo } from './usePageSeo'
 
 /**
- * 文章/公告列表共享逻辑（Blog/Notice，classic + vault 双模板共用）。
- * 完整保留原 views/Blog.vue 与 Notice.vue 的行为，仅抽离为 composable。
- * Blog 启用搜索；Notice 无搜索框（searchKeyword 恒为空，watch 永不触发，行为一致）。
+ * 公告等基础列表。博客的分类、标签与查询状态由 useBlogList 管理。
  */
 export function usePostList(
   type: 'blog' | 'notice',

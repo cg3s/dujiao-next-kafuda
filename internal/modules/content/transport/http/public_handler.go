@@ -17,6 +17,7 @@ import (
 
 // PublicPostQueries 是公开 Content Handler 实际需要的文章读取能力。
 type PublicPostQueries interface {
+	PublicBlogQueries
 	ListPublic(ctx context.Context, query contentapp.PublicPostQuery) ([]contentdomain.Post, int64, error)
 	GetPublicBySlug(ctx context.Context, slug string) (*contentdomain.Post, error)
 	ListRelatedProducts(ctx context.Context, postID uint) ([]contentcontract.RelatedProduct, error)
@@ -46,6 +47,10 @@ func NewPublicHandler(posts PublicPostQueries, categories PublicPostCategoryQuer
 
 // GetPosts 获取公开文章或公告列表。
 func (h *PublicHandler) GetPosts(c *gin.Context) {
+	if c.Query("type") == constants.PostTypeBlog && (c.Query("view") == "card" || c.Query("include") == "facets" || c.Query("category") != "" || c.Query("tags") != "" || c.Query("search") != "" || c.Query("sort") != "") {
+		listBlogPosts(c, h.posts, true)
+		return
+	}
 	page, pageSize := ginutil.ParsePagination(c)
 	posts, total, err := h.posts.ListPublic(c.Request.Context(), contentapp.PublicPostQuery{
 		Type:     c.Query("type"),
@@ -81,6 +86,13 @@ func (h *PublicHandler) GetPostBySlug(c *gin.Context) {
 		if relatedErr == nil {
 			result.RelatedProducts = contentpresenter.NewRelatedProductCardList(products)
 		}
+		blog, related, err := h.posts.PublicBlogMetadata(requestContext, *post)
+		if err != nil {
+			respondBlogError(c, err)
+			return
+		}
+		response.Success(c, blogDetail{PostResp: result, blogMetadata: metadataFor(blog), RelatedPosts: blogCards(related)})
+		return
 	}
 	response.Success(c, result)
 }

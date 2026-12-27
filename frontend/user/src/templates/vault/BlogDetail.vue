@@ -1,5 +1,7 @@
 <template>
-  <div class="mx-auto w-full pb-10 pt-2" :class="post?.type === 'notice' ? 'max-w-[860px] px-6' : 'max-w-[1180px] px-4 sm:px-6'">
+  <BlogReader v-if="post?.type === 'blog'" :post="post" />
+  <div v-else :data-blog-ready="!loading && $route.name === 'blog-detail' ? $route.path : undefined"
+    class="mx-auto w-full pb-10 pt-2" :class="post?.type === 'notice' ? 'max-w-[860px] px-6' : 'max-w-[1180px] px-4 sm:px-6'">
     <!-- Loading -->
     <div v-if="loading" class="grid gap-4 pt-6">
       <div class="h-6 w-2/5 rounded-md border bg-card"></div>
@@ -70,7 +72,8 @@
     <!-- Error -->
     <div v-else class="my-10 flex flex-col items-center gap-3 rounded-xl border border-dashed py-16 text-center text-muted-foreground">
       <AlertCircle class="h-10 w-10 opacity-60" />
-      <p>{{ t('blogDetail.notFound') }}</p>
+      <p class="mb-4 text-base text-muted-foreground">{{ t(failed ? 'blog.loadError' : 'blogDetail.notFound') }}</p>
+      <Button v-if="failed" variant="outline" class="mr-2" @click="loadPost">{{ t('errorBoundary.retry') }}</Button>
       <Button as-child class="mt-2 rounded-full">
         <RouterLink to="/blog">{{ t('blogDetail.backToBlog') }}</RouterLink>
       </Button>
@@ -79,6 +82,7 @@
 </template>
 
 <script setup lang="ts">
+import BlogReader from '@/components/blog/BlogReader.vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowLeft, AlertCircle, ChevronRight } from 'lucide-vue-next'
 import { Badge } from '@/components/ui/badge'
@@ -91,6 +95,6 @@ import { useBlogDetail } from '../../composables/useBlogDetail'
 const { t } = useI18n()
 
 const {
-  loading, post, relatedProducts, getLocalizedText, formatDate, formatPrice, backLink, backText,
+  loading, failed, loadPost, post, relatedProducts, getLocalizedText, formatDate, formatPrice, backLink, backText,
 } = useBlogDetail()
 </script>

@@ -15,6 +15,7 @@ import (
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
 	channelclientdomain "github.com/dujiao-next/internal/modules/channelclient/domain"
 	contentdomain "github.com/dujiao-next/internal/modules/content/domain"
+	contentstore "github.com/dujiao-next/internal/modules/content/infrastructure/gormstore"
 	coupondomain "github.com/dujiao-next/internal/modules/coupon/domain"
 	downstreamcallbackdomain "github.com/dujiao-next/internal/modules/downstreamcallback/domain"
 	enterprisegormstore "github.com/dujiao-next/internal/modules/enterprise/infrastructure/gormstore"
@@ -104,6 +105,8 @@ func AutoMigrate() error {
 		&contentdomain.Post{},
 		&contentdomain.PostProduct{},
 		&contentdomain.PostCategory{},
+		&contentdomain.PostTag{},
+		&contentdomain.PostTagLink{},
 		&contentdomain.Banner{},
 		&settingsstore.SettingRecord{},
 		&apicredentialdomain.ApiCredential{},
@@ -176,6 +179,9 @@ func AutoMigrate() error {
 		return err
 	}
 	if err := db.AutoMigrate(enterprisegormstore.AutoMigrateModels()...); err != nil {
+		return err
+	}
+	if err := contentstore.BackfillBlogMetadata(db); err != nil {
 		return err
 	}
 	if err := migrateCartSKUUniqueIndex(); err != nil {

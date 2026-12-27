@@ -15,9 +15,18 @@ func RegisterPublicRoutes(public gin.IRoutes, handler *PublicHandler) {
 func RegisterAdminRoutes(admin gin.IRoutes, handler *AdminHandler) {
 	admin.GET("/posts", handler.GetAdminPosts)
 	admin.POST("/posts", handler.CreatePost)
+	admin.PATCH("/posts/batch-taxonomy", handler.BatchTaxonomy)
+	admin.GET("/posts/:id", handler.GetAdminPost)
 	admin.PUT("/posts/:id", handler.UpdatePost)
 	admin.DELETE("/posts/:id", handler.DeletePost)
 	admin.GET("/posts/:id/products", handler.GetAdminPostProductIDs)
+
+	admin.GET("/post-tags", handler.GetTags)
+	admin.POST("/post-tags", handler.SaveTag)
+	admin.PUT("/post-tags/:id", handler.SaveTag)
+	admin.DELETE("/post-tags/:id", handler.DeleteTag)
+	admin.PATCH("/post-tags/:id/status", handler.PatchTagStatus)
+	admin.POST("/post-tags/:id/merge", handler.MergeTags)
 
 	admin.GET("/post-categories", handler.GetPostCategories)
 	admin.POST("/post-categories", handler.CreatePostCategory)

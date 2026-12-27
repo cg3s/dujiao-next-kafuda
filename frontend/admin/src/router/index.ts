@@ -182,6 +182,12 @@ const routes = [
         meta: { permission: 'GET:/admin/users/:id' },
       },
       {
+        path: 'posts/tags',
+        name: 'postTags',
+        component: () => import('@/views/admin/PostTags.vue'),
+        meta: { permission: 'GET:/admin/post-tags' },
+      },
+      {
         path: 'posts/categories',
         name: 'postCategories',
         component: () => import('@/views/admin/PostCategories.vue'),

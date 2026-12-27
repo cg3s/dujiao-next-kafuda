@@ -4,6 +4,7 @@ import { useLocalStorage } from '@vueuse/core'
 import { useRoute, RouterView, RouterLink } from 'vue-router'
 import {
   LayoutDashboard,
+  Tags,
   LogOut,
   ShoppingBag,
   CreditCard,
@@ -330,6 +331,12 @@ const navGroups = computed<NavGroup[]>(() => {
           to: '/posts/categories',
           icon: FolderTree,
           permission: 'GET:/admin/post-categories',
+        },
+        {
+          label: t('admin.navItems.postTags'),
+          to: '/posts/tags',
+          icon: Tags,
+          permission: 'GET:/admin/post-tags',
         },
       ],
     },

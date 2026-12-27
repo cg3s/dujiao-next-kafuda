@@ -24,7 +24,7 @@ func newPostServiceForTest(t *testing.T) (*contentapp.PostService, *gorm.DB) {
 	if err != nil {
 		t.Fatalf("open sqlite failed: %v", err)
 	}
-	if err := db.AutoMigrate(&contentdomain.PostCategory{}, &contentdomain.Post{}, &contentdomain.PostProduct{}); err != nil {
+	if err := db.AutoMigrate(&contentdomain.PostCategory{}, &contentdomain.Post{}, &contentdomain.PostProduct{}, &contentdomain.PostTag{}, &contentdomain.PostTagLink{}); err != nil {
 		t.Fatalf("auto migrate post tables failed: %v", err)
 	}
 

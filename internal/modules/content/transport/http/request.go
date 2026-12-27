@@ -1,6 +1,8 @@
 package contenthttp
 
 import (
+	"time"
+
 	contentapp "github.com/dujiao-next/internal/modules/content/application"
 	"github.com/dujiao-next/internal/platform/http/ginutil"
 	"github.com/dujiao-next/internal/shared/jsonmap"
@@ -17,6 +19,8 @@ type CreatePostRequest struct {
 	IsPublished *bool                  `json:"is_published"`
 	ProductIDs  *[]uint                `json:"product_ids"`
 	CategoryID  *uint                  `json:"category_id"`
+	TagIDs      *[]uint                `json:"tag_ids"`
+	UpdatedAt   *time.Time             `json:"updated_at"`
 }
 
 func (request CreatePostRequest) toInput() contentapp.CreatePostInput {
@@ -30,6 +34,8 @@ func (request CreatePostRequest) toInput() contentapp.CreatePostInput {
 		IsPublished: request.IsPublished,
 		ProductIDs:  request.ProductIDs,
 		CategoryID:  request.CategoryID,
+		TagIDs:      request.TagIDs,
+		UpdatedAt:   request.UpdatedAt,
 	}
 }
 

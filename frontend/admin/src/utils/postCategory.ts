@@ -6,6 +6,7 @@ export interface PostCategory {
   icon?: string
   is_active?: boolean
   sort_order?: number
+  post_count?: number
   created_at?: string
   children?: PostCategory[]
 }
@@ -14,6 +15,16 @@ export interface PostCategoryHierarchyItem {
   category: PostCategory
   depth: number
   parent: PostCategory | null
+}
+
+export type PostCategoryOption = PostCategoryHierarchyItem & { selectable: boolean }
+
+export function postCategoryOptions(categories: PostCategory[]): PostCategoryOption[] {
+  const children = createPostCategoryChildCountMap(categories)
+  return flattenPostCategories(categories).map(item => ({
+    ...item,
+    selectable: Boolean(item.category.is_active) && isPostCategorySelectable(item.category, children),
+  }))
 }
 
 export const createPostCategoryMap = (categories: PostCategory[]) => {

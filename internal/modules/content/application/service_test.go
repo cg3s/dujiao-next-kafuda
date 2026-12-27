@@ -90,6 +90,7 @@ func TestMediaServiceDeletesMetadataBeforeBestEffortFileRemoval(t *testing.T) {
 }
 
 type postStoreStub struct {
+	contract.BlogStore
 	created *domain.Post
 	post    *domain.Post
 }

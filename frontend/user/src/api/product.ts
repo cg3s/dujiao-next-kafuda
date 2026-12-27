@@ -7,7 +7,8 @@ export const productAPI = {
 
 export const postAPI = {
     list: (params?: any) => api.get('/public/posts', { params }),
-    detail: (slug: string) => api.get(`/public/posts/${slug}`),
+    categories: () => api.get('/public/post-categories'),
+    detail: (slug: string) => api.get(`/public/posts/${encodeURIComponent(slug)}`),
 }
 
 export const bannerAPI = {

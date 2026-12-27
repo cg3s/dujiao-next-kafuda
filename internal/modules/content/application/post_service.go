@@ -2,6 +2,8 @@ package application
 
 import (
 	"context"
+	"reflect"
+	"time"
 
 	"github.com/dujiao-next/internal/constants"
 	"github.com/dujiao-next/internal/modules/content/contract"
@@ -20,6 +22,8 @@ type CreatePostInput struct {
 	IsPublished *bool
 	ProductIDs  *[]uint
 	CategoryID  *uint
+	TagIDs      *[]uint
+	UpdatedAt   *time.Time
 }
 
 // PublicPostQuery 描述公开文章列表查询。
@@ -126,14 +130,30 @@ func (s *PostService) Create(ctx context.Context, input CreatePostInput) (*domai
 		IsPublished: isPublished,
 		CategoryID:  categoryID,
 	}
+	if post.Type == constants.PostTypeBlog {
+		post.ReadingMinutesJSON = domain.ReadingMinutes(post.ContentJSON)
+	}
 	if isPublished {
 		now := s.clock.Now()
 		post.PublishedAt = &now
 	}
 
 	if err := s.posts.WithinPostWriteTransaction(ctx, func(posts contract.PostStore, relations contract.PostProductRelationStore) error {
+		if categoryID != nil {
+			if err := posts.ValidateCategory(ctx, *categoryID); err != nil {
+				return err
+			}
+		}
 		if err := posts.Create(ctx, &post); err != nil {
 			return err
+		}
+		if input.TagIDs != nil && len(*input.TagIDs) > 0 {
+			if input.Type != constants.PostTypeBlog {
+				return contract.ErrInvalidTag
+			}
+			if err := posts.SetPostTags(ctx, post.ID, *input.TagIDs); err != nil {
+				return err
+			}
 		}
 		if input.ProductIDs == nil {
 			return nil
@@ -158,6 +178,9 @@ func (s *PostService) Update(ctx context.Context, id string, input CreatePostInp
 	if post == nil {
 		return nil, contract.ErrNotFound
 	}
+	if input.UpdatedAt != nil && !input.UpdatedAt.Equal(post.UpdatedAt) {
+		return nil, contract.ErrPostConflict
+	}
 	categoryID := normalizePostCategoryID(input.CategoryID)
 	if err := s.validateCategoryAssignment(ctx, input.Type, categoryID, post.CategoryID); err != nil {
 		return nil, err
@@ -171,6 +194,20 @@ func (s *PostService) Update(ctx context.Context, id string, input CreatePostInp
 		return nil, contract.ErrSlugExists
 	}
 
+	changeCategory := categoryID != nil && !sameOptionalUint(categoryID, post.CategoryID)
+	if input.Type == constants.PostTypeBlog {
+		if post.ReadingMinutesJSON == nil || !reflect.DeepEqual(post.ContentJSON, jsonmap.JSON(input.ContentJSON)) {
+			post.ReadingMinutesJSON = domain.ReadingMinutes(input.ContentJSON)
+		}
+	} else {
+		if input.TagIDs != nil && len(*input.TagIDs) > 0 {
+			return nil, contract.ErrInvalidTag
+		}
+		if post.Type == constants.PostTypeBlog {
+			input.TagIDs = &[]uint{}
+		}
+		post.ReadingMinutesJSON = nil
+	}
 	post.Slug = input.Slug
 	post.Type = input.Type
 	post.TitleJSON = jsonmap.JSON(input.TitleJSON)
@@ -188,6 +225,16 @@ func (s *PostService) Update(ctx context.Context, id string, input CreatePostInp
 	}
 
 	if err := s.posts.WithinPostWriteTransaction(ctx, func(posts contract.PostStore, relations contract.PostProductRelationStore) error {
+		if changeCategory {
+			if err := posts.ValidateCategory(ctx, *categoryID); err != nil {
+				return err
+			}
+		}
+		if input.TagIDs != nil {
+			if err := posts.SetPostTags(ctx, post.ID, *input.TagIDs); err != nil {
+				return err
+			}
+		}
 		if err := posts.Update(ctx, post); err != nil {
 			return err
 		}

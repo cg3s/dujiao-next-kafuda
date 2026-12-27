@@ -21,6 +21,16 @@
           </SiteBrand>
         </RouterLink>
 
+        <RouterLink
+          v-if="blogEnabled"
+          to="/blog"
+          class="ml-2 hidden h-9 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-semibold transition-colors hover:bg-secondary lg:inline-flex"
+          :class="route.name === 'blog' || route.name === 'blog-detail' ? 'bg-secondary text-foreground' : 'text-muted-foreground'"
+        >
+          <BookOpen class="size-4" aria-hidden="true" />
+          {{ t('nav.blog') }}
+        </RouterLink>
+
         <div id="sp-rebate-anchor" class="mr-auto shrink-0 empty:hidden lg:hidden" />
 
         <!-- Center (Desktop): Persistent Guided Product + Explore Pill -->
@@ -231,6 +241,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import {
   ArrowUpRight,
+  BookOpen,
   ChevronDown,
   Gift,
   LayoutGrid,
@@ -247,6 +258,7 @@ import { useUserAuthStore } from '../../../stores/userAuth'
 import { useLocalized } from '../../../composables/useProduct'
 import WeChatContact from '@/components/WeChatContact.vue'
 import { useFooterConfig } from '../../../composables/useFooterConfig'
+import { useNavConfig } from '../../../composables/useNavConfig'
 import { useCookieConsent } from '../../../composables/useCookieConsent'
 import HomeActivityCards from '../../../components/HomeActivityCards.vue'
 import { usePointsSummary } from '../../../composables/usePointsSummary'
@@ -290,6 +302,7 @@ const appStore = useAppStore()
 const cartStore = useCartStore()
 const userAuthStore = useUserAuthStore()
 const { getLocalizedText } = useLocalized()
+const { blogEnabled } = useNavConfig()
 const {
   currentYear,
   brandSiteName,

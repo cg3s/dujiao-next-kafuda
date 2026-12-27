@@ -66,6 +66,7 @@ func TestAdminHandlerPassesRequestContextToUseCase(t *testing.T) {
 }
 
 type publicPostQueriesStub struct {
+	PublicBlogQueries
 	receivedContext context.Context
 	receivedQuery   contentapp.PublicPostQuery
 }

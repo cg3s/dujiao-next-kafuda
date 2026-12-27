@@ -39,6 +39,7 @@ type PostCategoryDTO struct {
 	Name      map[string]interface{} `json:"name"`
 	Icon      string                 `json:"icon"`
 	SortOrder int                    `json:"sort_order"`
+	PostCount int64                  `json:"post_count"`
 }
 
 func newPostCategoryDTOs(categories []contentdomain.PostCategory) []PostCategoryDTO {
@@ -51,6 +52,7 @@ func newPostCategoryDTOs(categories []contentdomain.PostCategory) []PostCategory
 			Name:      category.NameJSON,
 			Icon:      category.Icon,
 			SortOrder: category.SortOrder,
+			PostCount: category.PostCount,
 		})
 	}
 	return result

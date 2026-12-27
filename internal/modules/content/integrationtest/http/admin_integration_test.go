@@ -34,6 +34,8 @@ func setupAdminContentHandlerTest(t *testing.T) (*contenttransport.AdminHandler,
 		&contentdomain.PostCategory{},
 		&contentdomain.Post{},
 		&contentdomain.PostProduct{},
+		&contentdomain.PostTag{},
+		&contentdomain.PostTagLink{},
 		&contentdomain.Banner{},
 		&contentdomain.Media{},
 	); err != nil {

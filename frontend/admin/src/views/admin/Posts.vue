@@ -1,24 +1,25 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
+import { Plus } from 'lucide-vue-next'
+import { useAdminAuthStore } from '@/stores/auth'
 import { adminAPI } from '@/api/admin'
-import type { AdminPost, AdminProduct, LocalizedText } from '@/api/types'
+import type { AdminPost, AdminPostTag, AdminProduct, LocalizedText } from '@/api/types'
+import PostList from '@/components/admin/PostList.vue'
+import PostNav from '@/components/admin/PostNav.vue'
+import PostTagPicker from '@/components/admin/PostTagPicker.vue'
+import { postCategoryOptions, type PostCategoryOption } from '@/utils/postCategory'
 import MediaPicker from '@/components/admin/MediaPicker.vue'
 import RichEditor from '@/components/RichEditor.vue'
-import IdCell from '@/components/IdCell.vue'
 import { getImageUrl } from '@/utils/image'
-import { formatDate, getLocalizedText } from '@/utils/format'
+import { getLocalizedText } from '@/utils/format'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { Dialog, DialogDescription, DialogHeader, DialogScrollContent, DialogTitle } from '@/components/ui/dialog'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import TableSkeleton from '@/components/TableSkeleton.vue'
-import ListPagination from '@/components/ListPagination.vue'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { notifyError } from '@/utils/notify'
 import { confirmAction } from '@/utils/confirm'
 import { useFormValidation, rules } from '@/composables/useFormValidation'
@@ -31,30 +32,15 @@ interface RelatedProductRef {
   image?: string
 }
 
-interface CategoryItem {
-  id: number
-  name: LocalizedText
-  depth: number
-  selectable: boolean
-}
-
 const { t } = useI18n()
 const route = useRoute()
-const router = useRouter()
-const loading = ref(false)
+const auth = useAdminAuthStore()
+const list = ref<InstanceType<typeof PostList>>()
 const showModal = ref(false)
 const isEditing = ref(false)
-const currentTab = ref(route.params.type === 'notice' ? 'notice' : 'blog')
+const currentTab = computed(() => route.params.type === 'notice' ? 'notice' : 'blog')
 const currentLang = ref('zh-CN')
 const submitting = ref(false)
-
-watch(currentTab, (tab) => {
-  pagination.page = 1
-  fetchPosts()
-  if (route.params.type !== tab) {
-    router.replace(`/posts/${tab}`)
-  }
-})
 
 const languages = computed(() => [
   { code: 'zh-CN', name: t('admin.common.lang.zhCN') },
@@ -62,14 +48,38 @@ const languages = computed(() => [
   { code: 'en-US', name: t('admin.common.lang.enUS') },
 ])
 
-const posts = ref<AdminPost[]>([])
-const categories = ref<CategoryItem[]>([])
-const pagination = reactive({
-  page: 1,
-  page_size: 10,
-  total: 0,
-  total_page: 0,
-})
+const categories = ref<PostCategoryOption[]>([])
+const tags = ref<AdminPostTag[]>([])
+const tagsReady = ref(false)
+const categoriesReady = ref(false)
+const taxonomyFailed = ref(false)
+const canReadTags = computed(() => auth.hasPermission('GET:/admin/post-tags'))
+const canReadCategories = computed(() => auth.hasPermission('GET:/admin/post-categories'))
+let taxonomyRevision = 0
+
+async function fetchTaxonomy() {
+  const request = ++taxonomyRevision
+  taxonomyFailed.value = false
+  const results = await Promise.allSettled([
+    canReadCategories.value && adminAPI.getPostCategories().then(res => {
+      if (request !== taxonomyRevision) return
+      categories.value = postCategoryOptions(res.data?.data || [])
+      categoriesReady.value = true
+    }),
+    canReadTags.value && adminAPI.getPostTags({ all: true }).then(res => {
+      if (request !== taxonomyRevision) return
+      tags.value = res.data?.data || []
+      tagsReady.value = true
+    }),
+  ])
+  if (request === taxonomyRevision) taxonomyFailed.value = results.some(result => result.status === 'rejected')
+}
+
+function refresh() {
+  list.value?.refresh()
+  void fetchTaxonomy()
+}
+
 const form = reactive({
   id: 0,
   title: { 'zh-CN': '', 'zh-TW': '', 'en-US': '' } as Record<string, string>,
@@ -81,6 +91,8 @@ const form = reactive({
   is_published: true,
   category_id: null as number | null,
   product_ids: [] as number[],
+  tag_ids: [] as number[],
+  updated_at: undefined as string | undefined,
 })
 
 let editRevision = 0
@@ -98,6 +110,7 @@ const postDraft = useFormDraft({
     thumbnail: form.thumbnail,
     is_published: form.is_published,
     category_id: form.category_id,
+    tag_ids: [...form.tag_ids],
     related: [...relatedProducts.value],
   }),
   apply: ({ related, ...draft }) => {
@@ -172,102 +185,13 @@ const removeRelatedProduct = (id: number) => {
 }
 
 const { errors, validate, clearErrors } = useFormValidation({
-  slug: [rules.required('This field is required')],
-  type: [rules.required('This field is required')],
-  title: [rules.required('This field is required')],
+  slug: [rules.required(t('admin.taxonomy.required'))],
+  type: [rules.required(t('admin.taxonomy.required'))],
+  title: [rules.required(t('admin.taxonomy.required'))],
 })
 
 const getCurrentLangName = () => {
   return languages.value.find((item) => item.code === currentLang.value)?.name || t('admin.common.lang.zhCN')
-}
-
-const fetchPosts = async () => {
-  loading.value = true
-  try {
-    const res = await adminAPI.getPosts({
-      page: pagination.page,
-      page_size: pagination.page_size,
-      type: currentTab.value,
-    })
-    posts.value = res.data.data || []
-    if (res.data.pagination) {
-      Object.assign(pagination, res.data.pagination)
-    }
-  } catch {
-    posts.value = []
-  } finally {
-    loading.value = false
-  }
-}
-
-const buildCategoryOptions = (flat: any[]): CategoryItem[] => {
-  const ids = new Set<number>(flat.map((c: any) => c.id))
-  const idMap = new Map(flat.map((c: any, i: number) => [c.id, i]))
-  const childrenMap = new Map<number | null, any[]>()
-  for (const c of flat) {
-    const pid = c.parent_id && ids.has(c.parent_id) ? c.parent_id : null
-    const list = childrenMap.get(pid) || []
-    list.push(c)
-    childrenMap.set(pid, list)
-  }
-  for (const list of childrenMap.values()) {
-    list.sort((a: any, b: any) => (idMap.get(a.id) ?? 0) - (idMap.get(b.id) ?? 0))
-  }
-  const result: CategoryItem[] = []
-  const visited = new Set<number>()
-  const walk = (cat: any, depth: number) => {
-    if (visited.has(cat.id)) return
-    visited.add(cat.id)
-    const childCount = (childrenMap.get(cat.id) || []).length
-    result.push({
-      id: cat.id,
-      name: cat.name,
-      depth: Math.min(depth, 1),
-      selectable: childCount === 0 && cat.is_active,
-    })
-    for (const child of childrenMap.get(cat.id) || []) {
-      walk(child, depth + 1)
-    }
-  }
-  const roots = (childrenMap.get(null) || []).sort((a: any, b: any) => (idMap.get(a.id) ?? 0) - (idMap.get(b.id) ?? 0))
-  for (const root of roots) walk(root, 0)
-  for (const c of flat) {
-    if (!visited.has(c.id)) walk(c, 0)
-  }
-  return result
-}
-
-const fetchCategories = async () => {
-  try {
-    const res = await adminAPI.getPostCategories()
-    const flat: any[] = (res.data?.data || [])
-    categories.value = buildCategoryOptions(flat)
-  } catch { categories.value = [] }
-}
-
-const getCategoryName = (categoryId?: number | null) => {
-  if (!categoryId) return '-'
-  const cat = categories.value.find(c => c.id === categoryId)
-  return cat ? getLocalizedText(cat.name) : '-'
-}
-
-const getCategoryPath = (categoryId: number) => {
-  const cat = categories.value.find(c => c.id === categoryId)
-  return cat ? getLocalizedText(cat.name) : ''
-}
-
-const changePage = (page: number) => {
-  pagination.page = page
-  fetchPosts()
-}
-
-const pageSizeOptions = [10, 20, 50, 100]
-
-const changePageSize = (size: number) => {
-  if (size === pagination.page_size) return
-  pagination.page_size = size
-  pagination.page = 1
-  fetchPosts()
 }
 
 const openCreateModal = () => {
@@ -288,12 +212,14 @@ const openCreateModal = () => {
     is_published: true,
     category_id: null,
     product_ids: [],
+    tag_ids: [],
+    updated_at: undefined,
   })
   showModal.value = true
   void offerDraftRestore()
 }
 
-const openEditModal = async (post: AdminPost) => {
+const openEditModal = async (post: AdminPost, lang = 'zh-CN') => {
   const request = ++editRevision
   // 关联商品属于文章原始数据，必须在建立草稿基线前读完。
   let related: RelatedProductRef[] = []
@@ -309,7 +235,8 @@ const openEditModal = async (post: AdminPost) => {
   }
   postDraft.pause()
   isEditing.value = true
-  currentLang.value = 'zh-CN'
+  currentLang.value = lang
+  clearErrors()
   resetRelatedProductsState()
   relatedProducts.value = related
   Object.assign(form, {
@@ -323,6 +250,8 @@ const openEditModal = async (post: AdminPost) => {
     is_published: post.is_published,
     category_id: post.category_id ?? null,
     product_ids: related.map(product => product.id),
+    tag_ids: [...(post.tag_ids || [])],
+    updated_at: post.updated_at,
   })
   showModal.value = true
   void offerDraftRestore()
@@ -340,10 +269,11 @@ const handleSubmit = async () => {
   const request = editRevision
   submitting.value = true
   try {
-    const { product_ids, ...rest } = form
+    const { product_ids, tag_ids, ...rest } = form
     const payload: Partial<AdminPost> & { product_ids?: number[] } = { ...rest }
     payload.category_id = form.type === 'blog' ? form.category_id : null
     payload.product_ids = form.type === 'blog' ? [...product_ids] : []
+    if (form.type === 'blog' && tagsReady.value) payload.tag_ids = [...tag_ids]
     if (isEditing.value) {
       await adminAPI.updatePost(form.id, payload)
     } else {
@@ -353,7 +283,7 @@ const handleSubmit = async () => {
       postDraft.clear(postDraftKey(form.id))
       closeModal()
     }
-    fetchPosts()
+    refresh()
   } catch (err) {
     notifyError(t('admin.posts.errors.operationFailed', { message: (err as Error).message || '' }))
   } finally {
@@ -361,45 +291,25 @@ const handleSubmit = async () => {
   }
 }
 
-const handleDelete = async (post: AdminPost) => {
-  const confirmed = await confirmAction({ description: t('admin.posts.confirmDelete', { name: getLocalizedText(post.title) }), confirmText: t('admin.common.delete'), variant: 'destructive' })
-  if (!confirmed) return
-  try {
-    await adminAPI.deletePost(post.id)
-    fetchPosts()
-  } catch (err) {
-    notifyError(t('admin.posts.errors.deleteFailed', { message: (err as Error).message || '' }))
-  }
-}
-
-const openEditById = async (rawId: unknown) => {
+const openEditById = async (rawId: unknown, lang = 'zh-CN') => {
+  if (!auth.hasPermission('GET:/admin/posts/:id') || !auth.hasPermission('PUT:/admin/posts/:id')) return
   const request = ++editRevision
   const id = Number(rawId)
   if (!Number.isFinite(id) || id <= 0) return
   try {
     const res = await adminAPI.getPost(id)
-    if (request === editRevision) void openEditModal(res.data.data)
+    if (request === editRevision) void openEditModal(res.data.data, lang)
   } catch (err) {
     if (request === editRevision) notifyError(t('admin.posts.errors.operationFailed', { message: (err as Error).message || '' }))
   }
 }
 
 onMounted(() => {
-  fetchCategories()
-  fetchPosts()
+  void fetchTaxonomy()
   if (route.query.post_id) {
     openEditById(route.query.post_id)
   }
 })
-
-watch(
-  () => route.params.type,
-  (type) => {
-    if (type === 'notice' || type === 'blog') {
-      currentTab.value = type
-    }
-  },
-)
 
 watch(
   () => route.query.post_id,
@@ -413,99 +323,19 @@ watch(
   <div class="space-y-6">
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <h1 class="text-2xl font-semibold">{{ t('admin.posts.title') }}</h1>
-      <Button size="sm" class="w-full gap-2 sm:w-auto" @click="openCreateModal">
-        <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
-        </svg>
-        {{ t('admin.posts.create') }}
+      <Button v-if="auth.hasPermission('POST:/admin/posts')" size="sm" class="w-full gap-2 sm:w-auto" @click="openCreateModal">
+        <Plus />{{ t('admin.posts.create') }}
       </Button>
     </div>
 
-    <Tabs v-model="currentTab" class="w-full">
-      <TabsList>
-        <TabsTrigger value="blog">{{ t('admin.posts.tabs.blog') }}</TabsTrigger>
-        <TabsTrigger value="notice">{{ t('admin.posts.tabs.notice') }}</TabsTrigger>
-      </TabsList>
-    </Tabs>
-
-    <div class="rounded-xl border border-border bg-card overflow-x-auto">
-      <Table class="min-w-[980px]">
-        <TableHeader class="border-b border-border bg-muted/40 text-xs uppercase text-muted-foreground">
-          <TableRow>
-            <TableHead class="px-6 py-3">{{ t('admin.posts.table.id') }}</TableHead>
-            <TableHead v-if="currentTab === 'blog'" class="w-32 px-6 py-3">{{ t('admin.posts.table.category') }}</TableHead>
-            <TableHead class="min-w-[280px] px-6 py-3">{{ t('admin.posts.table.title') }}</TableHead>
-            <TableHead class="min-w-[220px] px-6 py-3">{{ t('admin.posts.table.slug') }}</TableHead>
-            <TableHead class="min-w-[120px] px-6 py-3">{{ t('admin.posts.table.status') }}</TableHead>
-            <TableHead class="min-w-[180px] px-6 py-3">{{ t('admin.posts.table.createdAt') }}</TableHead>
-            <TableHead class="min-w-[140px] px-6 py-3 text-right">{{ t('admin.posts.table.action') }}</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody class="divide-y divide-border">
-          <TableRow v-if="loading">
-            <TableCell :colspan="currentTab === 'blog' ? 7 : 6" class="p-0">
-              <TableSkeleton :columns="currentTab === 'blog' ? 7 : 6" :rows="5" />
-            </TableCell>
-          </TableRow>
-          <TableRow v-else-if="posts.length === 0">
-            <TableCell :colspan="currentTab === 'blog' ? 7 : 6" class="px-6 py-8 text-center text-muted-foreground">{{ t('admin.posts.empty') }}</TableCell>
-          </TableRow>
-          <TableRow v-for="post in posts" :key="post.id" class="hover:bg-muted/30">
-            <TableCell class="px-6 py-4">
-              <IdCell :value="post.id" />
-            </TableCell>
-            <TableCell v-if="currentTab === 'blog'" class="px-6 py-4">
-              <span class="text-sm text-muted-foreground">{{ getCategoryName(post.category_id) }}</span>
-            </TableCell>
-            <TableCell class="min-w-[280px] px-6 py-4">
-              <div class="flex items-center gap-4">
-                <div
-                  v-if="post.thumbnail"
-                  class="h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-border bg-muted/40"
-                >
-                  <img :src="getImageUrl(post.thumbnail)" class="h-full w-full object-cover" />
-                </div>
-                <div class="break-words font-medium text-foreground">{{ getLocalizedText(post.title) }}</div>
-              </div>
-            </TableCell>
-            <TableCell class="min-w-[220px] px-6 py-4 font-mono text-muted-foreground break-all">{{ post.slug }}</TableCell>
-            <TableCell class="min-w-[120px] px-6 py-4">
-              <span
-                class="inline-flex rounded-full border px-2.5 py-1 text-xs"
-                :class="post.is_published ? 'text-emerald-700 border-emerald-200 bg-emerald-50' : 'text-amber-700 border-amber-200 bg-amber-50'"
-              >
-                {{ post.is_published ? t('admin.posts.status.published') : t('admin.posts.status.draft') }}
-              </span>
-            </TableCell>
-            <TableCell class="min-w-[180px] px-6 py-4 text-xs text-muted-foreground">{{ formatDate(post.created_at) }}</TableCell>
-            <TableCell class="min-w-[140px] px-6 py-4 text-right">
-              <div class="flex items-center justify-end gap-2">
-                <Button size="icon-sm" variant="outline" @click="openEditModal(post)">
-                  <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
-                  </svg>
-                </Button>
-                <Button size="icon-sm" variant="destructive" @click="handleDelete(post)">
-                  <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                  </svg>
-                </Button>
-              </div>
-            </TableCell>
-          </TableRow>
-        </TableBody>
-      </Table>
-
-      <ListPagination
-        :page="pagination.page"
-        :total-page="pagination.total_page"
-        :total="pagination.total"
-        :page-size="pagination.page_size"
-        :page-size-options="pageSizeOptions"
-        @change-page="changePage"
-        @change-page-size="changePageSize"
-      />
+    <PostNav />
+    <div v-if="currentTab === 'blog' && taxonomyFailed"
+      class="flex items-center gap-2 text-sm text-muted-foreground">
+      {{ t('admin.taxonomy.loadFailed') }}
+      <Button variant="outline" size="sm" @click="fetchTaxonomy">{{ t('admin.common.refresh') }}</Button>
     </div>
+    <PostList ref="list" :tags="tags" :categories="categories" :tags-ready="tagsReady" :categories-ready="categoriesReady"
+      @edit="openEditById" @refresh="refresh" />
 
     <Dialog v-model:open="showModal" @update:open="(value) => { if (!value) closeModal() }">
       <DialogScrollContent class="w-[calc(100vw-1rem)] max-w-5xl p-4 sm:p-6" @interact-outside="(e) => e.preventDefault()">
@@ -558,7 +388,7 @@ watch(
               <p v-if="errors.type" class="text-xs text-destructive mt-1">{{ errors.type }}</p>
             </div>
 
-            <div v-if="form.type === 'blog'">
+            <div v-if="form.type === 'blog' && categoriesReady">
               <label class="mb-1.5 block text-xs font-medium text-muted-foreground">{{ t('admin.posts.form.category') }}</label>
               <Select :model-value="form.category_id != null ? String(form.category_id) : '__none__'" @update:model-value="(v) => { form.category_id = v === '__none__' ? null : Number(v) || null }">
                 <SelectTrigger class="h-9 w-full">
@@ -566,7 +396,8 @@ watch(
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="__none__">{{ t('admin.posts.form.noCategory') }}</SelectItem>
-                  <SelectItem v-for="cat in categories" :key="cat.id" :value="String(cat.id)" :disabled="!cat.selectable" :class="cat.depth > 0 ? 'pl-6' : ''">{{ cat.depth > 0 ? getLocalizedText(cat.name) : getCategoryPath(cat.id) }}</SelectItem>
+                  <SelectItem v-for="item in categories" :key="item.category.id" :value="String(item.category.id)" :disabled="!item.selectable"
+                    :class="item.depth > 0 ? 'pl-6' : ''">{{ getLocalizedText(item.category.name) }}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -576,6 +407,11 @@ watch(
                 {{ t('admin.posts.form.summary', { lang: getCurrentLangName() }) }}
               </label>
               <Textarea v-model="form.summary[currentLang]" rows="2" :placeholder="t('admin.posts.form.summaryPlaceholder')" />
+            </div>
+
+            <div v-if="form.type === 'blog' && tagsReady" class="col-span-1 md:col-span-2">
+              <p class="mb-1.5 text-xs font-medium text-muted-foreground">{{ t('admin.taxonomy.tags') }}</p>
+              <PostTagPicker v-model="form.tag_ids" :tags="tags" />
             </div>
 
             <div class="col-span-1 md:col-span-2">
@@ -672,7 +508,7 @@ watch(
           <div class="flex flex-col-reverse gap-3 border-t border-border pt-6 sm:flex-row sm:justify-end">
             <Button type="button" variant="outline" class="w-full sm:w-auto" @click="closeModal">{{ t('admin.common.cancel') }}</Button>
             <Button type="submit" class="w-full sm:w-auto" :disabled="submitting">
-              {{ isEditing ? t('admin.posts.actions.saveChanges') : t('admin.posts.actions.publishNow') }}
+              {{ t(isEditing ? 'admin.posts.actions.saveChanges' : form.is_published ? 'admin.posts.actions.publishNow' : 'admin.taxonomy.saveDraft') }}
             </Button>
           </div>
         </form>

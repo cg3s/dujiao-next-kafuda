@@ -43,6 +43,7 @@ type PostWriteUnitOfWork interface {
 // PostStore 持久化文章本体；商品关联由独立端口负责。
 type PostStore interface {
 	PostWriteUnitOfWork
+	BlogStore
 	List(ctx context.Context, query PostQuery) ([]domain.Post, int64, error)
 	GetBySlug(ctx context.Context, slug string, onlyPublished bool) (*domain.Post, error)
 	GetByID(ctx context.Context, id string) (*domain.Post, error)

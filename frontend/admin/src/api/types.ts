@@ -513,6 +513,34 @@ export interface AdminTelegramBroadcastUser {
 }
 
 // --- Post ---
+export interface AdminPostTag {
+  id: number
+  slug: string
+  name: LocalizedText
+  sort_order: number
+  is_active: boolean
+  post_count: number
+  aliases: string[]
+  updated_at: string
+}
+
+export type PostTagInput = Pick<AdminPostTag, 'slug' | 'name' | 'sort_order' | 'is_active'>
+
+export interface PostTagMergePreview {
+  source_count: number
+  target_count: number
+  overlap_count: number
+  merged_count: number
+  token: string
+}
+
+export interface PostTaxonomyUpdate {
+  posts: { id: number; updated_at: string }[]
+  category_id?: number | null
+  add_tag_ids: number[]
+  remove_tag_ids: number[]
+}
+
 export interface AdminPost {
   id: number
   slug: string
@@ -524,9 +552,15 @@ export interface AdminPost {
   is_published: boolean
   published_at?: string
   created_at: string
+  updated_at: string
+  tag_ids: number[]
+  locales: Record<string, boolean>
+  summary_locales: Record<string, boolean>
   category_id?: number | null
   category?: { id: number; name: LocalizedText } | null
 }
+
+export type AdminPostCard = Omit<AdminPost, 'content'>
 
 // --- PaymentChannel ---
 export interface AdminPaymentChannel {

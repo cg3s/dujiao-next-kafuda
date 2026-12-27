@@ -40,6 +40,8 @@ func setupPublicContentHandlerTest(t *testing.T) (
 		&contentdomain.PostCategory{},
 		&contentdomain.Post{},
 		&contentdomain.PostProduct{},
+		&contentdomain.PostTag{},
+		&contentdomain.PostTagLink{},
 		&contentdomain.Banner{},
 	); err != nil {
 		t.Fatalf("auto migrate public content tables: %v", err)

@@ -34,9 +34,17 @@ const contentAdminJWTSecret = "content-admin-route-contract-secret"
 var contentAdminRouteContract = []adminRoute{
 	{method: http.MethodGet, object: "/admin/posts"},
 	{method: http.MethodPost, object: "/admin/posts"},
+	{method: http.MethodGet, object: "/admin/posts/:id"},
+	{method: http.MethodPatch, object: "/admin/posts/batch-taxonomy"},
 	{method: http.MethodPut, object: "/admin/posts/:id"},
 	{method: http.MethodDelete, object: "/admin/posts/:id"},
 	{method: http.MethodGet, object: "/admin/posts/:id/products"},
+	{method: http.MethodGet, object: "/admin/post-tags"},
+	{method: http.MethodPost, object: "/admin/post-tags"},
+	{method: http.MethodPut, object: "/admin/post-tags/:id"},
+	{method: http.MethodDelete, object: "/admin/post-tags/:id"},
+	{method: http.MethodPatch, object: "/admin/post-tags/:id/status"},
+	{method: http.MethodPost, object: "/admin/post-tags/:id/merge"},
 	{method: http.MethodGet, object: "/admin/post-categories"},
 	{method: http.MethodPost, object: "/admin/post-categories"},
 	{method: http.MethodPut, object: "/admin/post-categories/:id"},
@@ -174,6 +182,7 @@ func extractPublicContentRoutesFromSource() ([]adminRoute, error) {
 
 func isContentAdminRoute(object string) bool {
 	return object == "/admin/posts" || strings.HasPrefix(object, "/admin/posts/") ||
+		object == "/admin/post-tags" || strings.HasPrefix(object, "/admin/post-tags/") ||
 		object == "/admin/post-categories" || strings.HasPrefix(object, "/admin/post-categories/") ||
 		object == "/admin/banners" || strings.HasPrefix(object, "/admin/banners/") ||
 		object == "/admin/media" || strings.HasPrefix(object, "/admin/media/")

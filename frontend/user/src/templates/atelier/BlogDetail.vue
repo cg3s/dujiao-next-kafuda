@@ -1,5 +1,7 @@
 <template>
-  <div class="min-h-screen pb-16 pt-[88px] text-foreground">
+  <BlogReader v-if="post?.type === 'blog'" :post="post" />
+  <div v-else :data-blog-ready="!loading && $route.name === 'blog-detail' ? $route.path : undefined"
+    class="min-h-screen pb-16 pt-[88px] text-foreground">
     <div class="mx-auto w-full px-4 sm:px-6" :class="post?.type === 'notice' ? 'max-w-3xl' : 'max-w-[1240px]'">
       <div v-if="loading" class="space-y-5">
         <div class="theme-skeleton h-5 w-1/3 rounded"></div>
@@ -76,7 +78,8 @@
 
       <div v-else class="atelier-card rounded-[16px] bg-card px-6 py-20 text-center">
         <AlertCircle class="mx-auto mb-4 h-12 w-12 text-muted-foreground" :stroke-width="1.5" />
-        <p class="mb-6 text-base text-muted-foreground">{{ t('blogDetail.notFound') }}</p>
+        <p class="mb-4 text-base text-muted-foreground">{{ t(failed ? 'blog.loadError' : 'blogDetail.notFound') }}</p>
+        <Button v-if="failed" variant="outline" class="mr-2" @click="loadPost">{{ t('errorBoundary.retry') }}</Button>
         <Button as-child class="h-11 rounded-[11px] bg-primary px-6 font-semibold text-primary-foreground shadow-xs hover:bg-primary/90">
           <RouterLink to="/blog">{{ t('blogDetail.backToBlog') }}</RouterLink>
         </Button>
@@ -86,6 +89,7 @@
 </template>
 
 <script setup lang="ts">
+import BlogReader from '@/components/blog/BlogReader.vue'
 import { useI18n } from 'vue-i18n'
 import { AlertCircle, ChevronLeft, ChevronRight } from 'lucide-vue-next'
 import { getImageUrl } from '../../utils/image'
@@ -96,7 +100,7 @@ import { useBlogDetail } from '../../composables/useBlogDetail'
 const { t } = useI18n()
 
 const {
-  loading, post, relatedProducts, getLocalizedText, formatDate, formatPrice, backLink, backText,
+  loading, failed, loadPost, post, relatedProducts, getLocalizedText, formatDate, formatPrice, backLink, backText,
 } = useBlogDetail()
 </script>
 

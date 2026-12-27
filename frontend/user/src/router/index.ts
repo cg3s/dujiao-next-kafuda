@@ -112,6 +112,24 @@ export const warmupCommonRoutes = () => {
     window.addEventListener('load', startWarmup, { once: true })
 }
 
+// 页面以 out-in 过渡，后退时列表组件可能还未挂载，详情的正文锚点也要等接口返回。
+function waitForBlogContent(path: string) {
+    const ready = () => document.querySelector<HTMLElement>('[data-blog-ready]')?.dataset.blogReady === path
+    if (ready()) return Promise.resolve()
+    return new Promise<void>(resolve => {
+        const observer = new MutationObserver(() => {
+            if (ready()) finish()
+        })
+        const timeout = window.setTimeout(finish, 5000)
+        function finish() {
+            observer.disconnect()
+            window.clearTimeout(timeout)
+            resolve()
+        }
+        observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-blog-ready'] })
+    })
+}
+
 const router = createRouter({
     history: createWebHistory(import.meta.env.BASE_URL),
     async scrollBehavior(to, from, savedPosition) {
@@ -120,6 +138,13 @@ const router = createRouter({
             getActiveTemplate() === 'spotlight' &&
             ['home', 'product-detail'].includes(String(to.name)) &&
             ['home', 'product-detail'].includes(String(from.name))
+        if ((to.name === 'blog' && savedPosition) || (to.name === 'blog-detail' && (savedPosition || to.hash))) {
+            await waitForBlogContent(to.name === 'blog' ? to.fullPath : to.path)
+            if (router.currentRoute.value.fullPath !== to.fullPath) return false
+            if (savedPosition) return savedPosition
+            const anchor = document.getElementById(to.hash.slice(1))
+            return anchor ? { el: anchor, top: 96 } : { top: 0 }
+        }
         if (savedPosition) {
             // 后退/前进到列表页时，等数据加载完再恢复位置，避免页面未撑开就截断
             if (isListRoute) {
@@ -128,7 +153,7 @@ const router = createRouter({
             return savedPosition
         }
         // 列表页内翻页/搜索只改 query，滚动由 useProductList 决定（首页要停在商品区而不是横幅）
-        if (isListRoute && to.path === from.path) {
+        if ((isListRoute || to.name === 'blog') && to.path === from.path) {
             return false
         }
         // Spotlight 顶部商品胶囊切换保持当前视口稳定，不跳动

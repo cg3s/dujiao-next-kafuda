@@ -24,27 +24,45 @@ func NewPostCategoryStore(db *gorm.DB) *PostCategoryStore {
 func (s *PostCategoryStore) ListAll(ctx context.Context, parentID *uint) ([]domain.PostCategory, error) {
 	categories := make([]domain.PostCategory, 0)
 	statement := withContext(s.db, ctx).Where("deleted_at IS NULL").Order("sort_order ASC, id ASC")
-	if parentID != nil {
-		statement = statement.Where("parent_id = ?", *parentID)
-	}
 	if err := statement.Find(&categories).Error; err != nil {
 		return nil, err
+	}
+	if _, err := categoryCounts(blogPosts(withContext(s.db, ctx), false), categories); err != nil {
+		return nil, err
+	}
+	if parentID != nil {
+		filtered := categories[:0]
+		for _, category := range categories {
+			if category.ParentID != nil && *category.ParentID == *parentID {
+				filtered = append(filtered, category)
+			}
+		}
+		return filtered, nil
 	}
 	return categories, nil
 }
 
+func visibleCategories(db *gorm.DB) *gorm.DB {
+	parents := db.Model(&domain.PostCategory{}).Select("id").Where("deleted_at IS NULL AND is_active = ?", true)
+	return db.Where("deleted_at IS NULL AND is_active = ?", true).
+		Where("parent_id IS NULL OR parent_id = 0 OR parent_id IN (?)", parents)
+}
+
 func (s *PostCategoryStore) ListActive(ctx context.Context) ([]domain.PostCategory, error) {
 	categories := make([]domain.PostCategory, 0)
-	err := withContext(s.db, ctx).
-		Where("is_active = ? AND deleted_at IS NULL", true).
+	db := withContext(s.db, ctx)
+	err := visibleCategories(db).
 		Order("sort_order ASC, id ASC").
 		Find(&categories).Error
+	if err == nil {
+		_, err = categoryCounts(blogPosts(db, true), categories)
+	}
 	return categories, err
 }
 
 func (s *PostCategoryStore) ListTree(ctx context.Context) ([]domain.PostCategory, error) {
-	all := make([]domain.PostCategory, 0)
-	if err := withContext(s.db, ctx).Where("deleted_at IS NULL").Order("sort_order ASC, id ASC").Find(&all).Error; err != nil {
+	all, err := s.ListAll(ctx, nil)
+	if err != nil {
 		return nil, err
 	}
 

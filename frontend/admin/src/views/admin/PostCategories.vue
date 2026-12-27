@@ -3,6 +3,10 @@ import { computed, ref, reactive, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
+import { ChevronRight } from 'lucide-vue-next'
+import { useAdminAuthStore } from '@/stores/auth'
+import PostNav from '@/components/admin/PostNav.vue'
+import { postLocales } from '@/utils/postTaxonomy'
 import IdCell from '@/components/IdCell.vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -18,7 +22,8 @@ import { confirmAction } from '@/utils/confirm'
 import { flattenPostCategories, createPostCategoryMap, createPostCategoryChildCountMap, buildPostCategoryPath, type PostCategory } from '@/utils/postCategory'
 import { useFormValidation, rules } from '@/composables/useFormValidation'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
+const auth = useAdminAuthStore()
 const loading = ref(false)
 const showModal = ref(false)
 const isEditing = ref(false)
@@ -45,8 +50,8 @@ const form = reactive({
 })
 
 const { errors, validate, clearErrors } = useFormValidation({
-  slug: [rules.required('Slug is required')],
-  name: [rules.required('Name is required')],
+  slug: [rules.required(t('admin.taxonomy.required'))],
+  name: [rules.required(t('admin.taxonomy.required'))],
 })
 
 const categoryHierarchyItems = computed(() => flattenPostCategories(categories.value))
@@ -54,6 +59,9 @@ const categoryMap = computed(() => createPostCategoryMap(categories.value))
 const childCountMap = computed(() => createPostCategoryChildCountMap(categories.value))
 
 const hasChildren = (catId: number) => (childCountMap.value.get(catId) || 0) > 0
+const inUse = (category: PostCategory) => hasChildren(category.id) || !!category.post_count
+const otherNames = (category: PostCategory) => postLocales.filter(lang => lang !== locale.value)
+  .map(lang => category.name[lang]).filter(Boolean).join(' · ')
 
 const canChooseParent = computed(() => {
   if (!isEditing.value || form.id <= 0) return true
@@ -139,6 +147,7 @@ const handleDelete = async (cat: PostCategory) => {
 }
 
 const openEditById = async (rawId: unknown) => {
+  if (!auth.hasPermission('PUT:/admin/post-categories/:id')) return
   const id = Number(rawId)
   if (!Number.isFinite(id) || id <= 0) return
   if (!categories.value.length) await fetchCategories()
@@ -154,9 +163,11 @@ watch(() => route.query.category_id, (v) => { if (v) openEditById(v) })
   <div class="space-y-6">
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <h1 class="text-2xl font-semibold">{{ t('admin.postCategories.title') }}</h1>
-      <Button class="w-full sm:w-auto" @click="openCreate">{{ t('admin.postCategories.create') }}</Button>
+      <Button v-if="auth.hasPermission('POST:/admin/post-categories')" class="w-full sm:w-auto" @click="openCreate">{{ t('admin.postCategories.create') }}</Button>
     </div>
 
+    <PostNav />
+    <p class="text-sm text-muted-foreground">{{ t('admin.taxonomy.categoryHint') }}</p>
     <div class="rounded-xl border border-border bg-card overflow-x-auto">
       <Table class="min-w-[760px]">
         <TableHeader class="border-b border-border bg-muted/40 text-xs uppercase text-muted-foreground">
@@ -164,15 +175,16 @@ watch(() => route.query.category_id, (v) => { if (v) openEditById(v) })
             <TableHead class="px-6 py-3">{{ t('admin.categories.table.id') }}</TableHead>
             <TableHead class="px-6 py-3">{{ t('admin.categories.table.icon') }}</TableHead>
             <TableHead class="px-6 py-3 min-w-[260px]">{{ t('admin.categories.table.name') }}</TableHead>
-            <TableHead class="px-6 py-3 min-w-[220px]">{{ t('admin.categories.table.slug') }}</TableHead>
+            <TableHead class="px-6 py-3 min-w-[160px]">{{ t('admin.categories.table.slug') }}</TableHead>
+            <TableHead class="px-4 py-3 whitespace-nowrap">{{ t('admin.taxonomy.posts') }}</TableHead>
             <TableHead class="px-6 py-3">{{ t('admin.categories.table.sort') }}</TableHead>
             <TableHead class="px-6 py-3">{{ t('admin.categories.table.status') }}</TableHead>
             <TableHead class="px-6 py-3 min-w-[140px] text-right">{{ t('admin.categories.table.action') }}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody class="divide-y divide-border">
-          <TableRow v-if="loading"><TableCell :colspan="7" class="p-0"><TableSkeleton :columns="7" :rows="5" /></TableCell></TableRow>
-          <TableRow v-else-if="categories.length === 0"><TableCell colspan="7" class="px-6 py-8 text-center text-muted-foreground">{{ t('admin.postCategories.empty') }}</TableCell></TableRow>
+          <TableRow v-if="loading"><TableCell :colspan="8" class="p-0"><TableSkeleton :columns="8" :rows="5" /></TableCell></TableRow>
+          <TableRow v-else-if="categories.length === 0"><TableCell colspan="8" class="px-6 py-8 text-center text-muted-foreground">{{ t('admin.postCategories.empty') }}</TableCell></TableRow>
           <TableRow v-for="item in categoryHierarchyItems" :key="item.category.id" class="hover:bg-muted/30">
             <TableCell class="px-6 py-4">
               <IdCell :value="item.category.id" />
@@ -187,18 +199,33 @@ watch(() => route.query.category_id, (v) => { if (v) openEditById(v) })
                   <span class="inline-flex shrink-0 rounded-full border px-2 py-0.5 text-[11px]" :class="item.depth > 0 ? 'border-sky-200 bg-sky-50 text-sky-700' : 'border-border bg-muted/30 text-muted-foreground'">{{ getLevelText(item.depth) }}</span>
                   <span class="min-w-0 break-words font-medium text-foreground">{{ getLocalizedText(item.category.name) }}</span>
                 </div>
+                <div class="text-xs text-muted-foreground">{{ otherNames(item.category) }}</div>
                 <div v-if="item.parent" class="text-xs text-muted-foreground break-words">{{ t('admin.categories.table.parentPrefix', { name: getLocalizedText(item.parent.name) }) }}</div>
               </div>
             </TableCell>
-            <TableCell class="min-w-[220px] px-6 py-4 font-mono text-muted-foreground break-all">{{ item.category.slug }}</TableCell>
+            <TableCell class="min-w-[160px] px-6 py-4 font-mono text-muted-foreground break-all">{{ item.category.slug }}</TableCell>
+            <TableCell class="px-4 py-4">
+              <RouterLink v-if="auth.hasPermission('GET:/admin/posts')" :to="{ path: '/posts/blog', query: { category_id: item.category.id } }"
+                class="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-primary hover:bg-muted">
+                {{ item.category.post_count ?? 0 }} <ChevronRight class="size-3" />
+              </RouterLink>
+              <span v-else>{{ item.category.post_count ?? 0 }}</span>
+            </TableCell>
             <TableCell class="px-6 py-4 font-mono text-muted-foreground">{{ item.category.sort_order }}</TableCell>
             <TableCell class="px-6 py-4">
-              <span class="inline-flex cursor-pointer rounded-full border px-2.5 py-1 text-xs transition-colors" :class="item.category.is_active ? 'text-emerald-700 border-emerald-200 bg-emerald-50 hover:bg-emerald-100' : 'text-muted-foreground border-border bg-muted/30 hover:bg-muted/50'" @click="toggleActive(item.category)">{{ item.category.is_active ? t('admin.categories.status.active') : t('admin.categories.status.inactive') }}</span>
+              <button type="button" class="inline-flex rounded-full border px-2.5 py-1 text-xs transition-colors"
+                :disabled="!auth.hasPermission('PATCH:/admin/post-categories/:id/status')"
+                :class="item.category.is_active ? 'text-emerald-700 border-emerald-200 bg-emerald-50 enabled:hover:bg-emerald-100' : 'text-muted-foreground border-border bg-muted/30 enabled:hover:bg-muted/50'"
+                @click="toggleActive(item.category)">
+                {{ item.category.is_active ? t('admin.categories.status.active') : t('admin.categories.status.inactive') }}
+              </button>
             </TableCell>
             <TableCell class="min-w-[140px] px-6 py-4 text-right">
               <div class="flex items-center justify-end gap-2">
-                <Button size="sm" variant="outline" @click="openEdit(item.category)">{{ t('admin.categories.actions.edit') }}</Button>
-                <Button size="sm" variant="destructive" @click="handleDelete(item.category)">{{ t('admin.categories.actions.delete') }}</Button>
+                <Button v-if="auth.hasPermission('PUT:/admin/post-categories/:id')" size="sm" variant="outline" @click="openEdit(item.category)">{{ t('admin.categories.actions.edit') }}</Button>
+                <span v-if="auth.hasPermission('DELETE:/admin/post-categories/:id')" :title="inUse(item.category) ? t('admin.taxonomy.categoryInUse') : ''">
+                  <Button size="sm" variant="destructive" :disabled="inUse(item.category)" @click="handleDelete(item.category)">{{ t('admin.categories.actions.delete') }}</Button>
+                </span>
               </div>
             </TableCell>
           </TableRow>

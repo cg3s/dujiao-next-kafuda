@@ -19,7 +19,8 @@ type PostCategory struct {
 	UpdatedAt time.Time    `json:"updated_at"`
 	DeletedAt *time.Time   `gorm:"index" json:"-"`
 
-	Children []PostCategory `gorm:"foreignkey:ParentID" json:"children,omitempty"`
+	Children  []PostCategory `gorm:"foreignkey:ParentID" json:"children,omitempty"`
+	PostCount int64          `gorm:"-" json:"post_count"`
 }
 
 func (PostCategory) TableName() string {

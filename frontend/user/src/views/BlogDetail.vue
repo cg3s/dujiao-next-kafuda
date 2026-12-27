@@ -1,5 +1,7 @@
 <template>
-  <div class="min-h-screen bg-background pb-16 pt-24 text-foreground">
+  <BlogReader v-if="post?.type === 'blog'" :post="post" />
+  <div v-else :data-blog-ready="!loading && $route.name === 'blog-detail' ? $route.path : undefined"
+    class="min-h-screen bg-background pb-16 pt-24 text-foreground">
     <div :class="contentContainer">
       <div v-if="loading" class="space-y-5">
         <div class="theme-skeleton h-5 w-1/3 rounded"></div>
@@ -68,7 +70,8 @@
 
       <div v-else class="theme-float rounded-[22px] bg-card px-6 py-20 text-center">
         <AlertCircle class="mx-auto mb-5 h-14 w-14 text-muted-foreground" :stroke-width="1.5" />
-        <p class="mb-6 text-lg text-muted-foreground">{{ t('blogDetail.notFound') }}</p>
+        <p class="mb-4 text-base text-muted-foreground">{{ t(failed ? 'blog.loadError' : 'blogDetail.notFound') }}</p>
+        <Button v-if="failed" variant="outline" class="mr-2" @click="loadPost">{{ t('errorBoundary.retry') }}</Button>
         <Button as-child class="h-11 rounded-full bg-foreground px-6 font-semibold text-background hover:bg-foreground/85">
           <router-link to="/blog">{{ t('blogDetail.backToBlog') }}</router-link>
         </Button>
@@ -78,6 +81,7 @@
 </template>
 
 <script setup lang="ts">
+import BlogReader from '@/components/blog/BlogReader.vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { AlertCircle, ChevronLeft, ChevronRight } from 'lucide-vue-next'
@@ -90,7 +94,7 @@ import { getActiveTemplate } from '../templates/registry'
 const { t } = useI18n()
 
 const {
-  loading, post, relatedProducts, getLocalizedText, formatDate, formatPrice, backLink, backText,
+  loading, failed, loadPost, post, relatedProducts, getLocalizedText, formatDate, formatPrice, backLink, backText,
 } = useBlogDetail()
 
 const contentContainer = computed(() => {

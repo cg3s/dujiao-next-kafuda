@@ -201,6 +201,37 @@ func TestBootstrapBuiltinRoles(t *testing.T) {
 	}
 }
 
+func TestExistingOperationsRoleReceivesBlogManagementPermissions(t *testing.T) {
+	svc := setupAuthzServiceTest(t)
+	// Existing role assignments must receive the new rules after a server upgrade.
+	if err := svc.SetAdminRoles(42, []string{"operations"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.SetAdminRoles(43, []string{"readonly_auditor"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.BootstrapBuiltinRoles(); err != nil {
+		t.Fatal(err)
+	}
+	for _, action := range []struct{ method, path string }{
+		{"GET", "/admin/posts/101"},
+		{"PATCH", "/admin/posts/batch-taxonomy"},
+		{"GET", "/admin/post-tags"},
+		{"POST", "/admin/post-tags"},
+		{"PUT", "/admin/post-tags/12"},
+		{"PATCH", "/admin/post-tags/12/status"},
+		{"POST", "/admin/post-tags/12/merge"},
+		{"DELETE", "/admin/post-tags/12"},
+	} {
+		for _, id := range []uint{42, 43} {
+			ok, err := svc.EnforceAdmin(id, action.path, action.method)
+			if err != nil || ok != (id == 42) {
+				t.Fatalf("admin=%d %s %s allowed=%v err=%v", id, action.method, action.path, ok, err)
+			}
+		}
+	}
+}
+
 func TestTicketManagementAndConfigurationAreSeparate(t *testing.T) {
 	svc := setupAuthzServiceTest(t)
 	if err := svc.BootstrapBuiltinRoles(); err != nil {

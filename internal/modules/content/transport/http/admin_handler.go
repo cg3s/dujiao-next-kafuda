@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strconv"
 
+	"github.com/dujiao-next/internal/constants"
 	contentapp "github.com/dujiao-next/internal/modules/content/application"
 	contentcontract "github.com/dujiao-next/internal/modules/content/contract"
 	contentdomain "github.com/dujiao-next/internal/modules/content/domain"
@@ -15,6 +16,7 @@ import (
 
 // AdminPostUseCases 是后台 Content Handler 实际需要的文章能力。
 type AdminPostUseCases interface {
+	AdminBlogUseCases
 	ListAdmin(ctx context.Context, query contentapp.AdminPostQuery) ([]contentdomain.Post, int64, error)
 	Create(ctx context.Context, input contentapp.CreatePostInput) (*contentdomain.Post, error)
 	Update(ctx context.Context, id string, input contentapp.CreatePostInput) (*contentdomain.Post, error)
@@ -64,6 +66,10 @@ func NewAdminHandler(posts AdminPostUseCases, categories AdminPostCategoryUseCas
 
 // GetAdminPosts 获取后台文章列表。
 func (h *AdminHandler) GetAdminPosts(c *gin.Context) {
+	if c.Query("type") == constants.PostTypeBlog {
+		listBlogPosts(c, h.posts, false)
+		return
+	}
 	page, pageSize := ginutil.ParsePagination(c)
 	posts, total, err := h.posts.ListAdmin(c.Request.Context(), contentapp.AdminPostQuery{
 		Type:     c.Query("type"),
@@ -89,6 +95,8 @@ func (h *AdminHandler) CreatePost(c *gin.Context) {
 	post, err := h.posts.Create(c.Request.Context(), request.toInput())
 	if err != nil {
 		switch {
+		case errors.Is(err, contentcontract.ErrInvalidTag), errors.Is(err, contentcontract.ErrPostConflict):
+			respondBlogError(c, err)
 		case errors.Is(err, contentcontract.ErrInvalidPostType):
 			ginutil.RespondError(c, response.CodeBadRequest, "error.post_type_invalid", nil)
 		case errors.Is(err, contentcontract.ErrPostCategoryInvalid):
@@ -116,6 +124,8 @@ func (h *AdminHandler) UpdatePost(c *gin.Context) {
 	post, err := h.posts.Update(c.Request.Context(), c.Param("id"), request.toInput())
 	if err != nil {
 		switch {
+		case errors.Is(err, contentcontract.ErrInvalidTag), errors.Is(err, contentcontract.ErrPostConflict):
+			respondBlogError(c, err)
 		case errors.Is(err, contentcontract.ErrInvalidPostType):
 			ginutil.RespondError(c, response.CodeBadRequest, "error.post_type_invalid", nil)
 		case errors.Is(err, contentcontract.ErrPostCategoryInvalid):
