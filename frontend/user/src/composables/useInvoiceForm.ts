@@ -4,6 +4,7 @@ import { useAppStore } from '../stores/app'
 import { isConsentGranted, resolveCookieConsentConfig } from '../utils/cookieConsent'
 import { useUserAuthStore } from '../stores/userAuth'
 import { guestOrderAPI, userOrderAPI } from '../api'
+import { clampInvoicePremiumRate, clampInvoiceRatePercent } from '../utils/invoiceFee'
 
 export interface InvoiceInfo {
   invoice_type: 'normal' | 'special'
@@ -64,17 +65,12 @@ export function useInvoiceForm(guestEmail: Readonly<Ref<string>>, guest?: boolea
   let disposed = false
   const invoiceConfig = computed(() => {
     const raw = (appStore.config as Record<string, any> | null)?.invoice_config
-    const normalRate = Number(raw?.surcharge_rate_percent ?? 10)
-    const safeNormalRate = Number.isFinite(normalRate) && normalRate >= 0 ? Math.min(99.99, Math.round(normalRate * 100) / 100) : 0
-    const specialRateRaw = raw?.special_surcharge_rate_percent
-    const specialRate = specialRateRaw === undefined || specialRateRaw === null
-      ? safeNormalRate
-      : Number(specialRateRaw)
-    const safeSpecialRate = Number.isFinite(specialRate) && specialRate >= 0 ? Math.min(99.99, Math.round(specialRate * 100) / 100) : safeNormalRate
+    const normalRate = clampInvoiceRatePercent(raw?.surcharge_rate_percent ?? 10, 0)
     return {
       enabled: raw?.enabled === true,
-      surchargeRatePercent: safeNormalRate,
-      specialSurchargeRatePercent: safeSpecialRate,
+      premiumRatePercent: clampInvoicePremiumRate(raw?.premium_rate_percent),
+      surchargeRatePercent: normalRate,
+      specialSurchargeRatePercent: clampInvoiceRatePercent(raw?.special_surcharge_rate_percent ?? normalRate, normalRate),
       minAmount: Number(raw?.min_amount ?? 0) || 0,
     }
   })

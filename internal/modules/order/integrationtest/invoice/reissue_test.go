@@ -198,6 +198,70 @@ func TestInvoiceReissueIndependentCollection(t *testing.T) {
 	require.Equal(t, 1, g.calls)
 }
 
+func TestInvoiceReissuePremiumSnapshot(t *testing.T) {
+	db, g, b, cmd := setupReissue(t, false, 6)
+	cfg := settings.NewService(settingsstore.New(db))
+	_, err := cfg.Update(constants.SettingKeySiteConfig, map[string]any{
+		"invoice_config": map[string]any{
+			"enabled": true, "premium_rate_percent": 7.25, "surcharge_rate_percent": 6, "special_surcharge_rate_percent": 13,
+		},
+	})
+	require.NoError(t, err)
+	ctx := t.Context()
+	// The previous tax-only quote is no longer sufficient to create a payment.
+	_, err = g.service.Submit(ctx, b, cmd)
+	require.ErrorIs(t, err, reissue.ErrReissueChanged)
+	require.Zero(t, g.calls)
+
+	// Discounted goods 662.00 × 7.25% = 47.995, rounded to 48.00 before tax.
+	assertBreakdown := func(v reissue.ReissueView) {
+		t.Helper()
+		require.Equal(t, "662.00", v.NetAmount.StringFixed(2))
+		require.Equal(t, "7.25", v.PremiumRatePercent.StringFixed(2))
+		require.Equal(t, "48.00", v.PremiumAmount.StringFixed(2))
+		require.Equal(t, "13.00", v.FeeRatePercent.StringFixed(2))
+		require.Equal(t, "106.10", v.TaxAmount.StringFixed(2))
+		require.Equal(t, "154.10", v.FeeAmount.StringFixed(2))
+	}
+	quote, err := g.service.Preview(ctx, b, "special")
+	require.NoError(t, err)
+	assertBreakdown(quote)
+	require.Len(t, quote.Channels, 1)
+	require.Equal(t, "155.10", quote.Channels[0].PayableAmount.StringFixed(2))
+	cmd.Info["invoice_type"] = "special"
+	cmd.ExpectedFee, cmd.ExpectedPayable = "154.10", "155.10"
+	pending, err := g.service.Submit(ctx, b, cmd)
+	require.NoError(t, err)
+	assertBreakdown(pending)
+	require.Equal(t, "154.10", g.last.Amount.StringFixed(2))
+
+	// A new rate must not change the pending charge or the eventual invoice.
+	_, err = cfg.Update(constants.SettingKeySiteConfig, map[string]any{
+		"invoice_config": map[string]any{"enabled": true, "premium_rate_percent": 12, "surcharge_rate_percent": 8},
+	})
+	require.NoError(t, err)
+	resumed, err := g.service.Preview(ctx, b, "special")
+	require.NoError(t, err)
+	require.Equal(t, pending.RequestNo, resumed.RequestNo)
+	assertBreakdown(resumed)
+	ok, err := g.settle(pending.RequestNo, constants.PaymentStatusSuccess)
+	require.NoError(t, err)
+	require.True(t, ok)
+	submitted, err := g.service.Status(ctx, b, pending.RequestNo)
+	require.NoError(t, err)
+	require.Equal(t, domain.ReissueSubmitted, submitted.Status)
+	assertBreakdown(submitted)
+	order, err := g.store.GetByOrderNo(b.OrderNo)
+	require.NoError(t, err)
+	require.Equal(t, "662.00", order.TotalAmount.StringFixed(2))
+	require.True(t, order.InvoiceFeeAmount.IsZero())
+	require.Equal(t, "154.10", order.InvoiceReissueFeeAmount.StringFixed(2))
+	require.Equal(t, "7.25", order.InvoiceInfoJSON["premium_rate_percent"])
+	require.Equal(t, "48.00", order.InvoiceInfoJSON["premium_amount"])
+	require.Equal(t, "106.10", order.InvoiceInfoJSON["tax_amount"])
+	require.Equal(t, 1, g.calls)
+}
+
 func TestInvoiceReissueEarlyCallback(t *testing.T) {
 	_, g, b, cmd := setupReissue(t, true, 6)
 	g.early = true

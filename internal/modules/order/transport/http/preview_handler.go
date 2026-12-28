@@ -177,21 +177,24 @@ type CreateGuestOrderInput struct {
 
 // OrderPreview 订单金额预览。
 type OrderPreview struct {
-	GroupBuy                 *groupbuy.Quote    `json:"group_buy,omitempty"`
-	Currency                 string             `json:"currency"`
-	OriginalAmount           money.Amount       `json:"original_amount"`
-	MemberDiscountAmount     money.Amount       `json:"member_discount_amount"`
-	EnterpriseDiscountAmount money.Amount       `json:"enterprise_discount_amount"`
-	DiscountAmount           money.Amount       `json:"discount_amount"`
-	PromotionDiscountAmount  money.Amount       `json:"promotion_discount_amount"`
-	WholesaleDiscountAmount  money.Amount       `json:"wholesale_discount_amount"`
-	InvoiceAllowed           bool               `json:"invoice_allowed"`
-	ChatGPTBilling           bool               `json:"chatgpt_billing_enabled"`
-	InvoiceRequested         bool               `json:"invoice_requested"`
-	InvoiceFeeRatePercent    money.Amount       `json:"invoice_fee_rate_percent"`
-	InvoiceFeeAmount         money.Amount       `json:"invoice_fee_amount"`
-	TotalAmount              money.Amount       `json:"total_amount"`
-	Items                    []OrderPreviewItem `json:"items"`
+	GroupBuy                  *groupbuy.Quote    `json:"group_buy,omitempty"`
+	Currency                  string             `json:"currency"`
+	OriginalAmount            money.Amount       `json:"original_amount"`
+	MemberDiscountAmount      money.Amount       `json:"member_discount_amount"`
+	EnterpriseDiscountAmount  money.Amount       `json:"enterprise_discount_amount"`
+	DiscountAmount            money.Amount       `json:"discount_amount"`
+	PromotionDiscountAmount   money.Amount       `json:"promotion_discount_amount"`
+	WholesaleDiscountAmount   money.Amount       `json:"wholesale_discount_amount"`
+	InvoiceAllowed            bool               `json:"invoice_allowed"`
+	ChatGPTBilling            bool               `json:"chatgpt_billing_enabled"`
+	InvoiceRequested          bool               `json:"invoice_requested"`
+	InvoiceFeeRatePercent     money.Amount       `json:"invoice_fee_rate_percent"`
+	InvoicePremiumRatePercent money.Amount       `json:"invoice_premium_rate_percent"`
+	InvoicePremiumAmount      money.Amount       `json:"invoice_premium_amount"`
+	InvoiceTaxAmount          money.Amount       `json:"invoice_tax_amount"`
+	InvoiceFeeAmount          money.Amount       `json:"invoice_fee_amount"`
+	TotalAmount               money.Amount       `json:"total_amount"`
+	Items                     []OrderPreviewItem `json:"items"`
 }
 
 // OrderPreviewItem 订单项金额预览。

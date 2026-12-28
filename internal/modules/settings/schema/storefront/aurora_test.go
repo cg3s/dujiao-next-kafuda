@@ -165,6 +165,26 @@ func TestInvoiceConfigNormalization(t *testing.T) {
 	}
 }
 
+func TestInvoicePremiumRateNormalization(t *testing.T) {
+	for _, tc := range []struct {
+		input any
+		want  float64
+	}{
+		{nil, 0}, {"invalid", 0}, {"NaN", 0}, {-1, 0}, {"7.256", 7.26}, {100, 100}, {101, 100},
+	} {
+		raw := map[string]interface{}{"surcharge_rate_percent": 6, "special_surcharge_rate_percent": 13}
+		if tc.input != nil {
+			raw["premium_rate_percent"] = tc.input
+		}
+		normalized := NormalizeInvoiceConfig(raw)
+		cfg := DecodeInvoiceConfig(normalized)
+		if normalized["premium_rate_percent"] != tc.want || cfg.PremiumRatePercent != tc.want ||
+			cfg.SurchargeRatePercent != 6 || cfg.SpecialSurchargeRatePercent != 13 {
+			t.Errorf("input %v: unexpected invoice rates %+v", tc.input, cfg)
+		}
+	}
+}
+
 func TestInvoiceMenuEntryIsIndependentOfInvoicing(t *testing.T) {
 	for _, enabled := range []bool{false, true} {
 		for _, showMenu := range []bool{false, true} {

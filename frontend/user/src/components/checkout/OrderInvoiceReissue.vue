@@ -1,7 +1,8 @@
 <template>
   <div v-if="quote?.status === 'ready'" class="grid items-start gap-4" :class="requested && 'lg:grid-cols-[minmax(0,1fr)_minmax(280px,32%)]'">
     <fieldset :disabled="submitting" class="min-w-0">
-      <InvoiceForm class="theme-float rounded-[22px] bg-card p-5 md:p-6" reissue :form="form" :rate="rate" />
+      <InvoiceForm class="theme-float rounded-[22px] bg-card p-5 md:p-6" reissue :form="form" :rate="rate"
+        :premium-rate="Number(quote.premium_rate_percent ?? 0)" />
     </fieldset>
     <InvoiceCost v-if="requested" :quote="quote">
       <p v-if="error" role="alert" class="text-sm text-destructive">

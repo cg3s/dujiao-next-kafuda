@@ -235,7 +235,7 @@ it('keeps the invoice menu toggle independent from the electronic invoice servic
   await nextTick()
   await click('admin.settings.actions.save')
   expect(sitePayload().invoice_config).toMatchObject({
-    enabled: true, show_menu_entry: false, surcharge_rate_percent: 6, special_surcharge_rate_percent: 8, min_amount: 100,
+    enabled: true, show_menu_entry: false, premium_rate_percent: 0, surcharge_rate_percent: 6, special_surcharge_rate_percent: 8, min_amount: 100,
   })
   api.updateSettings.mockClear()
   service.click()
@@ -243,6 +243,23 @@ it('keeps the invoice menu toggle independent from the electronic invoice servic
   await nextTick()
   await click('admin.settings.actions.save')
   expect(sitePayload().invoice_config).toMatchObject({ enabled: false, show_menu_entry: true })
+})
+
+it('applies the invoice premium before each tax rate in the live example and saves it separately', async () => {
+  await mountSettings({}, {}, { enabled: true, premium_rate_percent: 2.5, surcharge_rate_percent: 6, special_surcharge_rate_percent: 13 })
+  const premium = host.querySelector<HTMLInputElement>('#invoice-premium-rate')!
+  expect(premium.value).toBe('2.5')
+  premium.value = '10'
+  premium.dispatchEvent(new Event('input', { bubbles: true }))
+  await flush()
+  expect(host.textContent).toContain('117.03 CNY')
+  expect(host.textContent).toContain('+7.03')
+  expect(host.textContent).toContain('126.44 CNY')
+  expect(host.textContent).toContain('+16.44')
+  await click('admin.settings.actions.save')
+  expect(sitePayload().invoice_config).toMatchObject({
+    premium_rate_percent: 10, surcharge_rate_percent: 6, special_surcharge_rate_percent: 13,
+  })
 })
 
 it('loads and saves cookie_consent_config independently with version and script category', async () => {

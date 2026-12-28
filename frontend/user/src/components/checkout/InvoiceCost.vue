@@ -18,9 +18,9 @@
           <dt class="text-muted-foreground">{{ t('invoice.reissue.net') }}</dt>
           <dd>{{ formatPrice(quote.net_amount, quote.currency) }}</dd>
         </div>
-        <div class="flex flex-wrap justify-between gap-2">
-          <dt class="text-muted-foreground">{{ t('invoice.surchargeLabel', { rate: Number(quote.fee_rate_percent) }) }}</dt>
-          <dd class="font-semibold">{{ formatPrice(quote.fee_amount, quote.currency) }}</dd>
+        <div v-for="charge in charges" :key="charge.label" class="flex flex-wrap justify-between gap-2">
+          <dt class="text-muted-foreground">{{ t(charge.label, { rate: charge.rate }) }}</dt>
+          <dd class="font-semibold">{{ formatPrice(charge.amount, quote.currency) }}</dd>
         </div>
         <div v-if="channel && Number(channel.fee_amount) > 0" class="flex flex-wrap justify-between gap-2">
           <dt class="text-muted-foreground">{{ t('payment.feeLabel') }}</dt>
@@ -37,12 +37,15 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
 import { Coins, ReceiptText, ShieldCheck } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import { useLocalized } from '@/composables/useProduct'
 import type { InvoiceQuote, ReissueChannel } from '@/api/invoiceReissue'
+import { invoiceChargeLines } from '@/utils/invoiceFee'
 
-defineProps<{ quote: InvoiceQuote; channel?: ReissueChannel }>()
+const props = defineProps<{ quote: InvoiceQuote; channel?: ReissueChannel }>()
+const charges = computed(() => invoiceChargeLines(props.quote.fee_amount, props.quote.fee_rate_percent, props.quote))
 const { t } = useI18n()
 const { formatPrice } = useLocalized()
 </script>

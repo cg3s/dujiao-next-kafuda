@@ -242,6 +242,7 @@ const form = reactive({
   invoice_config: {
     enabled: false,
     show_menu_entry: true,
+    premium_rate_percent: 0,
     surcharge_rate_percent: 10,
     special_surcharge_rate_percent: 10,
     min_amount: 0,
@@ -394,6 +395,30 @@ const clampNumber = (value: unknown, min: number, max: number, fallback: number)
   return parsed
 }
 
+const invoiceRates = computed(() => {
+  const invoice = form.invoice_config
+  const normal = clampNumber(invoice.surcharge_rate_percent, 0, 99.99, 10)
+  return {
+    premium_rate_percent: Math.round(clampNumber(invoice.premium_rate_percent, 0, 100, 0) * 100) / 100,
+    surcharge_rate_percent: Math.round(normal * 100) / 100,
+    special_surcharge_rate_percent: Math.round(clampNumber(invoice.special_surcharge_rate_percent, 0, 99.99, normal) * 100) / 100,
+  }
+})
+
+const invoiceExamples = computed(() => {
+  // 固定以 100.00 为例，此时溢价的基点数等于溢价的分数。
+  const rates = invoiceRates.value
+  const premium = Math.round(rates.premium_rate_percent * 100)
+  const subtotal = 10000 + premium
+  return [
+    { type: 'normal', rate: rates.surcharge_rate_percent },
+    { type: 'special', rate: rates.special_surcharge_rate_percent },
+  ].map(({ type, rate }) => {
+    const total = Math.ceil(subtotal * 10000 / (10000 - Math.round(rate * 100)))
+    return { type, rate, premium: (premium / 100).toFixed(2), tax: ((total - subtotal) / 100).toFixed(2), total: (total / 100).toFixed(2) }
+  })
+})
+
 const notifyErrorIfNeeded = (err: unknown, fallback: string) => {
   const known = err as Error & { __notified?: boolean }
   if (known?.__notified) {
@@ -516,6 +541,7 @@ const fetchSettings = async () => {
       const inv = data.invoice_config as Record<string, unknown> | undefined
       form.invoice_config.enabled = inv?.enabled === true
       form.invoice_config.show_menu_entry = inv?.show_menu_entry !== false
+      form.invoice_config.premium_rate_percent = clampNumber(inv?.premium_rate_percent, 0, 100, 0)
       const normalRate = clampNumber(inv?.surcharge_rate_percent, 0, 99.99, 10)
       form.invoice_config.surcharge_rate_percent = normalRate
       form.invoice_config.special_surcharge_rate_percent = clampNumber(inv?.special_surcharge_rate_percent, 0, 99.99, normalRate)
@@ -719,8 +745,7 @@ const saveSiteSettings = async (contact: typeof form.contact, themeColor: string
       invoice_config: {
         enabled: form.invoice_config.enabled,
         show_menu_entry: form.invoice_config.show_menu_entry,
-        surcharge_rate_percent: clampNumber(form.invoice_config.surcharge_rate_percent, 0, 99.99, 10),
-        special_surcharge_rate_percent: clampNumber(form.invoice_config.special_surcharge_rate_percent, 0, 99.99, clampNumber(form.invoice_config.surcharge_rate_percent, 0, 99.99, 10)),
+        ...invoiceRates.value,
         min_amount: clampNumber(form.invoice_config.min_amount, 0, 100000000, 0),
         notes: form.invoice_config.notes,
       },
@@ -1139,10 +1164,23 @@ onMounted(() => {
               <p class="text-xs text-muted-foreground">{{ t('admin.settings.invoice.showMenuEntryDesc') }}</p>
             </div>
           </div>
-          <div class="grid grid-cols-1 gap-6 md:grid-cols-3">
+          <div class="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
             <div class="space-y-2">
-              <label class="text-xs font-medium text-muted-foreground">{{ t('admin.settings.invoice.surchargeRate') }}</label>
+              <Label for="invoice-premium-rate" class="text-xs font-medium text-muted-foreground">{{ t('admin.settings.invoice.premiumRate') }}</Label>
               <Input
+                id="invoice-premium-rate"
+                v-model.number="form.invoice_config.premium_rate_percent"
+                type="number"
+                min="0"
+                max="100"
+                step="0.01"
+              />
+              <p class="text-xs text-muted-foreground">{{ t('admin.settings.invoice.premiumRateTip') }}</p>
+            </div>
+            <div class="space-y-2">
+              <Label for="invoice-normal-rate" class="text-xs font-medium text-muted-foreground">{{ t('admin.settings.invoice.surchargeRate') }}</Label>
+              <Input
+                id="invoice-normal-rate"
                 v-model.number="form.invoice_config.surcharge_rate_percent"
                 type="number"
                 min="0"
@@ -1152,8 +1190,9 @@ onMounted(() => {
               <p class="text-xs text-muted-foreground">{{ t('admin.settings.invoice.surchargeRateTip') }}</p>
             </div>
             <div class="space-y-2">
-              <label class="text-xs font-medium text-muted-foreground">{{ t('admin.settings.invoice.specialSurchargeRate') }}</label>
+              <Label for="invoice-special-rate" class="text-xs font-medium text-muted-foreground">{{ t('admin.settings.invoice.specialSurchargeRate') }}</Label>
               <Input
+                id="invoice-special-rate"
                 v-model.number="form.invoice_config.special_surcharge_rate_percent"
                 type="number"
                 min="0"
@@ -1163,8 +1202,9 @@ onMounted(() => {
               <p class="text-xs text-muted-foreground">{{ t('admin.settings.invoice.specialSurchargeRateTip') }}</p>
             </div>
             <div class="space-y-2">
-              <label class="text-xs font-medium text-muted-foreground">{{ t('admin.settings.invoice.minAmount') }}</label>
+              <Label for="invoice-min-amount" class="text-xs font-medium text-muted-foreground">{{ t('admin.settings.invoice.minAmount') }}</Label>
               <Input
+                id="invoice-min-amount"
                 v-model.number="form.invoice_config.min_amount"
                 type="number"
                 min="0"
@@ -1172,7 +1212,22 @@ onMounted(() => {
               />
               <p class="text-xs text-muted-foreground">{{ t('admin.settings.invoice.minAmountTip') }}</p>
             </div>
-            <div class="space-y-2 md:col-span-3">
+            <div class="col-span-full grid gap-3 rounded-lg border bg-muted/20 p-4 text-xs sm:grid-cols-2 xl:grid-cols-3" aria-live="polite">
+              <div class="space-y-1 sm:col-span-2 xl:col-span-1">
+                <p class="font-medium">{{ t('admin.settings.invoice.example', { currency: form.currency }) }}</p>
+                <p class="text-muted-foreground">{{ t('admin.settings.invoice.calculation') }}</p>
+              </div>
+              <div v-for="example in invoiceExamples" :key="example.type" class="space-y-1 tabular-nums">
+                <div class="flex flex-wrap items-baseline justify-between gap-x-3">
+                  <span>{{ t(`admin.orders.invoice.types.${example.type}`) }} ({{ example.rate }}%)</span>
+                  <strong class="text-sm">{{ example.total }} {{ form.currency }}</strong>
+                </div>
+                <p class="text-muted-foreground">
+                  {{ t('admin.orders.invoice.premium') }} +{{ example.premium }} · {{ t('admin.orders.invoice.tax') }} +{{ example.tax }}
+                </p>
+              </div>
+            </div>
+            <div class="col-span-full space-y-2">
               <label class="text-xs font-medium text-muted-foreground">{{ t('admin.settings.invoice.notes') }} ({{ currentLang }})</label>
               <Textarea v-model="form.invoice_config.notes[currentLang]" rows="3" :placeholder="t('admin.settings.invoice.notesPlaceholder')" />
             </div>

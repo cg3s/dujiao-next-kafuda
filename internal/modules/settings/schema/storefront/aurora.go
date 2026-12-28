@@ -534,13 +534,14 @@ func ValidateStorefrontTutorialsField(value jsonmap.JSON) string {
 type InvoiceConfig struct {
 	Enabled                     bool                   `json:"enabled"`
 	ShowMenuEntry               bool                   `json:"show_menu_entry"`
+	PremiumRatePercent          float64                `json:"premium_rate_percent"`
 	SurchargeRatePercent        float64                `json:"surcharge_rate_percent"`
 	SpecialSurchargeRatePercent float64                `json:"special_surcharge_rate_percent"`
 	MinAmount                   float64                `json:"min_amount"`
 	Notes                       map[string]interface{} `json:"notes"`
 }
 
-// DefaultInvoiceConfig 返回默认开票配置（默认关闭，普票/专票费率默认 10%）。
+// DefaultInvoiceConfig 返回默认开票配置（默认关闭，溢价为 0，普票/专票税率默认 10%）。
 func DefaultInvoiceConfig() InvoiceConfig {
 	return InvoiceConfig{
 		Enabled:                     false,
@@ -596,6 +597,7 @@ func DecodeInvoiceConfig(raw interface{}) InvoiceConfig {
 	if raw, exists := m["show_menu_entry"]; exists {
 		cfg.ShowMenuEntry = settingsvalue.ParseBool(raw)
 	}
+	cfg.PremiumRatePercent = parseClampedFloat(m["premium_rate_percent"], 0, 100, 0)
 	if rateRaw, exists := m["surcharge_rate_percent"]; exists {
 		cfg.SurchargeRatePercent = parseClampedFloat(rateRaw, 0, 99.99, cfg.SurchargeRatePercent)
 	}
@@ -616,6 +618,7 @@ func NormalizeInvoiceConfig(raw interface{}) map[string]interface{} {
 	return map[string]interface{}{
 		"enabled":                        cfg.Enabled,
 		"show_menu_entry":                cfg.ShowMenuEntry,
+		"premium_rate_percent":           cfg.PremiumRatePercent,
 		"surcharge_rate_percent":         cfg.SurchargeRatePercent,
 		"special_surcharge_rate_percent": cfg.SpecialSurchargeRatePercent,
 		"min_amount":                     cfg.MinAmount,

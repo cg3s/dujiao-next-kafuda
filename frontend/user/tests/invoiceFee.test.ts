@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { calculateInvoiceFee, clampInvoiceRatePercent } from '../src/utils/invoiceFee.ts'
+import { calculateInvoiceFee, clampInvoicePremiumRate, clampInvoiceRatePercent, invoiceChargeLines } from '../src/utils/invoiceFee.ts'
 
 test('calculateInvoiceFee uses gross-up formula ceil(net / (1 - rate), 2dp) - net', () => {
   const cases = [
@@ -27,4 +27,36 @@ test('clampInvoiceRatePercent clamps values safely below 100%', () => {
   assert.equal(clampInvoiceRatePercent(100, 10), 99.99)
   assert.equal(clampInvoiceRatePercent(-5, 10), 10)
   assert.equal(clampInvoiceRatePercent(6.126, 10), 6.13)
+})
+
+test('invoice estimates round the business premium to cents before applying the selected tax rate', () => {
+  assert.deepEqual(calculateInvoiceFee(100, 6, 10), {
+    goods: 100, premium: 10, tax: 7.03, invoiceFee: 17.03, orderTotal: 117.03,
+  })
+  assert.deepEqual(calculateInvoiceFee(100, 13, 10), {
+    goods: 100, premium: 10, tax: 16.44, invoiceFee: 26.44, orderTotal: 126.44,
+  })
+  assert.deepEqual(calculateInvoiceFee(10.05, 0, 10), {
+    goods: 10.05, premium: 1.01, tax: 0, invoiceFee: 1.01, orderTotal: 11.06,
+  })
+  assert.deepEqual(calculateInvoiceFee(47, 6, 100), {
+    goods: 47, premium: 47, tax: 6, invoiceFee: 53, orderTotal: 100,
+  })
+  assert.equal(clampInvoicePremiumRate(101), 100)
+  assert.equal(clampInvoicePremiumRate('6.125'), 6.13)
+  for (const input of [-1, NaN, Infinity, undefined]) assert.equal(clampInvoicePremiumRate(input), 0)
+})
+
+test('invoice charges display the stored split or the single historical fee, never both', () => {
+  const split = { premium_rate_percent: '10.00', premium_amount: '10.00', tax_amount: '7.03' }
+  assert.deepEqual(invoiceChargeLines('17.03', '6.00', split), [
+    { label: 'invoice.premiumLabel', amount: '10.00', rate: 10 },
+    { label: 'invoice.taxLabel', amount: '7.03', rate: 6 },
+  ])
+  const legacy = [{ label: 'invoice.surchargeLabel', amount: '6.39', rate: 6 }]
+  assert.deepEqual(invoiceChargeLines('6.39', '6.00'), legacy)
+  assert.deepEqual(invoiceChargeLines('6.39', '6.00', split), legacy)
+  assert.deepEqual(invoiceChargeLines('6.39', 6, { premium_amount: '0', tax_amount: '6.39' }), [
+    { label: 'invoice.taxLabel', amount: '6.39', rate: 6 },
+  ])
 })

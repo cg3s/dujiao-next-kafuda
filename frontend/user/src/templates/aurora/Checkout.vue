@@ -95,7 +95,7 @@
           </section>
 
           <!-- Invoice -->
-          <InvoiceForm v-if="invoiceEnabled" :form="invoiceForm" :rate="invoiceRatePercent" class="au-card p-5" />
+          <InvoiceForm v-if="invoiceEnabled" :form="invoiceForm" :rate="invoiceRatePercent" :premium-rate="invoicePremiumRatePercent" class="au-card p-5" />
           <p v-else-if="showInvoiceSplitHint" class="au-card px-5 py-4 text-sm leading-relaxed text-muted-foreground">
             {{ t('invoice.splitOrderHint') }}
           </p>
@@ -195,9 +195,9 @@
               <span>{{ t('checkout.previewEnterpriseDiscount') }}</span>
               <span class="font-mono">{{ formatDiscountPrice(previewEnterpriseDiscount, previewCurrency) }}</span>
             </div>
-            <div v-if="invoiceEnabled && invoiceRequested && hasPositiveAmount(previewInvoiceFee)" class="flex justify-between text-primary">
-              <span>{{ t('invoice.surchargeLabel', { rate: invoiceRatePercent }) }}</span>
-              <span class="font-mono">+{{ formatPrice(previewInvoiceFee, previewCurrency) }}</span>
+            <div v-for="charge in previewInvoiceCharges" :key="charge.label" class="flex justify-between text-primary">
+              <span>{{ t(charge.label, { rate: charge.rate }) }}</span>
+              <span class="font-mono">+{{ formatPrice(charge.amount, previewCurrency) }}</span>
             </div>
             <div class="flex items-baseline justify-between border-t border-border pt-3">
               <span class="text-sm font-bold text-foreground">{{ t('checkout.previewTotal') }}</span>
@@ -308,7 +308,7 @@ const { t } = useI18n()
 
 const {
   userAuthStore, getLocalizedText, formatPrice, getImageUrl,
-  invoiceForm, invoiceEnabled, showInvoiceSplitHint, showChatGPTBilling, invoiceRequested, invoiceRatePercent, previewInvoiceFee,
+  invoiceForm, invoiceEnabled, showInvoiceSplitHint, showChatGPTBilling, invoiceRatePercent, invoicePremiumRatePercent, previewInvoiceCharges,
   cartItems, totalItems, cartItemKey, checkoutItemImage, itemSkuDisplay,
   itemStockExceeded, itemStockHint,
   checkoutItemCurrency, checkoutItemPriceParts, checkoutItemOriginalPriceParts, checkoutItemHasPriceDiscount,

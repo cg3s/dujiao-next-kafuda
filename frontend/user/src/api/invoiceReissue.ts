@@ -3,6 +3,7 @@ import { withGuestAuth } from './order'
 import type { GuestOrderAuth } from '../utils/guestOrderAuth'
 import type { InvoiceInfo } from '../composables/useInvoiceForm'
 import type { PaymentCreateResult } from './types'
+import type { InvoiceBreakdown } from '../utils/invoiceFee'
 
 export interface ReissueChannel {
   id: number
@@ -12,7 +13,7 @@ export interface ReissueChannel {
   payable_amount: string
 }
 
-export interface InvoiceQuote {
+export interface InvoiceQuote extends InvoiceBreakdown {
   available: boolean
   status: 'unavailable' | 'ready' | 'pending_payment' | 'submitted' | 'review' | 'failed' | 'expired'
   order_no: string

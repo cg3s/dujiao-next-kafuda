@@ -148,7 +148,7 @@
               @select="selectPersonalCoupon"
             />
           </section>
-          <InvoiceForm v-if="invoiceEnabled" :form="invoiceForm" :rate="invoiceRatePercent" class="atelier-card rounded-[16px] bg-card p-5 md:p-6" />
+          <InvoiceForm v-if="invoiceEnabled" :form="invoiceForm" :rate="invoiceRatePercent" :premium-rate="invoicePremiumRatePercent" class="atelier-card rounded-[16px] bg-card p-5 md:p-6" />
           <p v-else-if="showInvoiceSplitHint" class="atelier-card rounded-[16px] bg-card p-5 md:p-6">{{ t('invoice.splitOrderHint') }}</p>
           <ChatGPTBillingEntry v-if="showChatGPTBilling" mode="checkout" class="atelier-card rounded-[16px] bg-card p-5 md:p-6" />
         </div>
@@ -188,9 +188,9 @@
               <dt>{{ t('checkout.previewEnterpriseDiscount') }}</dt>
               <dd class="tabular-nums text-success">-{{ formatPrice(previewEnterpriseDiscount, previewCurrency) }}</dd>
             </div>
-            <div v-if="invoiceEnabled && invoiceRequested && hasPositiveAmount(previewInvoiceFee)" class="flex items-center justify-between">
-              <dt>{{ t('invoice.surchargeLabel', { rate: invoiceRatePercent }) }}</dt>
-              <dd class="tabular-nums text-foreground">+{{ formatPrice(previewInvoiceFee, previewCurrency) }}</dd>
+            <div v-for="charge in previewInvoiceCharges" :key="charge.label" class="flex items-center justify-between">
+              <dt>{{ t(charge.label, { rate: charge.rate }) }}</dt>
+              <dd class="tabular-nums text-foreground">+{{ formatPrice(charge.amount, previewCurrency) }}</dd>
             </div>
           </dl>
 
@@ -343,7 +343,7 @@ const { t } = useI18n()
 
 const {
   userAuthStore, getLocalizedText, formatPrice, getImageUrl,
-  invoiceForm, invoiceEnabled, showInvoiceSplitHint, showChatGPTBilling, invoiceRequested, invoiceRatePercent, previewInvoiceFee,
+  invoiceForm, invoiceEnabled, showInvoiceSplitHint, showChatGPTBilling, invoiceRatePercent, invoicePremiumRatePercent, previewInvoiceCharges,
   isBuyNowMode, checkoutLoginTo, cartItems, totalItems, cartItemKey, checkoutItemImage, itemSkuDisplay,
   itemStockExceeded, itemStockHint,
   checkoutItemCurrency, checkoutItemPriceParts, checkoutItemOriginalPriceParts, checkoutItemHasPriceDiscount,

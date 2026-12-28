@@ -6,6 +6,29 @@ import (
 	"github.com/shopspring/decimal"
 )
 
+func TestInvoiceCharges(t *testing.T) {
+	for _, tc := range []struct {
+		name, net, premiumRate, taxRate, wantPremium, wantTax string
+	}{
+		{"normal invoice", "100", "10", "6", "10.00", "7.03"},
+		{"special invoice", "100", "10", "13", "10.00", "16.44"},
+		{"no premium", "100", "0", "6", "0.00", "6.39"},
+		{"no tax", "100", "10", "0", "10.00", "0.00"},
+		{"round half cent before tax", "0.05", "10", "15", "0.01", "0.02"},
+		{"premium below half cent", "0.04", "10", "0", "0.00", "0.00"},
+		{"exact division", "47", "100", "6", "47.00", "6.00"},
+		{"zero net", "0", "10", "6", "0.00", "0.00"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			premium, tax := invoiceCharges(decimal.RequireFromString(tc.net),
+				decimal.RequireFromString(tc.premiumRate), decimal.RequireFromString(tc.taxRate))
+			if premium.StringFixed(2) != tc.wantPremium || tax.StringFixed(2) != tc.wantTax {
+				t.Fatalf("got premium %s, tax %s; want %s, %s", premium, tax, tc.wantPremium, tc.wantTax)
+			}
+		})
+	}
+}
+
 func TestCalculateInvoiceFeeGrossUpCeil(t *testing.T) {
 	cases := []struct {
 		name      string

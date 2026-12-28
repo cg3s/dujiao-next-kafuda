@@ -1,6 +1,7 @@
 import { formatDirectSkuRegionLabel, getDirectSkuRegion, isDirectCreditSku, isHostedRechargeType, isSingleItemDirectType, UNKNOWN_DIRECT_SKU_REGION } from './directPurchase.ts'
 import { resolveLocalizedSpecName } from './sku.ts'
 import { amountToCents } from './money.ts'
+import type { InvoiceBreakdown } from './invoiceFee.ts'
 import {
   formatHostedPlanLabel,
   getHostedRechargeSkuPlan,
@@ -69,7 +70,7 @@ export interface OrderDisplayData {
   invoice_fee_rate_percent?: string
   invoice_fee_amount?: string
   invoice_status?: string
-  invoice_info?: { invoice_type?: 'normal' | 'special' | string; title?: string; email?: string; has_file?: boolean; file_name?: string; admin_order_id?: number }
+  invoice_info?: InvoiceBreakdown & { invoice_type?: 'normal' | 'special' | string; title?: string; email?: string; has_file?: boolean; file_name?: string; admin_order_id?: number }
   items?: OrderDisplayItem[]
   children?: OrderDisplayData[]
   fulfillment?: {

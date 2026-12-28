@@ -2,9 +2,23 @@ import type { AdminPaymentChannel } from '@/api/types'
 
 export interface InvoiceReissueSiteConfig {
   enabled: boolean
+  premium: number
   normal: number
   special: number
   minimum: number
+}
+
+export const readInvoiceReissueConfig = (raw: unknown): InvoiceReissueSiteConfig | undefined => {
+  if (!raw || typeof raw !== 'object') return
+  const invoice = raw as Record<string, unknown>
+  const normal = Number(invoice.surcharge_rate_percent ?? 10)
+  return {
+    enabled: invoice.enabled === true,
+    premium: Number(invoice.premium_rate_percent ?? 0),
+    normal,
+    special: Number(invoice.special_surcharge_rate_percent ?? normal),
+    minimum: Number(invoice.min_amount ?? 0),
+  }
 }
 
 export const parsePaymentChannelIDs = (raw: string | number[] | null | undefined): number[] => {

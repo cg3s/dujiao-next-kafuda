@@ -125,9 +125,9 @@ type Order struct {
 	PromotionDiscountAmount  money.Amount `gorm:"type:decimal(20,2);not null;default:0" json:"promotion_discount_amount"`           // 活动价优惠金额
 	WholesaleDiscountAmount  money.Amount `gorm:"type:decimal(20,2);not null;default:0" json:"wholesale_discount_amount"`           // 批发价优惠金额
 	InvoiceRequested         bool         `gorm:"not null;default:false" json:"invoice_requested"`                                  // 是否申请开票
-	InvoiceFeeRatePercent    money.Amount `gorm:"type:decimal(10,2);not null;default:0" json:"invoice_fee_rate_percent"`            // 开票附加费率(%)
-	InvoiceFeeAmount         money.Amount `gorm:"type:decimal(20,2);not null;default:0" json:"invoice_fee_amount"`                  // 开票附加费金额
-	InvoiceInfoJSON          jsonmap.JSON `gorm:"type:text" json:"invoice_info,omitempty"`                                          // 开票抬头/税号/邮箱/备注
+	InvoiceFeeRatePercent    money.Amount `gorm:"type:decimal(10,2);not null;default:0" json:"invoice_fee_rate_percent"`            // 下单开票税率(%)
+	InvoiceFeeAmount         money.Amount `gorm:"type:decimal(20,2);not null;default:0" json:"invoice_fee_amount"`                  // 下单开票溢价和税费合计
+	InvoiceInfoJSON          jsonmap.JSON `gorm:"type:text" json:"invoice_info,omitempty"`                                          // 开票资料及费用明细快照
 	InvoiceStatus            string       `gorm:"type:varchar(24);not null;default:''" json:"invoice_status,omitempty"`             // 开票状态(pending/issued/voided)
 	TotalAmount              money.Amount `gorm:"type:decimal(20,2);not null;default:0" json:"total_amount"`                        // 实付金额
 	WalletPaidAmount         money.Amount `gorm:"type:decimal(20,2);not null;default:0" json:"wallet_paid_amount"`                  // 钱包支付金额
@@ -249,6 +249,11 @@ func MaskInvoiceInfo(raw jsonmap.JSON) jsonmap.JSON {
 		return nil
 	}
 	out := make(jsonmap.JSON, len(raw))
+	for _, key := range []string{"premium_rate_percent", "premium_amount", "tax_amount"} {
+		if amount, ok := raw[key].(string); ok {
+			out[key] = amount
+		}
+	}
 	if invoiceType, ok := raw["invoice_type"].(string); ok {
 		switch strings.ToLower(strings.TrimSpace(invoiceType)) {
 		case constants.OrderInvoiceTypeNormal:
@@ -318,12 +323,15 @@ type InvoiceReissue struct {
 	NetAmount   money.Amount `gorm:"type:decimal(20,2);not null"`
 	RatePercent money.Amount `gorm:"type:decimal(10,2);not null"`
 	FeeAmount   money.Amount `gorm:"type:decimal(20,2);not null"`
-	ChannelID   uint
-	PaymentID   uint
-	ExpiresAt   time.Time
-	PaidAt      *time.Time
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	// 保留报价明细，结算或过期时 Info 中的个人资料会被清除。
+	PremiumRatePercent money.Amount `gorm:"type:decimal(10,2);not null;default:0"`
+	PremiumAmount      money.Amount `gorm:"type:decimal(20,2);not null;default:0"`
+	ChannelID          uint
+	PaymentID          uint
+	ExpiresAt          time.Time
+	PaidAt             *time.Time
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
 }
 
 func (InvoiceReissue) TableName() string { return "order_invoice_reissues" }

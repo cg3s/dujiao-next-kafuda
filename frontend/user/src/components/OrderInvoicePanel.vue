@@ -4,9 +4,15 @@
       <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
         <Badge v-if="order.invoice_reissue_no" variant="secondary" size="sm">{{ t('invoice.reissue.label') }}</Badge>
         <Badge variant="neutral" size="sm">{{ t(`invoice.types.${order.invoice_info?.invoice_type === 'special' ? 'special' : 'normal'}`) }}</Badge>
-        <span>{{ t('invoice.surchargeLabel', { rate: (order.invoice_reissue_no ? order.invoice_reissue_fee_rate_percent : order.invoice_fee_rate_percent) || 0 }) }}</span>
-        <span class="font-semibold tabular-nums">{{ formatPrice(order.invoice_reissue_no ? order.invoice_reissue_fee_amount : order.invoice_fee_amount, order.currency) }}</span>
+        <span>{{ charges.length > 1 ? t('invoice.chargesTotal') : t('invoice.surchargeLabel', { rate: taxRate }) }}</span>
+        <span class="font-semibold tabular-nums">{{ formatPrice(feeAmount, order.currency) }}</span>
         <Badge variant="neutral" size="sm">{{ t(`invoice.status.${order.invoice_status || 'pending'}`) }}</Badge>
+      </div>
+      <div v-if="charges.length > 1" class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+        <span v-for="charge in charges" :key="charge.label" class="inline-flex flex-wrap gap-x-1.5">
+          {{ t(charge.label, { rate: charge.rate }) }}
+          <span class="font-medium tabular-nums text-foreground">{{ formatPrice(charge.amount, order.currency) }}</span>
+        </span>
       </div>
       <p v-if="order.invoice_reissue_no && order.invoice_status === 'pending'" class="text-xs text-muted-foreground">{{ t('invoice.reissue.submitted') }}</p>
       <div v-if="order.invoice_info?.title" class="break-words text-xs text-muted-foreground">
@@ -21,7 +27,7 @@
 </template>
 
 <script setup lang="ts">
-import { defineAsyncComponent } from 'vue'
+import { computed, defineAsyncComponent } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Badge } from '@/components/ui/badge'
 import { useLocalized } from '@/composables/useProduct'
@@ -29,9 +35,13 @@ import { useAppStore } from '@/stores/app'
 import { canPreviewReissue } from '@/utils/invoiceReissue'
 import { isMemberView } from '@/utils/memberView'
 import type { OrderDisplayData } from '@/utils/orderPresentation'
+import { invoiceChargeLines } from '@/utils/invoiceFee'
 
 const OrderInvoiceReissue = defineAsyncComponent(() => import('./checkout/OrderInvoiceReissue.vue'))
-defineProps<{ order: OrderDisplayData; guest?: boolean; adminAssist?: boolean }>()
+const props = defineProps<{ order: OrderDisplayData; guest?: boolean; adminAssist?: boolean }>()
+const feeAmount = computed(() => props.order.invoice_reissue_no ? props.order.invoice_reissue_fee_amount : props.order.invoice_fee_amount)
+const taxRate = computed(() => Number((props.order.invoice_reissue_no ? props.order.invoice_reissue_fee_rate_percent : props.order.invoice_fee_rate_percent) ?? 0))
+const charges = computed(() => invoiceChargeLines(feeAmount.value, taxRate.value, props.order.invoice_info))
 const emit = defineEmits<{ refresh: [] }>()
 const { t } = useI18n()
 const app = useAppStore()

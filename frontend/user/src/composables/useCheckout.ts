@@ -1,6 +1,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useInvoiceForm } from './useInvoiceForm'
+import { invoiceChargeLines } from '../utils/invoiceFee'
 import { showCheckoutChatGPTBilling } from '../utils/orderPresentation'
 import { paymentRefundPolicy, productRefundPolicy } from '../utils/refundGuidance'
 import { useI18n } from 'vue-i18n'
@@ -161,6 +162,19 @@ export function useCheckout() {
   })
   const previewInvoiceFee = computed(() => invoiceEnabled.value && invoiceRequested.value
     ? preview.value?.invoice_fee_amount ?? '0' : '0')
+  const invoicePremiumRatePercent = computed(() =>
+    invoiceRequested.value && preview.value?.invoice_requested
+      ? Number(preview.value.invoice_premium_rate_percent ?? 0)
+      : invoiceConfig.value.premiumRatePercent,
+  )
+  const previewInvoiceCharges = computed(() => {
+    if (!hasPositiveAmount(previewInvoiceFee.value)) return []
+    return invoiceChargeLines(previewInvoiceFee.value, invoiceRatePercent.value, {
+      premium_rate_percent: preview.value?.invoice_premium_rate_percent,
+      premium_amount: preview.value?.invoice_premium_amount,
+      tax_amount: preview.value?.invoice_tax_amount,
+    })
+  })
   const submitting = ref(false)
   const error = ref('')
   const preview = ref<any>(null)
@@ -1487,6 +1501,8 @@ export function useCheckout() {
     invoiceForm,
     ...invoiceForm,
     invoiceRatePercent,
+    invoicePremiumRatePercent,
+    previewInvoiceCharges,
     previewInvoiceFee,
     // mode select / guest
     checkoutMode,

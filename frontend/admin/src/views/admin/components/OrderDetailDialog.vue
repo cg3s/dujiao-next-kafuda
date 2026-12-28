@@ -566,6 +566,17 @@ const invoiceInfoForm = reactive({
 })
 const normalizeInvoiceType = (raw: unknown): 'normal' | 'special' =>
   String(raw || '').trim().toLowerCase() === 'special' ? 'special' : 'normal'
+const invoiceBreakdown = computed(() => {
+  const order = selectedOrder.value
+  const info = order?.invoice_info
+  if (!order || info?.premium_amount == null || info.tax_amount == null) return null
+  return {
+    premiumRate: info.premium_rate_percent ?? 0,
+    premium: info.premium_amount,
+    taxRate: (order.invoice_reissue_no ? order.invoice_reissue_fee_rate_percent : order.invoice_fee_rate_percent) ?? 0,
+    tax: info.tax_amount,
+  }
+})
 type InvoiceTitleSuggestionItem = {
   title: string
   tax_no: string
@@ -1533,7 +1544,10 @@ onUnmounted(() => { detailSession++ })
               </Card>
               <Card v-if="selectedOrder.invoice_requested && !selectedOrder.invoice_reissue_no" class="min-w-0 rounded-lg border-blue-200 bg-blue-50/40 shadow-none">
                 <CardContent class="p-3">
-                  <div class="text-xs text-blue-700">{{ t('admin.orders.invoice.surcharge') }} ({{ selectedOrder.invoice_fee_rate_percent || 0 }}%)</div>
+                  <div class="text-xs text-blue-700">
+                    {{ t('admin.orders.invoice.surcharge') }}
+                    <span v-if="!invoiceBreakdown">({{ selectedOrder.invoice_fee_rate_percent || 0 }}%)</span>
+                  </div>
                   <div class="text-blue-700 font-mono mt-1">{{ formatMoney(selectedOrder.invoice_fee_amount, selectedOrder.currency) }}</div>
                 </CardContent>
               </Card>
@@ -1624,9 +1638,22 @@ onUnmounted(() => { detailSession++ })
               </div>
               <div>
                 <div class="text-muted-foreground">{{ t('admin.orders.invoice.reissueFee') }}</div>
-                <div class="mt-1 font-mono">{{ formatMoney(selectedOrder.invoice_reissue_fee_amount, selectedOrder.currency) }} ({{ selectedOrder.invoice_reissue_fee_rate_percent || 0 }}%)</div>
+                <div class="mt-1 font-mono">
+                  {{ formatMoney(selectedOrder.invoice_reissue_fee_amount, selectedOrder.currency) }}
+                  <span v-if="!invoiceBreakdown">({{ selectedOrder.invoice_reissue_fee_rate_percent || 0 }}%)</span>
+                </div>
               </div>
             </div>
+            <dl v-if="invoiceBreakdown" class="grid gap-2 rounded-lg border border-blue-200/80 bg-background p-3 text-xs sm:grid-cols-2">
+              <div>
+                <dt class="text-muted-foreground">{{ t('admin.orders.invoice.premium') }} ({{ invoiceBreakdown.premiumRate }}%)</dt>
+                <dd class="mt-1 font-mono">{{ formatMoney(invoiceBreakdown.premium, selectedOrder.currency) }}</dd>
+              </div>
+              <div>
+                <dt class="text-muted-foreground">{{ t('admin.orders.invoice.tax') }} ({{ invoiceBreakdown.taxRate }}%)</dt>
+                <dd class="mt-1 font-mono">{{ formatMoney(invoiceBreakdown.tax, selectedOrder.currency) }}</dd>
+              </div>
+            </dl>
             <form
               v-if="invoiceInfoEditing"
               class="rounded-lg border border-blue-200/80 bg-background/90 p-3 space-y-3"

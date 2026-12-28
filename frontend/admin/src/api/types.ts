@@ -235,6 +235,9 @@ export interface AdminOrder {
   reseller_id?: number
   invoice_info?: {
     invoice_type?: 'normal' | 'special' | string
+    premium_rate_percent?: string | number
+    premium_amount?: string | number
+    tax_amount?: string | number
     title?: string
     tax_no?: string
     email?: string

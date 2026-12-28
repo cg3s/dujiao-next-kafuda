@@ -9,6 +9,7 @@ import { notifyError, notifySuccess } from '@/utils/notify'
 import InvoiceReissueSettings from './InvoiceReissueSettings.vue'
 import {
   parsePaymentChannelIDs,
+  readInvoiceReissueConfig,
   resolveSelectedReissueChannels,
   type InvoiceReissueSiteConfig,
 } from './invoiceReissue'
@@ -87,16 +88,7 @@ const loadContext = async (order: AdminOrder) => {
       const data = settingsRes.value.data?.data as Record<string, unknown> | undefined
       const rawCurrency = String(data?.currency || order.currency || 'CNY').trim().toUpperCase()
       siteCurrency.value = /^[A-Z]{3}$/.test(rawCurrency) ? rawCurrency : 'CNY'
-      const invoice = data?.invoice_config as Record<string, unknown> | undefined
-      if (invoice) {
-        const normal = Number(invoice.surcharge_rate_percent ?? 10)
-        invoiceConfig.value = {
-          enabled: invoice.enabled === true,
-          normal,
-          special: Number(invoice.special_surcharge_rate_percent ?? normal),
-          minimum: Number(invoice.min_amount ?? 0),
-        }
-      }
+      invoiceConfig.value = readInvoiceReissueConfig(data?.invoice_config)
     }
 
     const productIDs = collectOrderProductIDs(order)

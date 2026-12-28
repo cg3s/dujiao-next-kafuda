@@ -110,7 +110,7 @@ const selectedReissueChannels = computed(() =>
             <span v-if="!selectedReissueChannels.length" class="text-muted-foreground">{{ t('admin.products.form.invoiceReissueUnavailable') }}</span>
           </div>
           <p v-if="invoiceConfig" class="text-muted-foreground">
-            {{ t('admin.products.form.invoiceReissueRates', { normal: invoiceConfig.normal, special: invoiceConfig.special }) }}
+            {{ t('admin.products.form.invoiceReissueRates', { premium: invoiceConfig.premium, normal: invoiceConfig.normal, special: invoiceConfig.special }) }}
             <span v-if="invoiceConfig.minimum > 0"> · {{ t('admin.settings.invoice.minAmount') }} {{ invoiceConfig.minimum }} {{ siteCurrency }}</span>
           </p>
         </template>

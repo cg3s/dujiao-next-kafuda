@@ -79,7 +79,7 @@
                 class="inline-flex items-center gap-1.5 rounded-full border border-primary/25 bg-primary/8 px-3 py-1.5 font-medium text-foreground hover:border-primary/50"
               >
                 <FileText class="h-3.5 w-3.5 text-primary" />
-                <span>{{ t('aurora.hero.invoiceBanner', { rate: invoiceFeeRate }) }}</span>
+                <span>{{ t('aurora.hero.invoiceBanner') }}</span>
                 <span class="font-semibold text-primary">{{ t('aurora.hero.learnMore') }} →</span>
               </RouterLink>
               <RouterLink
@@ -249,7 +249,6 @@ const quickBuyOpen = ref(false)
 
 const auroraCfg = computed(() => readAuroraConfig(appStore.config))
 const invoiceEnabled = computed(() => Boolean(appStore.config?.invoice_config?.enabled))
-const invoiceFeeRate = computed(() => Number(appStore.config?.invoice_config?.surcharge_rate_percent ?? 10))
 
 const heroBadge = computed(() =>
   resolveAuroraLocalized(auroraCfg.value.hero?.badge, appStore.locale, appStore.config?.brand?.site_name || t('aurora.hero.defaultBadge')),

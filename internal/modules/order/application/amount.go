@@ -54,12 +54,23 @@ func CalculateInvoiceFee(netGoodsAmount, ratePercent decimal.Decimal) decimal.De
 }
 
 type InvoiceTerms struct {
-	Allowed     bool // 整单商品是否均支持开票，独立于站点开关和起开金额
-	Requested   bool
-	RatePercent decimal.Decimal
-	FeeAmount   decimal.Decimal
-	InfoJSON    jsonmap.JSON
-	Status      string
+	Allowed            bool // 整单商品是否均支持开票，独立于站点开关和起开金额
+	Requested          bool
+	RatePercent        decimal.Decimal // 票种税率
+	PremiumRatePercent decimal.Decimal
+	PremiumAmount      decimal.Decimal
+	TaxAmount          decimal.Decimal
+	FeeAmount          decimal.Decimal // 溢价与税费合计，支付和返利扣除均使用此金额
+	InfoJSON           jsonmap.JSON
+	Status             string
+}
+
+// Round the price premium once on the discounted order, then gross up that price for tax.
+func invoiceCharges(net, premiumRate, taxRate decimal.Decimal) (premium, tax decimal.Decimal) {
+	net = normalizeOrderAmount(net)
+	premium = net.Mul(premiumRate).Shift(-2).Round(2)
+	tax = CalculateInvoiceFee(net.Add(premium), taxRate)
+	return premium, tax
 }
 
 func trimInvoiceRuneLimit(raw interface{}, maxRunes int) string {
@@ -154,7 +165,8 @@ func (s *OrderService) ResolveInvoiceTerms(rawInfo jsonmap.JSON, netGoodsAmount 
 	if rate.GreaterThan(maxInvoiceSurchargeRatePercent) {
 		rate = maxInvoiceSurchargeRatePercent
 	}
-	fee := CalculateInvoiceFee(netGoodsAmount, rate)
+	premiumRate := decimal.NewFromFloat(cfg.PremiumRatePercent).Round(2)
+	premium, tax := invoiceCharges(netGoodsAmount, premiumRate, rate)
 
 	info := jsonmap.JSON{
 		"invoice_type": invoiceType,
@@ -163,12 +175,21 @@ func (s *OrderService) ResolveInvoiceTerms(rawInfo jsonmap.JSON, netGoodsAmount 
 		"email":        email,
 		"remark":       remark,
 	}
+	// Keep zero-premium requests identical to pending requests from before the upgrade.
+	if premiumRate.IsPositive() {
+		info["premium_rate_percent"] = premiumRate.StringFixed(2)
+		info["premium_amount"] = premium.StringFixed(2)
+		info["tax_amount"] = tax.StringFixed(2)
+	}
 	return InvoiceTerms{
-		Allowed:     true,
-		Requested:   true,
-		RatePercent: rate,
-		FeeAmount:   fee,
-		InfoJSON:    info,
-		Status:      constants.OrderInvoiceStatusPending,
+		Allowed:            true,
+		Requested:          true,
+		RatePercent:        rate,
+		PremiumRatePercent: premiumRate,
+		PremiumAmount:      premium,
+		TaxAmount:          tax,
+		FeeAmount:          premium.Add(tax),
+		InfoJSON:           info,
+		Status:             constants.OrderInvoiceStatusPending,
 	}, nil
 }

@@ -226,6 +226,21 @@ test('checkout invoice details and order invoice downloads', { timeout: 90_000 }
     order_no: 'ORDER-1', status: 'completed', invoice_requested: true, invoice_status: 'issued',
     invoice_info: { has_file: true, file_name: '电子发票.pdf' },
   }
+  await t.test('reissue quotes and receipts display the stored premium and tax without billing for goods twice', async () => {
+    const { default: Cost } = await vite.ssrLoadModule('/src/components/checkout/InvoiceCost.vue')
+    const { default: Panel } = await vite.ssrLoadModule('/src/components/OrderInvoicePanel.vue')
+    const split = { premium_rate_percent: '10.00', premium_amount: '10.00', tax_amount: '7.03' }
+    const quote = { ...split, fee_rate_percent: '6.00', fee_amount: '17.03', net_amount: '100.00', currency: 'CNY' }
+    const order = { ...issued, currency: 'CNY', invoice_info: split, invoice_fee_amount: '17.03', invoice_fee_rate_percent: '6' }
+    const reissued = { ...order, invoice_fee_amount: '0', invoice_fee_rate_percent: '0', invoice_reissue_no: 'IR-1',
+      invoice_reissue_fee_amount: '17.03', invoice_reissue_fee_rate_percent: '6' }
+    for (const app of [createSSRApp(Cost, { quote }), createSSRApp(Panel, { order }), createSSRApp(Panel, { order: reissued })]) {
+      const text = (await renderToString(app.use(createPinia()).use(i18n).use(createHead()))).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')
+      assert.match(text, /企业定价溢价 \(10%\) 10\.00 CNY/)
+      assert.match(text, /开票税费 \(6%\) 7\.03 CNY/)
+      assert.equal(text.match(/17\.03 CNY/g)?.length, 1)
+    }
+  })
   await t.test('the order header offers one download only for issued invoices with a file', async () => {
     const render = (order: object, adminAssist = false, invoiceDownloading = false) =>
       renderToString(createSSRApp(Overview, { order, adminAssist, downloading: false, invoiceDownloading })
@@ -451,6 +466,7 @@ test('checkout invoice details and order invoice downloads', { timeout: 90_000 }
       const fee = body.invoice_requested ? '5.00' : '0.00'
       return Response.json({ status_code: 0, data: {
         invoice_allowed: body.items[0].product_id === 1, invoice_requested: !!body.invoice_requested,
+        invoice_premium_rate_percent: '2.00', invoice_premium_amount: '2.00', invoice_tax_amount: '3.00', invoice_fee_rate_percent: '2.85',
         invoice_fee_amount: fee, total_amount: body.invoice_requested ? '105.00' : '100.00',
       } })
     })
@@ -472,11 +488,14 @@ test('checkout invoice details and order invoice downloads', { timeout: 90_000 }
     await waitForPreview(2)
     assert.equal(previews[1]?.invoice_requested, true)
     assert.equal(checkout.previewInvoiceFee.value, '5.00')
+    assert.equal(checkout.invoicePremiumRatePercent.value, 2)
+    assert.deepEqual(checkout.previewInvoiceCharges.value.map(row => row.amount), ['2.00', '3.00'])
     assert.equal(checkout.previewTotal.value, '105.00')
     useAppStore(pinia).config.invoice_config.enabled = false
     assert.equal(checkout.invoiceEnabled.value, false)
     assert.equal(checkout.invoiceRequested.value, false)
     assert.equal(checkout.previewInvoiceFee.value, '0')
+    assert.deepEqual(checkout.previewInvoiceCharges.value, [])
     assert.equal(checkout.previewTotal.value, '100.00')
     useAppStore(pinia).config.invoice_config.enabled = true
     buyNow.setItem({ ...item, productId: 2, invoiceEnabled: true })
@@ -602,6 +621,7 @@ test('checkout invoice details and order invoice downloads', { timeout: 90_000 }
         ...appStore.config,
         invoice_config: {
           enabled: true,
+          premium_rate_percent: 10,
           surcharge_rate_percent: 6,
           special_surcharge_rate_percent: 13,
           min_amount: 0,
@@ -616,6 +636,7 @@ test('checkout invoice details and order invoice downloads', { timeout: 90_000 }
 
       assert.equal(checkout.invoiceType.value, 'normal')
       assert.equal(checkout.invoiceNormalRatePercent.value, 6)
+      assert.equal(checkout.invoicePremiumRatePercent.value, 10)
       assert.equal(checkout.invoiceSpecialRatePercent.value, 13)
       assert.equal(checkout.invoiceRatePercent.value, 6)
       assert.equal(checkout.canSubmit.value, false)

@@ -20,6 +20,7 @@ import ListPagination from '@/components/ListPagination.vue'
 import type { ListFetchOptions } from '@/composables/useListRefresh'
 import { confirmAction } from '@/utils/confirm'
 import ProductEditModal from './components/ProductEditModal.vue'
+import { readInvoiceReissueConfig, type InvoiceReissueSiteConfig } from './components/invoiceReissue'
 import { buildAdminCategoryPath, createAdminCategoryMap, createAdminCategoryChildCountMap, flattenAdminCategories, isAdminProductCategorySelectable } from '@/utils/category'
 import { formatWholesaleTierScopeLabel, wholesaleTierScopeValue } from '@/utils/wholesalePricing'
 
@@ -122,7 +123,7 @@ const handleBatchDelete = async () => {
 }
 
 const siteCurrency = ref('CNY')
-const invoiceConfig = ref<{ enabled: boolean; normal: number; special: number; minimum: number }>()
+const invoiceConfig = ref<InvoiceReissueSiteConfig>()
 
 const formatPrice = (amount: number | string, currency: string) => {
   return formatMoney(amount, currency)
@@ -316,16 +317,7 @@ const fetchSiteCurrency = async () => {
     const data = response.data?.data as Record<string, unknown> | undefined
     const raw = String(data?.currency || 'CNY').trim().toUpperCase()
     siteCurrency.value = /^[A-Z]{3}$/.test(raw) ? raw : 'CNY'
-    const invoice = data?.invoice_config as Record<string, unknown> | undefined
-    if (invoice) {
-      const normal = Number(invoice.surcharge_rate_percent ?? 10)
-      invoiceConfig.value = {
-        enabled: invoice.enabled === true,
-        normal,
-        special: Number(invoice.special_surcharge_rate_percent ?? normal),
-        minimum: Number(invoice.min_amount ?? 0),
-      }
-    }
+    invoiceConfig.value = readInvoiceReissueConfig(data?.invoice_config)
   } catch {
     siteCurrency.value = 'CNY'
   }

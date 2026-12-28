@@ -121,7 +121,7 @@
             <p v-if="guestEmail && !guestEmailValid" class="mt-2 text-[13px] text-destructive">{{ t('error.email_invalid') }}</p>
           </template>
         </section>
-        <InvoiceForm v-if="invoiceEnabled" :form="invoiceForm" :rate="invoiceRatePercent" class="rounded-xl border bg-card p-5" />
+        <InvoiceForm v-if="invoiceEnabled" :form="invoiceForm" :rate="invoiceRatePercent" :premium-rate="invoicePremiumRatePercent" class="rounded-xl border bg-card p-5" />
         <p v-else-if="showInvoiceSplitHint" class="rounded-xl border bg-card p-5">{{ t('invoice.splitOrderHint') }}</p>
         <ChatGPTBillingEntry v-if="showChatGPTBilling" mode="checkout" class="rounded-xl border bg-card p-5" />
       </div>
@@ -141,9 +141,9 @@
           </template>
           <div v-if="Number(previewMemberDiscount) > 0" class="flex items-center justify-between text-[13.5px]"><span class="text-muted-foreground">{{ t('checkout.previewMemberDiscount') }}</span><span class="font-semibold text-[color:var(--gold-strong)]">-{{ formatPrice(previewMemberDiscount, previewCurrency) }}</span></div>
           <div v-if="Number(previewEnterpriseDiscount) > 0" class="flex items-center justify-between text-[13.5px]"><span class="text-muted-foreground">{{ t('checkout.previewEnterpriseDiscount') }}</span><span class="font-semibold text-[color:var(--teal-strong)]">-{{ formatPrice(previewEnterpriseDiscount, previewCurrency) }}</span></div>
-          <div v-if="invoiceEnabled && invoiceRequested && hasPositiveAmount(previewInvoiceFee)" class="flex items-center justify-between">
-            <span>{{ t('invoice.surchargeLabel', { rate: invoiceRatePercent }) }}</span>
-            <span class="tabular-nums text-foreground">+{{ formatPrice(previewInvoiceFee, previewCurrency) }}</span>
+          <div v-for="charge in previewInvoiceCharges" :key="charge.label" class="flex items-center justify-between">
+            <span>{{ t(charge.label, { rate: charge.rate }) }}</span>
+            <span class="tabular-nums text-foreground">+{{ formatPrice(charge.amount, previewCurrency) }}</span>
           </div>
           <div class="mt-1 flex items-center justify-between border-t pt-3 font-bold text-foreground"><span>{{ t('checkout.previewTotal') }}</span><span class="text-[22px] text-primary tabular-nums">{{ formatPrice(previewTotal, previewCurrency) }}</span></div>
         </div>
@@ -243,7 +243,7 @@ const { t } = useI18n()
 
 const {
   userAuthStore, getLocalizedText, formatPrice, getImageUrl,
-  invoiceForm, invoiceEnabled, showInvoiceSplitHint, showChatGPTBilling, invoiceRequested, invoiceRatePercent, previewInvoiceFee,
+  invoiceForm, invoiceEnabled, showInvoiceSplitHint, showChatGPTBilling, invoiceRatePercent, invoicePremiumRatePercent, previewInvoiceCharges,
   isBuyNowMode, checkoutLoginTo, cartItems, totalItems, cartItemKey, checkoutItemImage, itemSkuDisplay,
   itemStockExceeded, itemStockHint,
   checkoutItemCurrency, checkoutItemPriceParts, checkoutItemOriginalPriceParts, checkoutItemHasPriceDiscount,

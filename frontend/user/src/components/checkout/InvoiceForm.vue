@@ -1,18 +1,24 @@
 <template>
   <section class="space-y-3.5">
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <label class="inline-flex cursor-pointer items-center gap-2.5 text-sm font-semibold text-foreground">
+      <label class="inline-flex cursor-pointer flex-wrap items-center gap-2 text-sm font-semibold text-foreground">
         <Checkbox :model-value="invoiceRequested" @update:model-value="invoiceRequested = Boolean($event)" />
         <span>{{ t(reissue ? 'invoice.reissue.toggle' : 'invoice.checkoutToggle') }}</span>
-        <span class="rounded-full bg-secondary px-2 py-0.5 font-mono text-[11px] font-semibold text-foreground">
-          +{{ rate }}%
+        <span v-if="premiumRate > 0" class="rounded-full bg-secondary px-2 py-0.5 text-[11px] tabular-nums">
+          {{ t('invoice.premiumLabel', { rate: premiumRate }) }}
+        </span>
+        <span class="rounded-full bg-secondary px-2 py-0.5 text-[11px] tabular-nums">
+          {{ t('invoice.taxRate', { rate }) }}
         </span>
       </label>
       <RouterLink to="/invoice" class="text-xs font-medium text-muted-foreground hover:text-foreground">
         {{ t('invoice.viewPolicyAndCalc') }} →
       </RouterLink>
     </div>
-    <p class="text-xs text-muted-foreground">{{ t(reissue ? 'invoice.reissue.hint' : 'invoice.checkoutHint', { rate }) }}</p>
+    <p class="text-xs leading-relaxed text-muted-foreground">
+      {{ t(reissue ? 'invoice.reissue.hint' : 'invoice.checkoutHint') }}
+      <span v-if="premiumRate > 0">{{ t('invoice.premiumHint', { rate: premiumRate }) }}</span>
+    </p>
     <div v-if="invoiceRequested" class="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2">
       <div class="sm:col-span-2">
         <label class="mb-1.5 block text-xs font-medium text-muted-foreground">{{ t('invoice.fields.type') }} *</label>
@@ -25,7 +31,7 @@
             @click="invoiceType = 'normal'"
           >
             <span class="min-w-0 break-words">{{ t('invoice.types.normal') }}</span>
-            <span class="shrink-0 font-mono text-[11px]">+{{ invoiceNormalRatePercent }}%</span>
+            <span class="shrink-0 font-mono text-[11px]">{{ invoiceNormalRatePercent }}%</span>
           </button>
           <button
             type="button"
@@ -35,7 +41,7 @@
             @click="invoiceType = 'special'"
           >
             <span class="min-w-0 break-words">{{ t('invoice.types.special') }}</span>
-            <span class="shrink-0 font-mono text-[11px]">+{{ invoiceSpecialRatePercent }}%</span>
+            <span class="shrink-0 font-mono text-[11px]">{{ invoiceSpecialRatePercent }}%</span>
           </button>
         </div>
       </div>
@@ -126,7 +132,7 @@ import { Input } from '@/components/ui/input'
 import type { InvoiceFormState } from '@/composables/useInvoiceForm'
 
 const { t } = useI18n()
-const props = defineProps<{ form: InvoiceFormState; rate: number; reissue?: boolean }>()
+const props = defineProps<{ form: InvoiceFormState; rate: number; premiumRate: number; reissue?: boolean }>()
 const {
   member, invoiceRequested, invoiceType, invoiceNormalRatePercent, invoiceSpecialRatePercent, invoiceTitle, invoiceTaxNo,
   invoiceTitleSuggestions, invoiceTitleSearching, invoiceTitleDropdownOpen, invoiceTitleActiveIndex,

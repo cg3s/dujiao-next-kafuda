@@ -54,17 +54,20 @@ type ReissueSubmission struct {
 }
 
 type ReissueView struct {
-	Available      bool                        `json:"available"`
-	Status         string                      `json:"status"`
-	OrderNo        string                      `json:"order_no"`
-	RequestNo      string                      `json:"request_no,omitempty"`
-	Currency       string                      `json:"currency"`
-	InvoiceType    string                      `json:"invoice_type"`
-	NetAmount      money.Amount                `json:"net_amount"`
-	FeeRatePercent money.Amount                `json:"fee_rate_percent"`
-	FeeAmount      money.Amount                `json:"fee_amount"`
-	Channels       []pay.InvoiceReissueChannel `json:"channels"`
-	Payment        *pay.InvoiceReissuePayment  `json:"payment,omitempty"`
+	Available          bool                        `json:"available"`
+	Status             string                      `json:"status"`
+	OrderNo            string                      `json:"order_no"`
+	RequestNo          string                      `json:"request_no,omitempty"`
+	Currency           string                      `json:"currency"`
+	InvoiceType        string                      `json:"invoice_type"`
+	NetAmount          money.Amount                `json:"net_amount"`
+	FeeRatePercent     money.Amount                `json:"fee_rate_percent"`
+	PremiumRatePercent money.Amount                `json:"premium_rate_percent"`
+	PremiumAmount      money.Amount                `json:"premium_amount"`
+	TaxAmount          money.Amount                `json:"tax_amount"`
+	FeeAmount          money.Amount                `json:"fee_amount"`
+	Channels           []pay.InvoiceReissueChannel `json:"channels"`
+	Payment            *pay.InvoiceReissuePayment  `json:"payment,omitempty"`
 }
 
 func (s *Service) authorize(b InvoiceBuyer) (*domain.Order, error) {
@@ -189,6 +192,9 @@ func (s *Service) quote(o *domain.Order, b InvoiceBuyer, info jsonmap.JSON, stri
 	}
 	v.InvoiceType, _ = terms.InfoJSON["invoice_type"].(string)
 	v.FeeRatePercent = money.FromDecimal(terms.RatePercent)
+	v.PremiumRatePercent = money.FromDecimal(terms.PremiumRatePercent)
+	v.PremiumAmount = money.FromDecimal(terms.PremiumAmount)
+	v.TaxAmount = money.FromDecimal(terms.TaxAmount)
 	v.FeeAmount = money.FromDecimal(terms.FeeAmount)
 	in.Amount, in.AllowedChannelIDs = v.FeeAmount, allowed
 	if terms.FeeAmount.IsPositive() && (allowed == nil || len(allowed) > 0) {
@@ -204,6 +210,7 @@ func (s *Service) quote(o *domain.Order, b InvoiceBuyer, info jsonmap.JSON, stri
 
 func reissueView(o *domain.Order, r *domain.InvoiceReissue) ReissueView {
 	return ReissueView{Available: true, OrderNo: o.OrderNo, RequestNo: r.RequestNo, Status: r.Status, Currency: r.Currency,
+		PremiumRatePercent: r.PremiumRatePercent, PremiumAmount: r.PremiumAmount, TaxAmount: money.FromDecimal(r.FeeAmount.Sub(r.PremiumAmount.Decimal)),
 		InvoiceType: r.InvoiceType, NetAmount: r.NetAmount, FeeRatePercent: r.RatePercent, FeeAmount: r.FeeAmount, Channels: []pay.InvoiceReissueChannel{}}
 }
 
@@ -330,6 +337,7 @@ func (s *Service) Submit(ctx context.Context, b InvoiceBuyer, input ReissueSubmi
 	r := &domain.InvoiceReissue{
 		RequestNo: serial.Generate("IR"), OrderID: o.ID, UserID: o.UserID, Status: domain.ReissuePending, ChannelID: input.ChannelID,
 		InvoiceType: v.InvoiceType, Info: info, Currency: v.Currency, NetAmount: v.NetAmount, RatePercent: v.FeeRatePercent, FeeAmount: v.FeeAmount,
+		PremiumRatePercent: v.PremiumRatePercent, PremiumAmount: v.PremiumAmount,
 		ExpiresAt: now.Add(time.Duration(s.orders.PaymentExpireMinutes()) * time.Minute).Truncate(time.Second), CreatedAt: now,
 	}
 	var existing string

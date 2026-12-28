@@ -45,6 +45,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
 	"github.com/shopspring/decimal"
+	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 )
 
@@ -461,6 +462,63 @@ func TestOrderInvoiceSurchargeStatusAndRefundProtection(t *testing.T) {
 	if refundedOrder.Status != constants.OrderStatusRefunded {
 		t.Fatalf("expected refunded status, got %q", refundedOrder.Status)
 	}
+
+	t.Run("invoice premium applies once to discounted goods before tax", func(t *testing.T) {
+		require.NoError(t, db.Model(&prod).Update("invoice_enabled", true).Error)
+		require.NoError(t, db.Create(&promotiondomain.Promotion{
+			Name: "invoice discount", ScopeType: constants.ScopeTypeProduct, ScopeRefID: prod.ID,
+			Type: constants.PromotionTypeFixed, Value: money.FromDecimal(decimal.NewFromInt(58)), IsActive: true,
+		}).Error)
+		setRates := func(premium, minimum int) {
+			t.Helper()
+			_, err := settingSvc.Update(constants.SettingKeySiteConfig, map[string]any{
+				"invoice_config": map[string]any{
+					"enabled": true, "premium_rate_percent": premium, "surcharge_rate_percent": 6, "min_amount": minimum,
+				},
+			})
+			require.NoError(t, err)
+		}
+		setRates(10, 101)
+		input := orderapp.CreateOrderInput{
+			UserID: user.ID, Items: []orderapp.CreateOrderItem{{ProductID: prod.ID, SKUID: sku.ID, Quantity: 1}},
+			InvoiceInfo: jsonmap.JSON{
+				"title": "Example Co", "tax_no": "EXAMPLE123456789", "email": "billing@example.test",
+				"premium_rate_percent": "0.00", "premium_amount": "0.00", "tax_amount": "0.01",
+			},
+		}
+		plain, err := svc.PreviewOrder(input)
+		require.NoError(t, err)
+		require.Equal(t, "100.00", plain.TotalAmount.StringFixed(2))
+		require.True(t, plain.InvoicePremiumAmount.IsZero() && plain.InvoiceTaxAmount.IsZero() && plain.InvoiceFeeAmount.IsZero())
+		input.InvoiceRequested = true
+		_, err = svc.PreviewOrder(input)
+		require.ErrorIs(t, err, orderapp.ErrInvoiceMinAmountNotMet)
+
+		setRates(10, 100)
+		quote, err := svc.PreviewOrder(input)
+		require.NoError(t, err)
+		require.Equal(t, "10.00", quote.InvoicePremiumRatePercent.StringFixed(2))
+		require.Equal(t, "10.00", quote.InvoicePremiumAmount.StringFixed(2))
+		require.Equal(t, "6.00", quote.InvoiceFeeRatePercent.StringFixed(2))
+		require.Equal(t, "7.03", quote.InvoiceTaxAmount.StringFixed(2))
+		require.Equal(t, "17.03", quote.InvoiceFeeAmount.StringFixed(2))
+		require.Equal(t, "117.03", quote.TotalAmount.StringFixed(2))
+
+		invoiced, err := svc.CreateOrder(input)
+		require.NoError(t, err)
+		require.Equal(t, "117.03", invoiced.TotalAmount.StringFixed(2))
+		require.Equal(t, "17.03", invoiced.InvoiceFeeAmount.StringFixed(2))
+		require.Len(t, invoiced.Children, 1)
+		require.Equal(t, "100.00", invoiced.Children[0].TotalAmount.StringFixed(2))
+		setRates(0, 0)
+		saved, err := svc.GetOrderForAdmin(invoiced.ID)
+		require.NoError(t, err)
+		detail := orderpresenter.NewOrderDetail(saved)
+		require.Equal(t, "10.00", detail.InvoiceInfo["premium_rate_percent"])
+		require.Equal(t, "10.00", detail.InvoiceInfo["premium_amount"])
+		require.Equal(t, "7.03", detail.InvoiceInfo["tax_amount"])
+		require.NotEqual(t, input.InvoiceInfo["tax_no"], detail.InvoiceInfo["tax_no"])
+	})
 }
 
 type invoiceTestOrderQuery struct {

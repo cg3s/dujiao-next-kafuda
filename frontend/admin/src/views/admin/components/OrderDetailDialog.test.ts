@@ -643,6 +643,29 @@ it('presents the reissue payment separately without showing the original zero su
   expect(host.querySelector('[data-testid="invoice-upload-btn"]')).not.toBeNull()
 })
 
+it.each([false, true])('shows the recorded premium and tax separately for an invoiced order (reissue=%s)', async reissue => {
+  const order: AdminOrder = {
+    ...orderFixture(105, 'paid'),
+    direct_recharge: undefined,
+    invoice_requested: true,
+    invoice_status: 'pending',
+    invoice_fee_rate_percent: reissue ? '0.00' : '6.00',
+    invoice_fee_amount: reissue ? '0.00' : '17.03',
+    invoice_reissue_no: reissue ? 'IR-TEST-105' : '',
+    invoice_reissue_fee_amount: reissue ? '17.03' : '0.00',
+    invoice_reissue_fee_rate_percent: reissue ? '6.00' : '0.00',
+    invoice_info: { premium_rate_percent: '10.00', premium_amount: '10.00', tax_amount: '7.03' },
+  }
+  api.getOrder.mockResolvedValueOnce(response(order))
+  const { context } = mountDialog()
+  context.order = order
+  context.open = true
+  await vi.waitFor(() => expect(host.textContent).toContain('17.03 USD'))
+  expect(host.textContent).toContain('admin.orders.invoice.premium (10.00%)10.00 USD')
+  expect(host.textContent).toContain('admin.orders.invoice.tax (6.00%)7.03 USD')
+  expect(host.textContent).not.toContain('17.03 USD (6.00%)')
+})
+
 it('uploads invoice file, updates order state, shows email failure warning, and supports resend', async () => {
   const baseOrder: AdminOrder = {
     ...orderFixture(105, 'paid', 'waiting_session', false),
