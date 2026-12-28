@@ -14,7 +14,6 @@
             </h1>
             <p class="text-sm leading-relaxed text-muted-foreground sm:text-base">
               {{ t('invoice.pageSubtitle') }}
-              <span v-if="premiumRate > 0">{{ t('invoice.premiumHint', { rate: premiumRate }) }}</span>
             </p>
           </div>
           <div class="rounded-2xl border border-primary/25 bg-card p-5 shadow-sm sm:min-w-[260px]">
@@ -22,9 +21,6 @@
             <div class="mt-1 flex items-baseline gap-1 font-mono">
               <span class="text-4xl font-extrabold text-primary">{{ surchargeRate }}%</span>
               <span class="text-xs text-muted-foreground">{{ t('invoice.rateUnit') }}</span>
-            </div>
-            <div v-if="premiumRate > 0" class="mt-2 text-sm font-semibold tabular-nums">
-              {{ t('invoice.premiumLabel', { rate: premiumRate }) }}
             </div>
             <div v-if="specialSurchargeRate !== normalSurchargeRate" class="mt-1 text-[11px] font-mono text-muted-foreground">
               {{ t('invoice.types.normal') }} {{ normalSurchargeRate }}% / {{ t('invoice.types.special') }} {{ specialSurchargeRate }}%
@@ -119,13 +115,9 @@
 
           <!-- Breakdown -->
           <div class="rounded-xl border border-border bg-secondary/35 p-5 space-y-3 lg:col-span-6">
-            <div class="flex items-center justify-between text-sm">
-              <span class="text-muted-foreground">{{ t('invoice.calculator.goodsSubtotal') }}</span>
-              <span class="font-mono font-semibold text-foreground">{{ formatPrice(calc.goods, currency) }}</span>
-            </div>
-            <div v-if="premiumRate > 0" class="flex flex-wrap items-center justify-between gap-x-2 text-sm text-primary">
-              <span>{{ t('invoice.premiumLabel', { rate: premiumRate }) }}</span>
-              <span class="font-mono font-semibold">+{{ formatPrice(calc.premium, currency) }}</span>
+            <div class="flex flex-wrap items-center justify-between gap-x-2 text-sm">
+              <span class="text-muted-foreground">{{ t('quote.businessSubtotal') }}</span>
+              <span class="font-mono font-semibold text-foreground">{{ formatPrice(calc.subtotal, currency) }}</span>
             </div>
             <div class="flex flex-wrap items-center justify-between gap-x-2 text-sm text-primary">
               <span>{{ t('invoice.taxLabel', { rate: surchargeRate }) }}</span>
@@ -150,16 +142,14 @@
           <table class="w-full min-w-[480px] border-collapse text-left text-xs">
             <thead>
               <tr class="border-b border-border text-muted-foreground">
-                <th class="py-2.5 pr-4 font-semibold">{{ t('invoice.calculator.goodsSubtotal') }}</th>
-                <th v-if="premiumRate > 0" class="py-2.5 px-4 font-semibold">{{ t('invoice.premiumLabel', { rate: premiumRate }) }}</th>
+                <th class="py-2.5 pr-4 font-semibold">{{ t('quote.businessSubtotal') }}</th>
                 <th class="py-2.5 px-4 font-semibold">{{ t('invoice.taxLabel', { rate: surchargeRate }) }}</th>
                 <th class="py-2.5 pl-4 font-semibold text-right">{{ t('invoice.calculator.orderTotal') }}</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-border font-mono">
-              <tr v-for="row in referenceRows" :key="row.goods" class="hover:bg-secondary/30">
-                <td class="py-2.5 pr-4 text-foreground">{{ formatPrice(row.goods, currency) }}</td>
-                <td v-if="premiumRate > 0" class="py-2.5 px-4 text-primary">+{{ formatPrice(row.premium, currency) }}</td>
+              <tr v-for="row in referenceRows" :key="row.subtotal" class="hover:bg-secondary/30">
+                <td class="py-2.5 pr-4 text-foreground">{{ formatPrice(row.subtotal, currency) }}</td>
                 <td class="py-2.5 px-4 text-primary">+{{ formatPrice(row.tax, currency) }}</td>
                 <td class="py-2.5 pl-4 text-right font-bold text-foreground">{{ formatPrice(row.total, currency) }}</td>
               </tr>
@@ -273,38 +263,28 @@ const channelRateOptions = computed(() => {
 
 const round2 = (v: number) => Math.round(Math.max(0, v) * 100) / 100
 
+const estimate = (amount: number) => {
+  const { goods, premium, tax, orderTotal } = calculateInvoiceFee(amount, surchargeRate.value, premiumRate.value)
+  return { subtotal: (goods + premium).toFixed(2), tax: tax.toFixed(2), total: orderTotal }
+}
+
 const calc = computed(() => {
-  const { goods, premium, tax, orderTotal: orderSub } = calculateInvoiceFee(Number(goodsAmount.value) || 0, surchargeRate.value, premiumRate.value)
-  const channelFee = round2((orderSub * channelFeeRate.value) / 100)
-  const total = round2(orderSub + channelFee)
+  const quote = estimate(Number(goodsAmount.value) || 0)
+  const channelFee = round2((quote.total * channelFeeRate.value) / 100)
   return {
-    goods: goods.toFixed(2),
-    premium: premium.toFixed(2),
-    tax: tax.toFixed(2),
+    ...quote,
     channelFee: channelFee.toFixed(2),
-    total: total.toFixed(2),
+    total: round2(quote.total + channelFee).toFixed(2),
   }
 })
 
-const referenceRows = computed(() =>
-  [100, 158, 300, 500, 1000, 2000, 5000].map((amount) => {
-    const { goods, premium, tax, orderTotal } = calculateInvoiceFee(amount, surchargeRate.value, premiumRate.value)
-    return {
-      goods: goods.toFixed(2),
-      premium: premium.toFixed(2),
-      tax: tax.toFixed(2),
-      total: orderTotal.toFixed(2),
-    }
-  }),
-)
+const referenceRows = computed(() => [100, 158, 300, 500, 1000, 2000, 5000].map(estimate))
 
 const rules = computed(() => [
   { key: 'type', title: t('invoice.rules.typeTitle'), desc: t('invoice.rules.typeDesc') },
   {
     key: 'rate', title: t('invoice.rules.rateTitle'),
-    desc: t(premiumRate.value > 0 ? 'invoice.rules.premiumRateDesc' : 'invoice.rules.rateDesc', {
-      premium: premiumRate.value, rate: surchargeRate.value,
-    }),
+    desc: t('invoice.rules.rateDesc', { rate: surchargeRate.value }),
   },
   { key: 'delivery', title: t('invoice.rules.deliveryTitle'), desc: t('invoice.rules.deliveryDesc') },
   { key: 'info', title: t('invoice.rules.infoTitle'), desc: t('invoice.rules.infoDesc') },

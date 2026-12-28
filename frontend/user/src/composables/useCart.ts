@@ -2,6 +2,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '../stores/app'
 import { cartCheckoutItems, cartIdentity as cartItemKey, isDirectCartItem, useCartStore, type CartItem } from '../stores/cart'
+import { createBusinessLinePricer, clampInvoicePremiumRate } from '../utils/invoiceFee'
 import { amountToCents, centsToAmount, parseInteger } from '../utils/money'
 import {
   refreshCartStockSnapshots,
@@ -32,14 +33,16 @@ export function useCart() {
   const totalItems = computed(() => cartStore.totalItems)
   const regularItems = computed(() => cartCheckoutItems(cartItems.value))
   const splitCheckout = computed(() => !viewing && cartItems.value.length > 1 && regularItems.value.length < cartItems.value.length)
-  const isBusinessQuoteItem = (item: CartItem) => appStore.config?.invoice_config?.enabled === true
+  const wantsBusinessQuote = (item: CartItem) => appStore.config?.invoice_config?.enabled === true
     && item.invoiceEnabled !== false && item.businessQuote === true
+  const regularBusinessQuote = computed(() => regularItems.value.length > 0 && regularItems.value.every(wantsBusinessQuote))
+  const isBusinessQuoteItem = (item: CartItem) => isDirectCartItem(item) ? wantsBusinessQuote(item) : regularBusinessQuote.value
   const cartSubtitle = computed(() => {
     if (viewing) return t(cartStore.syncedCartFailed ? 'memberView.cartFailed' : 'memberView.cartHint')
     const separate = splitCheckout.value ? t('cart.separateHint') : ''
-    if (!cartItems.value.some(isBusinessQuoteItem)) return separate || t('cart.subtitle')
+    if (!cartItems.value.some(wantsBusinessQuote)) return separate || t('cart.subtitle')
     let hint = 'cart.businessQuoteHint'
-    if (regularItems.value.some(isBusinessQuoteItem) && !regularItems.value.every(isBusinessQuoteItem)) {
+    if (regularItems.value.some(wantsBusinessQuote) && !regularBusinessQuote.value) {
       hint = regularItems.value.some(item => item.invoiceEnabled === false) ? 'invoice.splitOrderHint' : 'cart.mixedQuoteHint'
     }
     return [separate, t(hint)].filter(Boolean).join(' ')
@@ -49,6 +52,8 @@ export function useCart() {
   const summaryItems = computed(() => mixedCart.value ? regularItems.value : cartItems.value)
   const summaryCount = computed(() => summaryItems.value.reduce((sum, item) => sum + item.quantity, 0))
   const summaryTitle = computed(() => t(mixedCart.value ? 'cart.regularSummary' : 'cart.summaryTitle'))
+  const totalLabel = computed(() => t(summaryItems.value.length && summaryItems.value.every(isBusinessQuoteItem)
+    ? 'quote.businessSubtotal' : 'cart.totalLabel'))
   const directCheckoutTo = (item: CartItem) => ({ path: '/checkout', query: { direct: cartItemKey(item) } })
   const checkoutTo = computed(() => {
     if (viewing) return null
@@ -58,15 +63,27 @@ export function useCart() {
   })
   const quantityWarnings = ref<Record<string, string>>({})
 
-  const totalAmount = computed(() => {
-    const totalCents = summaryItems.value.reduce((sum, item) => {
+  // Only the display uses quoted amounts. Keep the original SKU prices for checkout.
+  const lineCents = computed(() => {
+    const amounts = new Map<string, number>()
+    const rate = clampInvoicePremiumRate(appStore.config?.invoice_config?.premium_rate_percent)
+    const priceRegularLine = createBusinessLinePricer(rate)
+    for (const item of cartItems.value) {
       const amountCents = amountToCents(item.priceAmount)
       const qty = parseInteger(item.quantity)
-      if (amountCents === null || qty === null) return sum
-      return sum + amountCents * qty
-    }, 0)
-    return centsToAmount(totalCents)
+      if (amountCents === null || qty === null) continue
+      let subtotal = amountCents * qty
+      if (isBusinessQuoteItem(item)) {
+        const priceLine = isDirectCartItem(item) ? createBusinessLinePricer(rate) : priceRegularLine
+        subtotal = priceLine(subtotal)
+      }
+      amounts.set(cartItemKey(item), subtotal)
+    }
+    return amounts
   })
+  const totalAmount = computed(() => centsToAmount(summaryItems.value.reduce(
+    (sum, item) => sum + (lineCents.value.get(cartItemKey(item)) ?? 0), 0,
+  )))
 
   const removeWithUndo = (item: CartItem) => {
     if (isMemberView()) return void toast.info(t('memberView.readOnlyAction'))
@@ -84,12 +101,8 @@ export function useCart() {
   }
 
   const itemSubtotal = (item: CartItem) => {
-    const amountCents = amountToCents(item.priceAmount)
-    const qty = parseInteger(item.quantity)
-    if (amountCents === null || qty === null) {
-      return formatPrice('-', totalCurrency.value)
-    }
-    return formatPrice(centsToAmount(amountCents * qty), totalCurrency.value)
+    const subtotal = lineCents.value.get(cartItemKey(item))
+    return formatPrice(subtotal === undefined ? '-' : centsToAmount(subtotal), totalCurrency.value)
   }
 
   const updateQty = (item: CartItem, qty: number) => {
@@ -218,6 +231,7 @@ export function useCart() {
     cartSubtitle,
     totalItems,
     totalAmount,
+    totalLabel,
     summaryTitle,
     summaryCount,
     splitCheckout,

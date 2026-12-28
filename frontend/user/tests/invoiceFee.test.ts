@@ -47,16 +47,23 @@ test('invoice estimates round the business premium to cents before applying the 
   for (const input of [-1, NaN, Infinity, undefined]) assert.equal(clampInvoicePremiumRate(input), 0)
 })
 
-test('invoice charges display the stored split or the single historical fee, never both', () => {
+test('invoice rows show the business subtotal and tax for regular and reissued invoices', () => {
   const split = { premium_rate_percent: '10.00', premium_amount: '10.00', tax_amount: '7.03' }
-  assert.deepEqual(invoiceChargeLines('17.03', '6.00', split), [
-    { label: 'invoice.premiumLabel', amount: '10.00', rate: 10 },
+  const rows = [
+    { label: 'quote.businessSubtotal', amount: '110.00' },
     { label: 'invoice.taxLabel', amount: '7.03', rate: 6 },
-  ])
+  ]
+  assert.deepEqual(invoiceChargeLines('17.03', '6.00', split, { total: '117.03' }), rows)
+  assert.deepEqual(invoiceChargeLines('17.03', '6.00', split, { net: '100.00' }), rows)
   const legacy = [{ label: 'invoice.surchargeLabel', amount: '6.39', rate: 6 }]
-  assert.deepEqual(invoiceChargeLines('6.39', '6.00'), legacy)
-  assert.deepEqual(invoiceChargeLines('6.39', '6.00', split), legacy)
-  assert.deepEqual(invoiceChargeLines('6.39', 6, { premium_amount: '0', tax_amount: '6.39' }), [
+  assert.deepEqual(invoiceChargeLines('6.39', '6.00', undefined, { total: '106.39' }), legacy)
+  assert.deepEqual(invoiceChargeLines('6.39', '6.00', split, { total: '106.39' }), legacy)
+  assert.deepEqual(invoiceChargeLines('6.39', 6, { premium_amount: '0', tax_amount: '6.39' }, { total: '106.39' }), [
+    { label: 'quote.businessSubtotal', amount: '100.00' },
     { label: 'invoice.taxLabel', amount: '6.39', rate: 6 },
+  ])
+  assert.deepEqual(invoiceChargeLines('10.00', 0, { premium_amount: '10.00', tax_amount: '0' }, { net: '100' }), [
+    { label: 'quote.businessSubtotal', amount: '110.00' },
+    { label: 'invoice.taxLabel', amount: '0.00', rate: 0 },
   ])
 })

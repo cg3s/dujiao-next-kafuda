@@ -95,7 +95,7 @@
           </section>
 
           <!-- Invoice -->
-          <InvoiceForm v-if="invoiceEnabled" :form="invoiceForm" :rate="invoiceRatePercent" :premium-rate="invoicePremiumRatePercent" class="au-card p-5" />
+          <InvoiceForm v-if="invoiceEnabled" :form="invoiceForm" :rate="invoiceRatePercent" class="au-card p-5" />
           <p v-else-if="showInvoiceSplitHint" class="au-card px-5 py-4 text-sm leading-relaxed text-muted-foreground">
             {{ t('invoice.splitOrderHint') }}
           </p>
@@ -171,7 +171,7 @@
               <span>{{ t('cart.itemsCount') }}</span>
               <span class="font-mono font-semibold text-foreground">{{ totalItems }}</span>
             </div>
-            <div class="flex justify-between text-muted-foreground">
+            <div v-if="!invoiceRequested" class="flex justify-between text-muted-foreground">
               <span>{{ t('checkout.previewOriginal') }}</span>
               <span class="font-mono font-semibold text-foreground">{{ formatPrice(previewOriginal, previewCurrency) }}</span>
             </div>
@@ -197,7 +197,7 @@
             </div>
             <div v-for="charge in previewInvoiceCharges" :key="charge.label" class="flex justify-between text-primary">
               <span>{{ t(charge.label, { rate: charge.rate }) }}</span>
-              <span class="font-mono">+{{ formatPrice(charge.amount, previewCurrency) }}</span>
+              <span class="font-mono">{{ formatPrice(charge.amount, previewCurrency) }}</span>
             </div>
             <div class="flex items-baseline justify-between border-t border-border pt-3">
               <span class="text-sm font-bold text-foreground">{{ t('checkout.previewTotal') }}</span>
@@ -308,7 +308,7 @@ const { t } = useI18n()
 
 const {
   userAuthStore, getLocalizedText, formatPrice, getImageUrl,
-  invoiceForm, invoiceEnabled, showInvoiceSplitHint, showChatGPTBilling, invoiceRatePercent, invoicePremiumRatePercent, previewInvoiceCharges,
+  invoiceForm, invoiceEnabled, showInvoiceSplitHint, showChatGPTBilling, invoiceRatePercent, invoiceRequested, previewInvoiceCharges,
   cartItems, totalItems, cartItemKey, checkoutItemImage, itemSkuDisplay,
   itemStockExceeded, itemStockHint,
   checkoutItemCurrency, checkoutItemPriceParts, checkoutItemOriginalPriceParts, checkoutItemHasPriceDiscount,

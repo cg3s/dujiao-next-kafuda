@@ -1,7 +1,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useInvoiceForm } from './useInvoiceForm'
-import { invoiceChargeLines } from '../utils/invoiceFee'
+import { createBusinessLinePricer, invoiceChargeLines } from '../utils/invoiceFee'
 import { showCheckoutChatGPTBilling } from '../utils/orderPresentation'
 import { paymentRefundPolicy, productRefundPolicy } from '../utils/refundGuidance'
 import { useI18n } from 'vue-i18n'
@@ -168,12 +168,11 @@ export function useCheckout() {
       : invoiceConfig.value.premiumRatePercent,
   )
   const previewInvoiceCharges = computed(() => {
-    if (!hasPositiveAmount(previewInvoiceFee.value)) return []
+    if (!invoiceRequested.value || !preview.value?.invoice_requested) return []
     return invoiceChargeLines(previewInvoiceFee.value, invoiceRatePercent.value, {
-      premium_rate_percent: preview.value?.invoice_premium_rate_percent,
-      premium_amount: preview.value?.invoice_premium_amount,
-      tax_amount: preview.value?.invoice_tax_amount,
-    })
+      premium_amount: preview.value.invoice_premium_amount,
+      tax_amount: preview.value.invoice_tax_amount,
+    }, { total: preview.value.total_amount })
   })
   const submitting = ref(false)
   const error = ref('')
@@ -1377,11 +1376,23 @@ export function useCheckout() {
     }
   }
 
-  const checkoutItemPriceParts = (item: CartItem) => pricePartsFromCents(checkoutItemPayableCents(item))
+  const businessItemPrices = computed(() => {
+    const amounts = new Map<string, number>()
+    const priceLine = createBusinessLinePricer(invoicePremiumRatePercent.value)
+    for (const item of cartItems.value) {
+      const cents = checkoutItemPayableCents(item)
+      if (cents !== null) amounts.set(cartItemKey(item), priceLine(cents))
+    }
+    return amounts
+  })
+  const checkoutItemPriceParts = (item: CartItem) => pricePartsFromCents(invoiceRequested.value
+    ? businessItemPrices.value.get(cartItemKey(item)) ?? null
+    : checkoutItemPayableCents(item))
 
   const checkoutItemOriginalPriceParts = (item: CartItem) => pricePartsFromCents(checkoutItemOriginalCents(item))
 
   const checkoutItemHasPriceDiscount = (item: CartItem) => {
+    if (invoiceRequested.value) return false
     const originalCents = checkoutItemOriginalCents(item)
     const payableCents = checkoutItemPayableCents(item)
     return originalCents !== null && payableCents !== null && originalCents > payableCents

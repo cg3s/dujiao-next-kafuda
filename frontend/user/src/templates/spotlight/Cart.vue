@@ -59,7 +59,7 @@
                   <p v-if="itemSkuDisplay(item)" class="mt-0.5 truncate text-xs text-muted-foreground">
                     {{ itemSkuDisplay(item) }}
                   </p>
-                  <span v-if="isBusinessQuoteItem(item)" class="mt-1 inline-block rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">{{ t('quote.business') }}</span>
+                  <span v-if="isBusinessQuoteItem(item)" class="mt-1 inline-block rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">{{ t('quote.businessSubtotal') }}</span>
                   <p v-if="itemStockHint(item)" class="mt-1 text-[11px] text-muted-foreground">
                     {{ itemStockHint(item) }}
                   </p>
@@ -121,7 +121,7 @@
                 <span v-else class="font-mono text-xs text-muted-foreground">× {{ item.quantity }}</span>
 
                 <div class="text-right font-mono tabular-nums">
-                  <div v-if="item.quantity > 1" class="text-[11px] text-muted-foreground">
+                  <div v-if="item.quantity > 1 && !isBusinessQuoteItem(item)" class="text-[11px] text-muted-foreground">
                     {{ formatPrice(item.priceAmount, totalCurrency) }} × {{ item.quantity }}
                   </div>
                   <div class="text-lg font-semibold leading-tight tracking-[-0.02em] text-foreground">
@@ -149,8 +149,8 @@
             <span>{{ t('cart.itemsCount') }}</span>
             <span class="font-mono font-semibold tabular-nums text-foreground">{{ summaryCount }}</span>
           </div>
-          <div class="mt-4 flex items-baseline justify-between border-t border-border/80 pt-4">
-            <span class="text-sm font-semibold text-foreground">{{ t('cart.totalLabel') }}</span>
+          <div class="mt-4 flex flex-wrap items-baseline justify-between gap-2 border-t border-border/80 pt-4">
+            <span class="text-sm font-semibold text-foreground">{{ totalLabel }}</span>
             <span class="font-mono text-[26px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-foreground">
               {{ formatPrice(totalAmount, totalCurrency) }}
             </span>
@@ -194,7 +194,7 @@ const { t } = useI18n()
 
 const {
   getLocalizedText, formatPrice, totalCurrency,
-  cartItems, totalItems, totalAmount,
+  cartItems, totalItems, totalAmount, totalLabel,
   viewing, cartSubtitle, summaryTitle, summaryCount, splitCheckout, checkoutTo, directCheckoutTo, isDirectCartItem,
   cartItemKey, cartItemImage, itemSkuDisplay, itemSubtotal, itemStockHint, quantityWarning, isBusinessQuoteItem,
   itemPurchaseMin, itemMaxQuantity,

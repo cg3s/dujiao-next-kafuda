@@ -37,16 +37,12 @@ const quote = computed(() => calculateInvoiceFee(props.base, 0, business.value ?
           <strong class="text-xl leading-tight tracking-tight text-foreground sm:text-2xl">{{ totalDisplay || formatPrice(quote.orderTotal, currency) }}</strong>
         </div>
       </div>
-      <div class="flex items-start gap-1.5 text-xs leading-5 text-muted-foreground">
+      <p v-if="business && base < minimum" class="text-xs font-medium leading-5 text-destructive">
+        {{ t('quote.minimum', { amount: formatPrice(minimum, currency) }) }}
+      </p>
+      <div v-else-if="!business" class="flex items-start gap-1.5 text-xs leading-5 text-muted-foreground">
         <Info class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-        <div v-if="business">
-          <p v-if="rate > 0" class="font-medium text-[var(--ui-accent,var(--primary))]">
-            {{ t('quote.included', { amount: formatPrice(quote.premium, currency), rate }) }}
-          </p>
-          <p>{{ t('quote.businessHint') }}</p>
-          <p v-if="base < minimum" class="font-medium text-destructive">{{ t('quote.minimum', { amount: formatPrice(minimum, currency) }) }}</p>
-        </div>
-        <div v-else>
+        <div>
           <p>{{ t('quote.personalHint') }}</p>
           <p>{{ t('quote.personalExtra') }}</p>
         </div>

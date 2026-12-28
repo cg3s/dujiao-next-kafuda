@@ -158,7 +158,7 @@
           </details>
 
           <!-- Enterprise Invoice -->
-          <InvoiceForm v-if="invoiceEnabled" :form="invoiceForm" :rate="invoiceRatePercent" :premium-rate="invoicePremiumRatePercent" class="sp-card p-6" />
+          <InvoiceForm v-if="invoiceEnabled" :form="invoiceForm" :rate="invoiceRatePercent" class="sp-card p-6" />
           <p v-else-if="showInvoiceSplitHint" class="sp-card px-6 py-4 text-sm leading-relaxed text-muted-foreground">
             {{ t('invoice.splitOrderHint') }}
           </p>
@@ -180,7 +180,7 @@
               <span>{{ t('cart.itemsCount') }}</span>
               <span class="font-mono font-semibold tabular-nums text-foreground">{{ totalItems }}</span>
             </div>
-            <div class="flex justify-between text-muted-foreground">
+            <div v-if="!invoiceRequested" class="flex justify-between text-muted-foreground">
               <span>{{ t('checkout.previewOriginal') }}</span>
               <span class="font-mono font-semibold tabular-nums text-foreground">{{ formatPrice(previewOriginal, previewCurrency) }}</span>
             </div>
@@ -213,7 +213,7 @@
             </div>
             <div v-for="charge in previewInvoiceCharges" :key="charge.label" class="flex justify-between text-foreground">
               <span>{{ t(charge.label, { rate: charge.rate }) }}</span>
-              <span class="font-mono tabular-nums">+{{ formatPrice(charge.amount, previewCurrency) }}</span>
+              <span class="font-mono tabular-nums">{{ formatPrice(charge.amount, previewCurrency) }}</span>
             </div>
 
             <div class="flex items-baseline justify-between border-t border-border/80 pt-3.5">
@@ -356,7 +356,7 @@ const {
   checkoutItemCurrency, checkoutItemPriceParts, checkoutItemOriginalPriceParts, checkoutItemHasPriceDiscount,
   manualFormProducts, manualFormData, submitAttempted, getManualFieldLabel, getManualFieldPlaceholder, manualFieldError,
   couponCode, availablePersonalCoupons, selectPersonalCoupon, isResellerTenant,
-  invoiceForm, invoiceEnabled, showInvoiceSplitHint, showChatGPTBilling, invoiceRatePercent, invoicePremiumRatePercent, previewInvoiceCharges,
+  invoiceForm, invoiceEnabled, showInvoiceSplitHint, showChatGPTBilling, invoiceRatePercent, invoiceRequested, previewInvoiceCharges,
   checkoutLoginTo, hasDirectItems, isGuestCheckout, guestEmail, guestPassword,
   guestCaptchaEnabled, captchaProvider, guestCaptchaPayload, guestTurnstileToken, guestTurnstileSiteKey,
   guestImageCaptchaRef, guestTurnstileRef, handleGuestCaptchaConfigStale,

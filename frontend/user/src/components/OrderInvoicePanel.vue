@@ -4,11 +4,13 @@
       <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
         <Badge v-if="order.invoice_reissue_no" variant="secondary" size="sm">{{ t('invoice.reissue.label') }}</Badge>
         <Badge variant="neutral" size="sm">{{ t(`invoice.types.${order.invoice_info?.invoice_type === 'special' ? 'special' : 'normal'}`) }}</Badge>
-        <span>{{ charges.length > 1 ? t('invoice.chargesTotal') : t('invoice.surchargeLabel', { rate: taxRate }) }}</span>
-        <span class="font-semibold tabular-nums">{{ formatPrice(feeAmount, order.currency) }}</span>
+        <template v-if="order.invoice_reissue_no && charges.length > 1">
+          <span>{{ t('invoice.chargesTotal') }}</span>
+          <span class="font-semibold tabular-nums">{{ formatPrice(feeAmount, order.currency) }}</span>
+        </template>
         <Badge variant="neutral" size="sm">{{ t(`invoice.status.${order.invoice_status || 'pending'}`) }}</Badge>
       </div>
-      <div v-if="charges.length > 1" class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+      <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
         <span v-for="charge in charges" :key="charge.label" class="inline-flex flex-wrap gap-x-1.5">
           {{ t(charge.label, { rate: charge.rate }) }}
           <span class="font-medium tabular-nums text-foreground">{{ formatPrice(charge.amount, order.currency) }}</span>
@@ -41,7 +43,9 @@ const OrderInvoiceReissue = defineAsyncComponent(() => import('./checkout/OrderI
 const props = defineProps<{ order: OrderDisplayData; guest?: boolean; adminAssist?: boolean }>()
 const feeAmount = computed(() => props.order.invoice_reissue_no ? props.order.invoice_reissue_fee_amount : props.order.invoice_fee_amount)
 const taxRate = computed(() => Number((props.order.invoice_reissue_no ? props.order.invoice_reissue_fee_rate_percent : props.order.invoice_fee_rate_percent) ?? 0))
-const charges = computed(() => invoiceChargeLines(feeAmount.value, taxRate.value, props.order.invoice_info))
+const charges = computed(() => invoiceChargeLines(feeAmount.value, taxRate.value, props.order.invoice_info,
+  props.order.invoice_reissue_no ? { net: props.order.total_amount } : { total: props.order.total_amount },
+))
 const emit = defineEmits<{ refresh: [] }>()
 const { t } = useI18n()
 const app = useAppStore()

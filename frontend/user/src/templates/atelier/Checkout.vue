@@ -148,7 +148,7 @@
               @select="selectPersonalCoupon"
             />
           </section>
-          <InvoiceForm v-if="invoiceEnabled" :form="invoiceForm" :rate="invoiceRatePercent" :premium-rate="invoicePremiumRatePercent" class="atelier-card rounded-[16px] bg-card p-5 md:p-6" />
+          <InvoiceForm v-if="invoiceEnabled" :form="invoiceForm" :rate="invoiceRatePercent" class="atelier-card rounded-[16px] bg-card p-5 md:p-6" />
           <p v-else-if="showInvoiceSplitHint" class="atelier-card rounded-[16px] bg-card p-5 md:p-6">{{ t('invoice.splitOrderHint') }}</p>
           <ChatGPTBillingEntry v-if="showChatGPTBilling" mode="checkout" class="atelier-card rounded-[16px] bg-card p-5 md:p-6" />
         </div>
@@ -162,7 +162,7 @@
               <dt>{{ t('cart.itemsCount') }}</dt>
               <dd class="font-mono font-medium text-foreground">{{ totalItems }}</dd>
             </div>
-            <div class="flex items-center justify-between">
+            <div v-if="!invoiceRequested" class="flex items-center justify-between">
               <dt>{{ t('checkout.previewOriginal') }}</dt>
               <dd class="tabular-nums text-foreground">{{ formatPrice(previewOriginal, previewCurrency) }}</dd>
             </div>
@@ -190,7 +190,7 @@
             </div>
             <div v-for="charge in previewInvoiceCharges" :key="charge.label" class="flex items-center justify-between">
               <dt>{{ t(charge.label, { rate: charge.rate }) }}</dt>
-              <dd class="tabular-nums text-foreground">+{{ formatPrice(charge.amount, previewCurrency) }}</dd>
+              <dd class="tabular-nums text-foreground">{{ formatPrice(charge.amount, previewCurrency) }}</dd>
             </div>
           </dl>
 
@@ -343,7 +343,7 @@ const { t } = useI18n()
 
 const {
   userAuthStore, getLocalizedText, formatPrice, getImageUrl,
-  invoiceForm, invoiceEnabled, showInvoiceSplitHint, showChatGPTBilling, invoiceRatePercent, invoicePremiumRatePercent, previewInvoiceCharges,
+  invoiceForm, invoiceEnabled, showInvoiceSplitHint, showChatGPTBilling, invoiceRatePercent, invoiceRequested, previewInvoiceCharges,
   isBuyNowMode, checkoutLoginTo, cartItems, totalItems, cartItemKey, checkoutItemImage, itemSkuDisplay,
   itemStockExceeded, itemStockHint,
   checkoutItemCurrency, checkoutItemPriceParts, checkoutItemOriginalPriceParts, checkoutItemHasPriceDiscount,

@@ -45,7 +45,9 @@ import type { InvoiceQuote, ReissueChannel } from '@/api/invoiceReissue'
 import { invoiceChargeLines } from '@/utils/invoiceFee'
 
 const props = defineProps<{ quote: InvoiceQuote; channel?: ReissueChannel }>()
-const charges = computed(() => invoiceChargeLines(props.quote.fee_amount, props.quote.fee_rate_percent, props.quote))
+const charges = computed(() => invoiceChargeLines(props.quote.fee_amount, props.quote.fee_rate_percent, props.quote, {
+  net: props.quote.net_amount,
+}))
 const { t } = useI18n()
 const { formatPrice } = useLocalized()
 </script>

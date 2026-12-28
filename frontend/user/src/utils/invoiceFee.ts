@@ -1,4 +1,4 @@
-import { amountToCents, rateToBasisPoints } from './money.ts'
+import { amountToCents, centsToAmount, rateToBasisPoints } from './money.ts'
 
 export const MAX_INVOICE_SURCHARGE_RATE_PERCENT = 99.99
 
@@ -35,23 +35,44 @@ export function calculateInvoiceFee(netAmount: number, ratePercent: number, prem
   }
 }
 
+// Round one running total per checkout so displayed line prices add up to the
+// business subtotal even when individual items would round in different directions.
+export function createBusinessLinePricer(rate: number) {
+  let net = 0
+  let quoted = 0
+  return (lineCents: number) => {
+    net += lineCents
+    const before = quoted
+    quoted = amountToCents(calculateInvoiceFee(net / 100, 0, rate).orderTotal) ?? net
+    return quoted - before
+  }
+}
+
 export interface InvoiceBreakdown {
   premium_rate_percent?: string
   premium_amount?: string
   tax_amount?: string
 }
 
-// A receipt must reflect the server's quote or stored order, never today's configuration.
-export function invoiceChargeLines(total: string | undefined, rate: string | number | undefined, split?: InvoiceBreakdown) {
+// Use the server snapshot. Original orders include tax in total_amount, while
+// reissues keep the original payment intact and charge the difference separately.
+export function invoiceChargeLines(
+  fee: string | undefined, rate: string | number | undefined, split: InvoiceBreakdown | undefined,
+  price: { total: string | undefined } | { net: string | undefined },
+): Array<{ label: string; amount: string | undefined; rate?: number }> {
   const premium = amountToCents(split?.premium_amount)
   const tax = amountToCents(split?.tax_amount)
-  if (premium === null || tax === null || premium + tax !== amountToCents(total)) {
-    return [{ label: 'invoice.surchargeLabel', rate: Number(rate || 0), amount: total }]
+  const base = amountToCents('total' in price ? price.total : price.net)
+  const taxRate = Number(rate || 0)
+  if (premium === null || tax === null || premium < 0 || tax < 0 || premium + tax !== amountToCents(fee)) {
+    // Legacy receipts may only have one combined charge.
+    return [{ label: 'invoice.surchargeLabel', rate: taxRate, amount: fee }]
   }
-  const rows = []
-  if (Number(split?.premium_rate_percent) > 0 || premium > 0) {
-    rows.push({ label: 'invoice.premiumLabel', rate: Number(split?.premium_rate_percent || 0), amount: split?.premium_amount })
-  }
-  rows.push({ label: 'invoice.taxLabel', rate: Number(rate || 0), amount: split?.tax_amount })
-  return rows
+  const taxLine = { label: 'invoice.taxLabel', rate: taxRate, amount: centsToAmount(tax) }
+  if (base === null || base < 0 || ('total' in price && base < premium + tax)) return [taxLine]
+  const subtotal = 'total' in price ? base - tax : base + premium
+  return [
+    { label: 'quote.businessSubtotal', amount: centsToAmount(subtotal) },
+    taxLine,
+  ]
 }

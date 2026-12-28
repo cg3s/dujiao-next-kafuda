@@ -60,7 +60,7 @@
                       {{ itemSkuDisplay(item) }}
                     </p>
                     <div class="mt-2 flex flex-wrap items-center gap-1.5 text-[11.5px]">
-                      <span v-if="isBusinessQuoteItem(item)" class="rounded-[5px] bg-primary/10 px-1.5 py-0.5 font-medium text-primary">{{ t('quote.business') }}</span>
+                      <span v-if="isBusinessQuoteItem(item)" class="rounded-[5px] bg-primary/10 px-1.5 py-0.5 font-medium text-primary">{{ t('quote.businessSubtotal') }}</span>
                       <span
                         class="inline-flex h-5 items-center gap-1 rounded-[5px] px-1.5 font-semibold"
                         :class="isDirectCartItem(item) || item.fulfillmentType === 'auto' ? 'bg-success-soft text-success' : 'bg-secondary text-foreground/75'"
@@ -123,7 +123,7 @@
                   </div>
 
                   <div class="text-right tabular-nums">
-                    <p class="text-[11.5px] text-muted-foreground">
+                    <p v-if="!isBusinessQuoteItem(item)" class="text-[11.5px] text-muted-foreground">
                       {{ formatPrice(item.priceAmount, totalCurrency) }} × {{ item.quantity }}
                     </p>
                     <p class="mt-0.5 text-[18px] font-bold leading-none tracking-[-0.02em] text-foreground">
@@ -153,7 +153,7 @@
           </div>
 
           <div class="mt-4 rounded-[14px] border bg-background px-4 py-3.5">
-            <div class="text-xs text-muted-foreground">{{ t('cart.totalLabel') }}</div>
+            <div class="text-xs text-muted-foreground">{{ totalLabel }}</div>
             <div class="mt-1 flex items-baseline tabular-nums">
               <b class="text-[30px] font-bold leading-none tracking-[-0.03em] text-foreground">{{ totalParts.int }}</b>
               <span v-if="totalParts.dec" class="text-[17px] font-semibold text-foreground/75">.{{ totalParts.dec }}</span>
@@ -198,7 +198,7 @@ const { t } = useI18n()
 
 const {
   getLocalizedText, formatPrice, totalCurrency,
-  cartItems, totalItems, totalAmount,
+  cartItems, totalItems, totalAmount, totalLabel,
   viewing, cartSubtitle, summaryTitle, summaryCount, splitCheckout, checkoutTo, directCheckoutTo, isDirectCartItem, getFulfillmentTypeLabel,
   cartItemKey, cartItemImage, itemSkuDisplay, itemSubtotal, itemStockHint, quantityWarning, isBusinessQuoteItem,
   itemPurchaseMin, itemMaxQuantity,

@@ -42,7 +42,7 @@
                   </router-link>
                   <p v-if="itemSkuDisplay(item)" class="mt-1 truncate text-[13px] text-muted-foreground">{{ itemSkuDisplay(item) }}</p>
                   <div class="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                    <span v-if="isBusinessQuoteItem(item)" class="rounded-full bg-primary/10 px-2 py-0.5 font-medium text-primary">{{ t('quote.business') }}</span>
+                    <span v-if="isBusinessQuoteItem(item)" class="rounded-full bg-primary/10 px-2 py-0.5 font-medium text-primary">{{ t('quote.businessSubtotal') }}</span>
                     <span class="inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-0.5 font-medium text-foreground">
                       <Zap v-if="isDirectCartItem(item) || item.fulfillmentType === 'auto'" class="h-3 w-3 shrink-0 fill-current text-info" aria-hidden="true" />
                       <Clock v-else class="h-3 w-3 shrink-0 text-amber-600 dark:text-amber-300" aria-hidden="true" />
@@ -102,7 +102,7 @@
                 </div>
 
                 <div class="text-right">
-                  <p class="text-xs tabular-nums text-muted-foreground">{{ formatPrice(item.priceAmount, totalCurrency) }} × {{ item.quantity }}</p>
+                  <p v-if="!isBusinessQuoteItem(item)" class="text-xs tabular-nums text-muted-foreground">{{ formatPrice(item.priceAmount, totalCurrency) }} × {{ item.quantity }}</p>
                   <p class="text-[19px] font-bold leading-tight tracking-tight tabular-nums">{{ itemSubtotal(item) }}</p>
                 </div>
               </div>
@@ -119,8 +119,8 @@
             <span>{{ t('cart.itemsCount') }}</span>
             <span class="font-semibold tabular-nums text-foreground">{{ summaryCount }}</span>
           </div>
-          <div class="mt-4 flex items-baseline justify-between border-t pt-4">
-            <span class="text-sm text-muted-foreground">{{ t('cart.totalLabel') }}</span>
+          <div class="mt-4 flex flex-wrap items-baseline justify-between gap-2 border-t pt-4">
+            <span class="text-sm text-muted-foreground">{{ totalLabel }}</span>
             <span class="text-[32px] font-bold leading-none tracking-tight tabular-nums">
               {{ formatPrice(totalAmount, '') }}<span class="ml-1.5 text-sm font-medium text-muted-foreground">{{ totalCurrency }}</span>
             </span>
@@ -157,7 +157,7 @@ const { t } = useI18n()
 
 const {
   getLocalizedText, formatPrice, totalCurrency,
-  cartItems, totalItems, totalAmount,
+  cartItems, totalItems, totalAmount, totalLabel,
   viewing, cartSubtitle, summaryTitle, summaryCount, splitCheckout, checkoutTo, directCheckoutTo, isDirectCartItem, getFulfillmentTypeLabel,
   cartItemKey, cartItemImage, itemSkuDisplay, itemSubtotal, itemStockHint, quantityWarning, isBusinessQuoteItem,
   itemPurchaseMin, itemMaxQuantity,

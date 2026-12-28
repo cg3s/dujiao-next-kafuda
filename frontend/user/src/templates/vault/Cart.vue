@@ -35,11 +35,11 @@
             <div class="flex items-start justify-between gap-3">
               <div class="min-w-0">
                 <RouterLink :to="`/products/${item.slug}`" class="block truncate font-bold hover:text-primary">{{ getLocalizedText(item.title) }}</RouterLink>
-                <p class="mt-1 text-[13px] text-muted-foreground">{{ t('cart.priceLabel') }}：{{ formatPrice(item.priceAmount, totalCurrency) }}</p>
+                <p v-if="!isBusinessQuoteItem(item)" class="mt-1 text-[13px] text-muted-foreground">{{ t('cart.priceLabel') }}：{{ formatPrice(item.priceAmount, totalCurrency) }}</p>
                 <p v-if="itemSkuDisplay(item)" class="mt-1 text-[13px] text-muted-foreground">{{ t('cart.skuLabel') }}：{{ itemSkuDisplay(item) }}</p>
                 <p v-if="itemStockHint(item)" class="mt-1 text-[13px] text-muted-foreground">{{ itemStockHint(item) }}</p>
                 <div class="mt-2 flex flex-wrap gap-1.5">
-                  <Badge v-if="isBusinessQuoteItem(item)" variant="info" size="sm" class="rounded-full">{{ t('quote.business') }}</Badge>
+                  <Badge v-if="isBusinessQuoteItem(item)" variant="info" size="sm" class="rounded-full">{{ t('quote.businessSubtotal') }}</Badge>
                   <Badge :variant="item.purchaseType === 'guest' ? 'warning' : 'info'" size="sm" class="rounded-full">{{ item.purchaseType === 'guest' ? t('productPurchase.guest') : t('productPurchase.member') }}</Badge>
                   <Badge variant="success" size="sm" class="rounded-full">{{ getFulfillmentTypeLabel(item.fulfillmentType) }}</Badge>
                 </div>
@@ -86,8 +86,8 @@
             <span>{{ t('cart.itemsCount') }}</span>
             <span class="font-bold text-foreground">{{ summaryCount }}</span>
           </div>
-          <div class="flex items-center justify-between border-t pt-3 font-bold text-foreground">
-            <span>{{ t('cart.totalLabel') }}</span>
+          <div class="flex flex-wrap items-center justify-between gap-2 border-t pt-3 font-bold text-foreground">
+            <span>{{ totalLabel }}</span>
             <span class="text-[22px] text-primary tabular-nums">{{ formatPrice(totalAmount, totalCurrency) }}</span>
           </div>
         </div>
@@ -114,7 +114,7 @@ const { t } = useI18n()
 
 const {
   getLocalizedText, formatPrice, totalCurrency,
-  cartItems, totalAmount,
+  cartItems, totalAmount, totalLabel,
   viewing, cartSubtitle, summaryTitle, summaryCount, splitCheckout, checkoutTo, directCheckoutTo, isDirectCartItem, getFulfillmentTypeLabel,
   cartItemKey, cartItemImage, itemSkuDisplay, itemSubtotal, itemStockHint, quantityWarning, isBusinessQuoteItem,
   itemPurchaseMin, itemMaxQuantity,

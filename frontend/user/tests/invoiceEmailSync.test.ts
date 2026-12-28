@@ -226,19 +226,36 @@ test('checkout invoice details and order invoice downloads', { timeout: 90_000 }
     order_no: 'ORDER-1', status: 'completed', invoice_requested: true, invoice_status: 'issued',
     invoice_info: { has_file: true, file_name: '电子发票.pdf' },
   }
-  await t.test('reissue quotes and receipts display the stored premium and tax without billing for goods twice', async () => {
+  await t.test('invoice estimates show the pre-tax business price and tax without internal pricing details', async () => {
+    const { default: Calculator } = await vite.ssrLoadModule('/src/views/Invoice.vue')
+    const { useAppStore } = await vite.ssrLoadModule('/src/stores/app.ts')
+    const html = await renderToString(createSSRApp({
+      setup() {
+        useAppStore().config = {
+          invoice_config: { enabled: true, premium_rate_percent: 10, surcharge_rate_percent: 6 },
+        }
+        return () => h(Calculator)
+      },
+    }).use(createPinia()).use(i18n).use(createHead()))
+    const text = html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')
+    assert.match(text, /对公报价（未含税）/)
+    assert.match(text, /110\.00 CNY \+7\.03 CNY 117\.03 CNY/)
+    assert.doesNotMatch(text, /溢价|10%|\b10\.00 CNY/)
+  })
+  await t.test('reissue quotes and receipts show stored business prices and retain the actual extra payment', async () => {
     const { default: Cost } = await vite.ssrLoadModule('/src/components/checkout/InvoiceCost.vue')
     const { default: Panel } = await vite.ssrLoadModule('/src/components/OrderInvoicePanel.vue')
     const split = { premium_rate_percent: '10.00', premium_amount: '10.00', tax_amount: '7.03' }
     const quote = { ...split, fee_rate_percent: '6.00', fee_amount: '17.03', net_amount: '100.00', currency: 'CNY' }
-    const order = { ...issued, currency: 'CNY', invoice_info: split, invoice_fee_amount: '17.03', invoice_fee_rate_percent: '6' }
-    const reissued = { ...order, invoice_fee_amount: '0', invoice_fee_rate_percent: '0', invoice_reissue_no: 'IR-1',
+    const order = { ...issued, currency: 'CNY', total_amount: '117.03', invoice_info: split, invoice_fee_amount: '17.03', invoice_fee_rate_percent: '6' }
+    const reissued = { ...order, total_amount: '100.00', invoice_fee_amount: '0', invoice_fee_rate_percent: '0', invoice_reissue_no: 'IR-1',
       invoice_reissue_fee_amount: '17.03', invoice_reissue_fee_rate_percent: '6' }
-    for (const app of [createSSRApp(Cost, { quote }), createSSRApp(Panel, { order }), createSSRApp(Panel, { order: reissued })]) {
+    for (const [app, reissue] of [[createSSRApp(Cost, { quote }), true], [createSSRApp(Panel, { order }), false], [createSSRApp(Panel, { order: reissued }), true]] as const) {
       const text = (await renderToString(app.use(createPinia()).use(i18n).use(createHead()))).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')
-      assert.match(text, /企业定价溢价 \(10%\) 10\.00 CNY/)
+      assert.match(text, /对公报价（未含税） 110\.00 CNY/)
+      assert.doesNotMatch(text, /溢价|10%|\b10\.00 CNY/)
       assert.match(text, /开票税费 \(6%\) 7\.03 CNY/)
-      assert.equal(text.match(/17\.03 CNY/g)?.length, 1)
+      assert.equal(text.match(/\b17\.03 CNY/g)?.length ?? 0, reissue ? 1 : 0)
     }
   })
   await t.test('the order header offers one download only for issued invoices with a file', async () => {
@@ -416,21 +433,26 @@ test('checkout invoice details and order invoice downloads', { timeout: 90_000 }
   })
 
   await t.test('checkout switches quotes, while reissue keeps its original checkbox', async () => {
+    const { useAppStore } = await vite.ssrLoadModule('/src/stores/app.ts')
     const { default: InvoiceForm } = await vite.ssrLoadModule('/src/components/checkout/InvoiceForm.vue')
     const { useInvoiceForm } = await vite.ssrLoadModule('/src/composables/useInvoiceForm.ts')
     const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/invoice', component: {} }] })
     const render = (business: boolean, reissue = false) => renderToString(createSSRApp({
       setup() {
+        useAppStore().config = {
+          invoice_config: { enabled: true, premium_rate_percent: 10, surcharge_rate_percent: 6, special_surcharge_rate_percent: 13 },
+        }
         const form = useInvoiceForm(ref(''), true)
         form.invoiceRequested.value = business
-        return () => h(InvoiceForm, { form, rate: 6, premiumRate: 10, reissue })
+        return () => h(InvoiceForm, { form, rate: 6, reissue })
       },
     }).use(createPinia()).use(i18n).use(router).use(createHead()))
     const personal = await render(false)
     assert.match(personal, /个人报价.*对公报价/s)
     assert.doesNotMatch(personal, /企业定价溢价|开票抬头/)
     const business = await render(true)
-    assert.match(business, /企业定价溢价 \(10%\)/)
+    assert.match(business, /税率 6%/)
+    assert.doesNotMatch(business, /溢价|10%/)
     assert.ok(business.includes(i18n.global.t('invoice.fields.taxNo')))
     const reissue = await render(false, true)
     assert.doesNotMatch(reissue, /个人报价|对公报价/)
@@ -588,7 +610,8 @@ test('checkout invoice details and order invoice downloads', { timeout: 90_000 }
     assert.equal(previews[1]?.invoice_requested, true)
     assert.equal(checkout.previewInvoiceFee.value, '5.00')
     assert.equal(checkout.invoicePremiumRatePercent.value, 2)
-    assert.deepEqual(checkout.previewInvoiceCharges.value.map(row => row.amount), ['2.00', '3.00'])
+    assert.deepEqual(checkout.previewInvoiceCharges.value.map(row => row.amount), ['102.00', '3.00'])
+    assert.deepEqual(checkout.checkoutItemPriceParts(item), { integer: '102', decimal: '.00' })
     assert.equal(checkout.previewTotal.value, '105.00')
     useAppStore(pinia).config.invoice_config.enabled = false
     assert.equal(checkout.invoiceEnabled.value, false)

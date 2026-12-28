@@ -11,9 +11,6 @@
           <span>{{ t('invoice.reissue.toggle') }}</span>
         </label>
         <span v-else>{{ t('invoice.checkoutToggle') }}</span>
-        <span v-if="premiumRate > 0" class="rounded-full bg-secondary px-2 py-0.5 text-[11px] tabular-nums">
-          {{ t('invoice.premiumLabel', { rate: premiumRate }) }}
-        </span>
         <span class="rounded-full bg-secondary px-2 py-0.5 text-[11px] tabular-nums">
           {{ t('invoice.taxRate', { rate }) }}
         </span>
@@ -24,7 +21,6 @@
     </div>
     <p v-if="reissue || invoiceRequested" class="text-xs leading-relaxed text-muted-foreground">
       {{ t(reissue ? 'invoice.reissue.hint' : 'invoice.checkoutHint') }}
-      <span v-if="premiumRate > 0">{{ t('invoice.premiumHint', { rate: premiumRate }) }}</span>
     </p>
     <div v-if="invoiceRequested" class="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2">
       <div class="sm:col-span-2">
@@ -140,7 +136,7 @@ import { Input } from '@/components/ui/input'
 import type { InvoiceFormState } from '@/composables/useInvoiceForm'
 
 const { t } = useI18n()
-const props = defineProps<{ form: InvoiceFormState; rate: number; premiumRate: number; reissue?: boolean }>()
+const props = defineProps<{ form: InvoiceFormState; rate: number; reissue?: boolean }>()
 const {
   member, invoiceRequested, invoiceType, invoiceNormalRatePercent, invoiceSpecialRatePercent, invoiceTitle, invoiceTaxNo,
   invoiceTitleSuggestions, invoiceTitleSearching, invoiceTitleDropdownOpen, invoiceTitleActiveIndex,

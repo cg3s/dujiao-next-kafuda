@@ -104,6 +104,8 @@ test('storefront purchase flows use the correct product selection and browser se
       const html = await renderToString(app, context)
       const content = quick ? context.teleports?.body : html
       assert.ok(content?.includes('220.11 CNY'), file)
+      assert.ok(content?.includes(i18n.global.t('quote.businessSubtotal')), file)
+      assert.doesNotMatch(content ?? '', /溢价|10%|\b20\.01 CNY/, file)
       assert.ok(content?.includes(i18n.global.t(quick ? 'quickBuy.buyNow' : 'productDetail.buyNow')), file)
       if (quick) {
         const cart = useCartStore(pinia)
@@ -754,6 +756,34 @@ test('storefront purchase flows use the correct product selection and browser se
     cart.removeItem(2, 7)
     cart.removeItem(3, 7)
     assert.equal(view.checkoutTo.value, null)
+  })
+
+  await t.test('cart uses pre-tax business prices without changing the stored SKU or rounding each regular line separately', async (scenario) => {
+    const { useCart } = await vite.ssrLoadModule('/src/composables/useCart.ts')
+    const pinia = createPinia()
+    let cart!: ReturnType<typeof CartStoreFactory>
+    let view!: ReturnType<typeof CartFactory>
+    const app = renderer.createApp({ setup() {
+      useAppStore().config = { invoice_config: { enabled: true, premium_rate_percent: 10 } }
+      cart = useCartStore()
+      view = useCart()
+      return () => h('div')
+    } })
+    app.use(pinia).use(i18n).use(createHead()).mount({})
+    scenario.after(() => { app.unmount(); localStorage.removeItem('cart_items') })
+    const item = { productId: 1, skuId: 7, slug: '', title: {}, priceAmount: '100.05', quantity: 1, fulfillmentType: 'manual', businessQuote: true }
+    cart.addItem(item)
+    cart.addItem({ ...item, productId: 2 })
+    assert.equal(view.totalLabel.value, i18n.global.t('quote.businessSubtotal'))
+    assert.equal(view.totalAmount.value, '220.11')
+    assert.deepEqual(cart.items.map(view.itemSubtotal), ['110.06 CNY', '110.05 CNY'])
+    assert.equal(cart.items[0]!.priceAmount, '100.05')
+    cart.addItem({ ...item, productId: 3, businessQuote: false })
+    assert.equal(view.totalAmount.value, '300.15')
+    assert.equal(view.cartSubtitle.value, i18n.global.t('cart.mixedQuoteHint'))
+    cart.addItem({ ...item, productId: 4, fulfillmentType: 'gpt_direct' })
+    assert.equal(view.itemSubtotal(cart.items.find(row => row.productId === 4)!), '110.06 CNY')
+    assert.equal(view.totalAmount.value, '300.15')
   })
 
   const mountCheckout = async (scenario: TestContext, {
