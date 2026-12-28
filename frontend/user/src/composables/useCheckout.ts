@@ -949,13 +949,18 @@ export function useCheckout() {
     orderPaymentChannels.value = []
   }
 
-  watch(invoiceEnabled, enabled => {
-    if (!enabled) invoiceRequested.value = false
-  }, { flush: 'sync' })
+  // Quoting is order-wide. Reapply the product preference only for a new selection
+  // or eligibility change, never over the buyer's choice during a price refresh.
+  watch([
+    invoiceEnabled,
+    () => cartItems.value.map(item => `${cartItemKey(item)}:${item.businessQuote === true}`).join('|'),
+  ], ([enabled]) => {
+    invoiceRequested.value = enabled && cartItems.value.every(item => item.businessQuote === true)
+  }, { immediate: true, flush: 'sync' })
 
-  watch(invoiceRequested, requested => {
+  watch(invoiceRequested, () => {
     error.value = ''
-    if (!requested && preview.value?.invoice_requested) resetPreview()
+    resetPreview()
   }, { flush: 'sync' })
 
   watch(invoiceType, () => {
@@ -991,12 +996,15 @@ export function useCheckout() {
 
       if (!isCurrentRequest()) return false
       const result = response.data.data
-      if (hasDirectItems.value && !isValidAmount(result?.total_amount)) {
+      if ((hasDirectItems.value || payload.invoice_requested) && !isValidAmount(result?.total_amount)) {
         throw new Error(t('checkout.previewFailed'))
       }
       previewInvoiceAllowed.value = typeof result?.invoice_allowed === 'boolean' ? result.invoice_allowed : undefined
       previewChatGPTBilling.value = typeof result?.chatgpt_billing_enabled === 'boolean' ? result.chatgpt_billing_enabled : undefined
       if (!isCurrentRequest()) return false
+      if ((payload.invoice_requested === true) !== (result?.invoice_requested === true)) {
+        throw new Error(t('checkout.previewFailed'))
+      }
       preview.value = result
       setGroupQuote(result?.group_buy)
       return true
@@ -1527,7 +1535,9 @@ export function useCheckout() {
     previewWholesale,
     previewMemberDiscount,
     previewEnterpriseDiscount,
-    previewTotal,
+    // The cart subtotal excludes premium and tax. Never label it as the amount due
+    // while a business quote is pending or a preview could not be confirmed.
+    previewTotal: computed(() => invoiceRequested.value && !preview.value?.invoice_requested ? null : previewTotal.value),
     previewLoading,
     couponRefreshing,
     previewStatusText,

@@ -2633,6 +2633,8 @@
     }
   },
   "cart": {
+    "businessQuoteHint": "Business pricing selected. Cart amounts exclude the premium and tax.",
+    "mixedQuoteHint": "Items with different pricing modes will use personal pricing by default. Choose Business at checkout to invoice the entire order.",
     "title": "Cart",
     "subtitle": "Review items before checkout",
     "empty": "Your cart is empty",
@@ -3483,6 +3485,18 @@
     "stepsTitle": "Step-by-Step Guide",
     "faqTitle": "Frequently Asked Questions"
   },
+  "quote": {
+    "mode": "Pricing",
+    "personal": "Personal",
+    "business": "Business",
+    "businessSubtotal": "Business price (excl. tax)",
+    "beforeTax": "Excl. tax",
+    "personalHint": "For personal use. No invoice by default.",
+    "personalExtra": "Choose Business for company purchases or reimbursement.",
+    "included": "Includes a {rate}% business premium of {amount}",
+    "businessHint": "Tax is added at checkout based on the invoice type.",
+    "minimum": "Invoices require a discounted subtotal of at least {amount} before premium and tax."
+  },
   "invoice": {
     "reissue": {
       "label": "Additional invoice request",
@@ -3521,7 +3535,7 @@
     "checkoutToggle": "Request Electronic Invoice",
     "splitOrderHint": "Some items in your order are ineligible for invoicing. To receive an electronic invoice, place a separate order for eligible items.",
     "viewPolicyAndCalc": "Calculator & Policy",
-    "checkoutHint": "Company invoices only. Tax depends on the invoice type. We’ll email you the invoice.",
+    "checkoutHint": "Business pricing includes a company e-invoice sent to your billing email. Tax depends on the invoice type.",
     "surchargeLabel": "Invoice Surcharge ({rate}%)",
     "premiumLabel": "Business premium ({rate}%)",
     "premiumHint": "For invoiced orders, we add a {rate}% business premium to the discounted subtotal, then calculate the tax-inclusive total.",

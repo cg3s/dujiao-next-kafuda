@@ -108,7 +108,11 @@
 
                 <!-- Price -->
                 <div class="mt-auto pt-1">
-                  <template v-if="selectedSku && hasSelectedSkuWholesalePrice">
+                  <template v-if="businessQuote">
+                    <span class="text-lg font-bold text-primary md:text-xl">{{ formatPrice(quotePrice(quoteBaseUnit), siteCurrency) }}</span>
+                    <span class="ml-1.5 text-xs text-muted-foreground">{{ t('quote.beforeTax') }}</span>
+                  </template>
+                  <template v-else-if="selectedSku && hasSelectedSkuWholesalePrice">
                     <span
                       class="text-lg md:text-xl font-bold"
                       :class="selectedSkuWholesaleFinalIsMember ? 'text-amber-600 dark:text-amber-300' : 'text-emerald-600 dark:text-emerald-400'"
@@ -282,6 +286,14 @@
             <p v-else-if="purchaseWarning" class="mb-4 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs font-medium text-warning">
               {{ purchaseWarning }}
             </p>
+            <ProductQuote
+              v-if="quoteEnabled && !isDirect && !isSoldOut(product)"
+              v-model="businessQuote"
+              class="mb-4"
+              :base="quoteBaseTotal"
+              :rate="quoteRate"
+              :currency="siteCurrency"
+            />
           </div>
 
           <!-- Actions (sticky bottom) -->
@@ -342,6 +354,9 @@ import { normalizeSkuId, buildSkuDisplayText } from '../utils/sku'
 import { isSingleItemDirectType } from '../utils/directPurchase'
 import { normalizeAutoStock, resolveSkuAvailableStock, resolveSkuStockDisplay, type PublicStockDisplay } from '../utils/publicStock'
 import { useLocalized, useProductLabels } from '../composables/useProduct'
+import { useProductQuote } from '../composables/useProductQuote'
+import { amountToCents } from '../utils/money'
+import ProductQuote from './ProductQuote.vue'
 import { toast } from '../composables/useToast'
 import { isMemberView } from '../utils/memberView'
 import { X, Image as ImageIcon, Tag, Minus, Plus, ShoppingCart } from 'lucide-vue-next'
@@ -368,6 +383,7 @@ const userAuthStore = useUserAuthStore()
 const userProfileStore = useUserProfileStore()
 
 const { getLocalizedText, siteCurrency, formatPrice } = useLocalized()
+const { quoteEnabled, businessQuote, quoteRate, quotePrice } = useProductQuote(() => props.product)
 const {
   getFulfillmentTypeLabel,
   getStockBadgeVariant,
@@ -529,9 +545,18 @@ const showSelectedSkuMemberBadge = computed(() => {
   return hasMemberPrice.value
 })
 
+const quoteBaseUnit = computed(() => {
+  if (hasSelectedSkuWholesalePrice.value) return selectedSkuWholesaleFinalPrice.value
+  if (selectedSkuPromotionPrice.value !== null) return selectedSkuPromotionFinalPrice.value
+  if (hasMemberPrice.value) return selectedSkuMemberPrice.value
+  if (selectedSku.value) return selectedSku.value.price_amount
+  return hasPromotionPrice(props.product) ? getPromotionPriceAmount(props.product) : props.product?.price_amount
+})
+const quoteBaseTotal = computed(() => (amountToCents(quoteBaseUnit.value) ?? 0) * quantity.value / 100)
+
 const formatWholesaleTier = (tier: any) => t('products.wholesaleTier', {
   count: Number(tier?.min_quantity || 0),
-  price: formatPrice(tier?.unit_price, siteCurrency.value),
+  price: formatPrice(quotePrice(tier?.unit_price), siteCurrency.value),
 })
 
 // Stock helpers (same logic as ProductDetail)
@@ -727,8 +752,12 @@ const onKeydown = (e: KeyboardEvent) => {
 watch(
   () => props.visible,
   (isVisible) => {
-    if (isVisible) document.addEventListener('keydown', onKeydown)
-    else document.removeEventListener('keydown', onKeydown)
+    if (isVisible) {
+      businessQuote.value = false
+      document.addEventListener('keydown', onKeydown)
+    } else {
+      document.removeEventListener('keydown', onKeydown)
+    }
   },
   { immediate: true },
 )
@@ -794,6 +823,7 @@ const handleAddToCart = () => {
     purchaseType: props.product.purchase_type,
     fulfillmentType: props.product.fulfillment_type,
     invoiceEnabled: props.product.invoice_enabled !== false,
+    businessQuote: businessQuote.value,
     chatgptBillingEnabled: props.product.chatgpt_billing_enabled !== false,
     manualFormSchema: props.product.manual_form_schema || {},
     paymentChannelIds: Array.isArray(props.product.payment_channel_ids) && props.product.payment_channel_ids.length > 0 ? props.product.payment_channel_ids : undefined,
@@ -851,6 +881,7 @@ const handleBuyNow = () => {
     purchaseType: props.product.purchase_type,
     fulfillmentType: props.product.fulfillment_type,
     invoiceEnabled: props.product.invoice_enabled !== false,
+    businessQuote: businessQuote.value,
     chatgptBillingEnabled: props.product.chatgpt_billing_enabled !== false,
     manualFormSchema: props.product.manual_form_schema || {},
     paymentChannelIds: Array.isArray(props.product.payment_channel_ids) && props.product.payment_channel_ids.length > 0 ? props.product.payment_channel_ids : undefined,

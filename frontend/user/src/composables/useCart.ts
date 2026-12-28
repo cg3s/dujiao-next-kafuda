@@ -1,5 +1,6 @@
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useAppStore } from '../stores/app'
 import { cartCheckoutItems, cartIdentity as cartItemKey, isDirectCartItem, useCartStore, type CartItem } from '../stores/cart'
 import { amountToCents, centsToAmount, parseInteger } from '../utils/money'
 import {
@@ -19,6 +20,7 @@ import { isMemberView } from '../utils/memberView'
  */
 export function useCart() {
   const cartStore = useCartStore()
+  const appStore = useAppStore()
   const { t } = useI18n()
   const viewing = isMemberView()
 
@@ -30,9 +32,18 @@ export function useCart() {
   const totalItems = computed(() => cartStore.totalItems)
   const regularItems = computed(() => cartCheckoutItems(cartItems.value))
   const splitCheckout = computed(() => !viewing && cartItems.value.length > 1 && regularItems.value.length < cartItems.value.length)
-  const cartSubtitle = computed(() => viewing
-    ? t(cartStore.syncedCartFailed ? 'memberView.cartFailed' : 'memberView.cartHint')
-    : t(splitCheckout.value ? 'cart.separateHint' : 'cart.subtitle'))
+  const isBusinessQuoteItem = (item: CartItem) => appStore.config?.invoice_config?.enabled === true
+    && item.invoiceEnabled !== false && item.businessQuote === true
+  const cartSubtitle = computed(() => {
+    if (viewing) return t(cartStore.syncedCartFailed ? 'memberView.cartFailed' : 'memberView.cartHint')
+    const separate = splitCheckout.value ? t('cart.separateHint') : ''
+    if (!cartItems.value.some(isBusinessQuoteItem)) return separate || t('cart.subtitle')
+    let hint = 'cart.businessQuoteHint'
+    if (regularItems.value.some(isBusinessQuoteItem) && !regularItems.value.every(isBusinessQuoteItem)) {
+      hint = regularItems.value.some(item => item.invoiceEnabled === false) ? 'invoice.splitOrderHint' : 'cart.mixedQuoteHint'
+    }
+    return [separate, t(hint)].filter(Boolean).join(' ')
+  })
   const mixedCart = computed(() => splitCheckout.value && regularItems.value.length > 0)
   // With only direct items the summary shows the whole cart, but each row checks out separately.
   const summaryItems = computed(() => mixedCart.value ? regularItems.value : cartItems.value)
@@ -213,6 +224,7 @@ export function useCart() {
     checkoutTo,
     directCheckoutTo,
     isDirectCartItem,
+    isBusinessQuoteItem,
     // item display
     cartItemKey,
     cartItemImage,

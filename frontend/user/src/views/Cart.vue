@@ -42,6 +42,7 @@
                   </router-link>
                   <p v-if="itemSkuDisplay(item)" class="mt-1 truncate text-[13px] text-muted-foreground">{{ itemSkuDisplay(item) }}</p>
                   <div class="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                    <span v-if="isBusinessQuoteItem(item)" class="rounded-full bg-primary/10 px-2 py-0.5 font-medium text-primary">{{ t('quote.business') }}</span>
                     <span class="inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-0.5 font-medium text-foreground">
                       <Zap v-if="isDirectCartItem(item) || item.fulfillmentType === 'auto'" class="h-3 w-3 shrink-0 fill-current text-info" aria-hidden="true" />
                       <Clock v-else class="h-3 w-3 shrink-0 text-amber-600 dark:text-amber-300" aria-hidden="true" />
@@ -158,7 +159,7 @@ const {
   getLocalizedText, formatPrice, totalCurrency,
   cartItems, totalItems, totalAmount,
   viewing, cartSubtitle, summaryTitle, summaryCount, splitCheckout, checkoutTo, directCheckoutTo, isDirectCartItem, getFulfillmentTypeLabel,
-  cartItemKey, cartItemImage, itemSkuDisplay, itemSubtotal, itemStockHint, quantityWarning,
+  cartItemKey, cartItemImage, itemSkuDisplay, itemSubtotal, itemStockHint, quantityWarning, isBusinessQuoteItem,
   itemPurchaseMin, itemMaxQuantity,
   removeWithUndo, updateQty, handleQtyChange,
 } = useCart()

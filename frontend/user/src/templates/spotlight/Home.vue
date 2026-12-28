@@ -116,6 +116,7 @@
             :credit="isCreditSlide"
             :region-label="activeRegionLabel"
             :price-label="stagePriceDisplay"
+            :quote-label="quoteLabel"
             :logo-src="stageLogoSrc"
             :accent="activeSlideAccent"
             :total-slides="skuSlides.length"
@@ -131,6 +132,10 @@
 
           <SpotlightBuyCard
             ref="buyCardRef"
+            v-model:business-quote="businessQuote"
+            :quote-enabled="quoteEnabled"
+            :quote-base-total="quoteBaseTotal"
+            :quote-rate="quoteRate"
             :loading="false"
             :product="activeProduct"
             :title="selectionTitle"
@@ -142,7 +147,7 @@
             :stock-label="activeProduct ? getStockStatusLabel(activeProduct) : ''"
             :stock-status="activeProduct?.stock_status"
             :site-currency="siteCurrency"
-            :format-price="formatPrice"
+            :format-price="formatChoicePrice"
             :accent="activeSlideAccent"
             :is-direct="isDirect"
             :is-hosted-recharge="isHostedRecharge"
@@ -322,7 +327,8 @@
       :active-tab="detailDrawerTab || 'details'"
       :product-title="activeTitle"
       :spec-label="selectionLabel"
-      :price-display="originalTotalDisplay"
+      :price-display="resolvedPrice.total"
+      :quote-label="quoteLabel"
       :sanitized-content="sanitizedContent"
       :description="activeDescription"
       :has-notes="hasExpandableNotes"
@@ -346,6 +352,7 @@
       :spec-label="selectionLabel"
       :direct="isDirect"
       :price-display="resolvedPrice.total"
+      :business-quote="businessQuote"
       :price-label="resolvedPrice.label"
       :original-display="resolvedPrice.original"
       :requires-login="requiresLogin"
@@ -378,7 +385,6 @@ import { useAnnouncement, type HomeAnnouncement } from '../../composables/useAnn
 import { usePageSeo } from '../../composables/usePageSeo'
 import { getFirstImageUrl, getImageUrl } from '../../utils/image'
 import { formatDirectCreditPlanLabel } from '../../utils/directPurchase'
-import { resolveDetailPrice } from '../../utils/detailPrice'
 import { featuredOffer, offerUnitPrice } from './utils/spotlightPromotions'
 import { useSpotlightOffers } from './utils/useSpotlightOffers'
 import { resolveSpotlightTags } from './utils/spotlightProductTags'
@@ -471,17 +477,13 @@ const seedProductForSlug = computed(() => resolveSpotlightSeedProduct(selectedSl
 const {
   getLocalizedText, siteCurrency, formatPrice,
   getFulfillmentTypeLabel, getStockStatusLabel,
-  hasPromotionPrice, getPromotionPriceAmount, getPromotionSaveAmount,
-  getSkuPromotionSaveAmount,
+  detailPrice, quoteEnabled, businessQuote, quoteRate, quoteBaseUnit, quoteBaseTotal, quotePrice,
   formatPromotionRule, formatWholesaleTier, formatRelatedPostDate,
   selectSkuById,
   loading: detailLoading, product: detailProduct, isDirect, isHostedRecharge, relatedPosts,
   currentImage, selectedSkuId, activeSkuSpec, quantity, purchaseWarning,
   activeSkus, directSkuSpecs, selectedSku, hostedRegionOptions, hostedChannelOptions,
-  selectedSkuMemberPrice, hasMemberPrice,
-  hasSelectedSkuWholesalePrice, selectedSkuWholesaleFinalIsMember, selectedSkuWholesaleFinalPrice,
   selectedSkuWholesaleRules,
-  selectedSkuPromotionPrice, selectedSkuPromotionFinalIsMember, selectedSkuPromotionFinalPrice,
   isSkuPurchasable, skuDisplayText, selectSkuSpec, getSkuComparablePriceCents,
   quantityEffectiveLimit, quantityEffectiveMin, handleQuantityInput,
   requiresLogin, canPurchase, cannotPurchaseReason,
@@ -495,6 +497,7 @@ const {
   fetchDetail: loadSpotlightProductDetail,
   useOriginalChoicePrices: true,
   formatChoicePrice: formatSpotlightCardPrice,
+  isPromotionExpired: () => promotionExpired.value,
   resolvePromotionPrice: (sku, qty) => promotionExpired.value ? null : offerUnitPrice(currentOffer.value, sku, qty),
 })
 
@@ -614,35 +617,18 @@ const originalUnitPrice = computed(() => {
   return activeSkus.value.length ? null : activeProduct.value?.price_amount
 })
 
+const quoteLabel = computed(() => quoteEnabled.value ? t(businessQuote.value ? 'quote.businessSubtotal' : 'quote.personal') : '')
+const formatChoicePrice = (amount: unknown, currency?: string) => formatPrice(quotePrice(amount), currency)
 const formatSelectionTotal = (price: unknown) => {
   if (price == null) return ''
-  if (isDirect.value) return formatSpotlightCardPrice(price, siteCurrency.value) || formatPrice(price, siteCurrency.value)
-  return formatPrice(spotlightLineTotal(price, Math.max(1, quantity.value)), siteCurrency.value)
+  if (isDirect.value) return formatSpotlightCardPrice(quotePrice(price), siteCurrency.value) || formatChoicePrice(price)
+  const subtotal = spotlightLineTotal(price, Math.max(1, quantity.value))
+  return subtotal === '-' ? '-' : formatChoicePrice(subtotal)
 }
-const originalTotalDisplay = computed(() => formatSelectionTotal(originalUnitPrice.value))
 
 const resolvedPrice = computed(() => {
   if (originalUnitPrice.value == null) return { total: '', label: '', original: '' }
-  const sku = selectedSku.value
-  const item = activeProduct.value
-  const resolved = resolveDetailPrice({
-    skuPrice: sku?.price_amount,
-    wholesale: sku && hasSelectedSkuWholesalePrice.value
-      ? { final: selectedSkuWholesaleFinalPrice.value, isMember: selectedSkuWholesaleFinalIsMember.value }
-      : undefined,
-    skuPromotion: sku && selectedSkuPromotionPrice.value !== null
-      ? {
-          price: selectedSkuPromotionPrice.value,
-          save: getSkuPromotionSaveAmount({ price_amount: sku.price_amount, promotion_price_amount: selectedSkuPromotionPrice.value }),
-          memberFinal: selectedSkuPromotionFinalIsMember.value ? selectedSkuPromotionFinalPrice.value : undefined,
-        }
-      : undefined,
-    memberPrice: hasMemberPrice.value ? selectedSkuMemberPrice.value : undefined,
-    productPrice: item?.price_amount,
-    productPromotion: !promotionExpired.value && hasPromotionPrice(item)
-      ? { price: getPromotionPriceAmount(item), save: getPromotionSaveAmount(item) }
-      : undefined,
-  })
+  const resolved = detailPrice.value
   const kindLabels: Record<string, string> = {
     member: t('products.memberPriceTag'),
     wholesale: t('products.wholesaleTag'),
@@ -652,7 +638,7 @@ const resolvedPrice = computed(() => {
   return {
     total: formatSelectionTotal(resolved.final),
     label: discounted ? kindLabels[resolved.kind] : '',
-    original: discounted ? originalTotalDisplay.value : '',
+    original: discounted ? formatSelectionTotal(originalUnitPrice.value) : '',
   }
 })
 
@@ -747,13 +733,14 @@ const selectionLabel = computed(() => {
 
 const stagePriceDisplay = computed(() => {
   if (originalUnitPrice.value == null) return ''
+  const unit = quoteEnabled.value ? quotePrice(quoteBaseUnit.value) : originalUnitPrice.value
   return (
     formatSpotlightCardPrice(
-      originalUnitPrice.value,
+      unit,
       siteCurrency.value,
       activeSkuSlide.value.period,
       appStore.locale,
-    ) || formatPrice(originalUnitPrice.value, siteCurrency.value)
+    ) || formatPrice(unit, siteCurrency.value)
   )
 })
 

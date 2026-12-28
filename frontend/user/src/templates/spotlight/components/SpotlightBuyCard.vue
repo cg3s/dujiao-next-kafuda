@@ -220,9 +220,23 @@
           {{ purchaseWarning }}
         </div>
 
-        <div :class="isDirect ? 'hidden border-t border-border pt-4 lg:block' : 'rounded-[18px] border border-border/80 bg-secondary/40 p-3.5'">
+        <ProductQuote
+          v-if="showQuote"
+          v-model="businessQuote"
+          :base="quoteBaseTotal"
+          :rate="quoteRate"
+          :currency="siteCurrency"
+          :total-display="totalDisplay"
+          :original-display="originalDisplay"
+          :price-label="priceLabel"
+        />
+
+        <div :class="[
+          isDirect && 'hidden lg:block',
+          showQuote ? 'pt-1' : isDirect ? 'border-t border-border pt-4' : 'rounded-[18px] border border-border/80 bg-secondary/40 p-3.5',
+        ]">
           <div class="flex flex-col gap-3">
-            <div class="flex min-w-0 flex-wrap items-center justify-between gap-2 px-0.5">
+            <div v-if="!showQuote" class="flex min-w-0 flex-wrap items-center justify-between gap-2 px-0.5">
               <div v-if="isDirect && selectionLabel" class="min-w-0 flex-1 space-y-1 [overflow-wrap:anywhere]">
                 <div class="text-sm font-semibold text-foreground">{{ selectionLabel }}</div>
                 <div v-if="totalDisplay" class="text-xs text-muted-foreground">{{ t('payment.payableAmountLabel') }}</div>
@@ -336,6 +350,7 @@ import {
   ShoppingBag,
 } from 'lucide-vue-next'
 import HostedRechargeSkuPicker from '../../../components/HostedRechargeSkuPicker.vue'
+import ProductQuote from '../../../components/ProductQuote.vue'
 import SpotlightProductHeader from './SpotlightProductHeader.vue'
 import SpotlightPromotionCard from './SpotlightPromotionCard.vue'
 import type { SpotlightPromotion } from '../utils/spotlightPromotions'
@@ -351,7 +366,11 @@ import {
   type SpotlightAccentTheme,
 } from '../utils/spotlightShowcase'
 
+const businessQuote = defineModel<boolean>('businessQuote', { required: true })
 const props = defineProps<{
+  quoteEnabled: boolean
+  quoteBaseTotal: number
+  quoteRate: number
   loading?: boolean
   product: any
   title: string
@@ -410,6 +429,7 @@ const emit = defineEmits<{
 }>()
 
 const { t, locale } = useI18n()
+const showQuote = computed(() => props.quoteEnabled && !!props.totalDisplay)
 const { theme } = useTheme()
 const ctaSentinelRef = ref<HTMLElement | null>(null)
 

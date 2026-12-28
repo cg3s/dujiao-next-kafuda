@@ -74,6 +74,7 @@
                   {{ formatPrice(price.final, '') }}<span class="ml-1.5 text-sm font-medium text-muted-foreground">{{ siteCurrency }}</span>
                 </span>
                 <span v-if="price.original" class="theme-price-original">{{ formatPrice(price.original, siteCurrency) }}</span>
+                <Badge v-if="businessQuote" variant="neutral">{{ t('quote.beforeTax') }}</Badge>
                 <Badge v-if="(selectedSku && hasSkuPromotionPrice(selectedSku)) || (!selectedSku && hasPromotionPrice(product))" variant="danger">
                   {{ t('products.promotionTag') }}
                 </Badge>
@@ -185,6 +186,7 @@
                 <AlertDescription class="font-semibold text-warning">{{ purchaseWarning }}</AlertDescription>
               </Alert>
 
+              <ProductQuote v-if="quoteEnabled" v-model="businessQuote" :base="quoteBaseTotal" :rate="quoteRate" :currency="siteCurrency" />
               <Button v-if="requiresLogin" :class="[inkButton, 'w-full']" @click="goLogin">
                 {{ t('productDetail.loginToBuy') }}
               </Button>
@@ -249,6 +251,7 @@
 
         <!-- Mobile Fixed Purchase Bar -->
         <ProductMobileBar
+          :business-quote="businessQuote"
           :visible="showMobileBar && !!product && !loading"
           :requires-login="requiresLogin"
           :can-purchase="canPurchase"
@@ -297,9 +300,9 @@ import { ArrowLeft, Clock, Link2, Lock, Minus, Plus, RotateCw, ShoppingCart, Tag
 import { getImageUrl } from '../utils/image'
 import { processHtmlForDisplay } from '../utils/content'
 import { useProductDetail } from '../composables/useProductDetail'
+import ProductQuote from '../components/ProductQuote.vue'
 import HostedRechargeSkuPicker from '../components/HostedRechargeSkuPicker.vue'
 import ProductStage from '../components/product/ProductStage.vue'
-import { resolveDetailPrice } from '../utils/detailPrice'
 import ProductMobileBar from '../components/product/ProductMobileBar.vue'
 import BreadcrumbNav from '../components/BreadcrumbNav.vue'
 import EmptyState from '../components/EmptyState.vue'
@@ -332,17 +335,14 @@ const setupMobileBarObserver = () => {
 // 全部业务逻辑由 useProductDetail 提供（与 vault 模板共用，保证功能一致）
 const {
   getLocalizedText, siteCurrency, formatPrice,
+  quoteEnabled, businessQuote, quoteRate, quotePrice, quoteBaseTotal, detailPrice,
   getPurchaseTypeLabel, getFulfillmentTypeLabel, getStockBadgeVariant, getStockStatusLabel,
-  hasPromotionPrice, getPromotionPriceAmount, getPromotionSaveAmount,
-  hasSkuPromotionPrice, getSkuPromotionSaveAmount,
+  hasPromotionPrice, hasSkuPromotionPrice,
   hasPromotionRules, getPromotionRules,
   formatPromotionRule, formatWholesaleTier, formatRelatedPostDate, normalizeSkuId,
   loading, product, isDirect, isHostedRecharge, relatedPosts, currentImage, selectedSkuId, activeSkuSpec, quantity, purchaseWarning,
   activeSkus, directSkuSpecs, visibleSkus, selectedSku, hostedRegionOptions, hostedChannelOptions,
-  selectedSkuMemberPrice, hasMemberPrice,
-  hasSelectedSkuWholesalePrice, selectedSkuWholesaleFinalIsMember, selectedSkuWholesaleFinalPrice,
-  selectedSkuWholesaleRules,
-  selectedSkuPromotionPrice, selectedSkuPromotionFinalIsMember, selectedSkuPromotionFinalPrice,
+  hasSelectedSkuWholesalePrice, selectedSkuWholesaleRules,
   showSelectedSkuMemberBadge,
   isSkuPurchasable, skuButtonLabel, selectSkuSpec,
   quantityEffectiveLimit, quantityEffectiveMin, handleQuantityInput,
@@ -368,31 +368,15 @@ const TONE = {
 
 // 当前要展示的价格：成交价、划线原价、优惠说明、强调色。取舍规则见 resolveDetailPrice
 const price = computed(() => {
-  const sku = selectedSku.value
-  const item = product.value
-  const resolved = resolveDetailPrice({
-    skuPrice: sku?.price_amount,
-    wholesale: sku && hasSelectedSkuWholesalePrice.value
-      ? { final: selectedSkuWholesaleFinalPrice.value, isMember: selectedSkuWholesaleFinalIsMember.value }
-      : undefined,
-    skuPromotion: sku && hasSkuPromotionPrice(sku)
-      ? {
-          price: selectedSkuPromotionPrice.value,
-          save: getSkuPromotionSaveAmount(sku),
-          memberFinal: selectedSkuPromotionFinalIsMember.value ? selectedSkuPromotionFinalPrice.value : undefined,
-        }
-      : undefined,
-    memberPrice: hasMemberPrice.value ? selectedSkuMemberPrice.value : undefined,
-    productPrice: item?.price_amount,
-    productPromotion: hasPromotionPrice(item)
-      ? { price: getPromotionPriceAmount(item), save: getPromotionSaveAmount(item) }
-      : undefined,
-  })
-  const saved = `${t('products.saveAmount')} ${formatPrice(resolved.saved, siteCurrency.value)}`
+  const resolved = detailPrice.value
+  const final = businessQuote.value ? quotePrice(resolved.final) : resolved.final
+  const original = businessQuote.value && resolved.original != null ? quotePrice(resolved.original) : resolved.original
+  const savings = businessQuote.value ? Number(original) - Number(final) : resolved.saved
+  const saved = `${t('products.saveAmount')} ${formatPrice(savings, siteCurrency.value)}`
   const tag = { member: t('products.memberPriceTag'), wholesale: t('products.wholesaleTag') }[resolved.kind as 'member' | 'wholesale']
   return {
-    final: resolved.final,
-    original: resolved.original,
+    final,
+    original,
     tone: resolved.kind ? TONE[resolved.kind] : '',
     note: resolved.kind ? (tag ? `${tag} · ${saved}` : saved) : '',
   }

@@ -65,14 +65,18 @@
           <!-- 价格 -->
           <div class="my-5 border-b pb-5">
             <div class="mb-2.5 flex flex-wrap items-center gap-2">
-              <span class="text-[13px] font-semibold text-muted-foreground">{{ t('products.price') }}</span>
+              <span class="text-[13px] font-semibold text-muted-foreground">{{ t(businessQuote ? 'quote.business' : 'products.price') }}</span>
               <span v-if="(selectedSku && hasSkuPromotionPrice(selectedSku)) || (!selectedSku && hasPromotionPrice(product))" class="inline-flex items-center rounded-full bg-primary/10 px-2.5 py-1 text-[12.5px] font-semibold text-primary">{{ t('products.promotionTag') }}</span>
               <span v-if="showSelectedSkuMemberBadge" class="inline-flex items-center rounded-full bg-[color:var(--gold-soft)] px-2.5 py-1 text-[12.5px] font-semibold text-[color:var(--gold-strong)]">{{ t('products.memberPriceTag') }}</span>
               <span v-if="hasSelectedSkuWholesalePrice" class="inline-flex items-center rounded-full bg-[color:var(--teal-soft)] px-2.5 py-1 text-[12.5px] font-semibold text-[color:var(--teal-strong)]">{{ t('products.wholesaleTag') }}</span>
             </div>
 
+            <div v-if="businessQuote" class="flex flex-wrap items-baseline gap-3">
+              <span class="text-[40px] font-extrabold tabular-nums text-primary">{{ formatPrice(quotePrice(quoteBaseUnit), siteCurrency) }}</span>
+              <span class="text-sm text-muted-foreground">{{ t('quote.beforeTax') }}</span>
+            </div>
             <!-- 1. SKU 批发价 -->
-            <template v-if="selectedSku && hasSelectedSkuWholesalePrice">
+            <template v-else-if="selectedSku && hasSelectedSkuWholesalePrice">
               <div class="flex flex-wrap items-baseline gap-3">
                 <span class="text-[40px] font-extrabold tabular-nums" :class="selectedSkuWholesaleFinalIsMember ? 'text-[color:var(--gold-strong)]' : 'text-[color:var(--teal-strong)]'">{{ formatPrice(selectedSkuWholesaleFinalPrice!, siteCurrency) }}</span>
                 <span class="font-semibold text-muted-foreground line-through">{{ formatPrice(selectedSku.price_amount, siteCurrency) }}</span>
@@ -185,6 +189,7 @@
 
           <!-- 操作 -->
           <div ref="purchaseActionsRef" class="mt-[18px] flex flex-wrap gap-3">
+            <ProductQuote v-if="quoteEnabled" v-model="businessQuote" class="w-full" :base="quoteBaseTotal" :rate="quoteRate" :currency="siteCurrency" />
             <Button v-if="requiresLogin" class="h-12 w-full rounded-full text-[17px] font-bold" @click="goLogin">{{ t('productDetail.loginToBuy') }}</Button>
             <template v-else>
               <Button class="h-12 flex-1 rounded-full text-[17px] font-bold" :disabled="!canPurchase" @click="buyNow"><Zap /> {{ t('productDetail.buyNow') }}</Button>
@@ -236,6 +241,7 @@
 
       <!-- 移动端固定购买条 -->
       <VaultProductMobileBar
+        :business-quote="businessQuote"
         :visible="showMobileBar && !!product && !loading"
         :requires-login="requiresLogin"
         :can-purchase="canPurchase"
@@ -278,6 +284,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { processHtmlForDisplay } from '../../utils/content'
 import { useProductDetail } from '../../composables/useProductDetail'
+import ProductQuote from '../../components/ProductQuote.vue'
 import HostedRechargeSkuPicker from '../../components/HostedRechargeSkuPicker.vue'
 import VaultProductMobileBar from './components/VaultProductMobileBar.vue'
 
@@ -303,6 +310,7 @@ const setupMobileBarObserver = () => {
 
 const {
   getLocalizedText, siteCurrency, formatPrice,
+  quoteEnabled, businessQuote, quoteRate, quotePrice, quoteBaseTotal, quoteBaseUnit,
   getFulfillmentTypeLabel, getPurchaseTypeLabel, getStockStatusLabel, getStockBadgeVariant,
   hasPromotionPrice, getPromotionPriceAmount, getPromotionSaveAmount,
   hasSkuPromotionPrice, getSkuPromotionSaveAmount,

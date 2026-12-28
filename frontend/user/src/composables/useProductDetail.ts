@@ -31,6 +31,8 @@ import {
   UNKNOWN_DIRECT_SKU_REGION,
 } from '../utils/directPurchase'
 import { amountToCents } from '../utils/money'
+import { resolveDetailPrice } from '../utils/detailPrice'
+import { useProductQuote } from './useProductQuote'
 import { buildSkuDisplayText, normalizeSkuId, resolveLocalizedSpecName } from '../utils/sku'
 import { normalizeAutoStock, resolveSkuAvailableStock, resolveSkuStockDisplay, type PublicStockDisplay } from '../utils/publicStock'
 import { useLocalized, useProductLabels } from './useProduct'
@@ -56,6 +58,7 @@ export function useProductDetail(options: {
   useOriginalChoicePrices?: boolean
   formatChoicePrice?: (amount: number, currency: string) => string
   resolvePromotionPrice?: (sku: any, quantity: number) => string | null
+  isPromotionExpired?: () => boolean
 } = {}) {
   const route = useRoute()
   const router = useRouter()
@@ -93,6 +96,7 @@ export function useProductDetail(options: {
 
   const loading = ref(true)
   const product = ref<any>(null)
+  const { quoteEnabled, businessQuote, quoteRate, quotePrice } = useProductQuote(() => product.value)
   const isGptDirect = computed(() => isDirectFulfillmentType(product.value?.fulfillment_type))
   const isHostedRecharge = computed(() => isHostedRechargeType(product.value?.fulfillment_type))
   const isDirect = computed(() => isSingleItemDirectType(product.value?.fulfillment_type))
@@ -223,6 +227,35 @@ export function useProductDetail(options: {
     return selectedSkuPromotionPrice.value
   })
 
+  const detailPrice = computed(() => {
+    const sku = selectedSku.value
+    const item = product.value
+    const promotion = selectedSkuPromotionPrice.value
+    return resolveDetailPrice({
+      skuPrice: sku?.price_amount,
+      wholesale: sku && hasSelectedSkuWholesalePrice.value
+        ? { final: selectedSkuWholesaleFinalPrice.value, isMember: selectedSkuWholesaleFinalIsMember.value }
+        : undefined,
+      skuPromotion: sku && promotion !== null
+        ? {
+            price: promotion,
+            save: getSkuPromotionSaveAmount({ price_amount: sku.price_amount, promotion_price_amount: promotion }),
+            memberFinal: selectedSkuPromotionFinalIsMember.value ? selectedSkuPromotionFinalPrice.value : undefined,
+          }
+        : undefined,
+      memberPrice: hasMemberPrice.value ? selectedSkuMemberPrice.value : undefined,
+      productPrice: item?.price_amount,
+      productPromotion: hasPromotionPrice(item) && !options.isPromotionExpired?.()
+        ? { price: getPromotionPriceAmount(item), save: getPromotionSaveAmount(item) }
+        : undefined,
+    })
+  })
+  const quoteBaseUnit = computed(() => Number(detailPrice.value.final))
+  // Round the premium on the line subtotal, not independently for each unit.
+  const quoteBaseTotal = computed(() =>
+    (amountToCents(detailPrice.value.final) ?? 0) * (isDirect.value ? 1 : quantity.value) / 100,
+  )
+
   const showSelectedSkuMemberBadge = computed(() => {
     if (!selectedSku.value) return false
     if (hasSelectedSkuWholesalePrice.value) return selectedSkuWholesaleFinalIsMember.value
@@ -233,7 +266,7 @@ export function useProductDetail(options: {
   const formatWholesaleTier = (tier: any) => {
     return t('products.wholesaleTier', {
       count: Number(tier?.min_quantity || 0),
-      price: formatPrice(tier?.unit_price, siteCurrency.value),
+      price: formatPrice(quotePrice(tier?.unit_price), siteCurrency.value),
     })
   }
 
@@ -505,7 +538,7 @@ export function useProductDetail(options: {
 
   const hostedSkuPriceText = (sku: any) => {
     const cents = getSkuComparablePriceCents(sku)
-    return cents === null ? '' : (options.formatChoicePrice ?? formatPrice)(cents / 100, siteCurrency.value)
+    return cents === null ? '' : (options.formatChoicePrice ?? formatPrice)(quotePrice(cents / 100), siteCurrency.value)
   }
 
   const hostedRegionGroups = computed(() => {
@@ -703,6 +736,7 @@ export function useProductDetail(options: {
     purchaseType: product.value.purchase_type,
     fulfillmentType: product.value.fulfillment_type,
     invoiceEnabled: product.value.invoice_enabled !== false,
+    businessQuote: businessQuote.value,
     chatgptBillingEnabled: product.value.chatgpt_billing_enabled !== false,
     manualFormSchema: isDirect.value ? undefined : (product.value.manual_form_schema || {}),
     paymentChannelIds: Array.isArray(product.value.payment_channel_ids) && product.value.payment_channel_ids.length > 0 ? product.value.payment_channel_ids : undefined,
@@ -785,13 +819,13 @@ export function useProductDetail(options: {
   })
   const mobileBarMemberPriceDisplay = computed(() => {
     if (hasSelectedSkuWholesalePrice.value && selectedSkuWholesaleFinalIsMember.value) {
-      return formatPrice(selectedSkuWholesaleFinalPrice.value, siteCurrency.value)
+      return formatPrice(quotePrice(selectedSkuWholesaleFinalPrice.value), siteCurrency.value)
     }
     if (selectedSku.value && hasSkuPromotionPrice(selectedSku.value) && selectedSkuPromotionFinalIsMember.value) {
-      return formatPrice(selectedSkuPromotionFinalPrice.value, siteCurrency.value)
+      return formatPrice(quotePrice(selectedSkuPromotionFinalPrice.value), siteCurrency.value)
     }
     if (!selectedSkuMemberPrice.value) return ''
-    return formatPrice(selectedSkuMemberPrice.value, siteCurrency.value)
+    return formatPrice(quotePrice(selectedSkuMemberPrice.value), siteCurrency.value)
   })
   const mobileBarShowSkuPromotionPrice = computed(() => {
     if (mobileBarShowMemberPrice.value) return false
@@ -800,7 +834,7 @@ export function useProductDetail(options: {
   })
   const mobileBarSkuPromotionPriceDisplay = computed(() => {
     if (!selectedSku.value) return ''
-    return formatPrice(getSkuPromotionPriceAmount(selectedSku.value), siteCurrency.value)
+    return formatPrice(quotePrice(getSkuPromotionPriceAmount(selectedSku.value)), siteCurrency.value)
   })
   const mobileBarShowSkuPrice = computed(() => {
     if (mobileBarShowMemberPrice.value || mobileBarShowSkuPromotionPrice.value) return false
@@ -808,7 +842,7 @@ export function useProductDetail(options: {
   })
   const mobileBarSkuPriceDisplay = computed(() => {
     if (!selectedSku.value) return ''
-    return formatPrice(selectedSku.value.price_amount, siteCurrency.value)
+    return formatPrice(quotePrice(quoteBaseUnit.value), siteCurrency.value)
   })
   const mobileBarShowProductPromotionPrice = computed(() => {
     if (selectedSku.value) return false
@@ -816,11 +850,11 @@ export function useProductDetail(options: {
   })
   const mobileBarProductPromotionPriceDisplay = computed(() => {
     if (!product.value) return ''
-    return formatPrice(getPromotionPriceAmount(product.value), siteCurrency.value)
+    return formatPrice(quotePrice(getPromotionPriceAmount(product.value)), siteCurrency.value)
   })
   const mobileBarProductPriceDisplay = computed(() => {
     if (!product.value) return ''
-    return formatPrice(product.value.price_amount, siteCurrency.value)
+    return formatPrice(quotePrice(product.value.price_amount), siteCurrency.value)
   })
 
   const goLogin = () => {
@@ -1070,6 +1104,7 @@ export function useProductDetail(options: {
     loading, product, isDirect, isHostedRecharge, relatedPosts, currentImage, selectedSkuId, activeSkuSpec, quantity, purchaseWarning,
     activeSkus, directSkuSpecs, visibleSkus, selectedSku, hostedRegionOptions, hostedChannelOptions,
     // 价格计算
+    detailPrice, quoteEnabled, businessQuote, quoteRate, quotePrice, quoteBaseUnit, quoteBaseTotal,
     selectedSkuMemberPrice, hasMemberPrice, getSkuComparablePriceCents,
     hasSelectedSkuWholesalePrice, selectedSkuWholesaleFinalIsMember, selectedSkuWholesaleFinalPrice,
     selectedSkuWholesaleRules,

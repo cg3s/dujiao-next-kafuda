@@ -98,12 +98,13 @@
             <!-- Accent Price -->
             <div class="flex flex-wrap items-baseline gap-2.5 rounded-2xl border border-border bg-secondary/40 px-4 py-3.5">
               <span class="font-mono text-3xl font-extrabold text-primary">
-                {{ formatPrice(resolvedPrice.final, siteCurrency) }}
+                {{ formatPrice(quotePrice(resolvedPrice.final), siteCurrency) }}
               </span>
               <span v-if="resolvedPrice.original" class="font-mono text-sm text-muted-foreground line-through">
-                {{ formatPrice(resolvedPrice.original, siteCurrency) }}
+                {{ formatPrice(quotePrice(resolvedPrice.original), siteCurrency) }}
               </span>
               <Badge v-if="resolvedPrice.label" variant="info" size="xs">{{ resolvedPrice.label }}</Badge>
+              <Badge v-if="businessQuote" variant="neutral" size="xs">{{ t('quote.beforeTax') }}</Badge>
             </div>
 
             <!-- Contextual Video Tutorial Callout Banner -->
@@ -153,7 +154,7 @@
                   @click="selectedSkuId = normalizeSkuId(sku.id)"
                 >
                   <span class="line-clamp-2 text-xs font-semibold text-foreground">{{ skuDisplayText(sku) }}</span>
-                  <span class="mt-1 font-mono text-xs font-bold text-primary">{{ formatPrice(sku.price_amount, siteCurrency) }}</span>
+                  <span class="mt-1 font-mono text-xs font-bold text-primary">{{ formatPrice(quotePrice(sku.price_amount), siteCurrency) }}</span>
                   <span class="mt-0.5 text-[10px] text-muted-foreground">{{ skuStockText(sku) }}</span>
                 </button>
               </div>
@@ -194,6 +195,8 @@
             <Alert v-if="purchaseWarning" variant="destructive">
               <AlertDescription>{{ purchaseWarning }}</AlertDescription>
             </Alert>
+
+            <ProductQuote v-if="quoteEnabled" v-model="businessQuote" :base="quoteBaseTotal" :rate="quoteRate" :currency="siteCurrency" />
 
             <!-- Primary Actions -->
             <div class="flex flex-wrap items-center gap-3 pt-1">
@@ -262,7 +265,7 @@ import { ArrowLeft, Check, PlayCircle, ShieldCheck } from 'lucide-vue-next'
 import DOMPurify from 'dompurify'
 import { useAppStore } from '../../stores/app'
 import { useProductDetail } from '../../composables/useProductDetail'
-import { resolveDetailPrice } from '../../utils/detailPrice'
+import ProductQuote from '../../components/ProductQuote.vue'
 import BreadcrumbNav from '../../components/BreadcrumbNav.vue'
 import EmptyState from '../../components/EmptyState.vue'
 import HostedRechargeSkuPicker from '../../components/HostedRechargeSkuPicker.vue'
@@ -276,14 +279,11 @@ const appStore = useAppStore()
 
 const {
   getLocalizedText, siteCurrency, formatPrice,
+  quoteEnabled, businessQuote, quoteRate, quotePrice, quoteBaseTotal, detailPrice,
   getPurchaseTypeLabel, getFulfillmentTypeLabel, getStockStatusLabel,
-  hasPromotionPrice, getPromotionPriceAmount, getPromotionSaveAmount,
-  hasSkuPromotionPrice, getSkuPromotionSaveAmount, normalizeSkuId,
+  normalizeSkuId,
   loading, product, isDirect, isHostedRecharge, currentImage, selectedSkuId, quantity, purchaseWarning,
-  activeSkus, directSkuSpecs, activeSkuSpec, selectSkuSpec, selectedSku, hostedRegionOptions, hostedChannelOptions,
-  selectedSkuMemberPrice, hasMemberPrice,
-  hasSelectedSkuWholesalePrice, selectedSkuWholesaleFinalIsMember, selectedSkuWholesaleFinalPrice,
-  selectedSkuPromotionPrice, selectedSkuPromotionFinalIsMember, selectedSkuPromotionFinalPrice,
+  activeSkus, directSkuSpecs, activeSkuSpec, selectSkuSpec, hostedRegionOptions, hostedChannelOptions,
   isSkuPurchasable, skuDisplayText, skuStockText,
   quantityEffectiveLimit, quantityEffectiveMin, handleQuantityInput,
   requiresLogin, canPurchase, cannotPurchaseReason,
@@ -292,26 +292,7 @@ const {
 } = useProductDetail()
 
 const resolvedPrice = computed(() => {
-  const sku = selectedSku.value
-  const item = product.value
-  const resolved = resolveDetailPrice({
-    skuPrice: sku?.price_amount,
-    wholesale: sku && hasSelectedSkuWholesalePrice.value
-      ? { final: selectedSkuWholesaleFinalPrice.value, isMember: selectedSkuWholesaleFinalIsMember.value }
-      : undefined,
-    skuPromotion: sku && hasSkuPromotionPrice(sku)
-      ? {
-          price: selectedSkuPromotionPrice.value,
-          save: getSkuPromotionSaveAmount(sku),
-          memberFinal: selectedSkuPromotionFinalIsMember.value ? selectedSkuPromotionFinalPrice.value : undefined,
-        }
-      : undefined,
-    memberPrice: hasMemberPrice.value ? selectedSkuMemberPrice.value : undefined,
-    productPrice: item?.price_amount,
-    productPromotion: hasPromotionPrice(item)
-      ? { price: getPromotionPriceAmount(item), save: getPromotionSaveAmount(item) }
-      : undefined,
-  })
+  const resolved = detailPrice.value
   const kindLabels: Record<string, string> = {
     member: t('products.memberPriceTag'),
     wholesale: t('products.wholesaleTag'),

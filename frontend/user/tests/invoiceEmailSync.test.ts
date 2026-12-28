@@ -314,7 +314,7 @@ test('checkout invoice details and order invoice downloads', { timeout: 90_000 }
   })
 
   const channel = { id: 12, provider_type: 'epay', channel_type: 'alipay' }
-  const mountCheckout = async (mode?: 'cart' | 'buynow') => {
+  const mountCheckout = async (mode?: 'cart' | 'buynow' | 'direct') => {
     const router = createRouter({
       history: createMemoryHistory(),
       routes: [
@@ -322,7 +322,7 @@ test('checkout invoice details and order invoice downloads', { timeout: 90_000 }
         { name: 'payment', path: '/pay', component: {} },
       ],
     })
-    await router.push(mode === 'buynow' ? '/checkout?mode=buynow' : '/checkout')
+    await router.push(mode === 'buynow' ? '/checkout?mode=buynow' : mode === 'direct' ? '/checkout?direct=1:7' : '/checkout')
     let checkout!: ReturnType<typeof CheckoutFactory>
     const pinia = createPinia()
     const { useAppStore } = await vite.ssrLoadModule('/src/stores/app.ts')
@@ -413,6 +413,105 @@ test('checkout invoice details and order invoice downloads', { timeout: 90_000 }
     storage.setItem('user_token', 'a-different-member')
     await member.preview('normal')
     assert.equal(requests.length, 4, 'an old checkout must not access another session')
+  })
+
+  await t.test('checkout switches quotes, while reissue keeps its original checkbox', async () => {
+    const { default: InvoiceForm } = await vite.ssrLoadModule('/src/components/checkout/InvoiceForm.vue')
+    const { useInvoiceForm } = await vite.ssrLoadModule('/src/composables/useInvoiceForm.ts')
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/invoice', component: {} }] })
+    const render = (business: boolean, reissue = false) => renderToString(createSSRApp({
+      setup() {
+        const form = useInvoiceForm(ref(''), true)
+        form.invoiceRequested.value = business
+        return () => h(InvoiceForm, { form, rate: 6, premiumRate: 10, reissue })
+      },
+    }).use(createPinia()).use(i18n).use(router).use(createHead()))
+    const personal = await render(false)
+    assert.match(personal, /个人报价.*对公报价/s)
+    assert.doesNotMatch(personal, /企业定价溢价|开票抬头/)
+    const business = await render(true)
+    assert.match(business, /企业定价溢价 \(10%\)/)
+    assert.ok(business.includes(i18n.global.t('invoice.fields.taxNo')))
+    const reissue = await render(false, true)
+    assert.doesNotMatch(reissue, /个人报价|对公报价/)
+    assert.ok(reissue.includes(i18n.global.t('invoice.reissue.toggle')))
+  })
+
+  await t.test('business buy-now uses the original SKU and sends invoice details once to preview and payment', async scenario => {
+    storage.removeItem('user_token')
+    storage.removeItem('user_profile')
+    const { useBuyNowStore } = await vite.ssrLoadModule('/src/stores/buyNow.ts')
+    const requests: Array<{ path: string; body: Record<string, any> }> = []
+    scenario.mock.method(globalThis, 'fetch', async (path: string, opts: RequestInit) => {
+      const body = JSON.parse(String(opts.body))
+      requests.push({ path, body })
+      if (requests.length === 1) return Response.json({ status_code: 0, data: {
+        invoice_allowed: true, invoice_requested: false, total_amount: '100.00',
+      } })
+      return Response.json({ status_code: 0, data: path.endsWith('/preview') ? {
+        invoice_allowed: true, invoice_requested: true, invoice_premium_rate_percent: '10.00',
+        invoice_premium_amount: '10.00', invoice_tax_amount: '7.03', invoice_fee_rate_percent: '6.00',
+        invoice_fee_amount: '17.03', total_amount: '117.03',
+      } : { order_no: 'ORDER-1' } })
+    })
+    const { checkout, app, pinia } = await mountCheckout('buynow')
+    scenario.after(() => app.unmount())
+    const buyNow = useBuyNowStore(pinia)
+    buyNow.setItem({ ...item, businessQuote: true })
+    assert.equal(checkout.invoiceRequested.value, true)
+    assert.equal(checkout.previewTotal.value, null, 'wait for a tax-inclusive quote instead of showing the personal subtotal')
+    assert.equal(checkout.canSubmit.value, false)
+    checkout.guestEmail.value = 'buyer@example.test'
+    checkout.guestPassword.value = 'demo-password'
+    checkout.invoiceTitle.value = 'Example'
+    checkout.invoiceTaxNo.value = '91110105MA0012345X'
+    checkout.handleSelectChannel(channel)
+    await nextTick()
+    await checkout.handleSubmit()
+    assert.deepEqual(requests.map(r => r.path), ['/api/v1/guest/orders/preview'], 'a personal preview cannot confirm a business order')
+    assert.equal(checkout.previewTotal.value, null)
+    assert.equal(checkout.checkoutAlert.value?.level, 'error')
+    await checkout.handleSubmit()
+    assert.deepEqual(requests.map(r => r.path), ['/api/v1/guest/orders/preview', '/api/v1/guest/orders/preview', '/api/v1/guest/orders/create-and-pay'])
+    for (const { body } of requests) {
+      assert.deepEqual(body.items, [{ product_id: 1, sku_id: 7, quantity: 1 }])
+      assert.equal(body.invoice_requested, true)
+      assert.equal(body.invoice_info.invoice_type, 'normal')
+      assert.equal(body.invoice_info.email, 'buyer@example.test')
+      assert.equal('invoice_fee_amount' in body, false)
+    }
+    assert.equal(buyNow.item, null)
+    assert.equal(checkout.invoiceRequested.value, false)
+  })
+
+  await t.test('cart business preferences survive reload and only apply to matching checkout selections', async scenario => {
+    const { useCartStore } = await vite.ssrLoadModule('/src/stores/cart.ts')
+    const cart = useCartStore(createPinia())
+    const business = { ...item, slug: '', businessQuote: true }
+    cart.addItem({ ...business, fulfillmentType: 'gpt_direct' })
+    cart.addItem({ ...business, productId: 2, businessQuote: false })
+    const direct = await mountCheckout('direct')
+    scenario.after(() => { direct.app.unmount(); storage.removeItem('cart_items') })
+    const restored = useCartStore(direct.pinia)
+    assert.equal(direct.checkout.invoiceRequested.value, true)
+    assert.equal(direct.checkout.cartItems.value[0]?.priceAmount, '100.00')
+    direct.checkout.invoiceRequested.value = false
+    restored.patchItem(1, 7, { priceAmount: '99.00' })
+    restored.addItem({ ...business, productId: 3 })
+    assert.equal(direct.checkout.invoiceRequested.value, false, 'unrelated cart refresh keeps the explicit personal choice')
+    const regular = await mountCheckout('cart')
+    scenario.after(() => regular.app.unmount())
+    const merged = useCartStore(regular.pinia)
+    assert.equal(regular.checkout.invoiceRequested.value, false, 'never automatically add a premium to a mixed order')
+    merged.removeItem(2, 7)
+    assert.equal(regular.checkout.invoiceRequested.value, true)
+    merged.addItem({ ...business, productId: 3, businessQuote: false })
+    assert.equal(regular.checkout.invoiceRequested.value, false)
+    merged.addItem({ ...business, productId: 3 })
+    assert.equal(regular.checkout.invoiceRequested.value, true)
+    merged.patchItem(3, 7, { invoiceEnabled: false })
+    assert.equal(regular.checkout.invoiceRequested.value, false)
+    assert.equal(regular.checkout.invoiceEnabled.value, false)
   })
 
   await t.test('mixed cart clears the invoice choice and never sends invoice data with preview or payment', async (scenario) => {

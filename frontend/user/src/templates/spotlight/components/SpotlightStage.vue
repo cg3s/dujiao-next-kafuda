@@ -216,9 +216,10 @@
 
               <div
                 v-if="priceLabel"
-                class="ml-auto text-[17px] font-bold leading-tight tracking-[-0.025em] tabular-nums sm:text-[21px]"
+                class="ml-auto text-right text-[17px] font-bold leading-tight tracking-[-0.025em] tabular-nums sm:text-[21px]"
                 :style="{ color: accent.cardPriceInk || accent.cardInk }"
               >
+                <span v-if="quoteLabel" class="mb-1 block text-[11px] font-medium tracking-normal opacity-85 sm:text-xs">{{ quoteLabel }}</span>
                 {{ priceLabel }}
               </div>
             </div>
@@ -532,6 +533,7 @@ const props = defineProps<{
   credit?: boolean
   regionLabel?: string
   priceLabel: string
+  quoteLabel?: string
   logoSrc?: string
   accent: SpotlightAccentTheme
   totalSlides: number

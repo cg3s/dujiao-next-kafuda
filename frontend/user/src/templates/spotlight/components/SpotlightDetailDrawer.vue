@@ -134,6 +134,7 @@
                 {{ summaryLabel }}
               </div>
               <div v-if="priceDisplay" class="mt-0.5 font-mono text-sm font-bold tabular-nums text-foreground">
+                <span v-if="quoteLabel" class="mr-1 font-sans text-xs font-medium text-muted-foreground">{{ quoteLabel }}</span>
                 {{ priceDisplay }}
               </div>
             </div>
@@ -154,7 +155,7 @@
               class="sp-btn-primary inline-flex h-10 shrink-0 items-center gap-1.5 px-5 text-xs font-semibold"
               @click="handleAction"
             >
-              <span>{{ t('spotlight.drawer.orderNow') }}</span>
+              <span>{{ t('spotlight.card.buyNow') }}</span>
               <ArrowRight class="h-3.5 w-3.5" />
             </button>
           </div>
@@ -180,6 +181,7 @@ const props = defineProps<{
   productTitle: string
   specLabel?: string
   priceDisplay?: string
+  quoteLabel?: string
   sanitizedContent?: string
   description?: string
   hasNotes: boolean

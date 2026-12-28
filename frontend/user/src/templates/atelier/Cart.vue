@@ -60,6 +60,7 @@
                       {{ itemSkuDisplay(item) }}
                     </p>
                     <div class="mt-2 flex flex-wrap items-center gap-1.5 text-[11.5px]">
+                      <span v-if="isBusinessQuoteItem(item)" class="rounded-[5px] bg-primary/10 px-1.5 py-0.5 font-medium text-primary">{{ t('quote.business') }}</span>
                       <span
                         class="inline-flex h-5 items-center gap-1 rounded-[5px] px-1.5 font-semibold"
                         :class="isDirectCartItem(item) || item.fulfillmentType === 'auto' ? 'bg-success-soft text-success' : 'bg-secondary text-foreground/75'"
@@ -199,7 +200,7 @@ const {
   getLocalizedText, formatPrice, totalCurrency,
   cartItems, totalItems, totalAmount,
   viewing, cartSubtitle, summaryTitle, summaryCount, splitCheckout, checkoutTo, directCheckoutTo, isDirectCartItem, getFulfillmentTypeLabel,
-  cartItemKey, cartItemImage, itemSkuDisplay, itemSubtotal, itemStockHint, quantityWarning,
+  cartItemKey, cartItemImage, itemSkuDisplay, itemSubtotal, itemStockHint, quantityWarning, isBusinessQuoteItem,
   itemPurchaseMin, itemMaxQuantity,
   removeWithUndo, updateQty, handleQtyChange,
 } = useCart()

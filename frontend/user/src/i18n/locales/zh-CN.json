@@ -2163,6 +2163,8 @@
     }
   },
   "cart": {
+    "businessQuoteHint": "已选对公报价，购物车金额未含溢价和税费。",
+    "mixedQuoteHint": "合并结账的商品包含不同报价，默认按个人报价结算。如需整单开票，请在结账时选择对公报价。",
     "title": "购物车",
     "subtitle": "确认商品后进入结算",
     "empty": "购物车为空",
@@ -3483,6 +3485,18 @@
     "stepsTitle": "图文步骤指引",
     "faqTitle": "常见问题"
   },
+  "quote": {
+    "mode": "报价模式",
+    "personal": "个人报价",
+    "business": "对公报价",
+    "businessSubtotal": "对公报价（未含税）",
+    "beforeTax": "未含税",
+    "personalHint": "适合个人自用，默认不开票。",
+    "personalExtra": "企业采购或报销请选择「对公报价」。",
+    "included": "已含对公溢价 {amount}（{rate}%）",
+    "businessHint": "结账时选择普票或专票，税费另计。",
+    "minimum": "开票需满足折后商品金额满 {amount}，不含溢价和税费。"
+  },
   "invoice": {
     "reissue": {
       "label": "补开发票",
@@ -3521,7 +3535,7 @@
     "checkoutToggle": "需要开具电子发票",
     "splitOrderHint": "此订单含不支持开票的商品。如需电子发票，请将支持开票的商品单独下单。",
     "viewPolicyAndCalc": "费用试算与开票规则",
-    "checkoutHint": "仅支持企业开票。勾选后按所选票种计算税费，发票将发送至收票邮箱。",
+    "checkoutHint": "对公报价支持企业开票，税费按所选票种计算，电子发票将发送至收票邮箱。",
     "surchargeLabel": "开票附加费 ({rate}%)",
     "premiumLabel": "企业定价溢价 ({rate}%)",
     "premiumHint": "开票时先按商品折后净额加收 {rate}% 企业定价溢价，再按所选票种税率倒算含税总额。",

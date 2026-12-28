@@ -39,6 +39,7 @@
                 <p v-if="itemSkuDisplay(item)" class="mt-1 text-[13px] text-muted-foreground">{{ t('cart.skuLabel') }}：{{ itemSkuDisplay(item) }}</p>
                 <p v-if="itemStockHint(item)" class="mt-1 text-[13px] text-muted-foreground">{{ itemStockHint(item) }}</p>
                 <div class="mt-2 flex flex-wrap gap-1.5">
+                  <Badge v-if="isBusinessQuoteItem(item)" variant="info" size="sm" class="rounded-full">{{ t('quote.business') }}</Badge>
                   <Badge :variant="item.purchaseType === 'guest' ? 'warning' : 'info'" size="sm" class="rounded-full">{{ item.purchaseType === 'guest' ? t('productPurchase.guest') : t('productPurchase.member') }}</Badge>
                   <Badge variant="success" size="sm" class="rounded-full">{{ getFulfillmentTypeLabel(item.fulfillmentType) }}</Badge>
                 </div>
@@ -115,7 +116,7 @@ const {
   getLocalizedText, formatPrice, totalCurrency,
   cartItems, totalAmount,
   viewing, cartSubtitle, summaryTitle, summaryCount, splitCheckout, checkoutTo, directCheckoutTo, isDirectCartItem, getFulfillmentTypeLabel,
-  cartItemKey, cartItemImage, itemSkuDisplay, itemSubtotal, itemStockHint, quantityWarning,
+  cartItemKey, cartItemImage, itemSkuDisplay, itemSubtotal, itemStockHint, quantityWarning, isBusinessQuoteItem,
   itemPurchaseMin, itemMaxQuantity,
   removeWithUndo, updateQty, handleQtyChange,
 } = useCart()

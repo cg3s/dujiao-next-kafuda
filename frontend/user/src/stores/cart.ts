@@ -41,6 +41,8 @@ export interface CartItem {
     purchaseType?: string
     fulfillmentType?: string
     invoiceEnabled?: boolean
+    // Selection only. The invoice premium and tax are quoted by checkout for the whole order.
+    businessQuote?: boolean
     chatgptBillingEnabled?: boolean
     manualFormSchema?: any
     paymentChannelIds?: number[]
@@ -120,6 +122,7 @@ const loadCartItems = (): CartItem[] => {
                     productId: Math.trunc(productId),
                     skuId: normalizeSkuId(row.skuId),
                     invoiceEnabled: (row.invoiceEnabled ?? row.invoice_enabled) !== false,
+                    businessQuote: row.businessQuote === true && (row.invoiceEnabled ?? row.invoice_enabled) !== false,
                     chatgptBillingEnabled: normalizeOptionalBoolean(row.chatgptBillingEnabled ?? row.chatgpt_billing_enabled),
                     skuManualStockTotal: normalizeOptionalStockNumber(row.skuManualStockTotal ?? row.sku_manual_stock_total, true),
                     skuManualStockLocked: normalizeOptionalStockNumber(row.skuManualStockLocked ?? row.sku_manual_stock_locked),
@@ -179,6 +182,7 @@ export const useCartStore = defineStore('cart', () => {
         if (viewing) return
         const normalizedItem: CartItem = {
             ...item,
+            businessQuote: item.businessQuote === true && item.invoiceEnabled !== false,
             productId: Math.trunc(Number(item.productId)),
             skuId: normalizeSkuId(item.skuId),
             skuManualStockTotal: normalizeOptionalStockNumber(item.skuManualStockTotal, true),
@@ -212,6 +216,7 @@ export const useCartStore = defineStore('cart', () => {
             existing.purchaseType = normalizedItem.purchaseType
             existing.fulfillmentType = normalizedItem.fulfillmentType
             existing.invoiceEnabled = normalizedItem.invoiceEnabled
+            existing.businessQuote = normalizedItem.businessQuote
             existing.chatgptBillingEnabled = normalizedItem.chatgptBillingEnabled
             existing.manualFormSchema = normalizedItem.manualFormSchema
             existing.skuId = normalizedItem.skuId
@@ -255,6 +260,7 @@ export const useCartStore = defineStore('cart', () => {
         const target = items.value.find((entry) => cartIdentity(entry) === identity)
         if (!target) return
         Object.assign(target, patch)
+        if (target.invoiceEnabled === false) target.businessQuote = false
         target.productId = Math.trunc(Number(target.productId))
         target.skuId = normalizeSkuId(target.skuId)
         target.skuManualStockTotal = normalizeOptionalStockNumber(target.skuManualStockTotal, true)

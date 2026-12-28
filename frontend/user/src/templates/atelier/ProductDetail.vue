@@ -183,7 +183,7 @@
                       class="shrink-0 font-mono text-xs font-bold"
                       :class="normalizeSkuId(sku.id) === selectedSkuId ? 'text-primary' : 'text-foreground/80'"
                     >
-                      {{ formatPrice(sku.price_amount, siteCurrency) }}
+                      {{ formatPrice(quotePrice(sku.price_amount), siteCurrency) }}
                     </span>
                   </div>
                   <div class="mt-1.5 flex w-full items-center justify-between gap-2">
@@ -318,21 +318,29 @@
                 </dd>
               </div>
 
-              <div class="flex items-center justify-between gap-4">
+              <div v-if="businessQuote" class="flex items-center justify-between gap-4">
+                <dt class="text-muted-foreground">{{ t('quote.business') }} · {{ t('quote.beforeTax') }}</dt>
+                <dd class="font-mono font-medium text-foreground">{{ formatPrice(quotePrice(price.final), siteCurrency) }}</dd>
+              </div>
+              <div v-if="businessQuote" class="flex items-center justify-between gap-4">
+                <dt class="shrink-0 text-muted-foreground">{{ t('productDetail.quantity') }}</dt>
+                <dd class="font-mono font-medium text-foreground">{{ quantity }}</dd>
+              </div>
+              <div v-else class="flex items-center justify-between gap-4">
                 <dt class="shrink-0 text-muted-foreground">{{ t('atelier.receiptUnitQty') }}</dt>
                 <dd class="font-mono font-medium text-foreground">
                   {{ formatPrice(price.final, siteCurrency) }} × {{ quantity }}
                 </dd>
               </div>
 
-              <div v-if="price.note" class="flex items-center justify-between gap-4">
+              <div v-if="price.note && !businessQuote" class="flex items-center justify-between gap-4">
                 <dt class="shrink-0 text-muted-foreground">{{ price.label }}</dt>
                 <dd class="text-right text-xs font-semibold" :class="price.tone">{{ price.note }}</dd>
               </div>
             </dl>
 
             <!-- 实时预计小计 -->
-            <div class="py-4">
+            <div v-if="!quoteEnabled" class="py-4">
               <div class="flex flex-wrap items-baseline justify-between gap-2">
                 <span class="text-xs font-medium text-muted-foreground">{{ t('atelier.receiptSubtotal') }}</span>
                 <div class="flex flex-wrap items-center gap-1.5">
@@ -357,7 +365,7 @@
             </div>
 
             <!-- 购买操作区 -->
-            <div ref="purchaseActionsRef" class="space-y-2.5">
+            <div ref="purchaseActionsRef" class="space-y-2.5" :class="quoteEnabled && 'pt-4'">
               <Alert v-if="cannotPurchaseReason" variant="destructive">
                 <AlertDescription class="font-semibold">{{ cannotPurchaseReason }}</AlertDescription>
               </Alert>
@@ -366,6 +374,15 @@
                 <AlertDescription class="font-semibold text-warning">{{ purchaseWarning }}</AlertDescription>
               </Alert>
 
+              <ProductQuote
+                v-if="quoteEnabled"
+                v-model="businessQuote"
+                :base="quoteBaseTotal"
+                :rate="quoteRate"
+                :currency="siteCurrency"
+                :price-label="price.label"
+                :original-display="originalSubtotalDisplay"
+              />
               <Button
                 v-if="requiresLogin"
                 class="h-11 w-full rounded-[11px] font-semibold shadow-sm"
@@ -420,6 +437,7 @@
         </div>
 
         <ProductMobileBar
+          :business-quote="businessQuote"
           :visible="showMobileBar && !!product && !loading"
           :requires-login="requiresLogin"
           :can-purchase="canPurchase"
@@ -480,9 +498,9 @@ import {
 } from 'lucide-vue-next'
 import { getImageUrl } from '../../utils/image'
 import { processHtmlForDisplay } from '../../utils/content'
-import { resolveDetailPrice } from '../../utils/detailPrice'
 import { splitPrice } from './utils/price'
 import { useProductDetail } from '../../composables/useProductDetail'
+import ProductQuote from '../../components/ProductQuote.vue'
 import HostedRechargeSkuPicker from '../../components/HostedRechargeSkuPicker.vue'
 import AtelierProductStage from './components/AtelierProductStage.vue'
 import ProductMobileBar from '../../components/product/ProductMobileBar.vue'
@@ -513,17 +531,14 @@ const setupMobileBarObserver = () => {
 
 const {
   getLocalizedText, siteCurrency, formatPrice,
+  quoteEnabled, businessQuote, quoteRate, quotePrice, quoteBaseTotal, detailPrice,
   getPurchaseTypeLabel, getFulfillmentTypeLabel, getStockStatusLabel,
-  hasPromotionPrice, getPromotionPriceAmount, getPromotionSaveAmount,
-  hasSkuPromotionPrice, getSkuPromotionSaveAmount,
+  hasPromotionPrice, hasSkuPromotionPrice,
   hasPromotionRules, getPromotionRules,
   formatPromotionRule, formatWholesaleTier, formatRelatedPostDate, normalizeSkuId,
   loading, product, isDirect, isHostedRecharge, relatedPosts, currentImage, selectedSkuId, quantity, purchaseWarning,
   activeSkus, directSkuSpecs, activeSkuSpec, selectSkuSpec, selectedSku, hostedRegionOptions, hostedChannelOptions,
-  selectedSkuMemberPrice, hasMemberPrice,
-  hasSelectedSkuWholesalePrice, selectedSkuWholesaleFinalIsMember, selectedSkuWholesaleFinalPrice,
-  selectedSkuWholesaleRules,
-  selectedSkuPromotionPrice, selectedSkuPromotionFinalIsMember, selectedSkuPromotionFinalPrice,
+  hasSelectedSkuWholesalePrice, selectedSkuWholesaleRules,
   showSelectedSkuMemberBadge,
   isSkuPurchasable, skuDisplayText, skuStockText,
   quantityEffectiveLimit, quantityEffectiveMin, handleQuantityInput,
@@ -545,26 +560,7 @@ const TONE = {
 }
 
 const price = computed(() => {
-  const sku = selectedSku.value
-  const item = product.value
-  const resolved = resolveDetailPrice({
-    skuPrice: sku?.price_amount,
-    wholesale: sku && hasSelectedSkuWholesalePrice.value
-      ? { final: selectedSkuWholesaleFinalPrice.value, isMember: selectedSkuWholesaleFinalIsMember.value }
-      : undefined,
-    skuPromotion: sku && hasSkuPromotionPrice(sku)
-      ? {
-          price: selectedSkuPromotionPrice.value,
-          save: getSkuPromotionSaveAmount(sku),
-          memberFinal: selectedSkuPromotionFinalIsMember.value ? selectedSkuPromotionFinalPrice.value : undefined,
-        }
-      : undefined,
-    memberPrice: hasMemberPrice.value ? selectedSkuMemberPrice.value : undefined,
-    productPrice: item?.price_amount,
-    productPromotion: hasPromotionPrice(item)
-      ? { price: getPromotionPriceAmount(item), save: getPromotionSaveAmount(item) }
-      : undefined,
-  })
+  const resolved = detailPrice.value
   const saved = `${t('products.saveAmount')} ${formatPrice(resolved.saved, siteCurrency.value)}`
   const kindLabel = resolved.kind
     ? {
@@ -597,7 +593,7 @@ const originalSubtotalDisplay = computed(() => {
   const orig = Number(price.value.original)
   const qty = Number(quantity.value) || 1
   if (!Number.isFinite(orig)) return formatPrice(price.value.original, siteCurrency.value)
-  return formatPrice((orig * qty).toFixed(2), siteCurrency.value)
+  return formatPrice(quotePrice((orig * qty).toFixed(2)), siteCurrency.value)
 })
 
 onUnmounted(() => {

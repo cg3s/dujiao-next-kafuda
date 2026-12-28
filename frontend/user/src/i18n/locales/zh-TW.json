@@ -2633,6 +2633,8 @@
     }
   },
   "cart": {
+    "businessQuoteHint": "已選對公報價，購物車金額未含溢價和稅費。",
+    "mixedQuoteHint": "合併結帳的商品包含不同報價，預設採用個人報價。如需整筆訂單開票，請在結帳時選擇對公報價。",
     "title": "購物車",
     "subtitle": "確認商品後進入結算",
     "empty": "購物車為空",
@@ -3483,6 +3485,18 @@
     "stepsTitle": "圖文步驟指引",
     "faqTitle": "常見問題"
   },
+  "quote": {
+    "mode": "報價模式",
+    "personal": "個人報價",
+    "business": "對公報價",
+    "businessSubtotal": "對公報價（未含稅）",
+    "beforeTax": "未含稅",
+    "personalHint": "適合個人自用，預設不開立發票。",
+    "personalExtra": "企業採購或報銷請選擇「對公報價」。",
+    "included": "已含對公溢價 {amount}（{rate}%）",
+    "businessHint": "結帳時選擇普票或專票，稅費另計。",
+    "minimum": "開立發票須滿足折後商品金額滿 {amount}，不含溢價和稅費。"
+  },
   "invoice": {
     "reissue": {
       "label": "補開發票",
@@ -3521,7 +3535,7 @@
     "checkoutToggle": "需要開具電子發票",
     "splitOrderHint": "此訂單含不支援開票的商品。如需電子發票，請將支援開票的商品單獨下單。",
     "viewPolicyAndCalc": "費用試算與開票規則",
-    "checkoutHint": "僅支援企業開票。勾選後依所選發票類型計算稅費，發票將寄至收票信箱。",
+    "checkoutHint": "對公報價支援企業開票，稅費依所選發票類型計算，電子發票將寄至收票信箱。",
     "surchargeLabel": "開票附加費 ({rate}%)",
     "premiumLabel": "企業定價溢價 ({rate}%)",
     "premiumHint": "開票時先按商品折後淨額加收 {rate}% 企業定價溢價，再依所選發票稅率回推含稅總額。",

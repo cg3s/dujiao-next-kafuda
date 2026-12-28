@@ -17,7 +17,8 @@
             {{ summaryLabel }}
           </div>
           <div v-if="priceDisplay" class="mt-1 flex flex-wrap items-baseline gap-x-1.5 gap-y-1 leading-none tabular-nums">
-            <span class="sr-only">{{ t('payment.payableAmountLabel') }}</span>
+            <span v-if="businessQuote" class="text-[11px] font-medium text-muted-foreground">{{ t('quote.beforeTax') }}</span>
+            <span v-else class="sr-only">{{ t('payment.payableAmountLabel') }}</span>
             <span v-if="priceLabel" class="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">{{ priceLabel }}</span>
             <span class="text-[20px] font-bold tracking-tight text-foreground">{{ priceDisplay }}</span>
             <span v-if="originalDisplay" class="text-[11px] text-muted-foreground line-through max-[375px]:sr-only" :aria-label="t('products.originalPriceAria', { price: originalDisplay })">
@@ -71,6 +72,7 @@ const props = defineProps<{
   productTitle: string
   specLabel?: string
   direct?: boolean
+  businessQuote?: boolean
   priceDisplay: string
   priceLabel?: string
   originalDisplay?: string

@@ -11,6 +11,7 @@
       <div class="flex items-center gap-3 px-4 py-3">
         <!-- Price -->
         <div class="flex-1 min-w-0">
+          <span v-if="businessQuote" class="block text-xs text-muted-foreground">{{ t('quote.beforeTax') }}</span>
           <span v-if="showMemberPrice" class="theme-price-sm text-amber-600 dark:text-amber-300 truncate block">
             {{ memberPriceDisplay }}
           </span>
@@ -52,6 +53,7 @@ const { t } = useI18n()
 
 defineProps<{
   visible: boolean
+  businessQuote?: boolean
   requiresLogin: boolean
   canPurchase: boolean
   showMemberPrice: boolean

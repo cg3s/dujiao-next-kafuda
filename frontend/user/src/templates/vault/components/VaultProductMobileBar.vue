@@ -14,6 +14,7 @@
       <div class="flex items-center gap-3 px-4 py-3">
         <!-- 价格 -->
         <div class="min-w-0 flex-1">
+          <span v-if="businessQuote" class="block text-xs text-muted-foreground">{{ t('quote.beforeTax') }}</span>
           <span v-if="showMemberPrice" class="block truncate text-xl font-extrabold tabular-nums text-[color:var(--gold-strong)]">{{ memberPriceDisplay }}</span>
           <span v-else-if="showSkuPromotionPrice" class="block truncate text-xl font-extrabold tabular-nums text-primary">{{ skuPromotionPriceDisplay }}</span>
           <span v-else-if="showSkuPrice" class="block truncate text-xl font-extrabold tabular-nums text-primary">{{ skuPriceDisplay }}</span>
@@ -44,6 +45,7 @@ const { t } = useI18n()
 
 defineProps<{
   visible: boolean
+  businessQuote?: boolean
   requiresLogin: boolean
   canPurchase: boolean
   showMemberPrice: boolean

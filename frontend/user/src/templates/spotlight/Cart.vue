@@ -59,6 +59,7 @@
                   <p v-if="itemSkuDisplay(item)" class="mt-0.5 truncate text-xs text-muted-foreground">
                     {{ itemSkuDisplay(item) }}
                   </p>
+                  <span v-if="isBusinessQuoteItem(item)" class="mt-1 inline-block rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">{{ t('quote.business') }}</span>
                   <p v-if="itemStockHint(item)" class="mt-1 text-[11px] text-muted-foreground">
                     {{ itemStockHint(item) }}
                   </p>
@@ -195,7 +196,7 @@ const {
   getLocalizedText, formatPrice, totalCurrency,
   cartItems, totalItems, totalAmount,
   viewing, cartSubtitle, summaryTitle, summaryCount, splitCheckout, checkoutTo, directCheckoutTo, isDirectCartItem,
-  cartItemKey, cartItemImage, itemSkuDisplay, itemSubtotal, itemStockHint, quantityWarning,
+  cartItemKey, cartItemImage, itemSkuDisplay, itemSubtotal, itemStockHint, quantityWarning, isBusinessQuoteItem,
   itemPurchaseMin, itemMaxQuantity,
   removeWithUndo, updateQty, handleQtyChange,
 } = useCart()

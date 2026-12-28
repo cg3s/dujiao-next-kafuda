@@ -66,6 +66,61 @@ test('storefront purchase flows use the correct product selection and browser se
   const { useCartStore, cartIdentity, cartCheckoutItems } = await vite.ssrLoadModule('/src/stores/cart.ts')
   const { default: i18n } = await vite.ssrLoadModule('/src/i18n/index.ts')
 
+  await t.test('product templates and quick buy quote discounted goods before tax and round the premium once per subtotal', async (scenario) => {
+    scenario.mock.method(globalThis, 'fetch', async () => Response.json({ status_code: 0, data: { enabled: false } }))
+    const router = createRouter({ history: createMemoryHistory(), routes: [
+      { path: '/', component: {} }, { path: '/products', component: {} },
+      { name: 'product-detail', path: '/products/:slug', component: {} },
+      { name: 'checkout', path: '/checkout', component: {} },
+    ] })
+    await router.push('/products/quote')
+    const product = {
+      id: 11, slug: 'quote', title: { 'zh-CN': 'Fixture' }, price_amount: '125.00',
+      stock_status: 'in_stock', purchase_type: 'guest', fulfillment_type: 'auto',
+      skus: [{ id: 21, is_active: true, price_amount: '125.00', promotion_price_amount: '100.05', auto_stock_available: 10 }],
+    }
+    for (const file of ['views/ProductDetail', 'templates/atelier/ProductDetail', 'templates/aurora/ProductDetail',
+      'templates/vault/ProductDetail', 'components/ProductQuickBuy']) {
+      const { default: Page } = await vite.ssrLoadModule('/src/' + file + '.vue')
+      const quick = file.endsWith('QuickBuy')
+      const pinia = createPinia()
+      let state: ReturnType<typeof Page.setup>
+      const app = createSSRApp({ ...Page, setup(props: unknown, context: unknown) {
+        useAppStore().config = { invoice_config: { enabled: true, premium_rate_percent: '10' } }
+        state = Page.setup(props, context)
+        if (!quick) {
+          state.backToListTo = '/products'
+          state.product.value = product
+          state.loading.value = false
+          state.selectedSkuId.value = product.skus[0]!.id
+        }
+        state.quantity.value = 2
+        assert.equal(state.businessQuote.value, false, file)
+        state.businessQuote.value = true
+        return state
+      } }, quick ? { product, visible: true } : {}).use(pinia).use(router).use(i18n).use(createHead())
+      app.directive('adaptive-icon', {})
+      const context: { teleports?: Record<string, string> } = {}
+      const html = await renderToString(app, context)
+      const content = quick ? context.teleports?.body : html
+      assert.ok(content?.includes('220.11 CNY'), file)
+      assert.ok(content?.includes(i18n.global.t(quick ? 'quickBuy.buyNow' : 'productDetail.buyNow')), file)
+      if (quick) {
+        const cart = useCartStore(pinia)
+        scenario.after(() => cart.removeItem(product.id, product.skus[0]!.id))
+        state.handleAddToCart()
+        assert.equal(cart.items[0].businessQuote, true)
+        assert.equal(cart.items[0].priceAmount, '125.00')
+        assert.equal(cart.items[0].quantity, 2)
+        state.handleBuyNow()
+        const item = useBuyNowStore(pinia).item
+        assert.equal(item.businessQuote, true)
+        assert.equal(item.priceAmount, '125.00')
+        assert.equal(item.quantity, 2)
+      }
+    }
+  })
+
   await t.test('Spotlight stage renders fulfillment steps above trust tags', async () => {
     const { default: SpotlightStage } = await vite.ssrLoadModule('/src/templates/spotlight/components/SpotlightStage.vue')
     const { resolveSpotlightProductAccent } = await vite.ssrLoadModule('/src/templates/spotlight/utils/spotlightShowcase.ts')
@@ -114,6 +169,12 @@ test('storefront purchase flows use the correct product selection and browser se
     assert.doesNotMatch(bar, /ChatGPT · Pro/)
     assert.ok(bar.includes(i18n.global.t('productDetail.addToCart')))
     assert.ok(bar.includes(i18n.global.t('spotlight.card.buyNow')))
+    const businessBar = await renderToString(createSSRApp(BuyBar, {
+      visible: true, productTitle: props.productTitle, direct: true, specLabel: summary,
+      businessQuote: true, priceDisplay: '¥104.50', requiresLogin: false, canPurchase: true,
+    }).use(i18n))
+    assert.ok(businessBar.includes(i18n.global.t('quote.beforeTax')))
+    assert.ok(businessBar.includes(i18n.global.t('spotlight.card.buyNow')))
   })
 
   await t.test('Spotlight promotion cards keep the rule and countdown and link directly to the offers list', async () => {
@@ -219,7 +280,9 @@ test('storefront purchase flows use the correct product selection and browser se
         is_active: true, stock_status: 'in_stock',
       })),
     }
-    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: {} }] })
+    const router = createRouter({ history: createMemoryHistory(), routes: [
+      { path: '/', component: {} }, { path: '/checkout', component: {} },
+    ] })
     await router.push('/')
     let detail!: ReturnType<typeof ProductDetailFactory>
     const app = renderer.createApp({ setup() {
@@ -229,7 +292,8 @@ test('storefront purchase flows use the correct product selection and browser se
       })
       return () => h('div')
     } })
-    app.use(createPinia()).use(router).use(i18n).use(createHead()).mount({})
+    const pinia = createPinia()
+    app.use(pinia).use(router).use(i18n).use(createHead()).mount({})
     scenario.after(() => app.unmount())
     await nextTick()
     assert.deepEqual(detail.hostedRegionOptions.value.map(({ id, price }) => [id, price]), [
@@ -240,6 +304,40 @@ test('storefront purchase flows use the correct product selection and browser se
     detail.selectedSkuId.value = 2
     assert.equal(detail.selectedSkuPromotionFinalPrice.value, '99.00')
     assert.equal(detail.hostedRegionOptions.value.find(region => region.selected)?.price, '138.00 CNY')
+
+    assert.equal(detail.quoteEnabled.value, false)
+    const store = useAppStore(pinia)
+    store.config = { invoice_config: { enabled: true, premium_rate_percent: '10', surcharge_rate_percent: '6' } }
+    assert.equal(detail.quoteEnabled.value, true)
+    assert.equal(detail.businessQuote.value, false)
+    detail.businessQuote.value = true
+    assert.equal(detail.quotePrice(detail.quoteBaseTotal.value), 108.90)
+    assert.deepEqual(detail.hostedRegionOptions.value.map(({ id, price }) => [id, price]), [
+      [1, '137.50 CNY'], [2, '151.80 CNY'],
+    ])
+    assert.equal(detail.selectedSkuId.value, 2)
+    detail.selectedSkuId.value = 1
+    assert.equal(detail.businessQuote.value, true)
+    assert.equal(detail.quoteBaseTotal.value, 118.75)
+    assert.equal(detail.quotePrice(detail.quoteBaseTotal.value), 130.63)
+    assert.equal(detail.mobileBarSkuPromotionPriceDisplay.value, '130.63 CNY')
+    detail.buyNow()
+    const item = useBuyNowStore(pinia).item
+    assert.equal(item.priceAmount, '125.00')
+    assert.equal(item.businessQuote, true)
+    assert.equal(item.quantity, 1)
+    store.config.invoice_config.premium_rate_percent = 0
+    assert.equal(detail.quotePrice(detail.quoteBaseTotal.value), 118.75)
+    detail.product.value = { ...product }
+    assert.equal(detail.businessQuote.value, true)
+    detail.product.value.invoice_enabled = false
+    assert.equal(detail.quoteEnabled.value, false)
+    assert.equal(detail.businessQuote.value, false)
+    detail.product.value.invoice_enabled = true
+    assert.equal(detail.businessQuote.value, false)
+    detail.businessQuote.value = true
+    detail.product.value = { ...product, id: 99 }
+    assert.equal(detail.businessQuote.value, false)
   })
 
   await t.test('team rules explain each existing-account policy and preserve custom campaign terms', async () => {

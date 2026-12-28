@@ -1,21 +1,28 @@
 <template>
   <section class="space-y-3.5">
+    <QuoteModeSwitch v-if="!reissue" v-model="invoiceRequested" />
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <label class="inline-flex cursor-pointer flex-wrap items-center gap-2 text-sm font-semibold text-foreground">
-        <Checkbox :model-value="invoiceRequested" @update:model-value="invoiceRequested = Boolean($event)" />
-        <span>{{ t(reissue ? 'invoice.reissue.toggle' : 'invoice.checkoutToggle') }}</span>
+      <p v-if="!reissue && !invoiceRequested" class="text-xs leading-relaxed text-muted-foreground">
+        {{ t('quote.personalHint') }} {{ t('quote.personalExtra') }}
+      </p>
+      <div v-else class="inline-flex flex-wrap items-center gap-2 text-sm font-semibold text-foreground">
+        <label v-if="reissue" class="inline-flex cursor-pointer items-center gap-2">
+          <Checkbox :model-value="invoiceRequested" @update:model-value="invoiceRequested = Boolean($event)" />
+          <span>{{ t('invoice.reissue.toggle') }}</span>
+        </label>
+        <span v-else>{{ t('invoice.checkoutToggle') }}</span>
         <span v-if="premiumRate > 0" class="rounded-full bg-secondary px-2 py-0.5 text-[11px] tabular-nums">
           {{ t('invoice.premiumLabel', { rate: premiumRate }) }}
         </span>
         <span class="rounded-full bg-secondary px-2 py-0.5 text-[11px] tabular-nums">
           {{ t('invoice.taxRate', { rate }) }}
         </span>
-      </label>
+      </div>
       <RouterLink to="/invoice" class="text-xs font-medium text-muted-foreground hover:text-foreground">
         {{ t('invoice.viewPolicyAndCalc') }} →
       </RouterLink>
     </div>
-    <p class="text-xs leading-relaxed text-muted-foreground">
+    <p v-if="reissue || invoiceRequested" class="text-xs leading-relaxed text-muted-foreground">
       {{ t(reissue ? 'invoice.reissue.hint' : 'invoice.checkoutHint') }}
       <span v-if="premiumRate > 0">{{ t('invoice.premiumHint', { rate: premiumRate }) }}</span>
     </p>
@@ -127,6 +134,7 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
+import QuoteModeSwitch from '@/components/QuoteModeSwitch.vue'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import type { InvoiceFormState } from '@/composables/useInvoiceForm'
