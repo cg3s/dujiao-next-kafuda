@@ -1,10 +1,11 @@
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, toRef } from 'vue'
+import { queryPage, usePageState } from './usePageQuery'
 import { useI18n } from 'vue-i18n'
 import { guestOrderAPI } from '../api'
 import { orderStatusVariant, orderStatusLabel } from '../utils/status'
 import { debounceAsync } from '../utils/debounce'
 import { amountToCents } from '../utils/money'
-import { clearGuestOrderAuth, loadGuestOrderAuth, saveGuestOrderAuth } from '../utils/guestOrderAuth'
+import { clearGuestOrderAuth, guestOrderSession, loadGuestOrderAuth, saveGuestOrderAuth } from '../utils/guestOrderAuth'
 
 /**
  * 游客订单查询/列表逻辑（classic + vault 共用）。
@@ -43,19 +44,23 @@ export function useGuestOrders() {
     savedAuth.value = payload
   }
 
+  let requestID = 0
   const clearSaved = () => {
+    debouncedLoadOrders.cancel()
+    requestID++
+    loading.value = false
     clearGuestOrderAuth()
     savedAuth.value = { email: '', order_password: '' }
     email.value = ''
     orderPassword.value = ''
     orderNo.value = ''
     orders.value = []
-    pagination.value = {
+    Object.assign(pagination.value, {
       page: 1,
       page_size: 20,
       total: 0,
       total_page: 1,
-    }
+    })
     error.value = ''
   }
 
@@ -65,11 +70,16 @@ export function useGuestOrders() {
       error.value = t('guestOrders.errors.missing')
       return
     }
+    const page = !hasSavedAuth.value && !orderNo.value ? pagination.value.page : 1
     persistAuth()
-    await debouncedLoadOrders(1)
+    await debouncedLoadOrders(page)
   }
 
   const loadOrders = async (page: number) => {
+    const auth = loadGuestOrderAuth()
+    if (!auth.email || !auth.order_password || auth.email !== email.value || auth.order_password !== orderPassword.value) return
+    const session = guestOrderSession()
+    const request = ++requestID
     loading.value = true
     try {
       const response = await guestOrderAPI.list({
@@ -79,16 +89,18 @@ export function useGuestOrders() {
         page,
         page_size: pagination.value.page_size,
       })
+      if (request !== requestID || session !== guestOrderSession()) return
       orders.value = response.data.data || []
-      pagination.value = response.data.pagination || pagination.value
+      Object.assign(pagination.value, response.data.pagination)
       if (orderNo.value && orders.value.length === 0) {
         error.value = t('guestOrders.errors.notFound')
       }
     } catch (err: any) {
+      if (request !== requestID || session !== guestOrderSession()) return
       orders.value = []
       error.value = err.message || t('guestOrders.errors.searchFailed')
     } finally {
-      loading.value = false
+      if (request === requestID) loading.value = false
     }
   }
 
@@ -152,14 +164,22 @@ export function useGuestOrders() {
     return date.toLocaleString()
   }
 
+  // A shared link can select a page, never supply or submit new credentials.
+  const restorePage = () => {
+    debouncedLoadOrders.cancel()
+    requestID++
+    loading.value = false
+    void loadOrders(pagination.value.page)
+  }
+  usePageState({ page: queryPage(toRef(pagination.value, 'page')) }, { onRestore: restorePage })
+
   onMounted(() => {
     loadSavedAuth()
-    if (hasSavedAuth.value) {
-      debouncedLoadOrders(1)
-    }
+    restorePage()
   })
 
   onUnmounted(() => {
+    requestID++
     debouncedLoadOrders.cancel()
   })
 

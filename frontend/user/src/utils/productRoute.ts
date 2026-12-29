@@ -5,6 +5,22 @@ export interface RoutableProduct {
   route_path?: string | null
 }
 
+export const productQueryId = (value: unknown) =>
+  typeof value === 'string' && /^[1-9]\d{0,14}$/.test(value) ? Number(value) : 0
+
+export function productQueryQuantity(value: unknown, minimum: number, limit: number | null) {
+  const count = productQueryId(value)
+  return count >= minimum && count <= Math.min(limit ?? Infinity, 999_999_999) ? count : minimum
+}
+
+export function productSelectionQuery(skuId: number, quantity: number, minimum: number, business: boolean) {
+  return {
+    sku: skuId > 0 ? String(skuId) : undefined,
+    qty: quantity > minimum ? String(quantity) : undefined,
+    quote: business ? 'business' : undefined,
+  }
+}
+
 /**
  * 校验并归一化商品绑定的站内直达路径（仅允许单斜杠开头的相对路径，如 /sms、/vcards）。
  */

@@ -394,7 +394,7 @@
                 type="button"
                 class="flex w-full items-center justify-between rounded-xl border p-3 text-left transition-all"
                 :class="selectedCountry?.country_code === country.country_code ? 'border-primary bg-primary/8 ring-1 ring-primary/30' : 'border-border hover:border-primary/40'"
-                @click="selectedCountry = country"
+                @click="countryCode = country.country_code"
               >
                 <div class="flex min-w-0 items-center gap-3">
                   <SmsCountryFlag
@@ -1200,6 +1200,7 @@ import type { UserPersonalCouponData } from '../api'
 import { useUserAuthStore } from '../stores/userAuth'
 import { useAppStore } from '../stores/app'
 import { useLocalized } from '../composables/useProduct'
+import { queryChoice, queryString, usePageState } from '../composables/usePageQuery'
 import {
   computeExpiryProgressPercent,
   computeRemainingSeconds,
@@ -1263,8 +1264,10 @@ const countries = ref<SmsCountryOffer[]>([])
 const countriesLoading = ref(false)
 const serviceSearch = ref('')
 const countrySearch = ref('')
+const serviceCode = ref('')
+const countryCode = ref('')
 const selectedService = ref<SmsServiceItem | null>(null)
-const selectedCountry = ref<SmsCountryOffer | null>(null)
+const selectedCountry = computed(() => countries.value.find(item => item.country_code === countryCode.value) ?? null)
 const walletBalance = ref('0.00')
 const submitting = ref(false)
 const cancelling = ref(false)
@@ -1514,26 +1517,17 @@ const applyServicesSnapshot = (snap: { currency: string; items: SmsServiceItem[]
     const updated = snap.items.find((s) => s.service_code === selectedService.value?.service_code)
     if (updated) {
       selectedService.value = updated
-    } else if (snap.items.length > 0) {
-      selectedService.value = snap.items[0] || null
     } else {
       selectedService.value = null
       countries.value = []
-      selectedCountry.value = null
+      countryCode.value = ''
     }
   }
 }
 
-const applyCountriesSnapshot = (items: SmsCountryOffer[], preserveSelection: boolean) => {
+const applyCountriesSnapshot = (items: SmsCountryOffer[]) => {
   countries.value = items
-  if (preserveSelection && selectedCountry.value) {
-    const matched = items.find((c) => c.country_code === selectedCountry.value?.country_code)
-    if (matched) {
-      selectedCountry.value = matched
-      return
-    }
-  }
-  selectedCountry.value = items.length > 0 ? items[0] || null : null
+  if (!selectedCountry.value) countryCode.value = items[0]?.country_code ?? ''
 }
 
 const loadServices = async (options: { force?: boolean; silent?: boolean } = {}) => {
@@ -1547,7 +1541,7 @@ const loadServices = async (options: { force?: boolean; silent?: boolean } = {})
     applyServicesSnapshot(cached.data)
     loading.value = false
     if (services.value.length > 0 && !selectedService.value) {
-      await selectService(services.value[0]!)
+      await restoreCatalogSelection()
     }
     if (!cached.isStale) {
       return
@@ -1565,7 +1559,7 @@ const loadServices = async (options: { force?: boolean; silent?: boolean } = {})
     if (serviceOff.value) return
     applyServicesSnapshot(snap)
     if (services.value.length > 0 && !selectedService.value) {
-      await selectService(services.value[0]!, { silent: options.silent })
+      await restoreCatalogSelection()
     }
   } catch {
     if (!options.silent && services.value.length === 0) {
@@ -1585,14 +1579,14 @@ const selectService = async (
   const sameService = selectedService.value?.service_code === svc.service_code
   const preserveCountry = options.preserveCountry ?? (sameService && Boolean(options.silent))
   selectedService.value = svc
-  if (!preserveCountry) {
-    selectedCountry.value = null
-  }
+  serviceCode.value = svc.service_code
+  if (!sameService) countries.value = []
+  if (!preserveCountry) countryCode.value = ''
   const seq = ++countryRequestSeq
 
   const cached = !options.force ? smsCatalogCache.readCountries(svc.service_code) : null
   if (cached && !options.silent) {
-    applyCountriesSnapshot(cached.data.items, preserveCountry)
+    applyCountriesSnapshot(cached.data.items)
     countriesLoading.value = false
     if (!cached.isStale) {
       return
@@ -1612,11 +1606,10 @@ const selectService = async (
     if (seq !== countryRequestSeq || selectedService.value?.service_code !== svc.service_code) {
       return
     }
-    applyCountriesSnapshot(snap.items, preserveCountry)
+    applyCountriesSnapshot(snap.items)
   } catch {
     if (!options.silent && seq === countryRequestSeq) {
       countries.value = []
-      selectedCountry.value = null
     }
   } finally {
     if (!options.silent && seq === countryRequestSeq) {
@@ -1624,6 +1617,25 @@ const selectService = async (
     }
   }
 }
+
+// Never send a raw URL value to the country API. Resolve both choices against the current catalog.
+const restoreCatalogSelection = async () => {
+  if (disabled.value) return
+  const service = services.value.find(item => item.service_code === serviceCode.value) ?? services.value[0]
+  if (!service) return
+  if (selectedService.value?.service_code === service.service_code && countries.value.length) {
+    serviceCode.value = service.service_code
+    applyCountriesSnapshot(countries.value)
+    return
+  }
+  await selectService(service, { preserveCountry: true })
+}
+const validCatalogCode = (value: string) => /^[\w-]{1,64}$/.test(value)
+usePageState({
+  service: queryString(serviceCode, validCatalogCode),
+  country: queryString(countryCode, validCatalogCode),
+}, { onRestore: restoreCatalogSelection })
+usePageState({ tab: queryChoice(mobileTab, ['buy', 'orders']) }, { enabled: () => userAuthStore.isAuthenticated })
 
 const silentRefreshCatalog = async () => {
   if (disabled.value || loading.value) return

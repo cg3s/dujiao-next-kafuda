@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryFilters, useListQuery } from '@/composables/useAdminQuery'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -426,6 +427,8 @@ const handleDismissDomainRequest = async (domain: string) => {
     notifyError(err?.message || t('admin.enterprises.deleteFailed'))
   }
 }
+
+useListQuery(pagination, () => fetchEnterprises(), queryFilters(filters, { is_active: ['true', 'false'] }))
 
 onMounted(async () => {
   await Promise.all([fetchOverview(), fetchEnterprises()])

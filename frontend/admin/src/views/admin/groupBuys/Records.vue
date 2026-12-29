@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryFilters, queryValue, useAdminQuery } from '@/composables/useAdminQuery'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowLeft, Download, RefreshCw, Search } from 'lucide-vue-next'
@@ -137,7 +138,12 @@ function update() {
   if (group.value && can('groups/:id', 'GET')) void details(group.value)
   else void load(page.value, applied.value)
 }
-onMounted(() => load())
+useAdminQuery({
+  [props.tab + '_page']: queryValue(page, 'page'),
+  ...queryFilters(filters, { campaign_id: 'id', mode: modes, status: stages, reason: reviewReasons, from: 'date', to: 'date' }, props.tab + '_'),
+}, () => load(page.value))
+
+onMounted(() => load(page.value))
 </script>
 
 <template>

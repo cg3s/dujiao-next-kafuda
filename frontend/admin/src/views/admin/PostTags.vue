@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryValue, useAdminQuery } from '@/composables/useAdminQuery'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronRight, GitMerge, Pencil, Plus, Search, Trash2 } from 'lucide-vue-next'
@@ -31,7 +32,7 @@ const tags = ref<AdminPostTag[]>([])
 const filtered = computed(() => filterPostTags(tags.value, search.value))
 const pages = computed(() => Math.ceil(filtered.value.length / size.value))
 const rows = computed(() => filtered.value.slice((page.value - 1) * size.value, page.value * size.value))
-watch([search, size], () => { page.value = 1 })
+watch(search, () => { page.value = 1 })
 watch(pages, count => { page.value = Math.max(1, Math.min(page.value, count)) })
 
 async function refresh() {
@@ -46,6 +47,8 @@ async function refresh() {
     loading.value = false
   }
 }
+useAdminQuery({ page: queryValue(page, 'page'), page_size: queryValue(size, [10, 20, 50, 100]) })
+
 onMounted(refresh)
 
 const editing = ref(false)
@@ -203,7 +206,7 @@ async function merge() {
         </TableBody>
       </Table>
       <ListPagination v-if="!failed" :page="page" :page-size="size" :total="filtered.length" :total-page="pages" :page-size-options="[10, 20, 50, 100]"
-        @change-page="page = $event" @change-page-size="size = $event" />
+        @change-page="page = $event" @change-page-size="size = $event; page = 1" />
     </div>
 
     <Dialog :open="editing" @update:open="value => { if (!busy) editing = value }">

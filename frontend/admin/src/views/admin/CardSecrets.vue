@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryFilters, useListQuery } from '@/composables/useAdminQuery'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -713,9 +714,13 @@ const cardSecretStatusClass = (status: string) => {
 const batchSkuLabel = (batch: AdminCardSecretBatch) => resolveSkuLabelById(Number(batch?.sku_id || 0))
 const secretSkuLabel = (secret: AdminCardSecret) => resolveSkuLabelById(Number(secret?.sku_id || 0))
 
+useListQuery(cardSecretPagination, fetchCardSecrets, queryFilters(filters, {
+  status: ['available', 'reserved', 'used'],
+}), pageSizeOptions)
+
 onMounted(async () => {
   await loadProductOptions()
-  await fetchCardSecrets(1)
+  await fetchCardSecrets(cardSecretPagination.value.page)
 })
 </script>
 

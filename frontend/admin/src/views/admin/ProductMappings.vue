@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryFilters, useListQuery } from '@/composables/useAdminQuery'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useDebounceFn } from '@vueuse/core'
@@ -726,7 +727,13 @@ const handleBatchImport = async () => {
   } catch (err: any) { notifyError(err?.response?.data?.message || err?.message) } finally { importing.value = false }
 }
 
-onMounted(() => { fetchConnections(); fetchCategories(); fetchMappings() })
+useListQuery(pagination, fetchMappings, queryFilters(filters, {
+  connection_id: 'id',
+  upstream_status: ['inactive', 'deleted'],
+  product_status: ['active', 'inactive'],
+}), pageSizeOptions)
+
+onMounted(() => { fetchConnections(); fetchCategories(); fetchMappings(pagination.page) })
 </script>
 
 <template>

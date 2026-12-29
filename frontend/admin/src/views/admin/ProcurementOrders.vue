@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryFilters, useListQuery } from '@/composables/useAdminQuery'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useDebounceFn } from '@vueuse/core'
@@ -413,9 +414,16 @@ const profitClass = (order: ProcurementOrderWithRelations) => {
 const canRetry = (status: string) => ['failed', 'rejected'].includes(status)
 const canCancel = (status: string) => ['pending', 'submitted', 'accepted', 'failed'].includes(status)
 
+useListQuery(pagination, fetchOrders, queryFilters(filters, {
+  status: statusOptions.map(item => item.value),
+  connection_id: 'id',
+  created_from: 'date',
+  created_to: 'date',
+}), pageSizeOptions)
+
 onMounted(() => {
   fetchConnections()
-  fetchOrders()
+  fetchOrders(pagination.page)
   fetchStats()
 })
 </script>

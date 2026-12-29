@@ -95,7 +95,7 @@ export function useBlogList() {
   }
 
   // 由 URL 驱动请求，后退、前进及外链均走相同入口。切换显示密度不重取数据。
-  watch(() => route.fullPath, () => {
+  watch(() => JSON.stringify(filters.value), () => {
     search.cancel()
     keyword.value = filters.value.q
   })

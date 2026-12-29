@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryFilters, useListQuery } from '@/composables/useAdminQuery'
 import { onMounted, reactive, ref } from 'vue'
 import { useDebounceFn } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
@@ -107,8 +108,17 @@ const statusLabel = (status?: string) => paymentStatusLabel(t, status)
 const providerTypeLabel = (value?: string) => providerTypeLabelMap(t, value)
 const channelTypeLabel = (value?: string) => channelTypeLabelMap(t, value)
 
+useListQuery(pagination, fetchRecharges, queryFilters(filters, {
+  providerType: ['official', 'epay', 'epusdt', 'tokenpay', 'wallet'],
+  status: ['pending', 'success', 'partially_refunded', 'refunded', 'failed', 'expired'],
+  createdFrom: 'date',
+  createdTo: 'date',
+  paidFrom: 'date',
+  paidTo: 'date',
+}), pageSizeOptions)
+
 onMounted(() => {
-  fetchRecharges()
+  fetchRecharges(pagination.value.page)
 })
 </script>
 

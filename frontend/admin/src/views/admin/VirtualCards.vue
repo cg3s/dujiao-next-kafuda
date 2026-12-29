@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryValue, useAdminQuery } from '@/composables/useAdminQuery'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
@@ -71,8 +72,13 @@ async function load() {
     }
   } finally { if (seq === pending) busy.value = false }
 }
+useAdminQuery({
+  status: queryValue(status, ['pending', 'approved', 'exiting', 'released', 'withdrawn', 'rejected']),
+  page: queryValue(page, 'page'),
+}, load)
+
 watch(tab, () => {
-  status.value = ''; page.value = 1; notice.value = ''
+  notice.value = ''
   accounts.value = []; products.value = []; records.value = []
   void load()
 },{immediate:true})

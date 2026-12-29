@@ -355,6 +355,9 @@ import { isSingleItemDirectType } from '../utils/directPurchase'
 import { normalizeAutoStock, resolveSkuAvailableStock, resolveSkuStockDisplay, type PublicStockDisplay } from '../utils/publicStock'
 import { useLocalized, useProductLabels } from '../composables/useProduct'
 import { useProductQuote } from '../composables/useProductQuote'
+import { usePageQuery } from '../composables/usePageQuery'
+import { productQueryId, productQueryQuantity, productSelectionQuery, resolveProductNavigationTarget } from '../utils/productRoute'
+import { buyNowLocation } from '../utils/buyNowLink'
 import { amountToCents } from '../utils/money'
 import ProductQuote from './ProductQuote.vue'
 import { toast } from '../composables/useToast'
@@ -609,10 +612,9 @@ const isSkuPurchasable = (sku: any) => {
   return available > 0
 }
 
-const syncSelectedSku = () => {
+const syncSelectedSku = (preferred: number) => {
   const rows = activeSkus.value
   if (rows.length === 0) { selectedSkuId.value = 0; return }
-  const preferred = normalizeSkuId(props.initialSkuId)
   if (preferred > 0 && rows.some((sku: any) => normalizeSkuId(sku?.id) === preferred)) {
     selectedSkuId.value = preferred
     return
@@ -622,16 +624,6 @@ const syncSelectedSku = () => {
   if (firstAvailable) { selectedSkuId.value = normalizeSkuId(firstAvailable?.id); return }
   selectedSkuId.value = normalizeSkuId(rows[0]?.id)
 }
-
-// Reset state when product changes or drawer opens
-watch(() => [props.product, props.visible, props.initialSkuId], () => {
-  if (props.visible && props.product) {
-    purchaseWarning.value = ''
-    quantity.value = effectiveMin.value
-    syncSelectedSku()
-    ensureMemberLevels()
-  }
-}, { immediate: true })
 
 const skuStockText = (sku: any) => {
   const display = resolveSkuStockDisplay(props.product, sku)
@@ -694,6 +686,26 @@ const effectiveLimit = computed(() => {
   return limit
 })
 
+const patchQuery = usePageQuery()
+const linked = () => props.visible && !!props.product?.slug && route.query.quick === props.product.slug
+const selection = computed(() => productSelectionQuery(selectedSkuId.value, quantity.value, effectiveMin.value, businessQuote.value))
+watch([
+  () => props.visible, () => props.product, () => props.initialSkuId,
+  () => route.query.sku, () => route.query.qty, () => route.query.quote, quoteEnabled,
+], ([visible, product, initial, sku, qty, quote]) => {
+  if (!visible || !product) return
+  purchaseWarning.value = ''
+  const id = linked() ? productQueryId(sku) : normalizeSkuId(initial)
+  syncSelectedSku(id)
+  quantity.value = productQueryQuantity(linked() && (!sku || id === selectedSkuId.value) ? qty : undefined,
+    effectiveMin.value, effectiveLimit.value)
+  businessQuote.value = linked() && quote === 'business'
+}, { immediate: true })
+
+watch(selection, state => {
+  if (linked()) patchQuery(state)
+}, { flush: 'post' })
+
 const purchaseType = computed(() => props.product?.purchase_type || 'member')
 const requiresLogin = computed(() => purchaseType.value === 'member' && !userAuthStore.isAuthenticated)
 const requiresSKUSelection = computed(() => activeSkus.value.length > 1 && !selectedSku.value)
@@ -753,7 +765,7 @@ watch(
   () => props.visible,
   (isVisible) => {
     if (isVisible) {
-      businessQuote.value = false
+      ensureMemberLevels()
       document.addEventListener('keydown', onKeydown)
     } else {
       document.removeEventListener('keydown', onKeydown)
@@ -888,7 +900,7 @@ const handleBuyNow = () => {
     quantity: quantity.value,
   })
   close()
-  router.push('/checkout?mode=buynow')
+  router.push(buyNowLocation(buyNowStore.item!))
 }
 
 const goLogin = () => {
@@ -898,7 +910,7 @@ const goLogin = () => {
 
 const goToDetail = () => {
   close()
-  router.push(`/products/${props.product?.slug}`)
+  router.push({ path: resolveProductNavigationTarget(props.product), query: selection.value })
 }
 
 const getProductImages = () => {

@@ -94,6 +94,7 @@ import { Button } from '@/components/ui/button'
 import SmartImage from '@/components/SmartImage.vue'
 import InvoiceCost from '@/components/checkout/InvoiceCost.vue'
 import { useInvoiceReissue } from '@/composables/useInvoiceReissue'
+import { queryChoice, usePageState } from '@/composables/usePageQuery'
 import { useLocalized } from '@/composables/useProduct'
 import { getActiveTemplate } from '@/templates/registry'
 import { getImageUrl } from '@/utils/image'
@@ -110,9 +111,17 @@ const layout = template === 'spotlight' ? 'sp-container pt-6 lg:pt-8'
 const { orderNo, guest } = defineProps<{ orderNo: string; guest: boolean }>()
 const orderRoute = { name: guest ? 'guest-order-detail' : 'order-detail', params: { order_no: orderNo } }
 const { cart, draft, quote, busy, error, preview, submit, refresh, isCurrent } = useInvoiceReissue(orderNo, guest)
-const selectedID = ref(0)
 const ready = computed(() => quote.value?.status === 'ready' && draft.value && quote.value.invoice_type === draft.value.info.invoice_type)
 const free = computed(() => amountToCents(quote.value?.fee_amount) === 0)
+const preferredChannel = ref(0)
+usePageState({
+  channel: queryChoice(preferredChannel, () => quote.value?.channels?.map(item => item.id) ?? []),
+}, { enabled: () => !!ready.value && !free.value })
+const selectedID = computed({
+  get: () => free.value ? 0 : (quote.value?.channels?.find(item => item.id === preferredChannel.value)?.id
+    ?? quote.value?.channels?.[0]?.id ?? 0),
+  set: (id: number) => { preferredChannel.value = id },
+})
 const changed = computed(() => amountToCents(quote.value?.fee_amount) !== amountToCents(draft.value?.fee) ||
   quote.value?.currency !== draft.value?.currency)
 const selected = computed(() => quote.value?.channels?.find(item => item.id === selectedID.value))
@@ -157,8 +166,6 @@ async function load() {
   }
   if (result?.status === 'submitted') {
     await router.replace(orderRoute)
-  } else if (result?.status === 'ready') {
-    selectedID.value = free.value ? 0 : result.channels?.[0]?.id ?? 0
   }
 }
 

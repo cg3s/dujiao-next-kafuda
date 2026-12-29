@@ -1,6 +1,8 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useInvoiceForm } from './useInvoiceForm'
+import { queryChoice, usePageQuery, usePageState } from './usePageQuery'
+import { buyNowLocation } from '../utils/buyNowLink'
 import { createBusinessLinePricer, invoiceChargeLines } from '../utils/invoiceFee'
 import { showCheckoutChatGPTBilling } from '../utils/orderPresentation'
 import { paymentRefundPolicy, productRefundPolicy } from '../utils/refundGuidance'
@@ -74,15 +76,24 @@ export function useCheckout() {
   const { itemSkuDisplay } = useCartItemLabels()
 
   const isBuyNowMode = computed(() => route.query.mode === 'buynow')
+  const direct = computed(() => route.query.direct)
+  const checkoutKey = computed(() => JSON.stringify([route.path, route.query.mode, direct.value, route.query.team,
+    route.query.product, route.query.sku, route.query.qty]))
   const cartItems = computed<CartItem[]>(() => {
     if (isBuyNowMode.value) {
       return buyNowStore.item ? [buyNowStore.item] : []
     }
-    return cartCheckoutItems(cartStore.items, route.query.direct)
+    return cartCheckoutItems(cartStore.items, direct.value)
   })
   const hasDirectItems = computed(() => cartItems.value.some((item) => isSingleItemDirectType(item.fulfillmentType)))
   const hasHostedRechargeItems = computed(() => cartItems.value.some((item) => isHostedRechargeType(item.fulfillmentType)))
-  const checkoutLoginTo = computed(() => ({ path: '/auth/login', query: { redirect: route.fullPath } }))
+  const checkoutLoginTo = computed(() => {
+    // Switching identity changes the available payment channels and buyer mode.
+    const { buyer, channel, ...query } = route.query
+    const redirect = buyer === undefined && channel === undefined ? route.fullPath
+      : router.resolve({ path: route.path, query, hash: route.hash }).fullPath
+    return { path: '/auth/login', query: { redirect } }
+  })
   const directCheckoutError = computed(() => directCheckoutRestriction(
     cartItems.value, isBuyNowMode.value || typeof route.query.direct === 'string',
     userAuthStore.isAuthenticated, appStore.isResellerTenant,
@@ -235,7 +246,7 @@ export function useCheckout() {
     if (mode === 'ordinary') {
       buyNowStore.group = null
       resetPreview()
-      void router.replace('/checkout?mode=buynow')
+      if (buyNowStore.item) void router.replace(buyNowLocation(buyNowStore.item))
     } else {
       debouncedLoadPreview.cancel()
       void loadPreview()
@@ -372,9 +383,12 @@ export function useCheckout() {
     return ''
   }
 
+  const pendingChannel = ref<number>()
   const handleSelectChannel = (channel?: any) => {
     if ((hasDirectItems.value && submitting.value) || !channel || isChannelDisabledForAmount(channel)) return
+    pendingChannel.value = undefined
     selectedChannelId.value = Number(channel.id) || null
+    patchQuery({ channel: selectedChannelId.value?.toString() })
   }
 
   const selectedPaymentChannel = computed(() => selectedChannelId.value
@@ -473,6 +487,11 @@ export function useCheckout() {
   }
 
   const checkoutMode = ref<'guest' | 'member'>('guest')
+  const patchQuery = usePageQuery()
+  usePageState({
+    buyer: queryChoice(checkoutMode, ['guest', 'member']),
+    invoice: queryChoice(invoiceType, ['normal', 'special']),
+  })
   const guestPassword = ref('')
   const GUEST_PASSWORD_MIN_LENGTH = 6
   const guestPasswordValid = computed(() => guestPassword.value.trim().length >= GUEST_PASSWORD_MIN_LENGTH)
@@ -950,12 +969,20 @@ export function useCheckout() {
 
   // Quoting is order-wide. Reapply the product preference only for a new selection
   // or eligibility change, never over the buyer's choice during a price refresh.
+  const linkedSelection = computed(() => !isBuyNowMode.value || (typeof route.query.product === 'string'
+    && route.query.product === buyNowStore.item?.slug && route.query.sku === String(buyNowStore.item?.skuId)))
   watch([
     invoiceEnabled,
     () => cartItems.value.map(item => `${cartItemKey(item)}:${item.businessQuote === true}`).join('|'),
-  ], ([enabled]) => {
-    invoiceRequested.value = enabled && cartItems.value.every(item => item.businessQuote === true)
+    () => linkedSelection.value ? route.query.quote : undefined,
+  ], ([enabled, , quote]) => {
+    invoiceRequested.value = enabled && (quote === 'business'
+      || (quote !== 'personal' && cartItems.value.every(item => item.businessQuote === true)))
   }, { immediate: true, flush: 'sync' })
+
+  watch(invoiceRequested, value => {
+    if (linkedSelection.value && invoiceEnabled.value && !submitting.value) patchQuery({ quote: value ? 'business' : 'personal' })
+  })
 
   watch(invoiceRequested, () => {
     error.value = ''
@@ -1185,7 +1212,7 @@ export function useCheckout() {
   watch(
     () => [cartItems.value, manualFormFingerprint.value, normalizedCouponCode.value, checkoutMode.value,
       userAuthStore.isAuthenticated, userAuthStore.token,
-      directCheckoutError.value, route.fullPath, invoiceRequested.value, invoiceType.value,
+      directCheckoutError.value, checkoutKey.value, invoiceRequested.value, invoiceType.value,
       groupIntent.value, groupIntent.value && selectedChannelId.value, groupIntent.value && useBalance.value,
       groupIntent.value && requiresOnlineChannel.value],
     () => {
@@ -1212,6 +1239,23 @@ export function useCheckout() {
     error.value = ''
     previewError.value = ''
   })
+
+  // A shared channel is only a preference. Recheck it against this buyer's
+  // available methods and amount. Never enable wallet spending from the URL.
+  watch(() => route.query.channel, id => {
+    if (submitting.value || route.name !== 'checkout') return
+    const requested = typeof id === 'string' && /^[1-9]\d{0,14}$/.test(id) ? Number(id) : undefined
+    if (requested !== selectedChannelId.value) selectedChannelId.value = null
+    pendingChannel.value = selectedChannelId.value ? undefined : requested
+  }, { immediate: true })
+  watch([pendingChannel, paymentChannels, expectedOnlinePayCents, requiresOnlineChannel], ([id]) => {
+    if (!id || submitting.value || !requiresOnlineChannel.value) return
+    const channel = paymentChannels.value.find((item: any) => Number(item.id) === id)
+    if (channel && !isChannelDisabledForAmount(channel)) {
+      pendingChannel.value = undefined
+      selectedChannelId.value = id
+    }
+  }, { immediate: true })
 
   watch(
     () => [userAuthStore.isAuthenticated, requiresOnlineChannel.value, expectedOnlinePayCents.value, preview.value],

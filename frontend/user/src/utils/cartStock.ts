@@ -5,6 +5,7 @@ import { isDirectSkuAvailable, isSingleItemDirectType } from './directPurchase'
 import { resolveCartPricingSnapshot } from './cartPricingSnapshot'
 import { normalizeAutoStock } from './publicStock'
 import { normalizeSkuId } from './sku'
+import { getFirstImageUrl } from './image'
 
 interface CartStoreLike {
   items: CartItem[]
@@ -81,6 +82,44 @@ const shouldEnforceSkuStock = (product: any, sku: any) => {
   const total = normalizeManualStockTotal(sku?.manual_stock_total)
   if (total === -1) return false
   return true
+}
+
+// Both the product page and a reopened checkout link use server product data.
+export function productCartItem(product: any, sku: any, quantity: number, businessQuote: boolean) {
+  const direct = isSingleItemDirectType(product.fulfillment_type)
+  return {
+    productId: product.id,
+    skuId: normalizeSkuId(sku?.id),
+    skuCode: String(sku?.sku_code || ''),
+    skuSpecValues: (sku?.spec_values && typeof sku.spec_values === 'object') ? sku.spec_values : undefined,
+    skuManualStockTotal: normalizeManualStockTotal(sku?.manual_stock_total),
+    skuManualStockLocked: normalizeStockNumber(sku?.manual_stock_locked),
+    skuManualStockSold: normalizeStockNumber(sku?.manual_stock_sold),
+    skuAutoStockAvailable: normalizeAutoStock(sku?.auto_stock_available),
+    skuUpstreamStock: normalizeManualStockTotal(sku?.upstream_stock),
+    skuStockStatus: String(sku?.stock_status || ''),
+    skuStockDisplayMode: String(sku?.stock_display_mode || product?.stock_display_mode || ''),
+    skuStockDisplay: String(sku?.stock_display || ''),
+    skuStockRangeMin: normalizeStockNumber(sku?.stock_range_min) || undefined,
+    skuStockRangeMax: normalizeStockNumber(sku?.stock_range_max) || undefined,
+    skuStockQuantityHidden: Boolean(sku?.stock_quantity_hidden || product?.stock_quantity_hidden),
+    skuStockEnforced: shouldEnforceSkuStock(product, sku),
+    slug: product.slug,
+    title: product.title,
+    priceAmount: String(sku?.price_amount || product.price_amount || '0.00'),
+    wholesalePrices: Array.isArray(product.wholesale_prices) ? product.wholesale_prices : undefined,
+    image: getFirstImageUrl(product.images),
+    minPurchaseQuantity: direct ? 1 : (normalizeOptionalLimitNumber(product.min_purchase_quantity) ?? undefined),
+    maxPurchaseQuantity: direct ? 1 : (normalizeOptionalLimitNumber(product.max_purchase_quantity) ?? undefined),
+    purchaseType: product.purchase_type,
+    fulfillmentType: product.fulfillment_type,
+    invoiceEnabled: product.invoice_enabled !== false,
+    businessQuote,
+    chatgptBillingEnabled: product.chatgpt_billing_enabled !== false,
+    manualFormSchema: direct ? undefined : (product.manual_form_schema || {}),
+    paymentChannelIds: Array.isArray(product.payment_channel_ids) && product.payment_channel_ids.length > 0 ? product.payment_channel_ids : undefined,
+    quantity: direct ? 1 : quantity,
+  }
 }
 
 export const refreshCartStockSnapshots = async (cartStore: CartStoreLike) => {

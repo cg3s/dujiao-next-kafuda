@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryValue, useAdminQuery } from '@/composables/useAdminQuery'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Activity, ClipboardList, Settings2, UsersRound, WalletCards } from 'lucide-vue-next'
@@ -15,6 +16,7 @@ const icons = { campaigns: ClipboardList, groups: UsersRound, reconciliation: Wa
 const tabs = computed(() => groupBuyTabs.filter(key => auth.hasPermission(groupBuyPermission(key))))
 const selected = ref<GroupBuyTab>()
 const active = computed(() => tabs.value.find(key => key === selected.value) ?? tabs.value[0])
+useAdminQuery({ tab: queryValue(selected, tabs.value) })
 </script>
 
 <template>

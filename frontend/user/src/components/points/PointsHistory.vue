@@ -6,6 +6,7 @@ import { pointsAPI, type PointsCard, type PointsEntry } from '@/api/points'
 import { useUserAuthStore } from '@/stores/userAuth'
 import { currentUserToken } from '@/utils/memberView'
 import { pointsName } from '@/utils/points'
+import { queryPage, usePageState } from '@/composables/usePageQuery'
 import PaginationNav from '../PaginationNav.vue'
 import PointsSourceIcon from './PointsSourceIcon.vue'
 
@@ -14,6 +15,7 @@ const emit = defineEmits<{ show: [card: PointsCard]; shop: [] }>()
 const { t, locale } = useI18n()
 const auth = useUserAuthStore()
 const page = ref(1)
+usePageState({ [props.tab === 'cards' ? 'cardsPage' : 'ledgerPage']: queryPage(page) })
 const size = 10
 const rows = shallowRef<(PointsCard | PointsEntry)[]>([])
 const total = ref(0)

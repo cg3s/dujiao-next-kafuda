@@ -391,6 +391,7 @@ import ResellerLocaleTabs from './ResellerLocaleTabs.vue'
 // TipTap 体积较大，异步加载，进入公告编辑时才拉取对应 chunk
 const ResellerRichText = defineAsyncComponent(() => import('./ResellerRichText.vue'))
 import { useAppStore } from '../../stores/app'
+import { queryChoice, usePageState } from '../../composables/usePageQuery'
 import { type PageAlert } from '../../utils/alerts'
 import { processHtmlForDisplay } from '../../utils/content'
 import DOMPurify from 'dompurify'
@@ -399,6 +400,7 @@ import {
     canEditResellerSiteConfig,
     normalizeFooterLinksForForm,
     normalizeLocalizedTextForForm,
+    resellerLocales,
     type ResellerLocale,
 } from '../../utils/resellerSiteConfig'
 
@@ -451,6 +453,11 @@ const siteConfigSections = computed<SiteConfigSection[]>(() => [
         icon: Compass,
     },
 ])
+
+usePageState({
+    tab: queryChoice(activeSection, siteConfigSections.value.map(section => section.value)),
+    locale: queryChoice(activeLocale, resellerLocales),
+})
 
 const supportFields = [
     { key: 'telegram' as const, label: 'personalCenter.reseller.siteConfig.fields.telegram', icon: Send, placeholder: 'https://telegram.me/example', hint: 'https://telegram.me/…' },

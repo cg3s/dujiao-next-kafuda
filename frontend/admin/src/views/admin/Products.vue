@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryValue, useListQuery } from '@/composables/useAdminQuery'
 import { ref, reactive, computed, onMounted, watch, nextTick } from 'vue'
 import { useDebounceFn } from '@vueuse/core'
 import { useRoute, useRouter } from 'vue-router'
@@ -356,12 +357,6 @@ const wholesaleQueryValue = () => {
 
 const handleWholesaleStatusChange = () => {
   pagination.page = 1
-  const current = Array.isArray(route.query.wholesale) ? route.query.wholesale[0] : route.query.wholesale
-  const nextWholesale = wholesaleQueryValue()
-  if ((current || undefined) !== nextWholesale) {
-    router.replace({ query: { ...route.query, wholesale: nextWholesale } })
-    return
-  }
   fetchProducts()
 }
 
@@ -372,11 +367,7 @@ const resetFilters = () => {
   wholesaleStatus.value = 'all'
   categoryFilter.value = 'all'
   pagination.page = 1
-  if (route.query.wholesale !== undefined) {
-    router.replace({ query: { ...route.query, wholesale: undefined } })
-  } else {
-    fetchProducts({ preserveRows: true })
-  }
+  fetchProducts({ preserveRows: true })
   nextTick(() => {
     const input = document.getElementById('admin-products-search') as HTMLInputElement | null
     input?.focus()
@@ -491,6 +482,17 @@ const saveCategory = async (product: AdminProduct, newCategoryId: unknown) => {
   }
 }
 
+const wholesaleFilter = computed({
+  get: () => wholesaleQueryValue() || '',
+  set: (value: string) => syncWholesaleStatusFromRoute(value),
+})
+useListQuery(pagination, () => fetchProducts(), {
+  stock: queryValue(stockStatus, ['low', 'normal', 'unlimited']),
+  status: queryValue(statusFilter, ['active', 'inactive']),
+  category: queryValue(categoryFilter, 'id'),
+  wholesale: queryValue(wholesaleFilter, 'token'),
+}, pageSizeOptions)
+
 onMounted(() => {
   syncWholesaleStatusFromRoute(route.query.wholesale)
   fetchProducts()
@@ -514,14 +516,6 @@ watch(
   }
 )
 
-watch(
-  () => route.query.wholesale,
-  (value) => {
-    syncWholesaleStatusFromRoute(value)
-    pagination.page = 1
-    fetchProducts()
-  }
-)
 </script>
 
 <template>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryValue, useAdminQuery } from '@/composables/useAdminQuery'
 import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAdminAuthStore } from '@/stores/auth'
@@ -47,8 +48,10 @@ const load = async (current = 1) => {
     selected.value = ''
   } finally { loading.value = false }
 }
+useAdminQuery({ refund_page: queryValue(page, 'page'), refund_status: queryValue(status, states) }, () => load(page.value))
+
 onMounted(async () => {
-  await load()
+  await load(page.value)
   if (auth.hasPermission('GET:/admin/settings/self-refunds')) {
     const { data } = await adminAPI.selfRefundPolicy()
     const p: Policy = data.data

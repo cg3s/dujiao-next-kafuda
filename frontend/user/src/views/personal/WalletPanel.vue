@@ -40,7 +40,8 @@
 <script setup lang="ts">
 import { isMemberView } from '../../utils/memberView'
 import { toast } from '../../composables/useToast'
-import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, toRef, watch } from 'vue'
+import { queryPage, usePageState } from '@/composables/usePageQuery'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { walletAPI } from '../../api'
@@ -281,21 +282,29 @@ const loadWallet = async () => {
   wallet.value = response.data.data
 }
 
-const loadTransactions = async (page = 1) => {
+let transactionRequest = 0
+const loadTransactions = async (page: number) => {
+  const request = ++transactionRequest
   loading.value = true
   try {
     const response = await walletAPI.transactions({
       page,
       page_size: pagination.value.page_size,
     })
+    if (request !== transactionRequest) return
     transactions.value = response.data.data || []
-    pagination.value = response.data.pagination || pagination.value
+    Object.assign(pagination.value, response.data.pagination)
   } catch {
-    transactions.value = []
+    if (request === transactionRequest) transactions.value = []
   } finally {
-    loading.value = false
+    if (request === transactionRequest) loading.value = false
   }
 }
+
+usePageState({ page: queryPage(toRef(pagination.value, 'page')) }, {
+  enabled: () => route.name === 'personal-center-wallet' && !route.query.recharge_no && !route.query.order_no,
+  onRestore: () => loadTransactions(pagination.value.page),
+})
 
 const handleRecharge = async () => {
   if (readOnly) {
@@ -387,7 +396,7 @@ const initialize = async () => {
     }
     await Promise.all([
       loadWallet(),
-      loadTransactions(),
+      loadTransactions(pagination.value.page),
     ])
     if (!readOnly) redirectRechargeReturn()
   } catch (err: any) {

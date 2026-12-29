@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryFilters, useListQuery } from '@/composables/useAdminQuery'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useDebounceFn } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
@@ -121,7 +122,6 @@ function changePageSize(size: number) {
 
 const debouncedFetch = useDebounceFn(() => fetchMedia(1), 300)
 watch(() => filters.search, debouncedFetch)
-watch(() => filters.scene, () => fetchMedia(1))
 
 function formatFileSize(bytes: number): string {
   if (bytes < 1024) return bytes + ' B'
@@ -243,7 +243,9 @@ async function handleBatchDelete() {
   }
 }
 
-onMounted(() => fetchMedia(1))
+useListQuery(pagination, fetchMedia, queryFilters(filters, { scene: sceneOptions.map(item => item.value) }), pageSizeOptions)
+
+onMounted(() => fetchMedia(pagination.page))
 </script>
 
 <template>
@@ -272,7 +274,7 @@ onMounted(() => fetchMedia(1))
         :placeholder="t('admin.media.searchPlaceholder')"
         class="w-64"
       />
-      <Select v-model="filters.scene">
+      <Select v-model="filters.scene" @update:modelValue="fetchMedia(1)">
         <SelectTrigger class="w-40">
           <SelectValue :placeholder="t('admin.media.filters.scenePlaceholder')" />
         </SelectTrigger>

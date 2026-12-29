@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryFilters, useListQuery } from '@/composables/useAdminQuery'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useDebounceFn } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
@@ -185,9 +186,15 @@ const submitPay = async () => {
   }
 }
 
+useListQuery(pagination, fetchRows, queryFilters(filters, {
+  status: [RESELLER_WITHDRAW_STATUS_PENDING, RESELLER_WITHDRAW_STATUS_REJECTED, RESELLER_WITHDRAW_STATUS_PAID],
+  createdFrom: 'date',
+  createdTo: 'date',
+}), pageSizeOptions)
+
 onMounted(() => {
   initFiltersFromQuery()
-  fetchRows()
+  fetchRows(pagination.value.page)
 })
 </script>
 

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryValue, useAdminQuery } from '@/composables/useAdminQuery'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Boxes, ClipboardList, Coins, Gift, Plus, RefreshCw, Settings2 } from 'lucide-vue-next'
@@ -142,6 +143,8 @@ async function imported() {
     // The import already succeeded. The API client reports a failed refresh.
   }
 }
+
+useAdminQuery({ tab: queryValue(active, tabs.value) })
 
 onMounted(load)
 </script>

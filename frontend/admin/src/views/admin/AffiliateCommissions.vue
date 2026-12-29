@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryFilters, useListQuery } from '@/composables/useAdminQuery'
 import { onMounted, reactive, ref } from 'vue'
 import { useDebounceFn } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
@@ -102,8 +103,17 @@ const statusClass = (status?: string) => {
   return 'border-border bg-muted/30 text-muted-foreground'
 }
 
+useListQuery(pagination, fetchRows, queryFilters(filters, {
+  status: [
+    AFFILIATE_COMMISSION_STATUS_PENDING_CONFIRM,
+    AFFILIATE_COMMISSION_STATUS_AVAILABLE,
+    AFFILIATE_COMMISSION_STATUS_REJECTED,
+    AFFILIATE_COMMISSION_STATUS_WITHDRAWN,
+  ],
+}), pageSizeOptions)
+
 onMounted(() => {
-  fetchRows()
+  fetchRows(pagination.value.page)
 })
 </script>
 

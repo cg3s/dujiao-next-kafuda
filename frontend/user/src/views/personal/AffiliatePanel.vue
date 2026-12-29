@@ -222,7 +222,8 @@
 import { isMemberView } from '../../utils/memberView'
 import { toast } from '../../composables/useToast'
 import TicketServiceAction from '@/components/ticket/TicketServiceAction.vue'
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, toRef } from 'vue'
+import { queryPage, usePageState } from '@/composables/usePageQuery'
 import { useI18n } from 'vue-i18n'
 import { Link2, Megaphone } from 'lucide-vue-next'
 import { copyText } from '@/utils/clipboard'
@@ -322,42 +323,53 @@ const loadDashboard = async () => {
   }
 }
 
+let commissionRequest = 0
 const loadCommissions = async (page = 1) => {
+  const request = ++commissionRequest
   commissionsLoading.value = true
   try {
     const response = await affiliateAPI.commissions({
       page,
       page_size: commissionsPagination.page_size,
     })
+    if (request !== commissionRequest) return
     commissions.value = response.data.data || []
     Object.assign(commissionsPagination, response.data.pagination || commissionsPagination)
   } catch {
-    commissions.value = []
+    if (request === commissionRequest) commissions.value = []
   } finally {
-    commissionsLoading.value = false
+    if (request === commissionRequest) commissionsLoading.value = false
   }
 }
 
+let withdrawRequest = 0
 const loadWithdraws = async (page = 1) => {
+  const request = ++withdrawRequest
   withdrawsLoading.value = true
   try {
     const response = await affiliateAPI.withdraws({
       page,
       page_size: withdrawsPagination.page_size,
     })
+    if (request !== withdrawRequest) return
     withdraws.value = response.data.data || []
     Object.assign(withdrawsPagination, response.data.pagination || withdrawsPagination)
   } catch {
-    withdraws.value = []
+    if (request === withdrawRequest) withdraws.value = []
   } finally {
-    withdrawsLoading.value = false
+    if (request === withdrawRequest) withdrawsLoading.value = false
   }
 }
 
 const reloadOpenedData = async () => {
   if (!dashboard.value?.opened) return
-  await Promise.all([loadCommissions(1), loadWithdraws(1)])
+  await Promise.all([loadCommissions(commissionsPagination.page), loadWithdraws(withdrawsPagination.page)])
 }
+
+usePageState({
+  commissionPage: queryPage(toRef(commissionsPagination, 'page')),
+  withdrawPage: queryPage(toRef(withdrawsPagination, 'page')),
+}, { onRestore: reloadOpenedData })
 
 const initialize = async () => {
   loading.value = true

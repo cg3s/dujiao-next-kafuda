@@ -205,6 +205,7 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import PaginationNav from '../../components/PaginationNav.vue'
 import { useGuestOrders } from '../../composables/useGuestOrders'
+import { queryChoice, usePageState } from '../../composables/usePageQuery'
 import { classifySpotlightOrderBucket, type SpotlightOrderBucket } from './utils/spotlightShowcase'
 
 const { t } = useI18n()
@@ -218,6 +219,7 @@ const {
 const lookupExpanded = ref(!hasSavedAuth.value)
 const activeBucket = ref<SpotlightOrderBucket>('all')
 const localFilter = ref('')
+usePageState({ status: queryChoice(activeBucket, ['all', 'active', 'completed', 'closed']) })
 
 watch(
   () => orders.value.length,

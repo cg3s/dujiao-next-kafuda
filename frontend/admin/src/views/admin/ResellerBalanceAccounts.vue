@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryFilters, useListQuery } from '@/composables/useAdminQuery'
 import { onMounted, reactive, ref } from 'vue'
 import { useDebounceFn } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
@@ -112,9 +113,18 @@ const statusClass = (status?: string) => {
 
 const isNegative = (value: number | string | undefined) => Number(value || 0) > 0
 
+useListQuery(pagination, fetchRows, queryFilters(filters, {
+  status: [
+    RESELLER_BALANCE_STATUS_NORMAL,
+    RESELLER_BALANCE_STATUS_NEGATIVE,
+    RESELLER_BALANCE_STATUS_FROZEN_REVIEW,
+    RESELLER_BALANCE_STATUS_DISABLED,
+  ],
+}), pageSizeOptions)
+
 onMounted(() => {
   initFiltersFromQuery()
-  fetchRows()
+  fetchRows(pagination.value.page)
 })
 </script>
 

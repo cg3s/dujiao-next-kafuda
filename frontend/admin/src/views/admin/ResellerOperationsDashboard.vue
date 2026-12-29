@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryFilters, useAdminQuery } from '@/composables/useAdminQuery'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RefreshCw } from 'lucide-vue-next'
@@ -131,6 +132,8 @@ const alertLabel = (item: AdminResellerOperationsAlert) =>
   t(`admin.resellerOperations.alerts.${item.type}`)
 
 const money = (amount?: string | number, currency?: string) => formatMoney(amount, currency)
+
+useAdminQuery(queryFilters(filters, { range: ['today', '7d', '30d', 'custom'], from: 'date', to: 'date' }), loadAll)
 
 onMounted(() => {
   loadAll()

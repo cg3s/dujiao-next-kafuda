@@ -8,12 +8,12 @@
         </button>
       </header>
       <div class="grid gap-2 text-sm sm:grid-cols-2">
-        <select v-model="role" class="min-h-11 rounded-xl border bg-background px-3" :aria-label="t('groupBuy.roles')">
+        <select v-model="role" class="min-h-11 rounded-xl border bg-background px-3" :aria-label="t('groupBuy.roles')" @change="page = 1">
           <option value="">{{ t('groupBuy.roles') }}</option>
           <option value="leader">{{ t('groupBuy.leader') }}</option>
           <option value="member">{{ t('groupBuy.member') }}</option>
         </select>
-        <select v-model="status" class="min-h-11 rounded-xl border bg-background px-3" :aria-label="t('groupBuy.statuses')">
+        <select v-model="status" class="min-h-11 rounded-xl border bg-background px-3" :aria-label="t('groupBuy.statuses')" @change="page = 1">
           <option value="">{{ t('groupBuy.statuses') }}</option>
           <option v-for="item in groupStatuses" :key="item" :value="item">{{ t('groupBuy.status.' + item) }}</option>
         </select>
@@ -55,6 +55,7 @@ import { groupBuyAPI, type Preferences } from '@/api/groupBuy'
 import { groupStatuses, type Group } from '@/utils/groupBuy'
 import { isMemberView } from '@/utils/memberView'
 import { toast } from '@/composables/useToast'
+import { queryChoice, queryPage, usePageState } from '@/composables/usePageQuery'
 import GroupProgress from '@/components/groupBuy/GroupProgress.vue'
 import { useUserAuthStore } from '@/stores/userAuth'
 
@@ -108,7 +109,11 @@ async function toggle(field: keyof Preferences, event: Event) {
   } finally { saving.value = false }
 }
 
-watch([role, status], () => { page.value = 1 }, { flush: 'sync' })
+usePageState({
+  role: queryChoice(role, ['', 'leader', 'member']),
+  status: queryChoice(status, ['', ...groupStatuses]),
+  page: queryPage(page),
+})
 watch([page, role, status, () => auth.token], load, { immediate: true })
 watch(() => auth.token, async token => {
   preferences.value = undefined

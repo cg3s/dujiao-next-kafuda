@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryFilters, useListQuery } from '@/composables/useAdminQuery'
 import { onMounted, reactive, ref } from 'vue'
 import { useDebounceFn } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
@@ -257,8 +258,20 @@ const restoreProfile = async (row: AdminResellerProfile) => {
   }
 }
 
+useListQuery(pagination, fetchRows, queryFilters(filters, {
+  status: [
+    RESELLER_PROFILE_STATUS_PENDING_REVIEW,
+    RESELLER_PROFILE_STATUS_ACTIVE,
+    RESELLER_PROFILE_STATUS_REJECTED,
+    RESELLER_PROFILE_STATUS_DISABLED,
+  ],
+  settlementStatus: [RESELLER_SETTLEMENT_STATUS_NORMAL, RESELLER_SETTLEMENT_STATUS_FROZEN],
+  createdFrom: 'date',
+  createdTo: 'date',
+}), pageSizeOptions)
+
 onMounted(() => {
-  fetchRows()
+  fetchRows(pagination.value.page)
 })
 </script>
 

@@ -457,7 +457,7 @@ const ordersRoute = computed(() => (userAuthStore.isAuthenticated ? '/me/orders'
 const visibleFooterLinks = computed(() => footerLinks.value.slice(0, 4))
 
 watch(
-  [() => route.fullPath, desktop],
+  [() => route.path, desktop],
   () => {
     exploreOpen.value = false
     menuOpen.value = false

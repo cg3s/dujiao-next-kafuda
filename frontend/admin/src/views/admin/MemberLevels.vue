@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useListQuery } from '@/composables/useAdminQuery'
 import { onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
@@ -203,6 +204,8 @@ const getLocaleLabel = (loc: string) => {
   const labels: Record<string, string> = { 'zh-CN': '简体中文', 'zh-TW': '繁體中文', 'en-US': 'English' }
   return labels[loc] || loc
 }
+
+useListQuery(pagination, () => fetchLevels())
 
 onMounted(() => {
   fetchLevels()

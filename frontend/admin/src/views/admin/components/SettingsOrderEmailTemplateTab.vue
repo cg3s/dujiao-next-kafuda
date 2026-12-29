@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryValue, useAdminQuery } from '@/composables/useAdminQuery'
 import { reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
@@ -147,6 +148,7 @@ const resetToDefault = async () => {
 }
 
 defineExpose({ save, submitting })
+useAdminQuery({ scene: queryValue(currentScene, sceneKeys) })
 </script>
 
 <template>

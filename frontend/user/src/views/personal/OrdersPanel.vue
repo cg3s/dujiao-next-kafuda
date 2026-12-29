@@ -264,7 +264,8 @@ import TicketServiceAction from '@/components/ticket/TicketServiceAction.vue'
 import { useTicketStore } from '@/stores/ticket'
 import type { OrderDisplayData } from '@/utils/orderPresentation'
 import { orderTicketLabels } from '@/utils/ticket'
-import { computed, onMounted, onUnmounted, reactive, ref, shallowRef } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, shallowRef, toRef } from 'vue'
+import { queryChoice, queryPage, usePageState } from '@/composables/usePageQuery'
 import { useI18n } from 'vue-i18n'
 import { ArrowRight, ShoppingBag, Layers, Clock, CheckCircle2, Headset, Wallet } from 'lucide-vue-next'
 import { userOrderAPI } from '../../api'
@@ -293,10 +294,10 @@ const switchTab = (tab: 'product' | 'recharge') => {
   if (activeTab.value === tab) return
   activeTab.value = tab
   if (tab === 'product' && !orderLoaded.value) {
-    loadOrders(1)
+    loadOrders(orderPagination.value.page)
   }
   if (tab === 'recharge' && !rechargeLoaded.value) {
-    loadRechargeOrders(1)
+    loadRechargeOrders(rechargePagination.value.page)
   }
 }
 
@@ -342,7 +343,11 @@ const finishedCount = computed(
     (orderStats.value['refunded'] || 0),
 )
 
+let orderRequest = 0
 const loadOrders = async (page = 1) => {
+  debouncedLoadOrders.cancel()
+  const request = ++orderRequest
+  orderPagination.value.page = page
   orderLoading.value = true
   try {
     const response = await userOrderAPI.list({
@@ -351,13 +356,15 @@ const loadOrders = async (page = 1) => {
       status: orderFilters.status || undefined,
       order_no: orderFilters.orderNo || undefined,
     })
+    if (request !== orderRequest) return
     orders.value = response.data.data || []
-    orderPagination.value = response.data.pagination || orderPagination.value
+    Object.assign(orderPagination.value, response.data.pagination)
     orderLoaded.value = true
   } catch {
+    if (request !== orderRequest) return
     orders.value = []
   } finally {
-    orderLoading.value = false
+    if (request === orderRequest) orderLoading.value = false
   }
   loadOrderStats()
 }
@@ -418,7 +425,11 @@ const rechargeStatusOptions = computed(() => [
 
 const rechargePendingCount = computed(() => rechargeStats.value['pending'] || 0)
 
+let rechargeRequest = 0
 const loadRechargeOrders = async (page = 1) => {
+  debouncedLoadRechargeOrders.cancel()
+  const request = ++rechargeRequest
+  rechargePagination.value.page = page
   rechargeLoading.value = true
   try {
     const response = await walletAPI.rechargeOrders({
@@ -427,13 +438,15 @@ const loadRechargeOrders = async (page = 1) => {
       status: rechargeFilters.status || undefined,
       recharge_no: rechargeFilters.rechargeNo || undefined,
     })
+    if (request !== rechargeRequest) return
     rechargeOrders.value = response.data.data || []
-    rechargePagination.value = response.data.pagination || rechargePagination.value
+    Object.assign(rechargePagination.value, response.data.pagination)
     rechargeLoaded.value = true
   } catch {
+    if (request !== rechargeRequest) return
     rechargeOrders.value = []
   } finally {
-    rechargeLoading.value = false
+    if (request === rechargeRequest) rechargeLoading.value = false
   }
   loadRechargeStats()
 }
@@ -516,9 +529,29 @@ const formatDate = (raw?: string) => {
   return date.toLocaleString()
 }
 
-onMounted(() => {
-  debouncedLoadOrders(1)
+const loadActivePage = () => activeTab.value === 'recharge'
+  ? loadRechargeOrders(rechargePagination.value.page)
+  : loadOrders(orderPagination.value.page)
+
+// Keep the two tabs' filters independent. Order numbers remain local.
+usePageState({
+  tab: queryChoice(activeTab, ['product', 'recharge']),
+  status: queryChoice(toRef(orderFilters, 'status'), orderStatusOptions.value.map(item => item.value)),
+  page: queryPage(toRef(orderPagination.value, 'page')),
+  rechargeStatus: queryChoice(toRef(rechargeFilters, 'status'), rechargeStatusOptions.value.map(item => item.value)),
+  rechargePage: queryPage(toRef(rechargePagination.value, 'page')),
+}, {
+  onRestore() {
+    debouncedLoadOrders.cancel()
+    debouncedLoadRechargeOrders.cancel()
+    orderRequest++
+    rechargeRequest++
+    orderLoaded.value = rechargeLoaded.value = false
+    void loadActivePage()
+  },
 })
+
+onMounted(loadActivePage)
 
 onUnmounted(() => {
   debouncedLoadOrders.cancel()

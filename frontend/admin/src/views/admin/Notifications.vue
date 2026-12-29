@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryFilters, useListQuery } from '@/composables/useAdminQuery'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useDebounceFn } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
@@ -320,9 +321,18 @@ const sendNotificationTest = async () => {
   }
 }
 
+useListQuery(notificationLogPagination, fetchNotificationLogs, queryFilters(notificationLogFilters, {
+  channel: ['email', 'telegram', 'feishu'],
+  status: ['success', 'failed'],
+  eventType: 'token',
+  isTest: ['true', 'false'],
+  createdFrom: 'date',
+  createdTo: 'date',
+}))
+
 onMounted(async () => {
   await fetchSettings()
-  await fetchNotificationLogs()
+  await fetchNotificationLogs(notificationLogPagination.value.page)
 })
 </script>
 

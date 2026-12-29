@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute } from 'vue-router'
+import { queryChoice, usePageQuery, usePageState } from '@/composables/usePageQuery'
 import { ArrowRight, Check, ChevronRight, Compass, Sparkles, X, Zap } from 'lucide-vue-next'
 import { Badge } from '@/components/ui/badge'
 import SmsCountryFlag from './sms/SmsCountryFlag.vue'
@@ -43,9 +45,22 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-const selfCheckOpen = ref(false)
-const planCompareOpen = ref(false)
+const route = useRoute()
+const patchQuery = usePageQuery()
+const sheet = ref('')
+usePageState({ sheet: queryChoice(sheet, ['compare', 'check']) }, {
+  enabled: () => route.name === 'home' || route.name === 'product-detail',
+})
+const selfCheckOpen = computed(() => sheet.value === 'check')
+const planCompareOpen = computed(() => sheet.value === 'compare')
 const appliedSummary = ref('')
+
+function closeSheet() {
+  patchQuery(sheet.value === 'compare'
+    ? { comparePlan: undefined, compareWith: undefined, diff: undefined }
+    : { checkStep: undefined, checkTier: undefined, checkRegion: undefined, checkSku: undefined })
+  sheet.value = ''
+}
 
 const selfCheckSettings = computed(() => {
   const raw = props.selfCheck
@@ -65,7 +80,7 @@ const canShowSelfCheck = computed(() => selfCheckSettings.value.enabled && props
 function maybeAutoOpenSelfCheck() {
   if (typeof window === 'undefined' || isMemberView()) return
   if (!canShowSelfCheck.value || selfCheckSettings.value.triggerMode !== 'auto_once') return
-  if (selfCheckOpen.value || document.querySelector('[aria-modal="true"]')) return
+  if (sheet.value || route.query.panel || route.query.sku || route.query.plan || document.querySelector('[aria-modal="true"]')) return
   const key = `dj_self_check_seen:${props.productKey ?? 'default'}`
   try {
     if (window.localStorage.getItem(key) === '1') return
@@ -73,7 +88,7 @@ function maybeAutoOpenSelfCheck() {
   } catch {
     return
   }
-  selfCheckOpen.value = true
+  sheet.value = 'check'
 }
 
 onMounted(maybeAutoOpenSelfCheck)
@@ -169,7 +184,7 @@ const activeTierChips = computed(() => {
             v-if="compactStorefront && comparisonModel.activeTier && comparisonModel.canCompare"
             type="button"
             class="inline-flex min-h-7 items-center gap-0.5 text-xs font-semibold text-emerald-700 hover:underline dark:text-emerald-300"
-            @click="planCompareOpen = true"
+            @click="sheet = 'compare'"
           >
             {{ t('spotlight.card.comparePlans') }}
             <ChevronRight class="size-3.5" aria-hidden="true" />
@@ -207,7 +222,7 @@ const activeTierChips = computed(() => {
             v-if="canShowSelfCheck && selfCheckSettings.entryPosition === 'plan_header'"
             type="button"
             class="group inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-1.5 py-1 text-xs font-semibold text-emerald-700 transition-colors hover:border-emerald-500 hover:bg-emerald-500/15 sm:px-2.5 dark:text-emerald-300"
-            @click="selfCheckOpen = true"
+            @click="sheet = 'check'"
           >
             <Compass class="size-3.5 shrink-0" aria-hidden="true" />
             <span>{{ t('hostedRecharge.selfCheck.trigger') }}</span>
@@ -419,7 +434,7 @@ const activeTierChips = computed(() => {
             v-if="comparisonModel.canCompare"
             type="button"
             class="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-semibold text-emerald-700 transition-opacity hover:opacity-80 dark:text-emerald-300"
-            @click="planCompareOpen = true"
+            @click="sheet = 'compare'"
           >
             <span>{{ t('hostedRecharge.planCompare.compareTrigger') }}</span>
             <ChevronRight class="size-3.5 shrink-0" aria-hidden="true" />
@@ -519,7 +534,7 @@ const activeTierChips = computed(() => {
       <button
         type="button"
         class="group flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-dashed border-border bg-secondary/45 px-3 py-2 text-left text-xs font-medium text-muted-foreground transition-colors hover:border-emerald-500/50 hover:bg-emerald-500/8 hover:text-emerald-700 sm:min-h-0 dark:hover:text-emerald-300"
-        @click="selfCheckOpen = true"
+        @click="sheet = 'check'"
       >
         <span class="flex min-w-0 items-center gap-1.5">
           <Compass class="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
@@ -539,7 +554,7 @@ const activeTierChips = computed(() => {
       :plans="plans"
       :active-plan="activePlan"
       :regions="regions"
-      @close="selfCheckOpen = false"
+      @close="closeSheet"
       @select-plan="emit('selectPlan', $event)"
       @select-sku="emit('selectSku', $event)"
       @applied="handleSelfCheckApplied"
@@ -550,7 +565,7 @@ const activeTierChips = computed(() => {
       :open="planCompareOpen"
       :model="comparisonModel"
       :active-plan="activePlan"
-      @close="planCompareOpen = false"
+      @close="closeSheet"
       @select-plan="emit('selectPlan', $event)"
     />
   </div>

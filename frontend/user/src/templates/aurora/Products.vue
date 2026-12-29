@@ -102,9 +102,8 @@
     <ProductQuickBuy
       v-if="quickBuyProduct"
       :product="quickBuyProduct"
-      :initial-sku-id="quickBuySkuId"
-      :visible="quickBuyOpen"
-      @update:visible="quickBuyOpen = $event"
+      :visible="quickBuyVisible"
+      @update:visible="quickBuyVisible = $event"
     />
   </div>
 </template>
@@ -118,6 +117,7 @@ import { categoryAPI, productAPI } from '../../api'
 import { useLocalized, useProductEntries } from '../../composables/useProduct'
 import { isSingleItemDirectType } from '../../utils/directPurchase'
 import { getProductRoutePath } from '../../utils/productRoute'
+import { useQuickBuy } from '../../composables/useQuickBuy'
 import ProductQuickBuy from '../../components/ProductQuickBuy.vue'
 import AuroraProductCard from './components/AuroraProductCard.vue'
 
@@ -132,9 +132,7 @@ const allProducts = useProductEntries(rawProducts)
 const categories = ref<any[]>([])
 const keyword = ref(String(route.query.search || '').trim())
 
-const quickBuyProduct = ref<any>(null)
-const quickBuySkuId = ref(0)
-const quickBuyOpen = ref(false)
+const { quickBuyProduct, quickBuyVisible, openQuickBuy } = useQuickBuy(allProducts)
 
 const activeCategorySlug = computed(() => String(route.params.slug || '').trim().toLowerCase())
 
@@ -210,9 +208,7 @@ const handleBuyProduct = ({ product, skuId }: { product: any; skuId?: number }) 
     void router.push(skuId ? { path: `/products/${product.slug}`, query: { sku: String(skuId) } } : { path: `/products/${product.slug}` })
     return
   }
-  quickBuyProduct.value = product
-  quickBuySkuId.value = Number(skuId || 0)
-  quickBuyOpen.value = true
+  openQuickBuy(product, skuId)
 }
 
 onMounted(async () => {

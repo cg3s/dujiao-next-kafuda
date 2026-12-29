@@ -10,6 +10,7 @@ import TicketDialog from '../../components/ticket/TicketDialog.vue'
 import TicketHours from '../../components/ticket/TicketHours.vue'
 import { Button } from '../../components/ui/button'
 import { useTicketList } from '../../composables/useTicketList'
+import { usePageQuery } from '../../composables/usePageQuery'
 import { useTicketStore } from '../../stores/ticket'
 import { useUserAuthStore } from '../../stores/userAuth'
 import { useAppStore } from '../../stores/app'
@@ -22,6 +23,7 @@ const ServiceRequestDialog = defineAsyncComponent(() => import('../../components
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
+const patchQuery = usePageQuery()
 const auth = useUserAuthStore()
 const app = useAppStore()
 const store = useTicketStore()
@@ -32,7 +34,7 @@ const canCreateService = computed(() => availableBusinesses(data.value?.business
 
 function select(no = '') {
   creating.value = undefined
-  void router.replace({ path: '/me/tickets', query: no ? { ticket_no: no } : {} })
+  patchQuery({ ticket_no: no || undefined })
 }
 function updated() {
   void refresh()
@@ -77,14 +79,14 @@ useEventListener(window, 'storage', event => {
     <TicketHours :hours="data?.hours" />
     <div class="rounded-2xl border bg-card p-4 sm:p-5">
       <div class="mb-2 flex flex-wrap items-center gap-1.5">
-        <select v-model="business" class="mr-2 rounded-xl border bg-background px-2 py-2 text-sm" :aria-label="t('tickets.center.allBusinesses')">
+        <select v-model="business" class="mr-2 rounded-xl border bg-background px-2 py-2 text-sm" :aria-label="t('tickets.center.allBusinesses')" @change="page = 1">
           <option value="">{{ t('tickets.center.allBusinesses') }}</option>
           <option v-for="key in ticketBusinesses" :key="key" :value="key">{{ t('tickets.businesses.' + key) }}</option>
         </select>
         <button v-for="key in ticketFilters" :key="key" type="button" :aria-pressed="key === filter"
           class="rounded-full px-3.5 py-2 text-xs font-semibold transition-colors sm:text-sm"
           :class="key === filter ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-secondary'"
-          @click="filter = key">
+          @click="filter = key; page = 1">
           {{ t('tickets.filters.' + key) }}
           <span v-if="data?.counts?.[key] != null" class="ml-1 text-xs tabular-nums opacity-80">{{ data.counts[key] }}</span>
         </button>

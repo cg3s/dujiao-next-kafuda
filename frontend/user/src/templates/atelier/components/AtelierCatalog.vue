@@ -314,6 +314,8 @@ import { useI18n } from 'vue-i18n'
 import { ChevronRight, LayoutGrid, List, Search, X } from 'lucide-vue-next'
 import { getImageUrl, placeholderHue } from '../../../utils/image'
 import { getProductRoutePath } from '../../../utils/productRoute'
+import { useQuickBuy } from '../../../composables/useQuickBuy'
+import { queryChoice, usePageState } from '../../../composables/usePageQuery'
 import { useLocalized } from '../../../composables/useProduct'
 import { useProductList } from '../../../composables/useProductList'
 import { useProductListGroups } from '../../../composables/useProductListGroups'
@@ -378,9 +380,11 @@ const groups = useProductListGroups(products, categoryMap)
 const displayTotal = computed(() => total.value || products.value.length)
 
 // 初始视图跟随后台配置的 template_mode，同时允许用户自由切换精密卡片 / 规格横表
-const viewMode = ref<'grid' | 'list'>(props.layout)
-watch(() => props.layout, (val) => {
-  viewMode.value = val
+const preferredView = ref('')
+usePageState({ view: queryChoice(preferredView, ['grid', 'list']) })
+const viewMode = computed({
+  get: () => preferredView.value || props.layout,
+  set: (mode: string) => { preferredView.value = mode },
 })
 const isTableView = computed(() => viewMode.value === 'list')
 
@@ -408,17 +412,7 @@ const selectedName = computed(() => {
 })
 watch(selectedName, (name) => emit('categoryName', name))
 
-const quickBuyProduct = ref<any>(null)
-const quickBuyVisible = ref(false)
-const openQuickBuy = (product: any) => {
-  const directRoute = getProductRoutePath(product)
-  if (directRoute) {
-    void router.push(directRoute)
-    return
-  }
-  quickBuyProduct.value = product
-  quickBuyVisible.value = true
-}
+const { quickBuyProduct, quickBuyVisible, openQuickBuy } = useQuickBuy(products)
 
 const goToProduct = (slug: string) => {
   const matched = products.value.find(

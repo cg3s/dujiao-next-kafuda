@@ -184,6 +184,7 @@ import { buildCategoryGroups, type PublicCategory } from '../../utils/category'
 import { getImageUrl } from '../../utils/image'
 import { useLocalized, useProductEntries } from '../../composables/useProduct'
 import { useProductList } from '../../composables/useProductList'
+import { useQuickBuy } from '../../composables/useQuickBuy'
 import { useProductListGroups } from '../../composables/useProductListGroups'
 import { usePageSeo } from '../../composables/usePageSeo'
 import { useAppStore } from '../../stores/app'
@@ -206,14 +207,6 @@ const appStore = useAppStore()
 const rebateBar = useRebateBar()
 
 const isListMode = computed(() => appStore.config?.template_mode === 'list')
-
-// ==================== 快速购买 ====================
-const quickBuyProduct = ref<any>(null)
-const quickBuyVisible = ref(false)
-const openQuickBuy = (product: any) => {
-  quickBuyProduct.value = product
-  quickBuyVisible.value = true
-}
 
 // ==================== 列表模式 ====================
 const {
@@ -255,6 +248,9 @@ const resetFilters = () => {
 // ==================== 卡片模式 ====================
 const rawProducts = ref<any[]>([])
 const products = useProductEntries(rawProducts)
+const { quickBuyProduct, quickBuyVisible, openQuickBuy } = useQuickBuy(computed(() =>
+  isListMode.value ? listProducts.value : products.value,
+))
 const productsLoading = ref(true)
 const posts = ref<any[]>([])
 const topCategories = ref<PublicCategory[]>([])

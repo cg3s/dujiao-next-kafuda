@@ -203,6 +203,8 @@ import { useLocalized } from '../composables/useProduct'
 import { useProductList } from '../composables/useProductList'
 import { useProductListGroups } from '../composables/useProductListGroups'
 import { getProductRoutePath } from '../utils/productRoute'
+import { useQuickBuy } from '../composables/useQuickBuy'
+import { queryChoice, usePageState } from '../composables/usePageQuery'
 import ProductCard, { rowColsClass } from './ProductCard.vue'
 import ProductQuickBuy from './ProductQuickBuy.vue'
 import PaginationNav from './PaginationNav.vue'
@@ -281,27 +283,19 @@ const selectedName = computed(() => {
 watch(selectedName, (name) => emit('categoryName', name))
 
 // 小屏的分类列表默认收起；选完就收起，选中带子分类的一级分类时留着让人继续选
-const railOpen = ref(false)
+const rail = ref('')
+usePageState({ rail: queryChoice(rail, ['open', 'closed']) })
+const railOpen = computed({
+  get: () => rail.value ? rail.value === 'open'
+    : !!activeGroup.value?.children.length && selectedCategory.value === activeGroup.value.id,
+  set: (open: boolean) => { rail.value = open ? 'open' : 'closed' },
+})
 const pickCategory = (id: number | null) => {
   selectCategory(id)
   railOpen.value = !!categoryGroups.value.find((group) => group.id === id)?.children.length
 }
-// 首页点分类会跳到商品页、组件重新挂载，上面的状态带不过去；停在带子分类的一级分类上时补开
-watch(activeGroup, (group) => {
-  if (group?.children.length && selectedCategory.value === group.id) railOpen.value = true
-})
 
-const quickBuyProduct = ref<any>(null)
-const quickBuyVisible = ref(false)
-const openQuickBuy = (product: any) => {
-  const directRoute = getProductRoutePath(product)
-  if (directRoute) {
-    void router.push(directRoute)
-    return
-  }
-  quickBuyProduct.value = product
-  quickBuyVisible.value = true
-}
+const { quickBuyProduct, quickBuyVisible, openQuickBuy } = useQuickBuy(products)
 
 const goToProduct = (slug: string) => {
   const matched = products.value.find(

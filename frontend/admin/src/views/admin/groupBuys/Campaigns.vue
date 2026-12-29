@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryValue, useAdminQuery } from '@/composables/useAdminQuery'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowLeft, ChevronRight, Copy, Plus, RefreshCw, Save } from 'lucide-vue-next'
@@ -144,6 +145,8 @@ async function done(result: unknown) {
   if (id) await open(id)
   if (!form.value) await load(1)
 }
+useAdminQuery({ campaigns_page: queryValue(page, 'page') }, () => load())
+
 onMounted(() => load())
 </script>
 

@@ -6,9 +6,11 @@
     </div>
     <HomeRebateBar v-else-if="feed.position === 'above'" :feed="feed" :class="[container, fixedNav ? 'pt-24' : 'pt-5']" />
   </template>
-  <RouterView v-slot="{ Component }">
+  <RouterView v-slot="{ Component, route }">
     <Transition name="page-fade" mode="out-in">
-      <component :is="Component" />
+      <component :is="Component" :key="route.name === 'checkout'
+        ? JSON.stringify([route.query.mode, route.query.direct, route.query.product, route.query.sku, route.query.qty])
+        : undefined" />
     </Transition>
   </RouterView>
   <HomeRebateBar v-if="feed && mode === 'inline' && feed.position === 'below'" :feed="feed" :class="container" class="pb-8 pt-4" />

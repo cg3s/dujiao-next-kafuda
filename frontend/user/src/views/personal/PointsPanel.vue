@@ -7,6 +7,7 @@ import { DialogRoot, DialogPortal, DialogContent, DialogOverlay, DialogDescripti
 import { ApiRequestError } from '@/api/client'
 import { pointsAPI, type PointsCampaign, type PointsCard } from '@/api/points'
 import { pointsKey, usePointsSummary } from '@/composables/usePointsSummary'
+import { queryChoice, queryFlag, usePageState } from '@/composables/usePageQuery'
 import { toast } from '@/composables/useToast'
 import { useUserAuthStore } from '@/stores/userAuth'
 import { currentUserToken, isMemberView } from '@/utils/memberView'
@@ -41,6 +42,15 @@ const offers = computed(() => {
 })
 const modal = shallowRef<'rules' | { card: PointsCard } | { campaign: PointsCampaign; balance: number }>()
 const locked = ref(false)
+const showRules = computed({
+  get: () => modal.value === 'rules',
+  set: (open: boolean) => {
+    if (open && !modal.value) modal.value = 'rules'
+    if (!open && modal.value === 'rules') modal.value = undefined
+  },
+})
+if (!props.preview) usePageState({ tab: queryChoice(tab, tabs) })
+usePageState({ rules: queryFlag(showRules) })
 const memberLogin = { path: '/auth/login', query: { redirect: '/me/points' } }
 // The social signup buttons are on the login page. The registration form is email-only.
 const signupLink = computed(() => bonus.value && methods.value.every(key => key === 'email')
@@ -92,7 +102,7 @@ async function checkInToday() {
   }
 }
 
-watch(summary, (data) => {
+watch([summary, tab], ([data]) => {
   if (!data) return
   if (!visible.value) void router.replace(props.preview ? '/products' : '/me/orders')
   else if (!data.enabled && tab.value === 'shop') tab.value = 'cards'

@@ -126,6 +126,7 @@ import { Copy, Ticket } from 'lucide-vue-next'
 import type { UserPersonalCouponData } from '../../api'
 import { useUserProfileStore } from '../../stores/userProfile'
 import { useLocalized } from '../../composables/useProduct'
+import { queryChoice, usePageState } from '../../composables/usePageQuery'
 import { copyText } from '../../utils/clipboard'
 import {
   COUPON_SOURCE_ENTERPRISE_MONTHLY,
@@ -190,6 +191,11 @@ const formatDate = (raw?: string | null) => {
 const reload = async () => {
   await userProfileStore.loadMyCoupons(statusFilter.value, sourceFilter.value)
 }
+
+usePageState({
+  status: queryChoice(statusFilter, statusTabs.value.map(tab => tab.value)),
+  source: queryChoice(sourceFilter, sourceTabs.value.map(tab => tab.value)),
+}, { onRestore: reload })
 
 const selectStatus = async (val: typeof statusFilter.value) => {
   statusFilter.value = val

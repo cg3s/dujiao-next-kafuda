@@ -24,7 +24,7 @@
             <button v-for="sku in skus" :key="sku.id" type="button"
               class="flex min-h-12 flex-wrap items-center justify-between gap-2 rounded-2xl border px-4 py-3 text-left text-sm disabled:opacity-50"
               :class="sku.id === selectedSkuId ? 'border-white bg-emerald-50 text-emerald-950' : 'border-white/30 bg-white/5'"
-              :aria-pressed="sku.id === selectedSkuId" :disabled="busy || !isSkuPurchasable(sku)" @click="selectSkuById(sku.id)">
+              :aria-pressed="sku.id === selectedSkuId" :disabled="busy || !isSkuPurchasable(sku)" @click="chooseSku(sku.id)">
               <span>{{ skuDisplayText(sku) }}{{ isDirect && skuButtonLabel(sku) !== skuDisplayText(sku) ? ' · ' + skuButtonLabel(sku) : '' }}</span>
               <strong class="tabular-nums">{{ formatPrice(skuPrice(sku), siteCurrency) }}</strong>
             </button>
@@ -67,7 +67,7 @@
         </div>
       </div>
     </section>
-    <GroupPlaza v-else-if="plaza" :key="route.fullPath" :busy="busy" :error="error" :preferred-sku="preferredSku"
+    <GroupPlaza v-else-if="plaza" :key="JSON.stringify(route.query.campaign)" :busy="busy" :error="error" :preferred-sku="preferredSku"
       @pick="pick" @refresh="error = ''" />
     <section v-else class="space-y-4 rounded-3xl border bg-card p-8 text-center">
       <h1 class="text-xl font-semibold">{{ error || t('groupBuy.unavailable') }}</h1>
@@ -91,6 +91,7 @@ import GroupFaces from '@/components/groupBuy/GroupFaces.vue'
 import GroupRules from '@/components/groupBuy/GroupRules.vue'
 import { useGroupTime } from '@/composables/useGroupTime'
 import { useGroupEntry } from '@/composables/useGroupEntry'
+import { usePageQuery } from '@/composables/usePageQuery'
 import { useProductDetail } from '@/composables/useProductDetail'
 import { useUserAuthStore } from '@/stores/userAuth'
 import { useAppStore } from '@/stores/app'
@@ -106,6 +107,7 @@ const app = useAppStore()
 const auth = useUserAuthStore()
 const { visible: showGroups } = useGroupEntry()
 const route = useRoute()
+const patchQuery = usePageQuery()
 const router = useRouter()
 const { t } = useI18n()
 const { now, countdown, deadline } = useGroupTime()
@@ -134,7 +136,11 @@ const skuPrice = (sku: any) => {
   const cents = getSkuComparablePriceCents(sku)
   return cents === null ? sku.price_amount : (cents / 100).toFixed(2)
 }
-watch(skus, rows => {
+function chooseSku(id: number) {
+  selectSkuById(id)
+  patchQuery({ sku: String(id) })
+}
+watch([skus, preferredSku], ([rows]) => {
   if (!rows.length) return
   const preferred = rows.find((row: any) => row.id === preferredSku.value && isSkuPurchasable(row))
   const next = preferred || selected.value || rows.find(isSkuPurchasable) || rows[0]
@@ -165,7 +171,7 @@ onBeforeUnmount(() => { seq++ })
 
 async function load() {
   const request = ++seq
-  preferredSku.value = plaza.value ? parsePlazaId(route.query.sku) || undefined : undefined
+  preferredSku.value = parsePlazaId(route.query.sku) || undefined
   // An empty resolve would read the invitation cookie. Browsing the plaza must never select a team.
   if (plaza.value) {
     selection = {}
@@ -197,11 +203,17 @@ async function load() {
 async function pick(item: Group, skuId?: number) {
   if (busy.value || !publicSeat(item, app.getServerTime())) return
   preferredSku.value = skuId
+  const open = (value: Group) => {
+    group.value = value
+    if (route.query.group !== value.id) {
+      patchQuery({ group: value.id, sku: skuId ? String(skuId) : undefined, y: undefined }, true)
+      window.scrollTo(0, 0)
+    }
+  }
   // Public listings include the same group details. Avoid resolving an invitation
   // via POST or reading the browser's normal shopper intent while viewing a member.
   if (readOnly) {
-    group.value = item
-    window.scrollTo(0, 0)
+    open(item)
     return
   }
   const request = ++seq
@@ -215,8 +227,7 @@ async function pick(item: Group, skuId?: number) {
       error.value = t('groupBuy.unavailable')
       return
     }
-    group.value = next
-    window.scrollTo(0, 0)
+    open(next)
   } catch {
     if (request !== seq) return
     error.value = t('groupBuy.unavailable')
@@ -225,6 +236,7 @@ async function pick(item: Group, skuId?: number) {
 
 function back() {
   if (selected.value) preferredSku.value = selected.value.id
+  patchQuery({ group: undefined, sku: preferredSku.value?.toString(), y: undefined })
   selection = {}
   group.value = undefined
   error.value = ''
@@ -284,5 +296,10 @@ async function join() {
   } finally { busy.value = false }
 }
 
-watch([() => route.fullPath, () => auth.token], load, { immediate: true })
+watch(() => route.query.sku, value => { preferredSku.value = parsePlazaId(value) || undefined })
+watch(() => route.query.group, id => {
+  if (plaza.value && group.value?.id !== id) void load()
+})
+watch([() => route.path, () => route.query.campaign, () => route.query.find,
+  () => route.query.resume, () => auth.token], load, { immediate: true })
 </script>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryFilters, useListQuery } from '@/composables/useAdminQuery'
 import { onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Copy } from 'lucide-vue-next'
@@ -279,8 +280,10 @@ const changeUsersPage = (page: number) => {
   fetchUsers(page)
 }
 
+useListQuery(pagination, fetchCodes, queryFilters(filters, { status: ['active', 'disabled'] }), pageSizeOptions)
+
 onMounted(() => {
-  fetchCodes()
+  fetchCodes(pagination.value.page)
 })
 </script>
 

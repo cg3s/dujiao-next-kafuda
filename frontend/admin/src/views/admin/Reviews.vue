@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryValue, useAdminQuery } from '@/composables/useAdminQuery'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Check, ExternalLink, Gift, MessageSquareReply, RefreshCw, Search, Settings2, Star, Undo2 } from 'lucide-vue-next'
@@ -107,6 +108,8 @@ async function submit(row: Review, action: 'approve' | 'return' | 'reply') {
     saving.value = false
   }
 }
+
+useAdminQuery({ page: queryValue(page, 'page'), queue: queryValue(queue, queues) }, () => load())
 
 onMounted(() => load())
 </script>

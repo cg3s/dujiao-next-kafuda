@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryPagination, queryValue, useAdminQuery } from '@/composables/useAdminQuery'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -503,10 +504,18 @@ const handleUnbindOAuthIdentity = async (identity: AdminUserOAuthIdentity) => {
   }
 }
 
+useAdminQuery({
+  tab: queryValue(activeTab, tabs.value.map(tab => tab.key)),
+  ...queryPagination(ordersPagination, pageSizeOptions, 'orders_'),
+  ...queryPagination(paymentsPagination, pageSizeOptions, 'payments_'),
+  ...queryPagination(couponsPagination, pageSizeOptions, 'coupons_'),
+  ...queryPagination(walletPagination, pageSizeOptions, 'wallet_'),
+}, () => changeTab(activeTab.value))
+
 onMounted(() => {
   fetchSiteCurrency()
   fetchUser()
-  fetchOrders()
+  changeTab(activeTab.value)
   fetchMemberLevels()
   fetchEnterpriseVerification()
 })
@@ -515,11 +524,11 @@ watch(
   () => route.params.id,
   () => {
     fetchUser()
-    fetchOrders(1)
-    fetchPayments(1)
-    fetchCoupons(1)
+    fetchOrders(ordersPagination.value.page)
+    fetchPayments(paymentsPagination.value.page)
+    fetchCoupons(couponsPagination.value.page)
     fetchEnterpriseVerification()
-    void loadWalletData(1)
+    void loadWalletData(walletPagination.value.page)
   }
 )
 </script>

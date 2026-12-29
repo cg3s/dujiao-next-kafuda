@@ -2,6 +2,7 @@
 import { computed, defineAsyncComponent, onScopeDispose, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
+import { queryChoice, queryString, usePageState } from '@/composables/usePageQuery'
 import { ArrowLeft, ArrowRight, Check, HelpCircle, Lock, X } from 'lucide-vue-next'
 import { toast } from '@/composables/useToast'
 import { useAppStore } from '@/stores/app'
@@ -36,6 +37,22 @@ type Screen =
 
 type PickerMode = 'cheap' | 'locked' | 'upgrade_same' | 'upgrade_new' | 'codex'
 export type SelfCheckPosition = 'bottom' | 'center' | 'right' | 'left'
+
+// Some results can be reached along several paths. Keep the path so Back
+// returns to the question that was actually answered.
+const nextSteps: Partial<Record<Screen, Screen[]>> = {
+  goal: ['sub_state', 'upgrade', 'codex'],
+  sub_state: ['sub_lock', 'res_active', 'res_store'],
+  sub_lock: ['res_cheap', 'res_locked'],
+  upgrade: ['upgrade_current', 'res_upgrade_new', 'res_store'],
+  upgrade_current: ['res_upgrade_same', 'res_cs', 'res_codex'],
+  codex: ['res_codex', 'res_codex_no'],
+  res_codex_no: ['res_cheap', 'res_codex'],
+  res_active: ['res_cheap'],
+  res_store: ['res_cheap'],
+  res_cs: ['res_upgrade_new'],
+  res_upgrade_same: ['res_upgrade_new'],
+}
 
 const ServiceRequestDialog = defineAsyncComponent(() => import('./ticket/ServiceRequestDialog.vue'))
 
@@ -223,8 +240,10 @@ watch(current, (screen) => {
 })
 
 watch(pickerMode, (mode) => {
-  if (!mode) return
+  if (!props.open || !mode) return
   syncPlanForMode(mode)
+  const saved = router.currentRoute.value.query.checkSku
+  if (saved && String(pickedRegionId.value) === saved) return
   syncRegionForMode(mode)
 })
 
@@ -266,7 +285,7 @@ watch(() => props.open, (isOpen) => {
     lockBody(true)
   } else {
     lockBody(false)
-    if (!committed) {
+    if (!committed && router.currentRoute.value.query.sheet === 'check') {
       if (initialPlan && initialPlan !== props.activePlan) emit('selectPlan', initialPlan)
       if (initialSkuId !== null) {
         const currentSelected = props.regions.find(option => option.selected)?.id ?? null
@@ -275,6 +294,41 @@ watch(() => props.open, (isOpen) => {
     }
   }
 }, { immediate: true })
+
+const stepPath = computed({
+  get: () => history.value.slice(1).join('.'),
+  set: (path: string) => {
+    history.value = path ? ['goal', ...path.split('.') as Screen[]] : ['goal']
+    csFromUnknownRegion.value = history.value.includes('res_cs')
+  },
+})
+const validPath = (path: string) => {
+  if (!path || path.length > 128) return false
+  let from: Screen = 'goal'
+  for (const step of path.split('.') as Screen[]) {
+    if (!nextSteps[from]?.includes(step)) return false
+    if (step === 'res_upgrade_same' && (!selectedCurrentTier.value || isTopTierSelected.value || !upgradeLockedRegion.value)) return false
+    from = step
+  }
+  return true
+}
+const lockedRegionKey = computed({
+  get: () => upgradeLockedRegion.value?.key ?? '',
+  set: (key: string) => { upgradeLockedRegion.value = currentRegionChoices.value.find(choice => choice.key === key) ?? null },
+})
+const pickerSku = computed({
+  get: () => pickerMode.value ? pickedRegionId.value ?? 0 : 0,
+  set: (id: number) => {
+    if (id) pickedRegionId.value = id
+    else if (pickerMode.value) syncRegionForMode(pickerMode.value)
+  },
+})
+usePageState({
+  checkTier: queryChoice(upgradeCurrentTierKey, () => currentSubscriptionTiers.value.map(tier => tier.key)),
+  checkRegion: queryChoice(lockedRegionKey, () => currentRegionChoices.value.map(choice => choice.key)),
+  checkStep: queryString(stepPath, validPath),
+  checkSku: queryChoice(pickerSku, () => selectableRegions.value.map(region => region.id)),
+}, { enabled: () => props.open })
 
 onScopeDispose(() => {
   lockBody(false)

@@ -230,7 +230,7 @@ async function changePage(page: number) {
   feed.value?.scrollIntoView({ block: 'start' })
 }
 
-watch([() => route.fullPath, failed], () => { picker.value = false })
+watch([() => JSON.stringify(filters.value), failed], () => { picker.value = false })
 watch([() => filters.value.category, topics], () => {
   const node = rail.value?.querySelector<HTMLElement>('[aria-pressed="true"]')
   if (node && rail.value && rail.value.scrollWidth > rail.value.clientWidth) {

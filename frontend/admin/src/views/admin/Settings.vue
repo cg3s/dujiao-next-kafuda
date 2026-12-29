@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryValue, useAdminQuery } from '@/composables/useAdminQuery'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -1022,6 +1023,10 @@ const saveSettings = async () => {
     loading.value = false
   }
 }
+
+useAdminQuery({
+  tab: queryValue(currentTab, tabs.value.map(tab => tab.value)), lang: queryValue(currentLang, ['zh-CN', 'zh-TW', 'en-US'])
+})
 
 onMounted(() => {
   fetchSettings()

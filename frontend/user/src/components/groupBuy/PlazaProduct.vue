@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { ArrowRight, ChevronDown, CircleHelp, Package } from 'lucide-vue-next'
 import { useProductDetail } from '@/composables/useProductDetail'
+import { usePageQuery } from '@/composables/usePageQuery'
 import { useAppStore } from '@/stores/app'
 import { useUserAuthStore } from '@/stores/userAuth'
 import { isHostedChannel2Sku } from '@/utils/directPurchase'
@@ -57,6 +58,12 @@ const choices = computed(() => {
 
 // Re-evaluate the cheapest eligible SKU as member prices load, until the shopper makes a choice.
 const picked = ref(props.preferredSku)
+const patchQuery = usePageQuery()
+watch(() => props.preferredSku, id => { picked.value = id })
+function chooseSku(id: number) {
+  picked.value = id
+  patchQuery({ sku: String(id) })
+}
 watch(() => props.offer.campaign_id, () => { picked.value = undefined })
 const selected = computed(() => choices.value.find(row => row.id === picked.value) || choices.value[0])
 watch(selected, row => {
@@ -94,7 +101,7 @@ function purchase() {
       </div>
       <select v-else-if="detail && choices.length > 1" :value="selected?.id" :disabled="busy" :aria-label="t('groupBuy.plan')"
         class="min-h-11 max-w-full rounded-xl border bg-card px-3 text-sm"
-        @change="picked = Number(($event.target as HTMLSelectElement).value)">
+        @change="chooseSku(Number(($event.target as HTMLSelectElement).value))">
         <option v-for="row in choices" :key="row.id" :value="row.id">{{ row.label }}</option>
       </select>
       <p v-else class="break-words text-sm text-muted-foreground">{{ selected?.label || t('groupBuy.notForSale') }}</p>

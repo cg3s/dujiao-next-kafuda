@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { queryPagination, queryValue, useAdminQuery } from '@/composables/useAdminQuery'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import {
@@ -54,21 +55,7 @@ const canViewVerifications = computed(() => authStore.hasPermission('GET:/admin/
 const canRevokeVerifications = computed(() => authStore.hasPermission('POST:/admin/enterprise-verifications/:id/revoke'))
 
 type DetailTab = 'domains' | 'prices' | 'coupons' | 'audit'
-const parseTabQuery = (raw: unknown): DetailTab => {
-  if (raw === 'domains' || raw === 'prices' || raw === 'coupons' || raw === 'audit') {
-    return raw
-  }
-  return 'domains'
-}
-const activeTab = ref<DetailTab>(parseTabQuery(route.query.tab))
-watch(
-  () => route.query.tab,
-  (nextTab) => {
-    if (nextTab) {
-      activeTab.value = parseTabQuery(nextTab)
-    }
-  },
-)
+const activeTab = ref<DetailTab>('domains')
 const loading = ref(true)
 const enterprise = ref<AdminEnterprise | null>(null)
 const domains = ref<AdminEnterpriseDomain[]>([])
@@ -539,6 +526,10 @@ const verificationStatusClass = (status: string) => {
   if (status === 'expired') return 'theme-badge-warning'
   return 'border-border bg-muted text-muted-foreground'
 }
+
+useAdminQuery({ tab: queryValue(activeTab, ['domains', 'prices', 'coupons', 'audit']) })
+useAdminQuery(queryPagination(verificationsPage, undefined, 'verifications_'), () => fetchVerifications(verificationsPage.value.page))
+useAdminQuery(queryPagination(grantsPage, undefined, 'grants_'), () => fetchGrants(grantsPage.value.page))
 
 onMounted(async () => {
   await refreshAll()

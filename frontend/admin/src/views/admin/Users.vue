@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryFilters, useListQuery } from '@/composables/useAdminQuery'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useDebounceFn } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
@@ -320,9 +321,18 @@ const formatLocale = (raw?: string) => {
   return map[raw] || raw
 }
 
+useListQuery(pagination, fetchUsers, queryFilters(filters, {
+  status: ['active', 'disabled'],
+  enterpriseFilter: 'token',
+  createdFrom: 'date',
+  createdTo: 'date',
+  lastLoginFrom: 'date',
+  lastLoginTo: 'date',
+}), pageSizeOptions)
+
 onMounted(() => {
   fetchSiteCurrency()
-  fetchUsers()
+  fetchUsers(pagination.value.page)
   fetchMemberLevels()
   fetchEnterpriseOptions()
 })

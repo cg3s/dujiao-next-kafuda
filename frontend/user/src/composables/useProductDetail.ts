@@ -10,7 +10,7 @@ import { useBuyNowStore } from '../stores/buyNow'
 import { useUserAuthStore } from '../stores/userAuth'
 import { useUserProfileStore } from '../stores/userProfile'
 import { debounceAsync } from '../utils/debounce'
-import { getProductRoutePath } from '../utils/productRoute'
+import { getProductRoutePath, productQueryId, productQueryQuantity, productSelectionQuery } from '../utils/productRoute'
 import { resolveSmsLink } from '../utils/smsRoute'
 import {
   buildDirectSkuSpecs,
@@ -33,8 +33,11 @@ import {
 import { amountToCents } from '../utils/money'
 import { resolveDetailPrice } from '../utils/detailPrice'
 import { useProductQuote } from './useProductQuote'
+import { usePageQuery } from './usePageQuery'
 import { buildSkuDisplayText, normalizeSkuId, resolveLocalizedSpecName } from '../utils/sku'
-import { normalizeAutoStock, resolveSkuAvailableStock, resolveSkuStockDisplay, type PublicStockDisplay } from '../utils/publicStock'
+import { resolveSkuAvailableStock, resolveSkuStockDisplay, type PublicStockDisplay } from '../utils/publicStock'
+import { productCartItem } from '../utils/cartStock'
+import { buyNowLocation } from '../utils/buyNowLink'
 import { useLocalized, useProductLabels } from './useProduct'
 import { toast } from './useToast'
 import { isMemberView } from '../utils/memberView'
@@ -51,6 +54,7 @@ import { useAffiliateProductLink } from './useAffiliateProductLink'
 export function useProductDetail(options: {
   onLoaded?: () => void
   slug?: MaybeRefOrGetter<string>
+  syncRoute?: boolean
   manageSeo?: boolean
   manageAffiliate?: boolean
   initialProduct?: MaybeRefOrGetter<any>
@@ -268,12 +272,6 @@ export function useProductDetail(options: {
       count: Number(tier?.min_quantity || 0),
       price: formatPrice(quotePrice(tier?.unit_price), siteCurrency.value),
     })
-  }
-
-  const normalizeStockNumber = (value: unknown) => {
-    const numberValue = Number(value)
-    if (!Number.isFinite(numberValue)) return 0
-    return Math.max(Math.floor(numberValue), 0)
   }
 
   const normalizeManualStockTotal = (value: unknown) => {
@@ -709,39 +707,7 @@ export function useProductDetail(options: {
     return Number(matched?.quantity || 0)
   }
 
-  const buildItemPayload = (sku: any) => ({
-    productId: product.value.id,
-    skuId: normalizeSkuId(sku?.id),
-    skuCode: String(sku?.sku_code || ''),
-    skuSpecValues: (sku?.spec_values && typeof sku.spec_values === 'object') ? sku.spec_values : undefined,
-    skuManualStockTotal: normalizeManualStockTotal(sku?.manual_stock_total),
-    skuManualStockLocked: normalizeStockNumber(sku?.manual_stock_locked),
-    skuManualStockSold: normalizeStockNumber(sku?.manual_stock_sold),
-    skuAutoStockAvailable: normalizeAutoStock(sku?.auto_stock_available),
-    skuUpstreamStock: normalizeManualStockTotal(sku?.upstream_stock),
-    skuStockStatus: String(sku?.stock_status || ''),
-    skuStockDisplayMode: String(sku?.stock_display_mode || product.value?.stock_display_mode || ''),
-    skuStockDisplay: String(sku?.stock_display || ''),
-    skuStockRangeMin: normalizeStockNumber(sku?.stock_range_min) || undefined,
-    skuStockRangeMax: normalizeStockNumber(sku?.stock_range_max) || undefined,
-    skuStockQuantityHidden: Boolean(sku?.stock_quantity_hidden || product.value?.stock_quantity_hidden),
-    skuStockEnforced: shouldEnforceSkuStock(sku),
-    slug: product.value.slug,
-    title: product.value.title,
-    priceAmount: String(sku?.price_amount || product.value.price_amount || '0.00'),
-    wholesalePrices: Array.isArray(product.value.wholesale_prices) ? product.value.wholesale_prices : undefined,
-    image: images.value[0],
-    minPurchaseQuantity: isDirect.value ? 1 : (normalizeOptionalLimitNumber(product.value.min_purchase_quantity) ?? undefined),
-    maxPurchaseQuantity: isDirect.value ? 1 : (normalizeOptionalLimitNumber(product.value.max_purchase_quantity) ?? undefined),
-    purchaseType: product.value.purchase_type,
-    fulfillmentType: product.value.fulfillment_type,
-    invoiceEnabled: product.value.invoice_enabled !== false,
-    businessQuote: businessQuote.value,
-    chatgptBillingEnabled: product.value.chatgpt_billing_enabled !== false,
-    manualFormSchema: isDirect.value ? undefined : (product.value.manual_form_schema || {}),
-    paymentChannelIds: Array.isArray(product.value.payment_channel_ids) && product.value.payment_channel_ids.length > 0 ? product.value.payment_channel_ids : undefined,
-    quantity: isDirect.value ? 1 : quantity.value,
-  })
+  const buildItemPayload = (sku: any) => productCartItem(product.value, sku, quantity.value, businessQuote.value)
 
   const addToCart = () => {
     if (isMemberView()) return void toast.info(t('memberView.readOnlyAction'))
@@ -800,7 +766,7 @@ export function useProductDetail(options: {
     buyNowStore.setItem(item, intent ? {
       intent, userId: Number(userAuthStore.user?.id), productId: item.productId, skuId: item.skuId,
     } : null)
-    router.push(intent ? '/checkout?mode=buynow&team=1' : '/checkout?mode=buynow')
+    router.push(intent ? '/checkout?mode=buynow&team=1' : buyNowLocation(item))
   }
 
   const buyNow = () => startCheckout()
@@ -1046,13 +1012,6 @@ export function useProductDetail(options: {
         void loadProduct()
       }
     })
-  } else {
-    // Product pages accept a preselected SKU. Embedded product cards manage their own selection.
-    watch([() => route.query.sku, product], ([raw, item]) => {
-      if (!item || typeof raw !== 'string' || !/^[1-9]\d*$/.test(raw)) return
-      const id = Number(raw)
-      if (Number.isSafeInteger(id)) selectSkuById(id)
-    })
   }
 
   watch(userMemberLevelId, () => {
@@ -1072,7 +1031,9 @@ export function useProductDetail(options: {
     () => {
       purchaseWarning.value = ''
       quantity.value = quantityEffectiveMin.value
-    }
+    },
+    // Apply the SKU minimum before restoring the quantity in a shared link.
+    { flush: 'sync' },
   )
 
   watch(quantityEffectiveMin, (minimum) => {
@@ -1086,6 +1047,50 @@ export function useProductDetail(options: {
       quantity.value = Math.max(quantityEffectiveMin.value, limit)
     }
   })
+
+  // Team and plaza cards share this composable but own their own query parameters.
+  if (options.syncRoute ?? options.slug === undefined) {
+    const patchQuery = usePageQuery()
+    const matchingProduct = () => product.value && resolvedSlug.value &&
+      String(product.value.slug || '').toLowerCase() === resolvedSlug.value.toLowerCase()
+    const selection = computed(() => {
+      const image = images.value.indexOf(currentImage.value) + 1
+      return {
+        ...productSelectionQuery(selectedSkuId.value, quantity.value, quantityEffectiveMin.value, businessQuote.value),
+        // A sold-out plan can be selected even when it has no available SKU.
+        plan: selectedSkuId.value ? undefined : activeSkuSpec.value || undefined,
+        image: image > 1 ? String(image) : undefined,
+      }
+    })
+    let restored = selection.value
+
+    watch([
+      product, () => route.query.sku, () => route.query.plan, () => route.query.qty,
+      () => route.query.quote, () => route.query.image, quoteEnabled,
+    ], ([, sku, plan, qty, quote, image], previous) => {
+      if (!matchingProduct()) return
+      const id = productQueryId(sku)
+      if (id) selectSkuById(id)
+      else if (typeof plan === 'string' && plan) selectSkuSpec(plan)
+      else if (previous[1] || previous[2]) {
+        selectedSkuId.value = 0
+        activeSkuSpec.value = ''
+        syncSelectedSku()
+      }
+      quantity.value = productQueryQuantity(!sku || id === selectedSkuId.value ? qty : undefined,
+        quantityEffectiveMin.value, quantityEffectiveLimit.value)
+      businessQuote.value = quote === 'business'
+      currentImage.value = images.value[productQueryId(image) - 1] || images.value[0] || ''
+      restored = selection.value
+    })
+
+    watch(selection, (state) => {
+      if (!matchingProduct() || state === restored) return
+      const patch: Record<string, string | undefined> = { ...state }
+      if (route.name === 'home') patch.product = resolvedSlug.value
+      patchQuery(patch)
+    }, { flush: 'post' })
+  }
 
   onUnmounted(() => {
     debouncedLoadProduct.cancel()

@@ -113,7 +113,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, type Component } from 'vue'
+import { computed, onMounted, reactive, toRef, type Component } from 'vue'
+import { queryChoice, queryPage, usePageState } from '@/composables/usePageQuery'
 import { useI18n } from 'vue-i18n'
 import { FileText, Lock, SlidersHorizontal, TrendingUp, Undo2 } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
@@ -218,5 +219,14 @@ const ledgerTone = (status?: string): ResellerBadgeTone => {
   return 'neutral'
 }
 
-onMounted(reload)
+const restorePage = () => goPage(ledgerPagination.page)
+usePageState({
+  type: queryChoice(toRef(filters, 'type'), ['all', 'order_profit', 'refund_deduct', 'withdraw_lock', 'manual_adjust']),
+  status: queryChoice(toRef(filters, 'status'), [
+    'all', RESELLER_LEDGER_STATUS_PENDING_CONFIRM, RESELLER_LEDGER_STATUS_AVAILABLE,
+    RESELLER_LEDGER_STATUS_LOCKED, RESELLER_LEDGER_STATUS_WITHDRAWN,
+  ]),
+  page: queryPage(toRef(ledgerPagination, 'page')),
+}, { onRestore: restorePage })
+onMounted(restorePage)
 </script>

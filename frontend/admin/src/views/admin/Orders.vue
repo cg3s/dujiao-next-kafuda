@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryFilters, queryPagination, queryValue, useAdminQuery } from '@/composables/useAdminQuery'
 import { computed, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { useDebounceFn } from '@vueuse/core'
 import { useRoute } from 'vue-router'
@@ -311,17 +312,46 @@ const statusLabel = (status: string) => orderStatusLabel(t, status)
 
 const statusClass = (status: string) => orderStatusClass(status)
 
+// The pending-invoice shortcut uses two query keys for one selection.
+const invoiceStatus = computed({
+  get: () => filters.invoiceStatus === 'actionable' ? 'pending' : filters.invoiceStatus,
+  set: value => { filters.invoiceStatus = value },
+})
+const invoiceActionable = computed({
+  get: () => filters.invoiceStatus === 'actionable',
+  set: value => {
+    if (value && filters.invoiceStatus === 'pending') filters.invoiceStatus = 'actionable'
+    else if (!value && filters.invoiceStatus === 'actionable') filters.invoiceStatus = 'pending'
+  },
+})
+useAdminQuery({
+  ...queryPagination(pagination, pageSizeOptions),
+  ...queryFilters(filters, {
+    status: ['pending_payment', 'paid', 'fulfilling', 'partially_delivered', 'refund_pending',
+      'partially_refunded', 'delivered', 'completed', 'canceled', 'refunded'],
+    sortBy: ['created_at_desc', 'created_at_asc', 'updated_at_desc', 'updated_at_asc', 'total_amount_desc', 'total_amount_asc'],
+    createdFrom: 'date', createdTo: 'date', directReview: ['1'],
+  }),
+  invoice_status: queryValue(invoiceStatus, ['pending', 'issued']),
+  invoice_actionable: queryValue(invoiceActionable, ['1']),
+}, applyRouteFilters, ['user_id'])
+
 function applyRouteFilters() {
   const invoice = toQueryText(route.query.invoice_status)
   if (invoice === 'pending' && route.query.invoice_actionable === '1') {
-    Object.assign(filters, initialFilters, { invoiceStatus: 'actionable' })
+    filters.invoiceStatus = 'actionable'
   } else {
     filters.invoiceStatus = invoice === 'pending' || invoice === 'issued' ? invoice : ''
   }
   filters.userId = toQueryText(route.query.user_id)
-  fetchOrders(1)
+  fetchOrders(pagination.value.page)
 }
-useInvoiceUpdates().on(event => { if (event === 'open') applyRouteFilters() })
+useInvoiceUpdates().on(event => {
+  if (event !== 'open') return
+  Object.assign(filters, initialFilters)
+  pagination.value.page = 1
+  applyRouteFilters()
+})
 
 onMounted(() => {
   applyRouteFilters()
@@ -342,10 +372,6 @@ watch(
   }
 )
 
-watch(
-  [() => route.query.user_id, () => route.query.invoice_status, () => route.query.invoice_actionable],
-  applyRouteFilters
-)
 </script>
 
 <template>

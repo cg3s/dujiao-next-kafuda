@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryFilters, useListQuery } from '@/composables/useAdminQuery'
 import { onMounted, reactive, ref } from 'vue'
 import { useDebounceFn } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
@@ -112,8 +113,15 @@ const failReasonLabel = (reason?: string) => {
   return translated === key ? normalized : translated
 }
 
+useListQuery(pagination, fetchLogs, queryFilters(filters, {
+  status: ['success', 'failed'],
+  failReason: failReasonOptions,
+  createdFrom: 'date',
+  createdTo: 'date',
+}), pageSizeOptions)
+
 onMounted(() => {
-  fetchLogs()
+  fetchLogs(pagination.value.page)
 })
 </script>
 

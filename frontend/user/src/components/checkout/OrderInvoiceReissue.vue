@@ -46,6 +46,7 @@ import { toast } from '@/composables/useToast'
 import { amountToCents } from '@/utils/money'
 import { invoiceCartRoute } from '@/utils/invoiceReissue'
 import type { OrderDisplayData } from '@/utils/orderPresentation'
+import { queryChoice, queryFlag, usePageState } from '@/composables/usePageQuery'
 import InvoiceForm from './InvoiceForm.vue'
 import InvoiceCost from './InvoiceCost.vue'
 
@@ -73,6 +74,11 @@ if (!props.adminAssist && draft.value) {
   if (!syncEmail) form.invoiceEmail.value = info.email
   form.invoiceRemark.value = info.remark
 }
+
+usePageState({
+  reissue: queryFlag(requested),
+  invoice: queryChoice(invoiceType, ['normal', 'special']),
+}, { enabled: () => !props.adminAssist })
 
 function notifyReadOnly() {
   toast.info(t('orderDetail.adminAssistReadOnly'))

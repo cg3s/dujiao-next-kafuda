@@ -6,6 +6,7 @@ import { userApi } from '../api/client'
 import CardActions from './personal/CardActions.vue'
 import { useAppStore } from '../stores/app'
 import { toast } from '../composables/useToast'
+import { queryChoice, usePageState } from '../composables/usePageQuery'
 import { isMemberView } from '../utils/memberView'
 import { canIssue, issueTotal, type CardState } from '../utils/vcard'
 
@@ -18,10 +19,15 @@ const error = ref('')
 const purpose = ref('ai')
 const agreed = ref(false)
 const confirm = ref('')
-const selected = ref(0)
+const selectedCode = ref('')
 
 const dollars = ref('')
-const offer = computed(() => state.value?.products?.[selected.value])
+const offer = computed(() => state.value?.products?.find(item => item.code === selectedCode.value)
+  ?? state.value?.products?.[0])
+const selected = computed({
+  get: () => offer.value?.code ?? '',
+  set: (code: string) => { selectedCode.value = code },
+})
 const active = computed(() => state.value?.cards?.filter(c => !['closed', 'failed'].includes(c.status)) || [])
 const cents = computed(() => /^\d{1,7}(\.\d{1,2})?$/.test(dollars.value) ? Math.round(Number(dollars.value) * 100) : 0)
 const total = computed(() => {
@@ -36,6 +42,13 @@ function changeOffer() {
   dollars.value = ((offer.value?.min || 0) / 100).toFixed(2)
   confirm.value = ''
 }
+// Resolve only catalog codes offered to this account, never card or transaction data.
+usePageState({
+  offer: queryChoice(selectedCode, () => state.value?.products?.map(item => item.code) ?? []),
+}, {
+  enabled: () => !!state.value && canIssue(state.value),
+  onRestore: changeOffer,
+})
 async function refresh() {
   if (busy.value || app.isResellerTenant) return
   busy.value = true
@@ -43,7 +56,7 @@ async function refresh() {
   error.value = ''
   try {
     state.value = (await userApi.get('/vcards')).data.data
-    selected.value = 0
+    if (!state.value?.products?.some(item => item.code === selectedCode.value)) selectedCode.value = ''
     changeOffer()
   } catch (e) {
     state.value = undefined
@@ -125,7 +138,7 @@ onMounted(refresh)
         <h2>{{ tr('open') }}</h2>
         <label>{{ tr('product') }}
           <select v-model="selected" @change="changeOffer">
-            <option v-for="(p,i) in state.products" :key="p.code" :value="i">{{ p.network }} · {{ tr('min') }} {{ money(p.min,'$') }}</option>
+            <option v-for="p in state.products" :key="p.code" :value="p.code">{{ p.network }} · {{ tr('min') }} {{ money(p.min,'$') }}</option>
           </select>
         </label>
         <p v-if="offer?.restricted?.length">{{ tr('restricted') }} {{ offer.restricted.join(' / ') }}</p>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, shallowRef } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useHead } from '@unhead/vue'
@@ -7,6 +7,7 @@ import { ArrowLeft, ArrowRight, Ticket, UsersRound } from 'lucide-vue-next'
 import { productAPI } from '@/api'
 import { groupBuyAPI } from '@/api/groupBuy'
 import { useGroupTime } from '@/composables/useGroupTime'
+import { queryPage, usePageState } from '@/composables/usePageQuery'
 import { useLocalized } from '@/composables/useProduct'
 import { campaignTeams, parsePlazaId, publicSeat, type Group, type Offer } from '@/utils/groupBuy'
 import { plazaLink, plazaPath, soloProductRoute } from '@/utils/groupBuyLink'
@@ -21,7 +22,8 @@ const { t } = useI18n()
 const { getLocalizedText } = useLocalized()
 const { now, deadline } = useGroupTime()
 // The parent keys this view by URL. Missing, malformed and unavailable campaigns have distinct fallbacks.
-const campaign = parsePlazaId(useRoute().query.campaign)
+const route = useRoute()
+const campaign = parsePlazaId(route.query.campaign)
 const loading = ref(true)
 const failed = ref(false)
 const offers = shallowRef<Offer[]>([])
@@ -32,7 +34,9 @@ const finding = ref(false)
 const findFailed = ref(false)
 const more = ref(false)
 const pageSize = 6
-let page = 0
+const page = ref(1)
+usePageState({ page: queryPage(page) }, { onRestore: () => { if (canFind.value) void loadGroups(true) } })
+let request = 0
 let current = true
 onBeforeUnmount(() => { current = false })
 
@@ -67,25 +71,28 @@ function fetchDetail(slug: string) {
 }
 
 async function loadGroups(reset = false) {
-  if (finding.value || campaign === null) return
+  if ((!reset && finding.value) || campaign === null) return
+  const id = ++request
   emit('refresh')
   finding.value = true
   findFailed.value = false
-  const next = reset ? 1 : page + 1
+  const next = reset ? page.value : page.value + 1
+  // Rehydrate the expanded list in one call, bounded by the public API limit.
+  const fromStart = reset && next * pageSize <= 100
   try {
-    const data = await groupBuyAPI.find({ campaign_id: campaign, page: next, page_size: pageSize })
-    if (!current) return
+    const data = await groupBuyAPI.find({ campaign_id: campaign, page: fromStart ? 1 : next, page_size: fromStart ? next * pageSize : pageSize })
+    if (!current || id !== request) return
     const result = new Map((reset ? [] : groups.value).map(item => [item.id, item]))
     for (const item of data.items || []) {
       if (publicSeat(item, now.value, campaign)) result.set(item.id, item)
     }
     groups.value = [...result.values()]
-    page = next
-    more.value = page * pageSize < data.total
+    page.value = next
+    more.value = next * pageSize < data.total
   } catch {
-    findFailed.value = true
+    if (id === request) findFailed.value = true
   } finally {
-    finding.value = false
+    if (id === request) finding.value = false
   }
 }
 
@@ -111,6 +118,14 @@ async function load() {
   }
 }
 void load()
+
+// Never turn an arbitrary URL id into an invitation lookup. Restore only
+// a public row in the selected campaign that can still accept members.
+watch([() => route.query.group, loading, finding], ([id, pending, searching]) => {
+  if (!current || pending || searching || props.busy || typeof id !== 'string') return
+  const team = visible.value.find(item => item.id === id)
+  if (team) emit('pick', team, props.preferredSku)
+})
 
 const title = computed(() => offer.value ? name(offer.value) + ' · ' + t('groupBuy.plaza') : t('groupBuy.plaza'))
 useHead(() => ({

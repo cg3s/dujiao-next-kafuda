@@ -11,6 +11,7 @@ import { userApi } from '../api/client'
 import type { PublicMemberLevel } from '../api'
 import { useLocalized } from './useProduct'
 import { useGroupEntry } from './useGroupEntry'
+import { queryFlag, usePageState } from './usePageQuery'
 import { pointsKey, usePointsSummary } from './usePointsSummary'
 import { formatSkuSpecValues } from '../utils/sku'
 import { filterVisiblePersonalSections } from '../utils/tenantFeature'
@@ -198,6 +199,9 @@ export function usePersonalCenter(sectionGetter: () => PersonalSection) {
   // 概览只先展示前 N 条，其余点击展开，避免专属价很多时把最近订单挤到页面底部。
   const EXCLUSIVE_PREVIEW_COUNT = 5
   const exclusivePriceExpanded = ref(false)
+  usePageState({ prices: queryFlag(exclusivePriceExpanded) }, {
+    enabled: () => router.currentRoute.value.name === 'personal-center' && currentSection.value === 'overview',
+  })
   const hasMoreExclusivePrices = computed(() => exclusivePriceItems.value.length > EXCLUSIVE_PREVIEW_COUNT)
   const visibleExclusivePriceItems = computed(() => {
     if (exclusivePriceExpanded.value || !hasMoreExclusivePrices.value) return exclusivePriceItems.value

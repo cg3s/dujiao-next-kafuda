@@ -6,6 +6,7 @@ import { lotteryGrid, lotteryPromotion } from '@/utils/lotteryPromotion'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
+import { queryChoice, queryFlag, queryPage, usePageState } from '../composables/usePageQuery'
 import { createReusableTemplate, useMediaQuery } from '@vueuse/core'
 import {
   Check,
@@ -75,6 +76,12 @@ const myGrants = ref<LotteryGrantItem[]>([])
 const activeHistoryTab = ref<'winners' | 'records' | 'grants'>(mobileSpotlight.value ? 'winners' : 'records')
 const rulesExpanded = ref(false)
 const winnersDialog = ref<HTMLDialogElement | null>(null)
+const winnersOpen = ref(false)
+watch([winnersDialog, winnersOpen], ([dialog, open]) => {
+  if (!dialog) return
+  if (open && !dialog.open) dialog.showModal()
+  if (!open && dialog.open) dialog.close()
+}, { flush: 'post' })
 const [DefineWinners, WinnersList] = createReusableTemplate()
 
 watch(mobileSpotlight, mobile => {
@@ -178,7 +185,7 @@ const winnerFilterOptions = computed(() => {
   return options
 })
 
-const hasMorePublicWinners = computed(() => publicWinners.value.length < publicWinnersTotal.value)
+const hasMorePublicWinners = computed(() => publicWinnersPage.value * PUBLIC_WINNERS_PAGE_SIZE < publicWinnersTotal.value)
 
 const clearTimers = () => {
   if (spinTimer !== null) {
@@ -188,14 +195,12 @@ const clearTimers = () => {
 }
 
 const seedWinnersFromCampaign = (data: LotteryPublicCampaign | null) => {
-  sideWinnerMode.value = 'all'
   sideHighlightWinners.value = []
   sideHighlightLoaded.value = false
-  winnerFilter.value = 'all'
   const recent = Array.isArray(data?.recent_winners) ? data.recent_winners : []
   publicWinners.value = [...recent]
   publicWinnersTotal.value = data?.winner_summary ? Number(data.winner_summary.total_count || 0) : recent.length
-  publicWinnersPage.value = 1
+  if (data) restoreWinners()
 }
 
 const loadSideHighlightWinners = async () => {
@@ -224,10 +229,10 @@ const setSideWinnerMode = (mode: 'all' | 'highlight') => {
   }
 }
 
-const loadPublicWinners = async (reset = true) => {
+const loadPublicWinners = async (reset = true, page = 1) => {
   if (!campaign.value) return
   const reqId = ++winnerRequestSeq
-  const nextPage = reset ? 1 : publicWinnersPage.value + 1
+  const nextPage = reset ? page : publicWinnersPage.value + 1
   publicWinnersLoading.value = true
   try {
     const filter = winnerFilter.value
@@ -235,8 +240,8 @@ const loadPublicWinners = async (reset = true) => {
       campaign_id: campaign.value.id,
       highlight_only: filter === 'highlight' ? true : undefined,
       prize_type: filter === 'wallet_balance' || filter === 'cdk' || filter === 'coupon' ? filter : undefined,
-      page: nextPage,
-      page_size: PUBLIC_WINNERS_PAGE_SIZE,
+      page: reset && nextPage === 2 ? 1 : nextPage,
+      page_size: reset && nextPage === 2 ? 2 * PUBLIC_WINNERS_PAGE_SIZE : PUBLIC_WINNERS_PAGE_SIZE,
     })
     if (reqId !== winnerRequestSeq) return
     const rows = Array.isArray(res.data?.data) ? (res.data.data as LotteryWinnerTickerItem[]) : []
@@ -265,6 +270,7 @@ const loadPublicWinners = async (reset = true) => {
 const selectWinnerFilter = (filter: WinnerFilterKey) => {
   if (winnerFilter.value === filter && publicWinners.value.length > 0) return
   winnerFilter.value = filter
+  publicWinnersPage.value = 1
   if (filter === 'all' && campaign.value) {
     const recent = Array.isArray(campaign.value.recent_winners) ? campaign.value.recent_winners : []
     publicWinners.value = [...recent]
@@ -308,6 +314,27 @@ const refreshPublicWinnersAfterDraw = async () => {
     // ignore background refresh failures
   }
 }
+
+const restoreWinners = () => {
+  if (!campaign.value) return
+  setSideWinnerMode(sideWinnerMode.value)
+  if (winnerFilter.value !== 'all' || publicWinnersPage.value > 1 || publicWinners.value.length === 0) {
+    void loadPublicWinners(true, publicWinnersPage.value)
+  }
+}
+
+usePageState({
+  history: queryChoice(activeHistoryTab, () => mobileSpotlight.value ? ['records', 'grants', 'winners'] : ['records', 'grants']),
+  rules: queryFlag(rulesExpanded),
+  winners: queryFlag(winnersOpen),
+})
+usePageState({
+  highlights: queryChoice(sideWinnerMode, ['all', 'highlight']),
+}, { onRestore: () => setSideWinnerMode(sideWinnerMode.value) })
+usePageState({
+  prize: queryChoice(winnerFilter, ['all', 'highlight', 'wallet_balance', 'cdk', 'coupon']),
+  page: queryPage(publicWinnersPage),
+}, { onRestore: () => { void loadPublicWinners(true, publicWinnersPage.value) } })
 
 const loadCampaign = async () => {
   loading.value = true
@@ -886,7 +913,7 @@ onBeforeUnmount(() => {
                 type="button"
                 class="font-medium text-foreground transition-colors hover:text-primary"
                 aria-haspopup="dialog"
-                @click="winnersDialog?.showModal()"
+                @click="winnersOpen = true"
               >
                 {{ t('lottery.winnersViewAll') }}
               </button>
@@ -1007,6 +1034,7 @@ onBeforeUnmount(() => {
       <dialog
         v-if="!mobileSpotlight"
         ref="winnersDialog"
+        @close="winnersOpen = false"
         :aria-label="t('lottery.winnersTabAll')"
         class="m-auto max-h-[85dvh] w-[calc(100%-2rem)] max-w-3xl overflow-y-auto overscroll-contain rounded-3xl border border-border bg-card px-5 pb-5 text-foreground shadow-xl backdrop:bg-black/50"
       >

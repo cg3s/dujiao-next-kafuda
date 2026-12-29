@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryFilters, useListQuery } from '@/composables/useAdminQuery'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useDebounceFn } from '@vueuse/core'
@@ -220,8 +221,15 @@ const changePage = (next: number) => {
   fetchLogs(next)
 }
 
+useListQuery(pagination, fetchLogs, queryFilters(filters, {
+  action: actionOptions,
+  method: methodOptions,
+  created_from: 'date',
+  created_to: 'date',
+}))
+
 onMounted(() => {
-  fetchLogs()
+  fetchLogs(pagination.value.page)
 })
 </script>
 

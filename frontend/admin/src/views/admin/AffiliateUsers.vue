@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryFilters, useListQuery } from '@/composables/useAdminQuery'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useDebounceFn } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
@@ -218,8 +219,12 @@ const batchUpdateStatus = async (status: string) => {
   }
 }
 
+useListQuery(pagination, fetchRows, queryFilters(filters, {
+  status: [AFFILIATE_PROFILE_STATUS_ACTIVE, AFFILIATE_PROFILE_STATUS_DISABLED],
+}), pageSizeOptions)
+
 onMounted(() => {
-  fetchRows()
+  fetchRows(pagination.value.page)
 })
 </script>
 

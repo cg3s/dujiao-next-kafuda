@@ -55,7 +55,9 @@ export const useResellerFinance = () => {
     }
   }
 
+  let ledgerRequest = 0
   const loadLedgerEntries = async (params: ResellerFinanceListParams = {}) => {
+    const request = ++ledgerRequest
     ledgerLoading.value = true
     try {
       const response = await resellerAPI.ledgerEntries({
@@ -63,12 +65,13 @@ export const useResellerFinance = () => {
         page_size: ledgerPagination.page_size,
         ...params,
       })
+      if (request !== ledgerRequest) return
       ledgerEntries.value = response.data.data || []
       Object.assign(ledgerPagination, response.data.pagination || ledgerPagination)
     } catch {
-      ledgerEntries.value = []
+      if (request === ledgerRequest) ledgerEntries.value = []
     } finally {
-      ledgerLoading.value = false
+      if (request === ledgerRequest) ledgerLoading.value = false
     }
   }
 

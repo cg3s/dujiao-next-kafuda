@@ -1,5 +1,5 @@
 <template>
-  <InvoiceCheckout :key="route.fullPath" :order-no="String(route.params.order_no)" :guest="route.query.guest === '1'" />
+  <InvoiceCheckout :key="JSON.stringify([route.path, route.query.guest])" :order-no="String(route.params.order_no)" :guest="route.query.guest === '1'" />
 </template>
 
 <script setup lang="ts">

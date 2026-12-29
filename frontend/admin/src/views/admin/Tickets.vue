@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { queryFilters, queryValue, useAdminQuery } from '@/composables/useAdminQuery'
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ChartNoAxesColumn, CheckCheck, ChevronLeft, ChevronRight, Clock3, Flag, Inbox, RefreshCw, Search, Send, Settings2, SlidersHorizontal } from 'lucide-vue-next'
@@ -102,18 +103,31 @@ function read(id: number, seq: number) {
   if (row && row.last_seq <= seq) row.unread = false
 }
 
-watch(() => route.query, query => {
+function restoreTicketList() {
+  const query = route.query
   const business = ticketBusinesses.find(key => key === query.business) ?? ''
   const userID = typeof query.user_id === 'string' && /^[1-9]\d*$/.test(query.user_id) ? query.user_id : ''
-  Object.assign(filters, emptyFilters(), {
+  Object.assign(filters, {
     business, user_id: userID,
     order_no: (!business || business === 'order') && typeof query.order_no === 'string' ? query.order_no : '',
     reference_type: business && ticketRecordTypes[business].find(key => key === query.reference_type) || '',
     reference_no: business && ticketRecordTypes[business].length && typeof query.reference_no === 'string' ? query.reference_no : '',
   })
-  expanded.value = !!userID
-  search()
-}, { immediate: true })
+  if (!issues.value.includes(filters.category)) filters.category = ''
+  expanded.value = !!(userID || filters.category || filters.status || filters.priority || filters.from || filters.to)
+  applied.value = { ...filters }
+  void load(page.value, true)
+}
+
+useAdminQuery({
+  page: queryValue(page, 'page'),
+  queue: queryValue(queue, ticketQueues),
+  ...queryFilters(filters, {
+    business: ticketBusinesses, category: allTicketIssues, status: ticketStates,
+    priority: ['normal', 'urgent'], from: 'date', to: 'date',
+  }),
+}, restoreTicketList, ['user_id', 'order_no', 'reference_type', 'reference_no'])
+restoreTicketList()
 
 let timer: number
 onMounted(() => {

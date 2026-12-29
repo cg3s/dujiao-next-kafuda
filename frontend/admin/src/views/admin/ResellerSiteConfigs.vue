@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useListQuery } from '@/composables/useAdminQuery'
 import { onMounted, reactive, ref } from 'vue'
 import { useDebounceFn } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
@@ -341,9 +342,11 @@ const resetConfig = async (row: AdminResellerSiteConfig) => {
   }
 }
 
+useListQuery(pagination, fetchRows, {}, pageSizeOptions)
+
 onMounted(() => {
   initFiltersFromQuery()
-  fetchRows()
+  fetchRows(pagination.value.page)
 })
 </script>
 

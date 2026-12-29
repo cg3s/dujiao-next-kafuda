@@ -45,6 +45,8 @@
                 class="h-full w-full"
                 @loadedmetadata="handleVideoLoaded"
                 @timeupdate="handleTimeUpdate"
+                @pause="saveTime"
+                @seeked="saveTime"
               />
             </div>
             <div v-else class="flex aspect-video items-center justify-center bg-secondary/40 text-xs text-muted-foreground">
@@ -200,6 +202,7 @@ import { useI18n } from 'vue-i18n'
 import { ArrowLeft, Check, CheckCircle2, ChevronDown, Copy, Play, PlayCircle } from 'lucide-vue-next'
 import { tutorialAPI } from '../api'
 import { useLocalized } from '../composables/useProduct'
+import { queryChoice, usePageQuery, usePageState } from '../composables/usePageQuery'
 import { getImageUrl } from '../utils/image'
 import { preferenceStorage } from '../utils/memberView'
 import EmptyState from '../components/EmptyState.vue'
@@ -213,6 +216,8 @@ const tutorial = ref<any>(null)
 const videoRef = ref<HTMLVideoElement | null>(null)
 const playbackRate = ref(1)
 const speeds = [1, 1.25, 1.5, 2]
+const patchQuery = usePageQuery()
+usePageState({ speed: queryChoice(playbackRate, speeds) })
 const activeChapterIndex = ref(0)
 const watchedSet = ref<Set<number>>(new Set())
 const openFaqs = ref<Set<number>>(new Set())
@@ -275,8 +280,9 @@ const markWatched = (idx: number) => {
   }
 }
 
-const parseHashSeconds = (): number | null => {
-  const match = /^#t=(\d+)$/i.exec(route.hash || window.location.hash || '')
+const playbackSeconds = (): number | null => {
+  if (typeof route.query.t === 'string' && /^\d{1,7}$/.test(route.query.t)) return Number(route.query.t)
+  const match = /^#t=(\d{1,7})$/i.exec(route.hash)
   if (!match) return null
   const val = Number(match[1])
   return Number.isFinite(val) && val >= 0 ? val : null
@@ -284,10 +290,25 @@ const parseHashSeconds = (): number | null => {
 
 const setSpeed = (speed: number) => {
   playbackRate.value = speed
+}
+watch(playbackRate, speed => {
   if (videoRef.value) {
     videoRef.value.playbackRate = speed
   }
+})
+
+const saveTime = () => {
+  const el = videoRef.value
+  if (el && el.readyState && Number.isFinite(el.currentTime)) patchQuery({ t: String(Math.floor(el.currentTime)) })
 }
+
+watch(playbackSeconds, value => {
+  if (route.name !== 'tutorial-detail') return
+  const target = value ?? 0
+  const el = videoRef.value
+  if (!el?.readyState) pendingSeekSeconds.value = target
+  else if (Math.abs(el.currentTime - target) >= 1) el.currentTime = target
+})
 
 const jumpToTime = (seconds: number, chapterIdx?: number) => {
   const target = Math.max(0, Math.floor(Number(seconds || 0)))
@@ -295,9 +316,7 @@ const jumpToTime = (seconds: number, chapterIdx?: number) => {
     activeChapterIndex.value = chapterIdx
     markWatched(chapterIdx)
   }
-  if (typeof window !== 'undefined') {
-    window.history.replaceState(null, '', `${route.path}#t=${target}`)
-  }
+  patchQuery({ t: String(target) })
   const el = videoRef.value
   if (el) {
     el.currentTime = target
@@ -313,7 +332,7 @@ const handleVideoLoaded = () => {
   const el = videoRef.value
   if (!el) return
   el.playbackRate = playbackRate.value
-  const target = pendingSeekSeconds.value ?? parseHashSeconds()
+  const target = pendingSeekSeconds.value ?? playbackSeconds()
   if (target !== null) {
     el.currentTime = target
     pendingSeekSeconds.value = null
@@ -322,8 +341,10 @@ const handleVideoLoaded = () => {
 
 const handleTimeUpdate = () => {
   const el = videoRef.value
-  if (!el || chapters.value.length === 0) return
+  if (!el) return
   const current = el.currentTime
+  if (Math.abs(current - (playbackSeconds() ?? 0)) >= 5) saveTime()
+  if (!chapters.value.length) return
   let matched = 0
   for (let i = 0; i < chapters.value.length; i++) {
     if (current >= Number(chapters.value[i]?.start_seconds || 0)) {
@@ -334,11 +355,17 @@ const handleTimeUpdate = () => {
   markWatched(matched)
 }
 
+watch([faqs, () => route.query.faq], ([items, raw]) => {
+  const indices = typeof raw === 'string' && /^\d{1,4}(,\d{1,4}){0,99}$/.test(raw) ? raw.split(',').map(Number) : []
+  openFaqs.value = new Set(indices.filter(i => i < items.length))
+}, { immediate: true })
+
 const toggleFaq = (idx: number) => {
   const next = new Set(openFaqs.value)
   if (next.has(idx)) next.delete(idx)
   else next.add(idx)
   openFaqs.value = next
+  patchQuery({ faq: [...next].join(',') || undefined })
 }
 
 const copySnippet = async (text: string, idx: number) => {
@@ -357,7 +384,7 @@ const loadTutorial = async () => {
   loading.value = true
   tutorial.value = null
   loadWatchedProgress()
-  pendingSeekSeconds.value = parseHashSeconds()
+  pendingSeekSeconds.value = playbackSeconds()
   try {
     const res = await tutorialAPI.detail(slug.value)
     tutorial.value = res.data?.data || null

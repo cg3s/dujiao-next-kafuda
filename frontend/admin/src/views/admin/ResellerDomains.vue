@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryFilters, useListQuery } from '@/composables/useAdminQuery'
 import { onMounted, reactive, ref } from 'vue'
 import { useDebounceFn } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
@@ -166,8 +167,22 @@ const disableDomain = async (row: AdminResellerDomain) => {
   }
 }
 
+useListQuery(pagination, fetchRows, queryFilters(filters, {
+  type: [RESELLER_DOMAIN_TYPE_SUBDOMAIN, RESELLER_DOMAIN_TYPE_CUSTOM],
+  status: [
+    RESELLER_DOMAIN_STATUS_PENDING_REVIEW,
+    RESELLER_DOMAIN_STATUS_ACTIVE,
+    RESELLER_DOMAIN_STATUS_DISABLED,
+  ],
+  verificationStatus: [
+    RESELLER_DOMAIN_VERIFICATION_PENDING,
+    RESELLER_DOMAIN_VERIFICATION_VERIFIED,
+    RESELLER_DOMAIN_VERIFICATION_FAILED,
+  ],
+}), pageSizeOptions)
+
 onMounted(() => {
-  fetchRows()
+  fetchRows(pagination.value.page)
 })
 </script>
 

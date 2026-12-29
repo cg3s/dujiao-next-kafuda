@@ -7,6 +7,7 @@ import { getProductReviews, type ProductReviews } from '../../api/review'
 import { useAppStore } from '../../stores/app'
 import { rebateRelativeTime } from '../../utils/rebateBar'
 import { reviewGroups, type ReviewGroup } from '../../utils/reviews'
+import { queryChoice, queryFlag, queryPage, usePageState } from '../../composables/usePageQuery'
 import RebateAvatar from '../RebateAvatar.vue'
 import ReviewContent from './ReviewContent.vue'
 import ReviewStars from './ReviewStars.vue'
@@ -22,27 +23,35 @@ const open = ref(false)
 const busy = ref(false)
 const failed = ref(false)
 const average = computed(() => Number(data.value?.average || 0).toFixed(1))
-let page = 0
+const page = ref(1)
 let request = 0
+let retryPage = 1
+const eligible = () => props.productId > 0 && !app.isResellerTenant
+usePageState({ reviews: queryFlag(open) }, { enabled: eligible })
+usePageState({
+  reviewGroup: queryChoice(group, reviewGroups),
+  low: queryFlag(low),
+  reviewPage: queryPage(page),
+}, { enabled: eligible, onRestore: () => { void load(page.value) } })
 
-async function load(next: number) {
+async function load(next: number, append = false) {
   const current = ++request
+  retryPage = next
   busy.value = true
   failed.value = false
-  if (next === 1 && data.value) {
-    page = 0
+  if (!append && data.value) {
     data.value.items = []
   }
   try {
     const result = await getProductReviews(props.productId, next, group.value, low.value)
     if (current !== request) return
     const rows = result.items || []
-    if (next > 1 && data.value) {
+    if (append && data.value) {
       const seen = new Set(data.value.items.map(row => row.id))
       result.items = data.value.items.concat(rows.filter(row => !seen.has(row.id)))
     } else result.items = rows
     data.value = result
-    page = next
+    page.value = next
   } catch {
     if (current === request) failed.value = true
   } finally {
@@ -52,17 +61,15 @@ async function load(next: number) {
 
 watch([() => props.productId, () => app.isResellerTenant, locale], () => {
   ++request
-  open.value = false
   data.value = undefined
-  group.value = undefined
-  low.value = false
-  if (props.productId > 0 && !app.isResellerTenant) void load(1)
+  if (eligible()) void load(page.value)
 }, { immediate: true })
 onScopeDispose(() => { ++request })
 
 function filter(nextGroup?: ReviewGroup, onlyLow = false) {
   group.value = nextGroup
   low.value = onlyLow
+  page.value = 1
   void load(1)
 }
 </script>
@@ -145,9 +152,9 @@ function filter(nextGroup?: ReviewGroup, onlyLow = false) {
               {{ t(data.public_count ? 'reviews.noMatch' : 'reviews.ratingsOnly') }}
             </p>
           </div>
-          <button v-if="busy || failed || data.items.length < data.total" type="button" :disabled="busy"
+          <button v-if="busy || failed || page * 5 < data.total" type="button" :disabled="busy"
             class="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-muted text-sm font-medium disabled:opacity-60"
-            @click="load(page + 1)">
+            @click="load(failed ? retryPage : page + 1, true)">
             {{ t(busy ? 'reviews.loading' : failed ? 'reviews.retry' : 'reviews.more') }}
             <ChevronDown v-if="!busy && !failed" class="size-4" aria-hidden="true" />
           </button>

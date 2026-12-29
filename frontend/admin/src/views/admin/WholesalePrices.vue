@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryValue, useListQuery } from '@/composables/useAdminQuery'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useDebounceFn } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
@@ -322,6 +323,8 @@ const clearWholesalePrices = async (product: AdminProduct) => {
     notifyError(err?.message || t('admin.wholesalePrices.errors.clearFailed'))
   }
 }
+
+useListQuery(pagination, () => fetchProducts(), { wholesale: queryValue(wholesaleStatus, ['enabled', 'disabled']) }, pageSizeOptions)
 
 onMounted(async () => {
   await fetchSiteCurrency()

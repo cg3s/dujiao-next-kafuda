@@ -81,7 +81,7 @@
               variant="ghost"
               size="sm"
               class="gap-1"
-              @click="setupCollapsed = !setupCollapsed"
+              @click="setupExpanded = !setupExpanded"
             >
               {{ setupCollapsed ? t('resellerConsole.dashboard.setup.expand') : t('resellerConsole.dashboard.setup.collapse') }}
               <ChevronDown class="h-4 w-4 transition-transform" :class="setupCollapsed ? '' : 'rotate-180'" />
@@ -219,6 +219,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { queryFlag, usePageState } from '@/composables/usePageQuery'
 import { useI18n } from 'vue-i18n'
 import {
   Banknote,
@@ -383,7 +384,9 @@ const setupChecklist = computed(() => [
 
 const completedSetupCount = computed(() => setupChecklist.value.filter((item) => item.done).length)
 const allSetupDone = computed(() => setupChecklist.value.length > 0 && completedSetupCount.value === setupChecklist.value.length)
-const setupCollapsed = ref(false)
+const setupExpanded = ref(false)
+const setupCollapsed = computed(() => allSetupDone.value && !setupExpanded.value)
+usePageState({ setup: queryFlag(setupExpanded) })
 
 const statusLabel = (status?: string) => {
   if (!status) return '-'
@@ -414,7 +417,6 @@ const initialize = async () => {
   await loadProfile()
   if (profileState.value.profileStatus !== 'active') return
   await Promise.all([loadDashboard(), loadBalances(), loadStats(), loadOrders({ page: 1, page_size: 5 }), loadSetupState()])
-  setupCollapsed.value = allSetupDone.value
 }
 
 onMounted(initialize)

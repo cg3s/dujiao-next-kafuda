@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryValue, useAdminQuery } from '@/composables/useAdminQuery'
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RefreshCw, TriangleAlert } from 'lucide-vue-next'
@@ -116,6 +117,8 @@ function confirmDecision() {
     refreshRequired.value = false
   })
 }
+useAdminQuery({ ledger_page: queryValue(page, 'page') }, () => reload())
+
 onMounted(() => reload())
 </script>
 

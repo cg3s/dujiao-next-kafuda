@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryValue, useAdminQuery } from '@/composables/useAdminQuery'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowLeftRight, ChevronDown, Info, Search } from 'lucide-vue-next'
@@ -126,6 +127,7 @@ const rows = computed(() => filteredOptions.value.map(option => {
     ? `${formatMoney(cost.funding_amount_usd, 'USD')} × ${fundingPercent.value.format(cost.funding_fee_rate_bps / 10_000)}` : ''
   return { option, quote: local ? formatMoney(local, code) : '—', basis, shares, fundingBasis }
 }))
+useAdminQuery({ plan: queryValue(activePlan, 'token'), status: queryValue(statusFilter, statusOptions) })
 </script>
 
 <template>

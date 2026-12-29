@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryFilters, useListQuery } from '@/composables/useAdminQuery'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useDebounceFn } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
@@ -617,10 +618,12 @@ const formatMemberLevels = (raw: unknown) => {
     .join(', ')
 }
 
+useListQuery(pagination, fetchCoupons, queryFilters(filters, { isActive: ['true', 'false'] }), pageSizeOptions)
+
 onMounted(async () => {
   applyRouteFilter()
   await Promise.all([loadProductOptions(), loadMemberLevels()])
-  fetchCoupons()
+  fetchCoupons(pagination.value.page)
 })
 
 watch(

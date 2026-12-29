@@ -200,9 +200,8 @@
     <ProductQuickBuy
       v-if="quickBuyProduct"
       :product="quickBuyProduct"
-      :initial-sku-id="quickBuySkuId"
-      :visible="quickBuyOpen"
-      @update:visible="quickBuyOpen = $event"
+      :visible="quickBuyVisible"
+      @update:visible="quickBuyVisible = $event"
     />
   </div>
 </template>
@@ -217,6 +216,7 @@ import { useAppStore } from '../../stores/app'
 import { useLocalized, useProductEntries } from '../../composables/useProduct'
 import { isSingleItemDirectType } from '../../utils/directPurchase'
 import { getProductRoutePath } from '../../utils/productRoute'
+import { useQuickBuy } from '../../composables/useQuickBuy'
 import ProductQuickBuy from '../../components/ProductQuickBuy.vue'
 import StorefrontBanner from '../../components/StorefrontBanner.vue'
 import HomeRebateBar from '../../components/HomeRebateBar.vue'
@@ -243,9 +243,7 @@ const categories = ref<any[]>([])
 const notices = ref<any[]>([])
 const searchQuery = ref('')
 
-const quickBuyProduct = ref<any>(null)
-const quickBuySkuId = ref<number>(0)
-const quickBuyOpen = ref(false)
+const { quickBuyProduct, quickBuyVisible, openQuickBuy } = useQuickBuy(products)
 
 const auroraCfg = computed(() => readAuroraConfig(appStore.config))
 const invoiceEnabled = computed(() => Boolean(appStore.config?.invoice_config?.enabled))
@@ -336,9 +334,7 @@ const handleBuyProduct = ({ product, skuId }: { product: any; skuId?: number }) 
     void router.push(skuId ? { path: `/products/${product.slug}`, query: { sku: String(skuId) } } : { path: `/products/${product.slug}` })
     return
   }
-  quickBuyProduct.value = product
-  quickBuySkuId.value = Number(skuId || 0)
-  quickBuyOpen.value = true
+  openQuickBuy(product, skuId)
 }
 
 const handleSelectMatrixCell = (cell: AuroraMatrixCell) => {

@@ -219,7 +219,7 @@
                   :aria-selected="resolvedBelowCardTab === tab.key"
                   class="sp-pill-item inline-flex h-8 shrink-0 items-center gap-1.5 px-3.5 text-xs font-medium"
                   :class="{ 'is-active font-semibold': resolvedBelowCardTab === tab.key }"
-                  @click="belowCardDetailsTab = tab.key"
+                  @click="syncPanelQuery(tab.key)"
                 >
                   <span>{{ tab.label }}</span>
                   <span v-if="tab.count" class="font-mono text-[11px] opacity-65">{{ tab.count }}</span>
@@ -233,7 +233,7 @@
                 type="button"
                 class="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-secondary text-foreground transition-colors hover:bg-secondary/80"
                 :aria-label="t('common.close')"
-                @click="belowCardDetailsOpen = false"
+                @click="closeDetailDrawer"
               >
                 <X class="h-4 w-4" />
               </button>
@@ -395,6 +395,7 @@ import { spotlightRebateMode } from '../../utils/rebateBar'
 import HomeRebateBar from '../../components/HomeRebateBar.vue'
 import HomeActivityCards from '@/components/HomeActivityCards.vue'
 import { useRebateBar } from '../../composables/useRebateBar'
+import { usePageQuery } from '../../composables/usePageQuery'
 import SpotlightRebateDock from './components/SpotlightRebateDock.vue'
 import SpotlightStage from './components/SpotlightStage.vue'
 import SpotlightBuyCard from './components/SpotlightBuyCard.vue'
@@ -437,6 +438,8 @@ import { getProductRoutePath } from '../../utils/productRoute'
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
+const patchQuery = usePageQuery()
+let legacyProductLink = route.name === 'home' && 'product' in route.query
 const appStore = useAppStore()
 const { shouldShow } = useAnnouncement()
 const headerShowcase = inject(SPOTLIGHT_HEADER_SHOWCASE_KEY, null)
@@ -466,6 +469,11 @@ const orderedCatalogProducts = useSpotlightProducts()
 
 const catalogLoading = computed(() => !isCatalogRoute.value && !spotlightCatalogState.loaded && spotlightCatalogState.loading)
 const selectedSlug = ref(resolveSpotlightRouteSlug(route.name, route.params.slug, route.query.product))
+watch([() => route.query.sheet, selectedSlug], ([sheet, slug]) => {
+  if (route.name === 'home' && slug && !route.query.product && (sheet === 'compare' || sheet === 'check')) {
+    patchQuery({ product: slug })
+  }
+})
 const mobileRail = ref<HTMLElement | null>(null)
 const activeAnnouncement = ref<HomeAnnouncement | null>(null)
 const announcementVisible = ref(false)
@@ -479,7 +487,6 @@ const {
   getFulfillmentTypeLabel, getStockStatusLabel,
   detailPrice, quoteEnabled, businessQuote, quoteRate, quoteBaseUnit, quoteBaseTotal, quotePrice,
   formatPromotionRule, formatWholesaleTier, formatRelatedPostDate,
-  selectSkuById,
   loading: detailLoading, product: detailProduct, isDirect, isHostedRecharge, relatedPosts,
   currentImage, selectedSkuId, activeSkuSpec, quantity, purchaseWarning,
   activeSkus, directSkuSpecs, selectedSku, hostedRegionOptions, hostedChannelOptions,
@@ -492,6 +499,7 @@ const {
   canShareAffiliateLink, tryCopyAffiliateLink, affiliateRate,
 } = useProductDetail({
   slug: selectedSlug,
+  syncRoute: true,
   manageSeo: false,
   initialProduct: seedProductForSlug,
   fetchDetail: loadSpotlightProductDetail,
@@ -504,19 +512,6 @@ const {
 watch(() => spotlightCatalogState.loaded, (loaded, previouslyLoaded) => {
   if (previouslyLoaded && !loaded && selectedSlug.value) void loadProduct()
   if (loaded && !selectedSlug.value && route.name === 'home') applyDefaultOrRouteSelection()
-})
-
-watch([() => route.query.sku, () => route.query.qty, detailProduct], async ([raw, qty, product]) => {
-  if (!product || String(product.slug).toLowerCase() !== selectedSlug.value.toLowerCase()) return
-  const id = Number(raw)
-  if (!Number.isSafeInteger(id) || id <= 0) return
-  selectSkuById(id)
-  if (isDirect.value || typeof qty !== 'string' || !/^[1-9]\d*$/.test(qty)) return
-  // Selecting a different SKU resets the stepper to its minimum first.
-  await nextTick()
-  const count = Number(qty)
-  if (product !== detailProduct.value || selectedSkuId.value !== id || !Number.isSafeInteger(count)) return
-  if (count >= quantityEffectiveMin.value && count <= (quantityEffectiveLimit.value ?? Infinity)) quantity.value = count
 })
 
 const headerMaxProducts = computed(() => {
@@ -895,9 +890,6 @@ const hasInlineDetailsFallback = computed(() =>
   effectiveDetailsMode.value === 'inline' && hasAnyDrawerContent.value,
 )
 
-const belowCardDetailsOpen = ref(false)
-const belowCardDetailsTab = ref<SpotlightDetailPanelTab>('details')
-
 const buyCardPromiseText = computed(() => getLocalizedText(spotlightConfig.value.buy_card_promise))
 
 const availablePanels = computed(() => {
@@ -918,18 +910,10 @@ const availablePanelTabs = computed(() => {
   return list
 })
 
-const resolvedBelowCardTab = computed<SpotlightDetailPanelTab>(() =>
-  availablePanels.value.includes(belowCardDetailsTab.value)
-    ? belowCardDetailsTab.value
-    : (availablePanels.value[0] || 'details'),
-)
-
-watch(selectedSlug, () => {
-  belowCardDetailsOpen.value = false
-})
-
 const requestedPanel = computed(() => parseSpotlightPanelParam(route.query.panel))
 const detailDrawerTab = computed(() => resolveSpotlightPanel(requestedPanel.value, availablePanels.value))
+const resolvedBelowCardTab = computed(() => detailDrawerTab.value ?? 'details')
+const belowCardDetailsOpen = computed(() => !!requestedPanel.value && !!detailDrawerTab.value)
 const detailDrawerOpen = computed(() =>
   isDrawerDetailsMode.value &&
   !!requestedPanel.value && !!detailDrawerTab.value &&
@@ -937,39 +921,28 @@ const detailDrawerOpen = computed(() =>
 )
 
 const syncPanelQuery = (tab: SpotlightDetailPanelTab | null) => {
-  if (route.name !== 'home' && route.name !== 'product-detail') return
-  const nextQuery: Record<string, any> = { ...route.query }
-  if (tab) {
-    nextQuery.panel = tab
-  } else {
-    delete nextQuery.panel
-  }
-  if (route.query.panel !== nextQuery.panel || (!tab && 'panel' in route.query)) {
-    void router.replace({ path: route.path, query: nextQuery })
-  }
+  if (!isShowcaseRoute.value || route.query.panel === (tab ?? undefined)) return
+  patchQuery({
+    panel: tab ?? undefined,
+    ...(route.name === 'home' && selectedSlug.value ? { product: selectedSlug.value } : {}),
+  })
 }
 
 const openDetailDrawer = () => {
-  if (hasInlineDetailsFallback.value) {
+  if (hasInlineDetailsFallback.value && requestedPanel.value) {
     document.getElementById('sp-details')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     return
   }
-  if (isExpandDetailsMode.value) {
-    belowCardDetailsOpen.value = !belowCardDetailsOpen.value
-    if (belowCardDetailsOpen.value) {
-      if (!availablePanels.value.includes(belowCardDetailsTab.value)) {
-        belowCardDetailsTab.value = availablePanels.value[0] || 'details'
-      }
-      void nextTick(() => {
-        document.getElementById('sp-expand-details')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
-      })
-    }
-    return
-  }
-  syncPanelQuery(availablePanels.value[0] ?? null)
+  syncPanelQuery(isExpandDetailsMode.value && belowCardDetailsOpen.value ? null : availablePanels.value[0] ?? null)
 }
 
 const closeDetailDrawer = () => syncPanelQuery(null)
+
+watch(belowCardDetailsOpen, (open) => {
+  if (!open) return
+  if (hasInlineDetailsFallback.value) document.getElementById('sp-details')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  if (isExpandDetailsMode.value) document.getElementById('sp-expand-details')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+}, { flush: 'post' })
 
 watch(
   [() => route.query.panel, detailDrawerTab, detailLoading, activeProduct],
@@ -1050,10 +1023,11 @@ const applyDefaultOrRouteSelection = () => {
     if (canonical !== selectedSlug.value) {
       selectedSlug.value = canonical
     }
-    if (route.name === 'home' && 'product' in route.query) {
-      void router.replace(
-        buildSpotlightProductRoute(canonical, route.query, { preserveSku: true, preservePanel: true }),
-      )
+    if (legacyProductLink && route.name === 'home' && 'product' in route.query) {
+      // Preserve the complete state when canonicalizing an incoming home link.
+      legacyProductLink = false
+      const { product: _product, ...query } = route.query
+      void router.replace({ path: buildSpotlightProductRoute(canonical).path, query, hash: route.hash })
     }
     return
   }

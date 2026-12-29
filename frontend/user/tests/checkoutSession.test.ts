@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { createHead } from '@unhead/vue/server'
 import { createPinia } from 'pinia'
 import { createServer } from 'vite'
-import { createRenderer, createSSRApp, h, nextTick, reactive, type Component } from 'vue'
+import { createRenderer, createSSRApp, h, nextTick, reactive, ssrContextKey, type Component } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { soloProductRoute } from '../src/utils/groupBuyLink.ts'
@@ -65,6 +65,39 @@ test('storefront purchase flows use the correct product selection and browser se
   const { useBuyNowStore } = await vite.ssrLoadModule('/src/stores/buyNow.ts')
   const { useCartStore, cartIdentity, cartCheckoutItems } = await vite.ssrLoadModule('/src/stores/cart.ts')
   const { default: i18n } = await vite.ssrLoadModule('/src/i18n/index.ts')
+
+  await t.test('a fresh checkout link uses current catalogue data and cannot submit or substitute a SKU', async scenario => {
+    const { installBuyNowLinks, buyNowLocation } = await vite.ssrLoadModule('/src/utils/buyNowLink.ts')
+    const { productAPI } = await vite.ssrLoadModule('/src/api/product.ts')
+    const router = createRouter({ history: createMemoryHistory(), routes: [
+      { path: '/products', component: {} },
+      { name: 'product-detail', path: '/products/:slug', component: {} },
+      { name: 'checkout', path: '/checkout', component: {} },
+    ] })
+    const store = useBuyNowStore(createPinia())
+    const product = {
+      id: 42, slug: 'link', title: { 'zh-CN': 'Link' }, fulfillment_type: 'auto', max_purchase_quantity: 3,
+      skus: [{ id: 21, is_active: true, price_amount: '125.00', auto_stock_available: 10 }],
+    }
+    const detail = scenario.mock.method(productAPI, 'detail', async () => ({ data: { data: product } }))
+    installBuyNowLinks(router)
+    const link = buyNowLocation({ slug: 'link', skuId: 21, quantity: 2, businessQuote: true, priceAmount: '1.00' })
+    assert.deepEqual(link.query, { mode: 'buynow', product: 'link', sku: '21', qty: '2', quote: 'business' })
+    await router.push({ ...link, query: { ...link.query, price: '0', discount: '100' } })
+    assert.equal(router.currentRoute.value.name, 'checkout')
+    assert.deepEqual([store.item?.skuId, store.item?.quantity, store.item?.priceAmount, store.item?.businessQuote], [21, 2, '125.00', true])
+    await router.replace({ query: { ...link.query, invoice: 'special', y: '315' } })
+    assert.equal(detail.mock.callCount(), 1)
+    await router.push({ ...link, query: { ...link.query, sku: '22' } })
+    assert.equal(router.currentRoute.value.name, 'product-detail')
+    await router.push({ ...link, query: { ...link.query, qty: '4' } })
+    assert.equal(router.currentRoute.value.name, 'product-detail')
+    await router.push({ ...link, query: { ...link.query, product: '../private' } })
+    assert.equal(router.currentRoute.value.path, '/products')
+    assert.equal(detail.mock.callCount(), 3)
+    assert.equal(store.item?.quantity, 2)
+    assert.equal(store.group, null)
+  })
 
   await t.test('product templates and quick buy quote discounted goods before tax and round the premium once per subtotal', async (scenario) => {
     scenario.mock.method(globalThis, 'fetch', async () => Response.json({ status_code: 0, data: { enabled: false } }))
@@ -271,6 +304,97 @@ test('storefront purchase flows use the correct product selection and browser se
     }
   })
 
+  await t.test('product links restore SKU, quantity, use and image after loading and on browser history changes', async (scenario) => {
+    const { useProductDetail } = await vite.ssrLoadModule('/src/composables/useProductDetail.ts')
+    const product = {
+      id: 30, slug: 'share', stock_status: 'in_stock', purchase_type: 'guest', fulfillment_type: 'manual',
+      images: ['/uploads/one.png', '/uploads/two.png'], min_purchase_quantity: 2, max_purchase_quantity: 7,
+      skus: [11, 22].map(id => ({ id, price_amount: '15.00', is_active: true, manual_stock_total: 10, stock_status: 'in_stock' })),
+    }
+    const router = createRouter({ history: createMemoryHistory(), routes: [
+      { name: 'product-detail', path: '/products/:slug', component: {} }, { path: '/checkout', component: {} },
+    ] })
+    await router.push('/products/share?aff=ref&sku=22&qty=5&quote=business&image=2&panel=details#notes')
+    let detail!: ReturnType<typeof ProductDetailFactory>
+    const app = renderer.createApp({ setup() {
+      useAppStore().config = { invoice_config: { enabled: true } }
+      detail = useProductDetail({
+        fetchDetail: async () => product, manageSeo: false, manageAffiliate: false,
+      })
+      return () => h('div')
+    } })
+    app.use(createPinia()).use(router).use(i18n).use(createHead()).mount({})
+    scenario.after(() => app.unmount())
+    await delay(10)
+    const selection = () => [detail.selectedSkuId.value, detail.quantity.value, detail.businessQuote.value,
+      detail.images.value.indexOf(detail.currentImage.value) + 1]
+    assert.deepEqual(selection(), [22, 5, true, 2])
+    await router.push('/products/share?aff=ref#notes')
+    await nextTick()
+    assert.deepEqual(selection(), [11, 2, false, 1])
+    router.back()
+    for (let i = 0; i < 20 && !router.currentRoute.value.query.sku; i++) await delay(5)
+    assert.deepEqual(selection(), [22, 5, true, 2])
+    detail.selectSkuById(11)
+    detail.quantity.value = 3
+    detail.businessQuote.value = false
+    detail.currentImage.value = detail.images.value[0]!
+    for (let i = 0; i < 20 && router.currentRoute.value.query.qty !== '3'; i++) await delay(5)
+    assert.deepEqual(router.currentRoute.value.query, { aff: 'ref', panel: 'details', sku: '11', qty: '3' })
+    assert.equal(router.currentRoute.value.hash, '#notes')
+    await router.push('/products/share?sku=999&qty=200&image=3&quote=invalid')
+    assert.deepEqual(selection(), [11, 2, false, 1])
+    detail.quantity.value = 4
+    await router.push('/checkout?mode=buynow')
+    await delay(10)
+    assert.equal(router.currentRoute.value.fullPath, '/checkout?mode=buynow')
+  })
+
+  await t.test('quick buy restores only visible catalogue items without buying or adding to cart', async (scenario) => {
+    const { default: QuickBuy } = await vite.ssrLoadModule('/src/components/ProductQuickBuy.vue')
+    const { useQuickBuy } = await vite.ssrLoadModule('/src/composables/useQuickBuy.ts')
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/products', component: {} }] })
+    await router.push('/products?page=3&quick=desk&sku=2&qty=4&quote=business#offers')
+    const product = {
+      id: 32, slug: 'desk', stock_status: 'in_stock', purchase_type: 'guest', fulfillment_type: 'manual',
+      skus: [1, 2].map(id => ({ id, price_amount: '20.00', is_active: true, manual_stock_total: 6 })),
+    }
+    const products = reactive({ value: [] as (typeof product)[] })
+    let drawer!: ReturnType<typeof useQuickBuy>
+    let state!: ReturnType<typeof QuickBuy.setup>
+    const pinia = createPinia()
+    const app = renderer.createApp({ setup() {
+      useAppStore().config = { invoice_config: { enabled: true } }
+      drawer = useQuickBuy(products)
+      const props = reactive({ product, visible: drawer.quickBuyVisible })
+      state = QuickBuy.setup(props, { emit() {}, expose() {} })
+      return () => h('div')
+    } })
+    app.provide(ssrContextKey, {}).use(pinia).use(router).use(i18n).use(createHead()).mount({})
+    scenario.after(() => app.unmount())
+    assert.equal(drawer.quickBuyVisible.value, false)
+    products.value.push(product)
+    await nextTick()
+    assert.equal(drawer.quickBuyProduct.value?.slug, 'desk')
+    assert.equal(drawer.quickBuyVisible.value, true)
+    assert.deepEqual([state.selectedSkuId.value, state.quantity.value, state.businessQuote.value], [2, 4, true])
+    state.selectedSkuId.value = 1
+    state.quantity.value = 3
+    state.businessQuote.value = false
+    for (let i = 0; i < 20 && router.currentRoute.value.query.qty !== '3'; i++) await delay(5)
+    assert.deepEqual(router.currentRoute.value.query, { page: '3', quick: 'desk', sku: '1', qty: '3' })
+    drawer.quickBuyVisible.value = false
+    for (let i = 0; i < 20 && drawer.quickBuyVisible.value; i++) await delay(5)
+    assert.equal(router.currentRoute.value.fullPath, '/products?page=3#offers')
+    drawer.openQuickBuy(product, 2)
+    for (let i = 0; i < 20 && !drawer.quickBuyVisible.value; i++) await delay(5)
+    assert.deepEqual([state.selectedSkuId.value, state.quantity.value, state.businessQuote.value], [2, 1, false])
+    await router.push('/products?quick=absent&sku=1&qty=3')
+    assert.equal(drawer.quickBuyVisible.value, false)
+    assert.equal(useCartStore(pinia).items.length, 0)
+    assert.ok(!useBuyNowStore(pinia).item)
+  })
+
   await t.test('Spotlight orders regions by list price and keeps promotion prices for the purchase total', async (scenario) => {
     const { useProductDetail } = await vite.ssrLoadModule('/src/composables/useProductDetail.ts')
     const product = {
@@ -283,13 +407,13 @@ test('storefront purchase flows use the correct product selection and browser se
       })),
     }
     const router = createRouter({ history: createMemoryHistory(), routes: [
-      { path: '/', component: {} }, { path: '/checkout', component: {} },
+      { name: 'home', path: '/', component: {} }, { path: '/checkout', component: {} },
     ] })
     await router.push('/')
     let detail!: ReturnType<typeof ProductDetailFactory>
     const app = renderer.createApp({ setup() {
       detail = useProductDetail({
-        slug: product.slug, fetchDetail: async () => product, useOriginalChoicePrices: true,
+        slug: product.slug, fetchDetail: async () => product, useOriginalChoicePrices: true, syncRoute: true,
         manageSeo: false, manageAffiliate: false,
       })
       return () => h('div')
@@ -310,6 +434,7 @@ test('storefront purchase flows use the correct product selection and browser se
     assert.equal(detail.quoteEnabled.value, false)
     const store = useAppStore(pinia)
     store.config = { invoice_config: { enabled: true, premium_rate_percent: '10', surcharge_rate_percent: '6' } }
+    await nextTick()
     assert.equal(detail.quoteEnabled.value, true)
     assert.equal(detail.businessQuote.value, false)
     detail.businessQuote.value = true
@@ -323,6 +448,8 @@ test('storefront purchase flows use the correct product selection and browser se
     assert.equal(detail.quoteBaseTotal.value, 118.75)
     assert.equal(detail.quotePrice(detail.quoteBaseTotal.value), 130.63)
     assert.equal(detail.mobileBarSkuPromotionPriceDisplay.value, '130.63 CNY')
+    for (let i = 0; i < 20 && !router.currentRoute.value.query.quote; i++) await delay(5)
+    assert.deepEqual(router.currentRoute.value.query, { product: 'regional-prices', sku: '1', quote: 'business' })
     detail.buyNow()
     const item = useBuyNowStore(pinia).item
     assert.equal(item.priceAmount, '125.00')
@@ -545,6 +672,8 @@ test('storefront purchase flows use the correct product selection and browser se
     detail.selectSkuSpec('team_1m')
     assert.equal(detail.selectedSkuId.value, 0)
     assert.equal(detail.canPurchase.value, false)
+    for (let i = 0; i < 20 && !router.currentRoute.value.query.plan; i++) await delay(5)
+    assert.deepEqual(router.currentRoute.value.query, { plan: 'team_1m' })
     detail.addToCart()
     assert.equal(cart.items.length, 2)
 

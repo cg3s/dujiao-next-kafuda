@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryFilters, useListQuery } from '@/composables/useAdminQuery'
 import { onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -264,8 +265,10 @@ const openEditById = async (rawId: unknown) => {
   showModal.value = true
 }
 
+useListQuery(pagination, fetchChannels, queryFilters(filters, { providerType: 'token', channelType: 'token' }), pageSizeOptions)
+
 onMounted(() => {
-  fetchChannels()
+  fetchChannels(pagination.value.page)
   loadFeeConfig()
   openEditById(route.query.channel_id)
 })

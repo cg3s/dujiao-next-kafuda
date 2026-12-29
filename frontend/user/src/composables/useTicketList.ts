@@ -2,7 +2,8 @@ import { onScopeDispose, ref, watch, type Ref } from 'vue'
 import { useEventListener } from '@vueuse/core'
 import { ticketAPI, type TicketPage, type TicketScope } from '../api/ticket'
 import { useTicketStore } from '../stores/ticket'
-import type { TicketBusiness, TicketFilter } from '../utils/ticket'
+import { ticketBusinesses, ticketFilters, type TicketBusiness, type TicketFilter } from '../utils/ticket'
+import { queryChoice, queryPage, usePageState } from './usePageQuery'
 
 export function useTicketPolling(enabled: () => boolean, guest: boolean, refresh: () => Promise<boolean>) {
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -54,7 +55,13 @@ export function useTicketList(scope: TicketScope | undefined, enabled: () => boo
     }
   }
 
-  watch([filter, business], () => { page.value = 1 })
+  if (!scope) {
+    usePageState({
+      status: queryChoice(filter, ticketFilters),
+      business: queryChoice(business, ['', ...ticketBusinesses]),
+      page: queryPage(page),
+    })
+  }
   watch([enabled, page, filter, business], () => {
     request++
     if (!scope || !enabled()) data.value = undefined

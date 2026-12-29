@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryValue, useAdminQuery } from '@/composables/useAdminQuery'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
@@ -215,6 +216,8 @@ const siteConfigLink = computed(() => adminUrl(`/resellers/site-configs?reseller
 const productSettingsLink = computed(() => adminUrl(`/resellers/product-settings?reseller_id=${profileId.value}`))
 const ledgerLink = computed(() => adminUrl(`/resellers/ledger-entries?reseller_id=${profileId.value}`))
 const withdrawLink = computed(() => adminUrl(`/resellers/withdraws?reseller_id=${profileId.value}`))
+
+useAdminQuery({ tab: queryValue(currentTab, ['overview', 'profile', 'domains', 'site', 'products', 'finance']) })
 
 onMounted(fetchDetail)
 </script>

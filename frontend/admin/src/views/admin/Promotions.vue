@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryFilters, useListQuery } from '@/composables/useAdminQuery'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
@@ -412,10 +413,12 @@ const handleModalScopeChange = (value: unknown) => {
   form.scope_ref_id = Math.floor(parsed)
 }
 
+useListQuery(pagination, fetchPromotions, queryFilters(filters, { scopeRefId: 'id', isActive: ['true', 'false'] }), pageSizeOptions)
+
 onMounted(async () => {
   applyRouteFilter()
   await loadProductOptions()
-  fetchPromotions()
+  fetchPromotions(pagination.value.page)
 })
 
 watch(

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryValue, useAdminQuery } from '@/composables/useAdminQuery'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Check, Gift, LayoutPanelTop, PanelLeft, RotateCcw, Rows3, Save, Wallet } from 'lucide-vue-next'
@@ -239,6 +240,8 @@ async function save() {
     saving.value = false
   }
 }
+useAdminQuery({ section: queryValue(section, ['display', 'copy', 'invite']) })
+
 onMounted(load)
 </script>
 

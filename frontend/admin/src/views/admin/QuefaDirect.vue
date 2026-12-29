@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryValue, useAdminQuery } from '@/composables/useAdminQuery'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
@@ -315,6 +316,10 @@ const handleSyncCatalog = async () => {
     syncing.value = false
   }
 }
+
+useAdminQuery({
+  group: queryValue(activeGroup, 'token'), status: queryValue(statusFilter, ['sellable', 'quote_required', 'unavailable'])
+})
 
 onMounted(() => {
   void loadAll()

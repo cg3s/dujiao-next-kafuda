@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryFilters, useListQuery } from '@/composables/useAdminQuery'
 import { onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAdminAuthStore } from '@/stores/auth'
@@ -113,8 +114,15 @@ const handleDelete = async (item: AdminTelegramBroadcast) => {
   }
 }
 
+useListQuery(pagination, fetchBroadcasts, queryFilters(filters, {
+  recipientType: ['all', 'specific'],
+  status: ['pending', 'running', 'completed', 'failed'],
+  createdFrom: 'date',
+  createdTo: 'date',
+}))
+
 onMounted(() => {
-  fetchBroadcasts()
+  fetchBroadcasts(pagination.value.page)
 })
 </script>
 

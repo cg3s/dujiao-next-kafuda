@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryValue, useAdminQuery } from '@/composables/useAdminQuery'
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { useIntervalFn, useTimestamp } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
@@ -121,9 +122,9 @@ function resetDraft(next: OrbitConfig) {
   draft.value = { mode, version, enabled, detail_reconcile_enabled, card_operations_enabled, allowed_actions: [...allowed_actions], max_amount }
 }
 async function apply(next: OrbitConfig) {
+  if (config.value) active.value = 'settings'
   config.value = next
   resetDraft(next)
-  active.value = 'settings'
   advanced.value = false
   balance.value = undefined
   catalog.value = undefined
@@ -287,6 +288,8 @@ useIntervalFn(async () => {
     checking = false
   }
 }, 30_000)
+useAdminQuery({ tab: queryValue(active, tabs.value.map(tab => tab.key)) })
+
 onMounted(reload)
 </script>
 

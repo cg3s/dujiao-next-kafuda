@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryValue, useAdminQuery } from '@/composables/useAdminQuery'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Search } from 'lucide-vue-next'
@@ -60,7 +61,9 @@ function reset() {
   user.value = ''
   search()
 }
-onMounted(() => load())
+useAdminQuery({ [props.tab + '_page']: queryValue(page, 'page') }, () => load(page.value))
+
+onMounted(() => load(page.value))
 </script>
 
 <template>

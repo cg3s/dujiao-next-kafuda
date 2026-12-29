@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryValue, useListQuery } from '@/composables/useAdminQuery'
 import { onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useDebounceFn } from '@vueuse/core'
@@ -162,7 +163,9 @@ const handleJump = () => {
   jumpPage.value = ''
 }
 
-onMounted(() => fetchCredentials())
+useListQuery(pagination, fetchCredentials, { status: queryValue(filterStatus, statusOptions.map(item => item.value)) })
+
+onMounted(() => fetchCredentials(pagination.page))
 </script>
 
 <template>

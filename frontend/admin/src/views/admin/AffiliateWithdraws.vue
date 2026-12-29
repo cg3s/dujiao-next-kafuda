@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryFilters, useListQuery } from '@/composables/useAdminQuery'
 import { onMounted, reactive, ref } from 'vue'
 import { useDebounceFn } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
@@ -135,8 +136,16 @@ const payWithdraw = async (row: AdminAffiliateWithdraw) => {
   }
 }
 
+useListQuery(pagination, fetchRows, queryFilters(filters, {
+  status: [
+    AFFILIATE_WITHDRAW_STATUS_PENDING_REVIEW,
+    AFFILIATE_WITHDRAW_STATUS_REJECTED,
+    AFFILIATE_WITHDRAW_STATUS_PAID,
+  ],
+}), pageSizeOptions)
+
 onMounted(() => {
-  fetchRows()
+  fetchRows(pagination.value.page)
 })
 </script>
 

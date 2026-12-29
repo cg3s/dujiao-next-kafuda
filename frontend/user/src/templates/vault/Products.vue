@@ -80,12 +80,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ChevronLeft, ChevronRight, PackageOpen, Search, SearchX, X } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { useProductList } from '../../composables/useProductList'
+import { useQuickBuy } from '../../composables/useQuickBuy'
 import { usePageSeo } from '../../composables/usePageSeo'
 import { useLocalized } from '../../composables/useProduct'
 import type { PublicCategory } from '../../utils/category'
@@ -96,13 +97,6 @@ import ProductQuickBuy from '../../components/ProductQuickBuy.vue'
 const { t } = useI18n()
 const route = useRoute()
 const { getLocalizedText } = useLocalized()
-
-const quickBuyProduct = ref<any>(null)
-const quickBuyVisible = ref(false)
-const openQuickBuy = (product: any) => {
-  quickBuyProduct.value = product
-  quickBuyVisible.value = true
-}
 
 const {
   loading,
@@ -121,6 +115,7 @@ const {
   initialize,
   cleanup,
 } = useProductList({ pageSize: 12, homeRouteName: 'products' })
+const { quickBuyProduct, quickBuyVisible, openQuickBuy } = useQuickBuy(products)
 
 const catName = (cat: PublicCategory) => getLocalizedText(cat.name) || cat.slug || ''
 

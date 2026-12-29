@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryFilters, useListQuery } from '@/composables/useAdminQuery'
 import { onMounted, reactive, ref, watch } from 'vue'
 import { useDebounceFn } from '@vueuse/core'
 import { useRoute } from 'vue-router'
@@ -128,11 +129,13 @@ const handleDialogOpenChange = (value: boolean) => {
   }
 }
 
+useListQuery(pagination, fetchRefunds, queryFilters(filters, { createdFrom: 'date', createdTo: 'date' }), pageSizeOptions)
+
 onMounted(() => {
   if (route.query.user_id) {
     filters.userId = String(route.query.user_id || '')
   }
-  fetchRefunds()
+  fetchRefunds(pagination.value.page)
   const refundId = Number(route.query.refund_id)
   if (Number.isFinite(refundId) && refundId > 0) {
     openDetailById(refundId)

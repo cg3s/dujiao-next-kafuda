@@ -369,6 +369,7 @@
 import { isMemberView } from '../../utils/memberView'
 import { toast } from '../../composables/useToast'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { queryChoice, usePageState } from '../../composables/usePageQuery'
 import { useI18n } from 'vue-i18n'
 import { BadgeCheck, Building2, CheckCircle2, Copy, Lock, Mail, ShieldCheck, Tag, Ticket } from 'lucide-vue-next'
 import { enterpriseAPI, type EnterpriseExclusivePriceData } from '../../api'
@@ -573,6 +574,14 @@ const handleUnbind = async () => {
     unbinding.value = false
   }
 }
+
+usePageState({
+  status: queryChoice(couponStatusFilter, couponStatusTabs.value.map(tab => tab.value)),
+}, {
+  onRestore: () => {
+    if (isVerified.value) void userProfileStore.loadMyCoupons(couponStatusFilter.value, COUPON_SOURCE_ENTERPRISE_MONTHLY)
+  },
+})
 
 const switchCouponFilter = async (val: 'available' | 'used' | 'expired' | '') => {
   couponStatusFilter.value = val

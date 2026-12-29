@@ -6,6 +6,8 @@ import { useTelegramMiniAppStore } from '../stores/telegramMiniApp'
 import { captureAffiliateFromRoute } from '../utils/affiliate'
 import { isConsentGranted, resolveCookieConsentConfig } from '../utils/cookieConsent'
 import { invoiceReturnRoute } from '../utils/invoiceReissue'
+import { installBuyNowLinks } from '../utils/buyNowLink'
+import { installPageProgress, pageOffset, restoreOffset } from './pageProgress'
 import { validGuestOrderNo } from '../utils/guestOrderClaim'
 import { plazaPath } from '../utils/groupBuyLink'
 import { getActiveTemplate, templateView } from '../templates/registry'
@@ -133,6 +135,11 @@ function waitForBlogContent(path: string) {
 const router = createRouter({
     history: createWebHistory(import.meta.env.BASE_URL),
     async scrollBehavior(to, from, savedPosition) {
+        // Local view-state changes, including the scroll checkpoint itself,
+        // must not restart the page's initial positioning.
+        if (!savedPosition && from.name && to.path === from.path && to.hash === from.hash) return false
+        const offset = pageOffset(to)
+        if (!savedPosition && offset !== undefined) return restoreOffset(offset, to.path, router)
         const isListRoute = ['home', 'products', 'category-products'].includes(String(to.name))
         const isSpotlightShowcaseSwitch =
             getActiveTemplate() === 'spotlight' &&
@@ -152,15 +159,11 @@ const router = createRouter({
             }
             return savedPosition
         }
-        // 列表页内翻页/搜索只改 query，滚动由 useProductList 决定（首页要停在商品区而不是横幅）
-        if ((isListRoute || to.name === 'blog') && to.path === from.path) {
-            return false
-        }
         // Spotlight 顶部商品胶囊切换保持当前视口稳定，不跳动
         if (isSpotlightShowcaseSwitch) {
             return false
         }
-        if (to.hash) {
+        if (to.hash && !/^#t=\d+$/i.test(to.hash)) {
             return { el: to.hash, top: 80 }
         }
         // 移动端个人中心的双列菜单较高，切换栏目时直接定位到菜单下方的内容。
@@ -497,6 +500,8 @@ const router = createRouter({
 })
 
 const syncSmsRoute = registerSmsRoute(router, templateView('SmsVerify', () => import('../views/SmsVerify.vue')))
+installBuyNowLinks(router)
+installPageProgress(router)
 
 // Navigation Guard
 router.beforeEach(async (to, _from, next) => {
@@ -514,7 +519,7 @@ router.beforeEach(async (to, _from, next) => {
     // Ensure config is loaded before checking template mode
     if (!appStore.config) {
         await appStore.loadConfig()
-    } else if (!to.redirectedFrom && (to.name === 'sms-verify' || to.name === 'not-found')) {
+    } else if (!to.redirectedFrom && to.path !== _from.path && (to.name === 'sms-verify' || to.name === 'not-found')) {
         await appStore.refreshSmsEntry()
     }
 
@@ -537,7 +542,8 @@ router.beforeEach(async (to, _from, next) => {
             return next({ path: '/auth/login', query: { redirect: to.path } })
         }
     }
-    if (!isMemberView() && isConsentGranted('marketing', resolveCookieConsentConfig(appStore.config?.cookie_consent_config))) {
+    if ((to.path !== _from.path || to.query.aff !== _from.query.aff)
+        && !isMemberView() && isConsentGranted('marketing', resolveCookieConsentConfig(appStore.config?.cookie_consent_config))) {
         void captureAffiliateFromRoute(to)
     }
 
@@ -567,7 +573,8 @@ router.beforeEach(async (to, _from, next) => {
 })
 
 // Update SEO on route change
-router.afterEach(() => {
+router.afterEach((to, from, failure) => {
+    if (failure || (from.name && to.path === from.path)) return
     if (isMemberView()) {
         // Preserve the isolation boundary even if tab storage is cleared before a reload.
         window.history.replaceState({ ...window.history.state, memberView: true }, '')

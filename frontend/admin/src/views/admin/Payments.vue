@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryFilters, useListQuery } from '@/composables/useAdminQuery'
 import { onMounted, reactive, ref, watch, computed } from 'vue'
 import { useDebounceFn } from '@vueuse/core'
 import { useRoute } from 'vue-router'
@@ -323,12 +324,20 @@ const formatPayload = (payload: unknown) => {
   }
 }
 
+useListQuery(pagination, fetchPayments, queryFilters(filters, {
+  providerType: 'token',
+  channelType: 'token',
+  status: ['initiated', 'pending', 'success', 'failed', 'expired'],
+  createdFrom: 'date',
+  createdTo: 'date',
+}), pageSizeOptions)
+
 onMounted(() => {
   fetchFilterOptions()
   if (route.query.user_id) {
     filters.userId = String(route.query.user_id || '')
   }
-  fetchPayments()
+  fetchPayments(pagination.value.page)
   const paymentId = Number(route.query.payment_id)
   if (Number.isFinite(paymentId) && paymentId > 0) {
     openDetailById(paymentId)

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryFilters, useListQuery } from '@/composables/useAdminQuery'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Copy, Gift, KeyRound, Plus, ScrollText, Sparkles, Trash2 } from 'lucide-vue-next'
@@ -491,8 +492,10 @@ const statusVariant = (status: string): 'default' | 'secondary' | 'destructive' 
 
 const displayTitle = (raw?: Record<string, string>) => getLocalizedText(raw) || '-'
 
+useListQuery(pagination, fetchCampaigns, queryFilters(filters, { status: ['active', 'draft', 'paused', 'ended'] }))
+
 onMounted(() => {
-  void fetchCampaigns(1)
+  void fetchCampaigns(pagination.value.page)
 })
 </script>
 

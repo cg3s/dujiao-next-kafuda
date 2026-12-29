@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryFilters, useListQuery } from '@/composables/useAdminQuery'
 import { onMounted, reactive, ref } from 'vue'
 import { useDebounceFn } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
@@ -139,9 +140,28 @@ const statusClass = (status?: string) => {
   return 'border-border bg-muted/30 text-muted-foreground'
 }
 
+useListQuery(pagination, fetchRows, queryFilters(filters, {
+  type: [
+    RESELLER_LEDGER_TYPE_ORDER_PROFIT,
+    RESELLER_LEDGER_TYPE_REFUND_DEDUCT,
+    RESELLER_LEDGER_TYPE_MANUAL_ADJUST,
+    RESELLER_LEDGER_TYPE_WITHDRAW_LOCK,
+    RESELLER_LEDGER_TYPE_WITHDRAW_PAID,
+  ],
+  status: [
+    RESELLER_LEDGER_STATUS_PENDING_CONFIRM,
+    RESELLER_LEDGER_STATUS_AVAILABLE,
+    RESELLER_LEDGER_STATUS_LOCKED,
+    RESELLER_LEDGER_STATUS_WITHDRAWN,
+    RESELLER_LEDGER_STATUS_CANCELED,
+  ],
+  createdFrom: 'date',
+  createdTo: 'date',
+}), pageSizeOptions)
+
 onMounted(() => {
   initFiltersFromQuery()
-  fetchRows()
+  fetchRows(pagination.value.page)
 })
 </script>
 

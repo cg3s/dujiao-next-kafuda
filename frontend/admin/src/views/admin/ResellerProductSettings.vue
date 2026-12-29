@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryFilters, useListQuery } from '@/composables/useAdminQuery'
 import { onMounted, reactive, ref, watch } from 'vue'
 import { useDebounceFn } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
@@ -373,9 +374,14 @@ const closeEditor = () => {
   clearSkuForms()
 }
 
+useListQuery(pagination, fetchRows, queryFilters(filters, {
+  pricingMode: pricingModes,
+  listed: ['listed', 'hidden'],
+}), pageSizeOptions)
+
 onMounted(() => {
   initFiltersFromQuery()
-  fetchRows()
+  fetchRows(pagination.value.page)
 })
 </script>
 

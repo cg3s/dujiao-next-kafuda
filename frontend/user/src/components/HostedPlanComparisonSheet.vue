@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { queryChoice, queryFlag, usePageState } from '@/composables/usePageQuery'
 import { Check, X } from 'lucide-vue-next'
 import {
   CHATGPT_PLAN_COMPARE_ROWS,
@@ -36,36 +37,18 @@ const resolveDefaultRightPlan = () => {
   return pro200?.planValue ?? rightTiers.value[0]?.planValue ?? ''
 }
 
-watch(
-  () => props.open,
-  (isOpen) => {
-    if (!isOpen) return
-    draftPlan.value = props.activePlan || leftTier.value?.planValue || rightTiers.value[0]?.planValue || ''
-    const matchedActive = rightTiers.value.find(tier => tier.planValue === draftPlan.value)
-    if (matchedActive) {
-      selectedRightPlan.value = matchedActive.planValue
-    } else if (!rightTiers.value.some(tier => tier.planValue === selectedRightPlan.value)) {
-      selectedRightPlan.value = resolveDefaultRightPlan()
-    }
-    proPulseTick.value = 0
-  },
-  { immediate: true },
-)
-
-watch(
-  rightTiers,
-  (tiers) => {
-    if (!tiers.some(tier => tier.planValue === selectedRightPlan.value)) {
-      selectedRightPlan.value = resolveDefaultRightPlan()
-    }
-  },
-)
+const rightPlans = () => rightTiers.value.map(tier => tier.planValue)
+usePageState({
+  compareWith: queryChoice(selectedRightPlan, rightPlans),
+  comparePlan: queryChoice(draftPlan, () => [leftTier.value?.planValue ?? '', ...rightPlans()]),
+  diff: queryFlag(diffOnly),
+}, { enabled: () => props.open })
 
 const activeRightTier = computed<PlanComparisonTierEntry | null>(() =>
-  rightTiers.value.find(tier => tier.planValue === selectedRightPlan.value) ?? rightTiers.value[0] ?? null,
+  rightTiers.value.find(tier => tier.planValue === (selectedRightPlan.value || resolveDefaultRightPlan())) ?? rightTiers.value[0] ?? null,
 )
 
-const effectivePlan = computed(() => draftPlan.value || props.activePlan)
+const effectivePlan = computed(() => draftPlan.value || props.activePlan || leftTier.value?.planValue || activeRightTier.value?.planValue)
 const isLeftActive = computed(() => Boolean(leftTier.value && leftTier.value.planValue === effectivePlan.value))
 const isRightActive = computed(() => Boolean(activeRightTier.value && rightTiers.value.some(tier => tier.planValue === effectivePlan.value)))
 const hasDraftChange = computed(() => Boolean(effectivePlan.value && effectivePlan.value !== props.activePlan))
@@ -94,7 +77,7 @@ function handleSelectLeft() {
 function handleSelectRight(planValue?: string) {
   const target = planValue ?? activeRightTier.value?.planValue
   if (!target) return
-  const changedRightTier = Boolean(planValue && planValue !== selectedRightPlan.value)
+  const changedRightTier = Boolean(planValue && planValue !== activeRightTier.value?.planValue)
   selectedRightPlan.value = target
   draftPlan.value = target
   if (changedRightTier) {

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useListQuery } from '@/composables/useAdminQuery'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
@@ -381,8 +382,10 @@ const formatTime = (raw?: string) => {
   return d.toLocaleString()
 }
 
+useListQuery(pagination, fetchConnections, {}, pageSizeOptions)
+
 onMounted(() => {
-  fetchConnections()
+  fetchConnections(pagination.page)
 })
 </script>
 

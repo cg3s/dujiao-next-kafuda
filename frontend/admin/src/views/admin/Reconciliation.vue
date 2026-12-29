@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryFilters, useListQuery } from '@/composables/useAdminQuery'
 import { onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
@@ -250,9 +251,15 @@ const formatTime = (raw?: string) => {
   return d.toLocaleString()
 }
 
+useListQuery(pagination, fetchJobs, queryFilters(filters, {
+  status: statusOptions.map(item => item.value),
+  type: typeOptions.map(item => item.value),
+  connection_id: 'id',
+}), pageSizeOptions)
+
 onMounted(() => {
   fetchConnections()
-  fetchJobs()
+  fetchJobs(pagination.page)
 })
 </script>
 

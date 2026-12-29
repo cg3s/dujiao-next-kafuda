@@ -148,7 +148,8 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { nextTick, onMounted, reactive, ref, toRef, watch } from 'vue'
+import { queryNumber, queryPage, queryString, usePageState } from '@/composables/usePageQuery'
 import { useI18n } from 'vue-i18n'
 import { resellerAPI } from '../../api/reseller'
 import type {
@@ -202,6 +203,10 @@ let previewSeq = 0
 const filters = reactive({
   keyword: '',
 })
+const appliedKeyword = ref('')
+const selectedProduct = ref(0)
+let listRequest = 0
+let detailRequest = 0
 
 const unwrapData = <T,>(response: any): T | null => response?.data?.data || null
 
@@ -325,19 +330,24 @@ const getProductTitle = (title: ResellerProductSettingProductData['title']) =>
   getLocalizedText(title, String(locale.value))
 
 const loadRows = async (page = pagination.page) => {
+  const request = ++listRequest
   loading.value = true
   panelAlert.value = null
   try {
     const params: Record<string, string | number> = { page, page_size: pagination.page_size }
-    if (filters.keyword.trim()) params.keyword = filters.keyword.trim()
+    appliedKeyword.value = filters.keyword.trim()
+    if (appliedKeyword.value) params.keyword = appliedKeyword.value
     const response = await resellerAPI.productSettings(params)
+    if (request !== listRequest) return
     rows.value = unwrapData<ResellerProductSettingDetailData[]>(response) || []
     Object.assign(pagination, normalizeResellerProductSettingsPagination(response?.data?.pagination, pagination))
+    if (!rows.value.some(row => row.product.id === selectedProduct.value)) selectedProduct.value = 0
   } catch (err: any) {
+    if (request !== listRequest) return
     rows.value = []
     showAlert('error', err?.message || t('personalCenter.reseller.productSettings.loadFailed'))
   } finally {
-    loading.value = false
+    if (request === listRequest) loading.value = false
   }
 }
 
@@ -345,6 +355,9 @@ const searchRows = () => loadRows(1)
 const goPage = (page: number) => loadRows(page)
 
 const closeEditor = () => {
+  detailRequest++
+  detailLoading.value = false
+  selectedProduct.value = 0
   if (previewTimer) {
     clearTimeout(previewTimer)
     previewTimer = null
@@ -355,6 +368,8 @@ const closeEditor = () => {
 }
 
 const openEditor = async (productID: number) => {
+  const request = ++detailRequest
+  selectedProduct.value = productID
   detailLoading.value = true
   panelAlert.value = null
   const existing = rows.value.find((row) => row.product.id === productID)
@@ -363,16 +378,19 @@ const openEditor = async (productID: number) => {
     await scrollProductRowIntoView(productID)
   }
   try {
+    if (request !== detailRequest) return
     const response = await resellerAPI.productSettingDetail(productID)
+    if (request !== detailRequest) return
     const detail = unwrapData<ResellerProductSettingDetailData>(response)
     if (detail) {
       applyDetailToEditor(detail)
       await scrollProductRowIntoView(productID)
     }
   } catch (err: any) {
+    if (request !== detailRequest) return
     showAlert('error', err?.message || t('personalCenter.reseller.productSettings.loadFailed'))
   } finally {
-    detailLoading.value = false
+    if (request === detailRequest) detailLoading.value = false
   }
 }
 
@@ -444,5 +462,19 @@ const reload = async () => {
 
 defineExpose({ reload })
 
-onMounted(() => loadRows(1))
+// Reopen only a product in the current reseller's visible results. Pricing edits stay local.
+const restorePage = async () => {
+  filters.keyword = appliedKeyword.value
+  await loadRows(pagination.page)
+  if (loading.value || saving.value || editing.value?.product.id === selectedProduct.value) return
+  if (selectedProduct.value && rows.value.some(row => row.product.id === selectedProduct.value)) {
+    await openEditor(selectedProduct.value)
+  } else if (editing.value) closeEditor()
+}
+usePageState({
+  page: queryPage(toRef(pagination, 'page')),
+  keyword: queryString(appliedKeyword, value => /^[\p{L}\p{N} ._+-]{1,80}$/u.test(value)),
+  product: queryNumber(selectedProduct, 1, 9_999_999_999),
+}, { onRestore: restorePage })
+onMounted(restorePage)
 </script>

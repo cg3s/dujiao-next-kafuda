@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryFilters, useListQuery } from '@/composables/useAdminQuery'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useDebounceFn } from '@vueuse/core'
 import { useRoute } from 'vue-router'
@@ -400,8 +401,13 @@ const openEditById = async (rawId: unknown) => {
   }
 }
 
+useListQuery(pagination, fetchBanners, queryFilters(filters, {
+  position: positionFilterOptions.value.map(item => item.value),
+  isActive: activeFilterOptions.value.map(item => item.value),
+}), pageSizeOptions)
+
 onMounted(() => {
-  fetchBanners()
+  fetchBanners(pagination.page)
   if (route.query.banner_id) {
     openEditById(route.query.banner_id)
   }

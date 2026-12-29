@@ -210,6 +210,7 @@ import { useAppStore } from '../stores/app'
 import { useLocalized } from '../composables/useProduct'
 import { calculateInvoiceFee, clampInvoicePremiumRate, clampInvoiceRatePercent } from '../utils/invoiceFee'
 import { Input } from '@/components/ui/input'
+import { queryChoice, queryNumber, usePageState } from '../composables/usePageQuery'
 
 const { t, locale } = useI18n()
 const appStore = useAppStore()
@@ -259,6 +260,12 @@ const channelRateOptions = computed(() => {
     }
   }
   return opts
+})
+
+usePageState({
+  invoice: queryChoice(invoiceType, ['normal', 'special']),
+  amount: queryNumber(goodsAmount, 0, 999999999, 2),
+  fee: queryChoice(channelFeeRate, () => channelRateOptions.value.map(option => option.rate)),
 })
 
 const round2 = (v: number) => Math.round(Math.max(0, v) * 100) / 100

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryFilters, useAdminQuery } from '@/composables/useAdminQuery'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
@@ -377,6 +378,8 @@ const channelLabel = (item: DashboardChannelRanking) => {
   if (item.channel_name) return item.channel_name
   return `${item.provider_type || '-'} / ${item.channel_type || '-'}`
 }
+
+useAdminQuery(queryFilters(filters, { range: ['today', '7d', '30d', 'custom'], from: 'date', to: 'date' }), () => loadDashboard())
 
 onMounted(() => {
   loadDashboard()

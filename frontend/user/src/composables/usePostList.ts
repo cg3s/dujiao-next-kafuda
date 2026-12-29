@@ -4,6 +4,7 @@ import { useAppStore } from '../stores/app'
 import { postAPI } from '../api'
 import { debounceAsync } from '../utils/debounce'
 import { usePageSeo } from './usePageSeo'
+import { queryPage, queryString, usePageState } from './usePageQuery'
 
 /**
  * 公告等基础列表。博客的分类、标签与查询状态由 useBlogList 管理。
@@ -82,7 +83,13 @@ export function usePostList(
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  watch(searchKeyword, () => {
+  usePageState({
+    page: queryPage(currentPage),
+    q: queryString(searchKeyword, value => value.length <= 100),
+  }, { onRestore: debouncedLoadPosts })
+
+  watch(searchKeyword, value => {
+    if (value === (router.currentRoute.value.query.q ?? '')) return
     currentPage.value = 1
     debouncedLoadPosts()
   })

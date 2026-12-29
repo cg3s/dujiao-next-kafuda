@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryFilters, useListQuery } from '@/composables/useAdminQuery'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
@@ -441,8 +442,14 @@ const handleDelete = async (card: GiftCardWithRelations) => {
   }
 }
 
+useListQuery(pagination, fetchGiftCards, queryFilters(filters, {
+  status: ['active', 'expired', 'redeemed', 'disabled'],
+  createdFrom: 'date',
+  createdTo: 'date',
+}), pageSizeOptions)
+
 onMounted(() => {
-  fetchGiftCards()
+  fetchGiftCards(pagination.value.page)
 })
 </script>
 

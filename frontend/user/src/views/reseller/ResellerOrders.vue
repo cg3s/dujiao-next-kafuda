@@ -136,7 +136,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive } from 'vue'
+import { computed, onMounted, reactive, toRef } from 'vue'
+import { queryChoice, queryPage, queryString, usePageState } from '@/composables/usePageQuery'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { AlertTriangle, Banknote, CheckCircle2, ChevronRight, ShoppingBag } from 'lucide-vue-next'
@@ -193,7 +194,8 @@ const currentParams = () => ({
   created_to: filters.created_to || undefined,
 })
 
-const reload = () => Promise.all([load({ ...currentParams(), page: 1 }), loadStats(currentParams())])
+const loadPage = (page: number) => Promise.all([load({ ...currentParams(), page }), loadStats(currentParams())])
+const reload = () => loadPage(1)
 const goPage = (page: number) => load({ ...currentParams(), page })
 const goDetail = (orderNo: string) => router.push(`/reseller/orders/${encodeURIComponent(orderNo)}`)
 
@@ -205,5 +207,14 @@ const resetFilters = () => {
   void reload()
 }
 
-onMounted(reload)
+const validDate = (value: string) => /^\d{4}-\d\d-\d\d$/.test(value)
+  && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value
+const restorePage = () => loadPage(pagination.page)
+usePageState({
+  status: queryChoice(toRef(filters, 'status'), ['all', ...statusOptions]),
+  from: queryString(toRef(filters, 'created_from'), validDate),
+  to: queryString(toRef(filters, 'created_to'), validDate),
+  page: queryPage(toRef(pagination, 'page')),
+}, { onRestore: restorePage })
+onMounted(restorePage)
 </script>

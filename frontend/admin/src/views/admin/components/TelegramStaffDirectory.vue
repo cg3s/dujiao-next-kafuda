@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryValue, useAdminQuery } from '@/composables/useAdminQuery'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronLeft, ChevronRight, History, RefreshCw, Unlink, Users } from 'lucide-vue-next'
@@ -59,6 +60,8 @@ async function revoke(row: StaffBinding) {
   }
   await load(1)
 }
+
+useAdminQuery({ staff_page: queryValue(page, 'page') }, () => load())
 
 onMounted(() => load())
 </script>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryValue, useAdminQuery } from '@/composables/useAdminQuery'
 import { computed, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Check, ChevronDown, Eye, EyeOff, Search, Sparkles, X } from 'lucide-vue-next'
@@ -547,6 +548,13 @@ const manualRefund = async (orderId: number) => {
     refundingId.value = null
   }
 }
+
+useAdminQuery({
+  tab: queryValue(activeTab, ['config', 'catalog', 'orders']), selected_only: queryValue(onlySelectedFilter, ['1'])
+})
+useAdminQuery({
+  order_status: queryValue(orderStatusFilter, ['waiting_code', 'received', 'refunded', 'cancelled'])
+}, loadOrders)
 
 onMounted(() => {
   loadConfig()
