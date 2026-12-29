@@ -238,7 +238,7 @@ test('checkout invoice details and order invoice downloads', { timeout: 90_000 }
       },
     }).use(createPinia()).use(i18n).use(createHead()))
     const text = html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')
-    assert.match(text, /对公报价（未含税）/)
+    assert.match(text, /商业用途（未含税）/)
     assert.match(text, /110\.00 CNY \+7\.03 CNY 117\.03 CNY/)
     assert.doesNotMatch(text, /溢价|10%|\b10\.00 CNY/)
   })
@@ -252,7 +252,7 @@ test('checkout invoice details and order invoice downloads', { timeout: 90_000 }
       invoice_reissue_fee_amount: '17.03', invoice_reissue_fee_rate_percent: '6' }
     for (const [app, reissue] of [[createSSRApp(Cost, { quote }), true], [createSSRApp(Panel, { order }), false], [createSSRApp(Panel, { order: reissued }), true]] as const) {
       const text = (await renderToString(app.use(createPinia()).use(i18n).use(createHead()))).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')
-      assert.match(text, /对公报价（未含税） 110\.00 CNY/)
+      assert.match(text, /商业用途（未含税） 110\.00 CNY/)
       assert.doesNotMatch(text, /溢价|10%|\b10\.00 CNY/)
       assert.match(text, /开票税费 \(6%\) 7\.03 CNY/)
       assert.equal(text.match(/\b17\.03 CNY/g)?.length ?? 0, reissue ? 1 : 0)
@@ -448,14 +448,14 @@ test('checkout invoice details and order invoice downloads', { timeout: 90_000 }
       },
     }).use(createPinia()).use(i18n).use(router).use(createHead()))
     const personal = await render(false)
-    assert.match(personal, /个人报价.*对公报价/s)
+    assert.match(personal, /个人用途.*商业用途/s)
     assert.doesNotMatch(personal, /企业定价溢价|开票抬头/)
     const business = await render(true)
     assert.match(business, /税率 6%/)
     assert.doesNotMatch(business, /溢价|10%/)
     assert.ok(business.includes(i18n.global.t('invoice.fields.taxNo')))
     const reissue = await render(false, true)
-    assert.doesNotMatch(reissue, /个人报价|对公报价/)
+    assert.doesNotMatch(reissue, /个人用途|商业用途/)
     assert.ok(reissue.includes(i18n.global.t('invoice.reissue.toggle')))
   })
 
