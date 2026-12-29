@@ -432,7 +432,15 @@ test('checkout invoice details and order invoice downloads', { timeout: 90_000 }
     assert.equal(requests.length, 4, 'an old checkout must not access another session')
   })
 
-  await t.test('checkout switches quotes, while reissue keeps its original checkbox', async () => {
+  await t.test('personal purchases show only the usage options and price', async () => {
+    const { default: ProductQuote } = await vite.ssrLoadModule('/src/components/ProductQuote.vue')
+    const html = await renderToString(createSSRApp(ProductQuote, {
+      modelValue: false, base: 125, rate: 10, currency: 'CNY',
+    }).use(createPinia()).use(i18n).use(createHead()))
+    assert.equal(html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(), '个人用途 商业用途 个人用途 125.00 CNY')
+  })
+
+  await t.test('checkout hides invoice guidance for personal use and keeps the reissue checkbox', async () => {
     const { useAppStore } = await vite.ssrLoadModule('/src/stores/app.ts')
     const { default: InvoiceForm } = await vite.ssrLoadModule('/src/components/checkout/InvoiceForm.vue')
     const { useInvoiceForm } = await vite.ssrLoadModule('/src/composables/useInvoiceForm.ts')
@@ -448,15 +456,19 @@ test('checkout invoice details and order invoice downloads', { timeout: 90_000 }
       },
     }).use(createPinia()).use(i18n).use(router).use(createHead()))
     const personal = await render(false)
-    assert.match(personal, /个人用途.*商业用途/s)
-    assert.doesNotMatch(personal, /企业定价溢价|开票抬头/)
+    assert.equal(personal.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(), '个人用途 商业用途')
+    assert.doesNotMatch(personal, /href="\/invoice"/)
     const business = await render(true)
     assert.match(business, /税率 6%/)
+    assert.ok(business.includes(i18n.global.t('invoice.viewPolicyAndCalc')))
+    assert.match(business, /开票需1-3个工作日，如遇节假日顺延，税费按所选票种计算，电子发票将发送至收票邮箱。/)
     assert.doesNotMatch(business, /溢价|10%/)
     assert.ok(business.includes(i18n.global.t('invoice.fields.taxNo')))
     const reissue = await render(false, true)
     assert.doesNotMatch(reissue, /个人用途|商业用途/)
     assert.ok(reissue.includes(i18n.global.t('invoice.reissue.toggle')))
+    assert.ok(reissue.includes(i18n.global.t('invoice.viewPolicyAndCalc')))
+    assert.ok(reissue.includes(i18n.global.t('invoice.reissue.hint')))
   })
 
   await t.test('business buy-now uses the original SKU and sends invoice details once to preview and payment', async scenario => {

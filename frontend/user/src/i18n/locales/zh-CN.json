@@ -3491,8 +3491,6 @@
     "business": "商业用途",
     "businessSubtotal": "商业用途（未含税）",
     "beforeTax": "未含税",
-    "personalHint": "适合个人自用，默认不开票。",
-    "personalExtra": "企业采购或报销请选择「商业用途」。",
     "minimum": "折后商品金额满 {amount} 可开票。"
   },
   "invoice": {
@@ -3533,7 +3531,7 @@
     "checkoutToggle": "需要开具电子发票",
     "splitOrderHint": "此订单含不支持开票的商品。如需电子发票，请将支持开票的商品单独下单。",
     "viewPolicyAndCalc": "费用试算与开票规则",
-    "checkoutHint": "选择「商业用途」可开具企业发票，税费按所选票种计算，电子发票将发送至收票邮箱。",
+    "checkoutHint": "开票需1-3个工作日，如遇节假日顺延，税费按所选票种计算，电子发票将发送至收票邮箱。",
     "surchargeLabel": "开票附加费 ({rate}%)",
     "taxRate": "税率 {rate}%",
     "taxLabel": "开票税费 ({rate}%)",

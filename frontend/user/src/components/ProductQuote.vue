@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Info } from 'lucide-vue-next'
 import { useAppStore } from '../stores/app'
 import { useLocalized } from '../composables/useProduct'
 import { calculateInvoiceFee } from '../utils/invoiceFee'
@@ -40,13 +39,6 @@ const quote = computed(() => calculateInvoiceFee(props.base, 0, business.value ?
       <p v-if="business && base < minimum" class="text-xs font-medium leading-5 text-destructive">
         {{ t('quote.minimum', { amount: formatPrice(minimum, currency) }) }}
       </p>
-      <div v-else-if="!business" class="flex items-start gap-1.5 text-xs leading-5 text-muted-foreground">
-        <Info class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-        <div>
-          <p>{{ t('quote.personalHint') }}</p>
-          <p>{{ t('quote.personalExtra') }}</p>
-        </div>
-      </div>
     </div>
   </div>
 </template>

@@ -3491,8 +3491,6 @@
     "business": "商業用途",
     "businessSubtotal": "商業用途（未含稅）",
     "beforeTax": "未含稅",
-    "personalHint": "適合個人自用，預設不開立發票。",
-    "personalExtra": "企業採購或報銷請選擇「商業用途」。",
     "minimum": "折後商品金額滿 {amount} 可開立發票。"
   },
   "invoice": {
@@ -3533,7 +3531,7 @@
     "checkoutToggle": "需要開具電子發票",
     "splitOrderHint": "此訂單含不支援開票的商品。如需電子發票，請將支援開票的商品單獨下單。",
     "viewPolicyAndCalc": "費用試算與開票規則",
-    "checkoutHint": "選擇「商業用途」可開立企業發票，稅費依所選發票類型計算，電子發票將寄至收票信箱。",
+    "checkoutHint": "開立發票需 1–3 個工作日，如遇國定假日順延。稅費依所選發票類型計算，電子發票將寄至收票信箱。",
     "surchargeLabel": "開票附加費 ({rate}%)",
     "taxRate": "稅率 {rate}%",
     "taxLabel": "開票稅費 ({rate}%)",

@@ -3491,8 +3491,6 @@
     "business": "Business Use",
     "businessSubtotal": "Business Use (excl. tax)",
     "beforeTax": "Excl. tax",
-    "personalHint": "For personal use. No invoice by default.",
-    "personalExtra": "Choose Business Use for company purchases or reimbursement.",
     "minimum": "Invoices require a discounted product subtotal of at least {amount}."
   },
   "invoice": {
@@ -3533,7 +3531,7 @@
     "checkoutToggle": "Request Electronic Invoice",
     "splitOrderHint": "Some items in your order are ineligible for invoicing. To receive an electronic invoice, place a separate order for eligible items.",
     "viewPolicyAndCalc": "Calculator & Policy",
-    "checkoutHint": "Select Business Use to receive a company e-invoice at your billing email. Tax depends on the invoice type.",
+    "checkoutHint": "Invoices take 1–3 business days to issue. Public holidays may delay processing. Tax depends on the invoice type you select. We’ll send the e-invoice to your billing email.",
     "surchargeLabel": "Invoice Surcharge ({rate}%)",
     "taxRate": "Tax rate {rate}%",
     "taxLabel": "Invoice tax ({rate}%)",

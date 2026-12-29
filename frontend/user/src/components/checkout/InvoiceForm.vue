@@ -1,11 +1,8 @@
 <template>
   <section class="space-y-3.5">
     <QuoteModeSwitch v-if="!reissue" v-model="invoiceRequested" />
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <p v-if="!reissue && !invoiceRequested" class="text-xs leading-relaxed text-muted-foreground">
-        {{ t('quote.personalHint') }} {{ t('quote.personalExtra') }}
-      </p>
-      <div v-else class="inline-flex flex-wrap items-center gap-2 text-sm font-semibold text-foreground">
+    <div v-if="reissue || invoiceRequested" class="flex flex-wrap items-center justify-between gap-2">
+      <div class="inline-flex flex-wrap items-center gap-2 text-sm font-semibold text-foreground">
         <label v-if="reissue" class="inline-flex cursor-pointer items-center gap-2">
           <Checkbox :model-value="invoiceRequested" @update:model-value="invoiceRequested = Boolean($event)" />
           <span>{{ t('invoice.reissue.toggle') }}</span>
