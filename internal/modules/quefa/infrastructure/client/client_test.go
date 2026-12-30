@@ -34,6 +34,23 @@ func TestOrderEvidenceFields(t *testing.T) {
 	}
 }
 
+func TestRefundOrderDetailRejectsMalformedOptionalAmounts(t *testing.T) {
+	const base = `{"order_id":"QF1","merchant_order_no":"M1","settlement_currency":"CNY","payment_status":"refunded","sale_amount":"627.00"`
+	snap, err := parseOrderSnapshot([]byte(base + "}"))
+	if err != nil || snap.InvalidRefundEvidence || snap.Currency != "CNY" || snap.PaymentStatus != "refunded" || snap.RefundedAmount != nil {
+		t.Fatalf("explicit full refund without receipt: %+v err=%v", snap, err)
+	}
+	for _, extra := range []string{
+		`"refunded_amount":"invalid"`, `"refunded_amount":"626.999"`, `"price_adjustment_amount":"bad"`,
+		`"paid_amount":"bad"`, `"pay_amount":"bad"`, `"currency":"USD"`, `"payment_scope":null`,
+	} {
+		snap, err = parseOrderSnapshot([]byte(base + "," + extra + "}"))
+		if err != nil || !snap.InvalidRefundEvidence {
+			t.Fatalf("accepted malformed refund evidence %s", extra)
+		}
+	}
+}
+
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func newMockResponse(status int, body string, headers map[string]string) *http.Response {

@@ -202,7 +202,7 @@ func ApplyPlatformRefundPending(orderStore ordercontract.Store, record *quefadom
 	})
 }
 
-// ApplyPlatformCollectRefunded records a verified Quefa platform_collect refund (refund.succeeded),
+// ApplyPlatformCollectRefunded records a confirmed Quefa platform_collect refund,
 // refunds any mixed-payment wallet allocation back to the user's wallet, and marks the order refunded.
 func ApplyPlatformCollectRefunded(orderStore ordercontract.Store, walletSvc *walletapp.Service, record *quefadomain.Order, refundRef string) error {
 	if orderStore == nil || record == nil {
@@ -228,9 +228,14 @@ func ApplyPlatformCollectRefunded(orderStore ordercontract.Store, walletSvc *wal
 		if child.Status == constants.OrderStatusCompleted || child.ParentID == nil || *child.ParentID != parent.ID || !child.RefundedAmount.IsZero() {
 			return orderapp.ErrOrderStatusInvalid
 		}
-		if parent.Status == constants.OrderStatusRefundPending || child.Status == constants.OrderStatusRefundPending {
+		onlineRefund := parent.OnlinePaidAmount.Decimal.Round(2)
+		if onlineRefund.LessThanOrEqual(decimal.Zero) {
+			onlineRefund = parent.TotalAmount.Decimal.Sub(parent.WalletPaidAmount.Decimal).Round(2)
+		}
+		pending := parent.Status == constants.OrderStatusRefundPending || child.Status == constants.OrderStatusRefundPending
+		if pending || quefacontract.VerifiedPlatformRefund(record) {
 			// Pending can also belong to a customer-initiated refund. Only settle
-			// the external hold with a matching, freshly locked full receipt.
+			// the external refund with a matching, freshly locked retail sale.
 			claim, err := orders.SelfRefund(parent.ID, true)
 			if err != nil {
 				return err
@@ -242,19 +247,16 @@ func ApplyPlatformCollectRefunded(orderStore ordercontract.Store, walletSvc *wal
 			if err != nil {
 				return err
 			}
-			if !quefacontract.VerifiedPlatformRefund(current) || current.RefundRef != refundRef ||
+			if !quefacontract.VerifiedPlatformRefund(current) || !current.SaleAmount.Equal(onlineRefund) ||
+				len(parent.Children) != 1 || parent.Children[0].ID != child.ID || child.PaidAt == nil ||
 				current.ParentOrderID != parent.ID || current.MerchantOrderNo != child.OrderNo || current.SettlementCurrency != parent.Currency ||
-				parent.Status != constants.OrderStatusRefundPending || child.Status != constants.OrderStatusRefundPending {
+				(pending && (parent.Status != constants.OrderStatusRefundPending || child.Status != constants.OrderStatusRefundPending)) {
 				return orderapp.ErrOrderStatusInvalid
 			}
 		}
 
 		buyerID := parent.PurchaseUserID()
-		// Refund online portion via manual/external refund record (deduplicated by refundRef).
-		onlineRefund := parent.OnlinePaidAmount.Decimal.Round(2)
-		if onlineRefund.LessThanOrEqual(decimal.Zero) {
-			onlineRefund = parent.TotalAmount.Decimal.Sub(parent.WalletPaidAmount.Decimal).Round(2)
-		}
+		// The locked parent and its refunded amount make this write idempotent.
 		remark := "Quefa refund confirmed"
 		if strings.TrimSpace(refundRef) != "" {
 			remark = fmt.Sprintf("Quefa refund confirmed (%s)", strings.TrimSpace(refundRef))

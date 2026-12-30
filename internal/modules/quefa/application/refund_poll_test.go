@@ -26,7 +26,7 @@ func (g *refundPollGateway) ReadRefund(_ context.Context, id, receipt string) (*
 	return g.proof, nil
 }
 
-func TestStoppedPlatformRefundManualReceiptAndLocalRetry(t *testing.T) {
+func TestStoppedPlatformRefundOrderRefreshAndLocalRetry(t *testing.T) {
 	ctx := t.Context()
 	sale := decimal.NewFromInt(627)
 	gw := &refundPollGateway{stubGateway: &stubGateway{}}
@@ -66,7 +66,7 @@ func TestStoppedPlatformRefundManualReceiptAndLocalRetry(t *testing.T) {
 		},
 		OnPlatformOrderRefunded: func(_ context.Context, r *d.Order, receipt string) error {
 			credits++
-			if !q.VerifiedPlatformRefund(r) || receipt != "rf_full" {
+			if !q.VerifiedPlatformRefund(r) || receipt != "" || r.PaymentEvidenceIssue != "ordinary_refund" {
 				t.Fatal("unverified settlement")
 			}
 			if credits == 1 {
@@ -78,28 +78,106 @@ func TestStoppedPlatformRefundManualReceiptAndLocalRetry(t *testing.T) {
 	if err := svc.SyncOrder(ctx, rec.OrderID); err != nil || holds != 1 || queries != 1 || credits != 0 {
 		t.Fatalf("missing receipt should hold only: %v, holds=%d queries=%d credits=%d", err, holds, queries, credits)
 	}
-	for _, proof := range []*q.RefundEvidence{
-		nil, {Receipt: "rf_full", Kind: "partial", Amount: sale},
-		{Receipt: "rf_full", Kind: "price_adjustment", Amount: sale},
-		{Receipt: "rf_full", Kind: "full", Amount: sale.Sub(decimal.NewFromInt(1))},
-	} {
-		gw.proof = proof
-		if err := svc.RefreshOrderWithRefundReceipt(ctx, rec.OrderID, "rf_full"); err == nil || credits != 0 {
-			t.Fatalf("accepted invalid receipt: %+v", proof)
-		}
-	}
-	gw.proof = &q.RefundEvidence{Receipt: "rf_full", Kind: "full", Amount: sale}
 	snap.MerchantOrderNo = "different_order"
-	if err := svc.RefreshOrderWithRefundReceipt(ctx, rec.OrderID, "rf_full"); err == nil || credits != 0 {
+	if err := svc.RefreshOrder(ctx, rec.OrderID); err == nil || credits != 0 {
 		t.Fatal("mismatched merchant order")
 	}
 	snap.MerchantOrderNo = rec.MerchantOrderNo
-	if err := svc.RefreshOrderWithRefundReceipt(ctx, rec.OrderID, "rf_full"); !errors.Is(err, localErr) || credits != 1 {
+	snap.RefundRef = "rf_not_needed"
+	if err := svc.RefreshOrder(ctx, rec.OrderID); !errors.Is(err, localErr) || credits != 1 || gw.reads != 0 {
 		t.Fatalf("expected failed local commit, got %v credits=%d", err, credits)
 	}
 	before, reads := queries, gw.reads
 	if err := svc.ReconcileLocalRefund(ctx, rec.OrderID); err != nil || queries != before || gw.reads != reads || credits != 2 {
 		t.Fatalf("local repair must not contact Quefa: %v queries=%d reads=%d credits=%d", err, queries, gw.reads, credits)
+	}
+}
+
+func TestOperatorRefundRequiresMatchingRetailOrder(t *testing.T) {
+	sale, partial := decimal.NewFromInt(627), decimal.NewFromInt(91)
+	for _, tc := range []struct {
+		name   string
+		change func(*d.Order, *q.OrderSnapshot)
+		want   bool
+	}{
+		{"refunded without receipt or amount", func(*d.Order, *q.OrderSnapshot) {}, true},
+		{"stored webhook hint is ignored", func(r *d.Order, _ *q.OrderSnapshot) {
+			r.RefundRef, r.PaymentEvidenceIssue = "rf_hint", "refund_verify"
+		}, true},
+		{"recover missing platform ID", func(r *d.Order, _ *q.OrderSnapshot) { r.UpstreamOrderID = nil }, true},
+		{"legacy explicit full total", func(_ *d.Order, s *q.OrderSnapshot) { s.PaymentStatus, s.RefundedAmount = "", &sale }, true},
+		{"partial amount", func(_ *d.Order, s *q.OrderSnapshot) { s.RefundedAmount = &partial }, false},
+		{"sale mismatch", func(_ *d.Order, s *q.OrderSnapshot) { s.SaleAmount = &partial }, false},
+		{"paid mismatch", func(_ *d.Order, s *q.OrderSnapshot) { s.PaidAmount = &partial }, false},
+		{"malformed amount", func(_ *d.Order, s *q.OrderSnapshot) { s.InvalidRefundEvidence = true }, false},
+		{"currency mismatch", func(_ *d.Order, s *q.OrderSnapshot) { s.Currency = "USD" }, false},
+		{"missing merchant", func(_ *d.Order, s *q.OrderSnapshot) { s.MerchantOrderNo = "" }, false},
+		{"different product", func(_ *d.Order, s *q.OrderSnapshot) { s.ProductCode = "other" }, false},
+		{"procurement", func(r *d.Order, s *q.OrderSnapshot) {
+			r.CollectionMode, s.CollectionMode = d.CollectionModeAgentCollect, d.CollectionModeAgentCollect
+		}, false},
+		{"wrong payment scope", func(_ *d.Order, s *q.OrderSnapshot) { s.PaymentScope = "procurement" }, false},
+		{"self refund", func(r *d.Order, _ *q.OrderSnapshot) { r.RefundHold = true }, false},
+		{"completed", func(_ *d.Order, s *q.OrderSnapshot) { s.FulfillmentStatus = "succeeded" }, false},
+		{"upgrade adjustment", func(_ *d.Order, s *q.OrderSnapshot) { s.PriceAdjustmentAmount = &partial }, false},
+		{"stored adjustment", func(r *d.Order, _ *q.OrderSnapshot) {
+			a := money.FromDecimal(partial)
+			r.PriceAdjustmentAmount = &a
+		}, false},
+		{"partial refund", func(_ *d.Order, s *q.OrderSnapshot) {
+			s.Status, s.PaymentStatus = "partially_refunded", "partially_refunded"
+		}, false},
+		{"resolution alone", func(_ *d.Order, s *q.OrderSnapshot) {
+			s.Status, s.PaymentStatus, s.FulfillmentResolution = "paid", "paid", "refunded"
+		}, false},
+		{"text alone", func(_ *d.Order, s *q.OrderSnapshot) {
+			s.Status, s.PaymentStatus, s.ProgressMessage = "queued", "paid", "订单已全额退款"
+		}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			gw := &refundPollGateway{stubGateway: &stubGateway{}}
+			store, cfg, _, svc := setupAppTest(t, gw.stubGateway)
+			config := cfg.Snapshot()
+			config.Gateway = gw
+			cfg.commitSnapshot(config)
+			id := "ord_test"
+			r := &d.Order{
+				OrderID: 11, ParentOrderID: 10, ProductID: 1, SKUID: 1, ProductCode: "pro",
+				MerchantOrderNo: "merchant_test", UpstreamOrderID: &id, CreateDispatched: true,
+				CollectionMode: d.CollectionModePlatformCollect, DeliveryMode: d.DeliveryModeAutoRecharge,
+				SettlementCurrency: "CNY", SaleAmount: money.FromDecimal(sale),
+				CostFloorAmount: money.FromDecimal(decimal.NewFromInt(608)), Stage: d.StageRecharging, CreatedAt: time.Now().UTC(),
+			}
+			snap := q.OrderSnapshot{
+				OrderID: id, MerchantOrderNo: r.MerchantOrderNo, ProductCode: r.ProductCode, Currency: "CNY",
+				CollectionMode: r.CollectionMode, PaymentScope: "retail", SaleAmount: &sale,
+				PaymentStatus: "refunded", Status: "refunded", PollStop: true,
+			}
+			tc.change(r, &snap)
+			if err := store.CreateOrder(r); err != nil {
+				t.Fatal(err)
+			}
+			var details, credits int
+			gw.lookupMerchantFn = func(context.Context, string) (*q.OrderSnapshot, error) {
+				out := snap
+				return &out, nil
+			}
+			gw.getOrderFn = func(context.Context, string) (*q.OrderSnapshot, error) {
+				details++
+				out := snap
+				return &out, nil
+			}
+			svc.SetHooks(LifecycleHooks{OnPlatformOrderRefunded: func(context.Context, *d.Order, string) error { credits++; return nil }})
+			if err := svc.RefreshOrder(ctx, r.OrderID); err != nil {
+				t.Fatal(err)
+			}
+			got, err := store.GetOrderByOrderID(ctx, r.OrderID)
+			if err != nil || got == nil || (got.Stage == d.StageRefunded) != tc.want || (credits == 1) != tc.want ||
+				gw.reads != 0 || tc.want && (details != 1 || !q.VerifiedPlatformRefund(got)) {
+				t.Fatalf("order=%+v err=%v detail=%d credits=%d receipt reads=%d", got, err, details, credits, gw.reads)
+			}
+		})
 	}
 }
 

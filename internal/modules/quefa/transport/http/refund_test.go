@@ -75,7 +75,6 @@ func TestWebhookRefundReceiptAliases(t *testing.T) {
 type refreshProbe struct {
 	AdminOrderPort
 	status  q.AdminOrderStatus
-	receipt string
 	childID uint
 }
 
@@ -88,38 +87,25 @@ func (p *refreshProbe) GetAdminStatusByParentOrder(_ context.Context, id uint) (
 
 func (p *refreshProbe) RefreshOrder(_ context.Context, id uint) error {
 	p.childID = id
-	return nil
-}
-
-func (p *refreshProbe) RefreshOrderWithRefundReceipt(_ context.Context, id uint, receipt string) error {
-	p.childID, p.receipt = id, receipt
 	p.status.Stage = "refunded"
 	return nil
 }
 
-func TestAdminOrderSyncOptionalRefundReceipt(t *testing.T) {
-	const valid = `{"refund_id":"rf_1-A"}`
+func TestAdminOrderSyncUsesOnlyOriginalOrder(t *testing.T) {
 	for _, tc := range []struct {
-		name, body            string
-		mode, stage, upstream string
-		reject                bool
+		name, body string
+		reject     bool
 	}{
-		{"no body", "", "agent_collect", "recharging", "running", false},
-		{"empty object", "{}", "platform_collect", "succeeded", "succeeded", false},
-		{"receipt", valid, "platform_collect", "refunding", "refunded", false},
-		{"procurement", valid, "agent_collect", "refunding", "refunded", true},
-		{"already fulfilled", valid, "platform_collect", "succeeded", "refunded", true},
-		{"partial", valid, "platform_collect", "refunding", "partially_refunded", true},
-		{"invalid prefix", `{"refund_id":"pr_1"}`, "platform_collect", "refunding", "refunded", true},
-		{"path segment", `{"refund_id":"rf_../1"}`, "platform_collect", "refunding", "refunded", true},
-		{"extra whitespace", `{"refund_id":" rf_1 "}`, "platform_collect", "refunding", "refunded", true},
-		{"wrong type", `{"refund_id":123}`, "platform_collect", "refunding", "refunded", true},
-		{"malformed", `{"refund_id":`, "platform_collect", "refunding", "refunded", true},
-		{"multiple objects", valid + "{}", "platform_collect", "refunding", "refunded", true},
+		{"no body", "", false},
+		{"empty object", "{}", false},
+		{"receipt", `{"refund_id":"rf_1-A"}`, true},
+		{"status injection", `{"payment_status":"refunded"}`, true},
+		{"malformed", `{"refund_id":`, true},
+		{"multiple objects", "{}{}", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			probe := &refreshProbe{status: q.AdminOrderStatus{
-				OrderID: 2, ParentOrderID: 1, CollectionMode: tc.mode, Stage: tc.stage, UpstreamStatus: tc.upstream,
+				OrderID: 2, ParentOrderID: 1, CollectionMode: "platform_collect", Stage: "refunding", UpstreamStatus: "refunded",
 			}}
 			router := gin.New()
 			RegisterAdminRoutes(router.Group("/admin"), &AdminHandler{Orders: probe})
@@ -135,15 +121,8 @@ func TestAdminOrderSyncOptionalRefundReceipt(t *testing.T) {
 				}
 				return
 			}
-			if result.StatusCode != 0 || probe.childID != 2 {
+			if result.StatusCode != 0 || probe.childID != 2 || !strings.Contains(rec.Body.String(), `"stage":"refunded"`) {
 				t.Fatalf("sync failed: %+v, %s", probe, rec.Body)
-			}
-			if tc.body == valid {
-				if probe.receipt != "rf_1-A" || !strings.Contains(rec.Body.String(), `"stage":"refunded"`) {
-					t.Fatalf("missing receipt or updated order: %+v, %s", probe, rec.Body)
-				}
-			} else if probe.receipt != "" {
-				t.Fatal("legacy refresh supplied a receipt")
 			}
 		})
 	}

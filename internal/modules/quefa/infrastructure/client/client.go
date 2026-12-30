@@ -743,17 +743,28 @@ func parseOrderSnapshot(raw []byte) (*quefacontract.OrderSnapshot, error) {
 	// Preserve the legacy adapters' aliases but require exact fields and cent precision
 	// before using this response as evidence for a marketing reward.
 	snap.InvalidEvidence = readString(m, "order_id") == "" || readString(m, "currency") != "CNY"
+	// Order-based refund confirmation accepts settlement_currency too, but
+	// must distinguish missing optional amounts from invalid or rounded values.
+	if currency := readString(m, "settlement_currency"); currency != "" && !strings.EqualFold(currency, snap.Currency) {
+		snap.InvalidRefundEvidence = true
+	}
 	if _, present := m["payment_scope"]; present && snap.PaymentScope == "" {
 		snap.InvalidEvidence = true
+		snap.InvalidRefundEvidence = true
 	}
 	if raw, present := m["paid_at"]; present && string(raw) != "null" && snap.PaidAt == nil {
 		snap.InvalidEvidence = true
 	}
-	for _, key := range []string{"sale_amount", "paid_amount", "supply_amount", "merchant_margin", "refunded_amount", "price_adjustment_amount"} {
+	for _, key := range []string{"sale_amount", "paid_amount", "pay_amount", "supply_amount", "merchant_margin", "refunded_amount", "price_adjustment_amount"} {
 		if raw, present := m[key]; present && string(raw) != "null" {
 			exact, err := decimal.NewFromString(readString(m, key))
 			if err != nil || !exact.Equal(exact.Round(2)) {
-				snap.InvalidEvidence = true
+				if key != "pay_amount" {
+					snap.InvalidEvidence = true
+				}
+				if key != "supply_amount" && key != "merchant_margin" {
+					snap.InvalidRefundEvidence = true
+				}
 			}
 		}
 	}

@@ -871,36 +871,26 @@ const quefaOrderFixture = (id: number, status = 'paid'): AdminOrder => {
 
 const reportedRefund = { collection_mode: 'platform_collect', stage: 'refunding', upstream_status: 'refunded', poll_stopped: true }
 const quefaInput = () => host.querySelector<HTMLInputElement>('#quefa-refund-id')
-const enterQuefaReceipt = async (id: string) => {
-  const input = quefaInput()!
-  input.value = id
-  input.dispatchEvent(new Event('input', { bubbles: true }))
-  await nextTick()
-}
 
-it('checks an existing Quefa refund receipt without submitting a new refund, then refreshes the order and list', async () => {
-  const order = quefaOrderFixture(301)
-  const verified = { ...reportedRefund, stage: 'refunded', refund_ref: 'rf_1-Test_A' }
+it.each(['refund_pending', 'paid'])('syncs a full Quefa refund from %s by order ID alone and refreshes the order and list', async status => {
+  const order = quefaOrderFixture(301, status)
+  const synced = { ...reportedRefund, stage: 'refunded' }
   api.getOrder.mockResolvedValueOnce(response(order)).mockResolvedValueOnce(response({ ...order, status: 'refunded', refunded_amount: 660 }))
-  api.getOrderQuefaStatus.mockResolvedValueOnce(response(reportedRefund)).mockResolvedValueOnce(response(verified))
-  api.syncOrderQuefaStatus.mockResolvedValueOnce(response(verified))
+  api.getOrderQuefaStatus.mockResolvedValueOnce(response(reportedRefund)).mockResolvedValueOnce(response(synced))
+  api.syncOrderQuefaStatus.mockResolvedValueOnce(response(synced))
   const { context, onRefresh } = mountDialog()
   context.order = order
   context.open = true
-  await vi.waitFor(() => expect(quefaInput()).not.toBeNull())
-  expect(host.textContent).toContain('quefa.refundAwaitingVerification')
+  await vi.waitFor(() => expect(host.textContent).toContain('quefa.refundAwaitingSync'))
+  expect(host.textContent).toContain(`order.status.${status}`)
+  expect(quefaInput()).toBeNull()
   expect(host.textContent).not.toContain('admin.orders.refundCardTitle')
-  for (const receipt of ['rf_', 'other', 'rf_abc/123', 'rf_' + 'x'.repeat(126)]) {
-    await enterQuefaReceipt(receipt)
-    expect(findButton('quefa.syncOrderAction')?.disabled).toBe(true)
-    expect(host.textContent).toContain('quefa.invalidRefundId')
-    quefaInput()!.form!.dispatchEvent(new Event('submit', { cancelable: true }))
-  }
   expect(api.syncOrderQuefaStatus).not.toHaveBeenCalled()
-  await enterQuefaReceipt('  rf_1-Test_A  ')
   findButton('quefa.syncOrderAction')!.click()
   await vi.waitFor(() => expect(host.textContent).toContain('quefa.orderStages.refunded'))
-  expect(api.syncOrderQuefaStatus.mock.calls).toEqual([[order.id, { refund_id: verified.refund_ref }]])
+  expect(host.textContent).toContain('order.status.refunded')
+  expect(host.textContent).not.toContain('quefa.refundAwaitingSync')
+  expect(api.syncOrderQuefaStatus.mock.calls).toEqual([[order.id]])
   expect(api.getOrder.mock.calls).toEqual([[order.id], [order.id]])
   expect(onRefresh).toHaveBeenCalledOnce()
   expect(quefaInput()).toBeNull()
@@ -908,7 +898,7 @@ it('checks an existing Quefa refund receipt without submitting a new refund, the
   expect(api.manualRefundOrder).not.toHaveBeenCalled()
 })
 
-it('clears receipt input and ignores stale Quefa responses when changing orders', async () => {
+it('blocks duplicate syncs and ignores stale Quefa responses when changing orders', async () => {
   const pending = deferred<ReturnType<typeof response>>()
   api.getOrder.mockImplementation((id: number) => response(quefaOrderFixture(id)))
   api.getOrderQuefaStatus.mockResolvedValue(response(reportedRefund))
@@ -916,30 +906,32 @@ it('clears receipt input and ignores stale Quefa responses when changing orders'
   const { context } = mountDialog()
   context.order = quefaOrderFixture(302)
   context.open = true
-  await vi.waitFor(() => expect(quefaInput()).not.toBeNull())
-  await enterQuefaReceipt('rf_first')
-  findButton('quefa.syncOrderAction')!.click()
+  await vi.waitFor(() => expect(host.textContent).toContain('quefa.refundAwaitingSync'))
+  const syncButton = findButton('quefa.syncOrderAction')!
+  syncButton.click()
+  syncButton.click()
   await nextTick()
-  expect(quefaInput()?.disabled).toBe(true)
+  expect(syncButton.disabled).toBe(true)
+  expect(api.syncOrderQuefaStatus).toHaveBeenCalledOnce()
   context.order = quefaOrderFixture(303)
   await vi.waitFor(() => expect(host.textContent).toContain('QF-303'))
-  expect(quefaInput()?.value).toBe('')
-  expect(quefaInput()?.disabled).toBe(false)
+  expect(findButton('quefa.syncOrderAction')?.disabled).toBe(false)
   pending.resolve(response({ ...reportedRefund, stage: 'refunded' }))
   await settle()
-  expect(host.textContent).toContain('quefa.refundAwaitingVerification')
+  expect(host.textContent).toContain('quefa.refundAwaitingSync')
   expect(api.getOrder.mock.calls).toEqual([[302], [303]])
   findButton('quefa.syncOrderAction')!.click()
   await vi.waitFor(() => expect(host.textContent).toContain('Lookup failed'))
-  expect(api.syncOrderQuefaStatus.mock.calls).toEqual([[302, { refund_id: 'rf_first' }], [303]])
-  expect(quefaInput()?.disabled).toBe(false)
+  expect(api.syncOrderQuefaStatus.mock.calls).toEqual([[302], [303]])
+  expect(findButton('quefa.syncOrderAction')?.disabled).toBe(false)
+  expect(host.textContent).toContain('order.status.paid')
 })
 
 it.each([
   { status: reportedRefund, allowed: false },
   { status: { ...reportedRefund, collection_mode: 'agent_collect' }, allowed: true },
   { status: { ...reportedRefund, upstream_status: 'partially_refunded' }, allowed: true },
-])('only accepts receipt IDs for reported platform refunds with sync permission ($status.collection_mode, $status.upstream_status, $allowed)', async ({ status, allowed }) => {
+])('respects sync permission and limits the refund hint to reported platform refunds ($status.collection_mode, $status.upstream_status, $allowed)', async ({ status, allowed }) => {
   const order = quefaOrderFixture(304)
   hasPermission.mockImplementation((key: string) => allowed || key !== 'POST:/admin/orders/:id/quefa/sync')
   api.getOrder.mockResolvedValue(response(order))
@@ -950,7 +942,7 @@ it.each([
   await vi.waitFor(() => expect(host.textContent).toContain('quefa.orderCardTitle'))
   expect(quefaInput()).toBeNull()
   expect(Boolean(findButton('quefa.syncOrderAction'))).toBe(allowed)
-  expect(host.textContent?.includes('quefa.refundAwaitingVerification')).toBe(status === reportedRefund)
+  expect(host.textContent?.includes('quefa.refundAwaitingSync')).toBe(status === reportedRefund)
 })
 
 it('renders Quefa upgrade price adjustment and upstream charge fields and allows syncing succeeded orders', async () => {

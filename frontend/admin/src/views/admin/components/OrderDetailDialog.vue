@@ -946,11 +946,8 @@ const submitManualConfirm = async () => {
 const quefaStatus = ref<any>(null)
 const quefaSyncing = ref(false)
 const quefaSyncError = ref('')
-const quefaRefundID = ref('')
 const quefaRefundPending = computed(() => quefaStatus.value?.collection_mode === 'platform_collect'
   && quefaStatus.value.stage === 'refunding' && quefaStatus.value.upstream_status === 'refunded')
-const quefaReceipt = computed(() => quefaRefundPending.value ? quefaRefundID.value.trim() : '')
-const invalidQuefaReceipt = computed(() => Boolean(quefaReceipt.value && !/^rf_[A-Za-z0-9_-]{1,125}$/.test(quefaReceipt.value)))
 const canSyncQuefa = computed(() => auth.hasPermission('POST:/admin/orders/:id/quefa/sync'))
 const quefaCopiedField = ref('')
 const QUEFA_ZERO_DECIMAL_CURRENCIES = new Set(['JPY', 'KRW', 'VND', 'CLP'])
@@ -987,15 +984,14 @@ const hasQuefaItems = (order: AdminOrder | null) => {
 }
 const syncQuefaOrder = async () => {
   const order = selectedOrder.value
-  if (!order || !quefaStatus.value || !canSyncQuefa.value || quefaSyncing.value || invalidQuefaReceipt.value) return
+  if (!order || !quefaStatus.value || !canSyncQuefa.value || quefaSyncing.value) return
   const isCurrent = captureOrderContext(order.id)
   if (!isCurrent()) return
   const request = detailRequest
   quefaSyncError.value = ''
   quefaSyncing.value = true
   try {
-    if (quefaReceipt.value) await adminAPI.syncOrderQuefaStatus(order.id, { refund_id: quefaReceipt.value })
-    else await adminAPI.syncOrderQuefaStatus(order.id)
+    await adminAPI.syncOrderQuefaStatus(order.id)
     emit('refresh')
     if (isCurrent() && request === detailRequest) await fetchOrderDetail(order.id)
   } catch (err: any) {
@@ -1170,7 +1166,6 @@ const resetDetail = () => {
   quefaStatus.value = null
   quefaSyncing.value = false
   quefaSyncError.value = ''
-  quefaRefundID.value = ''
   refundSubmitting.value = false
   manualRefundSubmitting.value = false
   manualConfirmSubmitting.value = false
@@ -1376,33 +1371,21 @@ onUnmounted(() => { detailSession++ })
                   {{ t('quefa.orderFields.pausedBadge') }}
                 </Badge>
               </div>
-              <form v-if="canSyncQuefa" class="flex min-w-0 flex-wrap items-center gap-2" @submit.prevent="syncQuefaOrder">
-                <Input
-                  v-if="quefaRefundPending"
-                  v-model="quefaRefundID"
-                  id="quefa-refund-id"
-                  class="h-8 flex-1 basis-56 bg-background text-xs sm:w-64"
-                  autocomplete="off"
-                  :spellcheck="false"
-                  :disabled="quefaSyncing"
-                  :aria-label="t('quefa.refundIdOptional')"
-                  :placeholder="t('quefa.refundIdOptional')"
-                  :aria-invalid="invalidQuefaReceipt"
-                  :aria-describedby="invalidQuefaReceipt ? 'quefa-refund-error' : 'quefa-refund-hint'"
-                  @update:model-value="quefaSyncError = ''"
-                />
-                <Button type="submit" size="sm" variant="outline" :disabled="quefaSyncing || invalidQuefaReceipt">
-                  {{ quefaSyncing ? t('quefa.syncing') : t('quefa.syncOrderAction') }}
-                </Button>
-              </form>
+              <Button
+                v-if="canSyncQuefa" type="button" size="sm" variant="outline" :disabled="quefaSyncing"
+                :aria-describedby="quefaRefundPending ? 'quefa-refund-hint' : undefined"
+                @click="syncQuefaOrder"
+              >
+                {{ quefaSyncing ? t('quefa.syncing') : t('quefa.syncOrderAction') }}
+              </Button>
             </div>
             <div v-if="quefaRefundPending" id="quefa-refund-hint"
               class="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-800 dark:text-amber-300">
-              <p class="font-semibold">{{ t('quefa.refundAwaitingVerification') }}</p>
-              <p>{{ t('quefa.refundVerificationHint') }}</p>
+              <p class="font-semibold">{{ t('quefa.refundAwaitingSync') }}</p>
+              <p>{{ t('quefa.refundSyncHint') }}</p>
             </div>
-            <div v-if="invalidQuefaReceipt || quefaSyncError" id="quefa-refund-error" role="alert" class="text-xs text-destructive">
-              {{ invalidQuefaReceipt ? t('quefa.invalidRefundId') : quefaSyncError }}
+            <div v-if="quefaSyncError" role="alert" class="text-xs text-destructive">
+              {{ quefaSyncError }}
             </div>
             <dl class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 text-xs">
               <div>

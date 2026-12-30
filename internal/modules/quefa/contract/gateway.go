@@ -85,6 +85,7 @@ type OrderSnapshot struct {
 	PriceAdjustmentAmount     *decimal.Decimal `json:"price_adjustment_amount,omitempty"`
 	DetailResponse            bool             `json:"-"`
 	InvalidEvidence           bool             `json:"-"`
+	InvalidRefundEvidence     bool             `json:"-"`
 	Purpose                   string           `json:"purpose"`
 	PaymentScope              string           `json:"payment_scope"`
 	Quantity                  int              `json:"quantity"`

@@ -236,21 +236,38 @@ func TestWebhookHTTPVerificationDedupAndMixedPaymentRefundWorkflow(t *testing.T)
 	}
 }
 
-func TestStoppedPlatformRefundWaitsForReceiptAndSettlesOnce(t *testing.T) {
+type refundedOrderGateway struct {
+	quefacontract.Gateway
+	snapshot         quefacontract.OrderSnapshot
+	orders, receipts int
+}
+
+func (g *refundedOrderGateway) GetOrder(_ context.Context, id string) (*quefacontract.OrderSnapshot, error) {
+	g.orders++
+	if id != g.snapshot.OrderID {
+		return nil, quefadomain.ErrInvalidOrderSnapshot
+	}
+	snapshot := g.snapshot
+	return &snapshot, nil
+}
+
+func (g *refundedOrderGateway) ReadRefund(context.Context, string, string) (*quefacontract.RefundEvidence, error) {
+	g.receipts++
+	return nil, quefadomain.ErrInvalidOrderSnapshot
+}
+
+func TestStoppedPlatformRefundSettlesOnce(t *testing.T) {
+	t.Run("verified receipt", func(t *testing.T) { testStoppedPlatformRefund(t, false, false) })
+	t.Run("admin order lookup without receipt", func(t *testing.T) { testStoppedPlatformRefund(t, true, false) })
+	t.Run("admin lookup followed by local rollback and repair", func(t *testing.T) { testStoppedPlatformRefund(t, true, true) })
+}
+
+func testStoppedPlatformRefund(t *testing.T, operator, failFirst bool) {
 	db := openIntegrationDB(t)
 	orders := ordergormstore.New(db, "guest-test-secret")
 	wallets := walletgormstore.New(db)
 	walletSvc := walletapp.NewService(walletapp.Options{Repository: wallets, Transactions: wallets})
 	qStore := quefagormstore.New(db)
-	svc := quefaapp.NewOrderService(qStore, nil) // Local repair must work without a gateway.
-	svc.SetHooks(quefaapp.LifecycleHooks{
-		OnPlatformRefundPending: func(_ context.Context, row *quefadomain.Order) error {
-			return quefaworkflow.ApplyPlatformRefundPending(orders, row)
-		},
-		OnPlatformOrderRefunded: func(_ context.Context, row *quefadomain.Order, receipt string) error {
-			return quefaworkflow.ApplyPlatformCollectRefunded(orders, walletSvc, row, receipt)
-		},
-	})
 	now := time.Now().UTC()
 	parent, child := seedPaidQuefaOrder(t, db, orders, qStore, now)
 	rec, err := qStore.GetOrderByOrderID(t.Context(), child.ID)
@@ -259,6 +276,35 @@ func TestStoppedPlatformRefundWaitsForReceiptAndSettlesOnce(t *testing.T) {
 	upstreamID := "QF_REFUND_TEST"
 	rec.CreateDispatched, rec.UpstreamOrderID, rec.SaleAmount = true, &upstreamID, parent.OnlinePaidAmount
 	rec.Stage, rec.UpstreamStatus, rec.PollStopped = quefadomain.StageRefunding, "refunded", true
+
+	var config *quefaapp.ConfigService
+	gateway := &refundedOrderGateway{snapshot: quefacontract.OrderSnapshot{
+		OrderID: upstreamID, MerchantOrderNo: child.OrderNo, ProductCode: rec.ProductCode,
+		Purpose: "subscription", Quantity: 1, CollectionMode: rec.CollectionMode, PaymentScope: "retail",
+		Currency: "CNY", SaleAmount: &parent.OnlinePaidAmount.Decimal,
+		PaymentStatus: "refunded", Status: "refunded", PollStop: true,
+	}}
+	if operator {
+		config = quefaapp.NewConfigService(t.Context(), quefaapp.ConfigServiceOptions{
+			Fallback:       quefaapp.RuntimeConfig{PartnerID: "test", KeyID: "test", ClientSecret: "test"},
+			GatewayFactory: func(string, string, string, string) (quefacontract.Gateway, error) { return gateway, nil },
+		})
+	}
+	svc := quefaapp.NewOrderService(qStore, config)
+	rollback := failFirst
+	svc.SetHooks(quefaapp.LifecycleHooks{
+		OnPlatformRefundPending: func(_ context.Context, row *quefadomain.Order) error {
+			return quefaworkflow.ApplyPlatformRefundPending(orders, row)
+		},
+		OnPlatformOrderRefunded: func(_ context.Context, row *quefadomain.Order, receipt string) error {
+			if rollback {
+				// Fail after the online refund row is inserted, before the wallet credit.
+				rollback = false
+				return quefaworkflow.ApplyPlatformCollectRefunded(orders, nil, row, receipt)
+			}
+			return quefaworkflow.ApplyPlatformCollectRefunded(orders, walletSvc, row, receipt)
+		},
+	})
 
 	checkBacklog := func(want ...uint) {
 		t.Helper()
@@ -311,11 +357,48 @@ func TestStoppedPlatformRefundWaitsForReceiptAndSettlesOnce(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, records)
 
-	// Simulate a verified receipt committed before the local refund hook ran.
-	rec.Stage, rec.RefundRef = quefadomain.StageRefunded, "rf_full"
-	rec.UpstreamRefundType, rec.UpstreamRefundAmount = "full", &rec.SaleAmount
-	require.NoError(t, qStore.SaveOrder(rec))
-	checkBacklog(child.ID)
+	if operator {
+		router := gin.New()
+		quefahttp.RegisterAdminRoutes(router.Group("/admin"), &quefahttp.AdminHandler{Orders: svc})
+		refresh := func(wantFailure bool) {
+			t.Helper()
+			result := httptest.NewRecorder()
+			path := "/admin/orders/" + strconv.FormatUint(uint64(parent.ID), 10) + "/quefa/sync"
+			router.ServeHTTP(result, httptest.NewRequest(http.MethodPost, path, nil))
+			var response struct {
+				Code int                            `json:"status_code"`
+				Data quefacontract.AdminOrderStatus `json:"data"`
+			}
+			require.NoError(t, json.Unmarshal(result.Body.Bytes(), &response))
+			require.Equal(t, 1, gateway.orders)
+			require.Zero(t, gateway.receipts)
+			if wantFailure {
+				require.NotZero(t, response.Code)
+				return
+			}
+			require.Zero(t, response.Code, result.Body.String())
+			require.Equal(t, "refunded", response.Data.Stage)
+			require.Empty(t, response.Data.RefundRef)
+			require.Equal(t, "full", response.Data.UpstreamRefundType)
+			require.Equal(t, "110.00", response.Data.UpstreamRefundAmount)
+			checkState(constants.OrderStatusRefunded, "140.00", "60.00", 1)
+			checkBacklog()
+		}
+		refresh(failFirst)
+		if failFirst {
+			checkState(constants.OrderStatusRefundPending, "0.00", "200.00", 0)
+			checkBacklog(child.ID)
+			require.NoError(t, svc.ReconcileLocalRefund(t.Context(), child.ID))
+			checkState(constants.OrderStatusRefunded, "140.00", "60.00", 1)
+		}
+		refresh(false)
+	} else {
+		// Simulate a verified receipt committed before the local refund hook ran.
+		rec.Stage, rec.RefundRef = quefadomain.StageRefunded, "rf_full"
+		rec.UpstreamRefundType, rec.UpstreamRefundAmount = "full", &rec.SaleAmount
+		require.NoError(t, qStore.SaveOrder(rec))
+		checkBacklog(child.ID)
+	}
 	for range 2 {
 		require.NoError(t, svc.ReconcileLocalRefund(t.Context(), child.ID))
 		checkState(constants.OrderStatusRefunded, "140.00", "60.00", 1)

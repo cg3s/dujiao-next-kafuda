@@ -33,7 +33,7 @@ type AdminCatalogPort interface {
 
 type AdminOrderPort interface {
 	GetAdminStatusByParentOrder(ctx context.Context, parentOrderID uint) (*quefacontract.AdminOrderStatus, error)
-	SyncOrder(ctx context.Context, childOrderID uint) error
+	RefreshOrder(ctx context.Context, childOrderID uint) error
 	MarkManualReview(ctx context.Context, parentOrderID uint, remark string) (*quefacontract.AdminOrderStatus, error)
 }
 
@@ -161,16 +161,12 @@ func (h *AdminHandler) SyncOrder(c *gin.Context) {
 		ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", nil)
 		return
 	}
-	var req struct {
-		RefundID string `json:"refund_id"`
-	}
+	// The order in the route is the only input. Never take refund evidence
+	// or an upstream lookup identifier from the browser.
+	var req struct{}
 	dec := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, 1024))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&req); err != io.EOF && (err != nil || dec.Decode(new(any)) != io.EOF) {
-		ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", nil)
-		return
-	}
-	if req.RefundID != "" && !quefacontract.ValidRefundReceipt(req.RefundID) {
 		ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", nil)
 		return
 	}
@@ -183,31 +179,7 @@ func (h *AdminHandler) SyncOrder(c *gin.Context) {
 		ginutil.RespondError(c, response.CodeNotFound, "error.order_not_found", nil)
 		return
 	}
-	type orderRefresher interface {
-		RefreshOrder(ctx context.Context, childOrderID uint) error
-	}
-	type refundRefresher interface {
-		RefreshOrderWithRefundReceipt(ctx context.Context, childOrderID uint, receipt string) error
-	}
-	var syncErr error
-	if req.RefundID != "" {
-		if status.CollectionMode != quefadomain.CollectionModePlatformCollect ||
-			status.Stage != string(quefadomain.StageRefunding) || status.UpstreamStatus != "refunded" {
-			ginutil.RespondError(c, response.CodeBadRequest, "error.order_status_invalid", nil)
-			return
-		}
-		refresher, ok := h.Orders.(refundRefresher)
-		if !ok {
-			ginutil.RespondError(c, response.CodeInternal, "error.quefa_not_configured", nil)
-			return
-		}
-		syncErr = refresher.RefreshOrderWithRefundReceipt(c.Request.Context(), status.OrderID, req.RefundID)
-	} else if refresher, ok := h.Orders.(orderRefresher); ok {
-		syncErr = refresher.RefreshOrder(c.Request.Context(), status.OrderID)
-	} else {
-		syncErr = h.Orders.SyncOrder(c.Request.Context(), status.OrderID)
-	}
-	if syncErr != nil {
+	if syncErr := h.Orders.RefreshOrder(c.Request.Context(), status.OrderID); syncErr != nil {
 		respondQuefaUpstreamError(c, syncErr)
 		return
 	}
