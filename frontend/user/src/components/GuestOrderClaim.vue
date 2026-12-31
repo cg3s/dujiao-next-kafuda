@@ -26,7 +26,7 @@ const {
       <div>
         <p class="text-sm font-bold">{{ t('guestClaim.title') }}</p>
         <p class="mt-1 text-xs leading-relaxed text-muted-foreground">
-          {{ t(auth.isAuthenticated ? 'guestClaim.signedInHint' : app.config?.registration_enabled !== false
+          {{ t(auth.isAuthenticated ? 'guestClaim.signedInHint' : app.autoClaimGuestOrdersEnabled && app.config?.registration_enabled !== false
             && app.config?.email_verification_enabled !== false ? 'guestClaim.registerHint' : 'guestClaim.signInHint') }}
         </p>
       </div>

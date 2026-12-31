@@ -6,6 +6,7 @@
       <p v-if="!requiresOldEmailCode" class="mt-2 text-xs text-muted-foreground">
         {{ t('personalCenter.security.bindOnlyTip') }}
       </p>
+      <GuestOrderAutoClaimNotice v-if="!requiresOldEmailCode" />
     </div>
 
     <div>
@@ -79,6 +80,7 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
+import GuestOrderAutoClaimNotice from '@/components/GuestOrderAutoClaimNotice.vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'

@@ -3298,7 +3298,7 @@
     "codeHint": "Your account uses a different email. Verify the original checkout email {email}.",
     "codeSent": "A code was sent to the original checkout email {email}.",
     "sending": "Sending…",
-    "autoLinkNotice": "When you register and verify your email, eligible paid guest orders for that address on this site will move to My orders. Guest lookup will no longer work for those orders."
+    "autoLinkNotice": "Once you verify your email, eligible paid guest orders for that address will automatically move to My orders. Their guest lookup passwords will no longer work."
   },
   "guestOrderDetail": {
     "title": "Guest Order Detail",

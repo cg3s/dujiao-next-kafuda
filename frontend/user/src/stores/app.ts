@@ -17,6 +17,7 @@ export const useAppStore = defineStore('app', () => {
     // UI 语言（vue-i18n）与商品多语言取值（appStore.locale）不一致
     const locale = ref(detectLocale())
     const config = ref<any>(null)
+    const autoClaimGuestOrdersEnabled = computed(() => config.value?.auto_claim_guest_orders_enabled === true)
     const smsVerifyPath = computed(() => normalizeSmsPath(config.value?.sms_verify_path) ?? DEFAULT_SMS_PATH)
     const loading = ref(false)
     // 服务器与客户端的时间偏移量（毫秒），serverTime = clientTime + offset
@@ -149,6 +150,7 @@ export const useAppStore = defineStore('app', () => {
     return {
         locale,
         config,
+        autoClaimGuestOrdersEnabled,
         smsVerifyPath,
         refreshSmsEntry,
         loading,

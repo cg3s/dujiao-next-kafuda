@@ -1108,6 +1108,60 @@ test('storefront purchase flows use the correct product selection and browser se
       expires_at: new Date(Date.now() + 120000).toISOString(),
     },
   })
+  await t.test('guest order auto-link notices follow the server flag without disabling manual claims', async scenario => {
+    const { templateView } = await vite.ssrLoadModule('/src/templates/registry.ts')
+    const { default: GuestOrderClaim } = await vite.ssrLoadModule('/src/components/GuestOrderClaim.vue')
+    const { default: EmailChangeForm } = await vite.ssrLoadModule('/src/components/security/EmailChangeForm.vue')
+    const router = createRouter({ history: createMemoryHistory(), routes: [
+      '/', '/privacy', '/terms', '/auth/register', '/auth/login', '/guest/orders',
+    ].map(path => ({ path, component: {} })) })
+    await router.push('/auth/register')
+    const storage = localStorage
+    Object.assign(globalThis, { localStorage: memoryStorage() })
+    scenario.after(() => { Object.assign(globalThis, { localStorage: storage }) })
+    const render = async (page: Component, config: object, props = {}) => renderToString(createSSRApp({
+      setup() {
+        useAppStore().config = config
+        return () => h(page, props)
+      },
+    }).use(createPinia()).use(router).use(i18n).use(createHead()))
+    const notice = i18n.global.t('guestClaim.autoLinkNotice')
+    const registration = templateView('auth/Register', () => vite.ssrLoadModule('/src/views/auth/Register.vue'))
+    for (const template of ['aurora', 'spotlight', 'atelier', 'vault']) {
+      localStorage.setItem('dj-storefront-template', template)
+      const { default: Register } = await registration()
+      for (const enabled of [undefined, false, true]) {
+        const config = { auto_claim_guest_orders_enabled: enabled, email_verification_enabled: true }
+        const html = await render(Register, config)
+        assert.equal(html.includes(notice), enabled === true, template)
+        assert.ok(html.includes(i18n.global.t('auth.register.codeLabel')), template)
+      }
+      assert.ok(!(await render(Register, { auto_claim_guest_orders_enabled: true, email_verification_enabled: false })).includes(notice))
+    }
+
+    const detail = {
+      order: { order_no: 'DJ123', status: 'paid', paid_at: '2026-01-01' },
+      guestAuth: { email: 'member@example.test', order_password: 'example-password' },
+    }
+    const binding = {
+      requiresOldEmailCode: false, currentEmailDisplay: '', newEmail: '', oldCode: '', newCode: '',
+      sendingCode: false, oldCodeCooldown: 0, newCodeCooldown: 0, changingEmail: false,
+    }
+    for (const enabled of [undefined, false, true]) {
+      const config = { auto_claim_guest_orders_enabled: enabled }
+      const guest = await render(GuestOrderClaim, config, detail)
+      assert.ok(guest.includes(i18n.global.t(enabled ? 'guestClaim.registerHint' : 'guestClaim.signInHint')))
+      assert.ok(guest.includes('/auth/register?redirect='))
+      const noSignup = { ...config, registration_enabled: false, email_verification_enabled: false }
+      assert.ok((await render(GuestOrderClaim, noSignup, detail)).includes(i18n.global.t('guestClaim.signInHint')))
+      assert.equal((await render(EmailChangeForm, noSignup, binding)).includes(notice), enabled === true)
+      assert.ok(!(await render(EmailChangeForm, config, { ...binding, requiresOldEmailCode: true })).includes(notice))
+      localStorage.setItem('user_token', 'claim-member')
+      assert.ok((await render(GuestOrderClaim, config, detail)).includes(i18n.global.t('guestClaim.link')))
+      localStorage.removeItem('user_token')
+    }
+  })
+
   await t.test('only member product orders show the guest order guide as one dialog trigger', async scenario => {
     const { default: OrdersPanel } = await vite.ssrLoadModule('/src/views/personal/OrdersPanel.vue')
     const { default: GuestOrderClaim } = await vite.ssrLoadModule('/src/components/GuestOrderClaim.vue')

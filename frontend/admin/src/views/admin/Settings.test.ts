@@ -42,10 +42,14 @@ vi.mock('@/components/ui/tabs', async (original) => {
 let app: App
 const host = document.createElement('div')
 const flush = () => new Promise<void>(resolve => setTimeout(resolve, 0))
-const mountSettings = async (contact: Record<string, string>, logoSettings = {}, invoiceConfig?: Record<string, unknown>, template?: Record<string, unknown>) => {
+const mountSettings = async (contact: Record<string, string>, logoSettings = {}, invoiceConfig?: Record<string, unknown>, template?: Record<string, unknown>, registration: Record<string, unknown> | null = null) => {
   mountedTab = template ? 'template' : 'basic'
   const brand = { site_logo: '/uploads/logo.png', site_icon: '/uploads/favicon.png', ...logoSettings }
-  api.getSettings.mockImplementation(({ key }) => ({ data: { data: key === 'site_config' ? { brand, contact, invoice_config: invoiceConfig, ...template } : null } }))
+  api.getSettings.mockImplementation(({ key }) => {
+    const data = key === 'site_config' ? { brand, contact, invoice_config: invoiceConfig, ...template }
+      : key === 'registration_config' ? registration : null
+    return { data: { data } }
+  })
   api.getMedia.mockResolvedValue({ data: { data: { items: [{ id: 1, name: 'group.png', path: '/uploads/group.png' }] } } })
   document.body.append(host)
   app = createApp(Settings).use(createPinia())
@@ -72,6 +76,25 @@ const fillWechat = async (value: string) => {
   await nextTick()
 }
 const sitePayload = () => api.updateSettings.mock.calls.find(([payload]) => payload.key === 'site_config')?.[0].value
+
+it.each([
+  { registration: null, enabled: false },
+  { registration: { registration_enabled: false, email_verification_enabled: false }, enabled: false },
+  { registration: { registration_enabled: false, auto_claim_guest_orders_enabled: true }, enabled: true },
+])('loads and toggles guest order claims independently of signup settings ($registration)', async ({ registration, enabled }) => {
+  await mountSettings({}, {}, undefined, undefined, registration)
+  const toggle = host.querySelector<HTMLButtonElement>('#auto-claim-guest-orders-enabled')!
+  expect(toggle.getAttribute('aria-checked')).toBe(String(enabled))
+  toggle.click()
+  await nextTick()
+  expect(toggle.getAttribute('aria-checked')).toBe(String(!enabled))
+  await click('admin.settings.actions.save')
+  expect(api.updateSettings).toHaveBeenCalledWith({
+    key: 'registration_config',
+    value: expect.objectContaining({ ...registration, auto_claim_guest_orders_enabled: !enabled }),
+  })
+  expect(sitePayload()).not.toHaveProperty('auto_claim_guest_orders_enabled')
+})
 
 it('saves Aurora product and activity settings separately from Spotlight and retains both tutorial formats', async () => {
   const trust = [{ icon: 'shield', label: { 'zh-CN': '服务保障' } }]

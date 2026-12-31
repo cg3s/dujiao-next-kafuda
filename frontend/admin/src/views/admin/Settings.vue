@@ -61,6 +61,7 @@ const registrationForm = reactive({
   registration_enabled: true,
   invite_only_enabled: false,
   email_verification_enabled: true,
+  auto_claim_guest_orders_enabled: false,
   email_domain_allowlist_enabled: false,
   allowed_email_domains_text: '',
 })
@@ -671,8 +672,9 @@ const fetchSettings = async () => {
       dashboardForm.ranking.top_channels_limit = clampNumber(dashRanking?.top_channels_limit, 1, 20, 5)
     }
 
-    if (registrationRes.data && registrationRes.data.data) {
-      const regData = registrationRes.data.data as Record<string, unknown>
+    const regData = registrationRes.data?.data as Record<string, unknown> | null
+    registrationForm.auto_claim_guest_orders_enabled = regData?.auto_claim_guest_orders_enabled === true
+    if (regData) {
       registrationForm.registration_enabled = regData.registration_enabled !== false
       registrationForm.invite_only_enabled = regData.invite_only_enabled === true
       registrationForm.email_verification_enabled = regData.email_verification_enabled !== false
@@ -719,6 +721,7 @@ const saveRegistrationSettings = async () => {
       registration_enabled: registrationForm.registration_enabled,
       invite_only_enabled: registrationForm.invite_only_enabled,
       email_verification_enabled: registrationForm.email_verification_enabled,
+      auto_claim_guest_orders_enabled: registrationForm.auto_claim_guest_orders_enabled,
       email_domain_allowlist_enabled: registrationForm.email_domain_allowlist_enabled,
       allowed_email_domains: splitAllowedEmailDomains(registrationForm.allowed_email_domains_text),
     },
@@ -1098,6 +1101,13 @@ onMounted(() => {
             <div>
               <Label for="email-verification-enabled" class="text-sm font-medium">{{ t('admin.settings.registration.emailVerificationEnabled') }}</Label>
               <p class="text-xs text-muted-foreground">{{ t('admin.settings.registration.emailVerificationEnabledDesc') }}</p>
+            </div>
+          </div>
+          <div class="flex flex-col gap-3 rounded-lg border border-border bg-muted/20 px-4 py-3 sm:flex-row sm:items-center">
+            <Switch id="auto-claim-guest-orders-enabled" v-model="registrationForm.auto_claim_guest_orders_enabled" aria-describedby="auto-claim-guest-orders-hint" />
+            <div class="min-w-0">
+              <Label for="auto-claim-guest-orders-enabled" class="text-sm font-medium">{{ t('admin.settings.registration.autoClaimGuestOrders') }}</Label>
+              <p id="auto-claim-guest-orders-hint" class="text-xs leading-relaxed text-muted-foreground">{{ t('admin.settings.registration.autoClaimGuestOrdersDesc') }}</p>
             </div>
           </div>
           <div class="flex flex-col gap-3 rounded-lg border border-border bg-muted/20 px-4 py-3 sm:flex-row sm:items-center">

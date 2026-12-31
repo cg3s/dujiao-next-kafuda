@@ -287,6 +287,20 @@ func (s *Service) GetEmailVerificationEnabled(defaultValue bool) (bool, error) {
 	return settingsvalue.ParseBool(raw), nil
 }
 
+// 自动认领会变更历史订单归属，只有明确保存的布尔值 true 才能开启。
+func autoClaimGuestOrdersEnabled(value jsonmap.JSON) bool {
+	enabled, _ := value[constants.SettingFieldAutoClaimGuestOrdersEnabled].(bool)
+	return enabled
+}
+
+func (s *Service) GetAutoClaimGuestOrdersEnabled() (bool, error) {
+	value, err := s.GetByKey(constants.SettingKeyRegistrationConfig)
+	if err != nil {
+		return false, err
+	}
+	return autoClaimGuestOrdersEnabled(value), nil
+}
+
 // GetRegistrationEmailDomainPolicy 获取注册邮箱域名白名单策略。
 func (s *Service) GetRegistrationEmailDomainPolicy() (RegistrationEmailDomainPolicy, error) {
 	policy := RegistrationEmailDomainPolicy{Enabled: false, AllowedDomains: []string{}}

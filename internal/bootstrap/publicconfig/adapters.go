@@ -91,6 +91,10 @@ func (a publicConfigSettingsAdapter) GetRegistrationInviteOnly() (bool, error) {
 	return a.settings.GetRegistrationInviteOnly()
 }
 
+func (a publicConfigSettingsAdapter) GetAutoClaimGuestOrdersEnabled() (bool, error) {
+	return a.settings.GetAutoClaimGuestOrdersEnabled()
+}
+
 func (a publicConfigSettingsAdapter) GetRegistrationEmailDomainPolicy() (bool, []string, error) {
 	policy, err := a.settings.GetRegistrationEmailDomainPolicy()
 	if err != nil {

@@ -106,6 +106,7 @@ func (stubSettings) GetSMTPEnabled() bool                             { return f
 func (stubSettings) GetRegistrationEnabled(def bool) (bool, error)    { return def, nil }
 func (stubSettings) GetEmailVerificationEnabled(d bool) (bool, error) { return d, nil }
 func (stubSettings) GetRegistrationInviteOnly() (bool, error)         { return false, nil }
+func (stubSettings) GetAutoClaimGuestOrdersEnabled() (bool, error)    { return false, nil }
 func (stubSettings) GetRegistrationEmailDomainPolicy() (bool, []string, error) {
 	return false, nil, nil
 }
@@ -116,6 +117,37 @@ type stubPayments struct{}
 
 func (stubPayments) GetOrderPaymentChannels() ([]map[string]interface{}, error) {
 	return []map[string]interface{}{}, nil
+}
+
+type autoClaimSettings struct {
+	stubSettings
+	enabled bool
+	err     error
+}
+
+func (s autoClaimSettings) GetAutoClaimGuestOrdersEnabled() (bool, error) {
+	return s.enabled, s.err
+}
+
+func TestGetConfigReportsGuestOrderAutoClaim(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	for _, tc := range []autoClaimSettings{{}, {enabled: true}, {enabled: true, err: context.Canceled}} {
+		cache := newMemoryConfigCache()
+		h := NewHandler(cache, tc, stubPayments{}, nil, nil, TelegramAuthFallback{}, nil, GoogleAuthFallback{}, nil)
+		r := gin.New()
+		RegisterPublicRoutes(r.Group("/api/v1/public"), h)
+		// Exercise both a fresh response and a cache hit.
+		for range 2 {
+			rec := httptest.NewRecorder()
+			r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/public/config", nil))
+			var resp struct {
+				Data map[string]any `json:"data"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil || resp.Data["auto_claim_guest_orders_enabled"] != (tc.err == nil && tc.enabled) {
+				t.Fatalf("unexpected public auto-claim flag: %s", rec.Body.String())
+			}
+		}
+	}
 }
 
 func TestGetConfigRefreshesSmsVerifyStorefrontOnCacheHit(t *testing.T) {

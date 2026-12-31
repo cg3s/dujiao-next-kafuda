@@ -92,8 +92,14 @@ func (s *Service) afterFirstVerifiedEmail(ctx context.Context, user *userdomain.
 		return
 	}
 	if s.guestOrderClaimer != nil {
-		if _, err := s.guestOrderClaimer.ClaimVerifiedGuestOrders(tenant, user.ID, user.Email); err != nil {
-			logger.Warnw("verified_guest_order_claim_failed", "user_id", user.ID)
+		// 注册或首次绑定已提交。读取失败时跳过自动认领，不影响注册奖励和手动认领。
+		enabled, err := s.settingService.GetAutoClaimGuestOrdersEnabled()
+		if err != nil {
+			logger.Warnw("guest_order_claim_setting_read_failed", "user_id", user.ID)
+		} else if enabled {
+			if _, err := s.guestOrderClaimer.ClaimVerifiedGuestOrders(tenant, user.ID, user.Email); err != nil {
+				logger.Warnw("verified_guest_order_claim_failed", "user_id", user.ID)
+			}
 		}
 	}
 	s.rewardVerifiedRegistration(ctx, user.ID)

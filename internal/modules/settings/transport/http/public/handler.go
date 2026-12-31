@@ -36,6 +36,7 @@ type Settings interface {
 	GetRegistrationEnabled(defaultValue bool) (bool, error)
 	GetEmailVerificationEnabled(defaultValue bool) (bool, error)
 	GetRegistrationInviteOnly() (bool, error)
+	GetAutoClaimGuestOrdersEnabled() (bool, error)
 	GetRegistrationEmailDomainPolicy() (enabled bool, allowedDomains []string, err error)
 	GetByKey(key string) (interface{}, error)
 	GetActiveHomeAnnouncement() (jsonmap.JSON, bool)
@@ -252,6 +253,8 @@ func (h *Handler) GetConfig(c *gin.Context) {
 	emailVerificationEnabled, _ := h.settings.GetEmailVerificationEnabled(true)
 	data["registration_enabled"] = registrationEnabled
 	data["email_verification_enabled"] = emailVerificationEnabled
+	autoClaim, err := h.settings.GetAutoClaimGuestOrdersEnabled()
+	data[constants.SettingFieldAutoClaimGuestOrdersEnabled] = err == nil && autoClaim
 	inviteOnly, _ := h.settings.GetRegistrationInviteOnly()
 	data["invite_only_enabled"] = registrationEnabled && inviteOnly
 	enabled, allowedDomains, policyErr := h.settings.GetRegistrationEmailDomainPolicy()

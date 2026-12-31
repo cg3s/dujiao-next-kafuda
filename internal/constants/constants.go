@@ -567,6 +567,7 @@ const (
 	SettingKeyRegistrationConfig            = "registration_config"
 	SettingFieldRegistrationEnabled         = "registration_enabled"
 	SettingFieldEmailVerificationEnabled    = "email_verification_enabled"
+	SettingFieldAutoClaimGuestOrdersEnabled = "auto_claim_guest_orders_enabled"
 	SettingFieldEmailDomainAllowlistEnabled = "email_domain_allowlist_enabled"
 	SettingFieldAllowedEmailDomains         = "allowed_email_domains"
 	SettingFieldRegistrationInviteOnly      = "invite_only_enabled"

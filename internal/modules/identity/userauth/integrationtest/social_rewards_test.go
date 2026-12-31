@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/dujiao-next/internal/config"
+	"github.com/dujiao-next/internal/constants"
 	telegramauthapp "github.com/dujiao-next/internal/modules/identity/telegramauth/application"
 	userdomain "github.com/dujiao-next/internal/modules/identity/user/domain"
 	userauthapp "github.com/dujiao-next/internal/modules/identity/userauth/application"
@@ -88,7 +89,11 @@ func (stub *signupGoogleRedirect) TakeHandoff(context.Context, string) (*useraut
 }
 
 func TestSocialSignupRewardsGoogleRedirect(t *testing.T) {
-	svc, _, db := setupTelegramOAuthTestService(t)
+	svc, settings, db := setupTelegramOAuthTestService(t)
+	_, err := settings.Update(constants.SettingKeyRegistrationConfig, map[string]interface{}{
+		constants.SettingFieldAutoClaimGuestOrdersEnabled: true,
+	})
+	require.NoError(t, err)
 	hooks := watchSignupHooks(t, svc, db)
 	ctx := resellercontract.WithTenantContext(t.Context(), resellercontract.MainTenantContext("main.test"))
 	tenant := userauthapp.GoogleRedirectTenant{Host: "main.test", IsMain: true}
@@ -114,7 +119,7 @@ func TestSocialSignupRewardsGoogleRedirect(t *testing.T) {
 	challenge := login(existing.Email, "google-2")
 	require.True(t, challenge.RequiresTOTP)
 	require.Empty(t, challenge.Token)
-	_, err := svc.LoginVerifiedGoogle(verifiedGoogleIdentity("nocontext@gmail.com", "google-3", true))
+	_, err = svc.LoginVerifiedGoogle(verifiedGoogleIdentity("nocontext@gmail.com", "google-3", true))
 	require.NoError(t, err)
 	require.Equal(t, []uint{first.User.ID}, hooks.grants)
 }
@@ -123,7 +128,11 @@ func TestSocialSignupRewardsTelegram(t *testing.T) {
 	const bot = "test-bot-token"
 	verifier := telegramauthapp.NewService(config.TelegramAuthConfig{Enabled: true, BotToken: bot},
 		telegramauthapp.WithReplaySetNX(func(context.Context, string, interface{}, time.Duration) (bool, error) { return true, nil }))
-	svc, _, db := setupTelegramOAuthTestService(t, verifier)
+	svc, settings, db := setupTelegramOAuthTestService(t, verifier)
+	_, err := settings.Update(constants.SettingKeyRegistrationConfig, map[string]interface{}{
+		constants.SettingFieldAutoClaimGuestOrdersEnabled: true,
+	})
+	require.NoError(t, err)
 	hooks := watchSignupHooks(t, svc, db)
 	main := resellercontract.WithTenantContext(t.Context(), resellercontract.MainTenantContext("main.test"))
 	other := resellercontract.WithTenantContext(t.Context(), resellercontract.ResellerTenantContext("other.test", 1, 2, "other.test"))
@@ -142,7 +151,7 @@ func TestSocialSignupRewardsTelegram(t *testing.T) {
 	login(other, 71002)
 	login(main, 71002)
 	login(nil, 71003)
-	_, err := svc.LoginVerifiedTelegram(tgIdentity("71004"))
+	_, err = svc.LoginVerifiedTelegram(tgIdentity("71004"))
 	require.NoError(t, err)
 	_, _, _, err = svc.ProvisionTelegramChannelIdentity(userauthapp.TelegramChannelIdentityInput{ChannelUserID: "71005"})
 	require.NoError(t, err)

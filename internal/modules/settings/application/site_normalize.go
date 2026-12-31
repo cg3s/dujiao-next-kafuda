@@ -565,7 +565,7 @@ func isValidRegistrationEmailDomain(domain string) bool {
 
 // normalizeRegistrationSetting 归一化注册配置。
 func normalizeRegistrationSetting(value map[string]interface{}) jsonmap.JSON {
-	normalized := make(jsonmap.JSON, 5)
+	normalized := make(jsonmap.JSON, 6)
 	registrationEnabled := true
 	if raw, ok := value[constants.SettingFieldRegistrationEnabled]; ok {
 		registrationEnabled = settingsvalue.ParseBool(raw)
@@ -577,6 +577,7 @@ func normalizeRegistrationSetting(value map[string]interface{}) jsonmap.JSON {
 		emailVerificationEnabled = settingsvalue.ParseBool(raw)
 	}
 	normalized[constants.SettingFieldEmailVerificationEnabled] = emailVerificationEnabled
+	normalized[constants.SettingFieldAutoClaimGuestOrdersEnabled] = autoClaimGuestOrdersEnabled(value)
 
 	emailDomainAllowlistEnabled := false
 	if raw, ok := value[constants.SettingFieldEmailDomainAllowlistEnabled]; ok {

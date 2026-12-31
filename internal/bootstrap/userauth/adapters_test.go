@@ -9,6 +9,7 @@ import (
 
 	"github.com/dujiao-next/internal/config"
 	"github.com/dujiao-next/internal/constants"
+	fulfillmentdomain "github.com/dujiao-next/internal/modules/fulfillment/domain"
 	emailverificationdomain "github.com/dujiao-next/internal/modules/identity/emailverification/domain"
 	emailverificationstore "github.com/dujiao-next/internal/modules/identity/emailverification/infrastructure/gormstore"
 	externalidentitydomain "github.com/dujiao-next/internal/modules/identity/externalidentity/domain"
@@ -95,8 +96,80 @@ func (r *guestClaimRecorder) ClaimVerifiedGuestOrders(tenant resellercontract.Te
 	return 0, fmt.Errorf("claim unavailable")
 }
 
+func setGuestAutoClaim(t *testing.T, login userLoginTransportAdapter, enabled bool) {
+	t.Helper()
+	_, err := login.settings.Update(constants.SettingKeyRegistrationConfig, map[string]interface{}{
+		constants.SettingFieldAutoClaimGuestOrdersEnabled: enabled,
+	})
+	require.NoError(t, err)
+}
+
+func TestGuestAutoClaimDefaultsOffAndManualClaimStillWorks(t *testing.T) {
+	login, db := newLoginAdapter(t)
+	require.NoError(t, db.AutoMigrate(&orderdomain.Order{}, &orderdomain.OrderItem{}, &fulfillmentdomain.Fulfillment{}))
+	orders := orderstore.New(db, "guest-test-key")
+	service := orderapp.NewOrderService(orderapp.OrderServiceOptions{OrderStore: orders})
+	login.auth.SetVerifiedGuestOrderClaimer(service)
+	tenant := resellercontract.MainTenantContext("main.example.test")
+	ctx := resellercontract.WithTenantContext(t.Context(), tenant)
+	now := time.Now().UTC()
+	const email = "guest@example.test"
+	const password = "guest-password"
+	require.NoError(t, orders.Create(&orderdomain.Order{
+		OrderNo: "manual", GuestEmail: email, GuestPassword: password,
+		Status: constants.OrderStatusCompleted, PaidAt: &now,
+	}, nil))
+	require.NoError(t, db.Create(&emailverificationdomain.Code{
+		Email: email, Purpose: constants.VerifyPurposeRegister, Code: "123456", SentAt: now, ExpiresAt: now.Add(time.Minute),
+	}).Error)
+	owner, _, _, err := login.Register(ctx, email, "Secret123", "123456", "", true, true)
+	require.NoError(t, err)
+	// Enabling later must not backfill at login or invalidate the guest credential.
+	setGuestAutoClaim(t, login, true)
+	_, err = login.LoginStep1(ctx, email, "Secret123", false)
+	require.NoError(t, err)
+	setGuestAutoClaim(t, login, false)
+	guest, err := orders.GetByOrderNoAndGuest("manual", email, password)
+	require.NoError(t, err)
+	require.NotNil(t, guest)
+	require.Zero(t, guest.UserID)
+	require.Nil(t, guest.GuestClaimedAt)
+	require.ErrorIs(t, service.ClaimGuestOrder(tenant, "manual", owner.ID, email, "wrong", ""), orderapp.ErrGuestOrderNotFound)
+	require.NoError(t, service.ClaimGuestOrder(tenant, "manual", owner.ID, email, password, ""))
+	var claimed orderdomain.Order
+	require.NoError(t, db.First(&claimed, guest.ID).Error)
+	require.Equal(t, owner.ID, claimed.UserID)
+	require.NotNil(t, claimed.GuestClaimedAt)
+}
+
+func TestGuestAutoClaimDisabledOnFirstEmailBindingStillRewards(t *testing.T) {
+	login, db := newLoginAdapter(t)
+	claims := &guestClaimRecorder{}
+	login.auth.SetVerifiedGuestOrderClaimer(claims)
+	setGuestAutoClaim(t, login, true)
+	setGuestAutoClaim(t, login, false)
+	var rewarded []uint
+	login.auth.SetVerifiedUserRewarder(signupRewardFunc(func(id uint) error {
+		rewarded = append(rewarded, id)
+		return nil
+	}))
+	ctx := resellercontract.WithTenantContext(t.Context(), resellercontract.MainTenantContext("main.example.test"))
+	emails := userEmailTransportAdapter{service: login.auth}
+	placeholder := userdomain.User{Email: "telegram_123@login.local", PasswordSetupRequired: true}
+	require.NoError(t, db.Create(&placeholder).Error)
+	now := time.Now().UTC()
+	require.NoError(t, db.Create(&emailverificationdomain.Code{
+		Email: "bound@example.test", Purpose: constants.VerifyPurposeChangeEmailNew, Code: "123456", SentAt: now, ExpiresAt: now.Add(time.Minute),
+	}).Error)
+	_, err := emails.ChangeEmail(ctx, placeholder.ID, "bound@example.test", "", "123456")
+	require.NoError(t, err)
+	require.Zero(t, claims.calls)
+	require.Equal(t, []uint{placeholder.ID}, rewarded)
+}
+
 func TestGuestOrdersClaimOnlyAfterFirstVerifiedEmail(t *testing.T) {
 	login, db := newLoginAdapter(t)
+	setGuestAutoClaim(t, login, true)
 	claims := &guestClaimRecorder{}
 	login.auth.SetVerifiedGuestOrderClaimer(claims)
 	tenant := resellercontract.ResellerTenantContext("shop.example.test", 7, 70, "shop.example.test")
@@ -156,6 +229,7 @@ func TestGuestOrdersClaimOnlyAfterFirstVerifiedEmail(t *testing.T) {
 
 func TestVerifiedRegistrationClaimsAllMatchingOrdersInCurrentSite(t *testing.T) {
 	login, db := newLoginAdapter(t)
+	setGuestAutoClaim(t, login, true)
 	require.NoError(t, db.AutoMigrate(&orderdomain.Order{}))
 	orders := orderstore.New(db, "guest-test-key").WithGuestTicketClaim(ticketstore.ClaimGuestOrder)
 	login.auth.SetVerifiedGuestOrderClaimer(orderapp.NewOrderService(orderapp.OrderServiceOptions{OrderStore: orders}))
@@ -241,6 +315,7 @@ func TestSignupPointsOnlyAfterFirstMainSiteOTP(t *testing.T) {
 	require.Equal(t, []uint{member.ID}, rewarded)
 
 	// An independent guest-order transfer failure must not prevent the reward.
+	setGuestAutoClaim(t, login, true)
 	claims := &guestClaimRecorder{}
 	login.auth.SetVerifiedGuestOrderClaimer(claims)
 	emails := userEmailTransportAdapter{service: login.auth}

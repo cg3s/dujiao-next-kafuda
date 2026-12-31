@@ -154,7 +154,7 @@
                   {{ countdown > 0 ? t('auth.common.countdown', { seconds: countdown }) : t('auth.common.sendCode') }}
                 </Button>
               </div>
-              <p class="mt-2 text-xs leading-relaxed text-muted-foreground">{{ t('guestClaim.autoLinkNotice') }}</p>
+              <GuestOrderAutoClaimNotice />
             </div>
 
             <label class="flex cursor-pointer items-start gap-3 rounded-[14px] border bg-background px-4 py-3 text-xs text-muted-foreground">
@@ -203,6 +203,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useRegister } from '../../../composables/useRegister'
+import GuestOrderAutoClaimNotice from '@/components/GuestOrderAutoClaimNotice.vue'
 
 const { t } = useI18n()
 

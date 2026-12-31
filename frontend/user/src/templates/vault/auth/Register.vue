@@ -151,7 +151,7 @@
                   {{ countdown > 0 ? t('auth.common.countdown', { seconds: countdown }) : t('auth.common.sendCode') }}
                 </Button>
               </div>
-              <p class="mt-2 text-xs leading-relaxed text-muted-foreground">{{ t('guestClaim.autoLinkNotice') }}</p>
+              <GuestOrderAutoClaimNotice />
             </div>
 
             <!-- 协议 -->
@@ -196,6 +196,7 @@ import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useRegister } from '../../../composables/useRegister'
+import GuestOrderAutoClaimNotice from '@/components/GuestOrderAutoClaimNotice.vue'
 
 const { t } = useI18n()
 

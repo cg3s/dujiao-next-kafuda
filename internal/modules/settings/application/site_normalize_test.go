@@ -635,6 +635,35 @@ func TestRegistrationSettingNormalizesEmailDomainAllowlist(t *testing.T) {
 	}
 }
 
+func TestAutoClaimGuestOrdersRequiresExplicitOptIn(t *testing.T) {
+	repo := newMockSettingRepo()
+	svc := NewService(repo)
+	const key = constants.SettingKeyRegistrationConfig
+	const field = constants.SettingFieldAutoClaimGuestOrdersEnabled
+	check := func(want bool) {
+		t.Helper()
+		if got, err := svc.GetAutoClaimGuestOrdersEnabled(); err != nil || got != want {
+			t.Fatalf("auto claim = %v, %v, want %v", got, err, want)
+		}
+	}
+	check(false)
+	// Legacy registration settings have no auto-claim key, even with OTP enabled.
+	repo.store[key] = map[string]interface{}{constants.SettingFieldEmailVerificationEnabled: true}
+	check(false)
+	for _, value := range []interface{}{true, false, "true", 1, nil} {
+		want := value == true
+		result, err := svc.UpdateWithEffects(key, map[string]interface{}{
+			constants.SettingFieldRegistrationEnabled:      false,
+			constants.SettingFieldEmailVerificationEnabled: false,
+			field: value,
+		})
+		if err != nil || !result.HasEffect(EffectInvalidatePublicConfigCache) || result.Value[field] != want {
+			t.Fatalf("saved setting for %v: %+v, %v", value, result, err)
+		}
+		check(want)
+	}
+}
+
 func TestRegistrationEmailDomainPolicyAndChecker(t *testing.T) {
 	repo := newMockSettingRepo()
 	svc := NewService(repo)
