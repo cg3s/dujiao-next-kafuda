@@ -70,7 +70,7 @@ func (c *Container) initRepositories() error {
 	c.NotificationLogRepo = notificationgormstore.NewLogStore(db)
 	c.AdminLoginLogRepo = auditloggormstore.NewAdminLoginStore(db)
 	c.DashboardRepo = dashboardgormstore.New(db)
-	c.AffiliateRepo = affiliategormstore.New(db)
+	c.AffiliateRepo = affiliategormstore.New(db).WithWalletTransaction(walletgormstore.UseTransaction)
 	c.ResellerStore = resellergormstore.New(db)
 	c.ApiCredentialRepo = apicredentialgormstore.New(db)
 	c.SiteConnectionRepo = siteconnectiongormstore.New(db)

@@ -1,7 +1,7 @@
 package application
 
 import (
-	"strconv"
+	"crypto/rand"
 	"strings"
 	"time"
 
@@ -123,36 +123,30 @@ func (s *Service) HandleOrderCanceled(orderID uint, reason string) error {
 	if orderID == 0 || s.repo == nil {
 		return nil
 	}
-	rows, err := s.repo.ListCommissionsByOrder(orderID, []string{
-		constants.AffiliateCommissionStatusPendingConfirm,
-		constants.AffiliateCommissionStatusAvailable,
-	})
-	if err != nil {
-		return err
-	}
-	if len(rows) == 0 {
-		return nil
-	}
-
-	now := time.Now()
 	reasonText := strings.TrimSpace(reason)
 	if reasonText == "" {
 		reasonText = "order_canceled"
 	}
-	for i := range rows {
-		item := rows[i]
-		if item.WithdrawRequestID != nil {
-			// 已进入提现流程，按业务规则不影响用户提现。
-			continue
-		}
-		item.Status = constants.AffiliateCommissionStatusRejected
-		item.InvalidReason = reasonText
-		item.UpdatedAt = now
-		if err := s.repo.UpdateCommission(&item); err != nil {
+	return s.repo.WithinTransaction(func(tx affiliatecontract.Store) error {
+		rows, err := tx.ListCommissionsByOrderForUpdate(orderID, []string{
+			constants.AffiliateCommissionStatusPendingConfirm,
+			constants.AffiliateCommissionStatusAvailable,
+		})
+		if err != nil {
 			return err
 		}
-	}
-	return nil
+		ids := make([]uint, 0, len(rows))
+		for _, row := range rows {
+			if row.WithdrawRequestID == nil {
+				ids = append(ids, row.ID)
+			}
+		}
+		return tx.BatchUpdateCommissions(ids, map[string]interface{}{
+			"status":         constants.AffiliateCommissionStatusRejected,
+			"invalid_reason": reasonText,
+			"updated_at":     time.Now(),
+		})
+	})
 }
 
 // HandleOrderRefunded 使用调用方提供的事务 Store 处理退款后的佣金回滚。
@@ -434,12 +428,7 @@ func collectAffiliateItemIDs(order *orderdomain.Order, pick func(orderdomain.Ord
 	return ids
 }
 
-func buildSplitCommissionType(sourceID uint) string {
-	suffix := strconv.FormatInt(time.Now().UnixNano()%1000000, 10)
-	base := affiliateSplitTypePrefix + strconv.FormatUint(uint64(sourceID), 36)
-	result := base + suffix
-	if len(result) > 20 {
-		return result[:20]
-	}
-	return result
+func buildSplitCommissionType() string {
+	// 同一条佣金可多次部分结算，避免依赖系统时钟精度产生重复类型。
+	return affiliateSplitTypePrefix + rand.Text()[:18]
 }

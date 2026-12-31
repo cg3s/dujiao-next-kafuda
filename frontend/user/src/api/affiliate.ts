@@ -1,5 +1,5 @@
 import { api, userApi } from './client'
-import type { AffiliateWithdrawApplyPayload } from './types'
+import type { AffiliateWalletTransferPayload, AffiliateWithdrawApplyPayload } from './types'
 
 export const affiliateAPI = {
     rebateBar: (page: number, pageSize: number, route: string) => api.get('/public/affiliate/rebate-bar', {
@@ -15,4 +15,6 @@ export const affiliateAPI = {
     withdraws: (params?: any) => userApi.get('/affiliate/withdraws', { params }),
     applyWithdraw: (data: AffiliateWithdrawApplyPayload) =>
         userApi.post('/affiliate/withdraws', data),
+    transferToWallet: (data: AffiliateWalletTransferPayload) =>
+        userApi.post('/affiliate/wallet-transfers', data, { silentBusinessError: true, sensitiveBody: true }),
 }

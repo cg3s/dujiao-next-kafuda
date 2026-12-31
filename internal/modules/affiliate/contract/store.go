@@ -10,6 +10,7 @@ import (
 	"github.com/dujiao-next/internal/modules/affiliate/domain"
 	settingscontract "github.com/dujiao-next/internal/modules/settings/contract"
 	settingsintegration "github.com/dujiao-next/internal/modules/settings/schema/integration"
+	walletcontract "github.com/dujiao-next/internal/modules/wallet/contract"
 	"github.com/dujiao-next/internal/shared/money"
 	"github.com/shopspring/decimal"
 )
@@ -32,6 +33,7 @@ type SKUReader interface {
 
 // SettingsReader 是 Affiliate 所需的动态设置读取端口。
 type SettingsReader interface {
+	GetSiteCurrency(defaultValue string) (string, error)
 	GetAffiliateSetting() (settingsintegration.AffiliateSetting, error)
 	GetRebateBarSetting() (settingscontract.RebateBarSetting, error)
 }
@@ -86,11 +88,13 @@ type ProfileStatsAggregate struct {
 
 type Store interface {
 	WithinTransaction(fn func(Store) error) error
+	WalletTransaction() walletcontract.Transaction
 
 	GetProfileByID(id uint) (*domain.Profile, error)
 	UpdateProfileStatus(id uint, status string, updatedAt time.Time) error
 	BatchUpdateProfileStatus(ids []uint, status string, updatedAt time.Time) (int64, error)
 	GetProfileByUserID(userID uint) (*domain.Profile, error)
+	GetProfileByUserIDForUpdate(userID uint) (*domain.Profile, error)
 	GetProfileByCode(code string) (*domain.Profile, error)
 	CreateProfile(profile *domain.Profile) error
 	ListProfiles(filter ProfileListFilter) ([]domain.Profile, int64, error)
@@ -117,6 +121,7 @@ type Store interface {
 	CreateWithdraw(request *domain.WithdrawRequest) error
 	UpdateWithdraw(request *domain.WithdrawRequest) error
 	GetWithdrawByID(id uint) (*domain.WithdrawRequest, error)
+	GetWalletTransfer(key string) (*domain.WithdrawRequest, error)
 	GetWithdrawByIDForUpdate(id uint) (*domain.WithdrawRequest, error)
 	ListWithdraws(filter WithdrawListFilter) ([]domain.WithdrawRequest, int64, error)
 	GetProfileStatsBatch(profileIDs []uint) (map[uint]ProfileStatsAggregate, error)

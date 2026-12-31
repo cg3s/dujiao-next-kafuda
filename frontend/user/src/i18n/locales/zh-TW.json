@@ -2046,7 +2046,8 @@
         "admin_refund": "管理員退款",
         "sms_verify_pay": "接碼消費",
         "sms_verify_refund": "接碼退款",
-        "order_underpaid_credit": "訂單收款不足轉入"
+        "order_underpaid_credit": "訂單收款不足轉入",
+        "affiliate_transfer": "推廣佣金轉入"
       },
       "remarks": {
         "smsVerifyPay": "接碼消費 · 訂單 {orderNo}",
@@ -2064,7 +2065,7 @@
     },
     "affiliate": {
       "title": "推廣中心",
-      "subtitle": "分享推廣連結，好友下單後可依規則賺取佣金，確認後可申請提領。",
+      "subtitle": "分享邀請連結，好友下單後可依規則賺取佣金。佣金確認後即可結算。",
       "resellerUnavailable": "目前站點暫不支援推廣返利功能，請在主站使用。",
       "notOpened": "你尚未開通推廣返利，開通後可獲得專屬聯盟ID與推廣連結。",
       "openButton": "立即開通",
@@ -2073,12 +2074,34 @@
       "affiliateCode": "聯盟ID",
       "copyPromotionUrl": "複製邀請返利連結",
       "copySuccess": "推廣連結已複製",
-      "disabledNotice": "你的推廣資格已被停用：不會產生新的佣金，提現也已暫停。如有疑問請聯繫站點客服。",
+      "disabledNotice": "你的推廣資格已停用，暫時無法賺取佣金、轉入餘額或申請提現。如有疑問請聯絡客服。",
       "conversionRate": "轉化率",
       "conversionDetail": "點擊 {clicks} · 有效訂單 {orders}",
       "pendingCommission": "待確認佣金",
-      "availableCommission": "可提現佣金",
-      "withdrawnCommission": "累計提現佣金",
+      "availableCommission": "可用佣金",
+      "withdrawnCommission": "累計已結算佣金",
+      "settlement": "佣金結算",
+      "transfer": {
+        "title": "轉入餘額",
+        "hint": "即時入帳，免手續費。轉入後僅限商城消費，無法提現。",
+        "amount": "轉入金額",
+        "available": "可用 {amount} {currency}",
+        "all": "全部",
+        "minimum": "最低轉入 {amount} {currency}",
+        "bonus": "額外獎勵（{rate}%）",
+        "rounding": "獎勵依每筆轉入金額計算，捨去不足一分的部分。",
+        "total": "預計入帳",
+        "confirm": "確認轉入餘額",
+        "busy": "轉入中…",
+        "retry": "重試本次轉入",
+        "invalid": "請輸入有效金額，最多保留兩位小數。",
+        "insufficient": "轉入金額超過可用佣金。",
+        "uncertain": "暫時無法確認入帳結果。請重試本次轉入，同一筆只會入帳一次。",
+        "success": "已入帳 {amount} {currency}，含獎勵 {bonus} {currency}。",
+        "credited": "入帳 {amount}",
+        "breakdown": "佣金 {amount} + 獎勵 {bonus}（{rate}%）",
+        "paid": "已入帳"
+      },
       "withdrawTitle": "申請提現",
       "withdrawSubtitle": "填寫金額、提現渠道與帳號後提交審核",
       "withdrawAmountLabel": "提現金額",
@@ -2092,8 +2115,8 @@
       "withdrawSuccess": "提現申請已提交",
       "commissionTitle": "佣金記錄",
       "commissionEmpty": "暫無佣金記錄",
-      "withdrawRecordTitle": "提現記錄",
-      "withdrawEmpty": "暫無提現記錄",
+      "withdrawRecordTitle": "提現與轉入記錄",
+      "withdrawEmpty": "暫無提現或轉入記錄",
       "table": {
         "orderNo": "訂單號",
         "amount": "佣金",
@@ -2108,9 +2131,9 @@
       },
       "commissionStatus": {
         "pendingConfirm": "待確認",
-        "available": "可提現",
+        "available": "可用",
         "rejected": "已失效",
-        "withdrawn": "已提現"
+        "withdrawn": "已結算"
       },
       "withdrawStatus": {
         "pendingReview": "待審核",

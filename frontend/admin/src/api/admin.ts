@@ -327,6 +327,9 @@ export interface AdminAffiliateSetting {
   confirm_days: number
   min_withdraw_amount: number
   withdraw_channels: string[]
+  wallet_transfer_enabled: boolean
+  min_wallet_transfer_amount: number
+  wallet_transfer_bonus_percent: number
 }
 
 export interface AffiliateRebateCopy {

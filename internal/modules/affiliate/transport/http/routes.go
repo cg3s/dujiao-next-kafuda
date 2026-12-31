@@ -16,6 +16,7 @@ func RegisterUserRoutes(user gin.IRoutes, handler *Handler) {
 	user.GET("/affiliate/commissions", handler.ListAffiliateCommissions)
 	user.GET("/affiliate/withdraws", handler.ListAffiliateWithdraws)
 	user.POST("/affiliate/withdraws", handler.ApplyAffiliateWithdraw)
+	user.POST("/affiliate/wallet-transfers", handler.TransferToWallet)
 }
 
 // RegisterAdminRoutes 注册后台推广用户管理路由。

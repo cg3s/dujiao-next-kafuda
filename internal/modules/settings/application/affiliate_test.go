@@ -3,6 +3,7 @@ package settingsapp
 import (
 	"encoding/json"
 	"errors"
+	"math"
 	"strings"
 	"testing"
 
@@ -227,6 +228,56 @@ func TestGetAffiliateSettingFallback(t *testing.T) {
 	}
 	if len(setting.WithdrawChannels) != 0 {
 		t.Fatalf("expected default withdraw channels empty, got %v", setting.WithdrawChannels)
+	}
+	if !setting.WalletTransferEnabled || setting.MinWalletTransferAmount != 0.01 || setting.WalletTransferBonusPercent != 0 {
+		t.Fatalf("unexpected default wallet transfer rules: %+v", setting)
+	}
+}
+
+func TestAffiliateWalletTransferSettings(t *testing.T) {
+	repo := newMockSettingRepo()
+	repo.store[constants.SettingKeyAffiliateConfig] = jsonmap.JSON{"enabled": true, "min_withdraw_amount": 80}
+	svc := NewService(repo)
+	setting, err := svc.GetAffiliateSetting()
+	if err != nil || !setting.WalletTransferEnabled || setting.MinWalletTransferAmount != 0.01 || setting.WalletTransferBonusPercent != 0 {
+		t.Fatalf("legacy wallet transfer defaults: %+v %v", setting, err)
+	}
+	setting.WalletTransferEnabled = false
+	setting.MinWalletTransferAmount = 12.34
+	setting.WalletTransferBonusPercent = 5.25
+	if _, err := svc.UpdateAffiliateSetting(setting); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.UpdateAffiliateSetting(settingsintegration.AffiliateSetting{Enabled: true, MinWithdrawAmount: 88}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := svc.GetAffiliateSetting()
+	if err != nil || got.WalletTransferEnabled || got.MinWalletTransferAmount != 12.34 || got.WalletTransferBonusPercent != 5.25 || got.MinWithdrawAmount != 88 {
+		t.Fatalf("legacy update changed wallet transfer settings: %+v %v", got, err)
+	}
+
+	setting.WalletTransferEnabled = true
+	setting.WalletTransferBonusPercent = 100
+	if _, err := svc.UpdateAffiliateSetting(setting); err != nil {
+		t.Fatal(err)
+	}
+	for _, amount := range []float64{0, -1, 1.001, math.NaN(), math.Inf(1)} {
+		invalid := setting
+		invalid.MinWalletTransferAmount = amount
+		if _, err := svc.UpdateAffiliateSetting(invalid); !errors.Is(err, settingsintegration.ErrAffiliateConfigInvalid) {
+			t.Fatalf("accepted minimum %v: %v", amount, err)
+		}
+	}
+	for _, percent := range []float64{-1, 100.01, 4.567, math.NaN(), math.Inf(1)} {
+		invalid := setting
+		invalid.WalletTransferBonusPercent = percent
+		if _, err := svc.UpdateAffiliateSetting(invalid); !errors.Is(err, settingsintegration.ErrAffiliateConfigInvalid) {
+			t.Fatalf("accepted bonus %v: %v", percent, err)
+		}
+	}
+	got, err = svc.GetAffiliateSetting()
+	if err != nil || !got.WalletTransferEnabled || got.MinWalletTransferAmount != 12.34 || got.WalletTransferBonusPercent != 100 {
+		t.Fatalf("invalid request overwrote rules: %+v %v", got, err)
 	}
 }
 

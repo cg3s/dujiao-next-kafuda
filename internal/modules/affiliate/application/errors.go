@@ -12,6 +12,9 @@ var (
 	ErrWithdrawChannelInvalid = errors.New("affiliate withdraw channel invalid")
 	ErrWithdrawInsufficient   = errors.New("affiliate withdraw insufficient")
 	ErrWithdrawStatusInvalid  = errors.New("affiliate withdraw status invalid")
+	ErrTransferRateChanged    = errors.New("affiliate wallet transfer rate changed")
+	ErrTransferConflict       = errors.New("affiliate wallet transfer request conflict")
+	ErrTransferRequestInvalid = errors.New("affiliate wallet transfer request invalid")
 	// ErrUserDisabled 开通推广时目标用户已禁用（与用户域共用同一文案哨兵）。
 	ErrUserDisabled = errors.New("user disabled")
 )

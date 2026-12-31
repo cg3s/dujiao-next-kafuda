@@ -134,6 +134,15 @@ func (s *Service) GetUserDashboard(userID uint) (Dashboard, error) {
 	dashboard.PendingCommission = stats.PendingCommission
 	dashboard.AvailableCommission = stats.AvailableCommission
 	dashboard.WithdrawnCommission = stats.WithdrawnCommission
+	if s.settings != nil && profile.Status == constants.AffiliateProfileStatusActive {
+		setting, err := s.settings.GetAffiliateSetting()
+		if err != nil {
+			return dashboard, err
+		}
+		dashboard.WalletTransferEnabled = setting.Enabled && setting.WalletTransferEnabled && s.WalletService != nil
+		dashboard.MinWalletTransferAmount = setting.MinWalletTransferAmount
+		dashboard.WalletTransferBonusPercent = setting.WalletTransferBonusPercent
+	}
 	return dashboard, nil
 }
 

@@ -8,6 +8,7 @@ import (
 	"github.com/dujiao-next/internal/constants"
 	affiliatecontract "github.com/dujiao-next/internal/modules/affiliate/contract"
 	affiliatedomain "github.com/dujiao-next/internal/modules/affiliate/domain"
+	walletcontract "github.com/dujiao-next/internal/modules/wallet/contract"
 	"github.com/dujiao-next/internal/persistence/gormutil"
 	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
@@ -16,7 +17,9 @@ import (
 
 // Store GORM 推广返利仓储
 type Store struct {
-	db *gorm.DB
+	db         *gorm.DB
+	bindWallet func(*gorm.DB) walletcontract.Transaction
+	walletTx   walletcontract.Transaction
 }
 
 // New 创建推广返利仓储
@@ -24,9 +27,20 @@ func New(db *gorm.DB) *Store {
 	return &Store{db: db}
 }
 
+func (r *Store) WithWalletTransaction(bind func(*gorm.DB) walletcontract.Transaction) *Store {
+	r.bindWallet = bind
+	return r
+}
+
+func (r *Store) WalletTransaction() walletcontract.Transaction { return r.walletTx }
+
 func (r *Store) WithinTransaction(fn func(affiliatecontract.Store) error) error {
 	return r.db.Transaction(func(tx *gorm.DB) error {
-		return fn(New(tx))
+		store := New(tx)
+		if r.bindWallet != nil {
+			store.walletTx = r.bindWallet(tx)
+		}
+		return fn(store)
 	})
 }
 
@@ -73,6 +87,17 @@ func (r *Store) BatchUpdateProfileStatus(ids []uint, status string, updatedAt ti
 		return 0, result.Error
 	}
 	return result.RowsAffected, nil
+}
+
+// GetProfileByUserIDForUpdate 串行化同一用户的提现、转余额和推广资格变更。
+func (r *Store) GetProfileByUserIDForUpdate(userID uint) (*affiliatedomain.Profile, error) {
+	var profile affiliatedomain.Profile
+	err := r.db.Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("user_id = ? AND deleted_at IS NULL", userID).First(&profile).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	return &profile, err
 }
 
 // GetProfileByUserID 按用户ID获取推广档案
@@ -488,6 +513,15 @@ func (r *Store) UpdateWithdraw(req *affiliatedomain.WithdrawRequest) error {
 		Where("id = ? AND deleted_at IS NULL", req.ID).
 		Select("*").
 		Updates(req).Error
+}
+
+func (r *Store) GetWalletTransfer(key string) (*affiliatedomain.WithdrawRequest, error) {
+	var row affiliatedomain.WithdrawRequest
+	err := r.db.Where("wallet_transfer_key = ? AND deleted_at IS NULL", key).First(&row).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	return &row, err
 }
 
 // GetWithdrawByID 按ID查询提现申请

@@ -179,6 +179,9 @@ export interface AffiliateDashboardData {
     pending_commission: string
     available_commission: string
     withdrawn_commission: string
+    wallet_transfer_enabled?: boolean
+    min_wallet_transfer_amount?: number
+    wallet_transfer_bonus_percent?: number
 }
 
 export interface AffiliateCommissionData {
@@ -197,8 +200,18 @@ export interface AffiliateWithdrawData {
     channel: string
     account: string
     status: string
+    wallet_transfer?: boolean
+    bonus_amount?: string
+    bonus_percent?: string
+    credited_amount?: string
     reject_reason?: string
     created_at: string
+}
+
+export interface AffiliateWalletTransferPayload {
+    amount: string
+    bonus_percent: string
+    request_id: string
 }
 
 export interface AffiliateWithdrawApplyPayload {

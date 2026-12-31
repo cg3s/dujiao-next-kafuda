@@ -26,6 +26,7 @@ export type {
     AffiliateCommissionData,
     AffiliateWithdrawData,
     AffiliateWithdrawApplyPayload,
+    AffiliateWalletTransferPayload,
     ResellerProfileSummaryData,
     ResellerManagementProfileData,
     ResellerDomainData,

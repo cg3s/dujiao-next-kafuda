@@ -7,6 +7,7 @@ import (
 
 	affiliatecontract "github.com/dujiao-next/internal/modules/affiliate/contract"
 	usercontract "github.com/dujiao-next/internal/modules/identity/user/contract"
+	walletcontract "github.com/dujiao-next/internal/modules/wallet/contract"
 )
 
 const (
@@ -18,6 +19,7 @@ const (
 
 // Service 推广返利业务服务
 type Service struct {
+	WalletService    walletcontract.UseCase
 	GroupBuyDecision func(uint) (bool, error)
 	repo             affiliatecontract.Store
 	userRepo         usercontract.Store

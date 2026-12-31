@@ -173,7 +173,7 @@ onMounted(() => {
               <SelectItem value="__all__">{{ t('admin.affiliatesWithdraws.filters.statusAll') }}</SelectItem>
               <SelectItem :value="AFFILIATE_WITHDRAW_STATUS_PENDING_REVIEW">{{ t('admin.affiliatesWithdraws.status.pendingReview') }}</SelectItem>
               <SelectItem :value="AFFILIATE_WITHDRAW_STATUS_REJECTED">{{ t('admin.affiliatesWithdraws.status.rejected') }}</SelectItem>
-              <SelectItem :value="AFFILIATE_WITHDRAW_STATUS_PAID">{{ t('admin.affiliatesWithdraws.status.paid') }}</SelectItem>
+              <SelectItem :value="AFFILIATE_WITHDRAW_STATUS_PAID">{{ t('admin.affiliatesWithdraws.status.settled') }}</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -231,21 +231,33 @@ onMounted(() => {
               </div>
             </TableCell>
             <TableCell class="px-6 py-4 font-mono text-xs text-foreground">{{ item.amount || '0.00' }}</TableCell>
-            <TableCell class="min-w-[100px] px-6 py-4 text-xs text-foreground break-words">{{ item.channel || '-' }}</TableCell>
-            <TableCell class="min-w-[160px] px-6 py-4 text-xs text-muted-foreground break-all">{{ item.account || '-' }}</TableCell>
+            <TableCell class="min-w-[100px] px-6 py-4 text-xs text-foreground break-words">
+              {{ item.wallet_transfer ? t('admin.affiliatesWithdraws.transfer.channel') : item.channel || '-' }}
+            </TableCell>
+            <TableCell class="min-w-[160px] px-6 py-4 text-xs text-muted-foreground">
+              <div v-if="item.wallet_transfer" class="space-y-1 whitespace-nowrap tabular-nums">
+                <div class="font-medium text-foreground">
+                  {{ t('admin.affiliatesWithdraws.transfer.credited', { total: item.credited_amount }) }}
+                </div>
+                <div>{{ t('admin.affiliatesWithdraws.transfer.bonus', { bonus: item.bonus_amount, percent: item.bonus_percent }) }}</div>
+              </div>
+              <span v-else class="break-all">{{ item.account || '-' }}</span>
+            </TableCell>
             <TableCell class="min-w-[90px] px-6 py-4 text-xs">
               <span class="inline-flex rounded-full border px-2.5 py-1 text-xs" :class="statusClass(item.status)">
-                {{ statusLabel(item.status) }}
+                {{ item.wallet_transfer ? t('admin.affiliatesWithdraws.transfer.status') : statusLabel(item.status) }}
               </span>
             </TableCell>
             <TableCell class="min-w-[160px] px-6 py-4 text-xs text-muted-foreground break-words">{{ item.reject_reason || '-' }}</TableCell>
             <TableCell class="min-w-[100px] px-6 py-4 text-xs text-muted-foreground">
-              <div class="break-words">{{ (typeof item?.processor === 'object' ? item?.processor?.username : item?.processor) || '-' }}</div>
+              <div v-if="item.wallet_transfer">{{ t('admin.affiliatesWithdraws.transfer.processor') }}</div>
+              <div v-else class="break-words">{{ (typeof item?.processor === 'object' ? item?.processor?.username : item?.processor) || '-' }}</div>
               <div class="mt-0.5">{{ formatDate(item.processed_at) || '-' }}</div>
             </TableCell>
             <TableCell class="min-w-[100px] px-6 py-4 text-xs text-muted-foreground">{{ formatDate(item.created_at) }}</TableCell>
             <TableCell class="min-w-[100px] px-6 py-4 text-right">
-              <div class="flex flex-wrap items-center justify-end gap-2">
+              <span v-if="item.wallet_transfer" class="text-muted-foreground">-</span>
+              <div v-else class="flex flex-wrap items-center justify-end gap-2">
                 <Button
                   size="sm"
                   variant="outline"

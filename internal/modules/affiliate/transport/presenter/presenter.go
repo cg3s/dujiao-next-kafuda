@@ -64,27 +64,50 @@ func NewCommissionList(commissions []affiliatedomain.Commission) []Commission {
 
 // Withdraw 提现记录响应
 type Withdraw struct {
-	ID           uint         `json:"id"`
-	Amount       money.Amount `json:"amount"`
-	Channel      string       `json:"channel"`
-	Account      string       `json:"account"`
-	Status       string       `json:"status"`
-	RejectReason string       `json:"reject_reason,omitempty"`
-	CreatedAt    time.Time    `json:"created_at"`
+	ID             uint         `json:"id"`
+	Amount         money.Amount `json:"amount"`
+	WalletTransfer bool         `json:"wallet_transfer"`
+	BonusPercent   money.Amount `json:"bonus_percent"`
+	BonusAmount    money.Amount `json:"bonus_amount"`
+	CreditedAmount money.Amount `json:"credited_amount"`
+	Channel        string       `json:"channel"`
+	Account        string       `json:"account"`
+	Status         string       `json:"status"`
+	RejectReason   string       `json:"reject_reason,omitempty"`
+	CreatedAt      time.Time    `json:"created_at"`
 }
 
 // NewWithdraw 从 affiliatedomain.WithdrawRequest 构造响应
 func NewWithdraw(w *affiliatedomain.WithdrawRequest) Withdraw {
 	return Withdraw{
-		ID:           w.ID,
-		Amount:       w.Amount,
-		Channel:      w.Channel,
-		Account:      w.Account,
-		Status:       w.Status,
-		RejectReason: w.RejectReason,
-		CreatedAt:    w.CreatedAt,
+		ID:             w.ID,
+		Amount:         w.Amount,
+		WalletTransfer: w.WalletTransferKey != nil,
+		BonusPercent:   w.BonusPercent,
+		BonusAmount:    w.BonusAmount,
+		CreditedAmount: w.CreditedAmount(),
+		Channel:        w.Channel,
+		Account:        w.Account,
+		Status:         w.Status,
+		RejectReason:   w.RejectReason,
+		CreatedAt:      w.CreatedAt,
 	}
 	// 排除：AffiliateProfileID、ProcessedBy、ProcessedAt、UpdatedAt、关联
+}
+
+// AdminWithdraw 保留审核所需的关联资料，转入记录额外展示实际到账金额。
+type AdminWithdraw struct {
+	affiliatedomain.WithdrawRequest
+	WalletTransfer bool         `json:"wallet_transfer"`
+	CreditedAmount money.Amount `json:"credited_amount"`
+}
+
+func NewAdminWithdrawList(rows []affiliatedomain.WithdrawRequest) []AdminWithdraw {
+	result := make([]AdminWithdraw, 0, len(rows))
+	for _, row := range rows {
+		result = append(result, AdminWithdraw{WithdrawRequest: row, WalletTransfer: row.WalletTransferKey != nil, CreditedAmount: row.CreditedAmount()})
+	}
+	return result
 }
 
 // NewWithdrawList 批量转换提现列表

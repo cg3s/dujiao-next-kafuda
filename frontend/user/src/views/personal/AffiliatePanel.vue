@@ -67,10 +67,37 @@
       </div>
     </div>
 
-    <div v-if="dashboard?.opened" class="rounded-2xl border bg-card p-7 shadow-sm">
-      <h3 class="text-lg font-bold text-foreground">{{ t('personalCenter.affiliate.withdrawTitle') }}</h3>
-      <p class="mt-1 text-sm text-muted-foreground">{{ t('personalCenter.affiliate.withdrawSubtitle') }}</p>
-      <form class="mt-5 grid grid-cols-1 gap-4 md:grid-cols-4" @submit.prevent="handleApplyWithdraw">
+    <div v-if="dashboard?.opened" class="rounded-2xl border bg-card p-4 shadow-sm sm:p-7">
+      <div v-if="transferEnabled" class="flex flex-wrap items-center justify-between gap-3">
+        <h3 class="text-lg font-bold text-foreground">{{ t('personalCenter.affiliate.settlement') }}</h3>
+        <div class="flex w-full rounded-xl bg-muted p-1 sm:w-auto" role="group" :aria-label="t('personalCenter.affiliate.settlement')">
+          <button type="button" :aria-pressed="showTransfer" :disabled="submittingWithdraw"
+            class="flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 text-sm font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm disabled:opacity-50 sm:flex-auto sm:px-4"
+            @click="settlement = 'wallet'">
+            <Wallet class="hidden size-4 shrink-0 sm:block" aria-hidden="true" />
+            {{ t('personalCenter.affiliate.transfer.title') }}
+            <span v-if="dashboard.wallet_transfer_bonus_percent" class="rounded-md bg-primary/10 px-1.5 py-0.5 text-xs font-bold text-primary">
+              +{{ dashboard.wallet_transfer_bonus_percent }}%
+            </span>
+          </button>
+          <button type="button" :aria-pressed="!showTransfer" :disabled="transferLocked"
+            class="flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 text-sm font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm disabled:opacity-50 sm:flex-auto sm:px-4"
+            @click="settlement = 'withdraw'">
+            <Landmark class="hidden size-4 shrink-0 sm:block" aria-hidden="true" />
+            {{ t('personalCenter.affiliate.withdrawTitle') }}
+          </button>
+        </div>
+      </div>
+      <h3 v-else class="text-lg font-bold text-foreground">{{ t('personalCenter.affiliate.withdrawTitle') }}</h3>
+      <AffiliateWalletTransfer
+        v-if="showTransfer"
+        :dashboard="dashboard"
+        :currency="String(appStore.config?.currency || 'CNY')"
+        :refresh="refreshTransfer"
+        @lock="transferLocked = $event"
+      />
+      <p v-if="!showTransfer" class="mt-1 text-sm text-muted-foreground">{{ t('personalCenter.affiliate.withdrawSubtitle') }}</p>
+      <form v-if="!showTransfer" class="mt-5 grid grid-cols-1 gap-4 md:grid-cols-4" @submit.prevent="handleApplyWithdraw">
         <div>
           <Label class="mb-2 block">{{ t('personalCenter.affiliate.withdrawAmountLabel') }}</Label>
           <Input
@@ -191,11 +218,21 @@
           </TableHeader>
           <TableBody>
             <TableRow v-for="item in withdraws" :key="item.id">
-              <TableCell class="px-4 tabular-nums text-xs text-foreground">{{ item.amount }}</TableCell>
-              <TableCell class="px-4 text-xs text-muted-foreground">{{ item.channel }}</TableCell>
+              <TableCell class="px-4 tabular-nums text-xs text-foreground">
+                <template v-if="item.wallet_transfer">
+                  <div class="font-semibold">{{ t('personalCenter.affiliate.transfer.credited', { amount: item.credited_amount }) }}</div>
+                  <div class="mt-1 text-muted-foreground">
+                    {{ t('personalCenter.affiliate.transfer.breakdown', { amount: item.amount, bonus: item.bonus_amount, rate: Number(item.bonus_percent) }) }}
+                  </div>
+                </template>
+                <template v-else>{{ item.amount }}</template>
+              </TableCell>
+              <TableCell class="px-4 text-xs text-muted-foreground">
+                {{ item.wallet_transfer ? t('personalCenter.affiliate.transfer.title') : item.channel }}
+              </TableCell>
               <TableCell class="px-4">
                 <Badge :variant="withdrawStatusVariant(item.status)" size="sm">
-                  {{ withdrawStatusLabel(item.status) }}
+                  {{ item.wallet_transfer ? t('personalCenter.affiliate.transfer.paid') : withdrawStatusLabel(item.status) }}
                 </Badge>
               </TableCell>
               <TableCell class="px-4 text-xs text-muted-foreground">
@@ -223,9 +260,9 @@ import { isMemberView } from '../../utils/memberView'
 import { toast } from '../../composables/useToast'
 import TicketServiceAction from '@/components/ticket/TicketServiceAction.vue'
 import { computed, onMounted, reactive, ref, toRef } from 'vue'
-import { queryPage, usePageState } from '@/composables/usePageQuery'
+import { queryChoice, queryPage, usePageState } from '@/composables/usePageQuery'
 import { useI18n } from 'vue-i18n'
-import { Link2, Megaphone } from 'lucide-vue-next'
+import { Landmark, Link2, Megaphone, Wallet } from 'lucide-vue-next'
 import { copyText } from '@/utils/clipboard'
 import PanelHeading from '../../components/shared/PanelHeading.vue'
 import { affiliateAPI, type AffiliateCommissionData, type AffiliateDashboardData, type AffiliateWithdrawData } from '../../api'
@@ -249,6 +286,7 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import PaginationNav from '../../components/PaginationNav.vue'
+import AffiliateWalletTransfer from './AffiliateWalletTransfer.vue'
 
 const { t } = useI18n()
 const appStore = useAppStore()
@@ -260,6 +298,11 @@ const commissionsLoading = ref(false)
 const withdrawsLoading = ref(false)
 const dashboard = ref<AffiliateDashboardData | null>(null)
 const panelAlert = ref<PageAlert | null>(null)
+const settlement = ref<'wallet' | 'withdraw'>('wallet')
+const transferLocked = ref(false)
+const transferEnabled = computed(() => dashboard.value?.wallet_transfer_enabled && dashboard.value.status === 'active')
+const showTransfer = computed(() => transferEnabled.value && (transferLocked.value || (!submittingWithdraw.value && settlement.value === 'wallet')))
+usePageState({ settlement: queryChoice(settlement, ['wallet', 'withdraw']) })
 
 const commissions = ref<AffiliateCommissionData[]>([])
 const withdraws = ref<AffiliateWithdrawData[]>([])
@@ -366,6 +409,11 @@ const reloadOpenedData = async () => {
   await Promise.all([loadCommissions(commissionsPagination.page), loadWithdraws(withdrawsPagination.page)])
 }
 
+const refreshTransfer = async (credited: boolean) => {
+  panelAlert.value = null
+  await Promise.all([loadDashboard(), ...(credited ? [loadCommissions(1), loadWithdraws(1)] : [])])
+}
+
 usePageState({
   commissionPage: queryPage(toRef(commissionsPagination, 'page')),
   withdrawPage: queryPage(toRef(withdrawsPagination, 'page')),
@@ -411,6 +459,7 @@ const openAffiliate = async () => {
 }
 
 const handleApplyWithdraw = async () => {
+  if (submittingWithdraw.value || showTransfer.value) return
   if (readOnly) {
     toast.info(t('memberView.readOnlyAction'))
     return

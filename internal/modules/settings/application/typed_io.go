@@ -118,10 +118,20 @@ func (s *Service) GetAffiliateSetting() (settingsintegration.AffiliateSetting, e
 
 // UpdateAffiliateSetting 更新推广返利设置。
 func (s *Service) UpdateAffiliateSetting(setting settingsintegration.AffiliateSetting) (settingsintegration.AffiliateSetting, error) {
-	normalized := settingsintegration.NormalizeAffiliateSetting(setting)
-	if err := settingsintegration.ValidateAffiliateSetting(normalized); err != nil {
+	// 旧调用方构造的结构体没有转入配置，保持原有设置。
+	if !setting.WalletTransferEnabled && setting.MinWalletTransferAmount == 0 && setting.WalletTransferBonusPercent == 0 {
+		current, err := s.GetAffiliateSetting()
+		if err != nil {
+			return settingsintegration.DefaultAffiliateSetting(), err
+		}
+		setting.WalletTransferEnabled = current.WalletTransferEnabled
+		setting.MinWalletTransferAmount = current.MinWalletTransferAmount
+		setting.WalletTransferBonusPercent = current.WalletTransferBonusPercent
+	}
+	if err := settingsintegration.ValidateAffiliateSetting(setting); err != nil {
 		return settingsintegration.DefaultAffiliateSetting(), err
 	}
+	normalized := settingsintegration.NormalizeAffiliateSetting(setting)
 	if _, err := s.Update(constants.SettingKeyAffiliateConfig, map[string]interface{}(settingsintegration.EncodeAffiliateSetting(normalized))); err != nil {
 		return settingsintegration.DefaultAffiliateSetting(), err
 	}

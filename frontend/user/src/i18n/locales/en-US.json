@@ -2046,7 +2046,8 @@
         "admin_refund": "Admin refund",
         "sms_verify_pay": "SMS verification payment",
         "sms_verify_refund": "SMS verification refund",
-        "order_underpaid_credit": "Underpaid order credit"
+        "order_underpaid_credit": "Underpaid order credit",
+        "affiliate_transfer": "Referral commission transfer"
       },
       "remarks": {
         "smsVerifyPay": "SMS verification · Order {orderNo}",
@@ -2064,7 +2065,7 @@
     },
     "affiliate": {
       "title": "Referral center",
-      "subtitle": "Share your referral link to earn commissions on eligible orders. You can request a payout once commissions are confirmed.",
+      "subtitle": "Share your referral link to earn commissions on eligible orders. Commissions become available once confirmed.",
       "resellerUnavailable": "Affiliate rewards are not available on this site. Please use the main site.",
       "notOpened": "Affiliate is not enabled for your account yet. Open it to get your unique affiliate ID and promotion URL.",
       "openButton": "Open Affiliate",
@@ -2073,13 +2074,35 @@
       "affiliateCode": "Affiliate ID",
       "copyPromotionUrl": "Copy referral link",
       "copySuccess": "Promotion URL copied",
-      "disabledNotice": "Your affiliate access has been disabled: no new commissions will be earned and withdrawals are paused. Please contact support if you have questions.",
+      "disabledNotice": "Your affiliate access is disabled. Commission earnings, wallet transfers and withdrawals are paused. Contact support for help.",
       "conversionRate": "Conversion Rate",
       "conversionDetail": "Clicks {clicks} · Valid Orders {orders}",
       "pendingCommission": "Pending Commission",
-      "availableCommission": "Available Commission",
-      "withdrawnCommission": "Total Withdrawn",
-      "withdrawTitle": "Apply Withdraw",
+      "availableCommission": "Available commission",
+      "withdrawnCommission": "Total settled commission",
+      "settlement": "Commission payouts",
+      "transfer": {
+        "title": "To wallet",
+        "hint": "Instant and free. You can only spend wallet funds in the store. Transfers cannot be withdrawn.",
+        "amount": "Transfer amount",
+        "available": "Available {amount} {currency}",
+        "all": "All",
+        "minimum": "Minimum transfer {amount} {currency}",
+        "bonus": "Bonus ({rate}%)",
+        "rounding": "Each bonus is rounded down to the nearest cent.",
+        "total": "You receive",
+        "confirm": "Confirm wallet transfer",
+        "busy": "Transferring…",
+        "retry": "Retry this transfer",
+        "invalid": "Enter a valid amount with up to two decimal places.",
+        "insufficient": "This exceeds your available commission.",
+        "uncertain": "We could not confirm the result. You can retry this transfer without being credited twice.",
+        "success": "Your wallet received {amount} {currency}, including a {bonus} {currency} bonus.",
+        "credited": "Credited {amount}",
+        "breakdown": "{amount} commission + {bonus} bonus ({rate}%)",
+        "paid": "Credited"
+      },
+      "withdrawTitle": "Withdraw",
       "withdrawSubtitle": "Fill amount, channel and account to submit for review",
       "withdrawAmountLabel": "Amount",
       "withdrawAmountPlaceholder": "Enter withdraw amount",
@@ -2092,8 +2115,8 @@
       "withdrawSuccess": "Withdraw request submitted",
       "commissionTitle": "Commission Records",
       "commissionEmpty": "No commission records",
-      "withdrawRecordTitle": "Withdraw Records",
-      "withdrawEmpty": "No withdraw records",
+      "withdrawRecordTitle": "Withdrawals and transfers",
+      "withdrawEmpty": "No withdrawals or transfers yet",
       "table": {
         "orderNo": "Order No",
         "amount": "Commission",
@@ -2110,7 +2133,7 @@
         "pendingConfirm": "Pending Confirm",
         "available": "Available",
         "rejected": "Rejected",
-        "withdrawn": "Withdrawn"
+        "withdrawn": "Settled"
       },
       "withdrawStatus": {
         "pendingReview": "Pending Review",

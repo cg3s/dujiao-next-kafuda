@@ -8,6 +8,7 @@ import (
 
 	"github.com/dujiao-next/internal/constants"
 	affiliateapp "github.com/dujiao-next/internal/modules/affiliate/application"
+	affiliatepresenter "github.com/dujiao-next/internal/modules/affiliate/transport/presenter"
 	"github.com/dujiao-next/internal/platform/http/ginutil"
 	"github.com/dujiao-next/internal/platform/http/response"
 
@@ -105,7 +106,7 @@ func (h *AdminHandler) ListAffiliateWithdraws(c *gin.Context) {
 		ginutil.RespondError(c, response.CodeInternal, "error.user_fetch_failed", err)
 		return
 	}
-	response.SuccessWithPage(c, rows, response.BuildPagination(page, pageSize, total))
+	response.SuccessWithPage(c, affiliatepresenter.NewAdminWithdrawList(rows), response.BuildPagination(page, pageSize, total))
 }
 
 // UpdateAffiliateUserStatus 管理端更新返利用户状态

@@ -16,6 +16,8 @@ const (
 	affiliateConfirmDaysMin          = 0
 	affiliateConfirmDaysMax          = 3650
 	affiliateMinWithdrawAmountMin    = 0
+	affiliateMinWalletTransferAmount = 0.01
+	affiliateMaxWalletBonusPercent   = 100
 	affiliateWithdrawChannelsMaxSize = 20
 	affiliateWithdrawChannelMaxRune  = 50
 )
@@ -24,17 +26,22 @@ var ErrAffiliateConfigInvalid = errors.New("affiliate config invalid")
 
 // AffiliateSetting 是推广返利设置的 typed representation。
 type AffiliateSetting struct {
-	Enabled           bool     `json:"enabled"`
-	CommissionRate    float64  `json:"commission_rate"`
-	ConfirmDays       int      `json:"confirm_days"`
-	MinWithdrawAmount float64  `json:"min_withdraw_amount"`
-	WithdrawChannels  []string `json:"withdraw_channels"`
+	Enabled                    bool     `json:"enabled"`
+	CommissionRate             float64  `json:"commission_rate"`
+	ConfirmDays                int      `json:"confirm_days"`
+	MinWithdrawAmount          float64  `json:"min_withdraw_amount"`
+	WithdrawChannels           []string `json:"withdraw_channels"`
+	WalletTransferEnabled      bool     `json:"wallet_transfer_enabled"`
+	MinWalletTransferAmount    float64  `json:"min_wallet_transfer_amount"`
+	WalletTransferBonusPercent float64  `json:"wallet_transfer_bonus_percent"`
 }
 
 // DefaultAffiliateSetting 返回稳定的推广返利默认设置。
 func DefaultAffiliateSetting() AffiliateSetting {
 	return NormalizeAffiliateSetting(AffiliateSetting{
-		WithdrawChannels: []string{},
+		WithdrawChannels:        []string{},
+		WalletTransferEnabled:   true,
+		MinWalletTransferAmount: affiliateMinWalletTransferAmount,
 	})
 }
 
@@ -58,10 +65,25 @@ func NormalizeAffiliateSetting(setting AffiliateSetting) AffiliateSetting {
 		setting.MinWithdrawAmount = affiliateMinWithdrawAmountMin
 	}
 	setting.WithdrawChannels = normalizeAffiliateWithdrawChannels(setting.WithdrawChannels)
+	if !validWalletTransferAmount(setting.MinWalletTransferAmount) {
+		setting.MinWalletTransferAmount = affiliateMinWalletTransferAmount
+	}
+	// 持久化配置损坏时不发放额外奖励。
+	if !validWalletBonusPercent(setting.WalletTransferBonusPercent) {
+		setting.WalletTransferBonusPercent = 0
+	}
 	return setting
 }
 
-// ValidateAffiliateSetting 保留现有归一化后校验合同。
+func validWalletTransferAmount(amount float64) bool {
+	return amount >= affiliateMinWalletTransferAmount && !math.IsInf(amount, 0) && roundAffiliateDecimal(amount) == amount
+}
+
+func validWalletBonusPercent(percent float64) bool {
+	return percent >= 0 && percent <= affiliateMaxWalletBonusPercent && roundAffiliateDecimal(percent) == percent
+}
+
+// ValidateAffiliateSetting 保留已有字段归一化后校验的行为，转入配置按原始值校验。
 func ValidateAffiliateSetting(setting AffiliateSetting) error {
 	normalized := NormalizeAffiliateSetting(setting)
 	if normalized.CommissionRate < affiliateCommissionRateMin || normalized.CommissionRate > affiliateCommissionRateMax {
@@ -72,6 +94,12 @@ func ValidateAffiliateSetting(setting AffiliateSetting) error {
 	}
 	if normalized.MinWithdrawAmount < affiliateMinWithdrawAmountMin {
 		return fmt.Errorf("%w: 最低提现金额不能小于 0", ErrAffiliateConfigInvalid)
+	}
+	if !validWalletTransferAmount(setting.MinWalletTransferAmount) {
+		return fmt.Errorf("%w: 最低转入金额不能小于 0.01 且最多保留两位小数", ErrAffiliateConfigInvalid)
+	}
+	if !validWalletBonusPercent(setting.WalletTransferBonusPercent) {
+		return fmt.Errorf("%w: 转入奖励比例必须在 0-100 之间且最多保留两位小数", ErrAffiliateConfigInvalid)
 	}
 	return nil
 }
@@ -100,6 +128,19 @@ func DecodeAffiliateSetting(raw jsonmap.JSON, fallback AffiliateSetting) Affilia
 	if value, exists := raw["withdraw_channels"]; exists {
 		result.WithdrawChannels = settingsvalue.NormalizeStringList(value)
 	}
+	if value, exists := raw["wallet_transfer_enabled"]; exists {
+		result.WalletTransferEnabled = settingsvalue.ParseBool(value)
+	}
+	if value, exists := raw["min_wallet_transfer_amount"]; exists {
+		if parsed, err := settingsvalue.ParseFloat(value); err == nil {
+			result.MinWalletTransferAmount = parsed
+		}
+	}
+	if value, exists := raw["wallet_transfer_bonus_percent"]; exists {
+		if parsed, err := settingsvalue.ParseFloat(value); err == nil {
+			result.WalletTransferBonusPercent = parsed
+		}
+	}
 	return NormalizeAffiliateSetting(result)
 }
 
@@ -107,11 +148,14 @@ func DecodeAffiliateSetting(raw jsonmap.JSON, fallback AffiliateSetting) Affilia
 func EncodeAffiliateSetting(setting AffiliateSetting) jsonmap.JSON {
 	normalized := NormalizeAffiliateSetting(setting)
 	return jsonmap.JSON{
-		"enabled":             normalized.Enabled,
-		"commission_rate":     normalized.CommissionRate,
-		"confirm_days":        normalized.ConfirmDays,
-		"min_withdraw_amount": normalized.MinWithdrawAmount,
-		"withdraw_channels":   settingsvalue.CloneStringSlice(normalized.WithdrawChannels),
+		"enabled":                       normalized.Enabled,
+		"commission_rate":               normalized.CommissionRate,
+		"confirm_days":                  normalized.ConfirmDays,
+		"min_withdraw_amount":           normalized.MinWithdrawAmount,
+		"withdraw_channels":             settingsvalue.CloneStringSlice(normalized.WithdrawChannels),
+		"wallet_transfer_enabled":       normalized.WalletTransferEnabled,
+		"min_wallet_transfer_amount":    normalized.MinWalletTransferAmount,
+		"wallet_transfer_bonus_percent": normalized.WalletTransferBonusPercent,
 	}
 }
 

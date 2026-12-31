@@ -3,6 +3,7 @@ package settingshttp
 import (
 	"errors"
 
+	"github.com/dujiao-next/internal/cache"
 	ginutil "github.com/dujiao-next/internal/platform/http/ginutil"
 
 	settingscontract "github.com/dujiao-next/internal/modules/settings/contract"
@@ -72,9 +73,18 @@ func (h *AffiliateHandler) GetAffiliate(c *gin.Context) {
 
 // UpdateAffiliate 更新推广返利设置。
 func (h *AffiliateHandler) UpdateAffiliate(c *gin.Context) {
-	var req settingsintegration.AffiliateSetting
+	// 兼容旧版后台，缺失的转入字段沿用当前设置。
+	req, err := h.affiliate.GetAffiliateSetting()
+	if err != nil {
+		ginutil.RespondError(c, response.CodeInternal, "error.settings_fetch_failed", err)
+		return
+	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		ginutil.RespondBindError(c, err)
+		return
+	}
+	if err := settingsintegration.ValidateAffiliateSetting(req); err != nil {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", nil)
 		return
 	}
 
@@ -87,5 +97,6 @@ func (h *AffiliateHandler) UpdateAffiliate(c *gin.Context) {
 		ginutil.RespondError(c, response.CodeInternal, "error.settings_save_failed", err)
 		return
 	}
+	_ = cache.DelAllPublicConfig(c.Request.Context())
 	response.Success(c, setting)
 }

@@ -3,6 +3,7 @@ package affiliatehttp
 import (
 	"errors"
 	"math"
+	"regexp"
 	"strings"
 
 	affiliatedomain "github.com/dujiao-next/internal/modules/affiliate/domain"
@@ -28,6 +29,7 @@ type Service interface {
 	ListUserCommissions(userID uint, page, pageSize int, status string) ([]affiliatedomain.Commission, int64, error)
 	ListUserWithdraws(userID uint, page, pageSize int, status string) ([]affiliatedomain.WithdrawRequest, int64, error)
 	ApplyWithdraw(userID uint, input affiliateapp.WithdrawApplyInput) (*affiliatedomain.WithdrawRequest, error)
+	TransferToWallet(userID uint, input affiliateapp.WalletTransferInput) (*affiliatedomain.WithdrawRequest, error)
 }
 
 type trackClickRequest struct {
@@ -229,6 +231,54 @@ func (h *Handler) ApplyAffiliateWithdraw(c *gin.Context) {
 		case errors.Is(err, affiliateapp.ErrWithdrawChannelInvalid):
 			ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", nil)
 		case errors.Is(err, affiliateapp.ErrWithdrawInsufficient):
+			ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", nil)
+		default:
+			ginutil.RespondError(c, response.CodeInternal, "error.save_failed", err)
+		}
+		return
+	}
+	response.Success(c, affiliatepresenter.NewWithdraw(row))
+}
+
+// 限定十进制定点字符串，避免科学计数法和超出存储精度的输入。
+var transferDecimal = regexp.MustCompile(`^[0-9]{1,18}(\.[0-9]{1,2})?$`)
+
+func (h *Handler) TransferToWallet(c *gin.Context) {
+	uid, ok := ginutil.GetUserID(c)
+	if !ok {
+		return
+	}
+	var req struct {
+		Amount       string `json:"amount" binding:"required"`
+		RequestID    string `json:"request_id" binding:"required"`
+		BonusPercent string `json:"bonus_percent" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		ginutil.RespondBindError(c, err)
+		return
+	}
+	if !transferDecimal.MatchString(req.Amount) || !transferDecimal.MatchString(req.BonusPercent) {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", nil)
+		return
+	}
+	row, err := h.svc.TransferToWallet(uid, affiliateapp.WalletTransferInput{
+		Amount:       decimal.RequireFromString(req.Amount),
+		RequestID:    req.RequestID,
+		BonusPercent: decimal.RequireFromString(req.BonusPercent),
+	})
+	if err != nil {
+		switch {
+		case errors.Is(err, affiliateapp.ErrDisabled), errors.Is(err, affiliateapp.ErrNotOpened):
+			ginutil.RespondError(c, response.CodeBadRequest, "error.affiliate_transfer_unavailable", nil)
+		case errors.Is(err, affiliateapp.ErrWithdrawAmountInvalid):
+			ginutil.RespondError(c, response.CodeBadRequest, "error.affiliate_transfer_amount", nil)
+		case errors.Is(err, affiliateapp.ErrWithdrawInsufficient):
+			ginutil.RespondError(c, response.CodeBadRequest, "error.affiliate_transfer_insufficient", nil)
+		case errors.Is(err, affiliateapp.ErrTransferRateChanged):
+			ginutil.RespondError(c, response.CodeBadRequest, "error.affiliate_transfer_rate_changed", nil)
+		case errors.Is(err, affiliateapp.ErrTransferConflict):
+			ginutil.RespondError(c, response.CodeBadRequest, "error.affiliate_transfer_conflict", nil)
+		case errors.Is(err, affiliateapp.ErrTransferRequestInvalid):
 			ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", nil)
 		default:
 			ginutil.RespondError(c, response.CodeInternal, "error.save_failed", err)

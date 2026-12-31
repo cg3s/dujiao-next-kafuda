@@ -959,7 +959,11 @@ export interface AdminAffiliateCommission {
 export interface AdminAffiliateWithdraw {
   id: number
   affiliate_profile_id: number
-  amount: number
+  amount: string | number
+  wallet_transfer: boolean
+  bonus_percent: string
+  bonus_amount: string
+  credited_amount: string
   channel: string
   account_info: string
   account?: string

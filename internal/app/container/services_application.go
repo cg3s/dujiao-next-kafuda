@@ -95,6 +95,7 @@ func (c *Container) initApplicationServices() {
 		Repository: c.WalletRepo, Transactions: c.WalletRepo, RefundConfig: c.SettingService,
 		RefundEmails: walletRefundEmailQueue{client: c.QueueClient},
 	})
+	c.AffiliateService.WalletService = c.WalletService
 	c.OrderRefundService = orderrefund.New(
 		c.OrderStore,
 		c.UserStore,
