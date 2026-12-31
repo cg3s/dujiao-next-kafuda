@@ -1,7 +1,7 @@
 <template>
   <template v-if="feed">
     <SpotlightRebateDock v-if="mode === 'side'" :feed="feed" side />
-    <div v-else-if="mode === 'stage'" class="sp-container flex justify-center pt-4">
+    <div v-else-if="mode === 'stage'" :class="container" class="flex justify-center pt-4">
       <SpotlightRebateDock :feed="feed" :side="false" />
     </div>
     <HomeRebateBar v-else-if="feed.position === 'above'" :feed="feed" :class="[container, fixedNav ? 'pt-24' : 'pt-5']" />
@@ -20,14 +20,19 @@
 import { computed, defineAsyncComponent } from 'vue'
 import { useRebateBar } from '../composables/useRebateBar'
 import { getActiveTemplate } from '../templates/registry'
+import { useAppStore } from '../stores/app'
+import { readAuroraConfig } from '../templates/aurora/utils/auroraConfig'
 import { spotlightRebateMode } from '../utils/rebateBar'
 
 const HomeRebateBar = defineAsyncComponent(() => import('./HomeRebateBar.vue'))
 const SpotlightRebateDock = defineAsyncComponent(() => import('../templates/spotlight/components/SpotlightRebateDock.vue'))
 const template = getActiveTemplate()
-const spotlight = template === 'spotlight'
+const app = useAppStore()
+const supportsDock = template === 'spotlight' || template === 'aurora'
 const fixedNav = template === 'classic' || template === 'atelier'
-const container = spotlight ? 'sp-container' : template === 'aurora' ? 'au-container' : 'container mx-auto px-4'
-const feed = useRebateBar({ shell: true, spotlight })
-const mode = computed(() => spotlight ? spotlightRebateMode(feed.value?.settings) : 'inline')
+const container = template === 'spotlight' ? 'sp-container' : template === 'aurora' ? 'au-container' : 'container mx-auto px-4'
+const feed = useRebateBar({ shell: true, spotlight: supportsDock })
+const mode = computed(() => supportsDock
+  ? spotlightRebateMode(feed.value?.settings, template === 'aurora' ? readAuroraConfig(app.config).rebate_dock : undefined)
+  : 'inline')
 </script>

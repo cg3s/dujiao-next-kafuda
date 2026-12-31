@@ -68,6 +68,7 @@
             >
               <button
                 v-if="row.cells[region.code]"
+                :disabled="!row.cells[region.code]!.available"
                 type="button"
                 class="inline-flex items-center justify-end gap-1 rounded-lg px-2 py-1 font-mono text-xs font-bold transition-all"
                 :class="row.cells[region.code]!.isLowest
@@ -131,6 +132,7 @@
                 >
                   <button
                     v-if="row.cells[region.code]"
+                    :disabled="!row.cells[region.code]!.available"
                     type="button"
                     class="inline-flex items-center justify-end gap-1 rounded-lg px-2 py-1 font-mono text-xs font-bold transition-all"
                     :class="row.cells[region.code]!.isLowest
@@ -223,3 +225,8 @@ const selectTab = (key: string) => {
   creditsExpanded.value = false
 }
 </script>
+
+<style scoped>
+button:disabled { opacity: .55; cursor: not-allowed; text-decoration: line-through; }
+th:first-child, td:first-child:not([colspan]) { position: sticky; left: 0; background: var(--au-bg-surface); }
+</style>

@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { notifyError, notifySuccess } from '@/utils/notify'
+import SpotlightSettingsPanel from './SpotlightSettingsPanel.vue'
 
 type SupportedLanguage = 'zh-CN' | 'zh-TW' | 'en-US'
 type LocalizedField = Record<SupportedLanguage, string>
@@ -86,7 +87,8 @@ const props = defineProps<{
 
 const { t } = useI18n()
 
-const activeSection = ref<'visual' | 'tutorials'>('visual')
+const activeSection = ref<'visual' | 'catalog' | 'tutorials'>('visual')
+const catalogPanel = ref<InstanceType<typeof SpotlightSettingsPanel>>()
 const tutorialsLoaded = ref(false)
 
 const themePresets = [
@@ -116,6 +118,7 @@ const state = reactive({
     title: createLocalized(),
     highlight: createLocalized(),
     subtitle: createLocalized(),
+    trust_badges: [] as unknown[],
     hot_category_slugs_text: '',
   },
   pricing_matrix: {
@@ -132,6 +135,7 @@ const state = reactive({
     href: '',
     external: false,
     tiers: [] as SpotlightTierForm[],
+    tags: [] as unknown[],
   },
   welcome_modal: {
     enabled: false,
@@ -188,6 +192,7 @@ const hydrateFromModel = (raw: Record<string, unknown> | null | undefined) => {
   state.hero.title = createLocalized(hero.title)
   state.hero.highlight = createLocalized(hero.highlight)
   state.hero.subtitle = createLocalized(hero.subtitle)
+  state.hero.trust_badges = Array.isArray(hero.trust_badges) ? hero.trust_badges : []
   state.hero.hot_category_slugs_text = Array.isArray(hero.hot_category_slugs)
     ? hero.hot_category_slugs.map((v: unknown) => String(v || '').trim()).filter(Boolean).join(', ')
     : ''
@@ -213,6 +218,7 @@ const hydrateFromModel = (raw: Record<string, unknown> | null | undefined) => {
   state.bento_spotlight.subtitle = createLocalized(spot.subtitle)
   state.bento_spotlight.href = String(spot.href || '')
   state.bento_spotlight.external = spot.external === true
+  state.bento_spotlight.tags = Array.isArray(spot.tags) ? spot.tags : []
   state.bento_spotlight.tiers = Array.isArray(spot.tiers)
     ? spot.tiers.map((tier: any) => ({
         label: createLocalized(tier?.label),
@@ -285,6 +291,7 @@ const previewPrimaryColor = computed(() => normalizeHex(state.theme.primary, '#4
 const previewSecondaryColor = computed(() => normalizeHex(state.theme.secondary, '#7c3aed'))
 
 const buildAuroraPayload = (): Record<string, unknown> => ({
+  ...catalogPanel.value?.buildCatalogPayload(),
   theme: {
     preset: state.theme.preset.trim().toLowerCase() || 'indigo',
     primary: normalizeHex(state.theme.primary, '#4f46e5'),
@@ -295,6 +302,7 @@ const buildAuroraPayload = (): Record<string, unknown> => ({
     title: { ...state.hero.title },
     highlight: { ...state.hero.highlight },
     subtitle: { ...state.hero.subtitle },
+    trust_badges: state.hero.trust_badges,
     hot_category_slugs: splitCSV(state.hero.hot_category_slugs_text),
   },
   pricing_matrix: {
@@ -318,6 +326,7 @@ const buildAuroraPayload = (): Record<string, unknown> => ({
     subtitle: { ...state.bento_spotlight.subtitle },
     href: state.bento_spotlight.href.trim(),
     external: state.bento_spotlight.external,
+    tags: state.bento_spotlight.tags,
     tiers: state.bento_spotlight.tiers.map((tier) => ({
       label: { ...tier.label },
       price: tier.price.trim(),
@@ -544,7 +553,7 @@ defineExpose({
   buildAuroraPayload,
   saveTutorials,
 })
-useAdminQuery({ section: queryValue(activeSection, ['visual', 'tutorials']) })
+useAdminQuery({ section: queryValue(activeSection, ['visual', 'catalog', 'tutorials']) })
 </script>
 
 <template>
@@ -554,7 +563,7 @@ useAdminQuery({ section: queryValue(activeSection, ['visual', 'tutorials']) })
         <h2 class="text-lg font-semibold">{{ t('admin.settings.aurora.title') }}</h2>
         <p class="mt-1 text-xs text-muted-foreground">{{ t('admin.settings.aurora.subtitle') }}</p>
       </div>
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
         <Button
           type="button"
           size="sm"
@@ -566,6 +575,14 @@ useAdminQuery({ section: queryValue(activeSection, ['visual', 'tutorials']) })
         <Button
           type="button"
           size="sm"
+          :variant="activeSection === 'catalog' ? 'default' : 'outline'"
+          @click="activeSection = 'catalog'"
+        >
+          {{ t('admin.settings.aurora.catalogTab') }}
+        </Button>
+        <Button
+          type="button"
+          size="sm"
           :variant="activeSection === 'tutorials' ? 'default' : 'outline'"
           @click="activeSection = 'tutorials'"
         >
@@ -573,6 +590,14 @@ useAdminQuery({ section: queryValue(activeSection, ['visual', 'tutorials']) })
         </Button>
       </div>
     </div>
+
+    <SpotlightSettingsPanel
+      v-show="activeSection === 'catalog'"
+      ref="catalogPanel"
+      catalog-only
+      :model-value="modelValue"
+      :current-lang="currentLang"
+    />
 
     <!-- Visual & Conversion Config -->
     <div v-show="activeSection === 'visual'" class="space-y-6 p-6">

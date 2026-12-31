@@ -1,0 +1,77 @@
+/* Shared views normally leave room for Classic's fixed header. Aurora's header is in flow. */
+.aurora-scope .au-transaction {
+  min-height: auto;
+  padding-top: 1.75rem;
+  background: transparent;
+  font-variant-numeric: tabular-nums;
+}
+
+.aurora-scope .au-transaction > .container {
+  max-width: none;
+  padding-inline: 0;
+}
+
+.aurora-scope .au-transaction h1 {
+  font-size: 1.5rem;
+  font-weight: 800;
+  letter-spacing: -.025em;
+}
+
+.aurora-scope .au-transaction .theme-float {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  border-radius: 1rem;
+  border: 1px solid var(--au-line);
+  box-shadow: var(--au-shadow-card);
+}
+
+.aurora-scope .au-transaction .theme-skeleton {
+  max-width: 100%;
+}
+
+.aurora-scope .au-guest-order > .container > :first-child {
+  flex-wrap: wrap;
+  gap: .75rem;
+}
+
+.aurora-scope .au-payment .payment-countdown {
+  font: 700 1rem/1.5 ui-monospace, monospace;
+  color: var(--au-brand);
+}
+
+.aurora-scope .au-payment .payment-qr {
+  max-width: 100%;
+  background: white;
+  border-radius: .75rem;
+}
+
+.aurora-scope .au-payment .payment-channels button {
+  min-height: 2.75rem;
+  border-radius: .75rem;
+}
+
+.aurora-scope .au-service .au-card {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.aurora-scope .au-service .au-service-options {
+  max-width: 100%;
+  flex-wrap: wrap;
+  gap: .375rem;
+}
+
+@media (max-width: 639px) {
+  .aurora-scope .au-transaction {
+    padding-top: 1.25rem;
+  }
+
+  .aurora-scope .au-service .au-service-options button {
+    min-height: 2.75rem;
+  }
+
+  .aurora-scope .au-transaction .theme-float,
+  .aurora-scope .au-service .au-card.p-6 {
+    padding-inline: 1rem;
+  }
+}

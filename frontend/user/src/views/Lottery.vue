@@ -52,13 +52,13 @@ const userAuthStore = useUserAuthStore()
 const lotteryEntry = useLotteryEntry()
 const narrow = useMediaQuery('(max-width: 1023px)')
 const spotlight = computed(() => getActiveTemplate() === 'spotlight')
-const mobileSpotlight = computed(() => narrow.value && spotlight.value)
+const mobileSpotlight = computed(() => narrow.value && (spotlight.value || getActiveTemplate() === 'aurora'))
 const rulesDialog = ref<HTMLDialogElement | null>(null)
 const prizeArt = computed(() => ({
   wallet_balance: coinArt,
   coupon: couponArt,
   cdk: spotlight.value ? mintGiftArt : giftArt,
-  thanks: spotlight.value ? thanksArt : giftArt,
+  thanks: spotlight.value || mobileSpotlight.value ? thanksArt : giftArt,
 }))
 
 function goBack() {

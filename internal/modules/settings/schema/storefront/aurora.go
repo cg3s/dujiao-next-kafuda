@@ -125,7 +125,7 @@ func NormalizeAuroraConfig(raw interface{}) map[string]interface{} {
 	if !ok || len(cfg) == 0 {
 		return map[string]interface{}{}
 	}
-	out := map[string]interface{}{}
+	out := normalizeCatalogOptions(cfg)
 
 	if themeRaw, ok := cfg["theme"].(map[string]interface{}); ok {
 		out["theme"] = map[string]interface{}{

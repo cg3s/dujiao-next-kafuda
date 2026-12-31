@@ -165,13 +165,8 @@ func normalizeSpotlightTagStyles(raw interface{}) []interface{} {
 	return styles
 }
 
-// NormalizeSpotlightConfig 归一化 Spotlight 聚焦展台模板配置，所有字段均提供安全默认值。
-func NormalizeSpotlightConfig(raw interface{}) map[string]interface{} {
-	cfg, _ := raw.(map[string]interface{})
-	if cfg == nil {
-		cfg = map[string]interface{}{}
-	}
-
+// 两套模板共用商品展示规则，各自保留独立的教程格式与配置值。
+func normalizeCatalogOptions(cfg map[string]interface{}) map[string]interface{} {
 	pinned := make([]interface{}, 0)
 	seenPinned := make(map[string]struct{})
 	if rawPinned, ok := cfg["pinned_product_slugs"].([]interface{}); ok {
@@ -202,6 +197,29 @@ func NormalizeSpotlightConfig(raw interface{}) map[string]interface{} {
 		activitiesPosition = "top"
 	}
 
+	out := map[string]interface{}{
+		"default_product_slug":    normalizeSpotlightSlug(cfg["default_product_slug"]),
+		"header_max_products":     parseSpotlightIntClamped(cfg["header_max_products"], spotlightMinHeaderMaxProducts, spotlightMaxHeaderMaxProducts, spotlightDefaultHeaderMaxProducts),
+		"pinned_product_slugs":    pinned,
+		"show_all_products_entry": parseSpotlightBoolDefault(cfg["show_all_products_entry"], true),
+		"hide_empty_categories":   parseSpotlightBoolDefault(cfg["hide_empty_categories"], true),
+		"rebate_dock":             parseSpotlightBoolDefault(cfg["rebate_dock"], true),
+		"details_display_mode":    detailsMode,
+		"activities_position":     activitiesPosition,
+		"product_tag_styles":      normalizeSpotlightTagStyles(cfg["product_tag_styles"]),
+	}
+
+	if rawPromise, exists := cfg["buy_card_promise"]; exists && rawPromise != nil {
+		out["buy_card_promise"] = normalizeSpotlightLocalizedShort(rawPromise, 160)
+	}
+
+	return out
+}
+
+// NormalizeSpotlightConfig 归一化 Spotlight 聚焦展台模板配置，所有字段均提供安全默认值。
+func NormalizeSpotlightConfig(raw interface{}) map[string]interface{} {
+	cfg, _ := raw.(map[string]interface{})
+	out := normalizeCatalogOptions(cfg)
 	tutorialLinks := make([]interface{}, 0)
 	if rawLinks, ok := cfg["product_tutorial_links"].([]interface{}); ok {
 		for _, itemRaw := range rawLinks {
@@ -228,22 +246,6 @@ func NormalizeSpotlightConfig(raw interface{}) map[string]interface{} {
 		}
 	}
 
-	out := map[string]interface{}{
-		"default_product_slug":    normalizeSpotlightSlug(cfg["default_product_slug"]),
-		"header_max_products":     parseSpotlightIntClamped(cfg["header_max_products"], spotlightMinHeaderMaxProducts, spotlightMaxHeaderMaxProducts, spotlightDefaultHeaderMaxProducts),
-		"pinned_product_slugs":    pinned,
-		"show_all_products_entry": parseSpotlightBoolDefault(cfg["show_all_products_entry"], true),
-		"hide_empty_categories":   parseSpotlightBoolDefault(cfg["hide_empty_categories"], true),
-		"rebate_dock":             parseSpotlightBoolDefault(cfg["rebate_dock"], true),
-		"details_display_mode":    detailsMode,
-		"activities_position":     activitiesPosition,
-		"product_tutorial_links":  tutorialLinks,
-		"product_tag_styles":      normalizeSpotlightTagStyles(cfg["product_tag_styles"]),
-	}
-
-	if rawPromise, exists := cfg["buy_card_promise"]; exists && rawPromise != nil {
-		out["buy_card_promise"] = normalizeSpotlightLocalizedShort(rawPromise, 160)
-	}
-
+	out["product_tutorial_links"] = tutorialLinks
 	return out
 }

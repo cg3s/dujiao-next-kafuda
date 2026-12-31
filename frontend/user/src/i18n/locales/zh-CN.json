@@ -3360,6 +3360,8 @@
       "purchaseNotes": "完整购买须知"
     },
     "matrix": {
+      "select": "选择套餐和地区",
+      "lowestAvailable": "同档有货最低价",
       "title": "热门会员套餐价目表",
       "allProducts": "全部商品",
       "planCol": "套餐规格",

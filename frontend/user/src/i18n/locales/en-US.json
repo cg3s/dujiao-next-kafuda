@@ -3360,6 +3360,8 @@
       "purchaseNotes": "Purchase Notes"
     },
     "matrix": {
+      "select": "Choose a plan and region",
+      "lowestAvailable": "Lowest available per plan",
       "title": "Popular Plan Pricing",
       "allProducts": "All Products",
       "planCol": "Plan",

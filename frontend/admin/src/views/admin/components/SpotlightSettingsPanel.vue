@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { reactive, watch } from 'vue'
+import { computed, reactive, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   CheckCircle2,
@@ -155,9 +155,12 @@ interface TutorialLinkItem {
 const props = defineProps<{
   modelValue: Record<string, unknown>
   currentLang: SupportedLanguage
+  catalogOnly?: boolean
 }>()
 
 const { t } = useI18n()
+// Both editors are mounted together so unsaved values survive a template switch.
+const prefix = computed(() => props.catalogOnly ? 'aurora' : 'sp')
 
 const state = reactive({
   default_product_slug: '',
@@ -258,7 +261,7 @@ const removeTutorialLink = (index: number) => {
   state.product_tutorial_links.splice(index, 1)
 }
 
-const buildSpotlightPayload = (): Record<string, unknown> => {
+const buildCatalogPayload = (): Record<string, unknown> => {
   const pinned = state.pinned_slugs_text
     .split(/[,，\s]+/)
     .map((s) => s.trim())
@@ -295,15 +298,6 @@ const buildSpotlightPayload = (): Record<string, unknown> => {
         if (textColor) entry.text_color = textColor
         return entry
       }),
-    product_tutorial_links: state.product_tutorial_links
-      .map((item) => ({
-        product_slug: item.product_slug.trim(),
-        category_slug: item.category_slug.trim(),
-        tutorial_slug: item.tutorial_slug.trim(),
-        title: { ...item.title },
-        duration: item.duration.trim(),
-      }))
-      .filter((item) => item.tutorial_slug && (item.product_slug || item.category_slug)),
   }
 
   const anyPromiseText = supportedLanguages.some((lang) => state.buy_card_promise[lang].trim() !== '')
@@ -314,12 +308,25 @@ const buildSpotlightPayload = (): Record<string, unknown> => {
   return payload
 }
 
-defineExpose({ buildSpotlightPayload })
+const buildSpotlightPayload = (): Record<string, unknown> => ({
+  ...buildCatalogPayload(),
+  product_tutorial_links: state.product_tutorial_links
+    .map((item) => ({
+      product_slug: item.product_slug.trim(),
+      category_slug: item.category_slug.trim(),
+      tutorial_slug: item.tutorial_slug.trim(),
+      title: { ...item.title },
+      duration: item.duration.trim(),
+    }))
+    .filter((item) => item.tutorial_slug && (item.product_slug || item.category_slug)),
+})
+
+defineExpose({ buildSpotlightPayload, buildCatalogPayload })
 </script>
 
 <template>
-  <div class="rounded-xl border border-border bg-card">
-    <div class="border-b border-border bg-muted/40 px-6 py-4">
+  <div :class="catalogOnly ? '' : 'rounded-xl border border-border bg-card'">
+    <div v-if="!catalogOnly" class="border-b border-border bg-muted/40 px-6 py-4">
       <h2 class="text-lg font-semibold">{{ t('admin.settings.spotlight.title') }}</h2>
       <p class="mt-1 text-xs text-muted-foreground">{{ t('admin.settings.spotlight.subtitle') }}</p>
     </div>
@@ -327,9 +334,9 @@ defineExpose({ buildSpotlightPayload })
     <div class="space-y-6 px-6 py-6">
       <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
         <div class="space-y-2">
-          <Label for="sp-default-slug">{{ t('admin.settings.spotlight.defaultProductSlug') }}</Label>
+          <Label :for="`${prefix}-default-slug`">{{ t('admin.settings.spotlight.defaultProductSlug') }}</Label>
           <Input
-            id="sp-default-slug"
+            :id="`${prefix}-default-slug`"
             v-model="state.default_product_slug"
             :placeholder="t('admin.settings.spotlight.defaultProductSlugPlaceholder')"
           />
@@ -337,9 +344,9 @@ defineExpose({ buildSpotlightPayload })
         </div>
 
         <div class="space-y-2">
-          <Label for="sp-header-max">{{ t('admin.settings.spotlight.headerMaxProducts') }}</Label>
+          <Label :for="`${prefix}-header-max`">{{ t('admin.settings.spotlight.headerMaxProducts') }}</Label>
           <Input
-            id="sp-header-max"
+            :id="`${prefix}-header-max`"
             v-model.number="state.header_max_products"
             type="number"
             min="1"
@@ -349,9 +356,9 @@ defineExpose({ buildSpotlightPayload })
         </div>
 
         <div class="space-y-2 md:col-span-2">
-          <Label for="sp-pinned-slugs">{{ t('admin.settings.spotlight.pinnedSlugs') }}</Label>
+          <Label :for="`${prefix}-pinned-slugs`">{{ t('admin.settings.spotlight.pinnedSlugs') }}</Label>
           <Input
-            id="sp-pinned-slugs"
+            :id="`${prefix}-pinned-slugs`"
             v-model="state.pinned_slugs_text"
             :placeholder="t('admin.settings.spotlight.pinnedSlugsPlaceholder')"
           />
@@ -359,9 +366,9 @@ defineExpose({ buildSpotlightPayload })
         </div>
 
         <div class="space-y-2 md:col-span-2">
-          <Label for="sp-promise">{{ t('admin.settings.spotlight.buyCardPromise') }}</Label>
+          <Label :for="`${prefix}-promise`">{{ t('admin.settings.spotlight.buyCardPromise') }}</Label>
           <Input
-            id="sp-promise"
+            :id="`${prefix}-promise`"
             v-model="state.buy_card_promise[currentLang]"
             :placeholder="t('admin.settings.spotlight.buyCardPromisePlaceholder')"
             maxlength="160"
@@ -374,24 +381,24 @@ defineExpose({ buildSpotlightPayload })
       <div class="grid grid-cols-1 gap-4 border-t border-border pt-5 md:grid-cols-2">
         <div class="flex items-center justify-between gap-3 rounded-lg border border-border p-3.5">
           <div>
-            <Label for="sp-show-all" class="text-sm font-medium">{{ t('admin.settings.spotlight.showAllEntry') }}</Label>
+            <Label :for="`${prefix}-show-all`" class="text-sm font-medium">{{ t('admin.settings.spotlight.showAllEntry') }}</Label>
             <p class="mt-0.5 text-xs text-muted-foreground">{{ t('admin.settings.spotlight.showAllEntryHint') }}</p>
           </div>
-          <Switch id="sp-show-all" v-model="state.show_all_products_entry" />
+          <Switch :id="`${prefix}-show-all`" v-model="state.show_all_products_entry" />
         </div>
 
         <div class="flex items-center justify-between gap-3 rounded-lg border border-border p-3.5">
           <div>
-            <Label for="sp-hide-empty" class="text-sm font-medium">{{ t('admin.settings.spotlight.hideEmptyCategories') }}</Label>
+            <Label :for="`${prefix}-hide-empty`" class="text-sm font-medium">{{ t('admin.settings.spotlight.hideEmptyCategories') }}</Label>
             <p class="mt-0.5 text-xs text-muted-foreground">{{ t('admin.settings.spotlight.hideEmptyCategoriesHint') }}</p>
           </div>
-          <Switch id="sp-hide-empty" v-model="state.hide_empty_categories" />
+          <Switch :id="`${prefix}-hide-empty`" v-model="state.hide_empty_categories" />
         </div>
 
         <div class="space-y-2 rounded-lg border border-border p-3.5">
-          <Label for="sp-details-mode" class="text-sm font-medium">{{ t('admin.settings.spotlight.detailsDisplayMode') }}</Label>
+          <Label :for="`${prefix}-details-mode`" class="text-sm font-medium">{{ t('admin.settings.spotlight.detailsDisplayMode') }}</Label>
           <select
-            id="sp-details-mode"
+            :id="`${prefix}-details-mode`"
             v-model="state.details_display_mode"
             class="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring"
           >
@@ -401,9 +408,9 @@ defineExpose({ buildSpotlightPayload })
         </div>
 
         <div class="space-y-2 rounded-lg border border-border p-3.5">
-          <Label for="sp-activities-position" class="text-sm font-medium">{{ t('admin.settings.spotlight.activitiesPosition') }}</Label>
+          <Label :for="`${prefix}-activities-position`" class="text-sm font-medium">{{ t('admin.settings.spotlight.activitiesPosition') }}</Label>
           <select
-            id="sp-activities-position"
+            :id="`${prefix}-activities-position`"
             v-model="state.activities_position"
             class="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring"
           >
@@ -450,17 +457,17 @@ defineExpose({ buildSpotlightPayload })
         >
           <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
             <div class="space-y-1">
-              <Label :for="`sp-tag-name-${idx}`" class="text-xs">{{ t('admin.settings.spotlight.tagName') }}</Label>
-              <Input :id="`sp-tag-name-${idx}`" v-model="item.tag" maxlength="64" />
+              <Label :for="`${prefix}-tag-name-${idx}`" class="text-xs">{{ t('admin.settings.spotlight.tagName') }}</Label>
+              <Input :id="`${prefix}-tag-name-${idx}`" v-model="item.tag" maxlength="64" />
             </div>
             <div class="space-y-1">
-              <Label :for="`sp-tag-product-${idx}`" class="text-xs">{{ t('admin.settings.spotlight.productSlug') }}</Label>
-              <Input :id="`sp-tag-product-${idx}`" v-model="item.product_slug" maxlength="120" />
+              <Label :for="`${prefix}-tag-product-${idx}`" class="text-xs">{{ t('admin.settings.spotlight.productSlug') }}</Label>
+              <Input :id="`${prefix}-tag-product-${idx}`" v-model="item.product_slug" maxlength="120" />
             </div>
             <div class="space-y-1">
-              <Label :for="`sp-tag-style-${idx}`" class="text-xs">{{ t('admin.settings.spotlight.tagStyle') }}</Label>
+              <Label :for="`${prefix}-tag-style-${idx}`" class="text-xs">{{ t('admin.settings.spotlight.tagStyle') }}</Label>
               <select
-                :id="`sp-tag-style-${idx}`"
+                :id="`${prefix}-tag-style-${idx}`"
                 v-model="item.style"
                 class="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs focus-visible:border-ring"
               >
@@ -475,9 +482,9 @@ defineExpose({ buildSpotlightPayload })
               </select>
             </div>
             <div class="space-y-1">
-              <Label :for="`sp-tag-icon-${idx}`" class="text-xs">{{ t('admin.settings.spotlight.tagIcon') }}</Label>
+              <Label :for="`${prefix}-tag-icon-${idx}`" class="text-xs">{{ t('admin.settings.spotlight.tagIcon') }}</Label>
               <select
-                :id="`sp-tag-icon-${idx}`"
+                :id="`${prefix}-tag-icon-${idx}`"
                 v-model="item.icon"
                 class="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs focus-visible:border-ring"
               >
@@ -497,8 +504,8 @@ defineExpose({ buildSpotlightPayload })
             </div>
             <div class="flex items-end gap-2">
               <div class="flex-1 space-y-1">
-                <Label :for="`sp-tag-description-${idx}`" class="text-xs">{{ t('admin.settings.spotlight.tagDescription') }}</Label>
-                <Input :id="`sp-tag-description-${idx}`" v-model="item.description[currentLang]" maxlength="160" />
+                <Label :for="`${prefix}-tag-description-${idx}`" class="text-xs">{{ t('admin.settings.spotlight.tagDescription') }}</Label>
+                <Input :id="`${prefix}-tag-description-${idx}`" v-model="item.description[currentLang]" maxlength="160" />
               </div>
               <Button
                 type="button" variant="ghost" size="sm" class="text-destructive"
@@ -511,7 +518,7 @@ defineExpose({ buildSpotlightPayload })
             <!-- Icon / Accent Color -->
             <div class="space-y-1.5">
               <div class="flex items-center justify-between gap-2">
-                <Label :for="`sp-tag-icon-color-${idx}`" class="text-xs">{{ t('admin.settings.spotlight.tagIconColor') }}</Label>
+                <Label :for="`${prefix}-tag-icon-color-${idx}`" class="text-xs">{{ t('admin.settings.spotlight.tagIconColor') }}</Label>
                 <button
                   v-if="item.icon_color"
                   type="button"
@@ -529,7 +536,7 @@ defineExpose({ buildSpotlightPayload })
                   @input="item.icon_color = ($event.target as HTMLInputElement).value"
                 />
                 <Input
-                  :id="`sp-tag-icon-color-${idx}`"
+                  :id="`${prefix}-tag-icon-color-${idx}`"
                   v-model="item.icon_color"
                   maxlength="7"
                   class="h-8 font-mono text-xs"
@@ -552,7 +559,7 @@ defineExpose({ buildSpotlightPayload })
             <!-- Separate Text Color -->
             <div class="space-y-1.5">
               <div class="flex items-center justify-between gap-2">
-                <Label :for="`sp-tag-text-color-${idx}`" class="text-xs">{{ t('admin.settings.spotlight.tagTextColor') }}</Label>
+                <Label :for="`${prefix}-tag-text-color-${idx}`" class="text-xs">{{ t('admin.settings.spotlight.tagTextColor') }}</Label>
                 <button
                   v-if="item.text_color"
                   type="button"
@@ -570,7 +577,7 @@ defineExpose({ buildSpotlightPayload })
                   @input="item.text_color = ($event.target as HTMLInputElement).value"
                 />
                 <Input
-                  :id="`sp-tag-text-color-${idx}`"
+                  :id="`${prefix}-tag-text-color-${idx}`"
                   v-model="item.text_color"
                   maxlength="7"
                   class="h-8 font-mono text-xs"
@@ -660,7 +667,7 @@ defineExpose({ buildSpotlightPayload })
       </div>
 
       <!-- Tutorial Links -->
-      <div class="space-y-3 border-t border-border pt-5">
+      <div v-if="!catalogOnly" class="space-y-3 border-t border-border pt-5">
         <div class="flex items-center justify-between gap-3">
           <div>
             <h3 class="text-sm font-semibold">{{ t('admin.settings.spotlight.tutorialLinksTitle') }}</h3>

@@ -176,7 +176,7 @@ const activeTierChips = computed(() => {
       <!-- Header Row: Plan Title + Optional Inline Pill (Scheme 4 fallback) + Self-Check Entry -->
       <div class="flex flex-wrap items-center justify-between gap-1 sm:gap-2">
         <h2 class="text-sm font-semibold">
-          {{ t(!compactStorefront ? 'hostedRecharge.planTitle' : activePlanGroupKey === 'credits' ? 'spotlight.card.selectCredits' : 'spotlight.card.selectPlan') }}
+          <slot name="plan-title">{{ t(!compactStorefront ? 'hostedRecharge.planTitle' : activePlanGroupKey === 'credits' ? 'spotlight.card.selectCredits' : 'spotlight.card.selectPlan') }}</slot>
         </h2>
 
         <div class="flex min-w-0 flex-wrap items-center justify-end gap-1 sm:gap-2">
@@ -395,7 +395,8 @@ const activeTierChips = computed(() => {
           <X class="size-3.5" aria-hidden="true" />
         </button>
       </div>
-      <fieldset v-for="group in visiblePlanGroups" :key="group.key" class="min-w-0">
+      <slot name="matrix" />
+      <fieldset v-for="group in $slots.matrix ? [] : visiblePlanGroups" :key="group.key" class="min-w-0">
         <legend v-if="!tabbedGroups && (planGroups.length > 1 || group.key === 'credits')" class="mb-1.5 text-xs font-medium text-muted-foreground">
           {{ t(`hostedRecharge.${group.key}`) }}
         </legend>
@@ -455,7 +456,7 @@ const activeTierChips = computed(() => {
       </div>
     </div>
 
-    <template v-for="group in choiceGroups" :key="group.key">
+    <template v-for="group in $slots.matrix ? choiceGroups.filter(item => item.key === 'channelTitle') : choiceGroups" :key="group.key">
       <div
         v-if="compactSingleOption && group.options.length === 1 && group.options[0]"
         class="flex items-center justify-between gap-3 rounded-[13px] bg-secondary/55 px-3.5 py-2.5 text-xs"

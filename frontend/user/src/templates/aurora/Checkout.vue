@@ -1,5 +1,5 @@
 <template>
-  <div class="pb-14">
+  <div class="au-purchase-page pb-14">
     <!-- Hero + Steps -->
     <section class="au-page-hero">
       <div class="au-grid-bg" aria-hidden="true" />
@@ -9,17 +9,7 @@
             <h1 class="text-2xl font-extrabold tracking-tight text-foreground">{{ t('checkout.title') }}</h1>
             <p class="mt-1 text-xs text-muted-foreground">{{ t('checkout.subtitle') }}</p>
           </div>
-          <ol class="flex items-center gap-2 text-xs font-semibold">
-            <li class="inline-flex items-center gap-1.5 rounded-full bg-primary px-3 py-1 text-primary-foreground">
-              <span>1</span>
-              <span>{{ t('checkout.title') }}</span>
-            </li>
-            <span class="text-muted-foreground">—</span>
-            <li class="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-muted-foreground">
-              <span>2</span>
-              <span>{{ t('payment.title') }}</span>
-            </li>
-          </ol>
+          <CheckoutSteps plain current-step="checkout" class="w-full sm:w-[26rem]" />
         </div>
       </div>
     </section>
@@ -35,32 +25,33 @@
 
       <div v-else class="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
         <!-- Left 7 cols -->
-        <div class="space-y-5 lg:col-span-7">
+        <div class="min-w-0 space-y-5 lg:col-span-7">
           <GroupCheckoutBanner v-if="groupIntent" :quote="groupQuote" />
           <!-- Items -->
-          <section class="au-card p-5">
+          <section class="au-card p-4 sm:p-5">
             <h2 class="border-b border-border pb-3 text-sm font-bold text-foreground">{{ t('checkout.itemsTitle') }}</h2>
             <div class="mt-3 divide-y divide-border">
               <div
                 v-for="item in cartItems"
                 :key="cartItemKey(item)"
-                class="flex items-center gap-3.5 py-3 first:pt-1 last:pb-0"
+                class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 py-3 [overflow-wrap:anywhere] first:pt-1 last:pb-0 sm:grid-cols-[auto_minmax(0,1fr)_auto]"
               >
-                <div class="h-14 w-14 shrink-0 overflow-hidden rounded-xl border border-border bg-secondary">
+                <div class="row-span-2 size-12 overflow-hidden rounded-xl border border-border bg-secondary sm:row-span-1 sm:size-14">
                   <SmartImage :src="checkoutItemImage(item)" alt="" img-class="h-full w-full object-cover" />
                 </div>
                 <div class="min-w-0 flex-1">
-                  <RouterLink :to="`/products/${item.slug}`" class="line-clamp-2 text-sm font-semibold text-foreground hover:text-primary">
+                  <RouterLink :to="itemProductRoute(item)" class="line-clamp-2 text-sm font-semibold text-foreground hover:text-primary">
                     {{ getLocalizedText(item.title) }}
                   </RouterLink>
-                  <p class="mt-0.5 text-xs text-muted-foreground">
-                    <template v-if="itemSkuDisplay(item)">{{ itemSkuDisplay(item) }} · </template>× {{ item.quantity }}
+                  <p class="mt-0.5 flex flex-wrap gap-x-2 text-xs text-muted-foreground">
+                    {{ itemSelection(item, locale, t, itemSkuDisplay) }}
+                    <span class="whitespace-nowrap tabular-nums">× {{ item.quantity }}</span>
                   </p>
                   <p v-if="itemStockHint(item)" class="mt-0.5 text-xs" :class="itemStockExceeded(item) ? 'font-semibold text-warning' : 'text-muted-foreground'">
                     {{ itemStockHint(item) }}
                   </p>
                 </div>
-                <div class="shrink-0 text-right font-mono">
+                <div class="flex flex-wrap items-baseline gap-1.5 font-mono tabular-nums sm:block sm:text-right">
                   <div class="text-sm font-bold text-foreground">
                     {{ checkoutItemPriceParts(item).integer }}{{ checkoutItemPriceParts(item).decimal }} {{ checkoutItemCurrency }}
                   </div>
@@ -83,16 +74,23 @@
           />
 
           <!-- Coupon -->
-          <section v-if="!isResellerTenant" class="au-card p-5 space-y-2.5">
-            <label for="au-coupon" class="text-sm font-bold text-foreground">{{ t('checkout.couponTitle') }}</label>
-            <Input id="au-coupon" v-model="couponCode" :placeholder="t('checkout.couponPlaceholder')" />
-            <CheckoutPersonalCoupons
-              :coupons="availablePersonalCoupons"
-              :selected-code="couponCode"
-              :currency="previewCurrency"
-              @select="selectPersonalCoupon"
-            />
-          </section>
+          <details v-if="!isResellerTenant" :open="availablePersonalCoupons.length > 0 || !!couponCode.trim()" class="au-card group">
+            <summary class="flex cursor-pointer list-none items-center gap-2 px-4 py-4 text-sm font-bold sm:px-5 [&::-webkit-details-marker]:hidden">
+              <TicketPercent class="size-4 shrink-0 text-primary" aria-hidden="true" />
+              <span class="shrink-0">{{ t('checkout.couponTitle') }}</span>
+              <span class="ml-auto truncate text-xs font-normal text-muted-foreground group-open:hidden">{{ couponCode.trim() || t('spotlight.checkout.enterCoupon') }}</span>
+              <ChevronDown class="size-4 shrink-0 text-muted-foreground group-open:ml-auto group-open:rotate-180" aria-hidden="true" />
+            </summary>
+            <div class="space-y-2.5 px-4 pb-4 sm:px-5 sm:pb-5">
+              <Input v-model="couponCode" autocomplete="off" class="h-11 text-base sm:text-sm" :aria-label="t('checkout.couponTitle')" :placeholder="t('checkout.couponPlaceholder')" />
+              <CheckoutPersonalCoupons
+                :coupons="availablePersonalCoupons"
+                :selected-code="couponCode"
+                :currency="previewCurrency"
+                @select="selectPersonalCoupon"
+              />
+            </div>
+          </details>
 
           <!-- Invoice -->
           <InvoiceForm v-if="invoiceEnabled" :form="invoiceForm" :rate="invoiceRatePercent" class="au-card p-5" />
@@ -102,14 +100,15 @@
           <ChatGPTBillingEntry v-if="showChatGPTBilling" mode="checkout" class="au-card p-5" />
 
           <!-- Guest / Login Mode -->
-          <section v-if="!userAuthStore.isAuthenticated" class="au-card p-5 space-y-4">
+          <section v-if="!userAuthStore.isAuthenticated" class="au-card space-y-4 p-4 sm:p-5">
             <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
               <h2 class="text-sm font-bold text-foreground">{{ t('checkout.modeTitle') }}</h2>
-              <div class="inline-flex rounded-full bg-secondary p-1 text-xs font-semibold">
+              <div class="inline-flex flex-wrap rounded-2xl bg-secondary p-1 text-xs font-semibold">
                 <button
                   v-if="canGuestCheckout"
                   type="button"
-                  class="h-8 rounded-full px-3.5 transition-colors"
+                  class="min-h-10 rounded-xl px-3 transition-colors"
+                  :aria-pressed="isGuestCheckout"
                   :class="isGuestCheckout ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'"
                   @click="checkoutMode = 'guest'"
                 >
@@ -117,7 +116,8 @@
                 </button>
                 <button
                   type="button"
-                  class="h-8 rounded-full px-3.5 transition-colors"
+                  class="min-h-10 rounded-xl px-3 transition-colors"
+                  :aria-pressed="!isGuestCheckout"
                   :class="!isGuestCheckout ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'"
                   @click="checkoutMode = 'member'"
                 >
@@ -127,13 +127,22 @@
             </div>
 
             <div v-if="isGuestCheckout" class="space-y-3">
+              <p id="au-guest-purpose" class="rounded-xl bg-primary/5 px-3 py-2.5 text-xs leading-relaxed">{{ t('spotlight.checkout.guestNotice') }}</p>
               <div>
-                <label class="mb-1 block text-xs font-medium text-muted-foreground">{{ t('checkout.guestEmail') }}</label>
-                <Input v-model="guestEmail" type="email" :placeholder="t('checkout.guestEmailPlaceholder')" />
+                <label for="au-guest-email" class="mb-1 block text-xs font-medium">{{ t('checkout.guestEmail') }}</label>
+                <Input id="au-guest-email" v-model="guestEmail" type="email" autocomplete="email" required
+                  aria-describedby="au-guest-purpose au-email-hint" class="h-11 text-base sm:text-sm" :placeholder="t('checkout.guestEmailPlaceholder')" />
+                <p id="au-email-hint" class="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+                  {{ t(hasDirectItems ? 'spotlight.checkout.rechargeEmailHint' : 'checkout.guestInstructions.email') }}
+                </p>
               </div>
               <div>
-                <label class="mb-1 block text-xs font-medium text-muted-foreground">{{ t('checkout.guestPassword') }}</label>
-                <Input v-model="guestPassword" type="password" :placeholder="t('checkout.guestPasswordPlaceholder')" />
+                <label for="au-guest-password" class="mb-1 block text-xs font-medium">{{ t('checkout.guestPassword') }}</label>
+                <Input id="au-guest-password" v-model="guestPassword" type="password" autocomplete="new-password" required
+                  aria-describedby="au-guest-purpose au-password-hint" class="h-11 text-base sm:text-sm" :placeholder="t('checkout.guestPasswordPlaceholder')" />
+                <p id="au-password-hint" class="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+                  {{ t('spotlight.checkout.lookupHint', { orders: t('spotlight.nav.guestOrders') }) }}
+                </p>
               </div>
               <div v-if="guestCaptchaEnabled">
                 <ImageCaptcha
@@ -151,15 +160,17 @@
               </div>
             </div>
             <div v-else class="text-xs text-muted-foreground">
-              <RouterLink :to="checkoutLoginTo" class="font-semibold text-primary hover:underline">
+              <p>{{ t('spotlight.checkout.memberHint', { orders: t('spotlight.nav.myOrders') }) }}</p>
+              <RouterLink :to="checkoutLoginTo" class="inline-flex min-h-11 items-center gap-1 font-semibold text-primary hover:underline">
                 {{ t('checkout.goLogin') }}
+                <ArrowRight class="size-3.5" aria-hidden="true" />
               </RouterLink>
             </div>
           </section>
         </div>
 
         <!-- Right 5 cols: Sticky Summary -->
-        <aside class="au-card p-5 lg:sticky lg:top-24 lg:col-span-5 space-y-4">
+        <aside class="au-card min-w-0 space-y-4 p-4 [overflow-wrap:anywhere] sm:p-5 lg:sticky lg:top-24 lg:col-span-5">
           <h2 class="border-b border-border pb-3 text-sm font-bold text-foreground">{{ t('cart.summaryTitle') }}</h2>
 
           <Alert v-if="checkoutAlert" :variant="pageAlertVariant(checkoutAlert.level)">
@@ -177,19 +188,20 @@
             </div>
             <div v-if="hasPositiveAmount(previewCoupon)" class="flex justify-between text-emerald-600 dark:text-emerald-400">
               <span>{{ t('checkout.previewCoupon') }}</span>
-              <span class="font-mono">-{{ formatDiscountPrice(previewCoupon, previewCurrency) }}</span>
+              <span class="font-mono">{{ formatDiscountPrice(previewCoupon, previewCurrency) }}</span>
             </div>
-            <div v-if="hasPositiveAmount(previewPromotion)" class="flex justify-between text-emerald-600 dark:text-emerald-400">
-              <span>{{ t('checkout.previewPromotion') }}</span>
-              <span class="font-mono">-{{ formatDiscountPrice(previewPromotion, previewCurrency) }}</span>
-            </div>
+            <RouterLink v-if="hasPositiveAmount(previewPromotion)" :to="checkoutOffersRoute(cartItems)" target="_blank" referrerpolicy="same-origin" rel="noopener"
+              class="flex min-h-9 items-center justify-between gap-2 text-emerald-700 hover:underline dark:text-emerald-400">
+              <span class="inline-flex items-center gap-1">{{ t('spotlight.promotions.discount') }} <ArrowRight class="size-3.5" aria-hidden="true" /></span>
+              <span class="font-mono">{{ formatDiscountPrice(previewPromotion, previewCurrency) }}</span>
+            </RouterLink>
             <div v-if="hasPositiveAmount(previewWholesale)" class="flex justify-between text-emerald-600 dark:text-emerald-400">
               <span>{{ t('checkout.previewWholesale') }}</span>
-              <span class="font-mono">-{{ formatDiscountPrice(previewWholesale, previewCurrency) }}</span>
+              <span class="font-mono">{{ formatDiscountPrice(previewWholesale, previewCurrency) }}</span>
             </div>
             <div v-if="hasPositiveAmount(previewMemberDiscount)" class="flex justify-between text-emerald-600 dark:text-emerald-400">
               <span>{{ t('checkout.previewMemberDiscount') }}</span>
-              <span class="font-mono">-{{ formatDiscountPrice(previewMemberDiscount, previewCurrency) }}</span>
+              <span class="font-mono">{{ formatDiscountPrice(previewMemberDiscount, previewCurrency) }}</span>
             </div>
             <div v-if="hasPositiveAmount(previewEnterpriseDiscount)" class="flex justify-between text-emerald-600 dark:text-emerald-400">
               <span>{{ t('checkout.previewEnterpriseDiscount') }}</span>
@@ -199,8 +211,8 @@
               <span>{{ t(charge.label, { rate: charge.rate }) }}</span>
               <span class="font-mono">{{ formatPrice(charge.amount, previewCurrency) }}</span>
             </div>
-            <div class="flex items-baseline justify-between border-t border-border pt-3">
-              <span class="text-sm font-bold text-foreground">{{ t('checkout.previewTotal') }}</span>
+            <div class="flex flex-wrap items-baseline justify-between gap-1 border-t border-border pt-3">
+              <span class="text-sm font-bold text-foreground">{{ t('payment.payableAmountLabel') }}</span>
               <span class="font-mono text-2xl font-extrabold text-primary">{{ formatPrice(previewTotal, previewCurrency) }}</span>
             </div>
             <div v-if="previewStatusText || canRetryDirectPreview" class="text-[11px] text-muted-foreground">
@@ -220,7 +232,10 @@
               </span>
               <span class="font-mono text-muted-foreground">{{ formatPrice(walletBalance, previewCurrency) }}</span>
             </label>
-            <div v-if="useBalance" class="text-[11px] text-muted-foreground">
+            <p v-if="useBalance && hasHostedRechargeItems && !groupConfirmed" class="text-xs leading-relaxed text-muted-foreground">
+              {{ t('refundGuidance.deductionHint') }}
+            </p>
+            <div v-else-if="useBalance" class="text-xs text-muted-foreground">
               {{ t('payment.walletDeductLabel') }}: {{ expectedWalletPaidDisplay }} · {{ t('payment.onlinePayLabel') }}: {{ expectedOnlinePayDisplay }}
             </div>
           </div>
@@ -234,7 +249,8 @@
                 :key="channel.id"
                 type="button"
                 :disabled="isChannelDisabledForAmount(channel)"
-                class="relative rounded-xl border p-3 text-left transition-all disabled:opacity-45"
+                :aria-pressed="selectedChannelId === channel.id && !isChannelDisabledForAmount(channel)"
+                class="relative min-h-11 min-w-0 rounded-xl border p-3 text-left transition-all disabled:opacity-45"
                 :class="selectedChannelId === channel.id && !isChannelDisabledForAmount(channel)
                   ? 'border-primary bg-primary/8 ring-1 ring-primary/30'
                   : 'border-border bg-background hover:border-primary/40'"
@@ -248,7 +264,7 @@
                 </span>
                 <div class="flex items-center gap-2 pr-4">
                   <img v-if="channel.icon" :src="getImageUrl(channel.icon)" alt="" class="h-5 w-5 shrink-0 rounded object-contain" />
-                  <span class="truncate text-xs font-semibold text-foreground">{{ channel.name }}</span>
+                  <span class="text-xs font-semibold text-foreground">{{ paymentMethodName(channel, t) }}</span>
                 </div>
                 <div v-if="channel.fee_policy === 'customer_surcharge'" class="mt-1 text-[10px] text-warning">
                   {{ t('payment.feeLabel') }}：{{ formatChannelFeeRate(channel) }} · {{ t('payment.fixedFeeLabel') }}：{{ formatChannelFixedFee(channel) }}
@@ -264,6 +280,7 @@
             {{ t('checkout.walletCoversAll') }}
           </div>
 
+          <RechargeNotices v-if="hasDirectItems" :hosted="hasHostedRechargeItems" :policy="refundPolicy" class="border-t border-border pt-1" />
           <GroupCheckout v-if="groupIntent" :quote="groupQuote" :confirmed="groupConfirmed" :loading="previewLoading"
             :busy="submitting" @choose="chooseGroup" />
           <GroupOfferHint v-else-if="isBuyNowMode && userAuthStore.isAuthenticated && cartItems[0]?.quantity === 1"
@@ -277,7 +294,7 @@
             <span>{{ submitting ? t('checkout.submitting') : groupConfirmed ? t('groupBuy.pay', { amount: expectedOnlinePayDisplay }) : t('checkout.submitButton') }}</span>
             <ArrowRight v-if="!submitting" class="h-4 w-4" />
           </button>
-          <p class="text-[11px] leading-relaxed text-muted-foreground">{{ t('checkout.submitHint') }}</p>
+          <p v-if="!hasDirectItems" class="text-[11px] leading-relaxed text-muted-foreground">{{ t('checkout.submitHint') }}</p>
         </aside>
       </div>
     </div>
@@ -286,12 +303,16 @@
 
 <script setup lang="ts">
 import InvoiceForm from '@/components/checkout/InvoiceForm.vue'
+import CheckoutSteps from '@/components/checkout/CheckoutSteps.vue'
+import RechargeNotices from '../spotlight/components/SpotlightRechargeNotices.vue'
+import { paymentMethodName } from '@/utils/refundGuidance'
+import { checkoutOffersRoute, itemProductRoute, itemSelection } from './utils/purchaseItem'
 import ChatGPTBillingEntry from '@/components/ChatGPTBillingEntry.vue'
 import GroupCheckout from '@/components/groupBuy/GroupCheckout.vue'
 import GroupCheckoutBanner from '@/components/groupBuy/GroupCheckoutBanner.vue'
 import GroupOfferHint from '@/components/groupBuy/GroupOfferHint.vue'
 import { useI18n } from 'vue-i18n'
-import { ArrowRight, Check } from 'lucide-vue-next'
+import { ArrowRight, Check, ChevronDown, TicketPercent } from 'lucide-vue-next'
 import { pageAlertToneClass, pageAlertVariant } from '../../utils/alerts'
 import ImageCaptcha from '../../components/captcha/ImageCaptcha.vue'
 import TurnstileCaptcha from '../../components/captcha/TurnstileCaptcha.vue'
@@ -304,7 +325,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { useCheckout } from '../../composables/useCheckout'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 const {
   userAuthStore, getLocalizedText, formatPrice, getImageUrl,
@@ -315,6 +336,7 @@ const {
   manualFormProducts, manualFormData, submitAttempted, getManualFieldLabel, getManualFieldPlaceholder, manualFieldError,
   couponCode, availablePersonalCoupons, selectPersonalCoupon, isResellerTenant,
   checkoutMode, checkoutLoginTo, canGuestCheckout, isGuestCheckout, guestEmail, guestPassword,
+  hasDirectItems, hasHostedRechargeItems, refundPolicy,
   guestCaptchaEnabled, captchaProvider, guestCaptchaPayload, guestTurnstileToken, guestTurnstileSiteKey,
   guestImageCaptchaRef, guestTurnstileRef, handleGuestCaptchaConfigStale,
   previewCurrency, previewOriginal, previewCoupon, previewPromotion, previewWholesale, previewMemberDiscount, previewEnterpriseDiscount, previewTotal,

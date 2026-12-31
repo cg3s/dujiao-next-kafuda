@@ -43,7 +43,9 @@ test('storefront purchase flows use the correct product selection and browser se
       else Reflect.deleteProperty(globalThis, name)
     })
   })
-  const browserDocument = Object.assign(new EventTarget(), { visibilityState: 'visible', documentElement: { classList: { toggle() {} } } })
+  const browserDocument = Object.assign(new EventTarget(), {
+    visibilityState: 'visible', documentElement: { classList: { toggle() {} } }, body: { style: { overflow: '' } },
+  })
   const browserWindow = Object.assign(new EventTarget(), { setTimeout, clearTimeout, performance })
   const browserNavigator = { onLine: true }
   for (const [name, value] of Object.entries({ window: browserWindow, document: browserDocument, navigator: browserNavigator, localStorage: memoryStorage(), sessionStorage: memoryStorage() })) {
@@ -152,6 +154,50 @@ test('storefront purchase flows use the correct product selection and browser se
         assert.equal(item.businessQuote, true)
         assert.equal(item.priceAmount, '125.00')
         assert.equal(item.quantity, 2)
+      }
+    }
+  })
+
+  await t.test('Aurora matrix and offers follow the same selected SKU and ignore expired promotions', async scenario => {
+    const { default: Page } = await vite.ssrLoadModule('/src/templates/aurora/ProductDetail.vue')
+    // The group offer clock has no unmount hook during SSR.
+    scenario.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] })
+    const router = createRouter({ history: createMemoryHistory(), routes: [
+      { name: 'home', path: '/', component: {} }, { path: '/products', component: {} },
+      { path: '/promotions', component: {} }, { name: 'product-detail', path: '/products/:slug', component: {} },
+    ] })
+    await router.push('/?product=monthly&sku=32')
+    for (const expired of [false, true]) {
+      const item = {
+        id: 20, slug: 'monthly', title: { 'zh-CN': 'Monthly' }, fulfillment_type: 'hosted_recharge',
+        stock_status: 'in_stock', price_amount: '125.00', purchase_type: 'guest',
+        promotion_rules: [{ id: 9, type: 'percent', name: 'Example offer', value: '5', min_amount: '50',
+          ends_at: expired ? '2000-01-01T00:00:00Z' : undefined }],
+        skus: ['PH', 'CL'].map((country, i) => ({
+          id: 31 + i, sku_code: 'chatgpt_plus_' + country + '_direct_1m', spec_values: { country },
+          stock_status: 'in_stock', is_active: true, price_amount: i ? '138.00' : '125.00',
+          promotion_price_amount: i ? '131.10' : '118.75',
+        })),
+      }
+      const app = createSSRApp({ ...Page, setup(props: unknown, context: unknown) {
+        useAppStore().config = { currency: 'CNY', spotlight_config: { default_product_slug: 'another' } }
+        const state = Page.setup(props, context)
+        state.product.value = item
+        state.loading.value = false
+        state.selectSkuById(32)
+        assert.equal(Number(state.detailPrice.value.final), expired ? 138 : 131.1)
+        return state
+      } }, { homeSlug: item.slug }).use(createPinia()).use(router).use(i18n).use(createHead())
+      app.directive('adaptive-icon', {})
+      const html = await renderToString(app)
+      assert.match(html, /class="au-prices /)
+      if (expired) {
+        assert.doesNotMatch(html, /Example offer|131\.10|118\.75/)
+        assert.match(html, /138\.00/)
+      } else {
+        assert.match(html, /\/promotions\?product=monthly&amp;sku=32/)
+        assert.match(html, /Example offer/)
+        assert.match(html, /131\.10/)
       }
     }
   })

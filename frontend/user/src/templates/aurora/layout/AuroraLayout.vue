@@ -1,241 +1,93 @@
 <template>
   <div class="aurora-scope" :style="auroraThemeVars">
-    <!-- Sticky Frosted Glass Header -->
     <header class="au-header sticky top-0 z-50">
-      <div class="au-container flex h-full items-center justify-between gap-3">
-        <!-- Left: Brand + Primary Nav -->
-        <div class="flex min-w-0 items-center gap-5 lg:gap-7">
-          <RouterLink
-            to="/"
-            class="inline-flex min-w-0 shrink-0 items-center gap-2.5 text-[16px] font-extrabold tracking-[-0.025em] text-foreground transition-opacity hover:opacity-85"
-            :title="brandSiteName"
-          >
-            <SiteBrand :name="brandSiteName" image-class="h-7 max-w-[136px] shrink-0 object-contain">
-              <template #fallback>
-                <span
-                  class="au-btn-gradient grid h-7 w-7 shrink-0 place-items-center rounded-lg text-xs font-extrabold shadow-xs"
-                >
-                  {{ brandInitial }}
-                </span>
-              </template>
-              <span class="max-w-[36vw] truncate sm:max-w-[13rem]">{{ brandSiteName }}</span>
-            </SiteBrand>
-          </RouterLink>
-
-          <nav class="hidden min-w-0 items-center gap-1 lg:flex" :aria-label="t('nav.home')">
-            <template v-for="item in navItems" :key="item.key">
-              <RouterLink
-                v-if="item.type === 'route'"
-                :to="item.path"
-                class="inline-flex h-9 shrink-0 items-center whitespace-nowrap rounded-lg px-3 text-[13.5px] font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-                :active-class="item.path === '/' ? undefined : '!bg-secondary !font-semibold !text-primary'"
-                :exact-active-class="item.path === '/' ? '!bg-secondary !font-semibold !text-primary' : undefined"
-              >
-                {{ item.label }}
-              </RouterLink>
-              <a
-                v-else
-                :href="item.path"
-                :target="item.target"
-                rel="noopener noreferrer"
-                class="inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-3 text-[13.5px] font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-              >
-                <span>{{ item.label }}</span>
-                <ExternalLink class="h-3 w-3 opacity-70" />
-              </a>
+      <div class="au-container flex h-full items-center gap-1.5 lg:gap-6">
+        <RouterLink
+          to="/"
+          class="au-brand-link inline-flex min-w-0 items-center gap-2 overflow-hidden text-base font-extrabold tracking-tight text-foreground hover:opacity-85"
+          :title="brandSiteName"
+        >
+          <SiteBrand :name="brandSiteName" image-class="h-7 min-w-0 max-w-[132px] object-contain object-left">
+            <template #fallback>
+              <span class="au-brand-initial au-btn-gradient grid size-7 shrink-0 place-items-center rounded-lg text-xs font-extrabold shadow-xs">
+                {{ brandInitial }}
+              </span>
             </template>
+            <span class="max-w-[11rem] truncate">{{ brandSiteName }}</span>
+          </SiteBrand>
+        </RouterLink>
+
+        <!-- The shared side rebate control teleports here on narrow screens. -->
+        <div id="sp-rebate-anchor" class="shrink-0 empty:hidden lg:hidden" />
+
+        <div class="hidden min-w-0 flex-1 items-center gap-1 overflow-x-auto sp-scrollbar-hide lg:flex">
+          <nav class="au-primary-nav flex shrink-0 items-center gap-1" :aria-label="t('nav.home')">
+            <RouterLink to="/" exact-active-class="is-current">{{ t('nav.home') }}</RouterLink>
+            <RouterLink v-if="showAll" to="/products" active-class="is-current">{{ t('spotlight.nav.allProducts') }}</RouterLink>
+            <RouterLink v-if="entries.headerOffers" to="/promotions" active-class="is-current" :aria-label="t('spotlight.promotions.title')">
+              <TicketPercent class="size-4" />{{ t('spotlight.promotions.shortTitle') }}
+            </RouterLink>
+            <RouterLink v-if="entries.headerLottery" to="/lottery" active-class="is-current">
+              <Gift class="size-4" />{{ t('lottery.navLabel') }}
+              <span v-if="entries.lotteryBadge" class="au-nav-count">
+                <span class="sr-only">{{ t('lottery.remainingChances') }}</span>{{ entries.lotteryBadge }}
+              </span>
+            </RouterLink>
+            <RouterLink v-if="entries.headerBlog" to="/blog" :class="{ 'is-current': blogActive }" :aria-current="blogActive ? 'page' : undefined">
+              {{ t('nav.blog') }}
+            </RouterLink>
           </nav>
+          <HomeActivityCards v-if="activityMenu && desktop" variant="menu" :rebate-feed="menuRebateFeed" class="shrink-0" />
         </div>
 
-        <!-- Right Utility Bar -->
-        <div class="flex shrink-0 items-center gap-1.5">
+        <div class="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1.5">
+          <RouterLink
+            v-if="smsEnabled"
+            :to="appStore.smsVerifyPath"
+            class="au-nav-tool"
+            :aria-label="t('aurora.nav.sms')"
+            :title="t('aurora.nav.sms')"
+          >
+            <MessageSquareText class="size-4" />
+            <span class="hidden xl:inline">{{ t('aurora.nav.sms') }}</span>
+          </RouterLink>
           <RouterLink
             to="/products"
-            class="grid h-9 w-9 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+            class="au-nav-tool"
             :aria-label="t('aurora.nav.search')"
             :title="t('aurora.nav.search')"
           >
-            <Search class="h-4 w-4" />
+            <Search class="size-[18px]" />
           </RouterLink>
-
           <RouterLink
-            v-if="!userAuthStore.isAuthenticated"
-            to="/guest/orders"
-            class="hidden h-9 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground md:inline-flex"
-            :title="t('navbar.guestOrders')"
-          >
-            <ClipboardList class="h-4 w-4" />
-            <span class="hidden xl:inline">{{ t('navbar.guestOrders') }}</span>
-          </RouterLink>
-
-          <button
-            type="button"
-            class="hidden h-9 w-9 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground sm:grid"
-            :aria-label="t('resellerConsole.common.toggleTheme')"
-            @click="toggleTheme"
-          >
-            <Sun v-if="theme === 'dark'" class="h-4 w-4" />
-            <Moon v-else class="h-4 w-4" />
-          </button>
-
-          <!-- Language Dropdown -->
-          <Popover v-model:open="langOpen">
-            <PopoverTrigger as-child>
-              <button
-                type="button"
-                class="hidden h-9 items-center gap-1 rounded-lg px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground md:inline-flex"
-                :aria-label="t('navbar.selectLanguage')"
-              >
-                <Languages class="h-4 w-4" />
-                <span>{{ currentLocaleShort }}</span>
-              </button>
-            </PopoverTrigger>
-            <PopoverContent align="end" class="w-36 rounded-xl border bg-card p-1.5 shadow-[var(--au-shadow-float)]">
-              <button
-                v-for="lang in languages"
-                :key="lang.code"
-                type="button"
-                class="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs transition-colors hover:bg-secondary"
-                :class="appStore.locale === lang.code ? 'font-semibold text-primary' : 'text-muted-foreground'"
-                @click="changeLanguage(lang.code)"
-              >
-                <span>{{ lang.name }}</span>
-                <span v-if="appStore.locale === lang.code" class="h-1.5 w-1.5 rounded-full bg-primary" />
-              </button>
-            </PopoverContent>
-          </Popover>
-
-          <!-- Cart -->
-          <RouterLink
+            v-if="entries.headerCart"
             to="/cart"
-            class="relative grid h-9 w-9 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+            class="au-nav-tool relative"
             :aria-label="t('navbar.cart')"
           >
-            <ShoppingCart class="h-4 w-4" />
-            <span
-              v-if="cartCount > 0"
-              class="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground"
-            >
-              {{ cartCount > 99 ? '99+' : cartCount }}
-            </span>
+            <ShoppingCart class="size-[18px]" />
+            <span class="au-nav-count absolute top-0 right-0">{{ cartCount > 99 ? '99+' : cartCount }}</span>
           </RouterLink>
-
-          <!-- Auth CTA / User Pill + Logout -->
-          <template v-if="userAuthStore.isAuthenticated">
-            <RouterLink
-              to="/me"
-              class="inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-xs font-semibold text-foreground transition-colors hover:border-primary/40"
-              :title="t('navbar.personalCenter')"
-            >
-              <User class="h-3.5 w-3.5 text-primary" />
-              <span class="hidden max-w-[96px] truncate sm:inline">{{ userDisplayName }}</span>
-            </RouterLink>
-            <button
-              type="button"
-              class="hidden h-9 items-center gap-1 rounded-full border border-border bg-card px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:border-destructive/40 hover:bg-destructive/10 hover:text-destructive sm:inline-flex"
-              :aria-label="t('navbar.logout')"
-              :title="t('navbar.logout')"
-              @click="handleLogout"
-            >
-              <LogOut class="h-3.5 w-3.5 shrink-0" />
-              <span class="hidden md:inline">{{ t('navbar.logout') }}</span>
-            </button>
-          </template>
           <RouterLink
-            v-else
-            to="/auth/login"
-            class="au-btn-gradient inline-flex h-9 items-center rounded-full px-4 text-xs font-semibold"
+            :to="ordersRoute"
+            class="au-nav-orders inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full border border-border bg-card px-3 text-[13px] font-medium whitespace-nowrap shadow-xs hover:border-primary/40"
+            :aria-label="ordersLabel"
           >
+            <ReceiptText class="size-4 text-muted-foreground" /><span>{{ ordersLabel }}</span>
+          </RouterLink>
+          <RouterLink v-if="!userAuthStore.isAuthenticated" to="/auth/login" class="au-btn-gradient hidden h-10 items-center rounded-full px-4 text-xs font-semibold lg:inline-flex">
             {{ t('navbar.login') }}
           </RouterLink>
-
-          <!-- Mobile Hamburger -->
-          <button
-            type="button"
-            class="grid h-9 w-9 place-items-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground lg:hidden"
-            :aria-label="t('aurora.nav.menu')"
-            @click="mobileOpen = !mobileOpen"
-          >
-            <X v-if="mobileOpen" class="h-5 w-5" />
-            <Menu v-else class="h-5 w-5" />
-          </button>
-        </div>
-      </div>
-
-      <!-- Mobile Drawer -->
-      <div v-if="mobileOpen" class="border-t border-border bg-card px-4 py-4 shadow-xl lg:hidden">
-        <div class="flex flex-col gap-1">
-          <template v-for="item in navItems" :key="`m-${item.key}`">
-            <RouterLink
-              v-if="item.type === 'route'"
-              :to="item.path"
-              class="rounded-xl px-3 py-2.5 text-sm font-medium text-foreground hover:bg-secondary"
-              @click="mobileOpen = false"
-            >
-              {{ item.label }}
-            </RouterLink>
-            <a
-              v-else
-              :href="item.path"
-              :target="item.target"
-              rel="noopener noreferrer"
-              class="flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium text-foreground hover:bg-secondary"
-              @click="mobileOpen = false"
-            >
-              <span>{{ item.label }}</span>
-              <ExternalLink class="h-3.5 w-3.5 text-muted-foreground" />
-            </a>
-          </template>
-          <template v-if="userAuthStore.isAuthenticated">
-            <RouterLink
-              to="/me"
-              class="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-medium text-foreground hover:bg-secondary"
-              @click="mobileOpen = false"
-            >
-              <User class="h-4 w-4 text-primary" />
-              <span>{{ t('navbar.personalCenter') }}</span>
-            </RouterLink>
-            <button
-              type="button"
-              class="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-destructive hover:bg-destructive/10"
-              @click="handleLogout"
-            >
-              <LogOut class="h-4 w-4 shrink-0" />
-              <span>{{ t('navbar.logout') }}</span>
-            </button>
-          </template>
-          <RouterLink
-            v-else
-            to="/guest/orders"
-            class="rounded-xl px-3 py-2.5 text-sm font-medium text-foreground hover:bg-secondary"
-            @click="mobileOpen = false"
-          >
-            {{ t('navbar.guestOrders') }}
-          </RouterLink>
-        </div>
-
-        <div class="mt-3 flex items-center justify-between border-t border-border pt-3">
-          <button
-            type="button"
-            class="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-foreground"
-            @click="toggleTheme"
-          >
-            <Sun v-if="theme === 'dark'" class="h-3.5 w-3.5" />
-            <Moon v-else class="h-3.5 w-3.5" />
-            <span>{{ t('resellerConsole.common.toggleTheme') }}</span>
-          </button>
-          <div class="flex items-center gap-1">
-            <button
-              v-for="lang in languages"
-              :key="`m-lang-${lang.code}`"
-              type="button"
-              class="rounded-lg px-2 py-1 text-xs font-medium"
-              :class="appStore.locale === lang.code ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-secondary'"
-              @click="changeLanguage(lang.code)"
-            >
-              {{ lang.short }}
-            </button>
-          </div>
+          <SpotlightMenuDrawer
+            v-model:open="menuOpen"
+            :entries="entries"
+            :blog-active="blogActive"
+            :activity-menu="activityMenu"
+            :rebate-feed="menuRebateFeed"
+            :cart-count="cartCount"
+            :points-summary="pointsSummary"
+            :points-visible="showPoints"
+          />
         </div>
       </div>
     </header>
@@ -249,7 +101,19 @@
         default-style="pill"
         class="au-container pt-4"
       />
+      <!-- The independent product URL shares the home feed but mounts no Home.vue. -->
+      <template v-if="detailRebate">
+        <SpotlightRebateDock v-if="detailRebate.mode === 'side'" :feed="detailRebate.feed" side />
+        <div v-else-if="detailRebate.mode === 'stage'" class="au-container flex justify-center pt-4">
+          <SpotlightRebateDock :feed="detailRebate.feed" :side="false" />
+        </div>
+        <HomeRebateBar v-else-if="detailRebate.feed.position !== 'below'" :feed="detailRebate.feed" class="au-container pt-4" />
+      </template>
       <slot />
+      <HomeRebateBar
+        v-if="detailRebate?.mode === 'inline' && detailRebate.feed.position === 'below'"
+        :feed="detailRebate.feed" class="au-container pb-6"
+      />
       <StorefrontBanner
         v-if="showGlobalBanner"
         position="home_bottom"
@@ -258,6 +122,11 @@
         class="au-container pb-4 pt-6"
       />
     </main>
+
+    <div class="au-floating-dock aurora-floating-support pointer-events-none fixed right-4 z-40 flex flex-col items-end gap-3 sm:right-6">
+      <BackToTop inline />
+      <AuroraFloatingSupport inline />
+    </div>
 
     <!-- Global Pre-Footer Gradient CTA Banner -->
     <section v-if="showFooterCta" class="au-container mt-14 mb-8">
@@ -323,7 +192,12 @@
               {{ brandDescription || t('footer.description') }}
             </p>
             <div class="flex flex-wrap gap-2 pt-1">
+              <WeChatContact
+                :contact="contact"
+                class="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3.5 text-xs font-medium text-slate-200 hover:bg-white/10"
+              />
               <RouterLink
+                v-if="aboutEnabled"
                 to="/about"
                 class="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3.5 text-xs font-medium text-slate-200 hover:bg-white/10"
               >
@@ -337,8 +211,8 @@
           <div>
             <h4 class="mb-3 text-xs font-bold tracking-wider text-white uppercase">{{ t('aurora.footer.store') }}</h4>
             <ul class="space-y-2 text-xs text-slate-400">
-              <li><RouterLink to="/products" class="hover:text-white transition-colors">{{ t('nav.products') }}</RouterLink></li>
-              <li><RouterLink to="/notice" class="hover:text-white transition-colors">{{ t('nav.notice') }}</RouterLink></li>
+              <li v-if="showAll"><RouterLink to="/products" class="hover:text-white transition-colors">{{ t('nav.products') }}</RouterLink></li>
+              <li v-if="noticeEnabled"><RouterLink to="/notice" class="hover:text-white transition-colors">{{ t('nav.notice') }}</RouterLink></li>
               <li v-if="smsEnabled"><RouterLink :to="appStore.smsVerifyPath" class="hover:text-white transition-colors">{{ t('aurora.nav.sms') }}</RouterLink></li>
               <li v-if="showInvoiceMenu"><RouterLink to="/invoice" class="hover:text-white transition-colors">{{ t('aurora.nav.invoice') }}</RouterLink></li>
             </ul>
@@ -348,8 +222,8 @@
           <div>
             <h4 class="mb-3 text-xs font-bold tracking-wider text-white uppercase">{{ t('aurora.footer.support') }}</h4>
             <ul class="space-y-2 text-xs text-slate-400">
-              <li><RouterLink to="/guest/orders" class="hover:text-white transition-colors">{{ t('navbar.guestOrders') }}</RouterLink></li>
-              <li><RouterLink to="/about" class="hover:text-white transition-colors">{{ t('nav.about') }}</RouterLink></li>
+              <li><RouterLink :to="ordersRoute" class="hover:text-white transition-colors">{{ ordersLabel }}</RouterLink></li>
+              <li v-if="aboutEnabled"><RouterLink to="/about" class="hover:text-white transition-colors">{{ t('nav.about') }}</RouterLink></li>
               <li v-for="link in footerLinks.slice(0, 4)" :key="link.name">
                 <a :href="link.url || '#'" :target="link.url ? '_blank' : undefined" rel="noopener noreferrer" class="hover:text-white transition-colors">
                   {{ link.name }}
@@ -382,7 +256,7 @@
               type="button"
               class="rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors"
               :class="appStore.locale === lang.code ? 'bg-indigo-500 text-white' : 'text-slate-400 hover:text-white'"
-              @click="changeLanguage(lang.code)"
+              @click="appStore.setLocale(lang.code)"
             >
               {{ lang.short }}
             </button>
@@ -391,51 +265,61 @@
       </div>
     </footer>
 
-    <div class="au-floating-dock pointer-events-none fixed right-4 z-40 flex flex-col items-end gap-3 sm:right-6">
-      <BackToTop inline />
-      <AuroraFloatingSupport inline />
-    </div>
     <AuroraWelcomeModal />
     <AuroraEdgePromoTab v-if="route.name === 'home'" />
   </div>
 </template>
 
 <script setup lang="ts">
-import SiteBrand from '../../../components/SiteBrand.vue'
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, provide, ref, watch } from 'vue'
+import { useMediaQuery } from '@vueuse/core'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import {
-  ClipboardList,
-  ExternalLink,
+  Gift,
   Headphones,
-  Languages,
-  LogOut,
-  Menu,
-  Moon,
+  MessageSquareText,
+  ReceiptText,
   Search,
   ShoppingCart,
-  Sun,
-  User,
-  X,
+  TicketPercent,
 } from 'lucide-vue-next'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import BackToTop from '../../../components/BackToTop.vue'
-import { useAppStore } from '../../../stores/app'
-import { useCartStore } from '../../../stores/cart'
-import { useUserAuthStore } from '../../../stores/userAuth'
-import { useNavConfig } from '../../../composables/useNavConfig'
-import { useFooterConfig } from '../../../composables/useFooterConfig'
-import { useCookieConsent } from '../../../composables/useCookieConsent'
-import { useTheme } from '../../../utils/theme'
+import { lotteryAPI } from '@/api/lottery'
+import BackToTop from '@/components/BackToTop.vue'
+import HomeActivityCards from '@/components/HomeActivityCards.vue'
+import HomeRebateBar from '@/components/HomeRebateBar.vue'
+import SiteBrand from '@/components/SiteBrand.vue'
+import StorefrontBanner from '@/components/StorefrontBanner.vue'
+import WeChatContact from '@/components/WeChatContact.vue'
+import { useCookieConsent } from '@/composables/useCookieConsent'
+import { useFooterConfig } from '@/composables/useFooterConfig'
+import { useHomeActivitiesVisible } from '@/composables/useHomeActivitiesVisible'
+import { provideLotteryEntry } from '@/composables/useLotteryEntry'
+import { useNavConfig } from '@/composables/useNavConfig'
+import { usePointsSummary } from '@/composables/usePointsSummary'
+import { useRebateBar } from '@/composables/useRebateBar'
+import { useAppStore } from '@/stores/app'
+import { useCartStore } from '@/stores/cart'
+import { useUserAuthStore } from '@/stores/userAuth'
+import { ACTIVE_BLOG_PATH } from '@/utils/blog'
+import { isSingleItemDirectType } from '@/utils/directPurchase'
+import { isMemberView } from '@/utils/memberView'
+import { spotlightRebateMode } from '@/utils/rebateBar'
+import { isStorefrontGlobalBannerRoute } from '@/utils/storefrontBanner'
+import { useTheme } from '@/utils/theme'
+import SpotlightMenuDrawer from '../../spotlight/components/SpotlightMenuDrawer.vue'
+import SpotlightRebateDock from '../../spotlight/components/SpotlightRebateDock.vue'
+import { SPOTLIGHT_REBATE_FEED_KEY } from '../../spotlight/utils/spotlightContext'
+import { spotlightMenuEntries } from '../../spotlight/utils/spotlightMenu'
+import { useSpotlightOffers } from '../../spotlight/utils/useSpotlightOffers'
 import AuroraFloatingSupport from '../components/AuroraFloatingSupport.vue'
 import AuroraWelcomeModal from '../components/AuroraWelcomeModal.vue'
 import AuroraEdgePromoTab from '../components/AuroraEdgePromoTab.vue'
-import StorefrontBanner from '../../../components/StorefrontBanner.vue'
-import { isStorefrontGlobalBannerRoute } from '../../../utils/storefrontBanner'
+import { auroraCatalogState, ensureAuroraCatalogLoaded, resetAuroraCatalogCache, useAuroraProducts } from '../utils/auroraCatalog'
 import { buildAuroraThemeVars, isSafeAuroraHref, readAuroraConfig, resolveAuroraLocalized } from '../utils/auroraConfig'
-import { lotteryAPI } from '../../../api'
 import '../styles/aurora.css'
+import '../styles/shared.css'
+import '../styles/transactions.css'
 
 const { t } = useI18n()
 const cookieConsent = useCookieConsent()
@@ -443,90 +327,78 @@ const route = useRoute()
 const appStore = useAppStore()
 const cartStore = useCartStore()
 const userAuthStore = useUserAuthStore()
-const { theme, toggleTheme } = useTheme()
-const { primaryNavItems, showInvoiceMenu } = useNavConfig()
+const { theme } = useTheme()
+const { blogEnabled, noticeEnabled, aboutEnabled, showInvoiceMenu } = useNavConfig()
 const {
   currentYear,
   brandSiteName,
   brandInitial,
   brandDescription,
+  contact,
   footerLinks,
 } = useFooterConfig({ includeNotice: true })
 
-const mobileOpen = ref(false)
-const langOpen = ref(false)
+const activeBlogPath = ref('')
+provide(ACTIVE_BLOG_PATH, activeBlogPath)
+const blogActive = computed(() => route.name === 'blog' || route.path === activeBlogPath.value)
 const showGlobalBanner = computed(() => isStorefrontGlobalBannerRoute(route.name, route.path))
-
+const auroraCfg = computed(() => readAuroraConfig(appStore.config))
 const languages = [
-  { code: 'zh-CN', name: '简体中文', short: '简体' },
-  { code: 'zh-TW', name: '繁體中文', short: '繁體' },
-  { code: 'en-US', name: 'English', short: 'EN' },
+  { code: 'zh-CN', short: '简体' },
+  { code: 'zh-TW', short: '繁體' },
+  { code: 'en-US', short: 'EN' },
 ]
 
-const currentLocaleShort = computed(() => {
-  const hit = languages.find((item) => item.code === appStore.locale)
-  return hit?.short || '简体'
+const desktop = useMediaQuery('(min-width: 1024px)')
+const menuOpen = ref(false)
+const homeActivities = useHomeActivitiesVisible()
+const activityMenu = useHomeActivitiesVisible('menu')
+const rebateFeed = useRebateBar({ spotlight: true })
+provide(SPOTLIGHT_REBATE_FEED_KEY, rebateFeed)
+const detailRebate = computed(() => {
+  const feed = rebateFeed.value
+  if (route.name !== 'product-detail' || !feed) return null
+  const mode = spotlightRebateMode(feed.settings, auroraCfg.value.rebate_dock)
+  if (mode === 'activity' || (mode === 'inline' && !feed.items.length)) return null
+  return { feed, mode }
 })
-
-const changeLanguage = (code: string) => {
-  appStore.setLocale(code)
-  langOpen.value = false
-}
-
-const handleLogout = () => {
-  mobileOpen.value = false
-  userAuthStore.logout()
-}
-
-const cartCount = computed(() => cartStore.totalItems)
-const userDisplayName = computed(() => {
-  const user = userAuthStore.user as Record<string, any> | null
-  return String(user?.display_name || user?.nickname || user?.email || t('navbar.personalCenter'))
-})
-
+const menuRebateFeed = computed(() => route.name === 'home' && rebateFeed.value?.position === 'activity' ? rebateFeed.value : null)
+const lotteryChances = provideLotteryEntry(
+  () => userAuthStore.token,
+  lotteryAPI.getEntry,
+  () => !appStore.isResellerTenant && !isMemberView(),
+)
+const { summary: pointsSummary, visible: showPoints } = usePointsSummary(() => menuOpen.value)
 const smsEnabled = computed(() => Boolean(appStore.config?.sms_verify_enabled))
 const invoiceEnabled = computed(() => Boolean(appStore.config?.invoice_config?.enabled))
-const lotteryEntryVisible = ref(false)
+const ordersRoute = computed(() => userAuthStore.isAuthenticated ? '/me/orders' : '/guest/orders')
+const ordersLabel = computed(() => t(userAuthStore.isAuthenticated ? 'spotlight.nav.myOrders' : 'spotlight.nav.guestOrders'))
+const cartCount = computed(() => cartStore.totalItems)
+const products = useAuroraProducts()
+const offers = useSpotlightOffers(() => products.value)
+const showAll = computed(() => auroraCfg.value.show_all_products_entry !== false)
+const hasCartableProducts = computed(() => auroraCatalogState.loaded && auroraCatalogState.products.some(
+  product => !appStore.isResellerTenant || !isSingleItemDirectType(product?.fulfillment_type),
+))
+const entries = computed(() => spotlightMenuEntries({
+  desktop: desktop.value,
+  blogEnabled: blogEnabled.value,
+  hasOffers: offers.value.length > 0,
+  hasHomeActivities: homeActivities.value,
+  activityMenu: activityMenu.value,
+  lotteryChances: lotteryChances.value,
+  cartCount: cartCount.value,
+  hasCartableProducts: hasCartableProducts.value,
+  showAll: showAll.value,
+  hasProductNav: route.name === 'home' || route.name === 'products' || route.name === 'product-detail',
+}))
 
-onMounted(() => {
-  void lotteryAPI.getActive().then((res) => {
-    const data = res.data?.data
-    lotteryEntryVisible.value = Boolean(data && data.show_entry)
-  }).catch(() => {
-    lotteryEntryVisible.value = false
-  })
+watch([() => route.path, desktop], () => { menuOpen.value = false })
+watch(() => userAuthStore.user?.id, () => {
+  resetAuroraCatalogCache()
+  void ensureAuroraCatalogLoaded()
 })
 
-const navItems = computed(() => {
-  const items: Array<{ key: string; type: 'route' | 'link'; path: string; label: string; target?: string }> = primaryNavItems.value
-    .filter((item) => item.path !== '/')
-    .map((item) => ({
-      key: item.key,
-      type: item.type,
-      path: item.path,
-      label: item.label,
-      target: item.target,
-    }))
-  if (smsEnabled.value && !items.some((item) => item.path === appStore.smsVerifyPath)) {
-    items.splice(1, 0, {
-      key: 'aurora-sms',
-      type: 'route',
-      path: appStore.smsVerifyPath,
-      label: t('aurora.nav.sms'),
-    })
-  }
-  if (lotteryEntryVisible.value && !items.some((item) => item.path === '/lottery')) {
-    items.push({
-      key: 'aurora-lottery',
-      type: 'route',
-      path: '/lottery',
-      label: t('lottery.navLabel'),
-    })
-  }
-  return items
-})
-
-const auroraCfg = computed(() => readAuroraConfig(appStore.config))
 const auroraThemeVars = computed(() => buildAuroraThemeVars(
   auroraCfg.value.theme, theme.value === 'dark', appStore.config?.storefront_theme_color,
 ))
@@ -581,6 +453,7 @@ const footerCtaSecondaryHref = computed(() => {
 onMounted(() => {
   document.body.classList.add('aurora-tokens')
   syncBodyThemeVars(auroraThemeVars.value)
+  void ensureAuroraCatalogLoaded()
 })
 
 onUnmounted(() => {
@@ -588,3 +461,50 @@ onUnmounted(() => {
   syncBodyThemeVars({})
 })
 </script>
+
+<style scoped>
+.au-primary-nav a,
+.au-nav-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding-inline: 12px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--au-ink-2);
+  white-space: nowrap;
+  border-radius: 12px;
+}
+.au-nav-tool { min-width: 44px; min-height: 44px; padding-inline: 7px; }
+.au-nav-tool:hover, .au-primary-nav a:hover { color: var(--au-ink); background: var(--au-bg-subtle); }
+.au-primary-nav a.is-current { color: var(--au-brand); background: var(--au-brand-soft); font-weight: 600; }
+.au-nav-count {
+  min-width: 17px;
+  padding-inline: 4px;
+  border-radius: 99px;
+  text-align: center;
+  font: 700 11px/17px var(--sp-font-sans);
+  color: var(--au-brand);
+  background: var(--au-brand-soft);
+}
+.au-nav-tool .au-nav-count { color: var(--au-bg-surface); background: var(--au-brand); }
+@media (max-width: 639px) {
+  .au-header .au-container { padding-inline: 12px 6px; }
+  .au-nav-orders { min-height: 44px; padding-inline: 10px; font-size: 12px; }
+  .au-brand-link:has(img) > span { max-width: 42%; }
+}
+@media (max-width: 369px) {
+  .au-header .au-container { gap: 3px; }
+  .au-brand-link { font-size: 14px; }
+  .au-nav-orders { min-width: 44px; }
+  .au-nav-orders span { display: none; }
+}
+@media (max-width: 450px) {
+  .au-brand-initial { display: none; }
+  .au-header:has(#sp-rebate-anchor > button) .au-nav-orders { min-width: 44px; }
+  .au-header:has(#sp-rebate-anchor > button) .au-nav-orders span { display: none; }
+  #sp-rebate-anchor :deep(:is(.tab-name, .tab-arrow)) { display: none; }
+}
+</style>

@@ -73,6 +73,51 @@ const fillWechat = async (value: string) => {
 }
 const sitePayload = () => api.updateSettings.mock.calls.find(([payload]) => payload.key === 'site_config')?.[0].value
 
+it('saves Aurora product and activity settings separately from Spotlight and retains both tutorial formats', async () => {
+  const trust = [{ icon: 'shield', label: { 'zh-CN': '服务保障' } }]
+  const tags = [{ 'en-US': 'Instant' }]
+  await mountSettings({}, {}, undefined, {
+    storefront_template: 'aurora',
+    aurora_config: {
+      default_product_slug: 'plus', activities_position: 'top', show_all_products_entry: false,
+      hero: { trust_badges: trust }, bento_spotlight: { tags },
+      pricing_matrix: { tabs: [{ key: 'gpt', category_slug: 'chatgpt', regions: ['US', 'PH'] }] },
+      product_tutorial_links: [{ product_slug: 'plus', tutorial_slug: 'guide', banner_subtitle: { 'zh-CN': '如何开通' } }],
+      product_tag_styles: [{ tag: '直充', style: 'feature_ring', icon: 'zap' }],
+    },
+    spotlight_config: {
+      default_product_slug: 'pro', activities_position: 'bottom',
+      product_tutorial_links: [{ product_slug: 'pro', tutorial_slug: 'guide', title: { 'en-US': 'Steps' } }],
+    },
+  })
+  await click('admin.settings.aurora.catalogTab')
+  expect(host.querySelectorAll('#sp-default-slug')).toHaveLength(1)
+  expect(host.querySelector<HTMLInputElement>('#sp-default-slug')?.value).toBe('pro')
+  const slug = host.querySelector<HTMLInputElement>('#aurora-default-slug')!
+  expect(slug.value).toBe('plus')
+  slug.value = ' new-plus '
+  slug.dispatchEvent(new Event('input', { bubbles: true }))
+  const position = host.querySelector<HTMLSelectElement>('#aurora-activities-position')!
+  position.value = 'menu'
+  position.dispatchEvent(new Event('change', { bubbles: true }))
+  await click('admin.settings.aurora.visualTab')
+  await click('admin.settings.actions.save')
+  expect(sitePayload()).toMatchObject({
+    aurora_config: {
+      default_product_slug: 'new-plus', activities_position: 'menu', show_all_products_entry: false,
+      hero: { trust_badges: trust }, bento_spotlight: { tags },
+      pricing_matrix: { tabs: [{ key: 'gpt', category_slug: 'chatgpt', regions: ['US', 'PH'] }] },
+      product_tutorial_links: [{ product_slug: 'plus', tutorial_slug: 'guide', banner_subtitle: { 'zh-CN': '如何开通' } }],
+      product_tag_styles: [{ tag: '直充', style: 'feature_ring', icon: 'zap' }],
+    },
+    spotlight_config: {
+      default_product_slug: 'pro', activities_position: 'bottom', show_all_products_entry: true,
+      product_tutorial_links: [{ product_slug: 'pro', tutorial_slug: 'guide', title: { 'en-US': 'Steps' } }],
+      product_tag_styles: [],
+    },
+  })
+})
+
 it('previews storefront presets in both modes, saves custom colors and restores the template palette', async () => {
   const theme = { primary: '#225588', secondary: '#443355', preset: 'custom' }
   await mountSettings({}, {}, undefined, {

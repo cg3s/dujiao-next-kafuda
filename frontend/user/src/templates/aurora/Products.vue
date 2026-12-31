@@ -21,7 +21,7 @@
               v-model="keyword"
               type="search"
               :placeholder="t('aurora.hero.searchPlaceholder')"
-              class="h-9 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
+              class="h-9 min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
             />
             <button
               type="submit"
@@ -35,7 +35,7 @@
         <!-- Category Pills with Item Counts -->
         <div class="mt-5 flex flex-wrap items-center gap-2">
           <RouterLink
-            to="/products"
+            :to="{ path: '/products', query: { search: route.query.search } }"
             class="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all"
             :class="!activeCategorySlug
               ? 'au-btn-gradient shadow-xs'
@@ -51,9 +51,9 @@
           </RouterLink>
 
           <RouterLink
-            v-for="cat in categories"
+            v-for="cat in visibleCategories"
             :key="cat.id"
-            :to="`/categories/${cat.slug}`"
+            :to="{ path: `/categories/${cat.slug}`, query: { search: route.query.search } }"
             class="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all"
             :class="activeCategorySlug === String(cat.slug || '').toLowerCase()
               ? 'au-btn-gradient shadow-xs'
@@ -72,12 +72,24 @@
       </div>
     </section>
 
-    <!-- 5-Column Product Grid -->
+    <div v-if="comparison.length" class="au-container mt-5">
+      <details class="au-card p-3 sm:p-5">
+        <summary class="cursor-pointer py-2 font-semibold">{{ matrixTitle }}</summary>
+        <AuroraPricingMatrix class="mt-3" :title="matrixTitle" :tabs="comparison" :currency="siteCurrency"
+          :format-price="formatPrice" :footer-note="resolveAuroraLocalized(config.pricing_matrix?.footer_note, app.locale)"
+          @select-cell="handleBuyProduct" />
+      </details>
+    </div>
+
     <section class="au-container mt-8">
       <div v-if="loading" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
         <div v-for="n in 10" :key="n" class="au-card h-72 animate-pulse" />
       </div>
 
+      <div v-else-if="!catalog.loaded" class="au-card py-10 text-center">
+        <p>{{ t('spotlight.promotions.retryHint') }}</p>
+        <button type="button" class="au-btn-gradient mt-3 rounded-xl px-5 py-3" @click="ensureAuroraCatalogLoaded(true)">{{ t('spotlight.promotions.refresh') }}</button>
+      </div>
       <div v-else-if="filteredProducts.length === 0" class="au-card py-14 text-center space-y-3">
         <p class="text-sm text-muted-foreground">{{ t('aurora.products.empty') }}</p>
         <button
@@ -113,8 +125,13 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { Search } from 'lucide-vue-next'
-import { categoryAPI, productAPI } from '../../api'
-import { useLocalized, useProductEntries } from '../../composables/useProduct'
+import { useAppStore } from '../../stores/app'
+import { readAuroraConfig, resolveAuroraLocalized } from './utils/auroraConfig'
+import { buildAuroraPricingMatrixTabs } from './utils/pricingMatrix'
+import { auroraCatalogState as catalog, ensureAuroraCatalogLoaded, useAuroraProducts } from './utils/auroraCatalog'
+import { buildSpotlightProductRoute } from '../spotlight/utils/spotlightShowcase'
+import AuroraPricingMatrix from './components/AuroraPricingMatrix.vue'
+import { useLocalized } from '../../composables/useProduct'
 import { isSingleItemDirectType } from '../../utils/directPurchase'
 import { getProductRoutePath } from '../../utils/productRoute'
 import { useQuickBuy } from '../../composables/useQuickBuy'
@@ -124,12 +141,20 @@ import AuroraProductCard from './components/AuroraProductCard.vue'
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
-const { getLocalizedText } = useLocalized()
-
-const loading = ref(true)
-const rawProducts = ref<any[]>([])
-const allProducts = useProductEntries(rawProducts)
-const categories = ref<any[]>([])
+const { getLocalizedText, siteCurrency, formatPrice } = useLocalized()
+const app = useAppStore()
+const config = computed(() => readAuroraConfig(app.config))
+const loading = computed(() => !catalog.loaded && catalog.loading)
+const allProducts = useAuroraProducts()
+const categories = computed(() => catalog.categories)
+const visibleCategories = computed(() => config.value.hide_empty_categories === false
+  ? categories.value : categories.value.filter(c => categoryCounts.value[c.id] || c.slug === activeCategorySlug.value))
+const matrixTitle = computed(() => resolveAuroraLocalized(config.value.pricing_matrix?.title, app.locale, t('aurora.matrix.title')))
+const comparison = computed(() => {
+  const matrix = config.value.pricing_matrix
+  if (!matrix?.tabs?.length || matrix.enabled === false) return []
+  return buildAuroraPricingMatrixTabs(filteredProducts.value, categories.value, app.locale, matrix.tabs, t('aurora.matrix.allTab'))
+})
 const keyword = ref(String(route.query.search || '').trim())
 
 const { quickBuyProduct, quickBuyVisible, openQuickBuy } = useQuickBuy(allProducts)
@@ -205,29 +230,13 @@ const handleBuyProduct = ({ product, skuId }: { product: any; skuId?: number }) 
     return
   }
   if (isSingleItemDirectType(product.fulfillment_type)) {
-    void router.push(skuId ? { path: `/products/${product.slug}`, query: { sku: String(skuId) } } : { path: `/products/${product.slug}` })
+    const target = buildSpotlightProductRoute(product.slug, route.query)
+    if (skuId) target.query.sku = String(skuId)
+    void router.push(target)
     return
   }
   openQuickBuy(product, skuId)
 }
 
-onMounted(async () => {
-  loading.value = true
-  try {
-    const [prodRes, catRes] = await Promise.allSettled([
-      productAPI.list({ page: 1, page_size: 100 }),
-      categoryAPI.list(),
-    ])
-    if (prodRes.status === 'fulfilled') {
-      const data = prodRes.value.data?.data
-      rawProducts.value = Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : [])
-    }
-    if (catRes.status === 'fulfilled') {
-      const data = catRes.value.data?.data
-      categories.value = Array.isArray(data) ? data : []
-    }
-  } finally {
-    loading.value = false
-  }
-})
+onMounted(() => ensureAuroraCatalogLoaded())
 </script>

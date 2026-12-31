@@ -7,6 +7,7 @@ import { buildAuroraThemeVars, isSafeAuroraHref, resolveAuroraLocalized } from '
 import {
   buildAuroraBentoCategories,
   buildAuroraPricingMatrixTabs,
+  buildSelectionMatrix,
   getInlineSkuPreviews,
   getProductStartingPrice,
 } from '../src/templates/aurora/utils/pricingMatrix.ts'
@@ -50,6 +51,42 @@ test('aurora pricing matrix groups regions, splits subscription vs credits, and 
   const creditRow = tab.creditRows[0]!
   assert.equal(creditRow.cells.PH?.isLowest, true)
   assert.equal(creditRow.cells.US?.isLowest, false)
+})
+
+test('aurora direct grid uses checkout plan keys, live prices and the selected delivery channel', () => {
+  const sku = (id: number, country: string, plan: string, amount: number, available = true) => ({
+    id, is_active: true, stock_status: available ? 'in_stock' : 'out_of_stock', price_amount: '450',
+    spec_values: { country, plan }, amount,
+  })
+  const item = { slug: 'direct', fulfillment_type: 'hosted_recharge', skus: [
+    sku(11, 'US', 'plus_1m', 7500), sku(12, 'US', 'plus_1m', 8400),
+    sku(13, 'CL', 'plus_1m', 8100), sku(14, 'PH', 'plus_1m', 4000, false),
+    sku(15, 'MY', 'plus_1m', 9500), sku(16, 'GB', 'plus_1m', 9900),
+    sku(17, 'US', 'codex_500', 5000), sku(18, 'PH', 'pro_1m', 6000, false),
+  ] }
+  const selection = {
+    plans: [{ value: 'pro_1m', label: '专业版' }, { value: 'plus_1m', label: '个人版' },
+      { value: 'codex_500', label: '点数包' }],
+    planKey: (s: typeof item.skus[number]) => s.spec_values.plan,
+    priceCents: (s: typeof item.skus[number]) => s.amount,
+    selectedId: 12,
+  }
+  const matrix = buildSelectionMatrix(item, 'zh-CN', selection, ['GB', 'US', 'US'])!
+  assert.deepEqual(matrix.regions.map(r => r.code), ['GB', 'US', 'CL', 'PH', 'MY'])
+  assert.deepEqual(matrix.subscriptionRows.map(r => r.label), ['专业版', '个人版'])
+  assert.equal(matrix.creditRows[0]?.key, 'codex_500')
+  const cells = matrix.subscriptionRows[1]!.cells
+  assert.equal(cells.US?.skuId, 12)
+  assert.equal(cells.US?.price, 84)
+  assert.equal(cells.CL?.isLowest, true)
+  assert.equal(cells.PH?.available, false)
+  assert.equal(matrix.subscriptionRows[0]?.cells.PH?.isLowest, false)
+  const switched = buildSelectionMatrix(item, 'en-US', { ...selection, selectedId: 13 })!
+  assert.equal(switched.subscriptionRows[1]!.cells.US?.skuId, 11)
+  assert.equal(switched.subscriptionRows[1]!.cells.US?.isLowest, true)
+  const disabled = buildSelectionMatrix({ ...item, is_sold_out: true }, 'zh-TW', selection)!
+  assert.equal(disabled.creditRows[0]!.cells.US?.available, false)
+  assert.equal(disabled.creditRows[0]!.cells.US?.isLowest, false)
 })
 
 test('aurora inline SKU preview sorts ascending, caps at 4, and reports remaining count', () => {

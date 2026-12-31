@@ -85,7 +85,7 @@
       <div class="mt-2.5 flex items-center justify-between gap-2 border-t border-border pt-2.5">
         <div class="min-w-0">
           <div v-if="startingPrice !== null" class="truncate font-mono text-base font-extrabold text-foreground">
-            {{ hasMultipleSkus ? t('aurora.featured.fromPrice', { price: formatPrice(startingPrice, siteCurrency) }) : formatPrice(startingPrice, siteCurrency) }}
+            {{ hasMultipleSkus || smsPrice ? t('aurora.featured.fromPrice', { price: displayPrice }) : displayPrice }}
           </div>
           <div v-else class="text-xs font-medium text-muted-foreground">—</div>
         </div>
@@ -104,14 +104,19 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { Check, ShoppingCart, Zap } from 'lucide-vue-next'
 import { useAppStore } from '../../../stores/app'
 import { useLocalized, useProductLabels } from '../../../composables/useProduct'
 import { getFirstImageUrl, getImageUrl } from '../../../utils/image'
 import { isSingleItemDirectType } from '../../../utils/directPurchase'
-import { resolveProductNavigationTarget } from '../../../utils/productRoute'
+import { getProductRoutePath, isProductSmsRoute } from '../../../utils/productRoute'
+import { smsVerifyAPI } from '../../../api'
+import { smsCatalogCache } from '../../../utils/smsCatalogCache'
+import { buildSpotlightProductRoute } from '../../spotlight/utils/spotlightShowcase'
+import { useSpotlightOffers } from '../../spotlight/utils/useSpotlightOffers'
 import { getInlineSkuPreviews, getProductStartingPrice } from '../utils/pricingMatrix'
 import { parseProductHighlights } from '../utils/productHighlights'
 
@@ -126,10 +131,11 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const appStore = useAppStore()
 const { getLocalizedText, siteCurrency, formatPrice } = useLocalized()
-const { getStockStatusLabel, isSoldOut } = useProductLabels()
+const { getStockStatusLabel, isSoldOut, getCardExclusivePrice } = useProductLabels()
+const route = useRoute()
 
 const title = computed(() => getLocalizedText(props.product?.title))
-const productTarget = computed(() => resolveProductNavigationTarget(props.product))
+const productTarget = computed(() => getProductRoutePath(props.product) || buildSpotlightProductRoute(props.product.slug, route.query))
 const highlights = computed(() => parseProductHighlights(getLocalizedText(props.product?.description), 6))
 const displayFeatures = computed(() => {
   if (highlights.value.features.length > 0) {
@@ -157,7 +163,32 @@ const hasMultipleSkus = computed(() =>
   getInlineSkuPreviews(props.product, appStore.locale, t('productDetail.skuFallback'), 2).isMultiSku,
 )
 
-const startingPrice = computed(() => getProductStartingPrice(props.product))
+const smsPrice = ref<{ amount: number; currency: string }>()
+watch(() => appStore.config?.sms_verify_enabled && isProductSmsRoute(props.product, appStore.smsVerifyPath), async (enabled, _, onCleanup) => {
+  smsPrice.value = undefined
+  if (!enabled) return
+  let active = true
+  onCleanup(() => { active = false })
+  const result = await smsCatalogCache.fetchServices(async () => {
+    const { data } = await smsVerifyAPI.listServices()
+    return data.data
+  }).catch(() => null)
+  if (!active || !result || !Array.isArray(result.items)) return
+  const amounts = result.items.map(item => Number(item.min_price)).filter(n => Number.isFinite(n) && n > 0)
+  if (amounts.length) smsPrice.value = { amount: Math.min(...amounts), currency: result.currency || siteCurrency.value }
+}, { immediate: true })
+
+const offers = useSpotlightOffers(() => [props.product])
+const startingPrice = computed(() => {
+  if (smsPrice.value) return smsPrice.value.amount
+  if (props.product.promotion_rules?.length && !offers.value.length) return getProductStartingPrice(props.product)
+  const exclusive = getCardExclusivePrice(props.product)
+  const promotion = Number(props.product.promotion_price_amount)
+  const base = getProductStartingPrice(props.product)
+  const price = Math.min(base ?? Infinity, promotion > 0 ? promotion : Infinity, exclusive ? Number(exclusive) : Infinity)
+  return Number.isFinite(price) && (price > 0 || !getProductRoutePath(props.product)) ? price : null
+})
+const displayPrice = computed(() => formatPrice(startingPrice.value, smsPrice.value?.currency || siteCurrency.value))
 
 const deliveryLabel = computed(() => {
   const type = String(props.product?.fulfillment_type || '')

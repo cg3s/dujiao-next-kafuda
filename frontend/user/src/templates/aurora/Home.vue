@@ -1,18 +1,38 @@
 <template>
-  <div class="pb-10">
-    <!-- Split 2-Column Hero -->
+  <Products v-if="isCatalog" />
+  <div v-else class="pb-24 lg:pb-10">
     <section class="au-page-hero">
       <div class="au-grid-bg" aria-hidden="true" />
-      <div class="au-container relative py-10 lg:py-14">
-        <div class="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
-          <!-- Left Column: Brand Value Prop + Search + Hot Pills + Trust Badges -->
-          <div class="lg:col-span-5 space-y-5">
+      <div class="relative flex flex-col gap-3 py-3 lg:gap-5 lg:py-7">
+        <HomeRebateBar v-if="rebateBar?.position === 'above'" :feed="rebateBar" class="au-container" />
+        <StorefrontBanner position="home_hero" default-style="slim" class="au-container" />
+        <HomeActivityCards v-if="isShowcaseRoute" variant="pills" :rebate-feed="rebateMode === 'activity' ? rebateFeed : null"
+          class="au-container" :class="{ 'order-last': auroraCfg.activities_position === 'bottom' }" />
+        <div v-if="rebateFeed && (rebateMode === 'stage' || rebateMode === 'side')" class="au-container flex justify-center">
+          <SpotlightRebateDock :feed="rebateFeed" :side="rebateMode === 'side'" />
+        </div>
+        <ProductDetail v-if="activeSlug" :home-slug="activeSlug" />
+        <div v-else-if="loading" class="au-container grid gap-5 lg:grid-cols-2" aria-busy="true">
+          <div class="au-card h-28 animate-pulse lg:h-96" />
+          <div class="au-card h-96 animate-pulse" />
+        </div>
+        <div v-else-if="!catalog.loaded" class="au-container py-10 text-center">
+          <p>{{ t('spotlight.promotions.retryHint') }}</p>
+          <button type="button" class="au-btn-gradient mt-3 rounded-xl px-5 py-3" @click="ensureAuroraCatalogLoaded(true)">{{ t('spotlight.promotions.refresh') }}</button>
+        </div>
+        <HomeRebateBar v-if="rebateBar?.position === 'middle'" :feed="rebateBar" class="au-container" />
+      </div>
+    </section>
+
+    <section class="au-container mt-6">
+      <div class="au-card grid items-center gap-5 p-5 sm:p-7 lg:grid-cols-[2fr_3fr]">
+          <div class="min-w-0 space-y-3">
             <div class="inline-flex items-center gap-2 rounded-full border border-primary/25 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
               <span class="h-1.5 w-1.5 rounded-full bg-primary" />
               <span>{{ heroBadge }}</span>
             </div>
 
-            <h1 class="text-3xl font-extrabold tracking-tight text-foreground sm:text-4xl lg:text-[42px] lg:leading-[1.14]">
+            <h2 class="text-xl font-bold tracking-tight text-foreground sm:text-2xl">
               <template v-if="heroHighlight && heroTitle.includes(heroHighlight)">
                 <span>{{ heroTitleParts.before }}</span>
                 <span class="bg-gradient-to-r from-indigo-600 to-violet-600 bg-clip-text text-transparent dark:from-indigo-400 dark:to-violet-300">
@@ -23,12 +43,13 @@
               <template v-else>
                 {{ heroTitle }}
               </template>
-            </h1>
+            </h2>
 
             <p class="max-w-lg text-sm leading-relaxed text-muted-foreground sm:text-[15px]">
               {{ heroSubtitle }}
             </p>
-
+          </div>
+          <div class="min-w-0 space-y-3">
             <!-- Search Bar -->
             <form class="flex items-center gap-2 rounded-2xl border border-border bg-card p-1.5 shadow-[var(--au-shadow-card)] focus-within:border-primary/50" @submit.prevent="submitSearch">
               <Search class="ml-2.5 h-4 w-4 shrink-0 text-muted-foreground" />
@@ -36,7 +57,7 @@
                 v-model="searchQuery"
                 type="search"
                 :placeholder="t('aurora.hero.searchPlaceholder')"
-                class="h-9 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
+                class="h-9 min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
               />
               <button
                 type="submit"
@@ -60,7 +81,7 @@
             </div>
 
             <!-- 4 Trust Badges -->
-            <div class="grid grid-cols-2 gap-2 pt-1 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4">
+            <div class="grid grid-cols-2 gap-2 pt-1 sm:grid-cols-4">
               <div
                 v-for="(badge, idx) in trustBadges"
                 :key="idx"
@@ -90,29 +111,9 @@
               </RouterLink>
             </div>
           </div>
-
-          <!-- Right Column: Multi-Region Pricing Matrix -->
-          <div class="lg:col-span-7">
-            <div v-if="loading" class="au-card h-80 animate-pulse bg-card/60" />
-            <AuroraPricingMatrix
-              v-else
-              :title="matrixTitle"
-              :footer-note="matrixFooterNote"
-              :tabs="matrixTabs"
-              :currency="siteCurrency"
-              :format-price="formatPrice"
-              @select-cell="handleSelectMatrixCell"
-            />
-          </div>
-        </div>
       </div>
     </section>
-
-    <HomeRebateBar v-if="rebateBar?.position === 'above'" :feed="rebateBar" class="au-container mt-6" />
-    <!-- System Banner Top Slot (renders only when admin configures active home_hero banners) -->
-    <StorefrontBanner position="home_hero" default-style="slim" class="au-container mt-6" />
-    <HomeActivityCards v-if="route.name === 'home'" :rebate-feed="rebateBar?.position === 'activity' ? rebateBar : null" class="au-container mt-6" />
-    <HomeRebateBar v-if="rebateBar?.position === 'middle'" :feed="rebateBar" class="au-container mt-6" />
+    <AnnouncementModal v-if="announcement" :announcement="announcement" v-model:visible="showAnnouncement" />
 
     <!-- Business Overview Bento Row -->
     <AuroraBentoOverview
@@ -207,13 +208,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, inject, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ArrowRight, FileText, Search, ShieldCheck } from 'lucide-vue-next'
-import { categoryAPI, postAPI, productAPI } from '../../api'
+import { postAPI } from '../../api'
 import { useAppStore } from '../../stores/app'
-import { useLocalized, useProductEntries } from '../../composables/useProduct'
+import { useLocalized } from '../../composables/useProduct'
 import { isSingleItemDirectType } from '../../utils/directPurchase'
 import { getProductRoutePath } from '../../utils/productRoute'
 import { useQuickBuy } from '../../composables/useQuickBuy'
@@ -222,24 +223,44 @@ import StorefrontBanner from '../../components/StorefrontBanner.vue'
 import HomeRebateBar from '../../components/HomeRebateBar.vue'
 import HomeActivityCards from '@/components/HomeActivityCards.vue'
 import { useRebateBar } from '../../composables/useRebateBar'
-import AuroraPricingMatrix from './components/AuroraPricingMatrix.vue'
+import { useAnnouncement } from '../../composables/useAnnouncement'
+import AnnouncementModal from '../../components/AnnouncementModal.vue'
+import { spotlightRebateMode } from '../../utils/rebateBar'
+import { SPOTLIGHT_REBATE_FEED_KEY } from '../spotlight/utils/spotlightContext'
+import { selectDefaultSpotlightProduct, resolveSpotlightRouteSlug } from '../spotlight/utils/spotlightShowcase'
+import SpotlightRebateDock from '../spotlight/components/SpotlightRebateDock.vue'
+import { auroraCatalogState as catalog, ensureAuroraCatalogLoaded, useAuroraProducts, scheduleAuroraPrefetch } from './utils/auroraCatalog'
+import ProductDetail from './ProductDetail.vue'
+import Products from './Products.vue'
 import AuroraBentoOverview from './components/AuroraBentoOverview.vue'
 import AuroraProductCard from './components/AuroraProductCard.vue'
 import AuroraSoulShowcase from './components/AuroraSoulShowcase.vue'
 import { readAuroraConfig, resolveAuroraLocalized } from './utils/auroraConfig'
-import { buildAuroraBentoCategories, buildAuroraPricingMatrixTabs, type AuroraMatrixCell } from './utils/pricingMatrix'
+import { buildAuroraBentoCategories } from './utils/pricingMatrix'
 
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const appStore = useAppStore()
-const rebateBar = useRebateBar()
+const isCatalog = computed(() => route.name === 'products' || route.name === 'category-products')
+const isShowcaseRoute = computed(() => route.name === 'home' && !['menu', 'hidden'].includes(auroraCfg.value.activities_position || ''))
+const rebateFeed = inject(SPOTLIGHT_REBATE_FEED_KEY, () => useRebateBar({ spotlight: true }), true)
+const rebateMode = computed(() => spotlightRebateMode(rebateFeed.value?.settings, auroraCfg.value.rebate_dock))
+const rebateBar = computed(() => rebateMode.value === 'inline' && rebateFeed.value?.items.length ? rebateFeed.value : null)
+const { shouldShow } = useAnnouncement()
+const announcement = computed(() => appStore.config?.announcement)
+const showAnnouncement = ref(false)
 const { getLocalizedText, siteCurrency, formatPrice } = useLocalized()
 
-const loading = ref(true)
-const rawProducts = ref<any[]>([])
-const products = useProductEntries(rawProducts)
-const categories = ref<any[]>([])
+const loading = computed(() => !catalog.loaded && catalog.loading)
+const products = useAuroraProducts()
+const categories = computed(() => catalog.categories)
+const activeSlug = computed(() => {
+  const requested = resolveSpotlightRouteSlug(route.name, route.params.slug, route.query.product)
+  const candidates = products.value.filter(p => !getProductRoutePath(p))
+  if (requested) return candidates.find(p => p.slug?.toLowerCase() === requested.toLowerCase())?.slug || requested
+  return selectDefaultSpotlightProduct(candidates, auroraCfg.value.default_product_slug)?.slug || ''
+})
 const notices = ref<any[]>([])
 const searchQuery = ref('')
 
@@ -292,23 +313,6 @@ const hotCategories = computed(() => {
   return categories.value.slice(0, 4)
 })
 
-const matrixTitle = computed(() =>
-  resolveAuroraLocalized(auroraCfg.value.pricing_matrix?.title, appStore.locale, t('aurora.matrix.title')),
-)
-const matrixFooterNote = computed(() =>
-  resolveAuroraLocalized(auroraCfg.value.pricing_matrix?.footer_note, appStore.locale, t('aurora.matrix.noExtraFeeHint')),
-)
-
-const matrixTabs = computed(() =>
-  buildAuroraPricingMatrixTabs(
-    products.value,
-    categories.value,
-    appStore.locale,
-    auroraCfg.value.pricing_matrix?.tabs,
-    t('aurora.matrix.allTab'),
-  ),
-)
-
 const bentoCategories = computed(() => buildAuroraBentoCategories(products.value, categories.value, appStore.locale))
 const featuredProducts = computed(() => products.value.slice(0, 10))
 const featuredGridClass = computed(() => {
@@ -337,10 +341,6 @@ const handleBuyProduct = ({ product, skuId }: { product: any; skuId?: number }) 
   openQuickBuy(product, skuId)
 }
 
-const handleSelectMatrixCell = (cell: AuroraMatrixCell) => {
-  handleBuyProduct({ product: cell.product, skuId: cell.skuId })
-}
-
 const formatShortDate = (raw?: string) => {
   if (!raw) return ''
   const dt = new Date(raw)
@@ -348,28 +348,19 @@ const formatShortDate = (raw?: string) => {
   return dt.toISOString().slice(0, 10)
 }
 
+watch([activeSlug, products], ([slug, list]) => {
+  if (isCatalog.value || !slug) return
+  const direct = getProductRoutePath(list.find(p => p.slug === slug))
+  if (direct) void router.replace(direct)
+})
+
 onMounted(async () => {
-  loading.value = true
-  try {
-    const [prodRes, catRes, postRes] = await Promise.allSettled([
-      productAPI.list({ page: 1, page_size: 40 }),
-      categoryAPI.list(),
-      postAPI.list({ type: 'notice', page: 1, page_size: 4 }),
-    ])
-    if (prodRes.status === 'fulfilled') {
-      const data = prodRes.value.data?.data
-      rawProducts.value = Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : [])
-    }
-    if (catRes.status === 'fulfilled') {
-      const data = catRes.value.data?.data
-      categories.value = Array.isArray(data) ? data : []
-    }
-    if (postRes.status === 'fulfilled') {
-      const data = postRes.value.data?.data
-      notices.value = Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : [])
-    }
-  } finally {
-    loading.value = false
-  }
+  if (isCatalog.value) return
+  if (!auroraCfg.value.welcome_modal?.enabled) showAnnouncement.value = shouldShow(announcement.value)
+  void postAPI.list({ type: 'notice', page: 1, page_size: 4 }).then(({ data }) => {
+    notices.value = Array.isArray(data.data) ? data.data : (data.data?.items || [])
+  }).catch(() => { notices.value = [] })
+  await ensureAuroraCatalogLoaded()
+  scheduleAuroraPrefetch(products.value.filter(p => !getProductRoutePath(p)).map(p => String(p.slug || '')), activeSlug.value)
 })
 </script>

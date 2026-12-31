@@ -1,4 +1,5 @@
 import { hexToRgba, mixHex, normalizeStorefrontColor, relativeLuminance } from '../../../../../shared/storefrontTheme.ts'
+import type { resolveSpotlightTags } from '../../spotlight/utils/spotlightProductTags.ts'
 
 export type LocalizedStringMap = Record<string, string>
 
@@ -82,6 +83,16 @@ export interface AuroraThemeConfig {
 }
 
 export interface AuroraConfig {
+  default_product_slug?: string
+  header_max_products?: number
+  pinned_product_slugs?: string[]
+  show_all_products_entry?: boolean
+  hide_empty_categories?: boolean
+  rebate_dock?: boolean
+  details_display_mode?: 'drawer' | 'inline'
+  activities_position?: 'top' | 'bottom' | 'menu' | 'hidden'
+  product_tag_styles?: Parameters<typeof resolveSpotlightTags>[2]
+  buy_card_promise?: LocalizedStringMap
   theme?: AuroraThemeConfig
   hero?: {
     badge?: LocalizedStringMap

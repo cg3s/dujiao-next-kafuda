@@ -2,6 +2,7 @@ import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAppStore } from '@/stores/app'
 import { getActiveTemplate } from '@/templates/registry'
+import { homeActivitySlot } from '@/utils/homeActivities'
 import { isMemberView } from '@/utils/memberView'
 
 // Both the activity row and the header use this gate. Some storefronts also
@@ -11,10 +12,6 @@ export function useHomeActivitiesVisible(placement: 'home' | 'menu' = 'home') {
   const app = useAppStore()
   return computed(() => {
     if (!app.config || app.isResellerTenant || isMemberView()) return false
-    const spotlight = getActiveTemplate() === 'spotlight'
-    const cfg = app.config.spotlight_config as Record<string, unknown> | undefined
-    if (placement === 'menu') return spotlight && cfg?.activities_position === 'menu'
-    if (route.name !== 'home') return false
-    return !spotlight || (cfg?.activities_position !== 'hidden' && cfg?.activities_position !== 'menu')
+    return homeActivitySlot(getActiveTemplate(), app.config, route.name) === placement
   })
 }

@@ -3360,6 +3360,8 @@
       "purchaseNotes": "完整購買須知"
     },
     "matrix": {
+      "select": "選擇方案和地區",
+      "lowestAvailable": "同方案有貨最低價",
       "title": "熱門會員方案價目表",
       "allProducts": "全部商品",
       "planCol": "方案規格",

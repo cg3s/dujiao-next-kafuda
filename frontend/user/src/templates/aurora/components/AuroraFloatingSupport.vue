@@ -1,7 +1,9 @@
 <template>
   <div
     v-if="visible"
+    ref="support"
     :class="inline ? 'relative pointer-events-auto' : 'fixed bottom-5 right-4 z-40 sm:bottom-6 sm:right-6'"
+    @keydown.esc="open = false"
   >
     <!-- Popover Card -->
     <Transition
@@ -14,7 +16,7 @@
     >
       <div
         v-if="open"
-        class="absolute bottom-full right-0 z-10 mb-3 w-72 max-w-[calc(100vw-2rem)] rounded-2xl border bg-card p-4 text-card-foreground shadow-[var(--au-shadow-float)]"
+        class="absolute bottom-full right-0 z-10 mb-3 max-h-[calc(100dvh-10rem-env(safe-area-inset-bottom,0px))] w-72 max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain rounded-2xl border bg-card p-4 text-card-foreground shadow-[var(--au-shadow-float)]"
         role="dialog"
         :aria-label="pillLabel"
       >
@@ -92,6 +94,7 @@
       type="button"
       class="au-btn-gradient ml-auto flex h-11 items-center gap-2 rounded-full px-3.5 text-xs font-semibold shadow-lg sm:px-4"
       :aria-expanded="open"
+      :aria-label="pillLabel"
       @click="open = !open"
     >
       <Headphones class="h-4 w-4 shrink-0" />
@@ -101,7 +104,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, useTemplateRef, watch } from 'vue'
+import { onClickOutside } from '@vueuse/core'
+import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { Check, Copy, ExternalLink, Headphones, X } from 'lucide-vue-next'
 import WeChatContact from '@/components/WeChatContact.vue'
@@ -118,6 +123,9 @@ const { t } = useI18n()
 const appStore = useAppStore()
 const open = ref(false)
 const copied = ref(false)
+const route = useRoute()
+onClickOutside(useTemplateRef('support'), () => { open.value = false })
+watch(() => route.path, () => { open.value = false })
 
 const supportCfg = computed(() => readAuroraConfig(appStore.config).floating_support)
 const contact = computed(() => appStore.config?.contact || {})

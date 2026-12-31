@@ -876,3 +876,62 @@ func TestUpdateSiteSpotlightConfig(t *testing.T) {
 		t.Fatal("normalized settings were not persisted")
 	}
 }
+
+func TestAuroraCatalogSettingsRoundTripIndependently(t *testing.T) {
+	svc := NewService(newMockSettingRepo())
+	_, err := svc.Update(constants.SettingKeySiteConfig, map[string]any{
+		"storefront_template": "aurora",
+		"aurora_config": map[string]any{
+			"default_product_slug":    " plus ",
+			"header_max_products":     12,
+			"pinned_product_slugs":    []any{"plus", "PLUS", "../bad", "pro"},
+			"show_all_products_entry": false,
+			"hide_empty_categories":   false,
+			"rebate_dock":             false,
+			"details_display_mode":    "INLINE",
+			"activities_position":     "MENU",
+			"buy_card_promise":        map[string]any{"zh-CN": " 免手续费 "},
+			"product_tag_styles": []any{
+				map[string]any{"tag": " 直充 ", "style": "feature_ring", "icon_color": "#ABCDEF"},
+				map[string]any{"tag": "跳过", "product_slug": "../bad"},
+			},
+			"pricing_matrix": map[string]any{"enabled": false},
+			"product_tutorial_links": []any{
+				map[string]any{"product_slug": "plus", "tutorial_slug": "guide", "banner_subtitle": map[string]any{"zh-CN": "开通步骤"}},
+			},
+		},
+		"spotlight_config": map[string]any{
+			"default_product_slug": "pro",
+			"activities_position":  "bottom",
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	site, err := svc.GetConfig(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	aurora := site["aurora_config"].(map[string]any)
+	if aurora["default_product_slug"] != "plus" || aurora["header_max_products"] != 6 ||
+		!reflect.DeepEqual(aurora["pinned_product_slugs"], []any{"plus", "pro"}) ||
+		aurora["show_all_products_entry"] != false || aurora["hide_empty_categories"] != false ||
+		aurora["rebate_dock"] != false || aurora["details_display_mode"] != "inline" ||
+		aurora["activities_position"] != "menu" || aurora["buy_card_promise"].(map[string]any)["zh-CN"] != "免手续费" {
+		t.Fatalf("unexpected Aurora catalog settings: %#v", aurora)
+	}
+	rules := aurora["product_tag_styles"].([]any)
+	if len(rules) != 1 || rules[0].(map[string]any)["icon_color"] != "#abcdef" {
+		t.Fatalf("unexpected Aurora tag rules: %#v", rules)
+	}
+	links := aurora["product_tutorial_links"].([]map[string]any)
+	if aurora["pricing_matrix"].(map[string]any)["enabled"] != false || len(links) != 1 ||
+		links[0]["banner_subtitle"].(map[string]any)["zh-CN"] != "开通步骤" {
+		t.Fatalf("Aurora-specific settings were lost: %#v", aurora)
+	}
+	spotlight := site["spotlight_config"].(map[string]any)
+	if spotlight["default_product_slug"] != "pro" || spotlight["activities_position"] != "bottom" ||
+		spotlight["show_all_products_entry"] != true || len(spotlight["product_tag_styles"].([]any)) != 0 {
+		t.Fatalf("Aurora modified Spotlight settings: %#v", spotlight)
+	}
+}

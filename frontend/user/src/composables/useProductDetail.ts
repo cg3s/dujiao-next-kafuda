@@ -478,8 +478,10 @@ export function useProductDetail(options: {
     // Keep the displayed options, their order and the default selection on the same price basis.
     if (options.useOriginalChoicePrices) return amountToCents(sku.price_amount)
     const skuId = normalizeSkuId(sku.id)
-    if (hasSkuPromotionPrice(sku)) {
-      const promoPrice = getSkuPromotionPriceAmount(sku)
+    const promoPrice = options.resolvePromotionPrice
+      ? options.resolvePromotionPrice(sku, 1)
+      : hasSkuPromotionPrice(sku) ? getSkuPromotionPriceAmount(sku) : null
+    if (promoPrice !== null) {
       const promoMemberPrice = getMemberPriceForSku(skuId, promoPrice)
       return amountToCents(promoMemberPrice !== null ? promoMemberPrice : promoPrice)
     }
@@ -1116,7 +1118,7 @@ export function useProductDetail(options: {
     selectedSkuPromotionPrice, selectedSkuPromotionFinalIsMember, selectedSkuPromotionFinalPrice,
     showSelectedSkuMemberBadge,
     // SKU / 库存 / 数量
-    isSkuPurchasable, isLowestPriceSku, skuDisplayText, skuButtonLabel, skuStockText, skuStockBadgeClass, selectSkuSpec, selectSkuById,
+    isSkuPurchasable, isLowestPriceSku, skuDisplayText, skuGroupKey, skuButtonLabel, skuStockText, skuStockBadgeClass, selectSkuSpec, selectSkuById,
     quantityEffectiveLimit, quantityEffectiveMin, handleQuantityInput,
     // 购买能力
     purchaseType, requiresLogin, requiresSKUSelection, canPurchase, cannotPurchaseReason,

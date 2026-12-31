@@ -3,6 +3,8 @@ import {
   getDirectSkuRegion,
   getHostedRechargeSkuPlan,
   isDirectCreditSku,
+  isDirectCreditPlanOption,
+  type DirectSkuSpecOption,
   isDirectSkuAvailable,
   isHostedRechargeType,
   isSingleItemDirectType,
@@ -190,6 +192,20 @@ function resolveSkuRegionCode(product: any, sku: any, locale: string): { code: s
   }
 }
 
+export interface AuroraMatrixSelection {
+  plans: DirectSkuSpecOption[]
+  planKey: (sku: any) => string
+  priceCents: (sku: any) => number | null
+  selectedId: number
+}
+
+// Use the purchase model's plan keys and prices. A localized name is not a hosted plan ID.
+export function buildSelectionMatrix(
+  product: any, locale: string, selection: AuroraMatrixSelection, preferredRegions?: string[],
+) {
+  return buildMatrixTabFromProducts('selection', '', [product], locale, preferredRegions, false, '', selection)
+}
+
 function buildMatrixTabFromProducts(
   key: string,
   label: string,
@@ -198,6 +214,7 @@ function buildMatrixTabFromProducts(
   preferredRegions: string[] | undefined,
   collapsibleCredits: boolean,
   fallbackLabel: string,
+  selection?: AuroraMatrixSelection,
 ): AuroraMatrixTab | null {
   if (!products.length) return null
 
@@ -205,16 +222,23 @@ function buildMatrixTabFromProducts(
   const regionLabels = new Map<string, string>()
   const rowMap = new Map<string, { label: string; isCredit: boolean; cells: Map<string, AuroraMatrixCell> }>()
 
-  const allowedRegionSet = preferredRegions && preferredRegions.length > 0
+  const planMap = new Map(selection?.plans.map((plan, index) => [plan.value, { plan, index }]))
+  const allowedRegionSet = !selection && preferredRegions && preferredRegions.length > 0
     ? new Set(preferredRegions.map((r) => r.trim().toUpperCase()).filter(Boolean))
     : null
 
   for (const product of products) {
     const skus = getActiveProductSkus(product)
     for (const sku of skus) {
-      const price = toFinitePrice(sku.price_amount)
-      if (price === null) continue
-      const available = isProductSkuAvailable(product, sku)
+      const cents = selection?.priceCents(sku)
+      const price = selection ? (cents == null ? null : cents / 100) : toFinitePrice(sku.price_amount)
+      if (price === null || price < 0) continue
+      const available = isProductSkuAvailable(product, sku) && !product.is_sold_out && product.stock_status !== 'out_of_stock'
+      const option = selection ? planMap.get(selection.planKey(sku))?.plan : undefined
+      if (selection && !option) continue
+      const plan = option
+        ? { key: option.value, label: option.label, isCredit: isDirectCreditPlanOption(option) }
+        : resolveSkuPlanInfo(product, sku, locale, fallbackLabel)
       const region = resolveSkuRegionCode(product, sku, locale)
       if (allowedRegionSet && !allowedRegionSet.has(region.code)) continue
 
@@ -223,7 +247,6 @@ function buildMatrixTabFromProducts(
         regionOrder.push(region.code)
       }
 
-      const plan = resolveSkuPlanInfo(product, sku, locale, fallbackLabel)
       let row = rowMap.get(plan.key)
       if (!row) {
         row = { label: plan.label, isCredit: plan.isCredit, cells: new Map() }
@@ -238,7 +261,10 @@ function buildMatrixTabFromProducts(
         isLowest: false,
         available,
       }
-      if (!existing || (candidate.available && !existing.available) || (candidate.available === existing.available && candidate.price < existing.price)) {
+      // A channel picked underneath the matrix must keep its own price and ID.
+      if (!existing || (candidate.available && !existing.available) ||
+        (candidate.available === existing.available && existing.skuId !== selection?.selectedId &&
+          (candidate.skuId === selection?.selectedId || candidate.price < existing.price))) {
         row.cells.set(region.code, candidate)
       }
     }
@@ -246,10 +272,9 @@ function buildMatrixTabFromProducts(
 
   if (rowMap.size === 0 || regionOrder.length === 0) return null
 
-  const finalRegions = (preferredRegions && preferredRegions.length > 0
-    ? preferredRegions.map((r) => r.trim().toUpperCase()).filter((code) => regionLabels.has(code))
-    : regionOrder
-  ).slice(0, 4)
+  // Preserve configured column order without hiding a selected region from a shared link.
+  const preferred = (preferredRegions || []).map(r => r.trim().toUpperCase()).filter(code => regionLabels.has(code))
+  const finalRegions = [...new Set(selection ? [...preferred, ...regionOrder] : (preferred.length ? preferred : regionOrder))]
 
   const rows: AuroraMatrixRow[] = []
   for (const [rowKey, rowData] of rowMap.entries()) {
@@ -270,7 +295,7 @@ function buildMatrixTabFromProducts(
     let marked = false
     for (const code of finalRegions) {
       const cell = cellsObj[code]
-      if (cell && !marked && cell.price === lowestTarget && (cell.available || !Number.isFinite(minAvailPrice))) {
+      if (cell && !marked && cell.price === lowestTarget && cell.available) {
         cell.isLowest = true
         marked = true
       }
@@ -287,7 +312,9 @@ function buildMatrixTabFromProducts(
     }
   }
 
-  rows.sort((a, b) => a.minPrice - b.minPrice)
+  rows.sort((a, b) => selection
+    ? planMap.get(a.key)!.index - planMap.get(b.key)!.index
+    : a.minPrice - b.minPrice)
 
   return {
     key,
