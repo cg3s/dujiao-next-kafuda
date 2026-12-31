@@ -69,6 +69,7 @@ export function useInvoiceForm(guestEmail: Readonly<Ref<string>>, guest?: boolea
     return {
       enabled: raw?.enabled === true,
       premiumRatePercent: clampInvoicePremiumRate(raw?.premium_rate_percent),
+      premiumMaxAmount: Number(raw?.premium_max_amount ?? 0),
       surchargeRatePercent: normalRate,
       specialSurchargeRatePercent: clampInvoiceRatePercent(raw?.special_surcharge_rate_percent ?? normalRate, normalRate),
       minAmount: Number(raw?.min_amount ?? 0) || 0,

@@ -227,20 +227,24 @@ test('checkout invoice details and order invoice downloads', { timeout: 90_000 }
     invoice_info: { has_file: true, file_name: '电子发票.pdf' },
   }
   await t.test('invoice estimates show the pre-tax business price and tax without internal pricing details', async () => {
-    const { default: Calculator } = await vite.ssrLoadModule('/src/views/Invoice.vue')
     const { useAppStore } = await vite.ssrLoadModule('/src/stores/app.ts')
-    const html = await renderToString(createSSRApp({
-      setup() {
-        useAppStore().config = {
-          invoice_config: { enabled: true, premium_rate_percent: 10, surcharge_rate_percent: 6 },
-        }
-        return () => h(Calculator)
-      },
-    }).use(createPinia()).use(i18n).use(createHead()))
-    const text = html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')
-    assert.match(text, /商业用途（未含税）/)
-    assert.match(text, /110\.00 CNY \+7\.03 CNY 117\.03 CNY/)
-    assert.doesNotMatch(text, /溢价|10%|\b10\.00 CNY/)
+    for (const path of ['views', 'templates/aurora', 'templates/spotlight']) {
+      const { default: Calculator } = await vite.ssrLoadModule('/src/' + path + '/Invoice.vue')
+      for (const cap of [0, 5]) {
+        const html = await renderToString(createSSRApp({
+          setup() {
+            useAppStore().config = {
+              invoice_config: { enabled: true, premium_rate_percent: 10, premium_max_amount: cap, surcharge_rate_percent: 6 },
+            }
+            return () => h(Calculator)
+          },
+        }).use(createPinia()).use(i18n).use(createHead()))
+        const text = html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')
+        assert.match(text, /商业用途（未含税）/, path)
+        assert.match(text, cap ? /105\.00 CNY \+6\.71 CNY 111\.71 CNY/ : /110\.00 CNY \+7\.03 CNY 117\.03 CNY/, path)
+        assert.doesNotMatch(text, /溢价|10%|\b(5|10)\.00 CNY/, path)
+      }
+    }
   })
   await t.test('reissue quotes and receipts show stored business prices and retain the actual extra payment', async () => {
     const { default: Cost } = await vite.ssrLoadModule('/src/components/checkout/InvoiceCost.vue')
@@ -599,7 +603,7 @@ test('checkout invoice details and order invoice downloads', { timeout: 90_000 }
       const fee = body.invoice_requested ? '5.00' : '0.00'
       return Response.json({ status_code: 0, data: {
         invoice_allowed: body.items[0].product_id === 1, invoice_requested: !!body.invoice_requested,
-        invoice_premium_rate_percent: '2.00', invoice_premium_amount: '2.00', invoice_tax_amount: '3.00', invoice_fee_rate_percent: '2.85',
+        invoice_premium_rate_percent: '10.00', invoice_premium_amount: '2.00', invoice_tax_amount: '3.00', invoice_fee_rate_percent: '2.85',
         invoice_fee_amount: fee, total_amount: body.invoice_requested ? '105.00' : '100.00',
       } })
     })
@@ -616,12 +620,14 @@ test('checkout invoice details and order invoice downloads', { timeout: 90_000 }
     assert.equal(checkout.invoiceEnabled.value, false)
     await waitForPreview(1)
     assert.equal(checkout.invoiceEnabled.value, true)
+    Object.assign(useAppStore(pinia).config.invoice_config, { premium_rate_percent: 5, premium_max_amount: 1.5 })
     checkout.invoiceRequested.value = true
+    assert.deepEqual(checkout.checkoutItemPriceParts(item), { integer: '101', decimal: '.50' })
     checkout.invoiceTitle.value = 'Example'
     await waitForPreview(2)
     assert.equal(previews[1]?.invoice_requested, true)
     assert.equal(checkout.previewInvoiceFee.value, '5.00')
-    assert.equal(checkout.invoicePremiumRatePercent.value, 2)
+    assert.equal(checkout.invoicePremiumRatePercent.value, 10)
     assert.deepEqual(checkout.previewInvoiceCharges.value.map(row => row.amount), ['102.00', '3.00'])
     assert.deepEqual(checkout.checkoutItemPriceParts(item), { integer: '102', decimal: '.00' })
     assert.equal(checkout.previewTotal.value, '105.00')

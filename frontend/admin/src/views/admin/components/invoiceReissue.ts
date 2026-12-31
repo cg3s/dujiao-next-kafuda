@@ -3,6 +3,7 @@ import type { AdminPaymentChannel } from '@/api/types'
 export interface InvoiceReissueSiteConfig {
   enabled: boolean
   premium: number
+  premiumMaxAmount: number
   normal: number
   special: number
   minimum: number
@@ -15,6 +16,7 @@ export const readInvoiceReissueConfig = (raw: unknown): InvoiceReissueSiteConfig
   return {
     enabled: invoice.enabled === true,
     premium: Number(invoice.premium_rate_percent ?? 0),
+    premiumMaxAmount: Number(invoice.premium_max_amount ?? 0),
     normal,
     special: Number(invoice.special_surcharge_rate_percent ?? normal),
     minimum: Number(invoice.min_amount ?? 0),

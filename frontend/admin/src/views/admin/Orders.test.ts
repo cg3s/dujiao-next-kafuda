@@ -316,7 +316,7 @@ it('configures order-level invoice reissue from the orders list using the shared
     data: {
       data: {
         currency: 'CNY',
-        invoice_config: { enabled: true, premium_rate_percent: 10, surcharge_rate_percent: 6, special_surcharge_rate_percent: 8, min_amount: 100 },
+        invoice_config: { enabled: true, premium_rate_percent: 10, premium_max_amount: 3.5, surcharge_rate_percent: 6, special_surcharge_rate_percent: 8, min_amount: 100 },
       },
     },
   })
@@ -355,6 +355,7 @@ it('configures order-level invoice reissue from the orders list using the shared
   expect(modes[0]!.checked).toBe(true)
   expect(dialog.textContent).toContain('Alipay')
   expect(dialog.textContent).toContain('定价溢价 10% · 普票税率 6% · 专票税率 8%')
+  expect(dialog.textContent).toContain('最高溢价金额 3.50 CNY')
 
   modes[1]!.click()
   await flush()

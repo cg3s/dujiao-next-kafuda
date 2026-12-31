@@ -19,7 +19,9 @@ const { t } = useI18n()
 const { formatPrice } = useLocalized()
 const app = useAppStore()
 const minimum = computed(() => Number(app.config?.invoice_config?.min_amount) || 0)
-const quote = computed(() => calculateInvoiceFee(props.base, 0, business.value ? props.rate : 0))
+const quote = computed(() => calculateInvoiceFee(
+  props.base, 0, business.value ? props.rate : 0, app.config?.invoice_config?.premium_max_amount,
+))
 </script>
 
 <template>

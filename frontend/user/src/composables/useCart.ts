@@ -66,15 +66,16 @@ export function useCart() {
   // Only the display uses quoted amounts. Keep the original SKU prices for checkout.
   const lineCents = computed(() => {
     const amounts = new Map<string, number>()
-    const rate = clampInvoicePremiumRate(appStore.config?.invoice_config?.premium_rate_percent)
-    const priceRegularLine = createBusinessLinePricer(rate)
+    const invoice = appStore.config?.invoice_config
+    const rate = clampInvoicePremiumRate(invoice?.premium_rate_percent)
+    const priceRegularLine = createBusinessLinePricer(rate, invoice?.premium_max_amount)
     for (const item of cartItems.value) {
       const amountCents = amountToCents(item.priceAmount)
       const qty = parseInteger(item.quantity)
       if (amountCents === null || qty === null) continue
       let subtotal = amountCents * qty
       if (isBusinessQuoteItem(item)) {
-        const priceLine = isDirectCartItem(item) ? createBusinessLinePricer(rate) : priceRegularLine
+        const priceLine = isDirectCartItem(item) ? createBusinessLinePricer(rate, invoice?.premium_max_amount) : priceRegularLine
         subtotal = priceLine(subtotal)
       }
       amounts.set(cartItemKey(item), subtotal)

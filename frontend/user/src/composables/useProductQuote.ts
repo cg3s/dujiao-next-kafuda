@@ -18,7 +18,7 @@ export function useProductQuote(product: () => { id?: number; invoice_enabled?: 
 
   // Display only. Checkout applies the premium once to the discounted order, then adds tax.
   const quotePrice = (amount: unknown) => businessQuote.value
-    ? calculateInvoiceFee(Number(amount), 0, quoteRate.value).orderTotal
+    ? calculateInvoiceFee(Number(amount), 0, quoteRate.value, app.config?.invoice_config?.premium_max_amount).orderTotal
     : Number(amount)
 
   return { quoteEnabled, businessQuote, quoteRate, quotePrice }

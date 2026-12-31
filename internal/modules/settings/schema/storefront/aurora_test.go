@@ -185,6 +185,25 @@ func TestInvoicePremiumRateNormalization(t *testing.T) {
 	}
 }
 
+func TestInvoicePremiumMaxAmountNormalization(t *testing.T) {
+	for _, tc := range []struct {
+		input any
+		want  float64
+	}{
+		{nil, 0}, {"invalid", 0}, {"NaN", 0}, {-1, 0}, {0, 0}, {"123.456", 123.46}, {100000001, 100000000},
+	} {
+		raw := map[string]any{"premium_rate_percent": 5}
+		if tc.input != nil {
+			raw["premium_max_amount"] = tc.input
+		}
+		normalized := NormalizeInvoiceConfig(raw)
+		cfg := DecodeInvoiceConfig(normalized)
+		if normalized["premium_max_amount"] != tc.want || cfg.PremiumMaxAmount != tc.want || cfg.PremiumRatePercent != 5 {
+			t.Errorf("input %v: unexpected invoice config %+v", tc.input, cfg)
+		}
+	}
+}
+
 func TestInvoiceMenuEntryIsIndependentOfInvoicing(t *testing.T) {
 	for _, enabled := range []bool{false, true} {
 		for _, showMenu := range []bool{false, true} {

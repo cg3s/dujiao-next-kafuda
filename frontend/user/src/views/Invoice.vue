@@ -271,7 +271,9 @@ usePageState({
 const round2 = (v: number) => Math.round(Math.max(0, v) * 100) / 100
 
 const estimate = (amount: number) => {
-  const { goods, premium, tax, orderTotal } = calculateInvoiceFee(amount, surchargeRate.value, premiumRate.value)
+  const { goods, premium, tax, orderTotal } = calculateInvoiceFee(
+    amount, surchargeRate.value, premiumRate.value, invoiceCfg.value.premium_max_amount,
+  )
   return { subtotal: (goods + premium).toFixed(2), tax: tax.toFixed(2), total: orderTotal }
 }
 

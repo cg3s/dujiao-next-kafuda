@@ -1422,7 +1422,13 @@ export function useCheckout() {
 
   const businessItemPrices = computed(() => {
     const amounts = new Map<string, number>()
-    const priceLine = createBusinessLinePricer(invoicePremiumRatePercent.value)
+    // The preview already includes the current order's cap and discounts. A zero
+    // premium from the server means no charge, while a zero setting means no cap.
+    const premium = preview.value?.invoice_requested ? amountToCents(preview.value.invoice_premium_amount) : null
+    const priceLine = createBusinessLinePricer(
+      premium === 0 ? 0 : invoicePremiumRatePercent.value,
+      premium === null ? invoiceConfig.value.premiumMaxAmount : premium / 100,
+    )
     for (const item of cartItems.value) {
       const cents = checkoutItemPayableCents(item)
       if (cents !== null) amounts.set(cartItemKey(item), priceLine(cents))

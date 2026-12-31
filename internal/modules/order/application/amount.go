@@ -65,10 +65,13 @@ type InvoiceTerms struct {
 	Status             string
 }
 
-// Round the price premium once on the discounted order, then gross up that price for tax.
-func invoiceCharges(net, premiumRate, taxRate decimal.Decimal) (premium, tax decimal.Decimal) {
+// Round and cap the premium once on the discounted order, then gross up that price for tax.
+func invoiceCharges(net, premiumRate, premiumMax, taxRate decimal.Decimal) (premium, tax decimal.Decimal) {
 	net = normalizeOrderAmount(net)
 	premium = net.Mul(premiumRate).Shift(-2).Round(2)
+	if premiumMax.IsPositive() && premium.GreaterThan(premiumMax) {
+		premium = premiumMax
+	}
 	tax = CalculateInvoiceFee(net.Add(premium), taxRate)
 	return premium, tax
 }
@@ -166,7 +169,8 @@ func (s *OrderService) ResolveInvoiceTerms(rawInfo jsonmap.JSON, netGoodsAmount 
 		rate = maxInvoiceSurchargeRatePercent
 	}
 	premiumRate := decimal.NewFromFloat(cfg.PremiumRatePercent).Round(2)
-	premium, tax := invoiceCharges(netGoodsAmount, premiumRate, rate)
+	premiumMax := decimal.NewFromFloat(cfg.PremiumMaxAmount).Round(2)
+	premium, tax := invoiceCharges(netGoodsAmount, premiumRate, premiumMax, rate)
 
 	info := jsonmap.JSON{
 		"invoice_type": invoiceType,

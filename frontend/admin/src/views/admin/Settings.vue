@@ -244,6 +244,7 @@ const form = reactive({
     enabled: false,
     show_menu_entry: true,
     premium_rate_percent: 0,
+    premium_max_amount: 0,
     surcharge_rate_percent: 10,
     special_surcharge_rate_percent: 10,
     min_amount: 0,
@@ -396,11 +397,12 @@ const clampNumber = (value: unknown, min: number, max: number, fallback: number)
   return parsed
 }
 
-const invoiceRates = computed(() => {
+const invoicePricing = computed(() => {
   const invoice = form.invoice_config
   const normal = clampNumber(invoice.surcharge_rate_percent, 0, 99.99, 10)
   return {
     premium_rate_percent: Math.round(clampNumber(invoice.premium_rate_percent, 0, 100, 0) * 100) / 100,
+    premium_max_amount: Math.round(clampNumber(invoice.premium_max_amount, 0, 100000000, 0) * 100) / 100,
     surcharge_rate_percent: Math.round(normal * 100) / 100,
     special_surcharge_rate_percent: Math.round(clampNumber(invoice.special_surcharge_rate_percent, 0, 99.99, normal) * 100) / 100,
   }
@@ -408,8 +410,10 @@ const invoiceRates = computed(() => {
 
 const invoiceExamples = computed(() => {
   // 固定以 100.00 为例，此时溢价的基点数等于溢价的分数。
-  const rates = invoiceRates.value
-  const premium = Math.round(rates.premium_rate_percent * 100)
+  const rates = invoicePricing.value
+  const uncapped = Math.round(rates.premium_rate_percent * 100)
+  const cap = Math.round(rates.premium_max_amount * 100)
+  const premium = cap > 0 ? Math.min(uncapped, cap) : uncapped
   const subtotal = 10000 + premium
   return [
     { type: 'normal', rate: rates.surcharge_rate_percent },
@@ -543,6 +547,7 @@ const fetchSettings = async () => {
       form.invoice_config.enabled = inv?.enabled === true
       form.invoice_config.show_menu_entry = inv?.show_menu_entry !== false
       form.invoice_config.premium_rate_percent = clampNumber(inv?.premium_rate_percent, 0, 100, 0)
+      form.invoice_config.premium_max_amount = clampNumber(inv?.premium_max_amount, 0, 100000000, 0)
       const normalRate = clampNumber(inv?.surcharge_rate_percent, 0, 99.99, 10)
       form.invoice_config.surcharge_rate_percent = normalRate
       form.invoice_config.special_surcharge_rate_percent = clampNumber(inv?.special_surcharge_rate_percent, 0, 99.99, normalRate)
@@ -746,7 +751,7 @@ const saveSiteSettings = async (contact: typeof form.contact, themeColor: string
       invoice_config: {
         enabled: form.invoice_config.enabled,
         show_menu_entry: form.invoice_config.show_menu_entry,
-        ...invoiceRates.value,
+        ...invoicePricing.value,
         min_amount: clampNumber(form.invoice_config.min_amount, 0, 100000000, 0),
         notes: form.invoice_config.notes,
       },
@@ -1169,7 +1174,7 @@ onMounted(() => {
               <p class="text-xs text-muted-foreground">{{ t('admin.settings.invoice.showMenuEntryDesc') }}</p>
             </div>
           </div>
-          <div class="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
+          <div class="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-5">
             <div class="space-y-2">
               <Label for="invoice-premium-rate" class="text-xs font-medium text-muted-foreground">{{ t('admin.settings.invoice.premiumRate') }}</Label>
               <Input
@@ -1181,6 +1186,20 @@ onMounted(() => {
                 step="0.01"
               />
               <p class="text-xs text-muted-foreground">{{ t('admin.settings.invoice.premiumRateTip') }}</p>
+            </div>
+            <div class="space-y-2">
+              <Label for="invoice-premium-max-amount" class="text-xs font-medium text-muted-foreground">{{ t('admin.settings.invoice.premiumMaxAmount') }} ({{ form.currency }})</Label>
+              <Input
+                id="invoice-premium-max-amount"
+                v-model.number="form.invoice_config.premium_max_amount"
+                type="number"
+                inputmode="decimal"
+                min="0"
+                max="100000000"
+                step="0.01"
+                aria-describedby="invoice-premium-max-amount-tip"
+              />
+              <p id="invoice-premium-max-amount-tip" class="text-xs text-muted-foreground">{{ t('admin.settings.invoice.premiumMaxAmountTip') }}</p>
             </div>
             <div class="space-y-2">
               <Label for="invoice-normal-rate" class="text-xs font-medium text-muted-foreground">{{ t('admin.settings.invoice.surchargeRate') }}</Label>
@@ -1206,7 +1225,7 @@ onMounted(() => {
               />
               <p class="text-xs text-muted-foreground">{{ t('admin.settings.invoice.specialSurchargeRateTip') }}</p>
             </div>
-            <div class="space-y-2">
+            <div class="space-y-2 sm:col-span-2 xl:col-span-1">
               <Label for="invoice-min-amount" class="text-xs font-medium text-muted-foreground">{{ t('admin.settings.invoice.minAmount') }}</Label>
               <Input
                 id="invoice-min-amount"

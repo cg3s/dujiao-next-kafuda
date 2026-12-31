@@ -280,7 +280,7 @@ it('keeps the invoice menu toggle independent from the electronic invoice servic
   await nextTick()
   await click('admin.settings.actions.save')
   expect(sitePayload().invoice_config).toMatchObject({
-    enabled: true, show_menu_entry: false, premium_rate_percent: 0, surcharge_rate_percent: 6, special_surcharge_rate_percent: 8, min_amount: 100,
+    enabled: true, show_menu_entry: false, premium_rate_percent: 0, premium_max_amount: 0, surcharge_rate_percent: 6, special_surcharge_rate_percent: 8, min_amount: 100,
   })
   api.updateSettings.mockClear()
   service.click()
@@ -305,6 +305,29 @@ it('applies the invoice premium before each tax rate in the live example and sav
   expect(sitePayload().invoice_config).toMatchObject({
     premium_rate_percent: 10, surcharge_rate_percent: 6, special_surcharge_rate_percent: 13,
   })
+})
+
+it('caps the per-order premium before both invoice taxes and accepts zero for no limit', async () => {
+  await mountSettings({}, {}, {
+    enabled: true, premium_rate_percent: 10, premium_max_amount: 3.5, surcharge_rate_percent: 6, special_surcharge_rate_percent: 13,
+  })
+  const cap = host.querySelector<HTMLInputElement>('#invoice-premium-max-amount')!
+  expect(cap.value).toBe('3.5')
+  expect(host.textContent).toContain('+3.50')
+  expect(host.textContent).toContain('110.11 CNY')
+  expect(host.textContent).toContain('118.97 CNY')
+  cap.value = '0'
+  cap.dispatchEvent(new Event('input', { bubbles: true }))
+  await flush()
+  expect(host.textContent).toContain('117.03 CNY')
+  expect(host.textContent).toContain('126.44 CNY')
+  cap.value = '1.23'
+  cap.dispatchEvent(new Event('input', { bubbles: true }))
+  await flush()
+  expect(host.textContent).toContain('107.70 CNY')
+  expect(host.textContent).toContain('116.36 CNY')
+  await click('admin.settings.actions.save')
+  expect(sitePayload().invoice_config).toMatchObject({ premium_rate_percent: 10, premium_max_amount: 1.23 })
 })
 
 it('loads and saves cookie_consent_config independently with version and script category', async () => {

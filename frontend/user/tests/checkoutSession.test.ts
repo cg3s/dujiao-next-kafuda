@@ -114,14 +114,15 @@ test('storefront purchase flows use the correct product selection and browser se
       stock_status: 'in_stock', purchase_type: 'guest', fulfillment_type: 'auto',
       skus: [{ id: 21, is_active: true, price_amount: '125.00', promotion_price_amount: '100.05', auto_stock_available: 10 }],
     }
-    for (const file of ['views/ProductDetail', 'templates/atelier/ProductDetail', 'templates/aurora/ProductDetail',
-      'templates/vault/ProductDetail', 'components/ProductQuickBuy']) {
+    const templates = ['views/ProductDetail', 'templates/atelier/ProductDetail', 'templates/aurora/ProductDetail',
+      'templates/vault/ProductDetail', 'components/ProductQuickBuy']
+    for (const { file, cap } of templates.flatMap(file => [{ file, cap: 0 }, { file, cap: 12.34 }])) {
       const { default: Page } = await vite.ssrLoadModule('/src/' + file + '.vue')
       const quick = file.endsWith('QuickBuy')
       const pinia = createPinia()
       let state: ReturnType<typeof Page.setup>
       const app = createSSRApp({ ...Page, setup(props: unknown, context: unknown) {
-        useAppStore().config = { invoice_config: { enabled: true, premium_rate_percent: '10' } }
+        useAppStore().config = { invoice_config: { enabled: true, premium_rate_percent: '10', premium_max_amount: cap } }
         state = Page.setup(props, context)
         if (!quick) {
           state.backToListTo = '/products'
@@ -138,11 +139,11 @@ test('storefront purchase flows use the correct product selection and browser se
       const context: { teleports?: Record<string, string> } = {}
       const html = await renderToString(app, context)
       const content = quick ? context.teleports?.body : html
-      assert.ok(content?.includes('220.11 CNY'), file)
+      assert.ok(content?.includes(cap ? '212.44 CNY' : '220.11 CNY'), file)
       assert.ok(content?.includes(i18n.global.t('quote.businessSubtotal')), file)
       assert.doesNotMatch(content ?? '', /溢价|10%|\b20\.01 CNY/, file)
       assert.ok(content?.includes(i18n.global.t(quick ? 'quickBuy.buyNow' : 'productDetail.buyNow')), file)
-      if (quick) {
+      if (quick && cap) {
         const cart = useCartStore(pinia)
         scenario.after(() => cart.removeItem(product.id, product.skus[0]!.id))
         state.handleAddToCart()
@@ -494,6 +495,10 @@ test('storefront purchase flows use the correct product selection and browser se
     assert.equal(detail.quoteBaseTotal.value, 118.75)
     assert.equal(detail.quotePrice(detail.quoteBaseTotal.value), 130.63)
     assert.equal(detail.mobileBarSkuPromotionPriceDisplay.value, '130.63 CNY')
+    store.config.invoice_config.premium_max_amount = 5
+    assert.equal(detail.quotePrice(detail.quoteBaseTotal.value), 123.75)
+    assert.equal(detail.mobileBarSkuPromotionPriceDisplay.value, '123.75 CNY')
+    assert.deepEqual(detail.hostedRegionOptions.value.map(region => region.price), ['130.00 CNY', '143.00 CNY'])
     for (let i = 0; i < 20 && !router.currentRoute.value.query.quote; i++) await delay(5)
     assert.deepEqual(router.currentRoute.value.query, { product: 'regional-prices', sku: '1', quote: 'business' })
     detail.buyNow()
@@ -953,11 +958,17 @@ test('storefront purchase flows use the correct product selection and browser se
     assert.equal(view.totalAmount.value, '220.11')
     assert.deepEqual(cart.items.map(view.itemSubtotal), ['110.06 CNY', '110.05 CNY'])
     assert.equal(cart.items[0]!.priceAmount, '100.05')
+    const invoice = useAppStore(pinia).config.invoice_config
+    invoice.premium_max_amount = 15
+    assert.equal(view.totalAmount.value, '215.10')
+    assert.deepEqual(cart.items.map(view.itemSubtotal), ['110.06 CNY', '105.04 CNY'])
     cart.addItem({ ...item, productId: 3, businessQuote: false })
     assert.equal(view.totalAmount.value, '300.15')
     assert.equal(view.cartSubtitle.value, i18n.global.t('cart.mixedQuoteHint'))
     cart.addItem({ ...item, productId: 4, fulfillmentType: 'gpt_direct' })
     assert.equal(view.itemSubtotal(cart.items.find(row => row.productId === 4)!), '110.06 CNY')
+    invoice.premium_max_amount = 3
+    assert.equal(view.itemSubtotal(cart.items.find(row => row.productId === 4)!), '103.05 CNY')
     assert.equal(view.totalAmount.value, '300.15')
   })
 

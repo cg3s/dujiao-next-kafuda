@@ -262,6 +262,29 @@ func TestInvoiceReissuePremiumSnapshot(t *testing.T) {
 	require.Equal(t, 1, g.calls)
 }
 
+func TestInvoiceReissuePremiumCap(t *testing.T) {
+	db, g, buyer, cmd := setupReissue(t, false, 6)
+	cfg := settings.NewService(settingsstore.New(db))
+	_, err := cfg.Update(constants.SettingKeySiteConfig, map[string]any{
+		"invoice_config": map[string]any{
+			"enabled": true, "premium_rate_percent": 5, "premium_max_amount": 16.60, "special_surcharge_rate_percent": 13,
+		},
+	})
+	require.NoError(t, err)
+	// (662.00 + 16.60) / (1 - 13%) = 780.00. Only the difference is collected.
+	quote, err := g.service.Preview(t.Context(), buyer, "special")
+	require.NoError(t, err)
+	require.Equal(t, "16.60", quote.PremiumAmount.StringFixed(2))
+	require.Equal(t, "101.40", quote.TaxAmount.StringFixed(2))
+	require.Equal(t, "118.00", quote.FeeAmount.StringFixed(2))
+	cmd.Info["invoice_type"] = "special"
+	cmd.ExpectedFee, cmd.ExpectedPayable = "118.00", "119.00"
+	pending, err := g.service.Submit(t.Context(), buyer, cmd)
+	require.NoError(t, err)
+	require.Equal(t, "118.00", g.last.Amount.StringFixed(2))
+	require.Equal(t, "16.60", pending.PremiumAmount.StringFixed(2))
+}
+
 func TestInvoiceReissueEarlyCallback(t *testing.T) {
 	_, g, b, cmd := setupReissue(t, true, 6)
 	g.early = true

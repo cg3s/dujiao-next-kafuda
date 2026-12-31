@@ -15,11 +15,13 @@ export function clampInvoicePremiumRate(raw: unknown): number {
   return Math.min(10000, Math.max(0, rateToBasisPoints(raw) ?? 0)) / 100
 }
 
-// Estimates only. Round the premium to cents first, then gross up the resulting price.
-export function calculateInvoiceFee(netAmount: number, ratePercent: number, premiumRatePercent = 0) {
+// Round and cap the premium once per order, then gross up the resulting price for tax.
+export function calculateInvoiceFee(netAmount: number, ratePercent: number, premiumRatePercent = 0, premiumMaxAmount = 0) {
   const netCents = BigInt(Math.max(0, amountToCents(netAmount) ?? 0))
   const premiumBps = BigInt(rateToBasisPoints(clampInvoicePremiumRate(premiumRatePercent)) ?? 0)
-  const premiumCents = (netCents * premiumBps + RATE_BASIS_SCALE / 2n) / RATE_BASIS_SCALE
+  const rounded = (netCents * premiumBps + RATE_BASIS_SCALE / 2n) / RATE_BASIS_SCALE
+  const maxCents = BigInt(amountToCents(premiumMaxAmount) ?? 0)
+  const premiumCents = maxCents > 0n && rounded > maxCents ? maxCents : rounded
   const pricedCents = netCents + premiumCents
   const rateBps = BigInt(rateToBasisPoints(clampInvoiceRatePercent(ratePercent, 0)) ?? 0)
   const denom = RATE_BASIS_SCALE - rateBps
@@ -37,13 +39,13 @@ export function calculateInvoiceFee(netAmount: number, ratePercent: number, prem
 
 // Round one running total per checkout so displayed line prices add up to the
 // business subtotal even when individual items would round in different directions.
-export function createBusinessLinePricer(rate: number) {
+export function createBusinessLinePricer(rate: number, premiumMaxAmount = 0) {
   let net = 0
   let quoted = 0
   return (lineCents: number) => {
     net += lineCents
     const before = quoted
-    quoted = amountToCents(calculateInvoiceFee(net / 100, 0, rate).orderTotal) ?? net
+    quoted = amountToCents(calculateInvoiceFee(net / 100, 0, rate, premiumMaxAmount).orderTotal) ?? net
     return quoted - before
   }
 }

@@ -535,6 +535,7 @@ type InvoiceConfig struct {
 	Enabled                     bool                   `json:"enabled"`
 	ShowMenuEntry               bool                   `json:"show_menu_entry"`
 	PremiumRatePercent          float64                `json:"premium_rate_percent"`
+	PremiumMaxAmount            float64                `json:"premium_max_amount"` // 每笔订单的溢价上限，0 表示不限
 	SurchargeRatePercent        float64                `json:"surcharge_rate_percent"`
 	SpecialSurchargeRatePercent float64                `json:"special_surcharge_rate_percent"`
 	MinAmount                   float64                `json:"min_amount"`
@@ -598,6 +599,7 @@ func DecodeInvoiceConfig(raw interface{}) InvoiceConfig {
 		cfg.ShowMenuEntry = settingsvalue.ParseBool(raw)
 	}
 	cfg.PremiumRatePercent = parseClampedFloat(m["premium_rate_percent"], 0, 100, 0)
+	cfg.PremiumMaxAmount = parseClampedFloat(m["premium_max_amount"], 0, 100000000, 0)
 	if rateRaw, exists := m["surcharge_rate_percent"]; exists {
 		cfg.SurchargeRatePercent = parseClampedFloat(rateRaw, 0, 99.99, cfg.SurchargeRatePercent)
 	}
@@ -619,6 +621,7 @@ func NormalizeInvoiceConfig(raw interface{}) map[string]interface{} {
 		"enabled":                        cfg.Enabled,
 		"show_menu_entry":                cfg.ShowMenuEntry,
 		"premium_rate_percent":           cfg.PremiumRatePercent,
+		"premium_max_amount":             cfg.PremiumMaxAmount,
 		"surcharge_rate_percent":         cfg.SurchargeRatePercent,
 		"special_surcharge_rate_percent": cfg.SpecialSurchargeRatePercent,
 		"min_amount":                     cfg.MinAmount,

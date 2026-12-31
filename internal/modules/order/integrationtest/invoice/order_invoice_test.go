@@ -518,6 +518,34 @@ func TestOrderInvoiceSurchargeStatusAndRefundProtection(t *testing.T) {
 		require.Equal(t, "10.00", detail.InvoiceInfo["premium_amount"])
 		require.Equal(t, "7.03", detail.InvoiceInfo["tax_amount"])
 		require.NotEqual(t, input.InvoiceInfo["tax_no"], detail.InvoiceInfo["tax_no"])
+
+		// The discounted item and a second full-price item share one order cap.
+		other := prod
+		other.ID, other.Slug = 0, "second-plan"
+		require.NoError(t, db.Create(&other).Error)
+		otherSKU := sku
+		otherSKU.ID, otherSKU.ProductID = 0, other.ID
+		require.NoError(t, db.Create(&otherSKU).Error)
+		_, err = settingSvc.Update(constants.SettingKeySiteConfig, map[string]any{
+			"invoice_config": map[string]any{
+				"enabled": true, "premium_rate_percent": 10, "premium_max_amount": 5.20, "surcharge_rate_percent": 6,
+			},
+		})
+		require.NoError(t, err)
+		input.Items = append(input.Items, orderapp.CreateOrderItem{ProductID: other.ID, SKUID: otherSKU.ID, Quantity: 1})
+		input.InvoiceInfo["premium_max_amount"] = "0.01"
+		capped, err := svc.PreviewOrder(input)
+		require.NoError(t, err)
+		require.Equal(t, "5.20", capped.InvoicePremiumAmount.StringFixed(2))
+		require.Equal(t, "16.80", capped.InvoiceTaxAmount.StringFixed(2))
+		require.Equal(t, "280.00", capped.TotalAmount.StringFixed(2))
+		mixed, err := svc.CreateOrder(input)
+		require.NoError(t, err)
+		require.Len(t, mixed.Children, 2)
+		require.Equal(t, "280.00", mixed.TotalAmount.StringFixed(2))
+		require.Equal(t, "22.00", mixed.InvoiceFeeAmount.StringFixed(2))
+		require.Equal(t, "5.20", mixed.InvoiceInfoJSON["premium_amount"])
+		require.Equal(t, "16.80", mixed.InvoiceInfoJSON["tax_amount"])
 	})
 }
 

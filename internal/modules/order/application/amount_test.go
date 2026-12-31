@@ -8,20 +8,22 @@ import (
 
 func TestInvoiceCharges(t *testing.T) {
 	for _, tc := range []struct {
-		name, net, premiumRate, taxRate, wantPremium, wantTax string
+		name, net, premiumRate, premiumMax, taxRate, wantPremium, wantTax string
 	}{
-		{"normal invoice", "100", "10", "6", "10.00", "7.03"},
-		{"special invoice", "100", "10", "13", "10.00", "16.44"},
-		{"no premium", "100", "0", "6", "0.00", "6.39"},
-		{"no tax", "100", "10", "0", "10.00", "0.00"},
-		{"round half cent before tax", "0.05", "10", "15", "0.01", "0.02"},
-		{"premium below half cent", "0.04", "10", "0", "0.00", "0.00"},
-		{"exact division", "47", "100", "6", "47.00", "6.00"},
-		{"zero net", "0", "10", "6", "0.00", "0.00"},
+		{"normal invoice", "100", "10", "0", "6", "10.00", "7.03"},
+		{"special invoice", "100", "10", "0", "13", "10.00", "16.44"},
+		{"cap before tax", "100", "10", "5.25", "6", "5.25", "6.72"},
+		{"below cap", "100", "10", "10.01", "6", "10.00", "7.03"},
+		{"no premium", "100", "0", "5", "6", "0.00", "6.39"},
+		{"no tax", "100", "10", "0", "0", "10.00", "0.00"},
+		{"round half cent before tax", "0.05", "10", "0.01", "15", "0.01", "0.02"},
+		{"premium below half cent", "0.04", "10", "0", "0", "0.00", "0.00"},
+		{"exact division", "47", "100", "0", "6", "47.00", "6.00"},
+		{"zero net", "0", "10", "0", "6", "0.00", "0.00"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			premium, tax := invoiceCharges(decimal.RequireFromString(tc.net),
-				decimal.RequireFromString(tc.premiumRate), decimal.RequireFromString(tc.taxRate))
+			premium, tax := invoiceCharges(decimal.RequireFromString(tc.net), decimal.RequireFromString(tc.premiumRate),
+				decimal.RequireFromString(tc.premiumMax), decimal.RequireFromString(tc.taxRate))
 			if premium.StringFixed(2) != tc.wantPremium || tax.StringFixed(2) != tc.wantTax {
 				t.Fatalf("got premium %s, tax %s; want %s, %s", premium, tax, tc.wantPremium, tc.wantTax)
 			}

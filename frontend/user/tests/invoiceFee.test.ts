@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { calculateInvoiceFee, clampInvoicePremiumRate, clampInvoiceRatePercent, invoiceChargeLines } from '../src/utils/invoiceFee.ts'
+import { calculateInvoiceFee, clampInvoicePremiumRate, clampInvoiceRatePercent, createBusinessLinePricer, invoiceChargeLines } from '../src/utils/invoiceFee.ts'
 
 test('calculateInvoiceFee uses gross-up formula ceil(net / (1 - rate), 2dp) - net', () => {
   const cases = [
@@ -45,6 +45,24 @@ test('invoice estimates round the business premium to cents before applying the 
   assert.equal(clampInvoicePremiumRate(101), 100)
   assert.equal(clampInvoicePremiumRate('6.125'), 6.13)
   for (const input of [-1, NaN, Infinity, undefined]) assert.equal(clampInvoicePremiumRate(input), 0)
+})
+
+test('invoice premium is capped per discounted order before applying either tax rate', () => {
+  assert.deepEqual(calculateInvoiceFee(100, 6, 10, 5), {
+    goods: 100, premium: 5, tax: 6.71, invoiceFee: 11.71, orderTotal: 111.71,
+  })
+  assert.deepEqual(calculateInvoiceFee(100, 13, 10, 5), {
+    goods: 100, premium: 5, tax: 15.69, invoiceFee: 20.69, orderTotal: 120.69,
+  })
+  assert.equal(calculateInvoiceFee(10.05, 0, 10, 1).premium, 1)
+  assert.equal(calculateInvoiceFee(10.05, 0, 10, 1.01).premium, 1.01)
+  assert.equal(calculateInvoiceFee(10.05, 0, 10, 1.02).premium, 1.01)
+  assert.equal(calculateInvoiceFee(100, 0, 0, 5).premium, 0)
+  for (const limit of [undefined, 0, -1, NaN]) {
+    assert.deepEqual(calculateInvoiceFee(100, 6, 10, limit), calculateInvoiceFee(100, 6, 10))
+  }
+  const quote = createBusinessLinePricer(5, 7.01)
+  assert.deepEqual([10000, 10000, 10000].map(quote), [10500, 10201, 10000])
 })
 
 test('invoice rows show the business subtotal and tax for regular and reissued invoices', () => {
