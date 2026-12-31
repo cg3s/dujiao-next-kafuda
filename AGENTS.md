@@ -54,7 +54,9 @@
 2. **admin 运行时路径**：admin 可挂在任意 `web.admin_path` 下，禁止用构建期常量拼站点前缀。
    - 原生 `<a href>`、`window.location` 跳转必须用 `src/utils/adminBase.ts` 的 `adminUrl()`。
    - `<router-link :to>`、`router.push()` **不要**加前缀（vue-router 已带 base，再加会变成 `/admin/admin/...`）。
-3. **user 店面模板**：模板页面在 `src/templates/<name>/`，缺省回落到 `src/views/`，见 `src/templates/registry.ts`。改页面时确认改的是对的那一份。
+3. **Aurora 与 Spotlight 必须同步**：每次修改都要检查对极光直充（`aurora`）和聚焦展台（`spotlight`）的影响。涉及店面的功能、业务规则、配置、文案、交互和问题修复，必须在同一次交付中同步到两套模板，包括后台设置或接口变化对前台的影响。
+   - 先查 `frontend/user/src/templates/registry.ts`，分别核对两套模板的页面和 `src/views/` 回落路径。优先复用共享组件、组合式函数和工具函数，保留各自的视觉风格与独立配置。
+   - 交付前分别验证两套模板的受影响流程，界面改动同时检查桌面端和移动端。补充覆盖两套模板的回归测试，并在交付说明中写明验证结果。
 4. 组件文件 `PascalCase.vue`，工具函数 `camelCase.ts`；admin UI 基于 shadcn-vue / reka-ui，优先用已有组件。
 5. 包管理器只用 **pnpm 10.34.3**（`corepack enable`）。不要用 `pnpm --dir X`（读不到子目录 `packageManager`，会选错版本），一律 `cd` 进目录执行。不要提交 npm / yarn 的 lockfile。
 
