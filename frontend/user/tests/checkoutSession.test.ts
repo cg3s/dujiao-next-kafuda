@@ -1108,6 +1108,45 @@ test('storefront purchase flows use the correct product selection and browser se
       expires_at: new Date(Date.now() + 120000).toISOString(),
     },
   })
+  await t.test('Aurora and Spotlight reviews only advertise points on eligible orders', async scenario => {
+    const { default: OrderReviews } = await vite.ssrLoadModule('/src/components/review/OrderReviews.vue')
+    const { pointsAPI } = await vite.ssrLoadModule('/src/api/points.ts')
+    const router = createRouter({ history: createMemoryHistory(), routes: [
+      { path: '/me/points', component: {} }, { path: '/orders/:orderNo', component: {} },
+    ] })
+    await router.push('/orders/DJ123')
+    const assistData = {
+      enabled: true, reward_enabled: true, reward_available: true, reward_chances: 3,
+      items: [{ product_id: 1, title: { 'zh-CN': 'Plus' }, can_review: true }],
+    }
+    let enabled = true
+    scenario.mock.method(pointsAPI, 'summary', async () => ({
+      enabled, balance: 104, earning_rules: { review: { enabled: true, points: 20 } },
+    }))
+    for (const template of ['aurora', 'spotlight']) {
+      for (const [earn, guest] of [[true, false], [true, true], [false, false]]) {
+        enabled = earn
+        const html = await renderToString(createSSRApp({
+          ...OrderReviews,
+          async setup(props: unknown, context: unknown) {
+            useAppStore().config = { storefront_template: template }
+            const state = OrderReviews.setup(props, context)
+            await nextTick()
+            return state
+          },
+        }, {
+          order: { order_no: 'DJ123', status: 'completed' }, adminAssist: true, assistData,
+          guestAuth: guest ? { email: 'guest@example.test', order_password: 'test' } : undefined,
+        }).use(createPinia()).use(router).use(i18n).use(createHead()))
+        assert.ok(html.includes(i18n.global.t('reviews.question')), template)
+        assert.doesNotMatch(html, /抽奖|抽獎|\bAI\b|\bdraws?\b|lottery|aiWeight/i, template)
+        assert.equal(html.includes(i18n.global.t('reviews.pointsPill', { points: 20 })), earn && !guest, template)
+        assert.equal(html.includes(i18n.global.t('reviews.rulesToggle')), earn && !guest, template)
+        assert.equal(html.includes('/me/points'), earn && !guest, template)
+      }
+    }
+  })
+
   await t.test('guest order auto-link notices follow the server flag without disabling manual claims', async scenario => {
     const { templateView } = await vite.ssrLoadModule('/src/templates/registry.ts')
     const { default: GuestOrderClaim } = await vite.ssrLoadModule('/src/components/GuestOrderClaim.vue')

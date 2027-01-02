@@ -320,9 +320,6 @@
     "reply": "Seller reply",
     "product": "Product #{id}",
     "chooseProduct": "Choose a product to review",
-    "granted": "Your review reward has been added to your lucky draw balance.",
-    "guestReward": "You can review a guest purchase anonymously. Only member orders earn draw chances.",
-    "reward": "Get {count} draw chance for any rating, once per order. | Get {count} draw chances for any rating, once per order.",
     "saveFailed": "Could not submit your review. Please try again later.",
     "reload": "Reload reviews",
     "edit": "Edit review",
@@ -341,8 +338,6 @@
     "submit": "Submit anonymously",
     "submitWithPoints": "Submit & earn +{points} pts",
     "pointsPill": "Review for +{points} pts · Spend like cash",
-    "aiWeightPill": "AI review draw boost",
-    "lotteryPill": "+{count} draw",
     "guestPointsHint": "Guest orders can be reviewed anonymously. Sign in on member orders to earn +{points} pts for published reviews.",
     "ratingOnlyPointsNudge": "You only submitted a star rating. Add 1 tag or a short comment to unlock +{points} pts for this order.",
     "completeToClaimPoints": "Add details for +{points} pts",
@@ -352,24 +347,16 @@
     "viewPointsCenter": "View points center",
     "pointsBalanceGift": "{balance} pts · Redeem \"{gift}\"",
     "pointsBalanceLink": "{balance} pts · Points center",
-    "rulesToggle": "Points & AI draw weighting rules",
+    "rulesToggle": "Review points rules",
     "unlockNeedTagOrText": "Almost there! Pick 1 tag or write a short note to unlock +{points} pts (star-only ratings do not earn points)",
     "unlockReadyAuto": "+{points} pts unlocked (credited immediately upon publishing)",
     "unlockReadyManual": "+{points} pts unlocked (credited automatically after approval)",
-    "aiWeightActive": "Detailed review unlocked · AI draw boost active",
-    "aiWeightHint": "Write {n} more chars for AI draw weighting",
-    "promptWithAi": "Share activation speed, usage, or billing feedback — AI weights helpful reviews for future lucky draws…",
     "stepper": {
       "rate": "Pick stars",
-      "tagOrText": "1 tag or note (+{points} pts)",
-      "aiWeight": "{min}+ chars for AI draw boost"
+      "tagOrText": "1 tag or note (+{points} pts)"
     },
     "rules": {
-      "pointsTitle": "Earn & spend points like cash: ",
-      "pointsDesc": "Rate and add at least 1 tag or a genuine comment to earn +{points} pts once published (once per order). Redeem points in the Points Center for store balance, gift cards, and perks.",
-      "aiTitle": "AI historical review weighting for lucky draws: ",
-      "aiDesc": "Our system uses AI to evaluate historical and current review authenticity, detail, and helpfulness, applying positive weighting to quality reviews for system lucky draws (spam or low-effort text is excluded).",
-      "lotteryTitle": "Bonus draw chances: "
+      "pointsDesc": "Choose a star rating and add at least one tag or a comment. You earn {points} points when your review is published, once per order. Redeem points for store credit, gift cards, and more in the Points Center."
     },
     "groups": {
       "plus": "Plus",

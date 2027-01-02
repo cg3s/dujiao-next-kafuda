@@ -6,7 +6,6 @@ import { ticketTextError } from './ticket.ts'
 export const reviewGroups = ['plus', 'pro', 'codex'] as const
 export type ReviewGroup = typeof reviewGroups[number]
 export const maxTags = 3
-export const AI_WEIGHT_MIN_CHARS = 15
 export const reviewTags = {
   positive: ['fast', 'clear', 'helpful', 'value'],
   issues: ['slow', 'unclear', 'invoice', 'support'],
@@ -80,12 +79,4 @@ export function resolveReviewPointsIncentive(
 
 export function reviewQualifiesForPoints(draft: Pick<ReviewDraft, 'rating' | 'tags' | 'content'>): boolean {
   return draft.rating > 0 && (draft.tags.length > 0 || draft.content.trim().length > 0)
-}
-
-export function reviewQualifiesForAiWeight(draft: Pick<ReviewDraft, 'rating' | 'content'>): boolean {
-  return draft.rating > 0 && Array.from(draft.content.trim()).length >= AI_WEIGHT_MIN_CHARS
-}
-
-export function reviewRemainingAiChars(content: string): number {
-  return Math.max(0, AI_WEIGHT_MIN_CHARS - Array.from(content.trim()).length)
 }

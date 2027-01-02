@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { CircleCheck, Coins, Gift, Sparkles } from 'lucide-vue-next'
+import { Coins } from 'lucide-vue-next'
 import { ApiRequestError } from '../../api/client'
 import type { TicketScope } from '../../api/ticket'
 import { orderReviews, type OrderReviews, type ReviewItem } from '../../api/review'
@@ -29,17 +29,11 @@ const data = ref<OrderReviews>()
 const selected = ref(0)
 const saving = ref(false)
 const error = ref('')
-const granted = ref(false)
 const items = computed(() => data.value?.items?.filter(item => item.can_review || item.review) || [])
 const scope = computed(() => ({ orderNo: props.order.order_no, guest: props.guestAuth }))
 const points = usePointsSummary(() => Boolean(data.value?.enabled && items.value.length))
 const pointsIncentive = computed(() => resolveReviewPointsIncentive(points.summary.value, locale.value))
 const orderHasPublished = computed(() => items.value.some(item => item.review?.status === 'published'))
-const lotteryChances = computed(() => (
-  data.value?.reward_available && !data.value?.reward_granted && !props.guestAuth
-    ? data.value.reward_chances
-    : 0
-))
 let epoch = 0
 
 function label(item: ReviewItem) {
@@ -52,7 +46,6 @@ async function load() {
   error.value = ''
   data.value = undefined
   saving.value = false
-  granted.value = false
   if (!scope.value.orderNo || app.isResellerTenant || !['completed', 'delivered'].includes(props.order.status)) return
   if (props.adminAssist) {
     if (!props.assistData) return
@@ -88,7 +81,6 @@ async function submit(draft: ReviewDraft) {
     const result = await orderReviews(scope.value, draft)
     if (current !== epoch) return
     if (!data.value.reward_granted && result.reward_granted && !props.guestAuth) {
-      granted.value = true
       void lottery?.refresh()
     }
     if (pointsIncentive.value && !props.guestAuth) {
@@ -116,40 +108,16 @@ async function submit(draft: ReviewDraft) {
           <option v-for="item in items" :key="item.product_id" :value="item.product_id">{{ label(item) }}</option>
         </select>
       </div>
-      <div class="flex flex-wrap items-center gap-1.5">
-        <span
-          v-if="pointsIncentive && !orderHasPublished"
-          class="inline-flex items-center gap-1 rounded-full border border-amber-500/35 bg-amber-500/10 px-2.5 py-1 text-xs font-semibold text-amber-800 dark:text-amber-300"
-        >
-          <Coins class="size-3.5 shrink-0" aria-hidden="true" />
-          <span>{{ t('reviews.pointsPill', { points: pointsIncentive.points }) }}</span>
-        </span>
-        <span
-          class="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
-        >
-          <Sparkles class="size-3.5 shrink-0" aria-hidden="true" />
-          <span>{{ t('reviews.aiWeightPill') }}</span>
-        </span>
-        <span
-          v-if="lotteryChances > 0"
-          class="inline-flex items-center gap-1 rounded-full border border-orange-500/30 bg-orange-500/10 px-2.5 py-1 text-xs font-semibold text-orange-700 dark:text-orange-300"
-        >
-          <Gift class="size-3.5 shrink-0" aria-hidden="true" />
-          <span>{{ t('reviews.lotteryPill', { count: lotteryChances }) }}</span>
-        </span>
-      </div>
+      <span
+        v-if="pointsIncentive && !guestAuth && !orderHasPublished"
+        class="inline-flex items-center gap-1 rounded-full border border-amber-500/35 bg-amber-500/10 px-2.5 py-1 text-xs font-semibold text-amber-800 dark:text-amber-300"
+      >
+        <Coins class="size-3.5 shrink-0" aria-hidden="true" />
+        <span>{{ t('reviews.pointsPill', { points: pointsIncentive.points }) }}</span>
+      </span>
     </div>
-    <div v-if="granted" role="status" class="mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-emerald-500/10 px-3 py-2 text-sm text-emerald-800 dark:text-emerald-200">
-      <CircleCheck class="size-4" aria-hidden="true" />{{ t('reviews.granted') }}
-      <RouterLink v-if="!lottery" class="font-semibold underline underline-offset-4" to="/lottery">{{ t('lottery.drawButton') }}</RouterLink>
-    </div>
-    <p v-else-if="guestAuth && pointsIncentive" class="mt-3 text-sm text-muted-foreground">
+    <p v-if="guestAuth && pointsIncentive" class="mt-3 text-sm text-muted-foreground">
       {{ t('reviews.guestPointsHint', { points: pointsIncentive.points }) }}
-    </p>
-    <p v-else-if="guestAuth && data.reward_enabled" class="mt-3 text-sm text-muted-foreground">{{ t('reviews.guestReward') }}</p>
-    <p v-else-if="lotteryChances > 0 && !pointsIncentive"
-      class="mt-3 flex items-center gap-2 rounded-xl bg-amber-500/10 px-3 py-2 text-sm text-amber-900 dark:text-amber-200">
-      <Gift class="size-4 shrink-0" aria-hidden="true" />{{ t('reviews.reward', lotteryChances) }}
     </p>
     <OrderReviewForm v-for="item in items" v-show="item.product_id === selected"
       :key="item.product_id + ':' + (item.review?.version ?? 0)"
@@ -160,7 +128,6 @@ async function submit(draft: ReviewDraft) {
       :points-incentive="pointsIncentive"
       :guest="Boolean(guestAuth)"
       :order-has-published="orderHasPublished"
-      :lottery-chances="lotteryChances"
       @submit="submit"
       @cancel="error = ''" />
     <div v-if="error" role="alert" class="mt-3 flex flex-wrap items-center gap-2 text-sm text-destructive">

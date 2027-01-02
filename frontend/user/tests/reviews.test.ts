@@ -3,14 +3,11 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { createServer } from 'vite'
 import {
-  AI_WEIGHT_MIN_CHARS,
   maxTags,
   resolveReviewPointsIncentive,
   reviewDraft,
   reviewGroups,
-  reviewQualifiesForAiWeight,
   reviewQualifiesForPoints,
-  reviewRemainingAiChars,
   reviewTags,
   reviewTextError,
   selectRating,
@@ -51,7 +48,7 @@ test('comments may be empty, respect configurable Unicode length and block commo
   }
 })
 
-test('review points incentive and AI weighting helpers enforce publication and character thresholds', () => {
+test('review points require a rating and a tag or non-blank comment of any length', () => {
   assert.equal(resolveReviewPointsIncentive(undefined, 'zh-CN'), null)
   assert.equal(resolveReviewPointsIncentive({
     enabled: true,
@@ -78,15 +75,8 @@ test('review points incentive and AI weighting helpers enforce publication and c
   assert.equal(reviewQualifiesForPoints({ rating: 5, tags: [], content: '   ' }), false)
   assert.equal(reviewQualifiesForPoints({ rating: 5, tags: ['fast'], content: '' }), true)
   assert.equal(reviewQualifiesForPoints({ rating: 5, tags: [], content: '秒到账' }), true)
+  assert.equal(reviewQualifiesForPoints({ rating: 1, tags: [], content: '慢' }), true)
   assert.equal(reviewQualifiesForPoints({ rating: 0, tags: ['fast'], content: '秒到账' }), false)
-
-  const shortText = '到账很快体验很棒'
-  assert.equal(reviewQualifiesForAiWeight({ rating: 5, content: shortText }), false)
-  assert.equal(reviewRemainingAiChars(shortText), AI_WEIGHT_MIN_CHARS - 8)
-  const detailedText = '自动直充速度非常快，官方账单报销也很方便！'
-  assert.equal(reviewQualifiesForAiWeight({ rating: 5, content: detailedText }), true)
-  assert.equal(reviewRemainingAiChars(detailedText), 0)
-  assert.equal(reviewQualifiesForAiWeight({ rating: 0, content: detailedText }), false)
 })
 
 test('review translations cover ratings, statuses, tags, product groups and the lottery source', () => {
@@ -94,6 +84,9 @@ test('review translations cover ratings, statuses, tags, product groups and the 
     JSON.parse(readFileSync(new URL('../src/i18n/locales/' + lang + '.json', import.meta.url), 'utf8')))
   for (const message of messages) {
     assert.deepEqual(Object.keys(message.reviews), Object.keys(messages[0].reviews))
+    assert.deepEqual(Object.keys(message.reviews.stepper), ['rate', 'tagOrText'])
+    assert.ok(message.reviews.rules.pointsDesc.includes('{points}'))
+    assert.doesNotMatch(JSON.stringify(message.reviews), /抽奖|抽獎|\bAI\b|\bdraws?\b|lottery/i)
     assert.ok(message.lottery.grantSourceReview)
     for (const key of reviewGroups) assert.ok(message.reviews.groups[key])
     for (const tag of Object.values(reviewTags).flat()) assert.ok(message.reviews.tags[tag])
